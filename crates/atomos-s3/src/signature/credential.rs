@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s-sigv4`: `crates/s3s-sigv4/src/authorization.rs`; each part of
+//! the credential read to what it is.
+//!
 //! A credential as `SigV4` names it: the access key and the scope its
 //! signature is made for, `<access key>/<YYYYMMDD>/<region>/<service>/aws4_request`.
 //!
-//! Follows s3s-sigv4 0.17.0's `CredentialV4` in `src/authorization.rs`,
-//! rewritten: its grammar took any text between the slashes, its date
-//! any eight characters; here each part is read to what it is -- the
-//! access key a bounded token, the day a date of the calendar, the region
-//! and the service lower-case names -- so that nothing a client writes
-//! there reaches a string to sign unread.
+//! s3s-sigv4's `CredentialV4`, rewritten as [`Credential`]: its grammar
+//! takes any text between the slashes, its date any eight characters;
+//! here each part is read to what it is -- the access key a bounded token,
+//! the day a date of the calendar, the region and the service lower-case
+//! names -- so that nothing a client writes there reaches a string to sign
+//! unread.
 
 use std::fmt;
 

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/send_buffer.rs, under
-// the MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/send_buffer.rs`; each test renamed
+//! for what it verifies.
+//!
 //! The tests of a stream's send buffer: the room its frames reserve for
 //! offset and length, the data sent again after a loss, and the data the
 //! peer's acknowledgements release.

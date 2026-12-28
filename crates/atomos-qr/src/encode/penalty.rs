@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From qrcodegen 1.8.0's `get_penalty_score` and `FinderPenalty` by
-// Project Nayuki, under the MIT licence, whose notice is in this crate's
-// ATTRIBUTION.md: the four rules and their weights, and the light border
-// a finder-like pattern may lean on, are theirs; the lines cut into runs
-// first, rather than a history of seven runs kept while scanning, are
-// atomos's own.
 
+//! Follows `qrcodegen`: `src/lib.rs`; the lines cut into runs first, rather
+//! than a history of seven runs kept while scanning, are atomos's own.
+//!
 //! The penalty of a masked symbol (ISO/IEC 18004:2015 section 7.8.3): the
 //! mask a writer chooses is the one whose symbol scores least on four
 //! rules -- runs of one colour in a line, blocks of two by two of one

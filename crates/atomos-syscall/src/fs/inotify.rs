@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's `fs::inotify` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/fs/inotify.rs`, `src/fs/inotify.rs`;
+//! changed by atomos as the crate's `ATTRIBUTION.md` says file by file.
+//!
 //! inotify(7): what happens in a directory, told through a descriptor.
 
 use std::os::fd::{AsFd, OwnedFd};

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/streams/state.rs, under
-// the MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records:
-// the tests of the gaps a stream holds and of an ordered read refused are
-// atomos's own.
 
+//! Follows `quinn-proto`: `src/connection/streams/state.rs`; each test renamed
+//! for what it verifies, with atomos's own of the gaps a stream holds and of
+//! an ordered read refused.
+//!
 //! The tests of a connection's streams: the flow control of data both ways,
 //! the limits of streams, stopping and resetting, the order in which streams
 //! send, and a stream's data held whatever the gaps within its window.

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/pacing.rs), under the MIT licence
-// or the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/pacing.rs`; a zero window and an
+//! earlier timestamp answered without an assertion or a log line, the window
+//! converted checked.
+//!
 //! The pacing of a path's packets (RFC 9002 section 7.7): a token bucket
 //! that spreads a congestion window over a round trip in short bursts.
 

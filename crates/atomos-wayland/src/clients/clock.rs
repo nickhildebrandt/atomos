@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The clock the clients' windows are counted on
 //! ([`crate::quota::DISPATCH_WINDOW`]): which span of its window a client's
 //! dispatch began in, and so which of its dispatches the window still
