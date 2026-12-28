@@ -65,6 +65,11 @@ pub struct Unit {
     pub krate: String,
     /// Its target, as cargo names it: `<kind>/<name>`.
     pub target: String,
+    /// The whole environment cargo starts it with, as cargo's runner noted
+    /// it in the build ([`super::built`]): what it is started with, its
+    /// round's zone over it ([`super::enter::handed`]). Empty where the
+    /// build only built it.
+    pub environment: BTreeMap<String, String>,
 }
 
 /// How the rounds run.
@@ -676,8 +681,7 @@ fn start(
         .arg(&of.program)
         .args(&given)
         .current_dir(&of.directory)
-        .env("CARGO_MANIFEST_DIR", &of.directory)
-        .env("CARGO_PKG_NAME", &of.krate)
+        .environment(&of.environment)
         .start(&file, None)?;
     Ok(Running {
         unit,

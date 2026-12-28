@@ -10941,8 +10941,11 @@ namespaces are the gate's runner's (`atomos_ci::programs::network`, its
 stage `cargo xtask programs enter`), and the flakes stage's are made by the
 driver's own program (`cargo xtask flakes enter`), which sets a round's
 conditions on itself and becomes the test program; the program is handed
-what `cargo test` hands it that a test reads, its crate's directory and
-name. The sandbox's rows are temporary: such a test runs
+the whole environment `cargo test` hands it -- its crate's variables, the
+`[env]` of cargo's configuration, its build's library path -- as cargo's
+runner noted it in the stage's build, the gate's runner's recording
+(`cargo xtask programs record`), never a list of names beside cargo. The
+sandbox's rows are temporary: such a test runs
 in a namespace of its own once the stage's namespace maps the person's
 subordinate range, each ID to itself, and the test keeps CAP_SETUID and
 CAP_SETGID there -- the namespace's own capabilities, no privilege over the

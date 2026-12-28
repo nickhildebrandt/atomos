@@ -87,7 +87,16 @@
 //! `cargo xtask flakes enter` ([`enter`]), which sets the round's
 //! conditions on itself and becomes the test program; a starved round's
 //! programs in groups of the scope the driver starts the job in
-//! ([`groups`]).
+//! ([`groups`]). **With what cargo gives it**: the stage's build is a
+//! recording pass ([`built`]), cargo's runner the driver's own
+//! `programs record`, the affected and coverage stages' runner
+//! ([`crate::programs::recorded`]), which notes how cargo starts each
+//! program and starts none; each round starts the program with the whole
+//! environment cargo started it with -- its crate's variables, the
+//! `[env]` of cargo's configuration, its build's library path -- its zone
+//! the round's ([`enter::handed`]). What a test
+//! reads of cargo is so cargo's own, as under `cargo test`, never a list
+//! of names beside it.
 //!
 //! **Left out, named**: the oracle groups (`ci/oracles.tsv`), which the
 //! shell's stage repeated too. Their resolution -- which programs a group
@@ -123,6 +132,7 @@ use self::rounds::{Failure, Setting, Unit};
 use crate::deadline;
 use crate::model::Tier;
 use crate::process::Program;
+use crate::programs::recorded::{self, Recorded};
 use crate::run::Outcome;
 use crate::task::Within;
 
@@ -157,6 +167,10 @@ const ASKED_WITHIN: Duration = Duration::from_mins(2);
 
 /// How long the tests' build may take.
 pub const BUILT_WITHIN: Duration = Duration::from_hours(2);
+
+/// The file of a run's logs in which cargo's runner notes how cargo starts
+/// each program ([`Recorder`]), kept with them.
+pub const RECORDING: &str = "recorded";
 
 /// `cargo xtask flakes <task>`: the stage's own steps a run starts.
 pub fn main(arguments: &[String]) -> ExitCode {
@@ -286,6 +300,26 @@ pub enum Error {
     /// The driver's own program could not be found.
     #[error("the driver's own program could not be found")]
     Own(#[source] std::io::Error),
+    /// rustc could not be asked for the machine's own target.
+    #[error("rustc -vV could not be asked for the machine's own target")]
+    Host(#[source] crate::process::Error),
+    /// rustc named no target of the machine's own.
+    #[error("rustc -vV named no host, the machine's own target, which cargo's runner is given for")]
+    Hostless,
+    /// The recording of how cargo starts the programs could not be made or
+    /// read.
+    #[error("the recording of how cargo starts the test programs could not be made or read")]
+    Recorded(#[from] recorded::Error),
+    /// A program cargo built that its runner never noted cargo starting.
+    #[error(
+        "cargo built {} and its runner never noted cargo starting it, so what cargo gives it is \
+         not known",
+        program.display()
+    )]
+    Unrecorded {
+        /// The program's file.
+        program: PathBuf,
+    },
     /// The rounds could not go on.
     #[error("the rounds could not go on")]
     Ran(#[from] rounds::Error),
@@ -408,8 +442,8 @@ pub fn workspace(root: &Path) -> Result<Vec<String>, Error> {
 }
 
 /// The test programs cargo's messages say it built
-/// (`--message-format=json-render-diagnostics` of a `cargo test
-/// --no-run`), in a fixed order.
+/// (`--message-format=json-render-diagnostics` of a `cargo test`), in a
+/// fixed order, none given an environment yet.
 #[must_use]
 pub fn units(messages: &str) -> Vec<Unit> {
     let mut units: BTreeSet<Unit> = BTreeSet::new();
@@ -439,9 +473,39 @@ pub fn units(messages: &str) -> Vec<Unit> {
             directory,
             krate,
             target: format!("{kind}/{name}"),
+            environment: BTreeMap::new(),
         });
     }
     units.into_iter().collect()
+}
+
+/// `units`, each given the whole environment cargo started its program
+/// with, as `recorded` -- the recording of cargo's runner in the same
+/// build -- notes it by the program's file: what the affected and
+/// coverage stages start it with.
+///
+/// # Errors
+///
+/// [`Error::Unrecorded`] for the first program the recording does not
+/// note: what cargo gives it is not known, and no other environment is
+/// put in its place.
+pub fn as_cargo_starts_them(units: Vec<Unit>, recorded: &[Recorded]) -> Result<Vec<Unit>, Error> {
+    let started: BTreeMap<&Path, &BTreeMap<String, String>> = recorded
+        .iter()
+        .map(|program| (Path::new(&program.program), &program.environment))
+        .collect();
+    units
+        .into_iter()
+        .map(|unit| match started.get(unit.program.as_path()) {
+            Some(environment) => Ok(Unit {
+                environment: BTreeMap::clone(environment),
+                ..unit
+            }),
+            None => Err(Error::Unrecorded {
+                program: unit.program,
+            }),
+        })
+        .collect()
 }
 
 /// A finding for each row of the machine-bound list `bound` that a crate
@@ -857,29 +921,72 @@ fn asked(tier: Tier, variable: &dyn Fn(&str) -> Option<String>) -> Result<Asked,
     })
 }
 
+/// cargo's runner in a build that notes how cargo starts each test program
+/// and starts none: the driver's own program's `programs record`, the
+/// affected and coverage stages' runner ([`crate::programs::recorded`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Recorder<'a> {
+    /// The driver's own program.
+    pub driver: &'a Path,
+    /// The file it notes each program in, written anew.
+    pub file: &'a Path,
+}
+
 /// The test programs of `scope` built in the repository at `root` by
 /// `cargo` -- the one that runs the driver, or one given the variables of
 /// another's build ([`crate::verdict::base`]) -- within `within`, and what
-/// each is: the one selection of a scope's test programs.
+/// each is: the one selection of a scope's test programs. With a
+/// `recorder`, cargo then starts each program through it, as `cargo test`
+/// would run it, and each is given the environment cargo started it with
+/// ([`as_cargo_starts_them`]); without one, cargo only builds them
+/// (`--no-run`).
 ///
 /// # Errors
 ///
-/// cargo failed, its errors said to `say`.
+/// cargo failed, its errors said to `say`; rustc named no machine's target
+/// for the runner; the recording could not be made or read, or does not
+/// note a program.
 pub fn built(
     cargo: Program,
     root: &Path,
     scope: &Scope,
     within: Duration,
+    recorder: Option<Recorder<'_>>,
     say: &mut dyn FnMut(&str),
 ) -> Result<Vec<Unit>, Error> {
     let workspace = workspace(root)?;
+    let cargo = match recorder {
+        // Given on cargo's command line, where it goes before a runner of
+        // the environment or of a configuration file, for the machine's own
+        // target, as the shell's recording pass gives it
+        // (`ci/legacy.sh`, `cargo_with_runner`).
+        Some(recorder) => {
+            recorded::write(recorder.file, &[])?;
+            let words: Vec<String> = [
+                recorder.driver.display().to_string(),
+                "programs".to_owned(),
+                "record".to_owned(),
+                recorder.file.display().to_string(),
+            ]
+            .iter()
+            .map(|word| crate::release::programs::toml_string(word))
+            .collect();
+            cargo.arg("--config").arg(format!(
+                "target.{}.runner=[{}]",
+                host(root)?,
+                words.join(", ")
+            ))
+        }
+        None => cargo,
+    };
     let built = cargo
         .arg("test")
         .arg("--locked")
         .args(selection(root, scope, &workspace))
+        .args(recorder.is_none().then_some("--no-run"))
         // The compiler's own diagnostics rendered on the errors, which a
         // failed build says; cargo's messages of what it built on the output.
-        .args(["--no-run", "--message-format=json-render-diagnostics"])
+        .arg("--message-format=json-render-diagnostics")
         .current_dir(root)
         .output(within)
         .map_err(Error::Build)?;
@@ -889,7 +996,64 @@ pub fn built(
             status: built.exit.status(),
         });
     }
-    Ok(units(&String::from_utf8_lossy(&built.output)))
+    let units = units(&String::from_utf8_lossy(&built.output));
+    match recorder {
+        Some(recorder) => as_cargo_starts_them(units, &recorded::read(recorder.file)?),
+        None => Ok(units),
+    }
+}
+
+/// The machine's own target, as `rustc -vV` in `root` names it: the one
+/// cargo builds the tests for, and its runner is given for.
+///
+/// # Errors
+///
+/// [`Error::Host`] where rustc could not be asked, [`Error::Hostless`]
+/// where it named none.
+fn host(root: &Path) -> Result<String, Error> {
+    let said = Program::new("rustc")
+        .arg("-vV")
+        .current_dir(root)
+        .output(ASKED_WITHIN)
+        .map_err(Error::Host)?;
+    String::from_utf8_lossy(&said.output)
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .filter(|_| said.exit.success())
+        .map(str::to_owned)
+        .ok_or(Error::Hostless)
+}
+
+/// The test programs of `scope` built in the repository at `root` by the
+/// cargo that runs the driver, each with the environment cargo starts it
+/// with, recorded in the run's logs `out` ([`RECORDING`]) by the driver's
+/// own program -- which is returned beside them, as it starts each
+/// program's rounds too ([`enter`]).
+///
+/// # Errors
+///
+/// The driver's own program could not be found ([`Error::Own`]), or what
+/// [`built`] met.
+fn recorded_in(
+    out: &Path,
+    root: &Path,
+    scope: &Scope,
+    say: &mut dyn FnMut(&str),
+) -> Result<(PathBuf, Vec<Unit>), Error> {
+    let driver = std::env::current_exe().map_err(Error::Own)?;
+    let recorder = Recorder {
+        driver: &driver,
+        file: &out.join(RECORDING),
+    };
+    let units = built(
+        Program::cargo(),
+        root,
+        scope,
+        BUILT_WITHIN,
+        Some(recorder),
+        say,
+    )?;
+    Ok((driver, units))
 }
 
 /// The starved row's groups laid in the scope of process `own`, the job,
@@ -939,7 +1103,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         path: out.clone(),
         source,
     })?;
-    let every = built(Program::cargo(), root, &scope, BUILT_WITHIN, say)?;
+    let (driver, every) = recorded_in(&out, root, &scope, say)?;
     let list = root.join(bound::LIST);
     let text =
         std::fs::read_to_string(&list).map_err(|source| Error::Read { path: list, source })?;
@@ -991,7 +1155,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         seed,
         out: out.clone(),
         bound: machine_bound,
-        enter: std::env::current_exe().map_err(Error::Own)?,
+        enter: driver,
         starving: starving.as_ref(),
         processors,
         kept: counts,
@@ -1333,7 +1497,7 @@ fn judged(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
@@ -1345,9 +1509,10 @@ mod tests {
     use super::bound::{Bound, Listed};
     use super::rounds::{self, Failure, Pressure, Unit};
     use super::{
-        CHANGE_BUDGET, CHANGE_ROUNDS, Error, KEPT, RELEASE_BUDGET, Scope, Setting, Weekly, asked,
-        below_floor, concluded, git, held, honoured, judged, kept_added, kept_count, listed,
-        narrowed, programs, pruned, selection, stale, starving, units, workspace,
+        CHANGE_BUDGET, CHANGE_ROUNDS, Error, KEPT, RELEASE_BUDGET, Scope, Setting, Weekly,
+        as_cargo_starts_them, asked, below_floor, concluded, git, held, honoured, judged,
+        kept_added, kept_count, listed, narrowed, programs, pruned, selection, stale, starving,
+        units, workspace,
     };
     use crate::control_groups::Hierarchy;
     use crate::deadline::FLAKES_ROUNDS;
@@ -1361,6 +1526,7 @@ mod tests {
             directory: PathBuf::from(format!("/w/crates/{krate}")),
             krate: krate.to_owned(),
             target: target.to_owned(),
+            environment: BTreeMap::new(),
         }
     }
 
@@ -1396,14 +1562,92 @@ mod tests {
                     directory: PathBuf::from("/w/crates/atomos-a"),
                     krate: "atomos-a".to_owned(),
                     target: "lib/atomos_a".to_owned(),
+                    environment: BTreeMap::new(),
                 },
                 Unit {
                     program: PathBuf::from("/t/window-2"),
                     directory: PathBuf::from("/w/crates/atomos-a"),
                     krate: "atomos-a".to_owned(),
                     target: "test/window".to_owned(),
+                    environment: BTreeMap::new(),
                 },
             ]
+        );
+    }
+
+    /// Verifies: REQ-CI-655. Technique: equivalence partitioning -- a
+    /// program the recording notes, one of another build it notes beside
+    /// them, one it does not note. Oracle: the recording of cargo's runner
+    /// -- each program given the whole environment cargo started it with,
+    /// by its file, whatever it holds (a relative value of cargo's
+    /// configuration resolved, a forced one, a plain one, its build's
+    /// library path, or none); one cargo never started through the runner is
+    /// refused by name, never given another environment.
+    #[test]
+    fn each_program_is_given_the_environment_cargo_started_it_with() {
+        let started = |program: &str, environment: &[(&str, &str)]| {
+            crate::programs::recorded::Recorded::new(
+                program.to_owned(),
+                Vec::new(),
+                "/w/crates/atomos-a".to_owned(),
+                environment
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                    .collect(),
+            )
+        };
+        let of_a = [
+            ("ATOMOS_SYSROOT", "/w/target/sysroot"),
+            ("CARGO_PKG_NAME", "atomos-a"),
+            ("FORCED", "the configuration's"),
+            ("LD_LIBRARY_PATH", "/w/target/debug/deps"),
+            ("PLAIN", "plain"),
+        ];
+        let of_b = [("ATOMOS_SYSROOT", "/w/target/sysroot"), ("PLAIN", "plain")];
+        let recorded = [
+            started("/t/atomos-a-lib", &of_a),
+            started("/t/elsewhere", &[]),
+            started("/t/atomos-b-lib", &of_b),
+        ];
+        let given = as_cargo_starts_them(
+            vec![
+                unit("atomos-a", "lib/atomos_a"),
+                unit("atomos-b", "lib/atomos_b"),
+            ]
+            .into_iter()
+            .map(|unit| Unit {
+                program: PathBuf::from(format!("/t/{}-lib", unit.krate)),
+                ..unit
+            })
+            .collect(),
+            &recorded,
+        )
+        .expect("each noted");
+        let environment = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect()
+        };
+        assert_eq!(
+            given
+                .iter()
+                .map(|unit| (unit.krate.as_str(), unit.environment.clone()))
+                .collect::<Vec<_>>(),
+            [
+                ("atomos-a", environment(&of_a)),
+                ("atomos-b", environment(&of_b)),
+            ]
+        );
+        let unnoted = as_cargo_starts_them(vec![unit("atomos-c", "test/window")], &recorded)
+            .map_err(|error| atomos_error::said(&error));
+        assert_eq!(
+            unnoted.map(|units| units.len()),
+            Err(
+                "cargo built /t/atomos-c-test/window and its runner never noted cargo starting it, \
+                 so what cargo gives it is not known"
+                    .to_owned()
+            )
         );
     }
 
@@ -2267,6 +2511,7 @@ mod tests {
             directory: PathBuf::from("/"),
             krate: "atomos-a".to_owned(),
             target: "test/a".to_owned(),
+            environment: BTreeMap::new(),
         };
         assert!(matches!(listed(&missing), Err(Error::Listing { .. })));
         let refusing = Unit {

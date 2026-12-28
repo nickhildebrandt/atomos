@@ -271,6 +271,7 @@ mod tests {
             directory: PathBuf::from("/w"),
             krate: krate.to_owned(),
             target: target.to_owned(),
+            environment: std::collections::BTreeMap::new(),
         }
     }
 
