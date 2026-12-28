@@ -208,6 +208,15 @@ impl Inherited {
         std::mem::take(&mut self.listening)
     }
 
+    /// The one descriptor systemd handed the process, for a program its
+    /// unit files hand exactly one socket; none where it handed none or
+    /// more than one, which are then closed. Taken out, as by
+    /// [`Inherited::listening`]: a second call has none.
+    pub fn one_listening(&mut self) -> Option<OwnedFd> {
+        let [(_, socket)] = <[(String, OwnedFd); 1]>::try_from(self.listening()).ok()?;
+        Some(socket)
+    }
+
     /// The socket `variable` named, where the process asked for it and was
     /// handed one; taken out: a second call has none.
     pub fn named(&mut self, variable: &str) -> Option<OwnedFd> {
@@ -741,7 +750,39 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::{FdFlags, Inheritance, counted_threads};
+    use super::{FdFlags, Inheritance, Inherited, counted_threads};
+
+    /// What systemd handed, as `take_inherited` would have taken it: one
+    /// pipe's reading end for each of `names`.
+    fn handed(names: &[&str]) -> Inherited {
+        let listening = names
+            .iter()
+            .map(|name| {
+                let (reader, _writer) = std::io::pipe().expect("a pipe");
+                ((*name).to_owned(), std::os::fd::OwnedFd::from(reader))
+            })
+            .collect();
+        Inherited {
+            listening,
+            named: Vec::new(),
+        }
+    }
+
+    /// Technique: boundary (none, one and two descriptors handed); oracle:
+    /// the unit file's one socket -- a program that serves on exactly one
+    /// takes it, and a hand-over of another count is none.
+    #[test]
+    fn the_one_socket_handed_is_taken_and_no_other_count() {
+        assert!(handed(&[]).one_listening().is_none());
+        let mut one = handed(&["one"]);
+        let number = one.listening[0].1.as_raw_fd();
+        let taken = one.one_listening().expect("taken");
+        assert_eq!(taken.as_raw_fd(), number);
+        assert!(one.one_listening().is_none());
+        let mut two = handed(&["first", "second"]);
+        assert!(two.one_listening().is_none());
+        assert!(two.listening().is_empty());
+    }
 
     /// Technique: partition (a count; no line of it; a line that is no
     /// count). Oracle: `proc_pid_status(5)` -- `Threads:` and the number of

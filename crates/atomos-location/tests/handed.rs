@@ -1,43 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The socket systemd hands the program: the one of what
-//! `atomos_syscall::io::take_inherited` took, and none of another count;
-//! and a hand-over that cannot be taken said, and the program ended as one
-//! started without its socket.
+//! The socket systemd hands the program: a hand-over that cannot be taken
+//! said, and the program ended as one started without its socket.
 //!
 //! The taking itself -- `LISTEN_PID`, `LISTEN_FDS`, the process's one
-//! thread -- is atomos-syscall's, held by its tests of a process of its
-//! own.
+//! thread, and the one socket of what was taken
+//! (`atomos_syscall::io::Inherited::one_listening`) -- is atomos-syscall's,
+//! held by its own tests.
 
-use std::os::fd::{AsRawFd as _, OwnedFd};
-use std::os::unix::net::UnixListener;
-
-use atomos_location::program::handed;
 use atomos_testkit::run::Run;
-
-/// A listening socket of the test's own, as systemd hands one: named.
-fn listening(directory: &std::path::Path, name: &str) -> (String, OwnedFd) {
-    let listener = UnixListener::bind(directory.join(name)).expect("bound");
-    (name.to_owned(), OwnedFd::from(listener))
-}
-
-/// Technique: boundary (none, one and two descriptors handed); oracle: the
-/// unit file's one socket -- the program serves on exactly one, and a
-/// hand-over of another count is none.
-#[test]
-fn the_one_socket_handed_is_taken_and_no_other_count() {
-    let directory = tempfile::tempdir().expect("a directory");
-    assert!(handed(Vec::new()).is_none());
-    let one = listening(directory.path(), "one");
-    let number = one.1.as_raw_fd();
-    let taken = handed(vec![one]).expect("taken");
-    assert_eq!(taken.as_raw_fd(), number);
-    let two = vec![
-        listening(directory.path(), "first"),
-        listening(directory.path(), "second"),
-    ];
-    assert!(handed(two).is_none());
-}
 
 /// Technique: partition (a count systemd's protocol cannot have handed: one
 /// descriptor named, none open at 3); oracle: `sd_listen_fds(3)` and
