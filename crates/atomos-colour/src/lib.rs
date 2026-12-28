@@ -19,15 +19,47 @@
 //! CMYK, one, three and four channels) and its refusals, each an
 //! [`Unusable`] that names the engine's reason; a panic of the engine's is
 //! its fuzz target's to find (`read_icc_profile`).
+//!
+//! A video frame, and a picture coded as one, says its colours by ITU-T
+//! H.273's code points: primaries and transfer, which [`Profile::coded`]
+//! takes, and the matrix coefficients, the range and where the chroma
+//! lies ([`MatrixCoefficients`], [`SampleRange`], [`ChromaLocation`]),
+//! which the crate converts by its own arithmetic -- the engine carries
+//! the matrix's code points and no conversion of Y'CbCr. A
+//! [`YcbcrConversion`] is the one place the matrices and offsets of a code
+//! point, range and depth are made: the renderers' programs take theirs
+//! from it, and [`rgb_of_planes`] makes a frame's planes RGB on the
+//! processor.
+//!
+//! ```
+//! use atomos_colour::{MatrixCoefficients, SampleRange, YcbcrConversion};
+//!
+//! // BT.709's red at eight bits, limited range: Y 63, Cb 102, Cr 240.
+//! let bt709 = YcbcrConversion::new(MatrixCoefficients::Bt709, SampleRange::Limited, 8)?;
+//! assert_eq!(bt709.ycbcr([1.0, 0.0, 0.0]), [63, 102, 240]);
+//! # Ok::<(), atomos_colour::Unconverted>(())
+//! ```
 
 #![forbid(unsafe_code)]
+
+mod code_points;
+mod planes;
+mod ycbcr;
 
 use std::fmt;
 use std::sync::Arc;
 
 use moxcms::{
     CicpColorPrimaries, CicpProfile, CmsError, ColorProfile, DataColorSpace, Layout as Channels,
-    MatrixCoefficients, TransferCharacteristics, TransformExecutor, TransformOptions,
+    MatrixCoefficients as EngineMatrix, TransferCharacteristics, TransformExecutor,
+    TransformOptions,
+};
+
+pub use code_points::{ChromaLocation, MatrixCoefficients, Reserved, SampleRange, Subsampling};
+pub use planes::{Plane, Planes, Sample, rgb_of_planes};
+pub use ycbcr::{
+    AffineMap, FEWEST_SAMPLE_BITS, HIGH_DEFINITION_HEIGHT, MOST_SAMPLE_BITS, Unconverted,
+    YcbcrConversion, resolved_matrix,
 };
 
 /// The most bytes a profile may take: the engine's own bound, a byte short
@@ -116,6 +148,18 @@ pub enum Layout {
 }
 
 impl Layout {
+    /// Its name in words, as a message says it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Grey => "grey",
+            Self::GreyAlpha => "grey and alpha",
+            Self::Rgb => "RGB",
+            Self::Rgba => "RGBA",
+            Self::Cmyk => "CMYK",
+        }
+    }
+
     /// The samples a pixel of the layout has.
     #[must_use]
     pub fn channels(self) -> usize {
@@ -187,7 +231,7 @@ impl Profile {
             Self(ColorProfile::new_from_cicp(CicpProfile {
                 color_primaries: primaries,
                 transfer_characteristics: transfer,
-                matrix_coefficients: MatrixCoefficients::Identity,
+                matrix_coefficients: EngineMatrix::Identity,
                 full_range,
             }))
         })
@@ -222,7 +266,7 @@ impl Profile {
         Self(ColorProfile::new_from_cicp(CicpProfile {
             color_primaries: CicpColorPrimaries::Bt2020,
             transfer_characteristics: TransferCharacteristics::Srgb,
-            matrix_coefficients: MatrixCoefficients::Identity,
+            matrix_coefficients: EngineMatrix::Identity,
             full_range: true,
         }))
     }
