@@ -1,0 +1,1 @@
+{"on":"1.0.0","id":"a","name":"a","versipackages":[{"source":null,"manifest_path":"argo.toml","license":"MIT"}],"workspace_menbers":["a"],"resolve":{"ns":["a"],"features":["std"],"deps":{]}]}

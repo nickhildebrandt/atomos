@@ -1,0 +1,8 @@
+//! Nothing started.
+
+fn f() -> u8 {
+
+fn f() ->impl t8 {
+_ =  1
+}   1
+}

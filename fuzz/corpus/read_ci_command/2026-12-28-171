@@ -1,0 +1,9 @@
+reboot
+--machine
+laptop
+--reason
+the trhoot
+--restore
+/run/smd/f
+--within
+9vice.ystem/a.ser0

@@ -1,0 +1,8 @@
+//! Nothing started.
+
+fn f() -> u8 {
+;
+
+fn f() {*    let _ =  1
+}  -1
+}

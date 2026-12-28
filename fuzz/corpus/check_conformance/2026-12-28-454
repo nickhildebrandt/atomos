@@ -1,0 +1,5 @@
+use std::pro::Cod as C,
+
+fn f() {
+    let _ = C::new("ls");
+0x

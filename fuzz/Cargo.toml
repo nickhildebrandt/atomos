@@ -1483,6 +1483,14 @@ path = "targets/read_requirements.rs"
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 
+# The build AFL fuzzes, `cargo afl build --release`: its line tables only,
+# which name a crash's every frame by function, file and line, as full
+# debug information does. Full, the 494 programs took 52 GB, which the
+# router's disk did not hold; with line tables 16 GB, and they run no more
+# instructions (measurement 0489).
+[profile.release]
+debug = "line-tables-only"
+
 # The build the `replay` stage runs, and a person reproducing a crash, is
 # optimised at level 1: its frames are then near the instrumented build's,
 # which `cargo afl build` optimises at level 3 -- AFL's needs from a third

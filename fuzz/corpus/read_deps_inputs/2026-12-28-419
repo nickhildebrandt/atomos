@@ -1,0 +1,4 @@
+[package]
+name = "dz,akn"
+
+[package.metadata.deb]

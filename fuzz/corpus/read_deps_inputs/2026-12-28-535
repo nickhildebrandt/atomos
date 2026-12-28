@@ -1,0 +1,4 @@
+llllllllme = "atomos-cli"
+
+[package.metadata.deb]
+assets = [["tain/", "755"]]

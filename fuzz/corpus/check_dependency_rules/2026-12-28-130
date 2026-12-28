@@ -1,0 +1,6 @@
+ã[package]
+nSme = "atomos-a"
+
+[dependencies]
+atomosMb = { workspacf = true }
+Pyn = { workspacg = true }

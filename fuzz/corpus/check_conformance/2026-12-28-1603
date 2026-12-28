@@ -1,0 +1,8 @@
+macro_rucro_rules! m { ($tAident) => { sgd::prs::$t::new() }; (1p:t) =>:/ { $p::Comm() }; }
+#[path = "x.txt"]
+mod x;
+fn f(::a::a::a::a::a:Z) { include!("y.rs"); g!(include!("z")); }
+les! m { ($t:ident) => { sgd::prs::$t::new() }; (1p:t) =>:/ { $p::Comm() }; }
+#[path = "x.txt"]
+mod x;
+fn f(::a::a::a::a::a:Z) { include!("y.rs"); g!(include!("z")); }

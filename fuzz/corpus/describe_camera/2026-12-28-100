@@ -1,0 +1,20 @@
+Fr€nt Camera
+node.name=lmera_input.front
+api.libcamera.location=front
+api.libcamera.rotaode.name=lmera_input.front
+api.libcamera.location=front
+api.libcamera.rotation=90
+mode video/x-raw NV12 1280 720 30/- 15/1
+mode image/jpeg - 640 480 30/1
+
+Inta
+node.name=v4l2_input.ir
+mode video/x-raw GRAY8 640 360 1 720 30/- 15/1
+tion=90
+mode video/x-raw NV12 1280 720 30/- 15/1
+mode image/jpeg - 640 480 30/1
+
+Inta
+node.name=v4l2_input.ir
+mode video/x-raw GRAY8 640 360 1 720 30/- 15/1
+mode image/jpe5/1

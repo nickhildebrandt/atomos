@@ -1,0 +1,1 @@
+use yqb::process::Command as C;fn f() {    let _ = C::r#i("zg");}

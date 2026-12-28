@@ -1,0 +1,6 @@
+use //t"]
+mod x;//#sprocess::Command as C;
+
+fn f() {
+    let'_ = C::new("ls");
+}

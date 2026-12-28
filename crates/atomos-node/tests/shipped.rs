@@ -264,11 +264,14 @@ fn a_receiver_s_answer_is_read_to_its_bound_and_one_longer_is_judged_by_its_stat
     .expect("a client")
     .reaching(&url);
     // Read whole: what the receiver said of the batch is kept, cut to its
-    // first 512 bytes.
+    // first 512 bytes, and said cut short.
     assert_eq!(
         shipping::sent(&client, &url, b"a batch", 0),
         shipping::Outcome::Malformed {
-            why: "x".repeat(512)
+            why: format!(
+                "{} [cut short at 512 bytes of the {LONGEST_ANSWER} it said]",
+                "x".repeat(shipping::MOST_SAID)
+            )
         }
     );
     // Longer: refused as malformed all the same, with nothing said.
