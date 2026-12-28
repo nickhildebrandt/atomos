@@ -3,8 +3,9 @@
 //! The sleep's unit (roadmap M4.176; decision 0310, "Sleep waits"; the
 //! coordinator's ruling of 2026-12-26 on the review's finding 1):
 //! `atomos-hotplug sleep`, which systemd runs before `sleep.target` in the
-//! relay's account ([`crate::relay::ACCOUNT`]), asks the USB admission
-//! service on its socket for the round of the sleep -- every session
+//! relay's account
+//! ([`atomos_hardware_admission_interface::relay::ACCOUNT`]), asks the USB
+//! admission service on its socket for the round of the sleep -- every session
 //! latched, every device decided by it -- and ends once answered. The
 //! machine sleeps only after that round, so a device plugged into the
 //! sleeping machine meets a lock as it wakes, whatever the service hears
@@ -21,6 +22,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
+use atomos_hardware_admission_interface::relay::SOCKET;
 use atomos_journal::Priority;
 use atomos_syscall::event::PollFd;
 use atomos_syscall::time::Timespec;
@@ -66,7 +68,7 @@ enum Unasked {
 /// exit status: 0 where the service answered, 1 where it could not be
 /// asked or did not answer, said.
 pub fn started(root: &Path, journal: &mut dyn Write) -> u8 {
-    asked(&root.join("run").join(interface::SOCKET), BOUND, journal)
+    asked(&root.join("run").join(SOCKET), BOUND, journal)
 }
 
 /// The service at `socket` asked for the round of the sleep, waiting

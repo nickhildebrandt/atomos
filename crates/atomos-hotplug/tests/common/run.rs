@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
+use atomos_hardware_admission_interface::relay::SOCKET;
 use atomos_hotplug::kernel;
 use atomos_hotplug::presence::interface;
 use atomos_hotplug::program::{self, Announcements, Ended, Listener, Places, Relayed, Stop};
@@ -150,7 +151,7 @@ pub(crate) fn places(machine: &Machine) -> Places {
 /// The relay's socket on `machine`, in the service's runtime directory as
 /// on a machine.
 pub(crate) fn socket(machine: &Machine) -> PathBuf {
-    let below = interface::SOCKET
+    let below = SOCKET
         .strip_prefix("atomos-hotplug/")
         .expect("in the runtime directory");
     machine.runtime().join(below)

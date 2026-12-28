@@ -13,6 +13,7 @@ use std::io::Write as _;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
 
+use atomos_hardware_admission_interface::relay::ACCOUNT;
 use atomos_hotplug::kernel;
 use atomos_hotplug::program::{self, Ended};
 use atomos_testkit::timeout::Timeout;
@@ -298,7 +299,7 @@ fn the_relay_s_group_is_the_one_the_service_runs_in_and_never_root_s() {
             format!(
                 "<3>atomos-hotplug: the service runs in root's group, not in the relay's, {}, so \
                  no relay can tell logind's state and nobody counts as present\n",
-                atomos_hotplug::relay::ACCOUNT
+                ACCOUNT
             )
         )
     );
@@ -320,7 +321,7 @@ fn a_peer_is_the_relay_by_the_relay_s_group_and_never_as_root() {
     let other = |uid: u32, gid: u32| {
         format!(
             "the account {uid}, in the group {gid}, is not in the relay's group, {}",
-            atomos_hotplug::relay::ACCOUNT
+            ACCOUNT
         )
     };
     for (uid, gid, group, said) in [

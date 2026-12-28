@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The relay (roadmap M4.176; decision 0310, "The unit"): logind heard on
-//! the system bus by a process of an account of its own, [`ACCOUNT`],
-//! without capability, and told to the USB admission service on its
-//! socket ([`crate::presence::interface`]) -- so that the service, root
+//! the system bus by a process of an account of its own
+//! ([`atomos_hardware_admission_interface::relay::ACCOUNT`]), without
+//! capability, and told to the USB admission service on its socket
+//! ([`crate::presence::interface`]) -- so that the service, root
 //! with no capability, reaches no system bus: systemd and D-Bus take any
 //! process of root's for an administrator, whatever its capabilities
 //! (CONTRIBUTING §12b).
@@ -48,6 +49,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_dbus::address::{self, Address};
 use atomos_error::said;
+use atomos_hardware_admission_interface::relay::SOCKET;
 use atomos_journal::Priority;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
@@ -60,9 +62,6 @@ use crate::presence::logind::Logind;
 use crate::presence::{Heard, Session};
 use crate::program::{Stop, Unstarted};
 use crate::say;
-
-/// The relay's account, as the interface crate names it for every side.
-pub use atomos_hardware_admission_interface::relay::ACCOUNT;
 
 /// How many calls the relay tells ahead of their answers at most: what
 /// logind says meanwhile waits for the next.
@@ -118,7 +117,7 @@ pub fn started<S: Stop>(
     let places = Places {
         bus: system_bus(root),
         sessions: run.join(SESSIONS),
-        socket: run.join(crate::presence::interface::SOCKET),
+        socket: run.join(SOCKET),
     };
     let stop = match stopped() {
         Ok(stop) => stop,

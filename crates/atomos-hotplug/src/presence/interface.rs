@@ -74,10 +74,6 @@ pub fn sleep() -> Call {
     Call::new(SLEEP, Map::new())
 }
 
-/// The socket's directory and the socket, below `/run`, as the interface
-/// crate names them for every side.
-pub use atomos_hardware_admission_interface::relay::{DIRECTORY, SOCKET};
-
 /// The longest message the service reads, NUL not counted: [`HEARD`]
 /// things heard, each with a session's path, and the state beside them.
 pub const LONGEST: usize = 128 * 1024;

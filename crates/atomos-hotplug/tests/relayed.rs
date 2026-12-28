@@ -16,6 +16,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 
+use atomos_hardware_admission_interface::relay::{ACCOUNT, DIRECTORY};
 use atomos_hotplug::presence::interface::{self, Told};
 use atomos_hotplug::presence::logind::LOGIND;
 use atomos_hotplug::presence::{Heard, Session};
@@ -616,7 +617,7 @@ fn the_program_started_as_relay_or_sleep_runs_each_below_the_root() {
     std::os::unix::fs::symlink(bus.path(), run.join("dbus/system_bus_socket"))
         .expect("the system bus's socket");
     std::fs::create_dir_all(run.join("systemd/sessions")).expect("logind's sessions");
-    std::fs::create_dir_all(run.join(interface::DIRECTORY)).expect("the socket's directory");
+    std::fs::create_dir_all(run.join(DIRECTORY)).expect("the socket's directory");
     let started = |words: &[&str]| {
         let (mut ask, stop) = UnixStream::pair().expect("a pair");
         ask.write_all(b"s").expect("asked");
@@ -808,7 +809,7 @@ fn a_connection_of_another_group_is_refused_and_said() {
                 "<4>atomos-hotplug: a connection to the relay's socket is refused, 1 so far: the \
                  account {}, in the group {group}, is not in the relay's group, {}",
                 atomos_syscall::process::geteuid().as_raw(),
-                relay::ACCOUNT
+                ACCOUNT
             )
         ),
         "{journal}"

@@ -36,6 +36,7 @@ use std::path::{Path, PathBuf};
 use atomos_error::said;
 use atomos_hardware_admission_interface::bus::Bus;
 use atomos_hardware_admission_interface::confinement::{Confined, Role};
+use atomos_hardware_admission_interface::relay::{ACCOUNT, SOCKET};
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::drivers::Families;
 use atomos_journal::Priority;
@@ -166,7 +167,7 @@ pub fn started<S: Stop, A: Announcements>(
             .join(String::from_utf8_lossy(&release).as_ref()),
         relayed: seat.map(|seat| Relayed {
             seat: seat.to_owned(),
-            socket: root.join("run").join(interface::SOCKET),
+            socket: root.join("run").join(SOCKET),
             group: relay_group(atomos_syscall::process::getegid().as_raw(), journal),
         }),
     };
@@ -197,7 +198,7 @@ pub fn relay_group(gid: u32, journal: &mut dyn Write) -> Option<u32> {
         format_args!(
             "the service runs in root's group, not in the relay's, {}, so no relay can tell \
              logind's state and nobody counts as present",
-            crate::relay::ACCOUNT
+            ACCOUNT
         ),
     );
     None
@@ -217,7 +218,7 @@ pub enum Stranger {
     /// service runs in none.
     #[error(
         "the account {uid}, in the group {gid}, is not in the relay's group, {}",
-        crate::relay::ACCOUNT
+        ACCOUNT
     )]
     Group {
         /// The peer's user.
