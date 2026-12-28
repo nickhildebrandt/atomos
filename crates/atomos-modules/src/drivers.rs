@@ -595,9 +595,6 @@ impl Legacy for Drivers {
         if categories.contains(&Hardware::Wifi) {
             crate::bus::compiled_policy(ID, SUPPLICANT_POLICY, &supplicant_policy(RADIO_DRIVERS))?;
         }
-        if categories.contains(&Hardware::Bluetooth) {
-            crate::bus::compiled_policy(ID, BLUEZ_POLICY, BLUEZ_POLICY_TEXT)?;
-        }
 
         // The country is an input only where it decides something, so that a
         // machine without a wireless card is not rebuilt because its timezone
