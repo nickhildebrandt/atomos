@@ -1,0 +1,49 @@
+[package]
+name = "atomos-release-record"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What a release's one build attests and its signature covers (decision 0115 as amended 2026-12-24 and 2026-12-28, roadmap M2.14): the build's list of sums, its in-toto statement of SLSA provenance checked against the commit, CHECKS.txt written from the two, and the request and answer the owner carries between the publishing builder and the signing computer; one definition the CI's driver and the release signer share, its SHA-256 atomos's one; never shipped"
+
+[package.metadata.atomos]
+domain = "tools"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The SHA-256 of a file or a value, atomos's one, OpenSSL's, taken in the
+# process: what a list of sums and CHECKS.txt hold (the owner,
+# D-20261227-1526-10; decision 0200's amendment of 2026-12-29).
+atomos-cryptography = { workspace = true }
+# A builder's host name read by DNS's one reader of a host name's text
+# (decision 0271): a pure leaf on nothing of this project.
+atomos-dns = { workspace = true }
+# The statement, in-toto provenance, read and written as JSON by the one
+# reader and writer of it (decision 0007 as amended 2026-12-27).
+atomos-json = { workspace = true }
+# A SHA-256's bytes written as a list writes them, by the one writer of
+# hexadecimal (decision 0053).
+hex = { workspace = true }
+# A moment of the statement's, written in RFC 3339.
+jiff = { workspace = true }
+serde = { features = ["derive"], workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A moment written in RFC 3339 and a list of sums held to their properties
+# over every input.
+proptest = { workspace = true }
+# A directory of a test's own, where a request is laid.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
