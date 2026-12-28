@@ -65,6 +65,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_desktop_kit::motion::Transition;
+use atomos_statistics::{Level, Sample};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 
@@ -427,17 +428,29 @@ pub struct Frames {
 }
 
 impl Frames {
-    /// The `percentile`th of the frames' work (the nearest rank), zero
-    /// where no frame was drawn.
+    /// The frames' work at the `PERCENT`th percentile, 1 to 99 -- one
+    /// outside does not compile -- by the one definition of a quantile
+    /// (`atomos_statistics::Sample::quantile`, decision 0343), to the
+    /// nearest nanosecond; zero where no frame was drawn.
     #[must_use]
-    pub fn work_at(&self, percentile: usize) -> Duration {
-        let mut sorted = self.work.clone();
-        sorted.sort();
-        let rank = (percentile.min(100) * sorted.len()).div_ceil(100);
-        sorted
-            .get(rank.saturating_sub(1))
-            .copied()
-            .unwrap_or_default()
+    pub fn work_at<const PERCENT: u8>(&self) -> Duration {
+        // A frame's work past i64's nanoseconds, 292 years, is held as
+        // their most.
+        let nanoseconds: Vec<i64> = self
+            .work
+            .iter()
+            .map(|work| i64::try_from(work.as_nanos()).unwrap_or(i64::MAX))
+            .collect();
+        Sample::of_integers(&nanoseconds).map_or(Duration::ZERO, |sample| {
+            let at = sample.quantile_rounded(Level::percent::<PERCENT>());
+            Duration::from_nanos(at.unsigned_abs())
+        })
+    }
+
+    /// The most work a frame took; zero where no frame was drawn.
+    #[must_use]
+    pub fn most_work(&self) -> Duration {
+        self.work.iter().max().copied().unwrap_or_default()
     }
 }
 

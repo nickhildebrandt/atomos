@@ -43,6 +43,9 @@ thiserror = { workspace = true }
 tss-esapi = { optional = true, workspace = true }
 
 [dev-dependencies]
+# The median a measurement's runs are said by, the one definition of a
+# quantile (decision 0343).
+atomos-statistics = { workspace = true }
 # The kernel's processor clocks of the process and of its threads, which
 # show that the password derivation computes its lanes on threads other
 # than the caller's (REQ-CRYPTO-265).
