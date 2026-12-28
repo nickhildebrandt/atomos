@@ -7,9 +7,10 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_compositor_interface::frame_record::{Presented, Record};
+use atomos_compositor_interface::frame_record::{self, Presented, Record};
 use atomos_frametrace::scene::{CURSOR, FIRST, PRIMARY, Scene};
 use atomos_frametrace::tracefs::{EVENTS, PROBES};
+use atomos_json::{Map, Value};
 use atomos_testkit::run::Run;
 
 /// The program cargo built for these tests.
@@ -867,6 +868,26 @@ fn compared(records: &Path, trace: &Path) -> Ran {
     ])
 }
 
+/// The compositor's entry holding `records` as `journalctl
+/// --namespace=atomos-record --output=json --all` writes it: the records in
+/// its field, a line each (decision 0352).
+fn records_entry(records: &str) -> String {
+    let mut entry = Map::new();
+    entry.insert("MESSAGE".to_owned(), Value::from(frame_record::MESSAGE));
+    entry.insert(frame_record::FIELD.to_owned(), Value::from(records));
+    Value::Object(entry).to_string() + "\n"
+}
+
+/// [`records_entry`] holding `records`, one JSON object a line.
+fn holding(records: &[Record]) -> String {
+    records_entry(
+        &records
+            .iter()
+            .map(|record| record.json() + "\n")
+            .collect::<String>(),
+    )
+}
+
 /// Verifies: FL-15. Technique: scenario. Oracle: specification -- the
 /// trace the scene wrote, which the records are held to.
 #[test]
@@ -897,20 +918,21 @@ fn the_compositor_s_records_are_held_to_the_trace() {
         rejected: Some(Vec::new()),
         profile: None,
     };
-    let lines = |records: &[Record]| -> String {
-        records.iter().map(|record| record.json() + "\n").collect()
-    };
     let agreeing = written(
         directory.path(),
         "agreeing.jsonl",
-        &lines(&[3, 4, 5].map(|index| record(index, Scene::blank_us(index)))),
+        &holding(&[3, 4, 5].map(|index| record(index, Scene::blank_us(index)))),
     );
     let disagreeing = written(
         directory.path(),
         "disagreeing.jsonl",
-        &lines(&[record(3, Scene::blank_us(3)), record(5, Scene::blank_us(5))]),
+        &holding(&[record(3, Scene::blank_us(3)), record(5, Scene::blank_us(5))]),
     );
-    let malformed = written(directory.path(), "malformed.jsonl", "{\"frame\": 1}\n");
+    let malformed = written(
+        directory.path(),
+        "malformed.jsonl",
+        &records_entry("{\"frame\": 1}\n"),
+    );
     let agreed = compared(&agreeing, &trace);
     assert_eq!(agreed.code, Some(0), "{}", agreed.stderr);
     assert!(

@@ -2133,11 +2133,9 @@ fn a_resolver_that_refuses_or_is_not_reached_is_said_and_a_machine_without_one_i
         (
             Answering::Absent,
             vec![Command::FlushInfra(Servers::All)],
-            vec![
-                "<7>[network-manager-resolver-absent] uplink up again; no resolver to tell, \
-                 nothing listens on /run/unbound/control"
-                    .to_owned(),
-            ],
+            // A debug line, said only where the journal's detail is debug:
+            // the test's journal is at normal, and says nothing of it.
+            Vec::new(),
         ),
     ] {
         let mut fake = Fake::with_cards(&CARDS);

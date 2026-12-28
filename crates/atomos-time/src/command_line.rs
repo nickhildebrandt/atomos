@@ -15,10 +15,12 @@
 //!   backup's thinning -- or why none is ([`crate::trust`]);
 //! - `vouched [forget]`: the latest time the machine vouches for, as the
 //!   TPM's record holds it, printed -- or forgotten ([`crate::vouched`]);
-//! - `retain-journal DAYS KEEPER DIRECTORY... [--optional=DIRECTORY]...`:
-//!   the journal kept for its days by the clock as the service set it
-//!   (decision 0295) -- a directory that may be missing named by the
-//!   option, GNU's way, where systemd writes a `-` before its path.
+//! - `retain-journal DAYS KEEPER DIRECTORY... [--optional=DIRECTORY]...
+//!   [--namespace=NAME=DAYS]...`: the journal kept for its days by the
+//!   clock as the service set it (decision 0295) -- a directory that may be
+//!   missing named by the option, GNU's way, where systemd writes a `-`
+//!   before its path -- and each namespace of journald's named beside it
+//!   for days of its own: the diagnostic record's (decision 0352).
 //!
 //! [`role`] reads an invocation of the tree as the [`Role`] the program
 //! runs.
@@ -28,13 +30,13 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use atomos_arguments::{
-    Argument, Arity, Choice, Command, Exit, FAILURE, Flag, Invocation, Kind, Operand, Program,
-    SUCCESS, USAGE,
+    Argument, Arity, Choice, Command, Exit, FAILURE, Flag, FromArgument, Invocation, Kind, Operand,
+    Program, SUCCESS, USAGE, Unreadable,
 };
 
 use crate::program::{
-    Directory, FORGET, HELD, JUMPED, Keeper, MACHINE_ID, NOT_YET, Retained, STEERED, UNSETTABLE,
-    UNTRUSTED,
+    Directory, FORGET, HELD, JUMPED, Keeper, MACHINE_ID, NOT_YET, Namespace, Retained, STEERED,
+    UNSETTABLE, UNTRUSTED,
 };
 
 /// The time service's command line.
@@ -220,14 +222,35 @@ pub static OPTIONAL: Flag = Flag::long(
 .takes(Argument::new("DIRECTORY", Kind::Path))
 .repeated();
 
-/// `retain-journal DAYS KEEPER DIRECTORY... [--optional=DIRECTORY]...`.
+/// `--namespace=NAME=DAYS`: a namespace of journald's kept beside the
+/// journal for days of its own -- the diagnostic record's (decision 0352).
+pub static NAMESPACE: Flag = Flag::long(
+    "namespace",
+    "a namespace of journald's kept beside the journal for its own days, 1 at least",
+)
+.takes(Argument::new("NAME=DAYS", Kind::Text).read_as::<Namespace>())
+.repeated();
+
+/// A namespace by its word, `NAME=DAYS` ([`Namespace::named`]).
+impl FromArgument for Namespace {
+    fn from_argument(word: &std::ffi::OsStr) -> Result<Self, Unreadable> {
+        Self::named(&String::from_argument(word)?).ok_or_else(|| {
+            Unreadable::because("not a name of letters, digits and dashes, '=' and 1 day at least")
+        })
+    }
+}
+
+/// `retain-journal DAYS KEEPER DIRECTORY... [--optional=DIRECTORY]...
+/// [--namespace=NAME=DAYS]...`.
 pub static RETAIN_JOURNAL: Command = Command {
     description: "Removes the journal's archived files older than the days by the clock as the \
                   time service set it, in this machine's journal in each directory, and ends \
                   with status 4 where it holds files it cannot date. A directory named as an \
                   operand must hold this machine's journal, and its absence is said; one named \
-                  by --optional may be missing.",
-    flags: &[&OPTIONAL],
+                  by --optional may be missing. Each namespace named by --namespace is kept for \
+                  its own days in its directory beside the journal's, in each directory, and is \
+                  never said missing.",
+    flags: &[&OPTIONAL, &NAMESPACE],
     operands: &[
         Operand::new(
             Argument::new("DAYS", Kind::Number).read_as::<NonZeroU32>(),
@@ -326,6 +349,7 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
         let keeper = invocation.operand::<Keeper>(1).ok()?.into_iter().next()?;
         let required = invocation.operand::<PathBuf>(2).ok()?;
         let optional = invocation.values::<PathBuf>(&OPTIONAL).ok()?;
+        let namespaces = invocation.values::<Namespace>(&NAMESPACE).ok()?;
         let directories = required
             .into_iter()
             .map(|path| Directory {
@@ -343,6 +367,7 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
             directories,
             machine: PathBuf::from(MACHINE_ID),
             accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
+            namespaces,
         }))
     } else {
         None
@@ -358,7 +383,7 @@ mod tests {
     use atomos_testkit::command_line::started;
 
     use super::{COMMAND_LINE, Role, role};
-    use crate::program::{Directory, Keeper, MACHINE_ID, Retained};
+    use crate::program::{Directory, Keeper, MACHINE_ID, Namespace, Retained};
 
     /// The role `words` start, or why they start none.
     fn played(words: &[&str]) -> Result<Option<Role>, String> {
@@ -376,16 +401,17 @@ mod tests {
 
     /// Verifies: REQ-ARG-17. Technique: partition -- each command, with and
     /// without its optional operand, the retention over a required
-    /// directory alone and over one of each. Oracle: specification
-    /// (decision 0207's roles; decision 0295's retention, a directory that
-    /// may be missing named by `--optional`).
+    /// directory alone, over one of each, and with a namespace beside the
+    /// journal. Oracle: specification (decision 0207's roles; decision
+    /// 0295's retention, a directory that may be missing named by
+    /// `--optional`; decision 0352's record, named by `--namespace`).
     #[test]
     fn every_command_is_reached_with_its_operands() {
         let directory = |path: &str, required| Directory {
             path: PathBuf::from(path),
             required,
         };
-        let cases: [(&[&str], Role); 14] = [
+        let cases: [(&[&str], Role); 15] = [
             (&["synchronise"], Role::Synchronise),
             (&["steer"], Role::Steer),
             (&["wait", "180"], Role::Wait(Duration::from_secs(180))),
@@ -409,6 +435,7 @@ mod tests {
                     directories: vec![directory("/run/log/journal", true)],
                     machine: PathBuf::from(MACHINE_ID),
                     accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
+                    namespaces: Vec::new(),
                 }),
             ),
             (
@@ -428,6 +455,27 @@ mod tests {
                     ],
                     machine: PathBuf::from(MACHINE_ID),
                     accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
+                    namespaces: Vec::new(),
+                }),
+            ),
+            (
+                &[
+                    "retain-journal",
+                    "--namespace=atomos-record=7",
+                    "90",
+                    "steered",
+                    "/var/log/journal",
+                ],
+                Role::RetainJournal(Retained {
+                    days: 90,
+                    keeper: Keeper::Steerer,
+                    directories: vec![directory("/var/log/journal", true)],
+                    machine: PathBuf::from(MACHINE_ID),
+                    accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
+                    namespaces: vec![Namespace {
+                        name: "atomos-record".to_owned(),
+                        days: 7,
+                    }],
                 }),
             ),
         ];
@@ -439,9 +487,10 @@ mod tests {
     /// Verifies: REQ-ARG-17. Technique: partition, boundary -- no command,
     /// an unknown one, a missing and an extra operand, a number that is
     /// none, 0 days, a sign, a keeper of no word, and systemd's `-` before
-    /// a directory, which getopt reads as options. Oracle: specification
-    /// (GNU's refusals, as `atomos-arguments` words them; days 1 at least,
-    /// decision 0295).
+    /// a directory, which getopt reads as options, and a namespace without
+    /// its days or its name. Oracle: specification (GNU's refusals, as
+    /// `atomos-arguments` words them; days 1 at least, decision 0295 and
+    /// decision 0352).
     #[test]
     fn every_wrong_command_line_is_refused_in_gnu_s_words() {
         let refused = |words: &[&str]| {
@@ -449,7 +498,7 @@ mod tests {
                 .err()
                 .map(|why| why.split_once(": ").map(|(_, why)| why.to_owned()))
         };
-        let cases: [(&[&str], &str); 14] = [
+        let cases: [(&[&str], &str); 16] = [
             (&[], "missing command"),
             (&["trusted", "now"], "extra operand 'now'"),
             (
@@ -491,6 +540,28 @@ mod tests {
             (
                 &["retain-journal", "90", "steered", "-/run/log/journal"],
                 "invalid option -- '/'",
+            ),
+            (
+                &[
+                    "retain-journal",
+                    "--namespace=atomos-record=ninety",
+                    "90",
+                    "steered",
+                    "/var/log/journal",
+                ],
+                "invalid argument 'atomos-record=ninety' for '--namespace': not a name of \
+                 letters, digits and dashes, '=' and 1 day at least",
+            ),
+            (
+                &[
+                    "retain-journal",
+                    "--namespace==90",
+                    "90",
+                    "steered",
+                    "/var/log/journal",
+                ],
+                "invalid argument '=90' for '--namespace': not a name of letters, digits and \
+                 dashes, '=' and 1 day at least",
             ),
         ];
         for (words, why) in cases {

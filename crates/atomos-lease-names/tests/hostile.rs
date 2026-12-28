@@ -348,8 +348,8 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
                     "ATOMOS_LEASE_NAME".to_owned(),
                     format!("{label}.lan.office.example.com"),
                 ),
-                ("ATOMOS_HARDWARE".to_owned(), (*card).to_owned()),
-                ("ATOMOS_ADDRESS".to_owned(), format!("192.168.10.{host}")),
+                ("ATOMOS_PEER_HARDWARE_ADDRESS".into(), (*card).into()),
+                ("ATOMOS_PEER_ADDRESS".into(), format!("192.168.10.{host}")),
                 ("ATOMOS_REASON".to_owned(), (*word).to_owned()),
             ],
         )
