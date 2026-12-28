@@ -21,8 +21,9 @@
 use atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::{
     self, XdgToplevelTagManagerV1,
 };
-use wayland_server::backend::GlobalId;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, GlobalId, New, Resource, Taken,
+};
 
 use crate::quota;
 use crate::xdg::ToplevelData;
@@ -70,8 +71,8 @@ where
         resource: New<XdgToplevelTagManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
@@ -104,7 +105,7 @@ where
 #[macro_export]
 macro_rules! delegate_toplevel_tag {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1: ()] => $crate::toplevel_tag::ToplevelTagState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1: ()] => $crate::toplevel_tag::ToplevelTagState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1: ()] => $crate::toplevel_tag::ToplevelTagState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1: ()] => $crate::toplevel_tag::ToplevelTagState);
     };
 }
