@@ -298,6 +298,7 @@ it is one of a closed set, `block` where it holds others.
 | `sites.rooms.power_feeds` | fact | count | one feed, the assumption that makes the risk analysis stricter (D5) |
 | `sites.power_feeds` | fact | count | one feed, the assumption that makes the risk analysis stricter (D5) |
 | `sites.people` | fact | count | none is assumed: `atomos validate` refuses a site without it, all at once with the line to copy -- how many people work from the site is a fact only the project knows, the headcount the continuity model weighs an outage by (decision 0084, decision 0154) |
+| `sites.hours` | fact | weekly time | `always`: assuming closing hours would make an outage look free (D5) |
 | `sites.cluster` | feature | block | none: the site runs no cluster, and no machine of it runs k3s (decision 0148) |
 | `sites.cluster.machines` | fact | list of text | Refused: which machines run the site's cluster, each a server and a voter of its etcd; nothing else says which machines are its servers |
 | `sites.cluster.advertised_on` | choice | text | choice-not-written: where the members share several networks at fixed addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's |
@@ -452,6 +453,14 @@ it is one of a closed set, `block` where it holds others.
 | `workloads.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
 | `workloads.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
 | `workloads.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
+| `workloads.tolerable_downtime` | fact | duration | none: it states none, and none is judged but what the workloads that depend on it tolerate (decision 0084) |
+| `workloads.recovery_time` | fact | duration | derived from `tolerable_downtime` |
+| `workloads.recovery_point` | fact | duration | none |
+| `workloads.minimum_access` | fact | `read`, `write` | `write`: recovery means full service (D5) |
+| `workloads.minimum_capacity` | fact | share | `100%` (D5) |
+| `workloads.confidentiality` | fact | `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for, unless what depends on it needs more |
+| `workloads.integrity` | fact | `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for, unless what depends on it needs more |
+| `workloads.availability` | consequence | none | BSI 200-2 defines the availability category by the tolerable downtime -- more than 24 hours normal, one to 24 hours high, less than one hour very high -- so it is derived from `tolerable_downtime` and printed, never said twice (decision 0084) |
 | `tests` | list | list of block | none |
 | `tests.name` | identity | text | Refused: the test's name, which its claim carries |
 | `tests.on` | fact | text | none: the test is of the machine whose file writes it |

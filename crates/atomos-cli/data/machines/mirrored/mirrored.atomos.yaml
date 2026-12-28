@@ -34,12 +34,6 @@ pools:
       - name: srv
         path: /srv
 
-# Versions an administrator pushes reach it from the network it is
-# administered on: nobody's network here is the project's own, so none
-# is derived (decision 0098).
-updates:
-  reachable_from: [lan]
-
 acknowledge:
   - warning: root-over-ssh
     digest: 55bf6b7c763b7eb610c54aa1f81614a597785c394e4dbb68ba987549b244823f
@@ -50,3 +44,9 @@ acknowledge:
   - warning: brake-evidence-without-end
     digest: 8cba5e62be9cf7ffafa0d68c741ea7d27b81920d97481edfc60e811d5a66d8ad
     because: the test's machine reaches no time server, and its ESP is thrown away with the test
+
+# Versions an administrator pushes reach it from the network it is
+# administered on: nobody's network here is the project's own, so none
+# is derived (decision 0098).
+updates:
+  reachable_from: [lan]
