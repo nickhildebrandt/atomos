@@ -141,6 +141,17 @@ fn a_locked_password_is_asked_of_the_machine_s_own_shadow_file() {
     assert!(why.starts_with("/etc/shadow "), "{why}");
 }
 
+/// Technique: example. Oracle: specification -- a mount-option claim is
+/// answered by the machine's own mount table (roadmap M22.683).
+#[test]
+fn a_mount_option_is_asked_of_the_machine_s_own_mount_table() {
+    let Answer::Failed(why) = about(&claim("mount-option", &["/", "atomos-no-such-type", "rw"]))
+    else {
+        panic!("no file system of that type is mounted on this machine");
+    };
+    assert_eq!(why, "no atomos-no-such-type file system is seen at /");
+}
+
 #[test]
 fn a_path_without_an_access_control_list_holds_no_entry() {
     let temporary = tempfile::Builder::new()

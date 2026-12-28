@@ -1015,6 +1015,18 @@ opens on a machine with no network as it does on one with a network. How
 the browser itself is confined in a session is the desktop's milestone's
 (M12.1, M12.3).
 
+**The control groups favour the changes an app's start makes** (rule
+R22.51): every start of an app in a unit of its own changes the control
+group hierarchy while the session runs, and the kernel's line of a
+desktop machine has the cgroup2 hierarchy favour such changes
+(`cgroup_favordynmods=true`), at the price the kernel states for it --
+forks and exits take a shared semaphore's slow path. [Measurement
+0216](../measurements/0216-the-start-of-an-app-stage-by-stage.md) holds
+both sides on one guest, in boots alternated with and without the word
+(`desktop_session::the_start_of_an_app_is_measured_stage_by_stage`, a
+QEMU test run by name with `--ignored`). A machine with no desktop session
+keeps the kernel's default.
+
 **The screen keeps the firmware's logo from power-on** (decision 0269):
 the kernel's line of a desktop machine maps every virtual console to a
 framebuffer no driver registers (`fbcon=map:9`), so that the framebuffer
@@ -1041,6 +1053,7 @@ journal keep every line the kernel and systemd say.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `desktop:session` | L3 | `systemctl show --property=ActiveState atomos-desktop.service` says `ActiveState=active` | The person is logged in on the first console with the compositor in the session. The breaker stops the session's unit, and starts it again |
+| `desktop:cgroup/favordynmods` | L2 | `mount-option /sys/fs/cgroup cgroup2 favordynmods`: the own options of the cgroup2 hierarchy seen at its place, as the kernel's mount table shows them to the process that asks -- not a word anywhere in the table | Every start of an app changes the control group hierarchy, and the kernel's line of a desktop machine has it favour such changes (`cgroup_favordynmods=true`, rule R22.51, [measurement 0216](../measurements/0216-the-start-of-an-app-stage-by-stage.md)): what an app's start gains against what forks and exits pay, measured on one guest. Unbreakable: a word of the kernel's line, the default of every later mount and remount of the hierarchy, which no option of it takes away |
 | `desktop:app/<application>` | L3 | `systemctl --user --machine=<person>@.host show --property=LoadState app-<identifier>.service` says `LoadState=loaded` | One claim for each app the image carries -- the Settings and each application chosen, `desktop:app/system_settings`, `desktop:app/files` -- of the person's own service manager, asked the way systemd's manual has root ask it: the app is there to be opened, its unit loaded for the session bus to start when it is used, as no app runs before (rulebook R22.63); whether it runs is the person's. The breaker masks its unit for as long as the machine runs, stopping it where it runs, so that it cannot be opened, and takes the mask away |
 | `desktop:compositor/as-shipped` | L2 | `systemctl show --property=ExecStart atomos-desktop.service` says no `--frame-records` | The compositor of a machine in use starts as it ships: its debug detail -- each frame's record, the diagnosis of ends and frames, the attribution of frames -- is asked for only by `--frame-records`, one of the compositor's words of a test, which only a test image's drop-in gives (the image's own units are held to none of them at its build; the coordinator's ruling Q1, 2026-12-27: no signal, and no argument but a test's, changes what a shipped program does). The breaker lays a drop-in that starts it with `--frame-records`, read by systemd as it is laid; the running compositor is left as it is |
 | `desktop:compositor/undumpable` | L2 | `file-mode`: `/usr/lib/atomos/atomos-compositor` is `0711` | The compositor's program is executable and not readable by the person it runs as, so that the kernel starts it undumpable from its `execve(2)` on, and no other process of the person's reaches the lock's record it is handed at its start (decision 0365). The breaker binds a readable copy over it |

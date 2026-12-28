@@ -1800,7 +1800,7 @@ fn every_process_profiled(config: &Config) -> Expectation {
 
 /// Where the kernel's control groups are, which [`every_process_profiled`]
 /// reads each unit's processes from, as `$0`.
-const CONTROL_GROUPS: &str = "/sys/fs/cgroup";
+const CONTROL_GROUPS: &str = super::CONTROL_GROUP_HIERARCHY;
 
 /// That `AppArmor` refused nothing in this boot, and that the kernel lost
 /// none of its audit records ([`Check::NothingDenied`], roadmap M4.97): read
