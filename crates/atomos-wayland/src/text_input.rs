@@ -56,10 +56,11 @@ use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::{
     self, ChangeCause, ContentHint, ContentPurpose, ZwpTextInputV3,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+use atomos_wayland_server::protocol::WEnum;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::exhausted;
 use crate::geometry::{Logical, Point, Rectangle, Size};
@@ -452,6 +453,7 @@ impl<D> GlobalDispatch<ZwpTextInputManagerV3, TextInputGlobalData, D> for TextIn
 where
     D: GlobalDispatch<ZwpTextInputManagerV3, TextInputGlobalData>
         + Dispatch<ZwpTextInputManagerV3, TextInputManagerData>
+        + Make<ZwpTextInputManagerV3, TextInputManagerData>
         + 'static,
 {
     fn bind(
@@ -461,61 +463,80 @@ where
         resource: New<ZwpTextInputManagerV3>,
         global_data: &TextInputGlobalData,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(
-            resource,
-            TextInputManagerData {
-                inner: Arc::clone(&global_data.inner),
-            },
-        );
+    ) -> Taken {
+        data_init
+            .init(
+                resource,
+                TextInputManagerData {
+                    inner: Arc::clone(&global_data.inner),
+                },
+            )
+            .1
     }
 }
 
 impl<D> Dispatch<ZwpTextInputManagerV3, TextInputManagerData, D> for TextInputState
 where
-    D: Dispatch<ZwpTextInputManagerV3, TextInputManagerData>
-        + Dispatch<ZwpTextInputV3, TextInputData>
-        + 'static,
+    D: Dispatch<ZwpTextInputManagerV3, TextInputManagerData> + 'static,
 {
     fn request(
         _state: &mut D,
-        client: &Client,
+        _client: &Client,
         _manager: &ZwpTextInputManagerV3,
         request: zwp_text_input_manager_v3::Request,
+        _data: &TextInputManagerData,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            // The manager's destructor holds nothing.
+            zwp_text_input_manager_v3::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<ZwpTextInputManagerV3, TextInputManagerData, D> for TextInputState
+where
+    D: Dispatch<ZwpTextInputV3, TextInputData> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        client: &Client,
+        _manager: &ZwpTextInputManagerV3,
+        making: zwp_text_input_manager_v3::Making,
         data: &TextInputManagerData,
         handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        if let zwp_text_input_manager_v3::Request::GetTextInput { id, .. } = request {
-            let instance = Arc::new(Mutex::new(Instance::default()));
-            let input = data_init.init(
-                id,
-                TextInputData {
-                    inner: Arc::clone(&data.inner),
-                    instance: Arc::clone(&instance),
-                },
+    ) -> Taken {
+        let zwp_text_input_manager_v3::Making::GetTextInput { id, .. } = making;
+        let instance = Arc::new(Mutex::new(Instance::default()));
+        let (input, taken) = data_init.init(
+            id,
+            TextInputData {
+                inner: Arc::clone(&data.inner),
+                instance: Arc::clone(&instance),
+            },
+        );
+        let mut inner = locked(&data.inner);
+        if count_of(&inner.inputs, &client.id()) >= quota::TEXT_INPUTS {
+            drop(inner);
+            exhausted(
+                client,
+                handle,
+                &format!("a client may make {} text inputs", quota::TEXT_INPUTS),
             );
-            let mut inner = locked(&data.inner);
-            if count_of(&inner.inputs, &client.id()) >= quota::TEXT_INPUTS {
-                drop(inner);
-                exhausted(
-                    client,
-                    handle,
-                    &format!("a client may make {} text inputs", quota::TEXT_INPUTS),
-                );
-                return;
-            }
-            // A text input made while its client has the focus is told so,
-            // as a keyboard made then is.
-            if let Some(focus) = &inner.focus
-                && focus.id().same_client_as(&input.id())
-            {
-                input.enter(focus);
-                locked(&instance).entered = Some(focus.clone());
-            }
-            inner.inputs.push((input, instance));
+            return taken;
         }
-        // Destroy, the manager's destructor, holds nothing.
+        // A text input made while its client has the focus is told so, as a
+        // keyboard made then is.
+        if let Some(focus) = &inner.focus
+            && focus.id().same_client_as(&input.id())
+        {
+            input.enter(focus);
+            locked(&instance).entered = Some(focus.clone());
+        }
+        inner.inputs.push((input, instance));
+        taken
     }
 }
 
@@ -612,9 +633,10 @@ where
 #[macro_export]
 macro_rules! delegate_text_input {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3: $crate::text_input::TextInputGlobalData] => $crate::text_input::TextInputState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3: $crate::text_input::TextInputManagerData] => $crate::text_input::TextInputState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3: $crate::text_input::TextInputData] => $crate::text_input::TextInputState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3: $crate::text_input::TextInputGlobalData] => $crate::text_input::TextInputState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3: $crate::text_input::TextInputManagerData] => $crate::text_input::TextInputState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3: $crate::text_input::TextInputManagerData] => $crate::text_input::TextInputState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3: $crate::text_input::TextInputData] => $crate::text_input::TextInputState);
     };
 }
 
@@ -624,7 +646,7 @@ mod tests {
     use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::{
         ContentHint, ContentPurpose,
     };
-    use wayland_server::WEnum;
+    use atomos_wayland_server::protocol::WEnum;
 
     use super::{Preedit, Surrounding, TextState};
 

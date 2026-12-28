@@ -20,12 +20,12 @@ use atomos_wayland_protocols::presentation_time::client::wp_presentation_feedbac
 };
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback as server_feedback;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
+use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy;
 use wayland_client::WEnum;
 use wayland_client::backend::ObjectId;
 use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_server::Resource as _;
 
 use common::World;
 use common::client::Event;
@@ -318,12 +318,12 @@ fn feedback_outlives_the_object_that_made_it() {
 
 #[test]
 fn the_global_is_served_at_its_version() {
-    let display = wayland_server::Display::<Server>::new().expect("a display");
+    let display = atomos_wayland_server::Display::<Server>::new().expect("a display");
     let state = PresentationState::new::<Server>(&display.handle());
     let info = display
         .handle()
         .backend_handle()
-        .global_info(state.global())
+        .global_info(&state.global())
         .expect("the global");
     assert_eq!(
         (info.interface.name, info.version),

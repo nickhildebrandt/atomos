@@ -5,15 +5,15 @@
 // this crate's ATTRIBUTION.md; restructured for atomos.
 
 //! An interface's server side: the type a compositor holds an object of the
-//! interface by, which `wayland-server` reads each request into and writes
-//! each event from, and a method for each event.
+//! interface by, which `atomos-wayland-server` reads each request into and
+//! writes each event from, and a method for each event.
 
 use proc_macro2::{Ident, TokenStream};
 use quote::quote;
 
 use crate::Error;
 use crate::documentation::{documented, outer};
-use crate::messages::{self, Direction};
+use crate::messages::{self, Direction, Part};
 use crate::naming::{camel, ident, snake};
 use crate::object::{
     cut, identity, interface_notes, malformed, method_documentation, parameter, too_many_arguments,
@@ -27,10 +27,29 @@ pub(crate) fn generated(scope: &Scope<'_>) -> Result<TokenStream, Error> {
     let table = scope.table(&interface.name, &interface.name)?;
     let enumerations = crate::enumerations::generated(&interface.enumerations);
     let constants = messages::constants(interface);
-    let requests =
-        messages::enumeration(scope, "Request", Direction::Received, &interface.requests)?;
-    let events = messages::enumeration(scope, "Event", Direction::Sent, &interface.events)?;
+    let requests = messages::enumeration(
+        scope,
+        "Request",
+        Direction::Received,
+        &interface.requests,
+        Part::Plain,
+    )?;
+    let makings = messages::enumeration(
+        scope,
+        "Making",
+        Direction::Received,
+        &interface.requests,
+        Part::Making,
+    )?;
+    let events = messages::enumeration(
+        scope,
+        "Event",
+        Direction::Sent,
+        &interface.events,
+        Part::Every,
+    )?;
     let resource = resource(scope, &name, &table)?;
+    let served = served(scope, &name);
     let methods = methods(scope)?;
     let documentation = outer(&documented(
         interface.description.as_ref(),
@@ -43,6 +62,7 @@ pub(crate) fn generated(scope: &Scope<'_>) -> Result<TokenStream, Error> {
         #enumerations
         #constants
         #requests
+        #makings
         #events
 
         #documentation
@@ -56,6 +76,7 @@ pub(crate) fn generated(scope: &Scope<'_>) -> Result<TokenStream, Error> {
 
         #identity
         #resource
+        #served
 
         impl #name {
             #methods
@@ -65,7 +86,7 @@ pub(crate) fn generated(scope: &Scope<'_>) -> Result<TokenStream, Error> {
     })
 }
 
-/// The implementation of `wayland_server::Resource`.
+/// The implementation of `atomos_wayland_server::Resource`.
 fn resource(scope: &Scope<'_>, name: &Ident, table: &TokenStream) -> Result<TokenStream, Error> {
     let interface = scope.interface;
     let messages::Reading { body, functions } = messages::reading(scope, &interface.requests)?;
@@ -81,9 +102,15 @@ fn resource(scope: &Scope<'_>, name: &Ident, table: &TokenStream) -> Result<Toke
     } else {
         quote!(display)
     };
+    let permit = if making(scope) {
+        quote!(permit)
+    } else {
+        quote!(_permit)
+    };
     Ok(quote! {
         impl Resource for #name {
             type Request = Request;
+            type Making = Making;
             type Event<'event> = #event;
 
             #[inline]
@@ -106,7 +133,7 @@ fn resource(scope: &Scope<'_>, name: &Ident, table: &TokenStream) -> Result<Toke
                 self.data
                     .as_ref()
                     .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-                    .map(|data| &data.udata)
+                    .map(ResourceData::udata)
             }
 
             #[inline]
@@ -123,8 +150,8 @@ fn resource(scope: &Scope<'_>, name: &Ident, table: &TokenStream) -> Result<Toke
                 if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
                     return Err(InvalidId);
                 }
-                let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-                let data = display.get_object_data(id.clone()).ok();
+                let version = display.object_info(&id).map_or(0, |info| info.version);
+                let data = display.get_object_data(&id).ok();
                 Ok(Self {
                     id,
                     version,
@@ -140,8 +167,9 @@ fn resource(scope: &Scope<'_>, name: &Ident, table: &TokenStream) -> Result<Toke
 
             fn parse_request(
                 #display: &DisplayHandle,
-                message: Message<ObjectId, OwnedFd>,
-            ) -> Result<(Self, Self::Request), DispatchError> {
+                message: Message<ObjectId, Kept<OwnedFd>>,
+                #permit: Permit,
+            ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
                 #body
             }
 
@@ -161,6 +189,44 @@ fn resource(scope: &Scope<'_>, name: &Ident, table: &TokenStream) -> Result<Toke
 
         #functions
     })
+}
+
+/// Whether the interface has a request that makes an object.
+fn making(scope: &Scope<'_>) -> bool {
+    scope
+        .interface
+        .requests
+        .iter()
+        .any(|request| messages::makes(scope.side, Direction::Received, request))
+}
+
+/// The implementation of `atomos_wayland_server::Served`: the requests
+/// that make an object handed to the state's `Make`, which answers each
+/// with the receipt of the object taken; of an interface with none, no
+/// `Make` asked for.
+fn served(scope: &Scope<'_>, name: &Ident) -> TokenStream {
+    let (generics, body) = if making(scope) {
+        (
+            quote!(<U, D: Make<Self, U>>),
+            quote!(<D as Make<Self, U>>::make(
+                state, client, resource, making, data, display, data_init
+            )),
+        )
+    } else {
+        (quote!(<U, D>), quote!(match making {}))
+    };
+    let names = if making(scope) {
+        quote!(state: &mut D, client: &Client, resource: &Self, making: Making, data: &U, display: &DisplayHandle, data_init: &mut DataInit<'_, D>)
+    } else {
+        quote!(_state: &mut D, _client: &Client, _resource: &Self, making: Making, _data: &U, _display: &DisplayHandle, _data_init: &mut DataInit<'_, D>)
+    };
+    quote! {
+        impl #generics Served<U, D> for #name {
+            fn make(#names) -> Taken {
+                #body
+            }
+        }
+    }
 }
 
 /// A method for each event, which sends it; a failure to send -- the

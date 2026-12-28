@@ -4,29 +4,27 @@
 //! client's requests ends that client alone and never the session
 //! (desktop-quality ST-7, ST-8; rules R22.32, R22.33).
 //!
-//! `wayland-server` dispatches every client in one call,
-//! `Display::dispatch_clients`, and three things a single client can do
-//! there end or freeze every other one:
+//! The server's side of the wire (`atomos_wayland_server`) dispatches one
+//! client at a time, and three things a single client can do there would
+//! end or freeze every other one:
 //!
 //! - **A handler that panics.** Under `panic = "abort"` the process ends;
 //!   under `panic = "unwind"` the panic leaves the call, and nothing says
 //!   whose request it was. Here each client is dispatched by itself
-//!   (`Backend::dispatch_single_client`) inside `catch_unwind`: the client
-//!   whose request failed is told `wl_display.error` `implementation` and
+//!   (`Display::dispatch_client`) inside `catch_unwind`: the client whose
+//!   request failed is told `wl_display.error` `implementation` and
 //!   disconnected, its objects destroyed, and the line [`Dropped::Failed`]
-//!   says it. Unwinding out of the backend is sound there: the backend
-//!   gives up its lock before it calls a handler and holds no state of the
-//!   request across it. A panic *inside* the backend, which holds its lock,
-//!   poisons it; nothing can be dispatched after that, and [`Error::Backend`]
-//!   ends the session rather than leave it half alive. What a handler
-//!   changed before it panicked stays changed: the handlers validate a
-//!   request before they act on it (R22.32), so a panic is met before the
-//!   first change as a rule, and the client's own objects go with it. The
-//!   backend destroys a disconnected client's objects at the next dispatch
-//!   of any client: a destructor that panics there is said as the client
-//!   being dispatched, and the destructors after it in that clean-up do
-//!   not run. Both end with the backend's adoption (roadmap M22.5), which
-//!   cleans up after each client on its own.
+//!   says it. Unwinding out of the display is sound there: it lets go of
+//!   its lock before it calls a handler, holds no state of the request
+//!   across it, and panics under its lock in nothing of its own (the
+//!   porting record's F-15, closed by the adoption of roadmap M22.5). What
+//!   a handler changed before it panicked stays changed: the handlers
+//!   validate a request before they act on it (R22.32), so a panic is met
+//!   before the first change as a rule, and the client's own objects go
+//!   with it. The objects of the clients ended outside a dispatch of theirs
+//!   are destroyed before any client is read (`Display::clean_up`), so that
+//!   a destructor that panics there is said as theirs, and the destructors
+//!   after it in that clean-up do not run.
 //! - **A client that never stops writing.** The backend reads a client
 //!   until its socket is empty, so such a client holds the compositor for
 //!   as long as it writes. A deadline thread shuts its socket for reading
@@ -49,12 +47,13 @@
 //!   the steal is measured; a client that makes the compositor allocate
 //!   until the machine reclaims is still held by [`quota::OBJECTS`] and the
 //!   per-object bounds. And a client is charged its requests alone: the
-//!   backend destroys the objects of clients gone at the end of a dispatch
-//!   -- the client's own, once it hung up, or another's it ended while
-//!   serving this one -- and that clean-up is the compositor's work,
-//!   charged to no one ([`account`]): the shell's panel, stopped, was once
-//!   ended as a flood for the destruction of its own objects (block
-//!   panelbudget).
+//!   display runs the destructors queued since the last clean-up -- the
+//!   objects the compositor was done with, whatever client they are of --
+//!   and those of the client where its dispatch ended it, at the end of
+//!   the dispatch, and tells each handler's part (`meter::Part`); that
+//!   clean-up is the compositor's work, charged to no one ([`account`]):
+//!   the shell's panel, stopped, was once ended as a flood for the
+//!   destruction of its own objects (block panelbudget).
 //! - **What a call's time went to.** Each kind of message a dispatch
 //!   handles is counted with the processor time its handlers used, once
 //!   the call used [`quota::ACCOUNTED_TIME`] ([`account`]); a call past it
@@ -84,11 +83,21 @@
 //!   the client -- at the end of the dispatch in which it was posted, or of
 //!   the next one where it was posted outside of one.
 //!
-//! Which clients have something to read is asked of the kernel in one
-//! `poll(2)` over the clients' sockets, each a duplicate of the descriptor
-//! the backend holds; the duplicate is what the deadline shuts. A client
-//! the backend disconnected is forgotten, and its duplicate closed, at the
-//! end of the dispatch that disconnected it.
+//! Which clients have something to read is asked of the display's epoll
+//! instance, which names the clients ready ([`Display::ready_clients`]),
+//! and each is found among those served by its id, directly: what a wake
+//! does for the clients ready does not grow with the number served
+//! (archreview-r70). They are dispatched in the order they connected, as
+//! they were before the epoll named them: the protocol orders no two
+//! clients' requests, and the kernel promises no order of its ready list.
+//! What a wake does for every client served is to ask, before any is read
+//! and after the last, whether it was ended and whether the display let go
+//! of it -- a few looks under a lock for each -- since a client is ended
+//! outside its own dispatch as well, by another's request or by the
+//! compositor, and the display names no client ended among those ready. Each client is kept with a duplicate of its socket,
+//! which the deadline shuts and the waker watches. A client the display
+//! disconnected is forgotten, and its duplicate closed, at the end of the
+//! dispatch that disconnected it.
 //!
 //! What a client is told in pieces goes only where its connection has room
 //! ([`Clients::room`]); a connection awaited makes
@@ -103,6 +112,7 @@ mod room;
 mod spent;
 
 use std::any::Any;
+use std::collections::HashMap;
 use std::fmt;
 use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
@@ -112,15 +122,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use wayland_server::backend::{ClientId, DisconnectReason};
-use wayland_server::{Client, Display, DisplayHandle};
+use atomos_wayland_server::meter::Part;
+use atomos_wayland_server::{Client, ClientId, DisconnectReason, Display, DisplayHandle};
 
 use crate::access::ClientAccess;
 use crate::quota;
-use account::{Account, Accounting, Costs};
+use account::{Account, Accountant, Accounting, Costs};
 use clock::{Clock, Monotonic};
 use connections::{Admission, Connections, Refused, Unsaid};
 use deadline::{Deadline, Disarmed};
@@ -170,7 +178,16 @@ impl Ending {
 /// The clients of a display, each dispatched on its own.
 #[derive(Debug)]
 pub struct Clients {
+    /// The clients served, in the order they connected.
     served: Vec<Served>,
+    /// Each client's place in `served`, by its id: how a client the
+    /// display names is found, at a cost the number served does not
+    /// change.
+    places: HashMap<ClientId, usize>,
+    /// How many times a client was looked up by its id: what a test holds
+    /// the work of a wake to.
+    #[cfg(test)]
+    looked_up: std::cell::Cell<usize>,
     /// The connections served, counted against their holders and the
     /// total.
     connections: Connections,
@@ -318,6 +335,13 @@ pub enum Dropped {
         /// How many it held when counted.
         objects: usize,
     },
+    /// It read too little of what it was told: the events queued for it
+    /// came past `atomos_wayland_server::bounds::OUTGOING_BYTES` or
+    /// `OUTGOING_DESCRIPTORS`.
+    Backlogged {
+        /// Its process.
+        pid: Option<i32>,
+    },
     /// It was ended with `wl_display.error`: a request the protocol
     /// forbids, or a bound past which the compositor keeps nothing more of
     /// it.
@@ -385,6 +409,14 @@ impl fmt::Display for Dropped {
                 quota::DISPATCH_TIME.as_millis(),
                 judged.said(),
                 costliest(costs)
+            ),
+            Self::Backlogged { pid } => write!(
+                formatter,
+                "{} was disconnected: it read too little of what it was told, and more than the \
+                 {} bytes or {} descriptors the compositor queues for one waited",
+                who(*pid),
+                quota::OUTGOING_BYTES,
+                quota::OUTGOING_DESCRIPTORS
             ),
             Self::Objects { pid, objects } => write!(
                 formatter,
@@ -518,18 +550,14 @@ impl Unserved {
 /// Why the clients cannot be dispatched at all.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The clients' sockets could not be polled.
+    /// The display's epoll instance could not be asked which clients are
+    /// ready.
     #[error("the clients' sockets could not be polled")]
-    Poll(#[source] atomos_syscall_process::Errno),
+    Poll(#[source] io::Error),
     /// The dispatching thread's processor clock, which the deadline
     /// counts, could not be read.
     #[error("the dispatching thread's processor clock could not be read")]
     Clock(#[source] atomos_syscall_process::Errno),
-    /// A panic inside the backend, which held its lock, poisoned its state.
-    #[error(
-        "the Wayland backend failed while it held its state, and no client can be served any more"
-    )]
-    Backend,
 }
 
 impl Clients {
@@ -560,6 +588,9 @@ impl Clients {
         let began = clock.now();
         Ok(Self {
             served: Vec::new(),
+            places: HashMap::new(),
+            #[cfg(test)]
+            looked_up: std::cell::Cell::new(0),
             connections: Connections::new(),
             deadline: Deadline::on(
                 quota::DISPATCH_TIME,
@@ -615,14 +646,7 @@ impl Clients {
         let client = display
             .insert_client(stream, Arc::<ClientAccess>::clone(&access))
             .map_err(Unserved::Socket)?;
-        // Its outgoing buffer bounded, whatever the display's default: what
-        // the backend may hold queued for it, descriptors among it, is what
-        // the compositor's descriptor limit counts (`quota::HELD_DESCRIPTORS`).
-        wayland_backend::server::Handle::set_client_max_buffer_size(
-            &display.backend_handle(),
-            client.id(),
-            quota::OUTGOING_BYTES,
-        );
+        self.places.insert(client.id(), self.served.len());
         self.served.push(Served {
             id: client.id(),
             socket,
@@ -631,7 +655,7 @@ impl Clients {
             ending_said: false,
             _admission: admission,
             // Its `wl_display`, which no message of its own made.
-            counted: objects(display, client.id()),
+            counted: objects(display, &client.id()),
             since: 0,
             spent: Spent::default(),
             watch: None,
@@ -652,9 +676,7 @@ impl Clients {
     /// process gone, or a socket with no peer.
     #[must_use]
     pub fn peer_pidfd(&self, id: &ClientId) -> Option<Result<OwnedFd, Errno>> {
-        self.served
-            .iter()
-            .find(|served| served.id == *id)
+        self.served(id)
             .map(|served| atomos_syscall::net::sockopt::socket_peerpidfd(&*served.socket))
     }
 
@@ -666,9 +688,7 @@ impl Clients {
     /// the next dispatch.
     #[must_use]
     pub fn room(&self, display: &DisplayHandle, id: &ClientId) -> usize {
-        self.served
-            .iter()
-            .find(|served| served.id == *id)
+        self.served(id)
             .map_or(0, |served| room::room(display, id, &served.socket))
     }
 
@@ -735,36 +755,77 @@ impl Clients {
         std::mem::take(&mut self.held)
     }
 
-    /// Dispatches every client with something to read, each on its own,
-    /// with `state`; forgets the clients the backend disconnected.
+    /// Dispatches every client with something to read, each on its own and
+    /// in the order they connected, with `state`; forgets the clients the
+    /// display disconnected.
     ///
     /// # Errors
     ///
-    /// When the sockets cannot be polled, the dispatching thread's clock
-    /// cannot be read, or the backend's state was poisoned.
+    /// When the display cannot be asked which clients are ready, or the
+    /// dispatching thread's clock cannot be read.
     pub fn dispatch<D: 'static>(
         &mut self,
         display: &mut Display<D>,
         state: &mut D,
     ) -> Result<(), Error> {
         self.clean_killed(display, state)?;
-        for ready in self.ready()? {
+        for ready in self.ready(display)? {
             self.dispatch_one(display, state, ready)?;
         }
+        // The clients ended in another's dispatch -- told more than they
+        // read by its requests -- whose objects that dispatch left.
+        self.clean_killed(display, state)?;
         self.say_refused();
+        self.forget_gone(display);
+        Ok(())
+    }
+
+    /// Forgets the clients the display let go of, each said ended, and
+    /// finds the rest at their new places where one went.
+    fn forget_gone<D: 'static>(&mut self, display: &Display<D>) {
         let handle = display.handle();
         let backend = handle.backend_handle();
-        // A client forgotten closes its duplicate, the backend its own
+        let before = self.served.len();
+        // A client forgotten closes its duplicate, the display its own
         // socket before: the kernel takes it out of the waker's instance.
         let ended = &mut self.ended;
         self.served.retain(|served| {
-            let alive = backend.get_client_data(served.id.clone()).is_ok();
+            let alive = backend.get_client_data(&served.id).is_ok();
             if !alive {
                 ended.push(Ended { pid: served.pid });
             }
             alive
         });
-        Ok(())
+        if self.served.len() != before {
+            self.places = self
+                .served
+                .iter()
+                .enumerate()
+                .map(|(place, served)| (served.id.clone(), place))
+                .collect();
+        }
+    }
+
+    /// The place among those served of the client `id`.
+    fn place(&self, id: &ClientId) -> Option<usize> {
+        #[cfg(test)]
+        self.looked_up.set(self.looked_up.get() + 1);
+        self.places.get(id).copied()
+    }
+
+    /// The client `id`, where it is served.
+    fn served(&self, id: &ClientId) -> Option<&Served> {
+        self.served.get(self.place(id)?)
+    }
+
+    /// The client `id`, to change: once where it is served, else not at
+    /// all -- each caller's client is served, and a loop over it leaves no
+    /// line for a case that does not come.
+    fn served_mut(&mut self, id: &ClientId) -> impl Iterator<Item = &mut Served> {
+        let place = self.place(id);
+        place
+            .and_then(|place| self.served.get_mut(place))
+            .into_iter()
     }
 
     /// Says, once, each client the protocol ended -- with `wl_display.error`
@@ -782,6 +843,9 @@ impl Clients {
                     code: error.code,
                     message: error.message,
                 });
+            } else if served.access.backlogged() {
+                served.ending_said = true;
+                self.dropped.push(Dropped::Backlogged { pid: served.pid });
             }
         }
     }
@@ -789,31 +853,31 @@ impl Clients {
     /// Takes the ending of the client `id` as said, by the line about to be
     /// pushed: what ended it is no refusal of the protocol's to say again.
     fn ending_said(&mut self, id: &ClientId) {
-        for served in self.served.iter_mut().filter(|served| served.id == *id) {
+        for served in self.served_mut(id) {
             served.ending_said = true;
         }
     }
 
-    /// Destroys the objects of the clients the backend disconnected outside
+    /// Destroys the objects of the clients the display disconnected outside
     /// a dispatch of theirs -- for events they never read, as the
-    /// compositor sent them -- before any client is dispatched: the backend
-    /// destroys them at the next dispatch of any client, which would charge
-    /// their destructors to that client's deadline, and a failure among
-    /// them to that client.
+    /// compositor or another client's requests sent them, or ended by a
+    /// bound -- before any client is dispatched and again after the last,
+    /// so that their destructors are never charged to another client's
+    /// deadline, nor a failure among them to another client: a client's
+    /// dispatch cleans up after itself alone
+    /// (`atomos_wayland_server::Display::dispatch_client`).
     fn clean_killed<D: 'static>(
         &mut self,
         display: &mut Display<D>,
         state: &mut D,
     ) -> Result<(), Error> {
-        let mut alive = Vec::new();
-        display
-            .handle()
-            .backend_handle()
-            .with_all_clients(|id| alive.push(id));
+        // The display tells a client's data as it ends the client: one
+        // ended is either cleaned up already, which a clean-up passes
+        // over, or among those this one destroys.
         let killed = self
             .served
             .iter()
-            .find(|served| !alive.contains(&served.id))
+            .find(|served| served.access.is_disconnected())
             .map(|served| (served.id.clone(), served.pid));
         // One clean-up destroys the objects of every client disconnected;
         // a failure in it is said as the first of them.
@@ -823,32 +887,29 @@ impl Clients {
         }
     }
 
-    /// The clients whose sockets have something to read, or were closed:
-    /// asked without a wait. Even so, the kernel's `do_poll` looks for a
-    /// pending signal before it returns with nothing ready: a signal that is
-    /// handled interrupts it, and it is asked again.
-    fn ready(&self) -> Result<Vec<Ready>, Error> {
-        let mut asked: Vec<PollFd<'_>> = self
-            .served
-            .iter()
-            .map(|served| PollFd::new(&*served.socket, PollFlags::IN))
-            .collect();
-        let now = Timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        atomos_syscall::event::poll(&mut asked, Some(&now)).map_err(Error::Poll)?;
-        Ok(self
-            .served
-            .iter()
-            .zip(asked)
-            .filter(|(_, asked)| !asked.revents().is_empty())
-            .map(|(served, _)| Ready {
-                id: served.id.clone(),
-                pid: served.pid,
-                socket: Arc::clone(&served.socket),
+    /// The clients the display names ready -- with something to read, or
+    /// hung up -- among those served, each found by its id, in the order
+    /// they connected.
+    fn ready<D: 'static>(&self, display: &Display<D>) -> Result<Vec<Ready>, Error> {
+        let mut ready: Vec<(usize, Ready)> = display
+            .ready_clients()
+            .map_err(Error::Poll)?
+            .into_iter()
+            .filter_map(|id| {
+                let place = self.place(&id)?;
+                let served = self.served.get(place)?;
+                Some((
+                    place,
+                    Ready {
+                        id,
+                        pid: served.pid,
+                        socket: Arc::clone(&served.socket),
+                    },
+                ))
             })
-            .collect())
+            .collect();
+        ready.sort_unstable_by_key(|(place, _)| *place);
+        Ok(ready.into_iter().map(|(_, ready)| ready).collect())
     }
 
     /// Dispatches the client `ready` names under its deadline, and ends it
@@ -869,14 +930,14 @@ impl Clients {
                 .arm(socket, watched.is_some())
                 .map_err(Error::Clock)?,
         );
-        let accounting = Accounting::begin(&dispatch, Some(id));
+        let accounting = Accounting::begin(&dispatch, Part::Requests);
         // The machine's times at the start of the first dispatch of a client
         // watched, and at the end of each: inside the dispatch's time, so
         // that what the samples cost is the client's, and no client makes
         // the compositor sample for nothing.
         let first = (watched == Some(false)).then(|| self.machine.sample(dispatch.thread));
         let dispatched = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            display.backend().dispatch_single_client(state, id.clone())
+            display.dispatch_client(state, id, &Accountant)
         }));
         let last_sample = watched.map(|_| self.machine.sample(dispatch.thread));
         let (account, last) = accounting.end();
@@ -951,21 +1012,16 @@ impl Clients {
         owner: &ClientId,
         panic: &(dyn Any + Send),
     ) -> Result<(), Error> {
-        let pid = self
-            .served
-            .iter()
-            .find(|served| served.id == *owner)
-            .and_then(|served| served.pid);
+        let pid = self.served(owner).and_then(|served| served.pid);
         self.ending_said(owner);
         self.dropped.push(Dropped::Failed {
             pid,
             cause: format!("as its objects were destroyed: {}", cause(panic)),
         });
-        backend_answers(display)?;
         if display
             .handle()
             .backend_handle()
-            .get_client_data(owner.clone())
+            .get_client_data(owner)
             .is_ok()
         {
             self.end(display, state, owner, pid, Ending::Implementation)?;
@@ -1005,9 +1061,7 @@ impl Clients {
     /// [`quota::JUDGED_TIME`], and if so whether the machine's times were
     /// sampled for it yet.
     fn watched(&self, id: &ClientId) -> Option<bool> {
-        self.served
-            .iter()
-            .find(|served| served.id == *id)
+        self.served(id)
             .and_then(|served| served.watch.as_ref())
             .map(|watch| watch.observation.is_some())
     }
@@ -1030,9 +1084,8 @@ impl Clients {
         last: Option<&Sample>,
     ) -> Option<(Judged, Costs)> {
         let mut past = None;
-        // The one client of this id; dispatched, it is served until the
-        // dispatch's end.
-        for served in self.served.iter_mut().filter(|served| served.id == *id) {
+        // Dispatched, the client is served until the dispatch's end.
+        for served in self.served_mut(id) {
             let window = served.spent.add(span, used);
             if let (Some(watch), Some(last)) = (&mut served.watch, last) {
                 if let Some(first) = first.take() {
@@ -1079,7 +1132,7 @@ impl Clients {
         display
             .handle()
             .backend_handle()
-            .kill_client(id.clone(), DisconnectReason::ConnectionClosed);
+            .kill_client(id, DisconnectReason::ConnectionClosed);
         self.clean(display, state, id, pid)
     }
 
@@ -1095,14 +1148,13 @@ impl Clients {
     ) -> Result<(), Error> {
         let handle = display.handle();
         let mut ended = None;
-        // The one client of this id; dispatched, it is served until the
-        // dispatch's end.
-        for served in self.served.iter_mut().filter(|served| served.id == *id) {
+        // Dispatched, the client is served until the dispatch's end.
+        for served in self.served_mut(id) {
             served.since = served.since.saturating_add(messages);
             if served.counted.saturating_add(served.since) > quota::OBJECTS
                 && served.since >= RECOUNT
             {
-                served.counted = objects(&handle, id.clone());
+                served.counted = objects(&handle, id);
                 served.since = 0;
                 if served.counted > quota::OBJECTS {
                     ended = Some((served.pid, served.counted));
@@ -1129,21 +1181,20 @@ impl Clients {
         pid: Option<i32>,
         ending: Ending,
     ) -> Result<(), Error> {
-        let handle = display.handle();
-        // After a panic the backend is asked first whether it can still
-        // be: poisoned, every call into it panics.
-        std::panic::catch_unwind(AssertUnwindSafe(|| {
-            crate::compositor::post_display_error(id, &handle, ending.code(), ending.message());
-        }))
-        .map_err(|_| Error::Backend)?;
+        crate::compositor::post_display_error(
+            id,
+            &display.handle(),
+            ending.code(),
+            ending.message(),
+        );
         self.clean(display, state, id, pid)
     }
 
-    /// Destroys the objects of the disconnected client `id`: the backend
-    /// does so at a dispatch, of any client, after the disconnection, and
-    /// this is one of it, watched as a clean-up, charged to no one. A
-    /// handler that panics as they are destroyed is the client's failure
-    /// too.
+    /// Destroys the objects of the disconnected clients, the client `id`
+    /// among them: the display's clean-up, watched as one, charged to no
+    /// one. A handler that panics as they are destroyed is the client's
+    /// failure too, and the destructors after it in that clean-up do not
+    /// run.
     fn clean<D: 'static>(
         &mut self,
         display: &mut Display<D>,
@@ -1152,10 +1203,9 @@ impl Clients {
         pid: Option<i32>,
     ) -> Result<(), Error> {
         let watch = Rc::new(self.deadline.watch().map_err(Error::Clock)?);
-        let accounting = Accounting::begin(&watch, None);
-        let cleaned = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            display.backend().dispatch_single_client(state, id.clone())
-        }));
+        let accounting = Accounting::begin(&watch, Part::CleanUp);
+        let cleaned =
+            std::panic::catch_unwind(AssertUnwindSafe(|| display.clean_up(state, &Accountant)));
         let (account, _gone) = accounting.end();
         let disarmed = self.deadline.disarm(&watch);
         self.held_past(pid, false, &disarmed, &account);
@@ -1165,25 +1215,14 @@ impl Clients {
                 pid,
                 cause: format!("as its objects were destroyed: {}", cause(panic.as_ref())),
             });
-            backend_answers(display)?;
         }
         Ok(())
     }
 }
 
-/// Whether the backend still answers after a panic in a call into it:
-/// poisoned, every call into it panics.
-fn backend_answers<D: 'static>(display: &mut Display<D>) -> Result<(), Error> {
-    let handle = display.handle();
-    std::panic::catch_unwind(AssertUnwindSafe(|| {
-        handle.backend_handle().with_all_clients(|_| {});
-    }))
-    .map_err(|_| Error::Backend)
-}
-
-/// The objects the backend holds for the client `id`: none for a client
+/// The objects the display holds for the client `id`: none for a client
 /// gone, which the next dispatch forgets.
-fn objects(display: &DisplayHandle, id: ClientId) -> usize {
+fn objects(display: &DisplayHandle, id: &ClientId) -> usize {
     let mut objects = 0_usize;
     let _gone = display
         .backend_handle()
@@ -1202,10 +1241,72 @@ fn cause(panic: &(dyn Any + Send)) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write as _;
+    use std::os::unix::net::UnixStream;
+    use std::path::Path;
+    use std::sync::Arc;
     use std::time::Duration;
 
+    use atomos_testkit::wire;
+    use atomos_wayland_server::Display;
+
     use super::account::{Cost, Costs, Kind, Message};
-    use super::{Dropped, Ended, Ending, Held, Judged, cause};
+    use super::{
+        Clients, Dropped, Ended, Ending, Held, Judged, Machine, Monotonic, ThreadClocks, cause,
+    };
+    use crate::access::{ClientAccess, SandboxIdentity};
+
+    /// Verifies: M22.5 (archreview-r70: what a wake does for the clients
+    /// ready does not grow with the number served). Technique: metamorphic
+    /// -- 1, 10 and 50 clients served, the last of them to connect with a
+    /// request. Oracle: the count of the clients looked up by their ids, the
+    /// same whatever the number served; a lookup that went through the
+    /// clients served, as `Vec::contains` and `Iterator::find` did, counts
+    /// each client it passes.
+    #[test]
+    fn a_wake_looks_up_the_clients_ready_alone_whatever_the_number_served() {
+        let looked_up = |connected: usize| {
+            let mut display = Display::<()>::new().expect("a display");
+            // A machine that takes nothing, none of its sources there.
+            let none = Path::new("/nonexistent/atomos-wayland-test");
+            let machine = Machine::at(none.join("stat"), none.join("task"), None);
+            let mut clients =
+                Clients::on(machine, Monotonic, ThreadClocks).expect("the deadline's thread");
+            // Each client a sandboxed app's instance of its own: the bound
+            // of one process's connections would refuse the seventeenth.
+            let mut peers: Vec<UnixStream> = (0..connected)
+                .map(|instance| {
+                    let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+                    let access = ClientAccess::sandboxed(SandboxIdentity {
+                        instance_id: Some(instance.to_string()),
+                        ..SandboxIdentity::default()
+                    });
+                    clients
+                        .insert(&mut display.handle(), ours, Arc::new(access))
+                        .expect("served");
+                    theirs
+                })
+                .collect();
+            let last = peers.last_mut().expect("a client");
+            last.write_all(&wire::sync(2)).expect("written");
+            clients.looked_up.set(0);
+            clients.dispatch(&mut display, &mut ()).expect("dispatched");
+            display.flush_clients().expect("flushed");
+            let events = wire::read_events(last).expect("its events");
+            assert!(
+                events
+                    .iter()
+                    .any(|event| (event.object, event.opcode) == (2, 0)),
+                "the request answered: {events:?}"
+            );
+            clients.looked_up.get()
+        };
+        let one = looked_up(1);
+        assert_eq!([looked_up(10), looked_up(50)], [one, one]);
+        // Found once to be dispatched, then once each for whether it is
+        // watched, for its window and for its count of objects.
+        assert_eq!(one, 4);
+    }
 
     #[test]
     fn a_client_ended_is_told_the_code_of_its_cause_and_nothing_of_the_compositor() {

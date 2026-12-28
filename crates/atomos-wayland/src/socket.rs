@@ -26,7 +26,7 @@ use std::time::Duration;
 use atomos_event_loop::{EventSource, Poll, PostAction, Readiness, Token, TokenFactory};
 use atomos_serving::accepting::{self, Accepting, Said};
 use atomos_syscall::net::sockopt::socket_peerpidfd;
-use wayland_server::ListeningSocket;
+use atomos_wayland_server::{ListeningSocket, Unheld};
 
 /// What the socket hands the compositor.
 #[derive(Debug)]
@@ -135,10 +135,8 @@ const FREE: std::ops::Range<u8> = 1..33;
 /// was taken.
 const FREE_NAMES: &str = "every name of wayland-1 to wayland-32";
 
-/// Why a socket was not bound in its directory. wayland-server's own error
-/// keeps no errno of the lock file it could not open and names
-/// `XDG_RUNTIME_DIR` whatever directory was asked; this names the
-/// directory and the name.
+/// Why a socket was not bound in its directory, named by the directory and
+/// the name the compositor asked for.
 #[derive(Debug, thiserror::Error)]
 pub enum Unbound {
     /// The socket's lock file could not be made in the directory: the
@@ -168,16 +166,11 @@ impl ListeningSocketSource {
     /// there -- or the name is taken.
     pub fn bind(runtime: &Path, name: &str) -> Result<Self, Unbound> {
         let path = runtime.join(name);
-        match ListeningSocket::bind_absolute(path.clone()) {
+        match ListeningSocket::bind(&path) {
             Ok(socket) => Ok(Self::of(socket, name)),
-            // bind_absolute never reads the environment: an unset runtime
-            // directory is a directory it could not write in, as it is.
-            Err(
-                wayland_server::BindError::PermissionDenied
-                | wayland_server::BindError::RuntimeDirNotSet,
-            ) => Err(Unbound::Unwritable(runtime.to_owned())),
-            Err(wayland_server::BindError::AlreadyInUse) => Err(Unbound::Taken(name.to_owned())),
-            Err(wayland_server::BindError::Io(source)) => Err(Unbound::Io { path, source }),
+            Err(Unheld::Unwritable(_)) => Err(Unbound::Unwritable(runtime.to_owned())),
+            Err(Unheld::Taken(_)) => Err(Unbound::Taken(name.to_owned())),
+            Err(Unheld::Io(source)) => Err(Unbound::Io { path, source }),
         }
     }
 

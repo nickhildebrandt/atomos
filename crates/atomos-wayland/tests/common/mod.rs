@@ -15,6 +15,7 @@ pub(crate) mod client;
 pub(crate) mod history;
 pub(crate) mod lock;
 pub(crate) mod server;
+pub(crate) mod table;
 pub(crate) mod transfer;
 pub(crate) mod typist;
 
@@ -35,6 +36,7 @@ use atomos_wayland_protocols::xdg_shell::client::xdg_positioner::XdgPositioner;
 use atomos_wayland_protocols::xdg_shell::client::xdg_surface::XdgSurface;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::XdgToplevel;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
+use atomos_wayland_server::{Client, Display, DisplayHandle, Resource};
 use wayland_client::backend::ObjectId;
 use wayland_client::backend::protocol::{Argument, Message, ProtocolError};
 use wayland_client::protocol::wl_buffer::WlBuffer;
@@ -50,7 +52,6 @@ use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
 use wayland_client::protocol::wl_subsurface::WlSubsurface;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
-use wayland_server::{Client, Display, DisplayHandle, Resource};
 
 use client::{Event, Heard};
 use server::{Kept, Served, Server};

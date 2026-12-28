@@ -21,9 +21,12 @@ use std::ops::{BitAnd, BitOr, BitOrAssign};
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::WireString;
 use crate::wayland::interfaces::WL_SEAT_INTERFACE;
@@ -239,9 +242,35 @@ pub const EVENT_NAME_SINCE: u32 = 2;
 /// This event's opcode on the wire.
 pub const EVENT_NAME_OPCODE: u16 = 1;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
+    /// release the seat object
+    ///
+    /// ```text
+    /// Using this request a client can tell the server that it is not going to
+    /// use the seat object anymore.
+    /// ```
+    ///
+    /// A destructor: once it is received, the object is gone.
+    ///
+    /// Since version 5 of the interface.
+    Release,
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Release => 3,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// return pointer object
     ///
     /// ```text
@@ -290,20 +319,9 @@ pub enum Request {
         /// seat touch interface
         id: New<wl_touch::WlTouch>,
     },
-    /// release the seat object
-    ///
-    /// ```text
-    /// Using this request a client can tell the server that it is not going to
-    /// use the seat object anymore.
-    /// ```
-    ///
-    /// A destructor: once it is received, the object is gone.
-    ///
-    /// Since version 5 of the interface.
-    Release,
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
@@ -311,7 +329,6 @@ impl Request {
             Self::GetPointer { .. } => 0,
             Self::GetKeyboard { .. } => 1,
             Self::GetTouch { .. } => 2,
-            Self::Release => 3,
         }
     }
 }
@@ -442,6 +459,8 @@ impl std::hash::Hash for WlSeat {
 impl Resource for WlSeat {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -464,7 +483,7 @@ impl Resource for WlSeat {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -481,8 +500,8 @@ impl Resource for WlSeat {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -498,8 +517,9 @@ impl Resource for WlSeat {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -507,10 +527,10 @@ impl Resource for WlSeat {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => read_get_pointer(display, arguments),
-            1 => read_get_keyboard(display, arguments),
-            2 => read_get_touch(display, arguments),
-            3 => Some(Request::Release),
+            0 => read_get_pointer(display, permit, arguments).map(Parsed::Making),
+            1 => read_get_keyboard(display, permit, arguments).map(Parsed::Making),
+            2 => read_get_touch(display, permit, arguments).map(Parsed::Making),
+            3 => Some(Parsed::Request(Request::Release)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -552,37 +572,57 @@ impl Resource for WlSeat {
 /// `get_pointer`, read from its arguments; none where they are not what its table says.
 fn read_get_pointer(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(id)) = arguments.next() else {
         return None;
     };
-    let id = New::wrap(wl_pointer::WlPointer::from_id(display, id).ok()?);
-    Some(Request::GetPointer { id })
+    let id = permit.new_object(wl_pointer::WlPointer::from_id(display, id).ok()?);
+    Some(Making::GetPointer { id })
 }
 
 /// `get_keyboard`, read from its arguments; none where they are not what its table says.
 fn read_get_keyboard(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(id)) = arguments.next() else {
         return None;
     };
-    let id = New::wrap(wl_keyboard::WlKeyboard::from_id(display, id).ok()?);
-    Some(Request::GetKeyboard { id })
+    let id = permit.new_object(wl_keyboard::WlKeyboard::from_id(display, id).ok()?);
+    Some(Making::GetKeyboard { id })
 }
 
 /// `get_touch`, read from its arguments; none where they are not what its table says.
 fn read_get_touch(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(id)) = arguments.next() else {
         return None;
     };
-    let id = New::wrap(wl_touch::WlTouch::from_id(display, id).ok()?);
-    Some(Request::GetTouch { id })
+    let id = permit.new_object(wl_touch::WlTouch::from_id(display, id).ok()?);
+    Some(Making::GetTouch { id })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for WlSeat {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl WlSeat {
@@ -648,8 +688,8 @@ impl WlSeat {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: WL_SEAT_INTERFACE.name,
         opcode,
