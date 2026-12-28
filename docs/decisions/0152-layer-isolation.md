@@ -31,7 +31,10 @@ whose units outlive their kill fails by their names, and the attacks after
 it are not judged, never a pass · **Amended 2026-12-27** (block foldtraind,
 QA's effect of a474931de2, the coordinator's ruling of 08:15): the attack
 round -- one way freezes and thaws a unit for every claim, and every freeze
-is thawed whichever step failed ·
+is thawed whichever step failed · **Amended 2026-12-28** (block
+stormqueues, measurement 0491): §3 -- the service manager's scope,
+`init.scope`, at the base's share of a busy processor; §6 -- neither
+`system.slice` at it nor `PrivatePIDs=`; §8 -- `layers:manager_share` ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -110,7 +113,17 @@ third of its pace beside a busy workload at equal shares and all of it at
    filled it wherever its swap was not bounded. A floor the base does not
    use is not taken from anybody: the kernel protects only what the base
    holds, up to it. And it is ahead of the workload on a busy processor,
-   `CPUWeight=` 1000 to 100.
+   `CPUWeight=` 1000 to 100; so is the service manager, PID 1, whose scope
+   `init.scope` takes the base's share by a drop-in: every unit's start,
+   the base's own among them, goes through it, and a fork bomb above leaves
+   it every orphan to reap. *(Amended 2026-12-28, measurement 0491: at
+   systemd's default, beside the workload, PID 1 waited a median 5.9 s of
+   each minute's storm for a processor, at the base's share 1.6 s, on the
+   built image too. The base's starts followed less firmly: past 2 s 19 of
+   228 became 15 of 348 (p = 0.04), past 5 s 4 became 1 (p = 0.08), each
+   guest's first storm left out; the built image had 6 of 335 past 5 s,
+   and 2 storms of 36 failed whole in the test console's lock. The base
+   itself ran as much. `system.slice` stays at the default (§6).)*
 4. **The workload is bounded, throttled, its swap bounded and its tasks
    counted**: `MemoryMax=` the memory less the floor and the room kept (a
    twentieth, at least a gibibyte or a quarter of the memory, whichever is
@@ -255,7 +268,12 @@ third of its pace beside a busy workload at equal shares and all of it at
    datasets is decision 0094's reservations, already on every pool, which
    kept the base writing with the pool filled; the workload gets no quota of
    its own, since a reservation is what keeps the base's room whatever fills
-   the rest.
+   the rest. *(Amended 2026-12-28, measurement 0491: nor `system.slice` at
+   the base's share of a busy processor -- the bus daemon in it waited
+   under a second of each minute's fork bomb either way, and journald in it
+   under a flood of lines would take as much as the base; nor
+   `PrivatePIDs=` on the workload's units, which kept the bomb's orphans
+   from PID 1 and left the base's starts no faster.)*
 7. **The keyring is above the network, and nothing below it waits for it.**
    Its unit is ordered before nothing the network is up by; NetworkManager
    asks it as its secret agent, and a connection that needs a secret comes
@@ -275,8 +293,9 @@ third of its pace beside a busy workload at equal shares and all of it at
    (decision 0067) and does nothing on a version marked good. A person at
    the console may still take any time: only what needs a secret waits.
    The early key's halt stays (below).
-8. **Claims on every image**: `layers:floor`, `layers:workload_bounded`
-   and `layers:tasks_from_the_start` (L2), and `layers:lower_layers_serve` (L3) -- the workload frozen, killed
+8. **Claims on every image**: `layers:floor`, `layers:workload_bounded`,
+   `layers:manager_share` (amended 2026-12-28, measurement 0491) and
+   `layers:tasks_from_the_start` (L2), and `layers:lower_layers_serve` (L3) -- the workload frozen, killed
    and stopped, with a stand-in of the claim's own so that an empty workload
    is asked too, and the base serving throughout: the same runs of its
    services, a process started in it each time, its stall for memory and the

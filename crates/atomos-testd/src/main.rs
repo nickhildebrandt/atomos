@@ -269,6 +269,9 @@ fn main() -> ExitCode {
         (under_test && !deferred).then_some(&measuring),
         &say,
     );
+    // The journal on the console again, where the round took it off for its
+    // attacks (measurement 0491), and said.
+    attacks.ended_said(&say);
 
     // Asked for on this boot: every claim that held, broken, asked again, and
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it

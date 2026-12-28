@@ -39,7 +39,7 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\ngestures\noverview\nwindow-switcher\nfiles-resize\nfiles-resize-reference\nlid\ncamera\nsound\nwifi\nidle-memory\nrollback-trial\nrollback\nidle-lit\nidle-blanked\nattack-surface\napp-memory\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
+        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\ngestures\noverview\nwindow-switcher\nfiles-resize\nfiles-resize-reference\nlid\ncamera\nsound\nwifi\nidle-memory\nrollback-trial\nrollback\nidle-lit\nidle-blanked\nattack-surface\napp-memory\nstorm\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
@@ -72,6 +72,30 @@ fn a_command_line_that_does_not_read_ends_with_two_and_says_why() {
         String::from_utf8_lossy(&out.stderr),
         "atomos-hardware-harness: no claim is called \"hibernate\"\n"
     );
+}
+
+/// Verifies: M4.222. Technique: partition. Oracle: specification.
+#[test]
+fn a_bomb_s_word_outside_the_workload_s_slice_starts_nothing_and_says_why() {
+    // The test's own group is no workload's: were it, the program asked
+    // below would grow a fork bomb there.
+    let groups = std::fs::read_to_string("/proc/self/cgroup").expect("this test's group");
+    assert!(
+        !groups.contains("::/workload.slice"),
+        "a test run in the workload's slice: {groups}"
+    );
+    for word in ["bomb", "bomb-fed"] {
+        let out = Run::new(PROGRAM)
+            .args([word])
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(out.status.code(), Some(2), "{word}: {out:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("starts only in workload.slice"),
+            "{word}: {out:?}"
+        );
+    }
 }
 
 #[test]

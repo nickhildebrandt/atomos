@@ -22,6 +22,7 @@ pub mod renderer;
 pub mod resize;
 pub mod rollback;
 pub mod sound;
+pub mod storm;
 pub mod surface;
 pub mod suspend;
 pub mod thermal;
@@ -70,6 +71,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::IdleBlanked => idle::run(idle::Panel::Blanked, machine, settings),
         Claim::AttackSurface => surface::run(machine, settings),
         Claim::AppMemory => app_memory::run(machine, settings),
+        Claim::Storm => storm::run(machine, settings),
     }
 }
 
@@ -109,6 +111,7 @@ mod tests {
             (Claim::IdleBlanked, include_str!("power.rs")),
             (Claim::AttackSurface, include_str!("surface.rs")),
             (Claim::AppMemory, include_str!("app_memory.rs")),
+            (Claim::Storm, include_str!("storm.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {
