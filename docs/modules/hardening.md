@@ -341,7 +341,12 @@ masked (above); logind is told `NAutoVTs=0` and `ReserveVT=0`
 terminal a person switches to and reserves none; and the units themselves
 -- `getty@.service`, its alias `autovt@.service`, `serial-getty@.service`,
 `console-getty.service`, `container-getty@.service` and Debian's
-`getty-static.service` -- are not unpacked ([apt](apt.md)).
+`getty-static.service` -- are not unpacked ([apt](apt.md)), nor is the
+target they are ordered before, `getty.target` ("Login Prompts"), with
+`getty-pre.target` and the link that pulls it in: only the logins name
+them in systemd 257's units, and a boot would otherwise announce the
+target reached with no login there (`hardening:consoles/login-prompts`,
+roadmap M4.235).
 
 What a console carries is one declared set,
 `atomos_config::expectations::CONSOLES`, each with what a person sees of
@@ -828,6 +833,7 @@ Not taken, each with its reason:
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs` -- none of a package's: the kernel's own list leaves it out, as `hardening:modules/blocked` holds. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:generator_masked/systemd-ssh-generator`, `/systemd-debug-generator`, `/systemd-fstab-generator`, `/systemd-getty-generator` | L2 | `/etc/systemd/system-generators/<name>` is a link to `/dev/null` | systemd runs none of the four ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)). Broken by the link pointed elsewhere |
 | `hardening:consoles/logind-file` | L1 | `/etc/systemd/logind.conf.d/atomos-consoles.conf` says `NAutoVTs=0` and `ReserveVT=0` | logind is told to start no login on a virtual terminal and to reserve none (D-20261226-1715) |
+| `hardening:consoles/login-prompts` | L2 | `systemctl show --property=LoadState getty.target` says `LoadState=not-found` | systemd knows no target of the logins on a console, "Login Prompts", so no boot announces it reached: it went with the logins (roadmap M4.235). Broken by a target of that name added in `/etc/systemd/system` and systemd told to read its units again, and mended by taking it away |
 | `hardening:consoles/logind` | L3 | logind's own `NAutoVTs` property, read over the bus, is `u 0` | logind starts no login when a person switches to a virtual terminal. Broken by the file moved aside and logind told to read its configuration again, and mended the same way |
 | `hardening:consoles/emergency` | L3 | `systemctl show --property=ExecStart emergency.service` holds `argv[]=/usr/lib/atomos/atomos-init emergency ;` | emergency mode runs atomos-init's message as the manager holds it, every drop-in read, a generator's in `/run` too, which the image's audit never sees. Broken by a drop-in in `/run/systemd/system` that runs `systemd-sulogin-shell` again and a reload, mended by taking it away |
 | `hardening:consoles/rescue` | L3 | `systemctl show --property=ExecStart rescue.service` holds `argv[]=/usr/lib/atomos/atomos-init rescue ;` | rescue mode alike, broken and mended alike |

@@ -47,6 +47,9 @@ use crate::tls::{WITHIN, connected};
 /// The usage `audit-ssh` says when it is called otherwise.
 const USAGE: &str = "audit-ssh: <address> <port>";
 
+/// The usage `identify-ssh` says when it is called otherwise.
+const IDENTIFY_USAGE: &str = "identify-ssh: <address> <port>";
+
 /// What the auditor identifies itself as (RFC 4253, section 4.2).
 const IDENTIFICATION: &[u8] = b"SSH-2.0-atomos_testd\r\n";
 
@@ -106,6 +109,72 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// `identify-ssh <address> <port>`: the identification the SSH server at
+/// the address sends every client before anything is agreed (RFC 4253,
+/// section 4.2), on a line of its own, where it names the software alone;
+/// where it names Debian or a package's revision as well, each of those a
+/// line and a failure ([`named`]) -- as where it could not be heard, which
+/// it says after `identify-ssh: `.
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn identify(arguments: &[String]) -> ExitCode {
+    let [address, port] = arguments else {
+        eprintln!("{IDENTIFY_USAGE}");
+        return ExitCode::FAILURE;
+    };
+    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
+        eprintln!("identify-ssh: {address}:{port} is no address and port");
+        return ExitCode::FAILURE;
+    };
+    match offered(SocketAddrV4::new(address, port)) {
+        Ok(offer) => {
+            let found = named(&offer.identification);
+            if found.is_empty() {
+                println!("{}", offer.identification);
+                ExitCode::SUCCESS
+            } else {
+                for finding in &found {
+                    println!("{finding}");
+                }
+                ExitCode::FAILURE
+            }
+        }
+        Err(why) => {
+            eprintln!("identify-ssh: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// What a server's `identification` names beyond the protocol, the
+/// software and its version (`SSH-2.0-OpenSSH_10.0p2`), each a finding:
+/// Debian's name, in any case, and a package's revision -- Debian's
+/// `+deb<release>u<update>`, or a word of the comments after the software
+/// with a part after a `-` that begins with a digit, as `Debian-7` and
+/// `Ubuntu-3ubuntu13` say it. None where it names the software alone.
+fn named(identification: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    if identification.to_ascii_lowercase().contains("debian") {
+        found.push(format!("{identification}: it names Debian"));
+    }
+    let comments = identification
+        .split_once(' ')
+        .map_or("", |(_, comments)| comments);
+    let revised = identification.contains("+deb")
+        || comments.split(' ').any(|word| {
+            word.split('-')
+                .skip(1)
+                .any(|part| part.starts_with(|first: char| first.is_ascii_digit()))
+        });
+    if revised {
+        found.push(format!("{identification}: it names a package's revision"));
+    }
+    found
 }
 
 /// What the server at `address` offers a client: connected to within
@@ -458,6 +527,84 @@ mod tests {
         let (_held, at) = atomos_testkit::listening::refusing();
         let why = offered(at).expect_err("nobody answers");
         assert!(why.starts_with(&format!("{at}: ")), "{why}");
+    }
+
+    /// Verifies: REQ-IMAGE-363. Technique: equivalence partitioning of
+    /// identifications -- the software alone, Debian's default with and
+    /// without an update, another distribution's revision, Debian's name
+    /// alone, a revision alone. Oracle: RFC 4253 section 4.2, and the
+    /// lines Debian's and Ubuntu's sshd send.
+    #[test]
+    fn an_identification_that_names_the_software_alone_holds_and_debian_or_a_revision_is_found() {
+        assert_eq!(super::named("SSH-2.0-OpenSSH_10.0p2"), Vec::<String>::new());
+        assert_eq!(super::named("SSH-2.0-OpenSSH_9.9"), Vec::<String>::new());
+        let both = |identification: &str| {
+            vec![
+                format!("{identification}: it names Debian"),
+                format!("{identification}: it names a package's revision"),
+            ]
+        };
+        for debian in [
+            "SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u4",
+            "SSH-2.0-OpenSSH_10.0p2 Debian-7",
+            "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3",
+        ] {
+            assert_eq!(super::named(debian), both(debian), "{debian}");
+        }
+        assert_eq!(
+            super::named("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13"),
+            ["SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13: it names a package's revision"]
+        );
+        assert_eq!(
+            super::named("SSH-2.0-OpenSSH_10.0p2 debian"),
+            ["SSH-2.0-OpenSSH_10.0p2 debian: it names Debian"]
+        );
+        assert_eq!(
+            super::named("SSH-2.0-OpenSSH_10.0p2+deb13u4"),
+            ["SSH-2.0-OpenSSH_10.0p2+deb13u4: it names a package's revision"]
+        );
+        // A comment that is no revision: a word with no digit after a `-`.
+        assert_eq!(
+            super::named("SSH-2.0-OpenSSH_10.0p2 hardened-build"),
+            Vec::<String>::new()
+        );
+    }
+
+    /// Verifies: REQ-IMAGE-363. Technique: partition. Oracle: specification.
+    #[test]
+    fn identify_ssh_is_called_with_an_address_and_a_port_and_holds_a_bare_identification() {
+        let exit = |code: std::process::ExitCode| format!("{code:?}");
+        let called = |words: &[&str]| {
+            let arguments: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+            exit(super::identify(&arguments))
+        };
+        let failed = exit(std::process::ExitCode::FAILURE);
+        assert_eq!(called(&["10.0.0.1"]), failed);
+        assert_eq!(called(&["gateway", "22"]), failed);
+        let bare = Offer {
+            identification: "SSH-2.0-OpenSSH_10.0p2".to_owned(),
+            ..atomos_s()
+        };
+        let (at, server) = serving(opening(&bare));
+        assert_eq!(
+            called(&[&at.ip().to_string(), &at.port().to_string()]),
+            exit(std::process::ExitCode::SUCCESS)
+        );
+        server.join().expect("the server ends");
+        // Debian's default: found.
+        let (at, server) = serving(opening(&atomos_s()));
+        assert_eq!(
+            called(&[&at.ip().to_string(), &at.port().to_string()]),
+            failed
+        );
+        server.join().expect("the server ends");
+        // Nothing heard: no identification to hold.
+        let (at, server) = serving(Vec::new());
+        assert_eq!(
+            called(&[&at.ip().to_string(), &at.port().to_string()]),
+            failed
+        );
+        server.join().expect("the server ends");
     }
 
     /// Verifies: REQ-TEST-847. Technique: partition. Oracle: specification.

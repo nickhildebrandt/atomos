@@ -12,8 +12,9 @@ use std::time::Duration;
 
 use atomos_uri::{Authority, Host};
 
+use super::dhcp::Waiter;
 use super::{PATIENCE, Prober, itself};
-use crate::answer::{Answer, Ran, Said, content, output_within};
+use crate::answer::{Answer, Ran, Said, content, output_within, value};
 
 /// A TLS server an audit names, as `tls` writes one, read by atomos-uri's
 /// one reader of an authority: its name -- or an IPv4 address; never an
@@ -86,15 +87,15 @@ impl Prober {
     pub(super) fn audited_by(
         &self,
         (network, on): (&str, &str),
-        target: &str,
-        should: bool,
+        (target, should): (&str, bool),
+        doing: (Asker<'_>, Waiter<'_>),
     ) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
         let found = match (target, tls_target(target)) {
-            ("ssh", _) => ssh_found(&from.namespace, address),
+            ("ssh", _) => ssh_found(&from.namespace, address, doing),
             // A site of the machine's reads no declared exception.
             (_, Some((name, port, how))) => tls_found(
                 &from.namespace,
@@ -168,45 +169,95 @@ const SSH_BURST: u32 =
 const AUDIT_REFILL: Duration =
     Duration::from_secs((SSH_BURST * 60).div_ceil(SSH_PER_MINUTE) as u64 + 2);
 
-/// What the SSH auditor makes of the SSH server at `address`, asked from
-/// inside `namespace` as a client meets it: held where it finds nothing,
-/// its raw answer all the auditor said, by its digest.
-pub(super) fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
-    clean_held(ssh_found(namespace, address))
+/// What runs a command of the prober's within a bound: [`output_within`],
+/// or a test's stand-in, which records what it was asked.
+pub(super) type Asker<'a> = &'a dyn Fn(&[&str], Duration) -> Result<Ran, String>;
+
+impl Prober {
+    /// What the machine's SSH server says to a client from `network` at its
+    /// address on `on`, by `kind`: `ssh-audited`, held where the SSH
+    /// auditor finds nothing ([`ssh_found`]), its raw answer all the
+    /// auditor said, by its digest; `ssh-identified`, held where its
+    /// identification names the software alone ([`identification_held`]).
+    /// Each is this daemon run again inside the namespace it asks from, by
+    /// `doing`'s asker, and the waiter then waits out [`AUDIT_REFILL`].
+    pub(super) fn ssh_asked(
+        &self,
+        kind: &str,
+        (network, on): (&str, &str),
+        doing: (Asker<'_>, Waiter<'_>),
+    ) -> Answer {
+        match self.approach(network, on) {
+            Ok((from, address)) if kind == "ssh-identified" => {
+                let ran = ssh_ran(&from.namespace, address, "identify-ssh", doing);
+                let ran = ran
+                    .as_ref()
+                    .map(|ran| (ran.worked, ran.printed.as_str(), ran.complained()))
+                    .map_err(String::as_str);
+                identification_held(ran)
+            }
+            Ok((from, address)) => clean_held(ssh_found(&from.namespace, address, doing)),
+            Err(why) => Answer::Failed(format!("not asked: {why}")),
+        }
+    }
 }
 
-/// `value`, once `pause` has passed: what a probe that must not be followed
-/// at once hands on.
-fn after_a_pause<T>(value: T, pause: Duration) -> T {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the client's share of the SSH server's connection limit let refill after an \
-                  audit: the server's limiter says nothing of its state"
-    )]
-    std::thread::sleep(pause);
-    value
+/// The answer to whether the server's identification names the software
+/// alone, by what `identify-ssh` did: whether it `worked`, what it
+/// `printed` -- the identification where it holds, which is the raw answer,
+/// and what it names beyond the software where it does not -- and what it
+/// `complained` of; or why it could not be run.
+fn identification_held(ran: Result<(bool, &str, &str), &str>) -> Answer {
+    match ran {
+        Ok((true, printed, _)) => Answer::Ok(value(printed.trim())),
+        Ok((false, printed, complained)) => Answer::Failed(
+            [printed.trim(), complained.trim()]
+                .into_iter()
+                .filter(|said| !said.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+        Err(why) => Answer::Failed(why.to_owned()),
+    }
 }
 
 /// What the SSH auditor finds of the SSH server at `address`, run inside
-/// `namespace` as this daemon again (`audit-ssh`): its findings, or all it
-/// said where it found none -- or why it could not audit. It then waits out
-/// [`AUDIT_REFILL`], so that the client's next claim on port 22 finds the
-/// connection the audit took given back.
-fn ssh_found(namespace: &str, address: Ipv4Addr) -> Result<Audit, String> {
-    let program = itself()?;
+/// `namespace` as this daemon again (`audit-ssh`, [`ssh_ran`]): its
+/// findings, or all it said where it found none -- or why it could not
+/// audit.
+fn ssh_found(
+    namespace: &str,
+    address: Ipv4Addr,
+    doing: (Asker<'_>, Waiter<'_>),
+) -> Result<Audit, String> {
+    checked_run(
+        &ssh_ran(namespace, address, "audit-ssh", doing)?,
+        SSH_AUDITOR,
+    )
+}
+
+/// This daemon run again as `verb` against port 22 at `address`, inside
+/// `namespace`, by `doing`'s asker within [`PATIENCE`]: how it ended and
+/// what it said, or why it could not be run. Whatever came of it, the
+/// waiter then waits out [`AUDIT_REFILL`], so that the client's next claim
+/// on port 22 finds the connection it took given back.
+fn ssh_ran(
+    namespace: &str,
+    address: Ipv4Addr,
+    verb: &str,
+    (ask, wait): (Asker<'_>, Waiter<'_>),
+) -> Result<Ran, String> {
     let address = address.to_string();
-    let argv = [
-        "ip",
-        "netns",
-        "exec",
-        namespace,
-        &program,
-        "audit-ssh",
-        &address,
-        "22",
-    ];
-    let ran = after_a_pause(output_within(&argv, PATIENCE), AUDIT_REFILL)?;
-    checked_run(&ran, SSH_AUDITOR)
+    let ran = itself().and_then(|program| {
+        ask(
+            &[
+                "ip", "netns", "exec", namespace, &program, verb, &address, "22",
+            ],
+            PATIENCE,
+        )
+    });
+    wait(AUDIT_REFILL);
+    ran
 }
 
 /// How long the TLS checker is given for one server: a handful of
@@ -305,10 +356,241 @@ fn checked(printed: &str, complained: &str, worked: bool, called: &str) -> Resul
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::time::Duration;
+
+    use super::super::dhcp::Waiter;
+    use super::super::tests::{Done, on_lan, ran};
+    use super::super::{Prober, itself};
     use super::{
-        Audit, SSH_AUDITOR, TLS_CHECKER, audit_answer, checked, checked_run, clean_held, tls_target,
+        AUDIT_REFILL, Asker, Audit, PATIENCE, SSH_AUDITOR, TLS_CHECKER, audit_answer, checked,
+        checked_run, clean_held, identification_held, tls_target,
     };
-    use crate::answer::{Answer, PATIENCE, content, output_within};
+    use crate::answer::{Answer, content, output_within, value};
+
+    /// What a prober on `lan` ([`on_lan`]) answers `asking` it, by an asker
+    /// that records what it was asked and within what bound, and answers
+    /// `answered` -- worked or not, with what it printed and complained
+    /// of, or not run -- and a waiter that records what it waited: the
+    /// answer, and what was done in the order it was.
+    fn asked_with(
+        answered: Result<(bool, &str, &str), &str>,
+        asking: impl FnOnce(&Prober, (Asker<'_>, Waiter<'_>)) -> Answer,
+    ) -> (Answer, Vec<Done>) {
+        let done = RefCell::new(Vec::new());
+        let ask = |argv: &[&str], within: Duration| {
+            done.borrow_mut().push(Done::Asked(
+                argv.iter().map(|word| (*word).to_owned()).collect(),
+                within,
+            ));
+            answered.map_or_else(
+                |why| Err(why.to_owned()),
+                |(worked, printed, complained)| ran(worked, printed, complained),
+            )
+        };
+        let wait = |pause: Duration| done.borrow_mut().push(Done::Waited(pause));
+        let answer = asking(&on_lan(), (&ask, &wait));
+        (answer, done.into_inner())
+    }
+
+    /// What a prober on `lan` is to do for an SSH claim asked by `verb`:
+    /// run this daemon again as `verb` from its namespace against port 22
+    /// at the machine's address, within [`PATIENCE`], and wait
+    /// [`AUDIT_REFILL`] after.
+    fn ssh_done(verb: &str) -> Vec<Done> {
+        let program = itself().expect("where this test runs from");
+        vec![
+            Done::Asked(
+                [
+                    "ip",
+                    "netns",
+                    "exec",
+                    "probe0",
+                    &program,
+                    verb,
+                    "192.0.2.1",
+                    "22",
+                ]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+                PATIENCE,
+            ),
+            Done::Waited(AUDIT_REFILL),
+        ]
+    }
+
+    /// Verifies: REQ-IMAGE-363, roadmap M4.182, REQ-TEST-849. Requirement:
+    /// the SSH server is identified and audited by this daemon run again
+    /// inside the client's namespace against port 22 at the machine's
+    /// address, within one probe's time, and the client's connection is
+    /// let refill after it whatever came of it. Technique: equivalence
+    /// partitions of what the run did -- worked, found or complained, could
+    /// not be run -- each by an asker and a waiter that record what they
+    /// were asked. Oracle: the whole command, [`PATIENCE`], [`AUDIT_REFILL`]
+    /// after the answer, and the answer [`identification_held`] and
+    /// [`clean_held`] make of it.
+    #[test]
+    fn the_ssh_server_is_asked_by_this_daemon_again_and_waited_for_after_in_every_outcome() {
+        let unheard = "192.0.2.1:22: the connection ended before its first packet";
+        let identified = [
+            (
+                Ok((true, "SSH-2.0-OpenSSH_10.0p2\n", "")),
+                Answer::Ok(value("SSH-2.0-OpenSSH_10.0p2")),
+            ),
+            (
+                Ok((
+                    false,
+                    "SSH-2.0-OpenSSH_10.0p2 Debian-7: it names Debian\n",
+                    "",
+                )),
+                Answer::Failed("SSH-2.0-OpenSSH_10.0p2 Debian-7: it names Debian".to_owned()),
+            ),
+            (
+                Ok((
+                    false,
+                    "",
+                    "identify-ssh: 192.0.2.1:22: the connection ended before its first packet\n",
+                )),
+                Answer::Failed(format!("identify-ssh: {unheard}")),
+            ),
+            (
+                Err("ip could not be started"),
+                Answer::Failed("ip could not be started".to_owned()),
+            ),
+        ];
+        for (answered, said) in identified {
+            let (answer, done) = asked_with(answered, |prober, doing| {
+                prober.ssh_asked("ssh-identified", ("lan", "lan"), doing)
+            });
+            assert_eq!((answer, done), (said, ssh_done("identify-ssh")));
+        }
+        let audited = [
+            (
+                Ok((true, "nothing weak\n", "")),
+                Answer::Ok(content("nothing weak\n")),
+            ),
+            (
+                Ok((false, "(kex) curve25519-sha256: outside the cut\n", "")),
+                Answer::Failed("(kex) curve25519-sha256: outside the cut".to_owned()),
+            ),
+            (
+                Ok((
+                    false,
+                    "",
+                    "audit-ssh: 192.0.2.1:22: the connection ended before its first packet\n",
+                )),
+                Answer::Failed(format!("audit-ssh: {unheard}")),
+            ),
+            (
+                Err("ip could not be started"),
+                Answer::Failed("ip could not be started".to_owned()),
+            ),
+        ];
+        for (answered, said) in audited {
+            let (answer, done) = asked_with(answered, |prober, doing| {
+                prober.ssh_asked("ssh-audited", ("lan", "lan"), doing)
+            });
+            assert_eq!((answer, done), (said.clone(), ssh_done("audit-ssh")));
+            // The same audit, as an `audited` claim that it holds.
+            let (answer, done) = asked_with(answered, |prober, doing| {
+                prober.audited_by(("lan", "lan"), ("ssh", true), doing)
+            });
+            assert_eq!((answer, done), (said, ssh_done("audit-ssh")));
+        }
+    }
+
+    /// Verifies: REQ-TEST-849. Requirement: an `audited` claim of the SSH
+    /// server that it finds something holds by what it found and fails
+    /// where it found nothing. Technique: equivalence partitions of the
+    /// audit's findings, by a recording asker. Oracle: [`audit_answer`].
+    #[test]
+    fn an_ssh_audit_that_should_find_something_holds_by_its_findings() {
+        let (answer, done) = asked_with(
+            Ok((false, "(kex) curve25519-sha256: outside the cut\n", "")),
+            |prober, doing| prober.audited_by(("lan", "lan"), ("ssh", false), doing),
+        );
+        assert_eq!(
+            (answer, done),
+            (
+                Answer::Ok(content("(kex) curve25519-sha256: outside the cut")),
+                ssh_done("audit-ssh")
+            )
+        );
+        let (answer, done) = asked_with(Ok((true, "nothing weak\n", "")), |prober, doing| {
+            prober.audited_by(("lan", "lan"), ("ssh", false), doing)
+        });
+        assert_eq!(
+            (answer, done),
+            (
+                Answer::Failed("the audit of ssh at 192.0.2.1 from lan found nothing".to_owned()),
+                ssh_done("audit-ssh")
+            )
+        );
+    }
+
+    /// Requirement: an SSH claim the prober cannot approach is not asked:
+    /// nothing run, no pause. Technique: error guessing, a network the
+    /// prober has no wire on. Oracle: not asked, saying why, and nothing
+    /// done.
+    #[test]
+    fn an_ssh_claim_on_a_network_without_a_wire_runs_nothing_and_waits_for_nothing() {
+        for kind in ["ssh-identified", "ssh-audited"] {
+            let (answer, done) = asked_with(Err("never asked"), |prober, doing| {
+                prober.ssh_asked(kind, ("wan", "wan"), doing)
+            });
+            assert_eq!(
+                (answer, done),
+                (
+                    Answer::Failed("not asked: no wire is on wan".to_owned()),
+                    Vec::new()
+                ),
+                "{kind}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-363, M0.268 (a passing claim keeps its
+    /// evidence). Technique: equivalence partitions of what `identify-ssh`
+    /// did -- held, found something, could not hear the server, could not
+    /// be run. Oracle: docs/boot/testd.md (`ssh-identified`) -- a held
+    /// answer carries the identification; a failed one what was found or
+    /// why nothing was.
+    #[test]
+    fn an_identification_of_the_software_alone_holds_with_it_and_anything_else_fails_saying_it() {
+        assert_eq!(
+            identification_held(Ok((true, "SSH-2.0-OpenSSH_10.0p2\n", ""))),
+            Answer::Ok(value("SSH-2.0-OpenSSH_10.0p2"))
+        );
+        assert_eq!(
+            identification_held(Ok((
+                false,
+                "SSH-2.0-OpenSSH_10.0p2 Debian-7: it names Debian\n\
+                 SSH-2.0-OpenSSH_10.0p2 Debian-7: it names a package's revision\n",
+                ""
+            ))),
+            Answer::Failed(
+                "SSH-2.0-OpenSSH_10.0p2 Debian-7: it names Debian\n\
+                 SSH-2.0-OpenSSH_10.0p2 Debian-7: it names a package's revision"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            identification_held(Ok((
+                false,
+                "",
+                "identify-ssh: 10.0.0.1:22: the connection ended before its first packet\n"
+            ))),
+            Answer::Failed(
+                "identify-ssh: 10.0.0.1:22: the connection ended before its first packet"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            identification_held(Err("ip could not be run: No such file")),
+            Answer::Failed("ip could not be run: No such file".to_owned())
+        );
+    }
 
     /// Verifies: M0.268 (a passing claim keeps its evidence), `tls-audited`
     /// (Q-249). Technique: equivalence partitions of what the TLS checker
@@ -353,14 +635,6 @@ mod tests {
                 "the wait outlasts giving back the burst"
             );
         };
-    }
-
-    #[test]
-    fn what_waits_is_handed_on_once_the_pause_has_passed() {
-        let started = std::time::Instant::now();
-        let pause = std::time::Duration::from_millis(20);
-        assert_eq!(super::after_a_pause("answer", pause), "answer");
-        assert!(started.elapsed() >= pause);
     }
 
     #[test]
@@ -501,7 +775,7 @@ mod tests {
     /// Verifies: REQ-TEST-849. Technique: partition. Oracle: observation.
     #[test]
     fn a_run_is_judged_by_what_it_printed_apart_from_what_it_complained_of() {
-        let ran = |argv: &[&str]| output_within(argv, PATIENCE).expect("it ran");
+        let ran = |argv: &[&str]| output_within(argv, crate::answer::PATIENCE).expect("it ran");
         // It passed: nothing is found, whatever it printed, which is its
         // raw answer.
         assert_eq!(

@@ -55,11 +55,19 @@ path-exclude /usr/lib/init/init-d-script
 path-exclude /etc/apparmor.d/*
 
 # base-files' scripts of the message of the day: Debian's pam_motd runs
-# them through a shell, as root, at every console and SSH login, wherever
-# the directory is. All they print is the kernel, which the image fixes
-# and `atomos status` names; the static /etc/motd is still shown.
+# them through a shell, as root, at every SSH login, wherever the
+# directory is. All they print is the kernel's release, which the image
+# fixes; the static /etc/motd is still shown, the greeting the identity
+# module writes.
 path-exclude /etc/update-motd.d
 path-exclude /etc/update-motd.d/*
+
+# base-files' login banners: agetty shows /etc/issue above a console's
+# login, and no image has one (D-20261226-1715); /etc/issue.net is shown
+# only where sshd is given it as its banner, and no image is (roadmap
+# M4.235).
+path-exclude /etc/issue
+path-exclude /etc/issue.net
 
 # x11-common's scripts of an X session, and xinit's and the input methods'
 # beside them: only an X display manager or xinit runs them, and no atomos
@@ -269,7 +277,11 @@ path-exclude /usr/share/bug/*
 # that would start them is masked, logind starts none, and the units are
 # not unpacked: the login on a virtual terminal and its alias, the serial
 # line's, the console's and a container's, and Debian's that starts five
-# where the bus is missing, with its link.
+# where the bus is missing, with its link. And the target they are ordered
+# before, Login Prompts by its description, which a boot would announce
+# reached with no login there: in systemd 257's units only the logins name
+# it and its forerunner, so both go with their directory of wants and the
+# link that pulls the target in (roadmap M4.235).
 path-exclude /usr/lib/systemd/system/getty@.service
 path-exclude /usr/lib/systemd/system/autovt@.service
 path-exclude /usr/lib/systemd/system/serial-getty@.service
@@ -277,6 +289,10 @@ path-exclude /usr/lib/systemd/system/console-getty.service
 path-exclude /usr/lib/systemd/system/container-getty@.service
 path-exclude /usr/lib/systemd/system/getty-static.service
 path-exclude /usr/lib/systemd/system/getty.target.wants/getty-static.service
+path-exclude /usr/lib/systemd/system/getty.target
+path-exclude /usr/lib/systemd/system/getty-pre.target
+path-exclude /usr/lib/systemd/system/getty.target.wants
+path-exclude /usr/lib/systemd/system/multi-user.target.wants/getty.target
 
 # And systemd's two other programs that would hold a console, which no atomos
 # machine runs (the coordinator, 2026-12-27, on D-20261226-1715): its

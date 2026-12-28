@@ -623,7 +623,7 @@ fn a_test_s_dhcp_by_a_network_s_range_is_refused_for_a_run() {
 /// A machine that copies one file, `lines` more of the copy's at four
 /// spaces.
 fn copied(lines: &str) -> String {
-    format!("files:\n  - from: ./motd\n    to: /etc/motd\n{lines}")
+    format!("files:\n  - from: ./motd\n    to: /etc/motd.d/office\n{lines}")
 }
 
 #[test]

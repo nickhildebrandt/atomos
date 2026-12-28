@@ -1432,6 +1432,7 @@ entered by the block that adds it.
 | M4.228 | - | in force | REQ-IMAGE-346, REQ-SEC-243 |
 | M4.118 | - | in force | REQ-SEC-153, REQ-SEC-154 |
 | M4.233 | - | in force | REQ-LOGIN-169 |
+| M4.235 | - | in force | REQ-IMAGE-363 |
 | M4.202 | - | in force | none: no requirement of the SEC or PERIPHERAL pages names it yet |
 | M4.270 | - | in force | REQ-SIGN-222, REQ-SIGN-223 |
 | M4.257 | - | in force | REQ-DEP-276, REQ-SCAN-148, REQ-SCAN-149, REQ-SCAN-150 |
@@ -2209,6 +2210,7 @@ entered by the block that adds it.
 | M18.46 | amended 2026-12-22 | in force | REQ-CONFIG-364, REQ-CONFIG-449, REQ-NET-654 |
 | M18.47 | amended 2026-12-22 | in force | REQ-IDENTITY-128, REQ-IDENTITY-129, REQ-NET-655 |
 | M18.49 | amended 2026-12-25 | in force | REQ-IDENTITY-15, REQ-IDENTITY-208, REQ-IDENTITY-271, REQ-SIGN-178, REQ-VAULT-323 |
+| M18.55 | - | in force | REQ-IMAGE-363 |
 | M19.1 | amended 2026-12-23 | in force | REQ-SIGN-37 |
 | M19.2 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-3, REQ-BUILD-92, REQ-BUILD-162, REQ-BUILD-322, REQ-BUILD-576, REQ-SIGN-33, REQ-SIGN-37, REQ-STORAGE-152, REQ-STORAGE-153, REQ-STORAGE-154 |
 | M19.3 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-164, REQ-BUILD-165, REQ-RELEASE-55, REQ-RELEASE-56, REQ-RELEASE-57, REQ-STORAGE-46, REQ-STORAGE-155 |

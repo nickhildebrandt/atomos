@@ -70,14 +70,14 @@ fn expect_invalid_inputs(config_path: &Path) -> atomos_config::error::Invalid {
 fn a_source_that_is_there_passes() {
     let ws = Workspace::new("present");
     ws.write("motd", "hello\n");
-    let config = ws.config("files:\n  - from: ./motd\n    to: /etc/motd\n");
+    let config = ws.config("files:\n  - from: ./motd\n    to: /etc/motd.d/office\n");
     check(&config).expect("the source exists");
 }
 
 #[test]
 fn a_missing_source_fails_at_the_line_it_was_written_on() {
     let ws = Workspace::new("missing");
-    let config = ws.config("files:\n  - from: ./mtod\n    to: /etc/motd\n");
+    let config = ws.config("files:\n  - from: ./mtod\n    to: /etc/motd.d/office\n");
     let invalid = expect_invalid_inputs(&config);
     assert_eq!(invalid.field, "files.from");
     assert_eq!(invalid.location.line, 2);
@@ -93,7 +93,7 @@ fn the_resolved_path_reads_cleanly() {
     // `./motd` resolves to `<dir>/motd`, not `<dir>/./motd`: the path goes
     // into an error message and the second reads like a bug in the tool.
     let ws = Workspace::new("clean");
-    let config = ws.config("files:\n  - from: ./nope\n    to: /etc/motd\n");
+    let config = ws.config("files:\n  - from: ./nope\n    to: /etc/motd.d/office\n");
     let invalid = expect_invalid_inputs(&config);
     assert!(!invalid.found.contains("/./"), "{}", invalid.found);
 }
@@ -424,7 +424,7 @@ fn a_link_that_stays_in_the_project_or_is_copied_as_a_link_passes() {
     std::os::unix::fs::symlink("real", ws.path().join("alias")).expect("link");
     std::os::unix::fs::symlink(&token, ws.path().join("pointer")).expect("link");
 
-    ws.passes("files:\n  - from: ./alias/motd\n    to: /etc/motd\n");
+    ws.passes("files:\n  - from: ./alias/motd\n    to: /etc/motd.d/office\n");
     ws.passes("files:\n  - from: pointer\n    to: /etc/pointer\n");
 }
 

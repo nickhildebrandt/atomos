@@ -67,6 +67,9 @@ files:
     owner: root
     # Its group, a group the image has. Default: root.
     group: adm
+    # It replaces the greeting of an SSH login, which atomos writes
+    # (replaces_atomos, below).
+    replaces_atomos: true
   - from: ./site
     to: /opt/reference/site
     # A whole directory, said so. Default: false, one file.
