@@ -156,6 +156,7 @@ mod tests {
             options: Vec::new(),
             kind: kind.to_owned(),
             source: format!("/dev/{device}").into(),
+            file_system_options: Vec::new(),
         }
     }
 

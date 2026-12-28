@@ -91,6 +91,7 @@ mod tests {
             options: Vec::new(),
             kind: kind.to_owned(),
             source: "efivarfs".into(),
+            file_system_options: vec!["rw".to_owned()],
         };
         assert_eq!(
             Firmware::found(&at, &[mount("tmpfs")]),

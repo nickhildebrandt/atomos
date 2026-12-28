@@ -332,6 +332,18 @@ fn a_sound_card_s_first_sight_measured() {
 }
 
 #[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0216 is taken again, once a boot with the image's line and once without its cgroup_favordynmods"]
+fn the_start_of_an_app_is_measured_stage_by_stage() {
+    // Measurement 0216 on one boot: the Clocks spawned and started as a
+    // unit of the system's manager for the person, each stage timed, and
+    // the price of the boot's `favordynmods` setting -- forks one at a time
+    // and on every processor at once, and a build -- on lines that start
+    // with MEASURED 0216.
+    let at = workspace();
+    acceptance::app_start::measured(&at);
+}
+
+#[test]
 fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
     // Roadmap M22.6: the compositor, asked at its start to check every
     // frame (a drop-in of the test image, never a signal), holds every

@@ -501,6 +501,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-kiosk-options",
  "atomos-mdns",
+ "atomos-mounts",
  "atomos-namespace",
  "atomos-network-plan",
  "atomos-objects",
