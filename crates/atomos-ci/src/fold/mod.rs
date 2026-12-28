@@ -13,6 +13,9 @@
 //!   derived again once the tree is put together (`cargo xtask derive`);
 //! - `fold check --onto <stack> <commit>` -- the stack with a block's
 //!   commit picked onto it, checked before it goes on ([`check`]);
+//! - `fold check --base <base> <pin>` -- a pin's translations held to its
+//!   base's, the fold's last step before a train's generated files are made
+//!   anew ([`translations`]);
 //! - `fold rows|locks|numbers|derived --driver <base> <ours> <theirs>
 //!   <path>` -- the same merge as Git's merge driver runs it, at every
 //!   merge, cherry-pick and rebase ([`driver`]).
@@ -40,6 +43,7 @@ pub mod locks;
 pub mod merge;
 pub mod numbers;
 pub mod rows;
+pub mod translations;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -90,6 +94,13 @@ pub enum Command {
         /// The block's commit, as it was made.
         commit: String,
     },
+    /// Check a pin's translations against its base's.
+    CheckPin {
+        /// The commit the pin is held to.
+        base: String,
+        /// The pin.
+        pin: String,
+    },
 }
 
 /// What is wrong with a command line of `fold`.
@@ -108,13 +119,13 @@ pub enum Misused {
     #[error("fold {0} names no path to merge")]
     Unpathed(&'static str),
     /// A check without what it checks.
-    #[error("fold check takes --onto <stack> and the block's commit")]
+    #[error("fold check takes --onto <stack> and the block's commit, or --base <base> and a pin")]
     Unchecked,
 }
 
 /// A command line of `fold`, read: `rows|locks|numbers|derived <path>...`,
-/// the same with `--driver` and Git's four arguments, or `check --onto
-/// <stack> <commit>`.
+/// the same with `--driver` and Git's four arguments, `check --onto
+/// <stack> <commit>` or `check --base <base> <pin>`.
 ///
 /// # Errors
 ///
@@ -138,6 +149,12 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
                     onto: onto.clone(),
                     commit: commit.clone(),
                 }),
+                [flag, base, pin] | [pin, flag, base] if flag == "--base" => {
+                    Ok(Command::CheckPin {
+                        base: base.clone(),
+                        pin: pin.clone(),
+                    })
+                }
                 _ => Err(Misused::Unchecked),
             };
         }
@@ -520,6 +537,18 @@ pub fn task(arguments: &[String]) -> ExitCode {
                 Err(error) => refuse(&output, &error),
             }
         }
+        // Commits alone are read: no merge of the fold's runs, nor the
+        // work tree.
+        Command::CheckPin { base, pin } => {
+            let here = std::env::current_dir().unwrap_or_default();
+            match repository::root(&here)
+                .map_err(Error::from)
+                .and_then(|root| translations::check_pin(&root, &base, &pin, &output))
+            {
+                Ok(findings) => findings == 0,
+                Err(error) => refuse(&output, &error),
+            }
+        }
     };
     if held {
         ExitCode::SUCCESS
@@ -665,6 +694,16 @@ mod tests {
         assert_eq!(
             read_command(&words("locks")),
             Err(Misused::Unpathed("locks"))
+        );
+        let pin = Ok(Command::CheckPin {
+            base: "develop".to_owned(),
+            pin: "refs/qa/d".to_owned(),
+        });
+        assert_eq!(read_command(&words("check --base develop refs/qa/d")), pin);
+        assert_eq!(read_command(&words("check refs/qa/d --base develop")), pin);
+        assert_eq!(
+            read_command(&words("check --base develop")),
+            Err(Misused::Unchecked)
         );
         assert_eq!(read_command(&words("check abc")), Err(Misused::Unchecked));
         assert_eq!(

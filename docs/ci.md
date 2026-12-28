@@ -30,6 +30,7 @@ cargo xtask judge <history> <tier> <records> <phases>   # a run's times judged, 
 cargo xtask claims counted <records> <ran>   # the claims a run's machine tests judged, by kind
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
 cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
+cargo xtask fold check --base develop HEAD     # a pin's translations held to its base's
 cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
 cargo xtask generate             # every file ci/generated.tsv names written again by its command
 cargo xtask generate --check wayland   # one generator's files compared, nothing written
@@ -1694,7 +1695,12 @@ outside the repository.
 3. `cargo xtask fold check --onto <the stack before the pick> <commit>` --
    after every pick, whether Git stopped or not -- and the pick committed
    or amended only once it passes.
-4. Once the last pick is in: `cargo xtask derive`, and what it wrote
+4. Once the last pick is in: `cargo xtask fold check --base <the commit
+   the stack was folded onto> <the stack's top>` -- every translation the
+   base holds kept, where the top's template still holds its message --
+   before any of the train's generated files is made anew, catalogues and
+   their lists of what is untranslated among them.
+5. Then `cargo xtask derive`, and what it wrote
    committed -- a derived file is kept as ours at every pick (below), and
    every tier fails one that is not as derived.
 
@@ -1812,6 +1818,28 @@ refused. Over the 112 picks that landed from 2026-12-18 to 2026-12-22 the
 check flagged six, one of them a change lost when it landed, fixed by QA
 in `01e568b97` ([measurement
 0177](measurements/0177-the-fold-check-over-landed-picks.md)).
+
+**No translation is lost.** A block written on an older base holds an
+app's catalogue as that base had it; where the pick takes its catalogue,
+the stack's newer translations go, and the app's catalogue test, merging
+the template again, lists them as untranslated -- work undone reads as work
+still to do. Train D lost 51 German translations of the Camera's settings
+so at one pick, and every other check passed it ([escape
+ESC-12](escapes.md)). So `fold check`, at every pick, proves a set inclusion
+over each catalogue the four trees do not hold alike, read by
+atomos-gettext's one reader of the format: every message -- its context
+and its identifier -- that ours or theirs translates, and that the
+result's template (the one `.pot` beside the catalogue) holds, the result
+translates too: its entry present, not fuzzy, and every form said. Where
+the two sides translate a message differently, either passes. `fold check
+--base <base> <pin>` proves the same of a pin against its base, the
+translations alone, as the fold's last step before the train's generated
+files are made anew. A finding names the catalogue, the message, the side
+that translated it and the mend: that side's translation taken, then the
+template merged into the catalogue again by the command `ci/generated.tsv`
+names for it (`cargo xtask bless <package> translations`). Nothing is
+excepted: a wrong translation is replaced by the right one, never removed
+(decision 0105).
 
 **A cell, sentence by sentence.** A cell both sides changed is merged by
 the same three-way merge over its units: its sentences, bounded as
