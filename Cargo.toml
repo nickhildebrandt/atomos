@@ -249,6 +249,7 @@ members = [
     "crates/atomos-unbound-control",
     "crates/atomos-trusted-list",
     "crates/atomos-hardware-harness",
+    "crates/atomos-session-driver",
     "crates/atomos-qr",
     "crates/atomos-microphones",
     "crates/atomos-gstreamer",
@@ -805,6 +806,7 @@ atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-scand = { path = "crates/atomos-scand", version = "0.1.0" }
 atomos-secret = { path = "crates/atomos-secret", version = "0.1.0" }
 atomos-secret-patterns = { path = "crates/atomos-secret-patterns", version = "0.1.0" }
+atomos-session-driver = { path = "crates/atomos-session-driver", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
 atomos-settingsd = { path = "crates/atomos-settingsd", version = "0.1.0" }
 atomos-shell-interface = { path = "crates/atomos-shell-interface", version = "0.1.0" }

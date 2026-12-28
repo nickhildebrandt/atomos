@@ -96,6 +96,20 @@ pub(crate) enum Command {
     Woken(String, u64),
     /// A test's step's: [`Stepping`] answers it.
     Step(StepCommand),
+    /// `open <app id> <name>`: the app opened as a person opens it -- its
+    /// name typed into the overview's search, on an image whose fitting
+    /// `road` makes the daemon the session's test agent -- and the moments
+    /// to its window shown and what it holds said (D-20261227-1526-4).
+    Open {
+        /// The app's id, its window's.
+        id: String,
+        /// The name typed, which may hold spaces.
+        name: String,
+    },
+    /// `abandon <key>`: the key held on a virtual keyboard by a program of
+    /// the daemon's own, killed while it is down, and how it ended said
+    /// ([`crate::opening::abandon`]).
+    Abandon(String),
 }
 
 /// What the machine holds that a line asks it to read out.
@@ -193,7 +207,8 @@ impl Service {
 /// What the daemon prints for `asked` where its answer is one call that
 /// needs nothing of the round -- what the machine holds, read out from
 /// `from` (its network and its parts, as `crate::read_out` reads them), a
-/// service's code coverage -- each line ended. Nothing for every command
+/// service's code coverage, an app opened on the machine `at` shows
+/// ([`crate::opening`]) -- each line ended. Nothing for every command
 /// the daemon answers itself -- a round, a claim broken, mended or asked,
 /// the machine rebooted, its cluster's quorum asked, filled or taken off
 /// the air, a way out asked -- or the prober's alone.
@@ -203,6 +218,7 @@ pub(crate) fn answered(
         &crate::network_state::Network<'_>,
         &crate::memory::Machine<'_>,
     ),
+    at: &crate::opening::Places<'_>,
 ) -> String {
     match asked {
         Command::ReadOut(readout) => format!("{}\n", crate::read_out(*readout, from)),
@@ -210,6 +226,14 @@ pub(crate) fn answered(
         // runtime wrote answered (decision 0277 §9), a line of the answer
         // each.
         Command::Coverage(ask) => format!("{}\n", crate::coverage::answer(ask)),
+        // An app opened as a person opens it, its moments and what it holds
+        // said (D-20261227-1526-4).
+        Command::Open { id, name } => format!("{}\n", crate::opening::open(id, name, at)),
+        // A program ended while its key is down (roadmap M22.709).
+        Command::Abandon(key) => format!(
+            "{}\n",
+            crate::opening::abandon(key, at, crate::opening::HOLDING)
+        ),
         Command::Round
         | Command::Breaking
         | Command::Break(_)
@@ -268,6 +292,16 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             }
             Some(Command::At(network.to_owned(), address.parse().ok()?))
         }
+        Some(("open", rest)) => {
+            let (id, name) = rest.split_once(' ')?;
+            if id.is_empty() || name.trim().is_empty() {
+                return None;
+            }
+            Some(Command::Open {
+                id: id.to_owned(),
+                name: name.to_owned(),
+            })
+        }
         Some(("air", "off")) => Some(Command::Aired(false)),
         Some(("air", "on")) => Some(Command::Aired(true)),
         Some((word @ ("gone" | "back"), service)) => {
@@ -295,6 +329,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 "restart" => Some(Command::Step(StepCommand::Restart(id))),
                 atomos_test_world::answer::STATE => Some(Command::State(id)),
                 atomos_test_world::answer::READY => Some(Command::Ready(id)),
+                "abandon" => Some(Command::Abandon(id)),
                 _ => None,
             }
         }
@@ -710,6 +745,11 @@ mod tests {
                 Some(Command::Step(StepCommand::Restart(
                     "readings.service".to_owned()
                 ))),
+                Some(Command::Open {
+                    id: "de.ts13.atomos.TextEditor".to_owned(),
+                    name: "Text Editor".to_owned(),
+                }),
+                Some(Command::Abandon("leftctrl".to_owned())),
             ]
         );
     }
@@ -762,9 +802,15 @@ mod tests {
             root: absent,
             groups: absent,
         };
+        // A holder that ends before it holds anything.
+        let places = crate::opening::Places {
+            observation: absent,
+            holder: &["true"],
+            ..crate::opening::MACHINE
+        };
         for line in documented() {
             let asked = command(&line).expect("a command");
-            let said = super::answered(&asked, (&network, &machine));
+            let said = super::answered(&asked, (&network, &machine), &places);
             match asked {
                 Command::ReadOut(ReadOut::Tracked) => assert!(
                     said.starts_with("TESTD tracked ") && said.lines().count() == 1,
@@ -781,6 +827,16 @@ mod tests {
                 ),
                 Command::Coverage(ask) => assert!(
                     said.starts_with(&atomos_test_world::coverage::unrecorded(&ask.unit, ""))
+                        && said.lines().count() == 1,
+                    "{said:?}"
+                ),
+                Command::Open { id, .. } => assert!(
+                    said.starts_with(&format!("TESTD opened failed {id}\t"))
+                        && said.lines().count() == 1,
+                    "{said:?}"
+                ),
+                Command::Abandon(key) => assert!(
+                    said.starts_with(&format!("TESTD abandoned failed {key}\t"))
                         && said.lines().count() == 1,
                     "{said:?}"
                 ),
@@ -835,6 +891,12 @@ mod tests {
             "restart",
             "restart ",
             "restart a b",
+            "open",
+            "open de.ts13.atomos.Calculator",
+            "open de.ts13.atomos.Calculator ",
+            "open  Calculator",
+            "abandon",
+            "abandon left ctrl",
         ] {
             assert_eq!(command(other), None, "{other:?}");
         }
