@@ -11,7 +11,7 @@
 //! the printer simulator and whose outcome the journal says.
 //!
 //! The container is `bwrap` in a user namespace of the test's own user;
-//! `lp`, `lpstat` and `bwrap` are tools of the build machines (rows of
+//! `lp`, `lpstat` and `bwrap` are tools of the build hosts (rows of
 //! `ci/tools.tsv`), and the mechanism stage runs this test (the oracle
 //! group of `ci/legacy.sh`); where one is missing, it fails, as an oracle
 //! missing is no pass.
@@ -80,7 +80,7 @@ fn contained(socket: &Path, files: &Path, command: &[&str]) -> (bool, String) {
         .stderr_to_stdout()
         .timeout(Timeout::Scenario)
         .output()
-        .expect("bwrap runs: a tool of the build machines");
+        .expect("bwrap runs: a tool of the build hosts");
     (
         out.status.success(),
         String::from_utf8_lossy(&out.stdout).into_owned(),

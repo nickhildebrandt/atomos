@@ -398,7 +398,7 @@ pub enum SecureBoot {
     /// In setup mode: no platform key enrolled, so nothing is enforced --
     /// as an installation finds a machine whose keys it enrols.
     SetupMode,
-    /// In user mode and not enforced: turned off in the firmware's setup.
+    /// In user mode and not enforced: turned off in the firmware settings.
     Off,
     /// Enforced.
     On,

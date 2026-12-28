@@ -21,7 +21,7 @@ networks:
   - network: berlin-office
     role: provider
   - network: berlin-line
-    address: 203.0.113.10/29  # the line's fixed address, where the branches reach the head office
+    address: 203.0.113.10/29  # the line's static address, where the branches reach the head office
     gateway: 203.0.113.9
 
 # Two resolvers, which are the company's choice, not atomos's.

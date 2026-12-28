@@ -476,7 +476,7 @@ node's number, and only where a GPU's driver draws on it -- Mesa's
 answer is learned once a process, as the surfaceless display is first had
 and initialised: Mesa 25.0.7 forgets the display's device when the display
 is had and initialised again -- `eglQueryDisplayAttribEXT` then answers
-with no device and no error (measured on the build machines, block
+with no device and no error (measured on the build hosts, block
 headlessnode) -- and GR-1 already makes the surfaceless display one a
 process, never terminated. One precondition is added, held by a test that
 names it:
@@ -549,7 +549,7 @@ GR-1 to GR-25.
 Block descriptorclosedtwice (archreview-r158 R158-2, REQ-GRAPHICS-20): the
 compositor's unit test program aborted on a Rust descriptor found closed,
 and its `tests/input` on libudev's `safe_close` finding its own closed.
-Both were one cause, traced by `strace -f -k` on a build machine: Mesa
+Both were one cause, traced by `strace -f -k` on a build host: Mesa
 25.0.7's surfaceless platform (`EGL_MESA_platform_surfaceless`), at a
 process's first `eglInitialize`, opened vgem's render node, could not make
 a screen on it, and closed its descriptor twice -- once for the hardware

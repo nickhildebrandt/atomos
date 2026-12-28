@@ -242,7 +242,7 @@ address, rather than the build hanging.
 
 ## Through a proxy
 
-atomos uses a proxy where the build machine's network has one, and hosts
+atomos uses a proxy where the build host's network has one, and hosts
 none. It reads the variables curl and apt read: `http_proxy` for `http://`
 addresses, `https_proxy` or `HTTPS_PROXY` for `https://` addresses, and
 `no_proxy` or `NO_PROXY` for the hosts reached directly. `HTTP_PROXY` in
@@ -255,7 +255,7 @@ without a proxy. A plain `http://` address is asked of the proxy in
 absolute form (RFC 9112, section 3.2.2), `GET http://deb.debian.org/...`,
 as apt and curl ask, so a proxy that admits tunnels to port 443 alone
 still serves Debian's archive. The proxy is chosen for each request by
-its own scheme, a redirect's included. The build machine never looks up a
+its own scheme, a redirect's included. The build host never looks up a
 name it asks the proxy for: the proxy does, as a network whose machines
 resolve only internal names requires. `no_proxy` names hosts, domains
 with their subdomains (`.example.com` or `*.example.com`, which also
@@ -274,13 +274,13 @@ summary names the proxy, never its credentials.
 ## From the nearest mirror
 
 Which mirror of Debian's archive a build fetches from is a fact of the
-build machine, not of the project: the lock list and the record name a
+build host, not of the project: the lock list and the record name a
 release file or a package by its path below the archive's root --
 `debian/dists/trixie/InRelease`, `debian/pool/main/v/vim/...` -- and never
 by a host, so the same lock list is the same state on a machine in an
 office in Munich and on a build server in a data centre.
 
-A build machine names its own mirror in `ATOMOS_MIRROR`, as it names its
+A build host names its own mirror in `ATOMOS_MIRROR`, as it names its
 proxy in `http_proxy`: `debian=<address>`, the address the one its `dists`
 and `pool` are under, `debian=http://mirror.example/debian`. A mirror the
 machine names stands alone: nothing past it is asked, as an office whose

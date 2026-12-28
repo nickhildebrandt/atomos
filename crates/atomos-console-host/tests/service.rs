@@ -98,7 +98,7 @@ impl Terminal {
     /// shows around them is not the test's to know: a line's echo comes
     /// when the terminal takes the line, and the prompt that asks for it
     /// before or after that, as the shell is quick or slow -- a build
-    /// machine under load had its prompt come after the next line's echo,
+    /// host under load had its prompt come after the next line's echo,
     /// right before that line's output (`$ 0 0`). Between the marks is what
     /// the command wrote alone: nothing is typed until the end's mark with
     /// its line's end, the shell prompts only once the whole line has run,
@@ -259,7 +259,7 @@ fn flow_control_is_kept_where_the_console_asks_for_it() {
 /// by where the shell's prompt falls: typed in one write with the line
 /// before it, it waits in the terminal while the shell runs the first, and
 /// the prompt that asks for it comes after its echo, beside its output --
-/// what a build machine under load made of two lines typed apart
+/// what a build host under load made of two lines typed apart
 /// (2026-12-21). The former reading, by where the prompt falls, failed
 /// this in 200 runs of 200.
 #[test]

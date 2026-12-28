@@ -81,7 +81,7 @@ fn takes(topic: &str, option: &str) -> bool {
 pub struct Capture {
     /// The machine.
     pub remote: Remote,
-    /// The harness's program, built on a build machine.
+    /// The harness's program, built on a build host.
     pub program: PathBuf,
     /// The trend file, where not the machine's default.
     pub trend: Option<PathBuf>,
@@ -181,7 +181,7 @@ pub fn read(rest: &[String]) -> Result<Capture, Error> {
         },
         program: program.ok_or(Error::Missing {
             command: "capture",
-            what: "--program, the harness's program built on a build machine",
+            what: "--program, the harness's program built on a build host",
         })?,
         trend,
         archive,
@@ -499,7 +499,7 @@ mod tests {
             refused("--machine m power"),
             Error::Missing {
                 command: "capture",
-                what: "--program, the harness's program built on a build machine"
+                what: "--program, the harness's program built on a build host"
             }
         );
         assert_eq!(
