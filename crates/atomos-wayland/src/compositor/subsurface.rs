@@ -19,12 +19,14 @@
 use atomos_wayland_protocols::wayland::server::wl_subcompositor::{self, WlSubcompositor};
 use atomos_wayland_protocols::wayland::server::wl_subsurface::{self, WlSubsurface};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::ClientId;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
 
 use crate::compositor::surface::is_ours;
 use crate::compositor::{
-    CompositorHandler, CompositorState, Layer, Role, ancestry, apply_cached, exhausted, extent,
+    CompositorHandler, CompositorState, Layer, NO_MEMORY, Role, ancestry, apply_cached, extent,
     give_role, is_ancestor_or_itself, with_inner,
 };
 use crate::geometry::Point;
@@ -38,7 +40,10 @@ pub struct SubsurfaceData {
 
 impl<D> GlobalDispatch<WlSubcompositor, (), D> for CompositorState
 where
-    D: GlobalDispatch<WlSubcompositor, ()> + Dispatch<WlSubcompositor, ()> + 'static,
+    D: GlobalDispatch<WlSubcompositor, ()>
+        + Dispatch<WlSubcompositor, ()>
+        + Make<WlSubcompositor, ()>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -47,51 +52,69 @@ where
         resource: New<WlSubcompositor>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<WlSubcompositor, (), D> for CompositorState
 where
-    D: Dispatch<WlSubcompositor, ()>
+    D: Dispatch<WlSubcompositor, ()> + 'static,
+{
+    fn request(
+        _state: &mut D,
+        _client: &Client,
+        _subcompositor: &WlSubcompositor,
+        request: wl_subcompositor::Request,
+        _data: &(),
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            // Nothing is held for the subcompositor.
+            wl_subcompositor::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<WlSubcompositor, (), D> for CompositorState
+where
+    D: Make<WlSubcompositor, ()>
         + Dispatch<WlSubsurface, SubsurfaceData>
         + CompositorHandler
         + 'static,
 {
-    fn request(
+    fn make(
         _state: &mut D,
-        client: &Client,
+        _client: &Client,
         subcompositor: &WlSubcompositor,
-        request: wl_subcompositor::Request,
+        making: wl_subcompositor::Making,
         _data: &(),
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        let wl_subcompositor::Request::GetSubsurface {
+    ) -> Taken {
+        let wl_subcompositor::Making::GetSubsurface {
             id,
             surface,
             parent,
-        } = request
-        else {
-            // Destroy: nothing is held for the subcompositor.
-            return;
-        };
+        } = making;
         if is_ancestor_or_itself(&surface, &parent) {
-            subcompositor.post_error(
+            return data_init.refuse_on(
+                id,
+                &subcompositor.id(),
                 wl_subcompositor::Error::BadParent,
                 "a surface cannot be its own ancestor",
             );
-            return;
         }
         let (depth, root) = ancestry(&parent);
         let (height, surfaces) = extent(&surface);
         if depth + 1 + height > quota::SUBSURFACE_DEPTH {
-            subcompositor.post_error(
+            return data_init.refuse_on(
+                id,
+                &subcompositor.id(),
                 wl_subcompositor::Error::BadParent,
                 format!("subsurfaces may nest {} deep", quota::SUBSURFACE_DEPTH),
             );
-            return;
         }
         let children = with_inner(&parent, |inner| {
             inner
@@ -102,28 +125,26 @@ where
         })
         .unwrap_or_default();
         if children >= quota::SUBSURFACE_CHILDREN {
-            exhausted(
-                client,
-                handle,
-                &format!(
+            return data_init.refuse_on_display(
+                id,
+                NO_MEMORY,
+                format!(
                     "a surface may have {} subsurfaces",
                     quota::SUBSURFACE_CHILDREN
                 ),
             );
-            return;
         }
         // The two trees joined -- the parent's, from its root, and the
         // surface's own -- may hold no more than the bound together.
         if extent(&root).1 + surfaces > quota::SUBSURFACE_TREE {
-            exhausted(
-                client,
-                handle,
-                &format!(
+            return data_init.refuse_on_display(
+                id,
+                NO_MEMORY,
+                format!(
                     "a tree of subsurfaces may hold {} surfaces",
                     quota::SUBSURFACE_TREE
                 ),
             );
-            return;
         }
         // A surface whose wl_subsurface lives is a subsurface already, its
         // parent alive or gone: wayland.xml calls a second one bad_surface.
@@ -135,12 +156,13 @@ where
             || !is_ours(&parent)
             || give_role(&surface, Role::Subsurface).is_err()
         {
-            subcompositor.post_error(
+            return data_init.refuse_on(
+                id,
+                &subcompositor.id(),
                 wl_subcompositor::Error::BadSurface,
                 "the surface already has a role or a wl_subsurface, or it or its parent is no \
                  live surface of this compositor",
             );
-            return;
         }
         with_inner(&surface, |inner| {
             inner.subsurface = true;
@@ -154,7 +176,7 @@ where
         with_inner(&parent, |inner| {
             inner.pending_stack.push(Layer::Child(surface.clone()));
         });
-        data_init.init(id, SubsurfaceData { surface });
+        data_init.init(id, SubsurfaceData { surface }).1
     }
 }
 

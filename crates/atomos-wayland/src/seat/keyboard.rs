@@ -19,8 +19,8 @@ use atomos_wayland_protocols::wayland::server::wl_keyboard::{
     self, KeyState, KeymapFormat, WlKeyboard,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::ClientId;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 
 use super::{Inner, SeatState, of_client};
 use crate::locking::locked;

@@ -20,10 +20,13 @@ use std::ops::{BitAnd, BitOr, BitOrAssign};
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, ObjectId, Parsed, Permit, Resource,
+    ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
-use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
 use crate::presentation_time::interfaces::WP_PRESENTATION_FEEDBACK_INTERFACE;
 use crate::wayland::server::wl_output;
@@ -240,11 +243,23 @@ pub const EVENT_DISCARDED_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_DISCARDED_OPCODE: u16 = 2;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {}
 
 impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match *self {}
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {}
+
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
@@ -422,6 +437,8 @@ impl std::hash::Hash for WpPresentationFeedback {
 impl Resource for WpPresentationFeedback {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -444,7 +461,7 @@ impl Resource for WpPresentationFeedback {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -461,8 +478,8 @@ impl Resource for WpPresentationFeedback {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -478,8 +495,9 @@ impl Resource for WpPresentationFeedback {
 
     fn parse_request(
         _display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        _permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         Err(malformed(message.sender_id, message.opcode))
     }
 
@@ -530,6 +548,20 @@ impl Resource for WpPresentationFeedback {
         data: Arc<dyn std::any::Any + Send + Sync + 'static>,
     ) {
         self.data = Some(data);
+    }
+}
+
+impl<U, D> Served<U, D> for WpPresentationFeedback {
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _resource: &Self,
+        making: Making,
+        _data: &U,
+        _display: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {}
     }
 }
 
@@ -643,8 +675,8 @@ impl WpPresentationFeedback {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: WP_PRESENTATION_FEEDBACK_INTERFACE.name,
         opcode,

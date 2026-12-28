@@ -24,9 +24,9 @@ use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_toplevel, xdg_wm_base};
+use atomos_wayland_server::Resource as _;
 use wayland_client::protocol::wl_compositor;
 use wayland_client::protocol::wl_seat::WlSeat;
-use wayland_server::Resource as _;
 
 use common::clock::Stepped;
 use common::desktop::{held as record, server_id};

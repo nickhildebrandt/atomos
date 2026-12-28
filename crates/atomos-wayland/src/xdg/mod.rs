@@ -41,8 +41,8 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_popup::{self, XdgPopup};
 use atomos_wayland_protocols::xdg_shell::server::xdg_surface::{self, XdgSurface};
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{self, XdgToplevel};
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::{self, XdgWmBase};
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
+use atomos_wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::{BufferAssignment, with_inner};
 use crate::geometry::{Logical, Rectangle, Size};
@@ -696,12 +696,14 @@ pub(crate) fn shell_error(wm_base: &XdgWmBase, error: xdg_wm_base::Error, why: &
 #[macro_export]
 macro_rules! delegate_xdg_shell {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: ()] => $crate::xdg::XdgShellState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: $crate::xdg::WmBaseData] => $crate::xdg::XdgShellState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_positioner::XdgPositioner: $crate::xdg::PositionerData] => $crate::xdg::XdgShellState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface: $crate::xdg::XdgSurfaceData] => $crate::xdg::XdgShellState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::XdgToplevel: $crate::xdg::ToplevelData] => $crate::xdg::XdgShellState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_popup::XdgPopup: $crate::xdg::PopupData] => $crate::xdg::XdgShellState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: ()] => $crate::xdg::XdgShellState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: $crate::xdg::WmBaseData] => $crate::xdg::XdgShellState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: $crate::xdg::WmBaseData] => $crate::xdg::XdgShellState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_positioner::XdgPositioner: $crate::xdg::PositionerData] => $crate::xdg::XdgShellState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface: $crate::xdg::XdgSurfaceData] => $crate::xdg::XdgShellState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface: $crate::xdg::XdgSurfaceData] => $crate::xdg::XdgShellState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::XdgToplevel: $crate::xdg::ToplevelData] => $crate::xdg::XdgShellState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_popup::XdgPopup: $crate::xdg::PopupData] => $crate::xdg::XdgShellState);
     };
 }
 
@@ -713,8 +715,8 @@ mod tests {
     use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
     use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
     use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
-    use wayland_server::backend::ObjectId;
-    use wayland_server::{Display, DisplayHandle, Resource};
+    use atomos_wayland_server::ObjectId;
+    use atomos_wayland_server::{Display, DisplayHandle, Resource};
 
     use crate::serial::SerialCounter;
     use crate::xdg::{Kind, PopupSurface, RoleInner, RoleState, ToplevelSurface};
