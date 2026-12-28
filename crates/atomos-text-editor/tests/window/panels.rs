@@ -22,7 +22,7 @@ use atomos_desktop_kit::utility_pane::{self, Presentation};
 use atomos_desktop_testkit::activation::Handler;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
-use atomos_desktop_testkit::typing;
+use atomos_desktop_testkit::{typing, wait};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_journal::message::text_editor::{
@@ -335,7 +335,16 @@ fn file_folder() {
     activate(&panel, "panel.open-folder");
     let folder = gio::File::for_path(scratch.path()).uri().to_string();
     assert_eq!(folders.opened(1), [vec![folder]]);
-    drained();
+    // Its answer, which comes after the asking, taken in: GIO asks the app
+    // on the session bus's shared connection, from which it is pinged.
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let app = folders
+        .app()
+        .connection()
+        .unique_name()
+        .unwrap_or_else(|| panic!("the app's connection has no name"));
+    wait::answered_through(&bus, &app);
     assert!(
         window.visible_dialog().is_none(),
         "a folder shown was said to fail"
