@@ -446,6 +446,18 @@ mod tests {
         // and whether a mask held a signal before it was blocked.
         "sigaction asked",
         "sigismember",
+        // a file mapped for reading (decision 0393, the owner's F1;
+        // SC-22, SC-23): of a sealed memory file, or a regular file of
+        // the verified layer atomos-init recorded that root alone may
+        // write -- the call, the slice its bytes are lent as, the call
+        // that unmaps it, and the two promises that the value owning it
+        // may be sent to and shared between threads, as the process never
+        // writes its bytes.
+        "mmap",
+        "the mapping's slice",
+        "munmap",
+        "Send for Region",
+        "Sync for Region",
     ];
 
     #[test]

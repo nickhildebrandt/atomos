@@ -87,7 +87,7 @@ files `ci/adopted/rustix.sha256` hashes.
 Where rustix's code reached the kernel through its own raw system calls,
 this crate calls the C library instead, and every `unsafe` block of the
 crate is in `raw`, each under a SAFETY comment that names its preconditions
-(`SC-1` to `SC-21` in `raw/mod.rs`). The calls of atomos-init's former
+(`SC-1` to `SC-23` in `raw/mod.rs`). The calls of atomos-init's former
 system-call module -- `finit_module`, the device-mapper, `execv`, `dup2`,
 `sync` and `reboot` -- came into `raw` beside rustix's, and are atomos's own.
 
@@ -106,7 +106,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/kernel_sigset.rs` -- the kernel's signal set for rustix's raw system calls; this crate calls the C library, whose `sigset_t` its signal calls take
 - `rustix:src/lib.rs` -- rustix's root; the crate's root is atomos's own
 - `rustix:src/maybe_polyfill/` -- the standard library's items for builds without it; atomos builds with the standard library
-- `rustix:src/mm/` -- memory maps, their protection and advice; nothing of atomos maps memory through this crate
+- `rustix:src/mm/` -- memory maps of any protection, kind and advice, `unsafe` to call; the one mapping atomos makes -- a file nothing can change, readable and private -- is the crate's own, safe to call (`src/mm.rs`, `src/raw/mm.rs`; decision 0393)
 - `rustix:src/msan.rs` -- MemorySanitizer's annotations of rustix's raw system calls; this crate calls the C library, which the sanitizer sees itself
 - `rustix:src/not_implemented.rs` -- rustix's documentation of what it does not implement; no code
 - `rustix:src/param/` -- `sysconf` and the auxiliary vector; the page size is a `sysconf` call of the crate's own (`raw/system.rs`)
@@ -209,6 +209,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/landlock.rs` -- rustix has no Landlock (decision 0139)
 - own -> `src/lib.rs`
 - own -> `src/malformed.rs` -- the one refusal of bytes the kernel writes that are not what it writes, for every reader of this crate that takes records apart by safe code
+- own -> `src/mm.rs` -- which files are mapped for reading, judged by their seals or their file system (decision 0393); written from mmap(2), fcntl(2)'s seals and statfs(2), nothing of rustix's `mm`
 - own -> `src/net/alg.rs` -- the kernel's crypto API, `AF_ALG`
 - own -> `src/net/datagrams.rs` -- rustix has no `recvmmsg` or `sendmmsg` with control data (decision 0125)
 - own -> `src/net/filter.rs` -- rustix has no socket filter (roadmap M21.7); written from socket(7) and the kernel's `filter.h`
@@ -222,6 +223,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/raw/drm.rs` -- as `src/drm/mod.rs`
 - own -> `src/raw/evdev.rs` -- as `src/evdev.rs`
 - own -> `src/raw/landlock.rs` -- as `src/landlock.rs`
+- own -> `src/raw/mm.rs` -- as `src/mm.rs`: `mmap(2)` and `munmap(2)` with their protection and kind fixed
 - own -> `src/raw/ppp.rs` -- as `src/ppp.rs`
 - own -> `src/raw/ptp.rs` -- as `src/ptp.rs`
 - own -> `src/raw/seccomp.rs` -- rustix has no seccomp (decision 0139)
