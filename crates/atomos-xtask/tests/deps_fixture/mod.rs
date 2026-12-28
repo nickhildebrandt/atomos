@@ -81,6 +81,7 @@ fn test_kinds(root: &Path) {
             "atomos-alpha",
             "atomos-cli",
             "atomos-epoch",
+            "atomos-hardware",
             "atomos-wayland",
         ]
         .map(|name| {
@@ -112,11 +113,11 @@ pub(crate) fn workspace(root: &Path) {
         ("deny.toml", &deny()),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-secret` | The secrets. |\n| `atomos-wayland` | The protocol. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-hardware` | The processor's level. |\n| `atomos-secret` | The secrets. |\n| `atomos-wayland` | The protocol. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n",
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-hardware\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -173,10 +174,7 @@ pub(crate) fn workspace(root: &Path) {
             "crates/atomos-programs/programs.tsv",
             "# The fixture's programs: none an image carries.\n",
         ),
-        (
-            "fuzz/Cargo.toml",
-            "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
-        ),
+        ("fuzz/Cargo.toml", crate::conformant_fixture::FUZZ),
         (
             "fuzz/src/lib.rs",
             "// SPDX-License-Identifier: Apache-2.0\n",
@@ -185,8 +183,8 @@ pub(crate) fn workspace(root: &Path) {
             "ci/dependency-direction.tsv",
             "# The fixture's crates, none depending on another.\n# kind: data\n\
              # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\n\
-             atomos-epoch\ta leaf\natomos-secret\ta leaf\natomos-wayland\ta leaf\n\
-             atomos-xtask\ta leaf\n",
+             atomos-epoch\ta leaf\natomos-hardware\ta leaf\natomos-secret\ta leaf\n\
+             atomos-wayland\ta leaf\natomos-xtask\ta leaf\n",
         ),
         // No crate links the program's library (\u{a7}5d rule 4): the list of
         // older edges, its header alone.
@@ -200,11 +198,42 @@ pub(crate) fn workspace(root: &Path) {
         std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
         std::fs::write(path, text).expect("written");
     }
+    hardware(root);
     test_kinds(root);
     locked(root);
     features(root);
     cited(root);
     judged(root);
+}
+
+/// The crate of the processor's level in the workspace at `root`: the
+/// module whose guards every build holds (C-PROCESSOR-2), which the fuzz
+/// targets' project links.
+fn hardware(root: &Path) {
+    for (path, text) in [
+        (
+            "crates/atomos-hardware/Cargo.toml",
+            member(
+                "atomos-hardware",
+                "foundation",
+                "The processor's level.",
+                "",
+            ),
+        ),
+        (
+            "crates/atomos-hardware/src/lib.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The processor's level.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n\nmod level;\n"
+                .to_owned(),
+        ),
+        (
+            "crates/atomos-hardware/src/level.rs",
+            crate::conformant_fixture::LEVEL.to_owned(),
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
 }
 
 /// The resolved features of the workspace at `root`, written by the

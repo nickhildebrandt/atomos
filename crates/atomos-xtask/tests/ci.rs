@@ -2720,6 +2720,12 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     let fixture = Fixture::new(TOOLS);
     fixture.write("fuzz/targets/edit.rs", "");
     fixture.write("fuzz/corpus/edit/a", "seed");
+    // The processor the targets are built for, which the import's build
+    // reads.
+    fixture.write(
+        ".cargo/config.toml",
+        "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n",
+    );
     fixture.git(&["add", "."]);
     fixture.git(&[
         "-c",

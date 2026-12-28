@@ -204,6 +204,15 @@ pub enum Error {
         /// It.
         path: PathBuf,
     },
+    /// A checkout's Cargo configuration out of its form.
+    #[error("{} is out of its form", path.display())]
+    Configured {
+        /// It.
+        path: PathBuf,
+        /// What is wrong with it.
+        #[source]
+        source: atomos_cargo::configuration::Malformed,
+    },
     /// A program that could not be run.
     #[error("a program could not be run")]
     Program(#[from] process::Error),
