@@ -3,7 +3,7 @@
 //! What the deps stage of the CI's driver reads (decision 0200), the first
 //! byte choosing: a crate's SPDX licence expression, read into its
 //! alternatives and the one a program takes; `cargo metadata`'s answer; a snapshot's stamp, judged
-//! at a fixed moment; the list of Rust's manifests, every stable release
+//! at a fixed moment, and the toolchain snapshot's word on its form; the list of Rust's manifests, every stable release
 //! and its day, and the toolchain snapshot's copy of them, and a release
 //! of Rust's as the toolchain snapshot's verifier says it and the
 //! candidate's record keeps it; the
@@ -65,6 +65,16 @@ fn exercise(data: &[u8]) {
                     Ok(said) => assert!(said.starts_with(kind.named()), "{said}"),
                     Err(stale) => assert!(stale.to_string().starts_with(kind.named())),
                 }
+            }
+            // A form read is read back as written by the refresh.
+            if let Ok(said) = snapshot::form_read(&text) {
+                assert!(!said.moment.is_empty() && said.moment.trim() == said.moment);
+                let written = format!("{} {}\n", said.form, said.moment);
+                assert_eq!(
+                    snapshot::form_read(&written).ok(),
+                    Some(said),
+                    "{written:?}"
+                );
             }
         }
         3 => {
