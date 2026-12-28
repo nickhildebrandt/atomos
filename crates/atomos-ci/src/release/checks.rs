@@ -88,7 +88,10 @@ fn text(release: &Release, statement_sum: &Digest) -> String {
 
 #[cfg(test)]
 mod tests {
+    use jiff::Timestamp;
+
     use super::{CHECKS, published, statement_name};
+    use crate::continuous::tables::Second;
     use crate::release::provenance::{Made, Release, Statement, released};
     use crate::release::sign::SUMS;
     use crate::release::sums::{Digest, Entry, Sums};
@@ -98,7 +101,9 @@ mod tests {
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
     const PACKAGE: &str = "atomos_0.1.0~nightly.20261222-1_amd64.deb";
 
-    fn statement(host: &str, run: &str, times: (u64, u64)) -> Statement {
+    fn statement(host: &str, run: &str, times: (i64, i64)) -> Statement {
+        let second =
+            |seconds| Second::containing(Timestamp::from_second(seconds).expect("a second"));
         Statement::of(
             &Made {
                 commit: COMMIT.to_owned(),
@@ -111,7 +116,7 @@ mod tests {
                 tested_by: Some(run.to_owned()),
                 host: host.to_owned(),
                 invocation: "build".to_owned(),
-                times,
+                times: (second(times.0), second(times.1)),
             },
             &[Entry {
                 name: PACKAGE.to_owned(),
