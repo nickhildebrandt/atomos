@@ -12,8 +12,9 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_dhcp::Randomness;
-use atomos_dhcp::message::{HardwareAddress, Kind, Message};
+use atomos_dhcp::message::{Kind, Message};
 use atomos_dhcp::option;
+use atomos_hardware_address::HardwareAddress;
 
 /// Randomness a test chooses: the same byte, over and over.
 #[derive(Debug, Clone, Copy)]

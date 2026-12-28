@@ -1873,14 +1873,9 @@ const STALE: [(u64, usize); 2] = [
     ),
 ];
 
-/// The vendor of systemd-boot's variables, as the firmware's store keeps
-/// a GUID.
-const LOADER_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
-    0x4a67_b082,
-    0x0a4c,
-    0x41cf,
-    [0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f],
-);
+/// The vendor of systemd-boot's variables (the Boot Loader Interface),
+/// as the hypervisor's firmware store names it.
+const LOADER_VARIABLES: atomos_uuid::Uuid = atomos_qemu::variables::LOADER;
 
 // --- atomos install --beside's disk and builds, shared with qemu/installer.rs
 

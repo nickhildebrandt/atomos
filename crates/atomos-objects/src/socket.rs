@@ -1182,7 +1182,7 @@ mod tests {
             ("inet:host:tcp/22:[::];zone=lan", order),
             (
                 "inet:host:tcp/22:[::];device=a/b",
-                "it is not one to 15 letters, digits and _.+@-, nor . or ..",
+                "it is not one to 15 letters, digits and _.+@-, nor ., .., all, default or a number",
             ),
             (
                 "abstract:host:stream",

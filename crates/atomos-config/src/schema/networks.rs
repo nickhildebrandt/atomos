@@ -16,6 +16,7 @@
 //! the machine joins a network somebody else runs as a client
 //! ([`crate::ipv6::permitted`], A-6).
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_ip_address::{Prefix, Scope};
 use atomos_network_plan::{Authentication, Renewal};
 use atomos_yaml::Spanned;
@@ -613,7 +614,7 @@ impl Network {
         self.socket
             .as_ref()
             .map(|socket| socket.value.as_str())
-            .filter(|socket| atomos_network_plan::is_hardware_address(socket))
+            .filter(|socket| HardwareAddress::read_lower_case(socket).is_ok())
     }
 
     /// Whether its address is written here, rather than handed to it by DHCP
@@ -1085,11 +1086,10 @@ fn validate_pppoe_authentication(path: &str, pppoe: &Pppoe) -> Result<(), Error>
 /// `-wg`, which is the name another network's `WireGuard` interface takes
 /// ([`atomos_network_plan::beside_the_wire`]).
 fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
-    super::units::named(
+    super::units::interface_named(
         path,
         "networks.name",
         name,
-        super::units::NETWORK_NAME,
         "becomes an interface's name; name the network by what it is -- private, \
          external, guests -- not by the socket it will end up on",
     )?;

@@ -394,8 +394,9 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_cryptography::tls::Uninterrupted;
-    use atomos_dhcp::message::{self, HardwareAddress, Kind, Message, Op};
+    use atomos_dhcp::message::{self, Kind, Message, Op};
     use atomos_dhcp::option;
+    use atomos_hardware_address::HardwareAddress;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Carrier, Offer, Routes, answer};

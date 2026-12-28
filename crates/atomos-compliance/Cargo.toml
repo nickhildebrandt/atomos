@@ -20,6 +20,9 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # The catalogue's OSCAL document, read to pin a release of it.
 atomos-oscal = { workspace = true }
+# A requirement's UUID in the catalogue read in the lower-case form it
+# writes, by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 

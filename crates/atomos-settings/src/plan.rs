@@ -58,9 +58,9 @@ const MAIN_TABLE: u32 = 254;
 const AN_ADDRESS_WITH_ITS_PREFIX: &str =
     "an address with its prefix length, as `192.0.2.1/24` or `2001:db8::1/64`";
 const AN_ADDRESS: &str = "an address, as `192.0.2.1` or `2001:db8::1`";
-const A_LINK_S_NAME: &str = "a link's name: 1 to 15 bytes, none of them a slash, a colon, white \
-                             space or a zero, and neither `.` nor `..` (the kernel's \
-                             dev_valid_name)";
+const A_LINK_S_NAME: &str = "a link's name: 1 to 15 bytes of printable ASCII but space, `%`, \
+                             `:` and `/`, not a number, and neither `.`, `..`, `all` nor \
+                             `default` (systemd's ifname_valid)";
 const A_VAULT_ENTRY: &str =
     "the name of a vault entry: 1 to 64 characters of a-z, 0-9, underscore and hyphen";
 const A_VLAN_ID: &str = "a VLAN id, 1 to 4094 (IEEE 802.1Q reserves 0 and 4095)";
