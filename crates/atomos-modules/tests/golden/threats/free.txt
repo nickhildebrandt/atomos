@@ -340,6 +340,7 @@ $TTL 300
 ; www.cisa.gov: the software-advisory step's feeds, which atomos scan asks for
 ; www.ecb.europa.eu: the European Central Bank's reference rates, which atomos-exchange-rates asks for
 @ SOA localhost. nobody.invalid. 2011164338 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 1258781096 3600 600 86400 300
 @ NS localhost.
 api.met.no CNAME rpz-passthru.
 *.api.met.no CNAME rpz-passthru.
