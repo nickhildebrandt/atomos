@@ -210,6 +210,22 @@ impl EntryPath {
     }
 }
 
+impl fmt::Display for Refusal {
+    /// Why the name is none, in words; never the name, which is the
+    /// person's.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Empty => "nothing is left of it",
+            Self::Parent => "it climbs out of the archive's root",
+            Self::Nul => "it holds a zero byte",
+            Self::TooLong => "it is longer than the limit",
+            Self::TooDeep => "it lies under more folders than the limit",
+            Self::Separator => "it holds a /",
+            Self::Encoding => "it is not UTF-8",
+        })
+    }
+}
+
 impl fmt::Display for EntryPath {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         // A byte that is not UTF-8 is shown as the replacement character.
@@ -226,6 +242,28 @@ mod tests {
     fn path(name: &str) -> EntryPath {
         EntryPath::read(name.as_bytes(), &Limits::default())
             .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"))
+    }
+
+    /// Verifies: REQ-SEC-250. Technique: partition, every refusal.
+    /// Oracle: specification (a refusal is said in words, never by the
+    /// name of its variant nor by the name refused).
+    #[test]
+    fn a_refusal_is_said_in_words() {
+        let said = [
+            (Refusal::Empty, "nothing is left of it"),
+            (Refusal::Parent, "it climbs out of the archive's root"),
+            (Refusal::Nul, "it holds a zero byte"),
+            (Refusal::TooLong, "it is longer than the limit"),
+            (
+                Refusal::TooDeep,
+                "it lies under more folders than the limit",
+            ),
+            (Refusal::Separator, "it holds a /"),
+            (Refusal::Encoding, "it is not UTF-8"),
+        ];
+        for (refusal, words) in said {
+            assert_eq!(refusal.to_string(), words);
+        }
     }
 
     #[test]

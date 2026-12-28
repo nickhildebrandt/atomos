@@ -38,7 +38,7 @@ use crate::extract_dialog::{ExtractChoice, ExtractDialog, Selection};
 use crate::item::Item;
 use crate::messages::{self, counted, filled, translated};
 use crate::properties::Properties;
-use crate::session::{Failure, probe, probe_io};
+use crate::session::{Failure, Task, probe, probe_io};
 use crate::settings::{self, CompressionLevel, keys};
 
 /// Which entries a dialog chose.
@@ -86,20 +86,32 @@ fn level(window: &Window) -> atomos_archive_manager_model::codec::Level {
     settings::enumerated::<CompressionLevel>(&window.settings(), keys::COMPRESSION_LEVEL).level()
 }
 
-/// Says a failure: whole in the journal, in words to the person under
-/// `heading`, filled with `arguments`. A stopped operation is no failure.
+/// Says a failure: whole in the journal, under what failed by its kind
+/// (`journaled`); in words to the person under `heading`, filled with
+/// `arguments` -- the archive's name, which the journal never holds. A
+/// stopped operation is no failure.
 pub fn failed(window: &Window, heading: Message, arguments: &[&str], failure: &Failure) {
     let body = match failure {
         Failure::Engine(Error::Cancelled) | Failure::Closed => return,
         Failure::Engine(error) => messages::failure(error),
         Failure::Panicked => translated(messages::OPERATION_FAILED),
     };
-    journal::failed(
-        Priority::Warning,
-        &atomos_gettext::filled(heading.identifier, arguments),
-        failure,
-    );
+    journal::failed(Priority::Warning, journaled(heading), failure);
     alert(window, &filled(heading, arguments), &body);
+}
+
+/// What the journal says failed under `heading`: the heading's English
+/// words where they name nothing, and words of their kind without the
+/// archive's name where it fills them (CONTRIBUTING §12d, "No entry holds a
+/// person's content"; REQ-SEC-250). A heading with a placeholder of
+/// another's is said by the failure's kind alone.
+fn journaled(heading: Message) -> &'static str {
+    match heading {
+        messages::COULD_NOT_OPEN => "Could not open an archive",
+        messages::SAVING_FAILED => "Could not save an archive",
+        named if named.identifier.contains('%') => "An operation on an archive failed",
+        unnamed => unnamed.identifier,
+    }
 }
 
 /// An alert with one response, closing it.
@@ -374,7 +386,7 @@ pub async fn extract_into(
     }
     let place = destination.to_owned();
     let report = session
-        .run(scope, &message, move |control| {
+        .run(scope, Task::Extracting, &message, move |control| {
             let destination = Destination::open(&place)?;
             extraction::extract(&archive, &request, &destination, &Local, control)
         })
@@ -409,7 +421,7 @@ async fn asked_replacements(
     let place = destination.to_owned();
     let asked = request.clone();
     let conflicts = session
-        .run(Scope::View, message, move |control| {
+        .run(Scope::View, Task::Extracting, message, move |control| {
             let destination = Destination::open(&place)?;
             let found = extraction::conflicts(&archive, &asked, &destination, &Local)?;
             // Stopped, or its window closed, while it looked: nothing is
@@ -504,7 +516,7 @@ pub async fn add_paths(window: &Window, paths: Vec<PathBuf>) -> bool {
     let (result, heading) = if let Some((target, format)) = session.pending() {
         let message = filled(messages::CREATING, &[&display_name(&target)]);
         let result = session
-            .run(Scope::Write, &message, move |control| {
+            .run(Scope::Write, Task::Creating, &message, move |control| {
                 let additions = sources::gathered(&paths, &into, &Limits::default(), control)?;
                 // A special file the walk left out is not added, as before.
                 writing::create(
@@ -522,7 +534,7 @@ pub async fn add_paths(window: &Window, paths: Vec<PathBuf>) -> bool {
     } else if let Some(archive) = session.archive() {
         let message = filled(messages::ADDING, &[&display_name(&archive.path)]);
         let result = session
-            .run(Scope::Write, &message, move |control| {
+            .run(Scope::Write, Task::Adding, &message, move |control| {
                 // An archive the window would not change -- a type read
                 // alone, one the person may not write -- is not changed
                 // when the command line asks either (D1, F18).
@@ -579,7 +591,7 @@ async fn delete_positions(window: &Window, archive: Arc<Archive>, positions: Vec
     let reader = session.reader();
     let message = filled(messages::DELETING, &[&display_name(&archive.path)]);
     let result = session
-        .run(Scope::Write, &message, move |control| {
+        .run(Scope::Write, Task::Deleting, &message, move |control| {
             writing::delete(&archive, &positions, level, &Local, control)?;
             reading::open(&reader, &archive.path, &Limits::default(), control)
         })
@@ -724,7 +736,7 @@ async fn renamed(window: &Window, archive: Arc<Archive>, item: &Item, name: &str
     let reader = session.reader();
     let message = filled(messages::RENAMING, &[&display_name(&archive.path)]);
     let result = session
-        .run(Scope::Write, &message, move |control| {
+        .run(Scope::Write, Task::Renaming, &message, move |control| {
             writing::rename(&archive, &from, &new_name, level, &Local, control)?;
             reading::open(&reader, &archive.path, &Limits::default(), control)
         })
@@ -733,6 +745,7 @@ async fn renamed(window: &Window, archive: Arc<Archive>, item: &Item, name: &str
     match result {
         Ok(archive) => session.rewritten(archive),
         Err(Failure::Engine(Error::NameTaken { path })) => {
+            // The name is the person's, shown to them alone.
             let taken = if session
                 .archive()
                 .is_some_and(|archive| archive.listing.is_folder(&path))
@@ -808,6 +821,7 @@ pub async fn saved_as(window: &Window, target: &Path) -> bool {
     let result = session
         .run(
             Scope::Write,
+            Task::Saving,
             &filled(messages::SAVING, &[&name]),
             move |control| writing::convert(&archive, &place, format, level, &Local, control),
         )
@@ -851,6 +865,7 @@ pub fn test(window: &Window) {
         let result = session
             .run(
                 Scope::View,
+                Task::Testing,
                 &filled(messages::TESTING, &[&name]),
                 move |control| reading::test(&archive, control),
             )
@@ -928,4 +943,50 @@ pub fn open_member(window: &Window, item: &Item, choose: bool) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::journaled;
+    use crate::messages;
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- every heading a
+    /// failure of the window is said under, the two the archive's name
+    /// fills and those it does not, and a heading of another placeholder.
+    /// Oracle: the journal's content rule (CONTRIBUTING §12d): what the
+    /// journal says failed is exactly the heading's English words, or words
+    /// of their kind where a name would fill them.
+    #[test]
+    fn a_failure_is_journaled_under_no_archive_s_name() {
+        let said = [
+            (messages::COULD_NOT_OPEN, "Could not open an archive"),
+            (messages::SAVING_FAILED, "Could not save an archive"),
+            (
+                messages::EXTRACTING_FAILED,
+                "An error occurred while extracting files.",
+            ),
+            (messages::COULD_NOT_CREATE, "Could not create the archive"),
+            (
+                messages::ADDING_FAILED,
+                "Could not add the files to the archive",
+            ),
+            (
+                messages::DELETING_FAILED,
+                "An error occurred while deleting files from the archive.",
+            ),
+            (messages::RENAMING_FILE_FAILED, "Could not rename the file"),
+            (
+                messages::RENAMING_FOLDER_FAILED,
+                "Could not rename the folder",
+            ),
+            (
+                messages::TESTING_FAILED,
+                "An error occurred while testing archive.",
+            ),
+            (messages::LOADING, "An operation on an archive failed"),
+        ];
+        for (heading, text) in said {
+            assert_eq!(journaled(heading), text, "{heading:?}");
+        }
+    }
 }

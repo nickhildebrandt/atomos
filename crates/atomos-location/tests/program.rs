@@ -1206,16 +1206,17 @@ fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
     };
     let (code, said) = ran(directory.path(), &missing);
     assert_eq!(code, 1);
-    assert!(said.contains("missing could not be read: "), "{said}");
+    // Each file named by what it is, never by its path (C-JOURNAL-2).
+    assert!(
+        said.contains("<3>atomos-location: the location's settings could not be read: "),
+        "{said}"
+    );
     std::fs::remove_file(directory.path().join("socket")).expect("the socket gone");
     let unread = places(directory.path(), "lookup everywhere\n", None);
     let (code, said) = ran(directory.path(), &unread);
     assert_eq!(code, 1);
     assert!(
-        said.starts_with(&format!(
-            "<3>atomos-location: {} could not be read: ",
-            unread.settings.display()
-        )),
+        said.starts_with("<3>atomos-location: the location's settings could not be read: "),
         "{said}"
     );
     std::fs::remove_file(directory.path().join("socket")).expect("the socket gone");
@@ -1227,7 +1228,7 @@ fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
     let (code, said) = ran(directory.path(), &unkept);
     assert_eq!(code, 1);
     assert!(
-        said.contains("<3>atomos-location: the offset could not be kept at "),
+        said.contains("<3>atomos-location: the offset could not be kept: "),
         "{said}"
     );
 }

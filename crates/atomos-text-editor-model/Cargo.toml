@@ -22,6 +22,11 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-text-editor"
 version = "51.0"
 
 [dependencies]
+# A session that is no JSON of its form said by the kind of its fault, in
+# the one wording, never by the value refused, which is the person's
+# (CONTRIBUTING §12d); and in a test, an error said with every cause under
+# it (§5d rule 39).
+atomos-error = { features = ["serde_json"], workspace = true }
 # The desktop's one matching, which the open popover's search matches and
 # ranks recent documents by (decision 0205).
 atomos-matching = { workspace = true }
@@ -33,8 +38,6 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }

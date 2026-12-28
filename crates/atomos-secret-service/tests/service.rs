@@ -589,25 +589,28 @@ fn plain_is_refused_on_the_bus_and_every_secret_crosses_it_encrypted() {
             true.into(),
         ],
     );
-    assert_eq!(
-        made.said,
-        [
-            "kept the secret of \"Mail\" in login for app.slice/app-org.example.Mail.service \
-          as :1.40 on the session bus"
-        ]
-    );
     assert!(made.changed);
     let item = made.reply.expect("an answer").body().expect("a body")[0]
         .string_or_path()
         .expect("a path")
         .to_owned();
+    // The item by its number in its collection, never by its label, which
+    // an app writes for the person (CONTRIBUTING §12d).
+    let number = item.rsplit('/').next().expect("the item's number");
+    assert_eq!(
+        made.said,
+        [format!(
+            "kept the secret of item {number} in login for \
+             app.slice/app-org.example.Mail.service as :1.40 on the session bus"
+        )]
+    );
     let got = client.outcome(&item, ITEM, "GetSecret", vec![path(&session)]);
     assert_eq!(
         got.said,
-        [
-            "gave the secret of \"Mail\" in login to app.slice/app-org.example.Mail.service \
-          as :1.40 on the session bus"
-        ]
+        [format!(
+            "gave the secret of item {number} in login to \
+             app.slice/app-org.example.Mail.service as :1.40 on the session bus"
+        )]
     );
     let reply = got.reply.expect("an answer");
     let fields = reply.body().expect("a body")[0]
@@ -1302,7 +1305,7 @@ fn one_answer_hands_out_a_bounded_number_of_secret_bytes() {
         count - 1
     );
     assert!(
-        got.said[0].starts_with("gave the secrets of \"\" in login, "),
+        got.said[0].starts_with("gave the secrets of item 1 in login, item 2 in login, "),
         "{}",
         got.said[0]
     );
@@ -1559,7 +1562,6 @@ impl Disk {
             if disk.full.get() {
                 return Err(store::Error::File {
                     doing: "written",
-                    path: "/data/secrets".into(),
                     source: std::io::Error::other("no space is left on the device"),
                 });
             }
@@ -1607,8 +1609,8 @@ fn a_change_is_kept_before_it_is_answered_and_undone_where_it_cannot_be() {
     assert_eq!(
         refused.reply.as_ref().expect("an answer").error_text(),
         Some(
-            "the change could not be kept on disk, and was undone: /data/secrets could not \
-             be written: no space is left on the device"
+            "the change could not be kept on disk, and was undone: the secrets' store could \
+             not be written: no space is left on the device"
         )
     );
     assert!(!refused.changed);
@@ -1618,8 +1620,8 @@ fn a_change_is_kept_before_it_is_answered_and_undone_where_it_cannot_be() {
         refused.failed.as_deref(),
         Some(
             "the change a process outside the person's service manager as connection 1 to the \
-             provider's socket asked for could not be kept on disk, and was undone: \
-             /data/secrets could not be written: no space is left on the device"
+             provider's socket asked for could not be kept on disk, and was undone: the \
+             secrets' store could not be written: no space is left on the device"
         )
     );
     assert_eq!(client.service.store().items(), 1);

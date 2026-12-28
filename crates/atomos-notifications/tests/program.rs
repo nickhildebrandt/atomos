@@ -252,7 +252,7 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     let (daemon, line) = Daemon::start(&bus, state.path());
     assert_eq!(
         line,
-        format!("<6>serving 0 notification(s) from {}", record.display())
+        "<6>serving 0 notification(s) from the notifications' record"
     );
     let mut client = bus.connect();
     let mut shell = the_shell(&bus);
@@ -271,7 +271,7 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     let (daemon, line) = Daemon::start(&bus, state.path());
     assert_eq!(
         line,
-        format!("<6>serving 2 notification(s) from {}", record.display())
+        "<6>serving 2 notification(s) from the notifications' record"
     );
     let mut client = bus.connect();
     let mut shell = the_shell(&bus);
@@ -321,7 +321,7 @@ fn sigterm_right_after_a_burst_leaves_every_notification_on_disk() {
     let (daemon, line) = Daemon::start(&bus, state.path());
     assert_eq!(
         line,
-        format!("<6>serving 20 notification(s) from {}", record.display())
+        "<6>serving 20 notification(s) from the notifications' record"
     );
     let mut shell = the_shell(&bus);
     assert_eq!(summaries(&mut shell).len(), 20);
@@ -426,11 +426,14 @@ fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
     std::fs::write(&record, "not a record\n").expect("written");
     let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
-    assert!(line.starts_with("<4>"), "{line}");
-    assert!(line.ends_with("; starting with no notifications"), "{line}");
+    assert_eq!(
+        line,
+        "<4>the notifications' record is not of its format: line 1: the first line is not \
+         \"atomos-notifications\"; starting with no notifications"
+    );
     assert_eq!(
         daemon.line(),
-        format!("<6>serving 0 notification(s) from {}", record.display())
+        "<6>serving 0 notification(s) from the notifications' record"
     );
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
@@ -622,13 +625,13 @@ fn a_relative_state_home_is_ignored_for_the_one_in_the_home() {
         Daemon::start_at_home(&bus, Path::new("relative/state"), Some(home.path()));
     assert_eq!(
         line,
-        format!(
-            "<6>serving 0 notification(s) from {}",
-            home.path()
-                .join(".local/state/atomos/notifications")
-                .display()
-        )
+        "<6>serving 0 notification(s) from the notifications' record"
     );
+    // The record is named by its role alone: where it is, its first
+    // notification shows.
+    let mut client = bus.connect();
+    assert_eq!(notify(&mut client, "First"), 1);
+    on_disk(&home.path().join(".local/state/atomos/notifications"), 1);
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
 

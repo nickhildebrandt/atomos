@@ -513,10 +513,10 @@ fn a_subscription_ended_after_a_state_is_made_again_at_once() {
     std::fs::remove_file(machine.directory.path().join("power")).expect("the socket removed");
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::End);
-    machine.journal.awaited(&format!(
-        "the power service at {} is not there (No such file or directory (os error 2)): the battery is not known, asked no more",
-        machine.directory.path().join("power").display()
-    ));
+    machine.journal.awaited(
+        "the power service is not there (No such file or directory (os error 2)): the battery \
+         is not known, asked no more",
+    );
     assert_eq!(battery(&mut machine), not_known());
     let text = machine.journal.text();
     assert_eq!(
@@ -627,12 +627,10 @@ fn a_power_service_without_its_socket_is_said_once_and_asked_no_more() {
         ..Setup::laptop()
     });
     let place = machine.directory.path().join("power");
-    let said = format!(
-        "the power service at {} is not there (No such file or directory (os error 2)): the battery is not known, asked no more",
-        place.display()
-    );
+    let said = "the power service is not there (No such file or directory (os error 2)): the \
+                battery is not known, asked no more";
     let text = machine.journal.text();
-    assert_eq!(text.matches(&said).count(), 1, "{text}");
+    assert_eq!(text.matches(said).count(), 1, "{text}");
     assert_eq!(battery(&mut machine), not_known());
     machine.power = Some(common::power::Power::start(&place));
     // A round of the daemon's after the socket came, answered.

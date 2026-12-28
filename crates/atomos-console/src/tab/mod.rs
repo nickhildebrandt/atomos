@@ -302,7 +302,7 @@ impl Tab {
     }
 
     /// Ends the tab where its shell could not be started, with the reason.
-    fn failed(&self, error: &dyn std::error::Error) {
+    fn failed(&self, error: &(dyn std::error::Error + 'static)) {
         journal::failed(Priority::Warning, "a shell could not be started", error);
         // A tab that never ran its shell stays to say why, as upstream's.
         self.imp().closes_on_exit.set(false);

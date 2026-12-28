@@ -975,8 +975,8 @@ impl Daemon {
                     journal,
                     Priority::Notice,
                     format_args!(
-                        "the power service at {} is not there ({}): the battery is not known, asked no more",
-                        self.power_place.display(),
+                        "the power service is not there ({}): the battery is not known, asked no \
+                         more",
                         said(&error)
                     ),
                 );

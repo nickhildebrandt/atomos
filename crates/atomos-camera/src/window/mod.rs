@@ -589,7 +589,7 @@ impl Window {
     /// it is played again, decoded by the processor, and the journal is
     /// told. The callers pass the decoder's failures alone; a camera that
     /// fails elsewhere is the camera's failure.
-    fn decoded_again(&self, error: &dyn std::error::Error) -> bool {
+    fn decoded_again(&self, error: &(dyn std::error::Error + 'static)) -> bool {
         let imp = self.imp();
         let listed = self
             .current()

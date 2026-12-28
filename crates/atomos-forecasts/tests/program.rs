@@ -398,11 +398,8 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     );
     assert_eq!(
         said.lines(),
-        format!(
-            "<3>atomos-forecasts: it holds forecasts for the persons of the machine's accounts, \
-             and {} could not be read: entity not found\n",
-            unreadable.display()
-        )
+        "<3>atomos-forecasts: it holds forecasts for the persons of the machine's accounts, \
+         and the accounts' file could not be read: entity not found\n"
     );
     // Accounts it could not read end it before it sweeps: nothing is taken.
     for kept in [&before, &removed, &person] {

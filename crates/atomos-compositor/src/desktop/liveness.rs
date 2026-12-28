@@ -606,21 +606,16 @@ impl Desktop {
 }
 
 /// How a journal line names the client of `window`: by its application's
-/// identifier and the number of its window, or by its window's title where
-/// it set no identifier.
+/// identifier and the number of its window -- never by its title, which
+/// is a person's content (a document's name, a page's heading; CONTRIBUTING
+/// §12d), so a client that set no identifier is an app without one.
 fn named(window: &super::Window) -> String {
     let name = window
         .toplevel
         .app_id()
         .map(|app_id| app_id.as_str().to_owned())
         .filter(|app_id| !app_id.is_empty())
-        .or_else(|| {
-            window
-                .toplevel
-                .title()
-                .map(|title| format!("{:?}", title.as_str()))
-        })
-        .unwrap_or_else(|| "an app without a name".to_owned());
+        .unwrap_or_else(|| "an app without an identifier".to_owned());
     format!("{name} (window {})", window.number.0)
 }
 

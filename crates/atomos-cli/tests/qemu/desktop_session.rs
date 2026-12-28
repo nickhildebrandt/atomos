@@ -30,7 +30,9 @@
 //! session, a change of the machine's zone followed by the Clocks and their
 //! alarm service (decision 0331). And a person's earlier versions of their
 //! files, read from their home's snapshots and restored in Files (roadmap
-//! M22.23).
+//! M22.23). And a document's name, a search's words and a path below the
+//! home in no entry of the journal however a document is handled (roadmap
+//! M22.681).
 
 use std::path::Path;
 use std::time::Duration;
@@ -344,6 +346,29 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
 
     let at = workspace();
     a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_to_log_in_to(&at));
+}
+
+/// Verifies: REQ-SEC-250. Technique: scenario. Oracle: observation.
+#[test]
+fn a_document_s_name_is_in_no_entry_of_the_journal_however_it_is_handled() {
+    // Roadmap M22.681, D-20261225-0413: no document's name, no search's
+    // words and no path below the home in a log, at any level. Technique:
+    // scenario, a marked letter handed to the Text Editor by `Open`, and
+    // the mark searched for through the central search; the breaker an app
+    // started by its path with the document; the apps at GLib's debug
+    // level. Oracle: every entry of each store of the journal the machine
+    // keeps, and every process's command line, read as root.
+    use acceptance::documents::a_document_s_name_is_in_no_entry_however_it_is_handled;
+
+    let at = workspace();
+    let desktop = a_desktop_machine(&at).session();
+    acceptance::desktop::the_session_s_apps_run(&desktop.machine, desktop.port, &desktop.key);
+    a_document_s_name_is_in_no_entry_however_it_is_handled(
+        &desktop.machine,
+        desktop.port,
+        &desktop.key,
+        &at.join("keys/ssh-root"),
+    );
 }
 
 /// Verifies: R23.15. Technique: scenario. Oracle: observation.

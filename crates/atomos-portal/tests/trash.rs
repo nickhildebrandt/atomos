@@ -16,7 +16,7 @@ use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::Path;
 
 use atomos_portal::caller::App;
-use atomos_portal::trash::{Error, trashed};
+use atomos_portal::trash::{Directory, Error, trashed};
 use atomos_syscall::fs::{CWD, Mode, OFlags, openat};
 
 /// `path` opened with `flags`, as an app opens it.
@@ -180,16 +180,21 @@ fn a_trash_that_cannot_be_made_or_opened_trashes_nothing() {
     // The data directory's own place a file.
     let data = home.path().join("plain");
     fs::write(&data, "").expect("a file");
-    assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Trash { path, .. }) if path == data)
-    );
+    assert!(matches!(
+        trashed(Some(&held), &App::Host, &data),
+        Err(Error::Data(_))
+    ));
     // The trash's own place a file.
     let data = home.path().join("flat");
     fs::create_dir(&data).expect("a data directory");
     fs::write(data.join("Trash"), "").expect("a file");
-    assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Trash { path, .. }) if path == data.join("Trash"))
-    );
+    assert!(matches!(
+        trashed(Some(&held), &App::Host, &data),
+        Err(Error::Trash {
+            directory: Directory::Trash,
+            ..
+        })
+    ));
     // The trash a directory nobody may write.
     let data = home.path().join("closed");
     fs::create_dir_all(data.join("Trash")).expect("a trash");
@@ -203,9 +208,13 @@ fn a_trash_that_cannot_be_made_or_opened_trashes_nothing() {
     let data = home.path().join("linked");
     fs::create_dir_all(data.join("Trash")).expect("a trash");
     symlink(home.path(), data.join("Trash/files")).expect("a link");
-    assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Trash { path, .. }) if path == data.join("Trash/files"))
-    );
+    assert!(matches!(
+        trashed(Some(&held), &App::Host, &data),
+        Err(Error::Trash {
+            directory: Directory::Files,
+            ..
+        })
+    ));
     assert!(file.exists());
 }
 
@@ -222,9 +231,13 @@ fn a_trash_planted_as_a_link_is_not_followed_and_nothing_is_written_through_it()
     let data = home.path().join("data");
     fs::create_dir(&data).expect("a data directory");
     symlink(&elsewhere, data.join("Trash")).expect("a link");
-    assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Trash { path, .. }) if path == data.join("Trash"))
-    );
+    assert!(matches!(
+        trashed(Some(&held), &App::Host, &data),
+        Err(Error::Trash {
+            directory: Directory::Trash,
+            ..
+        })
+    ));
     assert!(file.exists());
     assert_eq!(
         fs::read_dir(elsewhere.join("files"))

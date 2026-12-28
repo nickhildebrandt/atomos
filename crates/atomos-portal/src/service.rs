@@ -468,11 +468,14 @@ impl Portal {
             }
         };
         let result = match trash::trashed(file, &app, &self.places.data) {
-            Ok(name) => {
+            // The file's name in the trash is the person's, and no entry
+            // holds it (CONTRIBUTING §12d): the entry says who trashed a
+            // file, never which.
+            Ok(_) => {
                 say(
                     journal,
                     Priority::Info,
-                    format_args!("{app} trashed a file, as {name}"),
+                    format_args!("{app} trashed a file"),
                 );
                 1_u32
             }

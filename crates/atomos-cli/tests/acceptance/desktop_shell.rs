@@ -875,7 +875,8 @@ fn settings_not_hers_are_not_read(
         assert_eq!(
             said,
             [format!(
-                "the settings handed at {place} {NOT_HERS}it is uid {owner}'s, not uid {uid}'s"
+                "the settings handed as the person's dconf directory {NOT_HERS}it is uid \
+                 {owner}'s, not uid {uid}'s"
             )],
             "the bar did not say once whose settings it was handed:\n{seen}"
         );

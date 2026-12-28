@@ -2565,6 +2565,7 @@ dependencies = [
 name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-matching",
  "serde",
  "serde_json",

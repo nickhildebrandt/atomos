@@ -251,7 +251,7 @@ impl Window {
 
     /// Says that a change was refused, `error` the reason, to the journal
     /// and to the person (the rulebook, R13.2).
-    pub fn refused(&self, error: &dyn std::error::Error) {
+    pub fn refused(&self, error: &(dyn std::error::Error + 'static)) {
         journal::failed(Priority::Warning, "a setting could not be changed", error);
         self.imp()
             .toasts

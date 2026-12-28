@@ -68,7 +68,10 @@ const ATTEMPTS: u32 = 10_000;
 /// number within a name's 255 bytes.
 const LONGEST_BASE: usize = 255 - ".trashinfo".len() - ".10000".len();
 
-/// Why a file was not trashed.
+/// Why a file was not trashed. What it says names no file of the
+/// person's: a path below their home is held as a person's content,
+/// for the caller to compare, and its text says which step failed
+/// (CONTRIBUTING §12d, "No entry holds a person's content").
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The call carries no descriptor of the index it names.
@@ -90,14 +93,17 @@ pub enum Error {
     #[error("the file has no path the portal reaches")]
     Unresolved,
     /// The file's directory could not be opened, or its name there is no
-    /// longer the file.
-    #[error("{0} is no longer the file handed over, or its directory cannot be opened")]
+    /// longer the file: the file's path.
+    #[error("the file's name is no longer the file handed over, or its directory cannot be opened")]
     Moved(PathBuf),
-    /// The trash could not be made or opened.
-    #[error("the trash at {path} could not be made or opened")]
+    /// The data directory could not be made or opened.
+    #[error("the data directory could not be made or opened")]
+    Data(#[source] std::io::Error),
+    /// A directory of the trash could not be made or opened.
+    #[error("{directory} could not be made or opened")]
     Trash {
-        /// The directory.
-        path: PathBuf,
+        /// Which.
+        directory: Directory,
         /// Why.
         #[source]
         source: std::io::Error,
@@ -105,16 +111,59 @@ pub enum Error {
     /// The file is on another file system than the trash.
     #[error("the file is on another file system than the person's trash")]
     Elsewhere,
-    /// The trash's record could not be written, or the file not moved.
-    #[error("{0} could not be moved to the trash")]
+    /// The trash's record could not be written, or the file not moved: the
+    /// file's path, and why.
+    #[error("the file could not be moved to the trash")]
     Unmoved(PathBuf, #[source] std::io::Error),
-    /// Every name tried is taken.
-    #[error("the trash has no free name for {0}")]
+    /// Every name tried is taken: the file's path.
+    #[error("the trash has no free name for the file")]
     Crowded(PathBuf),
 }
 
+/// A directory of the trash, as [`Error::Trash`] names it: by its place
+/// under the data directory, which names no person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Directory {
+    /// `Trash`.
+    Trash,
+    /// `Trash/files`, where a trashed file is.
+    Files,
+    /// `Trash/info`, where its record is.
+    Information,
+}
+
+impl Directory {
+    /// Its name in the directory above it.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Trash => "Trash",
+            Self::Files => "files",
+            Self::Information => "info",
+        }
+    }
+
+    /// The refusal of a step on it that failed for `source`.
+    fn unmade(self, source: Errno) -> Error {
+        Error::Trash {
+            directory: self,
+            source: source.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for Directory {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Trash => "the trash (Trash in the data directory)",
+            Self::Files => "the trash's files (Trash/files)",
+            Self::Information => "the trash's records (Trash/info)",
+        })
+    }
+}
+
 /// `file` -- where the call carried one -- moved to the trash under `data`
-/// (`$XDG_DATA_HOME`) for `app`: the name it has there.
+/// (`$XDG_DATA_HOME`) for `app`: the name it has there, a person's
+/// content.
 ///
 /// # Errors
 ///
@@ -212,10 +261,6 @@ const fn same(left: &Stat, right: &Stat) -> bool {
 /// link followed (`RESOLVE_NO_SYMLINKS`), so a link planted as `Trash`,
 /// `files` or `info` sends nothing elsewhere.
 fn made(data: &Path) -> Result<(OwnedFd, Stat, OwnedFd), Error> {
-    let unmade = |path: &Path, source: std::io::Error| Error::Trash {
-        path: path.to_owned(),
-        source,
-    };
     let data_directory = std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
@@ -224,22 +269,19 @@ fn made(data: &Path) -> Result<(OwnedFd, Stat, OwnedFd), Error> {
             let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
             Ok(openat(CWD, data, flags, Mode::empty())?)
         })
-        .map_err(|source| unmade(data, source))?;
-    let trash = data.join("Trash");
-    let opened = within(&data_directory, "Trash", &trash)?;
-    let files = within(&opened, "files", &trash.join("files"))?;
-    let information = within(&opened, "info", &trash.join("info"))?;
-    let status = fstat(&files).map_err(|source| unmade(&trash.join("files"), source.into()))?;
+        .map_err(Error::Data)?;
+    let opened = within(&data_directory, Directory::Trash)?;
+    let files = within(&opened, Directory::Files)?;
+    let information = within(&opened, Directory::Information)?;
+    let status = fstat(&files).map_err(|source| Directory::Files.unmade(source))?;
     Ok((files, status, information))
 }
 
-/// The directory `name` in `parent`, at `path`, made `0700` where it is
-/// not there, and opened with no link followed.
-fn within(parent: &OwnedFd, name: &str, path: &Path) -> Result<OwnedFd, Error> {
-    let unmade = |source: Errno| Error::Trash {
-        path: path.to_owned(),
-        source: source.into(),
-    };
+/// The trash's `directory` in `parent`, made `0700` where it is not there,
+/// and opened with no link followed.
+fn within(parent: &OwnedFd, directory: Directory) -> Result<OwnedFd, Error> {
+    let name = directory.word();
+    let unmade = |source: Errno| directory.unmade(source);
     match mkdirat(parent, name, Mode::from_raw_mode(0o700)) {
         Ok(()) | Err(Errno::EXIST) => {}
         Err(error) => return Err(unmade(error)),
@@ -311,10 +353,11 @@ fn escaped(path: &OsStr) -> String {
 #[cfg(test)]
 mod tests {
     use std::ffi::OsStr;
+    use std::path::PathBuf;
 
     use proptest::prelude::*;
 
-    use super::{Error, escaped, record, trash_name, trashed};
+    use super::{Directory, Error, escaped, record, trash_name, trashed};
     use crate::caller::App;
 
     #[test]
@@ -335,6 +378,50 @@ mod tests {
             trashed(None, &App::Host, data.path()),
             Err(Error::Undescribed)
         ));
+    }
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- each refusal that
+    /// holds the file's path, and each directory of the trash. Oracle: the
+    /// journal's content rule (D-20261225-0413 as the coordinator reads
+    /// it): what a refusal says names which step failed and no file of the
+    /// person's, while the path stays the caller's to compare.
+    #[test]
+    fn a_refusal_says_which_step_failed_and_names_no_file_of_the_person_s() {
+        let path = || PathBuf::from("/home/ada/Letters/to Bea.txt");
+        let lost = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let said: Vec<String> = [
+            Error::Moved(path()),
+            Error::Unmoved(path(), lost()),
+            Error::Crowded(path()),
+            Error::Data(lost()),
+            Error::Trash {
+                directory: Directory::Trash,
+                source: lost(),
+            },
+            Error::Trash {
+                directory: Directory::Files,
+                source: lost(),
+            },
+            Error::Trash {
+                directory: Directory::Information,
+                source: lost(),
+            },
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "the file's name is no longer the file handed over, or its directory cannot be opened",
+                "the file could not be moved to the trash",
+                "the trash has no free name for the file",
+                "the data directory could not be made or opened",
+                "the trash (Trash in the data directory) could not be made or opened",
+                "the trash's files (Trash/files) could not be made or opened",
+                "the trash's records (Trash/info) could not be made or opened",
+            ]
+        );
     }
 
     /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
