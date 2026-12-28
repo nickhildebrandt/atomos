@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_cryptography::tls::Server;
 use atomos_secret::SecretString;
 
@@ -606,7 +607,7 @@ pub fn archive(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 
 /// `bytes`, gzip-compressed.
 fn gzipped(bytes: &[u8]) -> Vec<u8> {
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    let mut encoder = Encoder::new(Encoding::Gzip(9), Vec::new()).expect("an encoder");
     encoder.write_all(bytes).expect("compressed");
     encoder.finish().expect("compressed")
 }

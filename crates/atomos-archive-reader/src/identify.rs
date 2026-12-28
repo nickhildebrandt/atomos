@@ -9,6 +9,7 @@
 
 use std::io::{self, Read, Seek, SeekFrom};
 
+use atomos_archive_decoder::Encoding;
 use atomos_archive_manager_model::format::{Compression, Container, Format};
 
 use crate::decoding;
@@ -77,20 +78,24 @@ fn first_block(reader: impl Read) -> Result<Vec<u8>, io::Error> {
     Ok(block)
 }
 
-/// The compression the first bytes of a stream say; nothing for a stream
-/// none says, which may be a plain tar archive or raw LZMA.
+/// The compression the first bytes of a stream say, by atomos's one table
+/// of them ([`Encoding::of`]); nothing for a stream none says, which may be
+/// a plain tar archive or raw LZMA.
 #[must_use]
 fn compression_of(head: &[u8]) -> Option<Compression> {
-    if head.starts_with(&[0x1f, 0x8b]) {
-        Some(Compression::Gzip)
-    } else if head.len() >= 4 && head.starts_with(b"BZh") && (b'1'..=b'9').contains(&head[3]) {
-        Some(Compression::Bzip2)
-    } else if head.starts_with(&[0xfd, b'7', b'z', b'X', b'Z', 0x00]) {
-        Some(Compression::Xz)
-    } else if head.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
-        Some(Compression::Zstd)
-    } else {
-        None
+    compression(Encoding::of(head)?)
+}
+
+/// The compression of a tar archive the Archive Manager reads that
+/// `encoding` is; nothing for one no such archive is compressed in.
+#[must_use]
+fn compression(encoding: Encoding) -> Option<Compression> {
+    match encoding {
+        Encoding::Gzip => Some(Compression::Gzip),
+        Encoding::Bzip2 => Some(Compression::Bzip2),
+        Encoding::Xz => Some(Compression::Xz),
+        Encoding::Zstd => Some(Compression::Zstd),
+        _ => None,
     }
 }
 
@@ -146,9 +151,42 @@ fn is_tar(block: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use atomos_archive_decoder::Encoding;
     use atomos_archive_manager_model::format::Compression;
 
-    use super::{BLOCK, compression_of, is_end, is_tar, is_zip};
+    use super::{BLOCK, compression, compression_of, is_end, is_tar, is_zip};
+
+    #[test]
+    fn each_encoding_is_a_tar_archive_s_compression_or_none() {
+        let compressions = [
+            Encoding::Plain,
+            Encoding::Gzip,
+            Encoding::Zlib,
+            Encoding::Deflate,
+            Encoding::Bzip2,
+            Encoding::Xz,
+            Encoding::Lzma,
+            Encoding::Zstd,
+            Encoding::Brotli,
+            Encoding::Lzw,
+        ]
+        .map(compression);
+        assert_eq!(
+            compressions,
+            [
+                None,
+                Some(Compression::Gzip),
+                None,
+                None,
+                Some(Compression::Bzip2),
+                Some(Compression::Xz),
+                None,
+                Some(Compression::Zstd),
+                None,
+                None,
+            ]
+        );
+    }
 
     #[test]
     fn magic_numbers_name_the_compression() {

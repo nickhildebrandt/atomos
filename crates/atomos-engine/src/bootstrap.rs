@@ -502,6 +502,7 @@ pub fn tree(rootfs: &Rootfs, dated: i64) -> Result<squashfs::Tree<'_>, Error> {
 #[cfg(test)]
 mod tests {
     use atomos_archive::name::Refusal;
+    use atomos_archive_encoder::{Encoder, Encoding, Xz};
     use atomos_image::squashfs::{self, Attribute, Node};
     use atomos_modulekit::packages::Implied;
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
@@ -1027,7 +1028,7 @@ mod tests {
         let mut block = [0u8; 512];
         block[..4].copy_from_slice(b"etc/");
         block[148..156].copy_from_slice(b"0000000\0");
-        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 6);
+        let mut xz = Encoder::new(Encoding::Xz(Xz::preset(6)), Vec::new()).expect("an encoder");
         std::io::Write::write_all(&mut xz, &block).expect("compressed");
         let broken = deb("data.tar.xz", &xz.finish().expect("compressed"));
         assert!(matches!(

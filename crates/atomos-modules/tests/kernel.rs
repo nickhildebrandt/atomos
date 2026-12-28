@@ -7,6 +7,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+use atomos_archive_encoder::{Check, Encoder, Encoding, Xz};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
@@ -220,11 +221,16 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_gets_the_kernel_al
 // --- the module tree: nothing blocked, and nothing missing -----------------
 
 /// `bytes` compressed as Kbuild compresses Debian's modules: xz, with a
-/// CRC32 check.
+/// CRC32 check and a dictionary of one mebibyte.
 fn xz(bytes: &[u8]) -> Vec<u8> {
     use std::io::Write as _;
 
-    let mut encoder = liblzma::write::XzEncoder::new(Vec::new(), 6);
+    let kbuild = Xz {
+        preset: 6,
+        check: Check::Crc32,
+        dictionary_bytes: Some(1 << 20),
+    };
+    let mut encoder = Encoder::new(Encoding::Xz(kbuild), Vec::new()).expect("an encoder");
     encoder.write_all(bytes).expect("compressed");
     encoder.finish().expect("compressed")
 }
@@ -451,7 +457,8 @@ fn a_module_larger_than_a_module_may_be_refuses_the_image_and_is_never_read_cut_
         module.resize(length, 0);
         // The fastest preset: what is decoded is the same, and a test of
         // two hundred and fifty-six mebibytes need not wait for preset 6.
-        let mut encoder = liblzma::write::XzEncoder::new(Vec::new(), 0);
+        let mut encoder =
+            Encoder::new(Encoding::Xz(Xz::preset(0)), Vec::new()).expect("an encoder");
         encoder.write_all(&module).expect("compressed");
         encoder.finish().expect("compressed")
     };

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Each compression a stream is read in, decoded by Debian's libraries -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2 -- within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short; and nothing that encodes one"
+description = "Each compression a stream is read in -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2, Brotli and LZW, each a feature of its own -- decoded within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short, the format told by one table of first bytes; and nothing that encodes one"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,29 +15,37 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# The compressions decoded, Debian's libraries each (decision 0039):
-# deflate's three framings by zlib, xz and lzma by liblzma, Zstandard by
-# libzstd, and bzip2 by libbz2 where a crate asks for the feature: libbz2 is
-# the Archive Manager's alone, which the stages that build every crate
-# install (ci/tools.tsv), so that every other program builds without it.
+# The compressions decoded, each family a feature of its own and none on by
+# default, so that a program links the libraries of the families it reads
+# and no other: deflate's three framings by zlib (`deflate`), xz and lzma by
+# liblzma (`xz`), Zstandard by libzstd (`zstd`), bzip2 by libbz2 (`bzip2`),
+# Brotli by brotli-decompressor (`brotli`, decision 0254), and LZW by the
+# crate's own code (`lzw`). zlib's and libbz2's C interfaces are built from
+# their Rust ports, zlib-rs and libbz2-rs (decision 0300).
+brotli-decompressor = { optional = true, workspace = true }
 bzip2 = { optional = true, workspace = true }
-flate2 = { workspace = true }
-liblzma = { workspace = true }
+flate2 = { optional = true, workspace = true }
+liblzma = { optional = true, workspace = true }
 thiserror = { workspace = true }
-zstd = { workspace = true }
+zstd = { optional = true, workspace = true }
 
 [dev-dependencies]
-# The crate's own tests, bzip2 among the formats they hold to the bound:
-# one property set of every format, which a test run of this crate alone
-# runs whole.
-atomos-archive-decoder = { features = ["bzip2"], workspace = true }
+# Every stream the tests decode, written by the one encoder of atomos, so
+# that the crate names no encoder of a library (C-FORMATS-1, decision 0114):
+# every family it writes, whichever families a test's build reads.
+atomos-archive-encoder = { features = ["brotli", "bzip2", "deflate", "xz", "zstd"], workspace = true }
 # The one configuration every property test runs by: its cases, its seed
-# and where it keeps a failing case (§5d rule 51).
+# and where it keeps a failing case (section 5d rule 51).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
 [features]
+brotli = ["dep:brotli-decompressor"]
 bzip2 = ["dep:bzip2"]
+deflate = ["dep:flate2"]
+lzw = []
+xz = ["dep:liblzma"]
+zstd = ["dep:zstd"]
 
 [lints]
 workspace = true
