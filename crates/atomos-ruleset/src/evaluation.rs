@@ -1639,8 +1639,9 @@ fn own_way_write_read(tables: &[Table]) -> Option<(usize, usize)> {
 /// the family, the protocol and the ICMP type, and the addresses and ports
 /// where no translation is on the way between (`translated` says one may
 /// be: the two are in two chains, and a chain of type `nat` is anywhere);
-/// never the window, which a rule writes, an interface, which a new route
-/// may change, a connection's field, which the tracker may, or a socket's
+/// never the window, which a rule writes, the hop limit, which a packet
+/// forwarded has lowered by one, an interface, which a new route may
+/// change, a connection's field, which the tracker may, or a socket's
 /// user, which only a packet of a local socket has.
 fn apart(passed: &[Term], asked: &[Term], translated: bool) -> bool {
     let steady = |field: Field| match field {
@@ -1658,6 +1659,7 @@ fn apart(passed: &[Term], asked: &[Term], translated: bool) -> bool {
         | Field::OutputInterface
         | Field::HardwareSource
         | Field::TcpWindow
+        | Field::Ipv6HopLimit
         | Field::ConnectionState
         | Field::ConnectionDirection
         | Field::OriginalDestinationPort
