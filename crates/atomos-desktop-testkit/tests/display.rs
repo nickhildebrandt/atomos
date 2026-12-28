@@ -253,11 +253,9 @@ fn journalled() {
     let (waiting, heard) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
         heard.recv_timeout(Timeout::Answer.duration()).ok()?;
-        let said = "said by a worker";
-        let (entry, at) = (
-            Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, said),
-            line!(),
-        );
+        let (message, said) = (&ENTRIES_LEFT_OUT, "said by a worker");
+        // The line the entry is made on, as its place says it.
+        let (entry, at) = (Entry::new(Priority::Notice, message, said), line!());
         atomos_journal::record(&entry);
         Some(at)
     });
