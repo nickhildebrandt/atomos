@@ -69,6 +69,7 @@ use atomos_output::Output;
 use atomos_task_grammar::after_landing::{
     ATTENTION, BAD, DEVELOP, GOOD, OVERDUE_COMMAND, RUN, SPOOL,
 };
+use atomos_text_location::Location;
 use atomos_tsv::{Fields, Form, Refused};
 
 use self::bisect::{Batch, Block, Found, Predicate, Reverts, Trees};
@@ -209,6 +210,12 @@ impl Move {
             return Ok(None);
         }
         let after: String = text.split_inclusive('\n').skip(index + 1).collect();
+        // Where the rows begin in `text`: the lines above them and their
+        // bytes, which a refusal's place is counted on by.
+        let (lines_above, bytes_above) = (
+            u64::try_from(index + 1).unwrap_or(u64::MAX),
+            text.len() - after.len(),
+        );
         let blocks = MOVE_FORM
             .rows(&after)
             .map(|row| {
@@ -222,7 +229,11 @@ impl Move {
                     },
                 )
                 .map_err(|refused| Refused {
-                    line: refused.line + index + 1,
+                    at: Location::new(
+                        refused.at.line().saturating_add(lines_above),
+                        refused.at.column(),
+                        refused.at.offset().saturating_add(bytes_above),
+                    ),
                     misfit: refused.misfit,
                 })
             })

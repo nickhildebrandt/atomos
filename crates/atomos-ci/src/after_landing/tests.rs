@@ -296,7 +296,7 @@ fn the_moves_are_taken_once_each_by_the_next_start() {
         ("\ntop\nlane1\t\n", 3),
     ] {
         assert_eq!(
-            Move::read(text).map_err(|refused| refused.line),
+            Move::read(text).map_err(|refused| refused.line()),
             Err(line),
             "{text:?}"
         );
