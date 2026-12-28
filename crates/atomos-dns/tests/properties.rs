@@ -421,12 +421,24 @@ proptest! {
     }
 
     /// A host name's text names what its labels are, and the master file's
-    /// reader names the same: RFC 1123's grammar generated, the round trip
-    /// through the text the oracle.
+    /// reader names the same: RFC 1123's grammar generated, its last label
+    /// no number -- a letter in it, and no `0x` before hexadecimal digits
+    /// (RFC 3696 section 2) --, the round trip through the text the oracle.
     #[test]
     fn a_host_name_reads_as_its_labels_and_its_text_again(
-        labels in vec("[a-zA-Z0-9]([a-zA-Z0-9-]{0,12}[a-zA-Z0-9])?", 1..=8),
+        above in vec("[a-zA-Z0-9]([a-zA-Z0-9-]{0,12}[a-zA-Z0-9])?", 0..=7),
+        last in "[a-zA-Z0-9]{0,6}[a-zA-Z]([a-zA-Z0-9-]{0,6}[a-zA-Z0-9])?".prop_filter(
+            "no hexadecimal number",
+            |last| {
+                !last
+                    .strip_prefix("0x")
+                    .or_else(|| last.strip_prefix("0X"))
+                    .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            },
+        ),
     ) {
+        let mut labels = above;
+        labels.push(last);
         let text = labels.join(".");
         let read = name::host(&text).expect("a host name");
         prop_assert_eq!(read.to_string(), text.clone());
