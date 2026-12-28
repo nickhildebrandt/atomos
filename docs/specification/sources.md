@@ -1057,7 +1057,7 @@ entered by the block that adds it.
 | M0.101 | - | in force | REQ-CI-419, REQ-CI-421, REQ-CI-620, REQ-CI-621 |
 | M0.111 | - | in force | REQ-CI-504, REQ-DOCS-58 |
 | M0.112 | - | in force | REQ-OBSERVE-87, REQ-OBSERVE-89, REQ-TEST-338 |
-| M0.100 | - | in force | REQ-CI-446, REQ-CI-447, REQ-CI-448, REQ-TEST-332, REQ-TEST-337 |
+| M0.100 | - | in force | REQ-CI-446, REQ-CI-447, REQ-CI-448, REQ-CI-655, REQ-TEST-332, REQ-TEST-337 |
 | M0.105 | - | in force | none: a test's defect |
 | M0.106 | 2026-12-23 | in force | REQ-TEST-336 |
 | M0.107 | 2026-12-23 | superseded by [0300](../decisions/0300-the-exit-from-debian.md) | none: an investigation of one round's failure, moot since the package path went |
