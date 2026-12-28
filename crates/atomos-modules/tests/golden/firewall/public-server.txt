@@ -288,13 +288,6 @@ X-AtomosStartedBecause=the connection table is sized for this machine's memory b
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/nftables.service.d/10-atomos-kept-on.conf  file, 0644, 0:0
 # Written by atomos: nftables.service holds a protection of the running machine, kept on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it running -- a protection is changed in the project, tested, then rolled out as a new version; the atomos Manual says why under "A protection stays on while the machine runs".
 # Changes here are replaced on the next build; change the configuration instead.

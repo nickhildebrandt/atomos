@@ -57,15 +57,11 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-
-[Install]
-WantedBy=atomos-keyring.service
-X-AtomosStartedBecause=the keyring may ask for the vault's password, on the serial line too
 == /etc/systemd/system/atomos-early-unlock.service  file, 0644, 0:0
 # Written by atomos: the atomos-early-unlock service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -126,7 +122,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=~@privileged
 SystemCallFilter=~@resources
 SystemCallErrorNumber=EPERM
@@ -192,7 +188,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=~@privileged
 SystemCallFilter=~@resources
 SystemCallErrorNumber=EPERM
@@ -203,7 +199,67 @@ DevicePolicy=closed
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=the vault is opened as the machine starts, and its secrets are asked of it at any time
-== /etc/systemd/system/atomos-keyring.service.wants/atomos-ask-password-serial.service  link to ../atomos-ask-password-serial.service, 0777, 0:0
+== /etc/systemd/system/atomos-keyring.service.wants/atomos-ask-password-serial.path  link to ../atomos-ask-password-serial.path, 0777, 0:0
+== /etc/systemd/system/atomos-vault-opened.service  file, 0644, 0:0
+# Written by atomos: the atomos-vault-opened service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold back what needs a secret of this machine's vault until it is open
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+Wants=atomos-keyring.service
+After=atomos-keyring.service
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-keyring opened
+Restart=no
+KillSignal=SIGKILL
+SuccessExitStatus=69
+# As root (§12b): this unit looks whether the keyring holds the vault open, by its socket in a directory root's alone.
+User=root
+Group=root
+PrivatePIDs=yes
+TimeoutStartSec=10s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=what needs a secret of the vault is held back at every start until the vault is open
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
