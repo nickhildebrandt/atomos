@@ -1321,7 +1321,7 @@ mod tests {
     fn pointed() -> (
         Screen,
         std::rc::Rc<std::cell::RefCell<Script>>,
-        (wayland_server::Display<Desktop>, Desktop),
+        (atomos_wayland_server::Display<Desktop>, Desktop),
     ) {
         let (mut kms, script) = screen([true, true]);
         set(&mut kms);
@@ -2550,7 +2550,7 @@ mod tests {
         Screen,
         std::rc::Rc<std::cell::RefCell<Script>>,
         [View; 2],
-        (wayland_server::Display<Desktop>, Desktop),
+        (atomos_wayland_server::Display<Desktop>, Desktop),
     );
 
     /// A screen whose planes recommend i915's sizes, its pointer -- the
