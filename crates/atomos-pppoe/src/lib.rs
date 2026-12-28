@@ -19,9 +19,10 @@
 //!   IPCP and IPv6CP each run, its timers events and its packets actions;
 //!   and the access concentrator's end of LCP and IPCP on it,
 //!   [`negotiation::concentrator`], which the provider simulator runs.
-//! - **The waits before a line is dialled again**, [`redial`]: doubling
-//!   after each failure, and the one rule after a refusal (quirk Q-11),
-//!   which a provider's tests count a machine's tries by.
+//! - **The waits before a line is dialled again**, [`redial`]: the one
+//!   rule after a refusal (quirk Q-11) and the spread of a wait, values of
+//!   `atomos-monotonic`'s one backoff, which a provider's tests count a
+//!   machine's tries by.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -31,7 +32,8 @@
 //! test` and the acceptance tests stand in front of an image that dials
 //! one. Each is built on this crate, so that neither drifts from the other
 //! and no protocol code is written twice; it depends on nothing of this
-//! project.
+//! project but `atomos-monotonic`, the leaf of the one backoff its waits
+//! are values of.
 
 #![forbid(unsafe_code)]
 

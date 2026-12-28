@@ -36,7 +36,7 @@ use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
-use atomos_pppoe::redial::Waits;
+use atomos_monotonic::Backoff;
 
 use crate::secrets::Table;
 
@@ -97,13 +97,13 @@ struct Dial {
 #[derive(Debug)]
 pub(crate) struct Dials {
     by_uuid: BTreeMap<String, Dial>,
-    waits: Waits,
+    waits: Backoff,
 }
 
 impl Dials {
     /// The `PPPoE` sessions of `table`, none waiting, each waited out by
     /// `waits` after a refusal.
-    pub(crate) fn new(table: &Table, waits: Waits) -> Self {
+    pub(crate) fn new(table: &Table, waits: Backoff) -> Self {
         let by_uuid = table
             .iter()
             .filter(|((_, setting), _)| setting == PPPOE)
@@ -150,7 +150,7 @@ impl Dials {
             .filter(|dial| dial.answered.is_some())
         {
             dial.answered = None;
-            dial.until = Some(now + waits.after(dial.refusals, drawn));
+            dial.until = Some(now + waits.drawn(dial.refusals, drawn));
         }
     }
 
@@ -161,7 +161,7 @@ impl Dials {
         let waits = self.waits;
         self.by_uuid
             .entry(uuid.to_owned())
-            .and_modify(|dial| dial.until = Some(now + waits.after(dial.refusals, drawn)));
+            .and_modify(|dial| dial.until = Some(now + waits.drawn(dial.refusals, drawn)));
     }
 
     /// NetworkManager was given the password of `uuid` for the activation
@@ -232,7 +232,7 @@ impl Dials {
             }
             DEACTIVATED => {
                 dial.answered = None;
-                let wait = waits.after(dial.refusals, drawn);
+                let wait = waits.drawn(dial.refusals, drawn);
                 dial.refusals = dial.refusals.saturating_add(1);
                 dial.until = Some(now + wait);
                 if dial.refusals > 1 {
@@ -249,7 +249,7 @@ impl Dials {
                          each further refusal at waits doubling to {} s, so that the provider \
                          does not lock the account",
                         wait.as_secs(),
-                        waits.last.as_secs(),
+                        waits.longest().as_secs(),
                         network = dial.network,
                         entry = dial.entry,
                     ),
@@ -319,7 +319,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_journal::Priority;
-    use atomos_pppoe::redial::{REFUSED, Waits};
+    use atomos_monotonic::Backoff;
+    use atomos_pppoe::redial::REFUSED;
 
     use super::{ACTIVATED, ACTIVATING, Act, Cause, DEACTIVATED, Dials};
     use crate::secrets;
@@ -333,7 +334,7 @@ mod tests {
     /// the 41 percentages it picks from, every wait as stated.
     const MIDDLE: u64 = 20 + 41 * 1_000_000;
 
-    fn dials(waits: Waits) -> Dials {
+    fn dials(waits: Backoff) -> Dials {
         let table = secrets::read(&format!(
             "{EXTERNAL}\texternal\tpppoe\tpassword\tisp\n\
              {OFFICE}\toffice\t802-11-wireless-security\tpsk\toffice-wlan\n"

@@ -44,6 +44,9 @@ atomos-error = { workspace = true }
 # of it: nothing sleeps.
 atomos-event-loop = { workspace = true }
 atomos-journal = { workspace = true }
+# The one backoff the rule's waits are values of, named where a pace is
+# made of them: arithmetic on durations, a leaf.
+atomos-monotonic = { workspace = true }
 # Its identifier as NetworkManager's secret agent, built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }

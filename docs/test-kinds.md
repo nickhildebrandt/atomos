@@ -131,7 +131,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-systemd-client | yes | yes | yes | yes |
 | atomos-textdomain | yes | yes | yes | no -- it reads nothing a person or a file hands it: it hands two strings to the C library, and what it reads back of a locale is the C library's own compiled data, each convention a character or a day held against the locale's source by its oracle |
 | atomos-crc | yes | yes | yes | yes |
-| atomos-monotonic | yes | no -- a seam of two calls and its two clocks, held by its unit tests and by every wait of atomos-cli's and atomos-testd's that counts on it | no -- it computes nothing over an input: a clock read and moved | no -- it reads nothing |
+| atomos-monotonic | yes | no -- a seam of two calls and its two clocks, and arithmetic on durations, held by its unit tests and by every wait of atomos-cli's and atomos-testd's that counts on it, and by the serving loop's, the PPPoE client's and the keyring's tests of the backoff's pauses | yes | no -- it reads nothing: a clock read and moved, and a backoff's pauses computed from durations and a number drawn |
 | atomos-png | yes | yes | yes | yes |
 | atomos-json | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |
