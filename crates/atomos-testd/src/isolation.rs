@@ -34,6 +34,7 @@
 use std::net::{Ipv4Addr, UdpSocket};
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::node::ISOLATION_LEAK;
 
@@ -49,7 +50,8 @@ pub(crate) const PEER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 74);
 
 /// Its hardware address: locally administered and unicast, which no card
 /// was made with.
-pub(crate) const PEER_HARDWARE: &str = "02:00:5e:00:53:4a";
+pub(crate) const PEER_HARDWARE: HardwareAddress =
+    HardwareAddress([0x02, 0x00, 0x5e, 0x00, 0x53, 0x4a]);
 
 /// How long the claim waits for the observer's word once the entry is
 /// written: the observer reads the table at the kernel's announcement,
@@ -79,6 +81,7 @@ fn said(network: &str, provider: &str) -> Answer {
         return Answer::Failed(why);
     }
     let peer = PEER.to_string();
+    let peer_hardware = PEER_HARDWARE.to_string();
     let before = match journal::cursor(JOURNALCTL, PATIENCE) {
         Ok(cursor) => cursor,
         Err(why) => return Answer::Failed(why),
@@ -89,7 +92,7 @@ fn said(network: &str, provider: &str) -> Answer {
         "replace",
         &peer,
         "lladdr",
-        PEER_HARDWARE,
+        &peer_hardware,
         "nud",
         "stale",
         "dev",
@@ -350,7 +353,8 @@ mod tests {
     #[test]
     fn the_peer_written_is_no_device_s() {
         assert_eq!(PEER.octets()[..3], [192, 0, 2]);
-        let first = u8::from_str_radix(&PEER_HARDWARE[..2], 16).expect("hexadecimal");
+        let [first, ..] = PEER_HARDWARE.0;
+        assert_eq!(PEER_HARDWARE.to_string(), "02:00:5e:00:53:4a");
         assert_eq!(first & 0b10, 0b10, "locally administered");
         assert_eq!(first & 0b1, 0, "unicast");
     }

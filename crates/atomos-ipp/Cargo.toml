@@ -33,6 +33,9 @@ atomos-mdns = { workspace = true }
 # A resource path's segments percent-decoded by the one decoder (decision
 # 0366).
 atomos-uri = { workspace = true }
+# A printer's advertised UUID read in either case and written in lower case,
+# by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

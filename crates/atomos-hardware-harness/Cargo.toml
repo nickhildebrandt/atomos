@@ -171,6 +171,10 @@ atomos-syscall-process = { workspace = true }
 # The firmware's variables, read at their one place: what `capture
 # variables` keeps and the claims hold the machine's start to.
 atomos-uefi-variables = { workspace = true }
+# A UUID read and written by the one reader and writer of them: the boot's
+# id the kernel writes, and a capture's UUIDs searched for as their text and
+# in UEFI's byte order (decision 0263).
+atomos-uuid = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

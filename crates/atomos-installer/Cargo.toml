@@ -67,6 +67,9 @@ atomos-syscall-process = { workspace = true }
 # The firmware's variables, read and written at their one place: the boot
 # entries and the boot order.
 atomos-uefi-variables = { workspace = true }
+# The machine's ID made as machine-id(5) writes it, by the one machine ID
+# (coretech-r5).
+atomos-uuid = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
