@@ -293,8 +293,9 @@ pub fn esp(directory: &Path) -> Disk {
 /// The `n`th disk beside a machine's own, a raw file on `bus`: on virtio a
 /// file system somebody else made, found by what it is; on SATA, an ATA
 /// disk that answers SMART, on `NVMe` one that answers for its health as
-/// `NVMe` does, and on USB a stick, each with the serial `ATOMOS-SATA-<n>`,
-/// `ATOMOS-NVME-<n>` or `ATOMOS-USB-<n>`.
+/// `NVMe` does, on USB a stick, and on SCSI a disk that answers its pages
+/// of vital product data, each with the serial `ATOMOS-SATA-<n>`,
+/// `ATOMOS-NVME-<n>`, `ATOMOS-USB-<n>` or `ATOMOS-SCSI-<n>`.
 #[must_use]
 pub fn beside(file: &Path, bus: Bus, n: usize) -> Disk {
     Disk {
@@ -305,6 +306,7 @@ pub fn beside(file: &Path, bus: Bus, n: usize) -> Disk {
             Bus::Sata => Some(serial_number(&format!("ATOMOS-SATA-{n}"))),
             Bus::Nvme => Some(serial_number(&format!("ATOMOS-NVME-{n}"))),
             Bus::Usb => Some(serial_number(&format!("ATOMOS-USB-{n}"))),
+            Bus::Scsi { .. } => Some(serial_number(&format!("ATOMOS-SCSI-{n}"))),
         },
         ..booted_from(file)
     }

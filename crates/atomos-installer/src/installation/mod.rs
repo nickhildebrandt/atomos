@@ -472,7 +472,6 @@ pub fn settings_parsed(
             .iter()
             .find(|disk| !atomos_hardware::serial::is_spelled(disk))
         {
-            let spelled = atomos_hardware::serial::spelled(disk.as_bytes());
             return Err(Error::new(format!(
                 "{}: the disk {disk:?} of the pool {} is named by no serial as udev spells one{} \
                  -- a disk is named by its serial as the machine's hardware record, atomos \
@@ -480,15 +479,52 @@ pub fn settings_parsed(
                  serial by none",
                 settings.at.display(),
                 pool.pool,
-                if spelled.is_empty() {
-                    String::new()
-                } else {
-                    format!(": udev spells it {spelled:?}")
-                }
+                spellings(disk)
             )));
         }
     }
     Ok(read)
+}
+
+/// How udev spells `disk`, a text no serial is spelled as, on each way into
+/// a disk's link ([`atomos_hardware::serial::Rule`]): each spelling with
+/// the disks it is written for, after a colon -- nothing where udev writes
+/// it as no serial on any.
+fn spellings(disk: &str) -> String {
+    use atomos_hardware::serial::{Rule, spelled};
+    let mut spellings: Vec<(String, Vec<Rule>)> = Vec::new();
+    for rule in Rule::ALL {
+        let Some(written) = spelled(disk.as_bytes(), rule) else {
+            continue;
+        };
+        match spellings.iter_mut().find(|(there, _)| *there == written) {
+            Some((_, rules)) => rules.push(rule),
+            None => spellings.push((written, vec![rule])),
+        }
+    }
+    if spellings.is_empty() {
+        return String::new();
+    }
+    // One spelling on every way in, said once; else each with its buses,
+    // whose names hold no "and" of their own.
+    if let [(written, rules)] = spellings.as_slice()
+        && rules.len() == Rule::ALL.len()
+    {
+        return format!(": udev spells it {written:?} on every bus");
+    }
+    let said: Vec<String> = spellings
+        .iter()
+        .map(|(written, rules)| {
+            let disks: Vec<String> = rules.iter().map(ToString::to_string).collect();
+            let disks = match disks.split_last() {
+                Some((last, [])) => last.clone(),
+                Some((last, before)) => format!("{} and {last}", before.join(", ")),
+                None => String::new(),
+            };
+            format!("{written:?} on {disks}")
+        })
+        .collect();
+    format!(": udev spells it {}", said.join("; "))
 }
 
 /// The settings `settings` read ([`settings_parsed`]), held to who names

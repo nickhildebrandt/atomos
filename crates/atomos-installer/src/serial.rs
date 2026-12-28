@@ -16,11 +16,13 @@
 //! shows, by the one reader the machine's hardware record reads it by
 //! ([`atomos_hardware::serial::shown`]): a virtio disk's own, a SCSI or
 //! SATA disk's unit serial number, an `NVMe` controller's, a USB device's
-//! -- also where nothing runs udev. Each as udev spells it
-//! ([`atomos_hardware::serial::spelled`]), as the record writes it and a
-//! settings file names a disk. A link of a scheme that
-//! names no serial -- a WWN, an `NVMe` namespace's EUI-64, NGUID or UUID, a
-//! volume's UUID -- or a partition's is not read.
+//! -- also where nothing runs udev. Each as udev spells it on the disk's
+//! own way into its link ([`atomos_hardware::serial::spelled`] by its
+//! [`atomos_hardware::serial::Rule`]), as the record writes it and a
+//! settings file names a disk. A link of a scheme that names no serial --
+//! a WWN, an `NVMe` namespace's EUI-64, NGUID or UUID, a volume's UUID --
+//! is not read, nor a link that leads to a partition, which its name does
+//! not tell from a disk's whose serial ends in `-part<n>`.
 //!
 //! **A disk named for a serial is held to it** before anything is built or
 //! written ([`identified`]), by what each source can prove:
@@ -133,6 +135,9 @@ struct Serials {
     kernel: Option<Shown>,
     /// The names of udev's links by a serial that lead to it, in order.
     links: Vec<String>,
+    /// The serial its label shows, page 0x80's, where the kernel shows one
+    /// ([`atomos_hardware::serial::label`]).
+    label: Option<String>,
 }
 
 /// Whether udev's link `link` in `/dev/disk/by-id` names a disk by the
@@ -166,18 +171,33 @@ fn names(link: &str, serial: &str) -> bool {
 }
 
 /// The bus and the `ID_SERIAL` of `link`, where it is one of udev's links
-/// by a serial to a whole disk: of one of [`SERIAL_BUSES`], no `NVMe`
-/// namespace's link by its identifier ([`NAMESPACE_IDS`]), and no
-/// partition's, `<ID_SERIAL>-part<n>`, which leads to another device than
-/// its disk.
+/// by a serial: of one of [`SERIAL_BUSES`], and no `NVMe` namespace's link
+/// by its identifier ([`NAMESPACE_IDS`]). A partition's,
+/// `<ID_SERIAL>-part<n>`, is told by what it leads to ([`partition`]),
+/// never by its name, which is a disk's whose serial ends so.
 fn serial_link(link: &str) -> Option<(&str, &str)> {
     let (bus, id) = link.split_once('-')?;
     let by_namespace = bus == "nvme" && NAMESPACE_IDS.iter().any(|ids| id.starts_with(ids));
-    let partition = id
-        .rsplit_once("-part")
-        .is_some_and(|(_, number)| digits(number));
-    (SERIAL_BUSES.contains(&bus) && !id.is_empty() && !by_namespace && !partition)
-        .then_some((bus, id))
+    (SERIAL_BUSES.contains(&bus) && !id.is_empty() && !by_namespace).then_some((bus, id))
+}
+
+/// Whether `disk` -- what a link of udev's leads to -- is a partition: a
+/// block device whose directory under `sources`, by its numbers, has a
+/// `partition` (`Documentation/ABI/stable/sysfs-block`).
+fn partition(disk: &Path, sources: &Sources<'_>) -> bool {
+    use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
+    std::fs::metadata(disk).is_ok_and(|metadata| {
+        metadata.file_type().is_block_device()
+            && sources
+                .devices
+                .join(format!(
+                    "{}:{}",
+                    atomos_syscall::fs::major(metadata.rdev()),
+                    atomos_syscall::fs::minor(metadata.rdev())
+                ))
+                .join("partition")
+                .exists()
+    })
 }
 
 /// A USB device's `ID_SERIAL` without its instance, `-<host>:<lun>`, which
@@ -199,9 +219,12 @@ fn digits(text: &str) -> bool {
 
 /// The disk whose serial is `serial`, among those attached: the one whole
 /// disk a link of udev's in `sources` names by it (`names`), reached as
-/// what the link leads to -- none where no link names it, or where udev
-/// has made no link by a serial yet. The one rule a disk is found by, at
-/// once or as [`crate::attached::found`] waits for it.
+/// what the link leads to, a partition passed over (its directory of the
+/// kernel's says `partition`), and so is a directory -- udev's of a link
+/// whose serial holds a slash, `virtio-SP/V4`, which names no disk -- none
+/// where no link names it, or where udev has made no link by a serial
+/// yet. The one rule a disk is found
+/// by, at once or as [`crate::attached::found`] waits for it.
 ///
 /// # Errors
 ///
@@ -227,6 +250,7 @@ pub fn found(serial: &str, sources: &Sources<'_>) -> Result<Option<PathBuf>, Err
         .filter_map(Result::ok)
         .filter(|entry| names(&entry.file_name().to_string_lossy(), serial))
         .filter_map(|entry| entry.path().canonicalize().ok())
+        .filter(|disk| !disk.is_dir() && !partition(disk, sources))
         .collect();
     found.sort();
     found.dedup();
@@ -307,15 +331,19 @@ pub fn identified(
 /// ([`serial_link`]) that leads to what it is.
 fn serials_of(found: &Found, sources: &Sources<'_>) -> Serials {
     let identity = found.identity();
-    let kernel = match identity {
-        Identity::Device(device) => atomos_hardware::serial::shown(&sources.devices.join(format!(
-            "{}:{}",
-            atomos_syscall::fs::major(device),
-            atomos_syscall::fs::minor(device)
-        )))
-        .ok()
-        .flatten(),
-        Identity::Node(..) => None,
+    let (kernel, label) = match identity {
+        Identity::Device(device) => {
+            let sys = sources.devices.join(format!(
+                "{}:{}",
+                atomos_syscall::fs::major(device),
+                atomos_syscall::fs::minor(device)
+            ));
+            (
+                atomos_hardware::serial::shown(&sys).ok().flatten(),
+                atomos_hardware::serial::label(&sys),
+            )
+        }
+        Identity::Node(..) => (None, None),
     };
     let mut links: Vec<String> = std::fs::read_dir(sources.by_id)
         .into_iter()
@@ -334,7 +362,11 @@ fn serials_of(found: &Found, sources: &Sources<'_>) -> Serials {
         })
         .collect();
     links.sort();
-    Serials { kernel, links }
+    Serials {
+        kernel,
+        links,
+        label,
+    }
 }
 
 /// The disk at `at`, named for `serial`, judged by its `serials`, udev's
@@ -355,11 +387,15 @@ fn judged(
     let bridge = match &serials.kernel {
         Some(Shown::Disk(own)) if own == serial => return Ok(Identification::BySerial),
         Some(Shown::Disk(own)) => {
+            if serials.label.as_deref() == Some(serial) {
+                return Err(renamed_from(serial, &at.display().to_string(), own));
+            }
             return Err(Error::new(format!(
                 "{} is not the disk whose serial is {serial}: the kernel shows the serial \
-                 {own}{} -- and nothing has been written: name the disk whose serial is {serial}, \
-                 or name this one in the settings by its own serial",
+                 {own}{}{} -- and nothing has been written: name the disk whose serial is \
+                 {serial}, or name this one in the settings by its own serial",
                 at.display(),
+                labelled(own, serials.label.as_deref()),
                 links.map_or_default(|links| format!(", and {links}"))
             )));
         }
@@ -387,6 +423,57 @@ fn judged(
         )));
     }
     Ok(Identification::Unidentified { shown })
+}
+
+/// The serial `own` a disk is named by, with its label's `label` beside it
+/// where the two differ, for a person: a SCSI disk `scsi_id` names by page
+/// 0x83 shows page 0x80's on its label.
+fn labelled(own: &str, label: Option<&str>) -> String {
+    label
+        .filter(|label| *label != own)
+        .map_or_default(|label| format!(" (its label's {label})"))
+}
+
+/// The refusal of `serial`, the serial the label of the disk `disk` shows,
+/// which udev and atomos name `own`: the settings name it in another form,
+/// said with the form it is named by (decision 0082: no compatibility).
+fn renamed_from(serial: &str, disk: &str, own: &str) -> Error {
+    Error::new(format!(
+        "the disk named {serial} is {disk}, whose label shows that serial, but udev and atomos \
+         name it {own} -- the identifier `scsi_id` reads of it first, as its link in \
+         /dev/disk/by-id shows (roadmap M19.67) -- so nothing has been written: name it {own} \
+         in the settings"
+    ))
+}
+
+/// A disk attached whose label shows the serial `serial` and that udev and
+/// atomos name otherwise, as `sources` show it: the refusal that says the
+/// name, before a disk named in the old form is waited for in vain --
+/// none where no disk's label shows it.
+#[must_use]
+pub fn renamed(serial: &str, sources: &Sources<'_>) -> Option<Error> {
+    std::fs::read_dir(sources.devices)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|sys| !sys.join("partition").exists())
+        .filter(|sys| atomos_hardware::serial::label(sys).as_deref() == Some(serial))
+        .find_map(
+            |sys| match atomos_hardware::serial::shown(&sys).ok().flatten() {
+                Some(Shown::Disk(own)) if own != serial => {
+                    let disk = sys
+                        .canonicalize()
+                        .ok()
+                        .and_then(|real| {
+                            real.file_name()
+                                .map(|name| name.to_string_lossy().into_owned())
+                        })
+                        .map_or_else(|| sys.display().to_string(), |name| format!("/dev/{name}"));
+                    Some(renamed_from(serial, &disk, &own))
+                }
+                _ => None,
+            },
+        )
 }
 
 #[cfg(test)]
@@ -542,6 +629,12 @@ mod tests {
         assert_eq!(found("S1", &sources).expect("found"), Some(sdb.clone()));
         assert_eq!(found("S3", &sources).expect("found"), Some(sdb.clone()));
         assert_eq!(found("S9", &sources).expect("none"), None);
+        // A directory udev made of a link whose serial holds a slash,
+        // `virtio-S1/V4` (rules line 58), names no disk S1.
+        std::fs::create_dir_all(by_id.join("virtio-S1").join("V4")).expect("made");
+        assert_eq!(found("S1", &sources).expect("found"), Some(sdb.clone()));
+        std::fs::remove_dir(by_id.join("virtio-S1").join("V4")).expect("removed");
+        std::fs::remove_dir(by_id.join("virtio-S1")).expect("removed");
         std::os::unix::fs::symlink(&sdc, by_id.join("scsi-0QEMU_S1")).expect("a link");
         let two = found("S1", &sources).expect_err("two");
         assert_eq!(
@@ -585,6 +678,7 @@ mod tests {
         let serials = |kernel: Option<Shown>, links: &[&str]| Serials {
             kernel,
             links: links.iter().map(|link| (*link).to_owned()).collect(),
+            label: None,
         };
         let own = |serial: &str| Some(Shown::Disk(serial.to_owned()));
         let judge = |named, reader, read: &Serials| judged((named, reader), at, read);
@@ -621,6 +715,31 @@ mod tests {
                 )
             );
         }
+        // A SAS disk named by its NAA (roadmap M19.67): its label's serial
+        // said beside it; and named by its label's serial, the old form,
+        // refused with the name it has.
+        let sas = Serials {
+            kernel: own("5000c50015ea71ac"),
+            links: Vec::new(),
+            label: Some("ZC1A2B3C".to_owned()),
+        };
+        assert_eq!(
+            judge("S1", Reader::Person, &sas)
+                .expect_err("another")
+                .to_string(),
+            "/dev/sdb is not the disk whose serial is S1: the kernel shows the serial \
+             5000c50015ea71ac (its label's ZC1A2B3C) -- and nothing has been written: name the \
+             disk whose serial is S1, or name this one in the settings by its own serial"
+        );
+        assert_eq!(
+            judge("ZC1A2B3C", Reader::Person, &sas)
+                .expect_err("its old form")
+                .to_string(),
+            "the disk named ZC1A2B3C is /dev/sdb, whose label shows that serial, but udev and \
+             atomos name it 5000c50015ea71ac -- the identifier `scsi_id` reads of it first, as \
+             its link in /dev/disk/by-id shows (roadmap M19.67) -- so nothing has been written: \
+             name it 5000c50015ea71ac in the settings"
+        );
     }
 
     #[test]
@@ -634,6 +753,7 @@ mod tests {
         let serials = |kernel: Option<Shown>, links: &[&str]| Serials {
             kernel,
             links: links.iter().map(|link| (*link).to_owned()).collect(),
+            label: None,
         };
         let bridge = |serial: &str| Some(Shown::Bridge(serial.to_owned()));
         let judge = |named, reader, read: &Serials| judged((named, reader), at, read);
@@ -725,6 +845,9 @@ mod tests {
         std::fs::write(&stand_in, b"").expect("written");
         let other = directory.path().join("other.raw");
         std::fs::write(&other, b"").expect("written");
+        // A partition of it is another device, which its link leads to.
+        let partition = directory.path().join("box.raw1");
+        std::fs::write(&partition, b"").expect("written");
         let found = Found::at(&stand_in).expect("found");
         assert_eq!(serials_of(&found, &sources), Serials::default());
         assert_eq!(
@@ -734,7 +857,7 @@ mod tests {
         for (link, to) in [
             ("ata-CT250_S1", &stand_in),
             ("wwn-0x5001", &stand_in),
-            ("ata-CT250_S9-part1", &stand_in),
+            ("ata-CT250_S1-part1", &partition),
             ("ata-CT250_S2", &other),
         ] {
             std::os::unix::fs::symlink(to, by_id.join(link)).expect("a link");
@@ -746,6 +869,7 @@ mod tests {
             Serials {
                 kernel: None,
                 links: vec!["ata-CT250_S1".to_owned()],
+                label: None,
             }
         );
         assert_eq!(
@@ -780,6 +904,7 @@ mod tests {
             Serials {
                 kernel: Some(Shown::Disk("DISK_B".to_owned())),
                 links: vec!["virtio-DISK_B".to_owned()],
+                label: None,
             }
         );
         assert_eq!(
@@ -814,15 +939,12 @@ mod tests {
             // however often it is written again, named by the link udev
             // makes of it on every bus, and never named by a link to a
             // serial that only begins with it.
-            let serial = atomos_hardware::serial::spelled(read.as_bytes());
-            proptest::prop_assert_eq!(
-                atomos_hardware::serial::spelled(serial.as_bytes()),
-                serial.clone()
-            );
-            // A serial udev would read as a partition's link is none a
-            // disk reports.
-            proptest::prop_assume!(!serial.is_empty() && !serial.contains("-part"));
-            let model = atomos_hardware::serial::spelled(model.as_bytes());
+            use atomos_hardware::serial::{Rule, spelled};
+            let Some(serial) = spelled(read.as_bytes(), Rule::Ata) else {
+                return Ok(());
+            };
+            proptest::prop_assert_eq!(spelled(serial.as_bytes(), Rule::Ata), Some(serial.clone()));
+            let model = spelled(model.as_bytes(), Rule::Ata).unwrap_or_default();
             for link in [
                 format!("ata-{model}_{serial}"),
                 format!("nvme-{model}_{serial}"),
@@ -849,5 +971,566 @@ mod tests {
         let sources = Sources::this();
         assert_eq!(sources.by_id, Path::new("/dev/disk/by-id"));
         assert_eq!(sources.devices, Path::new("/sys/dev/block"));
+    }
+
+    /// systemd 257.13's naming of a disk's links in `/dev/disk/by-id`,
+    /// transcribed from its C function by function, step by step as the
+    /// rules run them -- the oracle the reader's composition of the same
+    /// steps ([`atomos_hardware::serial::spelled`]) is held to. Each item
+    /// names its source in the Debian archive's `systemd_257.13.orig.tar.gz`.
+    mod udev {
+        /// `WHITESPACE` (`src/basic/string-util.h` line 14).
+        const WHITESPACE: &[u8] = b" \t\n\r";
+
+        /// C's `isspace` in the C locale.
+        fn isspace(byte: u8) -> bool {
+            matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+        }
+
+        /// `str` as C reads it: up to its NUL.
+        fn string(str: &[u8]) -> &[u8] {
+            str.split(|byte| *byte == 0).next().unwrap_or_default()
+        }
+
+        /// `udev_replace_whitespace` (`src/shared/udev-util.c` line 300).
+        pub(super) fn replace_whitespace(str: &[u8]) -> Vec<u8> {
+            let str = string(str);
+            let mut i = str
+                .iter()
+                .position(|byte| !WHITESPACE.contains(byte))
+                .unwrap_or(str.len());
+            let mut to = Vec::new();
+            let mut is_space = false;
+            while i < str.len() {
+                if isspace(str[i]) {
+                    is_space = true;
+                } else {
+                    if is_space {
+                        to.push(b'_');
+                        is_space = false;
+                    }
+                    to.push(str[i]);
+                }
+                i += 1;
+            }
+            to
+        }
+
+        /// `utf8_encoded_expected_len` (`src/basic/utf8.c` line 48).
+        fn expected_len(c: u8) -> usize {
+            match c {
+                0..0x80 => 1,
+                _ if c & 0xe0 == 0xc0 => 2,
+                _ if c & 0xf0 == 0xe0 => 3,
+                _ if c & 0xf8 == 0xf0 => 4,
+                _ if c & 0xfc == 0xf8 => 5,
+                _ if c & 0xfe == 0xfc => 6,
+                _ => 0,
+            }
+        }
+
+        /// `utf8_unichar_to_encoded_len` (`src/basic/utf8.c` line 512).
+        fn encoded_len(unichar: u32) -> usize {
+            match unichar {
+                0..0x80 => 1,
+                0x80..0x800 => 2,
+                0x800..0x1_0000 => 3,
+                0x1_0000..0x20_0000 => 4,
+                0x20_0000..0x400_0000 => 5,
+                _ => 6,
+            }
+        }
+
+        /// `unichar_is_valid` (`src/basic/utf8.c` line 21).
+        fn unichar_is_valid(ch: u32) -> bool {
+            ch < 0x11_0000
+                && ch & 0xffff_f800 != 0xd800
+                && !(0xfdd0..=0xfdef).contains(&ch)
+                && ch & 0xfffe != 0xfffe
+        }
+
+        /// `utf8_encoded_valid_unichar(str, SIZE_MAX)` (`src/basic/utf8.c`
+        /// line 529, with `utf8_encoded_to_unichar` of line 66): the
+        /// length of the valid character at the start of `str`, a C string
+        /// from there on.
+        fn encoded_valid_unichar(str: &[u8]) -> Option<usize> {
+            let at = |i: usize| str.get(i).copied().unwrap_or(0);
+            let len = expected_len(at(0));
+            if len <= 1 {
+                return (len == 1).then_some(1);
+            }
+            if (0..len).any(|i| at(i) & 0x80 != 0x80) {
+                return None;
+            }
+            let mut unichar = u32::from(at(0)) & [0x1f, 0x0f, 0x07, 0x03, 0x01][len - 2];
+            for i in 1..len {
+                if at(i) & 0xc0 != 0x80 {
+                    return None;
+                }
+                unichar = unichar << 6 | u32::from(at(i) & 0x3f);
+            }
+            (encoded_len(unichar) == len && unichar_is_valid(unichar)).then_some(len)
+        }
+
+        /// `allow_listed_char_for_devnode` (`src/shared/device-nodes.c`
+        /// line 14).
+        fn allow_listed(c: u8, additional: &[u8]) -> bool {
+            c.is_ascii_digit()
+                || c.is_ascii_alphabetic()
+                || b"#+-.:=@_".contains(&c)
+                || additional.contains(&c)
+        }
+
+        /// `udev_replace_chars` (`src/shared/udev-util.c` line 342).
+        pub(super) fn replace_chars(str: &[u8], allow: &[u8]) -> Vec<u8> {
+            let mut str = string(str).to_vec();
+            let mut i = 0;
+            while i < str.len() {
+                if allow_listed(str[i], allow) {
+                    i += 1;
+                    continue;
+                }
+                if str[i] == b'\\' && str.get(i + 1) == Some(&b'x') {
+                    i += 2;
+                    continue;
+                }
+                if let Some(len) = encoded_valid_unichar(&str[i..]).filter(|len| *len > 1) {
+                    i += len;
+                    continue;
+                }
+                str[i] = if isspace(str[i]) && allow.contains(&b' ') {
+                    b' '
+                } else {
+                    b'_'
+                };
+                i += 1;
+            }
+            str
+        }
+
+        /// `sd_device_get_sysattr_value` (`src/libsystemd/sd-device/sd-device.c`
+        /// line 2433): the line ends -- and NULs, which `strchr` finds --
+        /// dropped off the file's end, read as a C string.
+        pub(super) fn sysattr(file: &[u8]) -> Vec<u8> {
+            let mut size = file.len();
+            while size > 0 && b"\n\r\0".contains(&file[size - 1]) {
+                size -= 1;
+            }
+            string(&file[..size]).to_vec()
+        }
+
+        /// `delete_trailing_chars(value, NULL)` (`src/basic/string-util.c`
+        /// line 144).
+        fn delete_trailing_whitespace(value: &[u8]) -> &[u8] {
+            let end = value
+                .iter()
+                .rposition(|byte| !WHITESPACE.contains(byte))
+                .map_or(0, |last| last + 1);
+            &value[..end]
+        }
+
+        /// Whether `ATTRS{<attribute>}=="?*"` matches the value `value`,
+        /// its trailing white space removed (`MATCH_REMOVE_TRAILING_WHITESPACE`).
+        pub(super) fn matches(value: &[u8]) -> bool {
+            !delete_trailing_whitespace(value).is_empty()
+        }
+
+        /// `$attr{<attribute>}` of the value `value` (`src/udev/udev-format.c`
+        /// lines 289 and 290, `UDEV_ALLOWED_CHARS_INPUT` of
+        /// `udev-format.h` line 9).
+        pub(super) fn attribute(value: &[u8]) -> Vec<u8> {
+            replace_chars(delete_trailing_whitespace(value), b"/ $%?,")
+        }
+
+        /// `SYMLINK+=` of a link of `literal` and `substituted` in turn,
+        /// as `string_escape` stands at `escaped` (`src/udev/udev-rules.c`
+        /// lines 2667 to 2678, `udev-format.c` line 427): each
+        /// substitution's white space replaced, then the whole's characters
+        /// -- the slash, and with no escape the space, allowed -- and the
+        /// path below `/dev/disk/by-id` as `mangle_devname` simplifies it
+        /// (`sd-device.c` line 618): none where it holds `..`.
+        pub(super) fn symlink(parts: &[(&[u8], bool)], replace: bool) -> Option<String> {
+            let mut format = Vec::new();
+            for (part, substituted) in parts {
+                if *substituted {
+                    format.extend(replace_whitespace(part));
+                } else {
+                    format.extend_from_slice(part);
+                }
+            }
+            let link = replace_chars(&format, if replace { b"/" } else { b"/ " });
+            let path = String::from_utf8(link).ok()?;
+            let mut kept = Vec::new();
+            for component in path.split('/') {
+                match component {
+                    "" | "." => {}
+                    ".." => return None,
+                    _ => kept.push(component),
+                }
+            }
+            Some(kept.join("/"))
+        }
+    }
+
+    /// A bus a disk is on, with the sysfs and the links udev makes of its
+    /// serial: the class of a property over them.
+    #[derive(Debug, Clone, Copy)]
+    enum Bus {
+        /// virtio's own `serial`.
+        Virtio,
+        /// An `NVMe` controller's.
+        Nvme,
+        /// A SATA disk's page 0x80, by `ata_id`.
+        Sata,
+        /// A SCSI disk's page 0x80, and page 0x83's identifier of QEMU's
+        /// kind, by `scsi_id`.
+        Scsi,
+        /// A USB stick's device, by `usb_id`.
+        Usb,
+        /// A USB stick's device, by `usb_id`, its SCSI device answering a
+        /// page 0x80 of its own as a UAS bridge does, which no rule of
+        /// udev's reads of a disk that comes out.
+        Uas,
+        /// An SD card's.
+        Mmc,
+    }
+
+    /// The links in `/dev/disk/by-id` udev makes of the disk on `bus` whose
+    /// serial is `raw` -- of QEMU's models, as udev's transcription
+    /// ([`udev`]) runs 60-persistent-storage.rules -- and the one of them
+    /// that names it by a serial, where one does.
+    fn links_of(bus: Bus, raw: &[u8]) -> (Vec<String>, Option<String>) {
+        match bus {
+            Bus::Virtio => {
+                let value = udev::sysattr(raw);
+                if !udev::matches(&value) {
+                    return (Vec::new(), None);
+                }
+                let serial = udev::attribute(&value);
+                let link = by_id_name(udev::symlink(
+                    &[literal(b"disk/by-id/virtio-"), substituted(&serial)],
+                    false,
+                ));
+                let by_serial = link
+                    .clone()
+                    .filter(|name| !name.contains('/') && name.len() > "virtio-".len());
+                (link.into_iter().collect(), by_serial)
+            }
+            Bus::Nvme => nvme_links(raw),
+            Bus::Sata => {
+                let serial =
+                    udev::replace_chars(&udev::replace_whitespace(&raw[..raw.len().min(20)]), b"");
+                let model = b"QEMU_HARDDISK";
+                let id = if serial.is_empty() {
+                    model.to_vec()
+                } else {
+                    [&model[..], b"_", &serial].concat()
+                };
+                let link = by_id_name(udev::symlink(
+                    &[literal(b"disk/by-id/ata-"), substituted(&id)],
+                    false,
+                ));
+                (
+                    link.clone().into_iter().collect(),
+                    link.filter(|_| !serial.is_empty()),
+                )
+            }
+            Bus::Scsi => {
+                // `scsi_id`'s `ID_SERIAL` of QEMU's `scsi-hd`, page 0x83's
+                // vendor's own designator after the vendor and model, a C
+                // string (`scsi_serial.c` lines 497 to 512, `scsi_id.c`
+                // lines 437 to 439).
+                let serial = [&b"0QEMU    QEMU HARDDISK   "[..], raw].concat();
+                let serial = serial.split(|byte| *byte == 0).next().unwrap_or_default();
+                let id = udev::replace_chars(&udev::replace_whitespace(serial), b"");
+                let link = by_id_name(udev::symlink(
+                    &[literal(b"disk/by-id/scsi-"), substituted(&id)],
+                    false,
+                ));
+                let by_serial = link.clone().filter(|name| name.len() > "scsi-0".len());
+                (link.into_iter().collect(), by_serial)
+            }
+            Bus::Usb | Bus::Uas => usb_links(raw),
+            Bus::Mmc => {
+                let value = udev::sysattr(raw);
+                if !udev::matches(&value) {
+                    return (Vec::new(), None);
+                }
+                let serial = udev::attribute(&value);
+                let name = udev::attribute(b"SD32G");
+                let link = by_id_name(udev::symlink(
+                    &[
+                        literal(b"disk/by-id/mmc-"),
+                        substituted(&name),
+                        literal(b"_"),
+                        substituted(&serial),
+                    ],
+                    false,
+                ));
+                let by_serial = link
+                    .clone()
+                    .filter(|link| !link.contains('/') && link.len() > "mmc-SD32G_".len());
+                (link.into_iter().collect(), by_serial)
+            }
+        }
+    }
+
+    /// A substitution of a link's format, its white space replaced.
+    fn substituted(text: &[u8]) -> (&[u8], bool) {
+        (text, true)
+    }
+
+    /// A literal part of a link's format.
+    fn literal(text: &[u8]) -> (&[u8], bool) {
+        (text, false)
+    }
+
+    /// A link's name below `/dev/disk/by-id`, of its path below `/dev`.
+    fn by_id_name(link: Option<String>) -> Option<String> {
+        link.and_then(|link| link.strip_prefix("disk/by-id/").map(str::to_owned))
+    }
+
+    /// [`links_of`] an `NVMe` disk: the obsolete link without escapes of
+    /// namespace 1 (rules line 48), the one under `string_escape=replace`
+    /// without its number (line 51) and the one with it (line 53), the
+    /// last the one by a serial.
+    fn nvme_links(raw: &[u8]) -> (Vec<String>, Option<String>) {
+        let value = udev::sysattr(raw);
+        if !udev::matches(&value) {
+            return (Vec::new(), None);
+        }
+        let short = udev::attribute(&value);
+        let model = udev::attribute(b"QEMU NVMe Ctrl");
+        let mut links = Vec::new();
+        if !short.contains(&b'/') {
+            let serial = [&model[..], b"_", &short].concat();
+            links.extend(by_id_name(udev::symlink(
+                &[literal(b"disk/by-id/nvme-"), substituted(&serial)],
+                false,
+            )));
+        }
+        let serial = udev::replace_chars(&[&model[..], b"_", &short].concat(), b"");
+        links.extend(by_id_name(udev::symlink(
+            &[literal(b"disk/by-id/nvme-"), substituted(&serial)],
+            true,
+        )));
+        let serial = udev::replace_chars(&[&model[..], b"_", &short, b"_1"].concat(), b"");
+        let last = by_id_name(udev::symlink(
+            &[literal(b"disk/by-id/nvme-"), substituted(&serial)],
+            true,
+        ));
+        links.extend(last.clone());
+        (links, last)
+    }
+
+    /// [`links_of`] a USB stick: `usb_id`'s, its serial dropped where a
+    /// byte of it is refused.
+    fn usb_links(raw: &[u8]) -> (Vec<String>, Option<String>) {
+        let value = udev::sysattr(raw);
+        let serial = if value
+            .iter()
+            .any(|byte| *byte < 0x20 || *byte > 0x7f || *byte == b',')
+        {
+            Vec::new()
+        } else {
+            udev::replace_chars(&udev::replace_whitespace(&value), b"")
+        };
+        let id = if serial.is_empty() {
+            b"QEMU_QEMU_HARDDISK-0:0".to_vec()
+        } else {
+            [&b"QEMU_QEMU_HARDDISK_"[..], &serial, b"-0:0"].concat()
+        };
+        let link = by_id_name(udev::symlink(
+            &[literal(b"disk/by-id/usb-"), substituted(&id)],
+            false,
+        ));
+        (
+            link.clone().into_iter().collect(),
+            link.filter(|_| !serial.is_empty()),
+        )
+    }
+
+    /// What stands before and after the serial in the link by serial of a
+    /// disk on `bus` ([`links_of`]): QEMU's models, as the rules name them.
+    fn serial_s_place(bus: Bus) -> (&'static str, &'static str) {
+        match bus {
+            Bus::Virtio => ("virtio-", ""),
+            Bus::Nvme => ("nvme-QEMU_NVMe_Ctrl_", "_1"),
+            Bus::Sata => ("ata-QEMU_HARDDISK_", ""),
+            Bus::Scsi => ("scsi-0", ""),
+            Bus::Usb | Bus::Uas => ("usb-QEMU_QEMU_HARDDISK_", "-0:0"),
+            Bus::Mmc => ("mmc-SD32G_", ""),
+        }
+    }
+
+    /// The disk on `bus` whose serial is `raw`, laid out under `at` as the
+    /// kernel shows it -- its node in `dev`, its directory in `sys` -- and
+    /// its links made in `by-id` as udev makes them ([`links_of`]): the
+    /// node, the directory, and the link that names it by a serial.
+    fn attached(
+        at: &Path,
+        bus: Bus,
+        raw: &[u8],
+    ) -> (std::path::PathBuf, std::path::PathBuf, Option<String>) {
+        let put = |path: &str, contents: &[u8]| {
+            let path = at.join(path);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+            std::fs::write(path, contents).expect("written");
+        };
+        let class = |device: &str, class: &str| {
+            std::fs::create_dir_all(at.join("class").join(class)).expect("made");
+            std::fs::create_dir_all(at.join(device)).expect("made");
+            std::os::unix::fs::symlink(
+                at.join("class").join(class),
+                at.join(device).join("subsystem"),
+            )
+            .expect("a link");
+        };
+        let page = |raw: &[u8]| {
+            let length = u16::try_from(raw.len()).expect("short");
+            [&[0, 0x80][..], &length.to_be_bytes(), raw].concat()
+        };
+        let device = match bus {
+            Bus::Virtio => {
+                put("sys/disk/serial", raw);
+                "devices/virtio1"
+            }
+            Bus::Nvme => {
+                class("devices/nvme0", "nvme");
+                put("devices/nvme0/serial", raw);
+                "devices/nvme0"
+            }
+            Bus::Sata => {
+                put("devices/0:0:0:0/vpd_pg80", &page(raw));
+                put("devices/0:0:0:0/vendor", b"ATA     \n");
+                "devices/0:0:0:0"
+            }
+            Bus::Scsi => {
+                // QEMU's `scsi-hd`: its serial on page 0x80 and as page
+                // 0x83's vendor's own designator, ASCII.
+                put("devices/0:0:0:0/vpd_pg80", &page(raw));
+                let length = u8::try_from(raw.len()).expect("short");
+                put(
+                    "devices/0:0:0:0/vpd_pg83",
+                    &[&[0, 0x83, 0, length + 4, 0x02, 0x00, 0, length][..], raw].concat(),
+                );
+                put("devices/0:0:0:0/vendor", b"QEMU    \n");
+                put("devices/0:0:0:0/model", b"QEMU HARDDISK   \n");
+                "devices/0:0:0:0"
+            }
+            Bus::Usb | Bus::Uas => {
+                put("devices/usb1/1-1/idVendor", b"46f4\n");
+                put("devices/usb1/1-1/serial", raw);
+                put("sys/disk/removable", b"1\n");
+                let device = "devices/usb1/1-1/1-1:1.0/host0/target0:0:0/0:0:0:0";
+                if matches!(bus, Bus::Uas) {
+                    put(&format!("{device}/vpd_pg80"), b"\x00\x80\x00\x04UAS1");
+                }
+                device
+            }
+            Bus::Mmc => {
+                class("devices/mmc0:0001", "mmc");
+                put("devices/mmc0:0001/serial", raw);
+                "devices/mmc0:0001"
+            }
+        };
+        std::fs::create_dir_all(at.join(device)).expect("made");
+        std::fs::create_dir_all(at.join("sys/disk")).expect("made");
+        std::os::unix::fs::symlink(at.join(device), at.join("sys/disk/device")).expect("a link");
+        put("dev/disk", b"");
+        let node = at.join("dev/disk").canonicalize().expect("there");
+        let (links, by_serial) = links_of(bus, raw);
+        // udev's links of a device are a set: two rules that make one link
+        // make it once.
+        let links: std::collections::BTreeSet<String> = links.into_iter().collect();
+        for link in links {
+            let link = at.join("by-id").join(link);
+            std::fs::create_dir_all(link.parent().expect("a parent")).expect("made");
+            std::os::unix::fs::symlink(&node, link).expect("a link");
+        }
+        std::fs::create_dir_all(at.join("by-id")).expect("made");
+        (node, at.join("sys/disk"), by_serial)
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: M19.67, REQ-STORAGE-348. Technique: property. Oracle: reference (systemd 257.13 transcribed).
+        #[test]
+        fn what_serial_found_matches_is_what_the_reader_writes_into_the_record(
+            raw in atomos_testkit::disks::a_serial(),
+            bus in proptest::sample::select(vec![
+                Bus::Virtio, Bus::Nvme, Bus::Sata, Bus::Scsi, Bus::Usb, Bus::Uas, Bus::Mmc,
+            ]),
+        ) {
+            // Whatever bytes a disk answers with, on every bus: the serial
+            // the record writes of it (`of_the_disk`) is there exactly where
+            // udev names the disk by a serial in a link of its own -- as its
+            // C, transcribed step by step, makes that link -- and finds the
+            // disk, alone, by that link (`found`).
+            let directory = tempfile::tempdir().expect("a directory");
+            let at = directory.path();
+            let (node, sys, by_serial) = attached(at, bus, &raw);
+            let written = atomos_hardware::serial::of_the_disk(&sys).expect("read");
+            proptest::prop_assert_eq!(
+                written.is_some(),
+                by_serial.is_some(),
+                "{:?} on {:?}: the record writes {:?}, udev names it {:?}",
+                raw, bus, written, by_serial
+            );
+            if let (Some(written), Some(link)) = (written, by_serial) {
+                // Exactly what udev wrote between the model's part of the
+                // link and its end: no other end of it.
+                let (before, after) = serial_s_place(bus);
+                proptest::prop_assert_eq!(
+                    link.strip_prefix(before).and_then(|rest| rest.strip_suffix(after)),
+                    Some(written.as_str()),
+                    "{:?} on {:?}", raw, bus
+                );
+                proptest::prop_assert!(names(&link, &written), "{} by {}", link, written);
+                let sources = Sources {
+                    by_id: &at.join("by-id"),
+                    devices: &at.join("devices"),
+                };
+                proptest::prop_assert_eq!(found(&written, &sources).expect("found"), Some(node));
+            }
+        }
+    }
+
+    /// Verifies: M19.67, REQ-STORAGE-348. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_disk_whose_serial_ends_as_a_partition_s_link_is_found_and_a_partition_is_not() {
+        // Partition over what a link that ends in `-part<n>` leads to: a
+        // whole disk -- a virtio disk whose serial ends so, linked
+        // `virtio-<serial>` -- found by it; a partition, which the kernel's
+        // directory of its numbers says is one -- passed over. Oracle: the
+        // kernel's ABI (`partition`, Documentation/ABI/stable/sysfs-block).
+        let directory = tempfile::tempdir().expect("a directory");
+        let by_id = directory.path().join("by-id");
+        let devices = directory.path().join("devices");
+        std::fs::create_dir_all(&by_id).expect("made");
+        let sources = Sources {
+            by_id: &by_id,
+            devices: &devices,
+        };
+        // A block device of this machine, as every test machine has one.
+        let disk = atomos_testkit::disks::a_disk_of_this_machine()
+            .expect("a block device of this machine, which every test machine has");
+        std::os::unix::fs::symlink(&disk, by_id.join("virtio-S1-part1")).expect("a link");
+        let real = disk.canonicalize().expect("there");
+        assert_eq!(found("S1-part1", &sources).expect("found"), Some(real));
+        let crate::admission::Identity::Device(numbers) =
+            Found::at(&disk).expect("found").identity()
+        else {
+            panic!("{} is a block device", disk.display());
+        };
+        let under = devices.join(format!(
+            "{}:{}",
+            atomos_syscall::fs::major(numbers),
+            atomos_syscall::fs::minor(numbers)
+        ));
+        std::fs::create_dir_all(&under).expect("made");
+        std::fs::write(under.join("partition"), "1\n").expect("written");
+        assert_eq!(found("S1-part1", &sources).expect("none"), None);
     }
 }
