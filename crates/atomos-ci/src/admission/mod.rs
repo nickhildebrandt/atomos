@@ -492,14 +492,10 @@ impl Runner<'_> {
                 .args(arguments),
             None => Program::new(&run.binary).args(arguments),
         }
-        .current_dir(&run.directory)
         .env(BROKER.0, self.broker.socket())
         .env(BROKER.1, account.to_string())
         .env(CASE, run.results.join(format!("{}.case", test.name)));
-        let program = run
-            .placed
-            .iter()
-            .fold(program, |program, (name, value)| program.env(name, value));
+        let program = as_cargo_runs(program, &run.directory, &run.placed);
         let started = match program.start(&file, None) {
             Ok(started) => started,
             Err(error) => {
@@ -1153,6 +1149,36 @@ pub fn placed(
     Ok(placed)
 }
 
+/// `program`, which starts a test program of the crate in `directory` --
+/// the test program itself, or a program of the driver's that starts it
+/// and hands it what it was handed -- as every test program the driver
+/// starts itself rather than through cargo is started, this the one place
+/// that says how (REQ-CI-6121): in its crate's directory, told that
+/// directory and its crate's name as cargo tells a test program it runs
+/// ([`crate::flakes::enter::CARGO_TOLD`]; every crate of the workspace is
+/// named by its directory), and handed what [`placed`] placed. An
+/// acceptance run's programs, a flakes round's and the listing of its
+/// tests, and a budget's are each started by it. The verdict's repetition
+/// is no such start: it starts a program again with the environment cargo
+/// started it with, as recorded (`crate::verdict`).
+pub fn as_cargo_runs(
+    program: Program,
+    directory: &Path,
+    placed: &[(&'static str, OsString)],
+) -> Program {
+    let [manifest, package] = crate::flakes::enter::CARGO_TOLD;
+    let told = std::path::absolute(directory).unwrap_or_else(|_| directory.to_owned());
+    let krate = told
+        .file_name()
+        .map_or_else(OsString::new, std::ffi::OsStr::to_owned);
+    placed
+        .iter()
+        .fold(program, |program, (name, value)| program.env(name, value))
+        .current_dir(directory)
+        .env(manifest, &told)
+        .env(package, krate)
+}
+
 /// A line of standard input: a test's deadline in whole seconds, a tab,
 /// its name.
 fn test(line: &str) -> Option<Test> {
@@ -1180,6 +1206,66 @@ mod tests {
         within,
     };
     use crate::history::fields;
+
+    /// Verifies: REQ-CI-6121. Technique: inspection of the sources, over
+    /// every place the driver starts a test program itself. Oracle:
+    /// specification -- the requirement's one environment: each place
+    /// starts its programs by `as_cargo_runs` and hands `placed` no other
+    /// way, and no other code of the crate tells a program its crate's
+    /// directory or name, so no stage starts a test program with an
+    /// environment of its own.
+    #[test]
+    fn every_test_program_the_driver_starts_itself_is_started_one_way() {
+        let starters = [
+            ("admission/mod.rs", include_str!("mod.rs")),
+            ("flakes/mod.rs", include_str!("../flakes/mod.rs")),
+            ("flakes/rounds.rs", include_str!("../flakes/rounds.rs")),
+            ("budgets/mod.rs", include_str!("../budgets/mod.rs")),
+        ];
+        let folded = ["program.env(", "name, value)"].concat();
+        let start = ["as_cargo_runs", "("].concat();
+        for (file, text) in starters {
+            // The code, without its tests.
+            let code = text
+                .split("\n#[cfg(test)]\nmod tests")
+                .next()
+                .unwrap_or(text);
+            let defined = usize::from(file == "admission/mod.rs");
+            assert!(
+                code.matches(&start).count() > defined,
+                "{file} starts no test program by {start}"
+            );
+            assert_eq!(
+                code.matches(&folded).count(),
+                defined,
+                "{file} hands what was placed to a program of its own accord"
+            );
+        }
+        let told = crate::flakes::enter::CARGO_TOLD.map(|name| format!(".env(\"{name}\""));
+        let mut telling = Vec::new();
+        let mut directories = vec![std::path::PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src"
+        ))];
+        while let Some(directory) = directories.pop() {
+            for entry in std::fs::read_dir(&directory).expect("the crate's sources are read") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    directories.push(path);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    let text = std::fs::read_to_string(&path).expect("a source is read");
+                    if told.iter().any(|told| text.contains(told.as_str())) {
+                        telling.push(path);
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            telling,
+            Vec::<std::path::PathBuf>::new(),
+            "a test program told its crate elsewhere"
+        );
+    }
 
     /// The files of a kernel of `directory`'s own.
     fn kernel_in(directory: &Path) -> crate::machine::Kernel {
