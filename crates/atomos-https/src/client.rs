@@ -173,6 +173,19 @@ impl Client {
     pub fn put(&self, address: &str) -> Request<'_, Bodied> {
         self.0.put(address)
     }
+
+    /// A `DELETE` of `address`.
+    #[must_use]
+    pub fn delete(&self, address: &str) -> Request<'_, Bodiless> {
+        self.0.delete(address)
+    }
+
+    /// A `PATCH` of `address`: its body a change to what the address holds,
+    /// in the form its content type names (RFC 5789).
+    #[must_use]
+    pub fn patch(&self, address: &str) -> Request<'_, Bodied> {
+        self.0.patch(address)
+    }
 }
 
 impl From<Client> for atomos_http_agent::Client {
