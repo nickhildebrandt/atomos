@@ -356,6 +356,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr};
     use std::time::Duration;
 
+    use atomos_journal::notify::Supervisor;
     use atomos_netlink::NeighbourState;
     use atomos_netlink::route::KernelNeighbour;
     use atomos_syscall_process::Errno;
@@ -364,7 +365,6 @@ mod tests {
     use crate::isolation::evidence::{Change, HardwareAddress, Leak};
     use crate::isolation::kernel;
     use crate::isolation::settings::{Kept, Settings};
-    use atomos_journal::notify::Supervisor;
 
     /// A kernel that answers each round with the next table of a script.
     #[derive(Debug, Default)]
