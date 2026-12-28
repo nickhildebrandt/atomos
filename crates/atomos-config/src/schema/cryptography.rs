@@ -56,7 +56,7 @@ const FIELD: &str = "cryptographic_exceptions";
 
 /// One declared exception, as the project's file writes it: `server` or
 /// `served`, and `allows`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CryptographicException {
     /// The server the machines' clients ask, by its host name.
@@ -71,7 +71,7 @@ pub struct CryptographicException {
 
 /// What an exception allows, by the word the project's file writes
 /// ([`Allowance::word`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Allows {
     /// [`Allowance::ClassicalKeyAgreement`].

@@ -543,7 +543,7 @@ pub struct Unwritten {
 
 /// A class's period as the project settled it: whole days, and where the
 /// project's file writes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Period {
     /// How many days.
     pub days: u64,
@@ -579,7 +579,7 @@ impl Period {
 
 /// The project's periods, settled: each class's where it applies, read by
 /// every keeper and every consumer of a kind of data.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Periods {
     /// The personal detail's, where the project keeps personal detail.
     pub personal_detail: Option<Period>,

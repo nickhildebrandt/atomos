@@ -31,7 +31,7 @@ pub mod role;
 pub mod zfs;
 
 /// A set of disks managed as one ZFS pool.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pool {
     /// Pool name. Becomes the ZFS pool's name, which `zpool import` finds it
@@ -122,7 +122,7 @@ pub struct Pool {
 /// or in braces: the lines it takes, from its key's to its value's last,
 /// what stands on them beside it, and the comments among them, which a
 /// line written in its place keeps (decision 0282 C1).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
 pub struct HoldsWritten {
     /// The line of its key, and the line its value ends on.
     pub lines: (u64, u64),
@@ -222,7 +222,7 @@ fn holds_written(
 /// What a pool holds besides its datasets: each a choice of decision 0100,
 /// written on the pool where its consequence lands -- the disks that keep
 /// it (ms-refinement §3.2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Holds {
     /// The backups of its site's machines: its machine is the site's hub
@@ -568,7 +568,7 @@ impl super::Config {
 /// Which of a pool's work its machine's faster disks take (zfs-tuning
 /// §4.2): each key `true`, required, or `false`, never; absent, as the
 /// installation's plan decides by the disks it finds.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Accelerate {
     /// A special vdev, a mirror on flash with one leg more than the pool
@@ -641,7 +641,7 @@ impl Described for Accelerate {
 
 /// What a dataset holds, which its properties follow (zfs-tuning §5.2):
 /// none written for files of every kind, the general case.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Workload {
     /// Large files read and written whole: video, pictures, music.
@@ -701,7 +701,7 @@ impl Shaped for Workload {
 
 /// One dataset of a pool and its mount point: `<pool>/<name>`, mounted at
 /// `path`.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dataset {
     /// The dataset's name inside the pool.
