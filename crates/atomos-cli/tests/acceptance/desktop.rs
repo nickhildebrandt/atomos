@@ -27,7 +27,7 @@ use atomos_testkit::screen::{Picture, Recent};
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::CALL;
-use super::booted::tail;
+use super::booted::{console_end, console_past, tail};
 use super::building::{
     build_from, enrolled_firmware, its_raw_disk, laying, signing_keys, started_from,
 };
@@ -1309,29 +1309,6 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
             .find_map(|line| Some(line.split_once(CONCEALED)?.1.trim()))
             .unwrap_or_default()
     );
-}
-
-/// Where `machine`'s console stands now: the end of its last whole line,
-/// past which what its programs say from now on is read
-/// ([`console_past`]) -- a byte offset of what it said as it was said,
-/// which always falls between two characters.
-pub(crate) fn console_end(machine: &Machine) -> usize {
-    machine.said().rfind('\n').map_or(0, |at| at + 1)
-}
-
-/// What `machine`'s console said past `from` ([`console_end`]), escape
-/// sequences gone, once that is `enough`, waited for within `patience`,
-/// `awaited` saying what: a program's lines read of the run a step started,
-/// stopped or killed, never of one before it -- a compositor stopped as a
-/// claim at boot stopped the workload said the same lines.
-pub(crate) fn console_past(
-    machine: &Machine,
-    from: usize,
-    (awaited, patience): (&str, Duration),
-    enough: impl Fn(&str) -> bool,
-) -> String {
-    let since = |said: &str| plain(said.get(from..).unwrap_or_default());
-    since(&machine.waiting_for(awaited, patience, |said| enough(&since(said))))
 }
 
 /// What `ada` reads of the session's unit: what systemd keeps for its

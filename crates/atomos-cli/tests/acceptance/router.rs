@@ -5,7 +5,6 @@
 //! the router measurement 0176 boots on QEMU's user network, too.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use atomos_qemu::machine::{self, Network};
 use atomos_testkit::qemu::{
@@ -13,7 +12,7 @@ use atomos_testkit::qemu::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, reported, tail};
+use super::booted::{console_end, console_past, every_claim_it_makes_about_itself, reported};
 use super::building::{built, built_answering, on_what_it_needs, started_from, wire};
 use super::kept::vault_secret;
 use super::prober::the_prober_built;
@@ -45,18 +44,6 @@ pub(crate) const CLIENT_SLOTS: [u8; 2] = [0x10, 0x11];
 /// The prober's card, at the other end of the router's way out, where it
 /// stands as the world (Q-144).
 pub(crate) const WORLD_CARD: &str = "52:54:00:00:01:04";
-
-/// What the router does not make true when its daemon asks, and why: what
-/// needs the machine on the other end of its bond, which boots after it. A
-/// line here is a thing not there yet, not a thing broken: a failure off the
-/// list is a regression, and a line that matches nothing fails as well
-/// ([`every_claim_it_makes_about_itself`]).
-pub(crate) const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "networks:aggregated/private",
-    "the router's daemon asks before the client on the other end of the bond has booted, so \
-         no partner has answered yet; the client, booted after it, claims the same of its bond \
-         and proves the two agreed",
-)];
 
 /// The router's project copied into `router_at` with its vault made, as an
 /// operator makes it, and the settings that bind the router's networks to
@@ -190,6 +177,119 @@ pub(crate) fn on_wires_alone(machines: &[&machine::Machine]) {
     }
 }
 
+/// The router's claims that take its networks down and bring them up
+/// again (`atomos_config::expectations::ingress`): its Kea of `guests`
+/// stopped and started again with the Kea of `private` trying its sockets
+/// meanwhile (keavlan), the VLAN `guests` made again, and the first card of
+/// its bond taken off its bus and found again. A machine on its wires is
+/// started past them ([`past_taking_its_networks_down`]), so that it boots
+/// into networks that stay up.
+pub(crate) const TAKING_ITS_NETWORKS_DOWN: [&str; 3] = [
+    "ingress:dhcp_restarted/guests",
+    "ingress:vlan_remade/guests",
+    "ingress:bond_card/private",
+];
+
+/// The kinds of claim that take a machine's networks down and bring them
+/// up again, each a prefix of their names: every one of them the router
+/// makes is to be one of [`TAKING_ITS_NETWORKS_DOWN`]
+/// ([`its_networks_taken_down_only_as_waited_for`]).
+const NETWORKS_TAKEN_DOWN: [&str; 4] = [
+    "ingress:dhcp_restarted/",
+    "ingress:late_port/",
+    "ingress:vlan_remade/",
+    "ingress:bond_card/",
+];
+
+/// The claim a line of the test daemon's inside the machine says its
+/// answer of (`atomos_test_world::answer::Answer::read`): written once, and
+/// only once the answer is final -- a claim that fails as it is first asked
+/// is asked again in its round's settling time, and said then.
+fn the_claim_answered(line: &str) -> Option<String> {
+    atomos_test_world::answer::Answer::read(line)
+        .filter(|answer| answer.speaker == atomos_test_world::answer::Speaker::Machine)
+        .map(|answer| answer.id)
+}
+
+/// Whether the router's console `said` is past every one of
+/// [`TAKING_ITS_NETWORKS_DOWN`] -- a final answer said of each, whichever it
+/// was, or its daemon's summary, past which none of them is asked in that
+/// round.
+pub(crate) fn past_taking_its_networks_down(said: &str) -> bool {
+    said.lines().any(|line| line.contains("TESTD summary "))
+        || TAKING_ITS_NETWORKS_DOWN.iter().all(|claim| {
+            said.lines()
+                .any(|line| the_claim_answered(line).as_deref() == Some(*claim))
+        })
+}
+
+/// That every claim of [`NETWORKS_TAKEN_DOWN`]'s kinds the router `said` it
+/// answered is one of [`TAKING_ITS_NETWORKS_DOWN`]: a claim of those kinds
+/// the router makes and the client's start does not wait for would take
+/// the networks down under the client as it boots.
+pub(crate) fn its_networks_taken_down_only_as_waited_for(said: &str) {
+    let unwaited: Vec<String> = said
+        .lines()
+        .filter_map(the_claim_answered)
+        .filter(|claim| {
+            NETWORKS_TAKEN_DOWN
+                .iter()
+                .any(|kind| claim.starts_with(kind))
+                && !TAKING_ITS_NETWORKS_DOWN.contains(&claim.as_str())
+        })
+        .collect();
+    assert!(
+        unwaited.is_empty(),
+        "the router took its networks down by claims the client's start did not wait for: {unwaited:?}"
+    );
+}
+
+/// The router's first round as far as its claims that take its networks
+/// down, `dhcp_restarted` failing as it is first asked: held back to its
+/// round's settling time, its line comes after `bond_card`'s.
+const RESTART_HELD_BACK: &str = "\
+[   31.9] atomos-testd[790]: TESTD ok ingress:vlan_remade/guests [atomos.project.yaml: networks.dhcp:31]\t\ttook=600
+[   33.2] atomos-testd[790]: TESTD ok ingress:bond_card/private [atomos.project.yaml: networks.dhcp:24]\t\ttook=700
+";
+
+/// Verifies: the client is started past every claim that takes the
+/// router's networks down. Technique: partition -- one of them said, all
+/// said, the summary. Oracle: specification, the daemon's lines.
+#[test]
+fn a_restart_held_back_to_its_settling_is_waited_for_past_the_bond_card() {
+    assert!(!past_taking_its_networks_down(RESTART_HELD_BACK));
+    let restarted = format!(
+        "{RESTART_HELD_BACK}[   95.1] atomos-testd[790]: TESTD ok ingress:dhcp_restarted/guests [atomos.project.yaml: networks.dhcp:31]\t\ttook=7700\n"
+    );
+    assert!(past_taking_its_networks_down(&restarted));
+    let failed = restarted.replace("TESTD ok ingress:dhcp", "TESTD failed ingress:dhcp");
+    assert!(past_taking_its_networks_down(&failed));
+    let summary = "[  120.0] atomos-testd[790]: TESTD summary 278 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n";
+    assert!(past_taking_its_networks_down(summary));
+    assert!(!past_taking_its_networks_down(
+        "[   40.0] atomos-testd[790]: TESTD ok networks:aggregated/private [networks.network:14]\n"
+    ));
+    // Another speaker's line of the same claim is no answer of the machine's.
+    let probed = RESTART_HELD_BACK.to_owned()
+        + "[   40.1] atomos-testd[790]: TESTD probed ok ingress:dhcp_restarted/guests [atomos.project.yaml: networks.dhcp:31]\t\ttook=1\n";
+    assert!(!past_taking_its_networks_down(&probed));
+}
+
+/// Verifies: a claim that takes the router's networks down and that the
+/// client's start does not wait for is found. Technique: error guessing --
+/// a card of its own plugged in again, a kind it does not make today.
+/// Oracle: specification.
+#[test]
+#[should_panic(
+    expected = "the router took its networks down by claims the client's start did not wait for: [\"ingress:late_port/private\"]"
+)]
+fn a_claim_taking_the_networks_down_unwaited_for_is_found() {
+    its_networks_taken_down_only_as_waited_for(RESTART_HELD_BACK);
+    its_networks_taken_down_only_as_waited_for(&format!(
+        "{RESTART_HELD_BACK}[   34.0] atomos-testd[790]: TESTD ok ingress:late_port/private [atomos.project.yaml: networks.dhcp:24]\t\ttook=900\n"
+    ));
+}
+
 /// The router asked again (docs/boot/testd.md, "Asked on its line") once the client
 /// is up, with its cables to the client pulled and put back, and after its
 /// reset button (round 14, W3: the environment as code). Once its partner is
@@ -223,29 +323,18 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
 
     // Reset: the machine starts again, nothing shut down, and its daemon
     // answers on the way up as at its first boot.
-    let from = router.said().len();
+    let from = console_end(router);
     router
         .reset()
         .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
-    let started = std::time::Instant::now();
-    let again = loop {
-        let said = router.said();
-        let since = said.get(from..).unwrap_or_default();
-        if let Some(at) = since.find("TESTD summary ")
-            && since[at..].contains('\n')
-        {
-            break plain(since);
-        }
-        assert!(
-            started.elapsed() < Timeout::Scenario.duration(),
-            "it did not answer again after its reset:\n{}",
-            tail(since)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): testd's summary after the reset, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    };
+    let again = console_past(
+        router,
+        from,
+        (
+            "its daemon's summary after its reset",
+            Timeout::Scenario.duration(),
+        ),
+        |since| since.contains("TESTD summary "),
+    );
     every_claim_it_makes_about_itself(&again, &[], 30);
 }

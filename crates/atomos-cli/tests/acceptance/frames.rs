@@ -34,7 +34,8 @@ use std::time::{Duration, Instant};
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop::{app_identifiers, console_end, console_past, served, until_logged_in};
+use super::booted::{console_end, console_past};
+use super::desktop::{app_identifiers, served, until_logged_in};
 use super::desktop_apps::opened;
 use super::pointer::stopped;
 use super::pooled::as_root;

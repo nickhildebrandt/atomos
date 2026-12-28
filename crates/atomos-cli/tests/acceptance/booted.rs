@@ -4,6 +4,29 @@
 //! over, that the system came up, every claim it makes about itself, and
 //! nothing that failed to start.
 
+/// Where `machine`'s console stands now: the end of its last whole line,
+/// past which what its programs say from now on is read
+/// ([`console_past`]) -- a byte offset of what it said as it was said,
+/// which always falls between two characters.
+pub(crate) fn console_end(machine: &atomos_testkit::qemu::Machine) -> usize {
+    machine.said().rfind('\n').map_or(0, |at| at + 1)
+}
+
+/// What `machine`'s console said past `from` ([`console_end`]), escape
+/// sequences gone, once that is `enough`, waited for within `patience`,
+/// `awaited` saying what: a program's lines read of the run a step started,
+/// stopped or killed, never of one before it -- a compositor stopped as a
+/// claim at boot stopped the workload said the same lines.
+pub(crate) fn console_past(
+    machine: &atomos_testkit::qemu::Machine,
+    from: usize,
+    (awaited, patience): (&str, std::time::Duration),
+    enough: impl Fn(&str) -> bool,
+) -> String {
+    let since = |said: &str| atomos_testkit::qemu::plain(said.get(from..).unwrap_or_default());
+    since(&machine.waiting_for(awaited, patience, |said| enough(&since(said))))
+}
+
 /// The handover, which is `atomos-init`'s whole job -- started by the
 /// kernel; in a measured run it mounts the machine's share first and
 /// starts itself again on it (M0.101): a measured run whose share was not

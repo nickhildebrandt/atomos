@@ -32,10 +32,10 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::tail;
+use super::booted::{console_end, console_past, tail};
 use super::desktop::{
-    SCREEN, app_identifiers, as_ada, console_end, console_past, every_app_stopped,
-    first_screen_that, served, settled, timeless, until_logged_in,
+    SCREEN, app_identifiers, as_ada, every_app_stopped, first_screen_that, served, settled,
+    timeless, until_logged_in,
 };
 use super::desktop_apps::opened;
 use super::frames::{COMMAND, statistics_line};

@@ -17,8 +17,9 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
 use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
 use crate::acceptance::router::{
-    CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, WORLD_CARD, cables_pulled_and_reset,
-    on_wires_alone, router_client_and_world_built, the_router,
+    CLIENT_CARDS, CLIENT_SLOTS, WORLD_CARD, cables_pulled_and_reset,
+    its_networks_taken_down_only_as_waited_for, on_wires_alone, past_taking_its_networks_down,
+    router_client_and_world_built, the_router,
 };
 use crate::common::fixtures::WAY_OUT;
 
@@ -56,12 +57,6 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     let (router_file, own) = router_client_and_world_built(&router_at, &client_at, &world_at);
 
     let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
-    // The bond's agreement, which fails only before the client is up, is
-    // waited for -- though its first round waits out the settling time for
-    // it: what the daemon is told fails holds for the whole boot, and the
-    // round after the cables come back has to wait for the bond to agree
-    // again, which is what proves it does: told it failed, that round failed
-    // in a merge tier.
     // The router's effect test of the attacks (decision 0152):
     // its start asks their round.
     let mut its_router = the_router(&router_at, &own, the_world_s_wire(&world_at), &[]);
@@ -98,26 +93,45 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // machine that finds no world as it comes online backs off past the
     // time its claims are given to settle.
     let world = standing(&world_at, &world_described);
+    let router_started = std::time::Instant::now();
     let mut router = Machine::start(
         &enrolled_firmware(&router_at.join("keys"), &router_at),
         &router_at,
         &router_described,
     );
-    let router_said = plain(&router.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+    // The client once the router serves what it is handed, so that it is
+    // the router's and not a timeout's: once the router has said its final
+    // answer of every claim that takes its networks down and brings them up
+    // again -- its Kea stopped and started (keavlan, asserted below), the
+    // VLAN made again, a card of the bond taken off its bus and found again
+    // (`TAKING_ITS_NETWORKS_DOWN`) -- or its summary. The daemon says a
+    // claim only once its answer is final: one that fails as it is first
+    // asked is asked again, taking the networks down again, in the time the
+    // round gives what failed to settle, and said then. Started there and
+    // not after the router's summary, the client's bond can answer while
+    // that round still runs: the router's claim that the two bonds agree,
+    // `networks:aggregated/private`, fails as it is first asked and is
+    // asked again in that settling time, which the partner is up in
+    // (measurement 0499). Started after the summary, the client left that
+    // claim nothing to agree with, and the round waited out its whole
+    // settling time for it.
+    let _ = router.waiting_for(
+        "its claims that take its networks down answered, or its summary",
         Timeout::Boot.duration(),
-    ));
-    // The client once the router answers, so that what it is handed is the
-    // router's and not a timeout's.
+        past_taking_its_networks_down,
+    );
+    let client_started = std::time::Instant::now();
     let client = Machine::start(
         &enrolled_firmware(&client_at.join("keys"), &client_at),
         &client_at,
         &client_described,
     );
-    let client_said = plain(&client.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    // Each machine's summary within the bound of its boot, counted from its
+    // own start: the router's with the wait for that point of its round, and
+    // the client's start, among it; the client's with the router's round
+    // among it.
+    let router_said = its_summary(&router, router_started);
+    let client_said = its_summary(&client, client_started);
 
     for said in [&router_said, &client_said] {
         it_handed_over(said);
@@ -130,7 +144,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
             "something failed to start: {failures:?}"
         );
     }
-    every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
+    every_claim_it_makes_about_itself(&router_said, &[], 30);
     every_attack_made(&router_said);
     // REQ-FIREWALL-198's bond half on a real machine: one card of `trunk`
     // taken off its bus and found again, the program linked on it by the
@@ -141,12 +155,13 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         "a card of the bond came back unprotected:\n{}",
         tail(&router_said)
     );
+    its_networks_taken_down_only_as_waited_for(&router_said);
     every_claim_it_makes_about_itself(&client_said, &[], 20);
     // A VLAN's Kea stopped and started again leaves every network served
     // (keavlan): the router's own round keeps the Kea of `private` trying
     // its sockets, makes the VLAN `guests` again after it, stops the Kea of
     // `guests`, no other Kea taking its port meanwhile, and puts both back;
-    // the client, started after that round, is handed a lease on the VLAN
+    // the client, started after those claims, is handed a lease on the VLAN
     // and on the network beside it, an address of global scope on each
     // that only a server's answer gives.
     for (said, claim) in [
@@ -177,4 +192,15 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         tail(&stood)
     );
     cables_pulled_and_reset(&mut router);
+}
+
+/// What `machine` said up to its daemon's summary and the end of its start,
+/// waited for within the bound of a boot counted from `started`, the moment
+/// it was started.
+#[track_caller]
+fn its_summary(machine: &Machine, started: std::time::Instant) -> String {
+    plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration().saturating_sub(started.elapsed()),
+    ))
 }
