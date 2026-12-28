@@ -30,7 +30,8 @@ use super::record::{Row, Verdict};
 use super::remote::{CONNECT, Remote};
 use super::{
     COPY, DIRECTORY, Error, Fault, LEAST_SLEEP, MOST_CYCLES, MOST_SAMPLES, MOST_SECONDS,
-    MOST_WITHIN, Moment, Numbers, Options, PROGRAM, STEP, asked_of, kept, machine, step, text,
+    MOST_WITHIN, Moment, Numbers, Options, PROGRAM, STEP, asked_of, kept, machine, started_with,
+    step, text,
 };
 
 /// The topics the harness captures, by the words it takes them by.
@@ -328,9 +329,9 @@ fn told(capture: &Capture, output: &Output, moment: Moment) -> Result<(), Fault>
     }
     match moment {
         Moment::Installed => {
-            let options = capture.numbers.options();
-            let mut words = vec![PROGRAM, "script"];
-            words.extend(options.iter().map(String::as_str));
+            let scripted = started_with(&["script"], &capture.numbers);
+            let mut words = vec![PROGRAM];
+            words.extend(scripted.iter().map(String::as_str));
             let script = step(&capture.remote, CONNECT, &words, None, STEP)?;
             output.note(
                 "the script the person at the machine follows, from when the recording starts:",
@@ -571,6 +572,25 @@ mod tests {
                 }
             );
         }
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- every topic with
+    /// every number it takes, as `captured` starts the harness. Oracle:
+    /// specification (the words `captured` writes; the harness's own tests
+    /// read the golden by its tree, each a capture of its topic).
+    #[test]
+    fn every_capture_s_start_line_is_held_for_the_harness_s_tree() {
+        let mut starts = Vec::new();
+        for topic in TOPICS {
+            let numbers = Numbers {
+                cycles: super::takes(topic, "--cycles").then_some(2),
+                seconds: super::takes(topic, "--seconds").then_some(30),
+                samples: super::takes(topic, "--samples").then_some(300),
+                ..Numbers::default()
+            };
+            starts.push(crate::hardware::started_with(&["capture", topic], &numbers));
+        }
+        crate::hardware::held_by_the_harness("capture", &starts);
     }
 
     #[test]
