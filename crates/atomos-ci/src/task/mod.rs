@@ -353,9 +353,7 @@ fn module_runner(path: &[&str]) -> Option<Runner> {
         | ["__schedule", "began" | "ended"] => {
             |invocation, _, output| crate::schedule::run(invocation, output)
         }
-        ["build", "release" | "programs"]
-        | ["release", "verify"]
-        | ["__release", "request" | "sign"] => {
+        ["build", "release" | "programs"] | ["release", "verify"] | ["__release", "request"] => {
             |invocation, _, output| crate::release::run(invocation, output)
         }
         ["campaign", "prune"]
