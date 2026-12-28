@@ -963,6 +963,43 @@ fn a_run_asked_to_stop_ends_as_stopped() {
     assert!(!journal.contains("<3>"), "{journal}");
 }
 
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit": it handles systemd's stop itself, the
+/// reason its unit gives, `Root::answers_its_stop`). Technique: state-transition -- a run told of
+/// a device that came, and asked to stop in the same moment. Oracle: the run ends as stopped,
+/// within the bound of an answer, and says nothing of a failure: a stop asked while a device is
+/// being admitted waits for that round alone.
+#[test]
+fn a_run_asked_to_stop_while_a_device_comes_ends_in_time() {
+    let machine = Machine::new();
+    let (mut wake, told) = UnixStream::pair().expect("a pair");
+    let (mut ask, stop) = UnixStream::pair().expect("a pair");
+    let (ready, readied) = mpsc::channel();
+    let (done, ended) = mpsc::channel();
+    let places = places(&machine);
+    std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        let ended = program::serve(
+            &places,
+            None,
+            &Told(told),
+            &Asked(stop),
+            None,
+            &mut || ready.send(()).expect("told"),
+            &mut journal,
+        );
+        done.send((ended, String::from_utf8(journal).expect("text")))
+            .expect("the test waits");
+    });
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
+    machine.plug("1-2", STICK, false);
+    wake.write_all(b"x").expect("announced");
+    ask.write_all(b"s").expect("asked");
+    let (ended, journal) =
+        atomos_testkit::waited::received(&ended, Timeout::Answer).expect("ended in time");
+    assert_eq!(ended, Ended::Stopped);
+    assert!(!journal.contains("<3>"), "{journal}");
+}
+
 /// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit"). Technique: fault-injection -- what a
 /// run waits on not made. Oracle: the run ends as failed, and says why as an error.
 #[test]
