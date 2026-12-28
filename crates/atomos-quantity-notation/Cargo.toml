@@ -1,0 +1,41 @@
+[package]
+name = "atomos-quantity-notation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's one writer of a quantity for a person, the desktop's and the command line's, on no GTK and no GLib: memory in binary units, what is stored or sent in decimal ones, a line's rate in bits, a share, a temperature in the locale's measurement system, a frequency, a power, a resolution, a paper's size by its PWG 5101.1 name and a count, each in the base it is sold and specified in, in the locale's numbers and the crate's own message domain (CONTRIBUTING §5d, roadmap M22.628)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one message type a catalogue names its messages by (§5d rule 28), and
+# the one filler of their placeholders (R9.2).
+atomos-gettext = { workspace = true }
+
+[dev-dependencies]
+# The catalogues of the crate's domain, held to the rulebook (R9.4, R9.5)
+# by the desktop's one reader of an app's translations.
+atomos-desktop-testkit = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51), and glibc's localedef, the oracle's
+# compiler, run within its bound (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The locale's radix and digit group separator the oracle reads of the
+# locales it compiles (decision 0331).
+atomos-textdomain = { workspace = true }
+# Any amount, share and set of parts a writer is given.
+proptest = { workspace = true }
+# The locales the oracle compiles, in a directory of its own (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

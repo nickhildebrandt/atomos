@@ -113,7 +113,7 @@ Window AtomosSystemSettingsWindow
                                                         None GtkGizmo
                                                           None GtkGizmo
                                                           None GtkGizmo
-                                                      Label GtkLabel "57 %" [named]
+                                                      Label GtkLabel "57%" [named]
                                         Group AdwPreferencesGroup
                                           Generic GtkBox
                                             Generic GtkBox

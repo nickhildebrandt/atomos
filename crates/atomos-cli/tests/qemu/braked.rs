@@ -123,7 +123,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     );
     assert!(blocked.contains("needing four eyes"), "{}", tail(&blocked));
     assert!(
-        blocked.contains(&format!("1 publications by tester ({})", update.after)),
+        blocked.contains(&format!("1 publication by tester ({})", update.after)),
         "{}",
         tail(&blocked)
     );
@@ -305,7 +305,7 @@ fn a_restart_with_the_wall_clock_set_forward_keeps_the_count_and_an_owner_past_i
     let past = plain(&machine.until(&["passes the velocity brake past a limit"], Timeout::Answer));
     assert!(
         past.contains(&format!(
-            "{newest} passes the velocity brake past a limit -- 1 publications by tester \
+            "{newest} passes the velocity brake past a limit -- 1 publication by tester \
            ({newest}): the actor's 2 in the last hour of a limit of 1"
         )),
         "{}",

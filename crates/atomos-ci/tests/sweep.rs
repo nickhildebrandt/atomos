@@ -1487,7 +1487,7 @@ fn what_holds_a_sweep_back_is_said_of_each_profile_directory() {
         ["target/debug: a build held it past the sweep's wait; not swept"]
     );
     assert!(
-        busy[0].starts_with("target: ") && busy[0].ends_with(", after removing 0.0 GB"),
+        busy[0].starts_with("target: ") && busy[0].ends_with(", after removing 0\u{a0}B"),
         "{busy:?}"
     );
     drop(build);
@@ -1539,9 +1539,16 @@ fn a_whole_run_sweeps_a_repository_and_says_what_keeps_it_from_it() {
     std::fs::write(root.join("target/debug/.cargo-lock"), "").expect("written");
     planting.aged(&stopped, now() - 2.0 * HOUR);
     let lines = atomos_ci::sweep::swept(root);
-    assert_eq!(
-        lines,
-        ["target: 0.0 GB, after removing 0.0 GB: 1 unit(s) a stopped build left"]
+    // The sizes are the file system's blocks, which differ by file system:
+    // the line is held by its form, its reason exactly.
+    assert!(
+        matches!(
+            lines.as_slice(),
+            [line] if line.starts_with("target: ")
+                && line.contains(", after removing ")
+                && line.ends_with("B: 1 unit(s) a stopped build left")
+        ),
+        "{lines:?}"
     );
     assert!(!old.exists() && new.exists() && !stopped.exists());
     assert!(root.join("target/.atomos-run-lock").is_file());

@@ -38,8 +38,6 @@ pub mod keys {
     /// Whether a process's processor share is divided by the processors'
     /// count.
     pub const SOLARIS_MODE: &str = "solaris-mode";
-    /// Whether the processes' memory is written in binary units.
-    pub const PROCESS_MEMORY_IN_IEC: &str = "process-memory-in-iec";
     /// Whether the processes' interval follows the monitor's own load.
     pub const SMOOTH_REFRESH: &str = "smooth-refresh";
     /// Whether ending or force stopping processes asks first.
@@ -58,14 +56,8 @@ pub mod keys {
     pub const CPU_SMOOTH_GRAPH: &str = "cpu-smooth-graph";
     /// Whether the processors' graph stacks their shares.
     pub const CPU_STACKED_AREA_CHART: &str = "cpu-stacked-area-chart";
-    /// Whether memory and swap are written in binary units.
-    pub const RESOURCES_MEMORY_IN_IEC: &str = "resources-memory-in-iec";
     /// Whether the memory graph's scale is logarithmic.
     pub const LOGARITHMIC_SCALE: &str = "logarithmic-scale";
-    /// Whether the network's speeds are written in bits.
-    pub const NETWORK_IN_BITS: &str = "network-in-bits";
-    /// Whether the network's totals are written in bits.
-    pub const NETWORK_TOTAL_IN_BITS: &str = "network-total-in-bits";
     /// The processors' colours, in their order.
     pub const CPU_COLOURS: &str = "cpu-colours";
     /// The memory's colour.

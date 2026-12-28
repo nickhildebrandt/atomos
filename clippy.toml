@@ -417,6 +417,12 @@ disallowed-methods = [
     { path = "atomos_modulekit::recipes::OpenZfs::build", reason = "builds OpenZFS's recipe in the build facility: the OpenZFS module alone (§15.11)", allow-invalid = true },
     { path = "atomos_modulekit::recipes::XdpIngress::build", reason = "builds the XDP program's recipe in the build facility: the ingress module alone (§15.11)", allow-invalid = true },
     { path = "atomos_modulekit::sandbox::Cache::made", reason = "runs the image's seven cache builders over the tree it is given: the engine's stage that makes the image's caches alone (§15.18)", allow-invalid = true },
+    # §5d rule 54: a quantity a person reads is written by
+    # atomos-quantity-notation, in the base its thing is sold in and the person's
+    # locale; GLib's size writer, which writes memory in decimal units by
+    # default and reads the radix of the process's locale, is called nowhere.
+    { path = "glib::format_size", reason = "a size is written by atomos-quantity-notation's kind of it, Memory or Stored, in the base its thing is sold in (§5d rule 54)", allow-invalid = true },
+    { path = "glib::format_size_full", reason = "a size is written by atomos-quantity-notation's kind of it, Memory or Stored, in the base its thing is sold in (§5d rule 54)", allow-invalid = true },
 ]
 
 disallowed-types = [

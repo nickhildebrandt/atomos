@@ -7,11 +7,11 @@
 
 mod common;
 
+use atomos_quantity_notation::Measurement;
 use atomos_testkit::floats;
 use atomos_weather_model::TimeZone;
 use atomos_weather_model::hours::{HOURS, hours};
 use atomos_weather_model::text::Clock;
-use atomos_weather_model::units::System;
 use proptest::prelude::*;
 
 use common::forecasts::{forecast, hourly, instant, oslo, oslo_zone, utc};
@@ -19,7 +19,12 @@ use common::forecasts::{forecast, hourly, instant, oslo, oslo_zone, utc};
 #[test]
 fn oslo_s_hours_begin_now_and_run_48_hours() {
     let forecast = oslo();
-    let shown = hours(&forecast, forecast.fetched, &oslo_zone(), System::Metric);
+    let shown = hours(
+        &forecast,
+        forecast.fetched,
+        &oslo_zone(),
+        Measurement::Metric,
+    );
     assert_eq!(shown.points.len(), 49, "the hour in force and 48 after it");
     let first = &shown.points[0];
     assert!(first.now);
@@ -49,7 +54,7 @@ fn oslo_s_hours_begin_now_and_run_48_hours() {
         &forecast,
         forecast.fetched,
         &oslo_zone(),
-        System::UnitedStates,
+        Measurement::UnitedStates,
     )
     .scale
     .expect("a scale");
@@ -63,7 +68,7 @@ fn the_graph_ends_at_the_last_hourly_step() {
     // are no bars.
     let forecast = oslo();
     let evening = utc("2026-12-22T18:30:00Z");
-    let shown = hours(&forecast, evening, &oslo_zone(), System::Metric);
+    let shown = hours(&forecast, evening, &oslo_zone(), Measurement::Metric);
     assert_eq!(
         shown.points.len(),
         12,
@@ -78,7 +83,7 @@ fn the_graph_ends_at_the_last_hourly_step() {
         &forecast,
         utc("2026-12-25T01:00:00Z"),
         &oslo_zone(),
-        System::Metric,
+        Measurement::Metric,
     );
     assert_eq!(late.points.len(), 0);
     assert_eq!(late.scale, None);
@@ -91,7 +96,7 @@ fn a_forecast_run_out_has_no_points_and_no_scale() {
         &forecast,
         utc("2027-01-02T00:00:00Z"),
         &oslo_zone(),
-        System::Metric,
+        Measurement::Metric,
     );
     assert_eq!(shown.points.len(), 0);
     assert_eq!(shown.scale, None);
@@ -104,7 +109,7 @@ proptest! {
         let start = utc("2026-12-21T00:00:00Z");
         let forecast = forecast(hourly(start, count, temperature, "rain"));
         let now = instant(start.as_second() + delay * 3600 + 1800);
-        let shown = hours(&forecast, now, &TimeZone::UTC, System::Metric);
+        let shown = hours(&forecast, now, &TimeZone::UTC, Measurement::Metric);
         prop_assert!(shown.points.len() <= usize::try_from(HOURS).expect("hours") + 1);
         prop_assert!(shown.points.windows(2).all(|pair| pair[0].time < pair[1].time));
         prop_assert!(shown.points.iter().filter(|point| point.now).count() <= 1);

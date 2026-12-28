@@ -507,9 +507,8 @@ pub fn alerts(ledger: &Ledger, limits: &Limits, now: &Reading) -> Vec<String> {
         decided.push((acted.statement, acted.class));
         if acted.outcome.blocked() {
             said.push(format!(
-                "{} {} by {} blocked until approved -- `atomos approve {}`",
-                acted.weight,
-                acted.class,
+                "{} by {} blocked until approved -- `atomos approve {}`",
+                acted.class.counted(acted.weight),
                 acted.actor,
                 hex::encode(acted.statement)
             ));
@@ -517,10 +516,9 @@ pub fn alerts(ledger: &Ledger, limits: &Limits, now: &Reading) -> Vec<String> {
     }
     for acted in ledger.unacknowledged() {
         said.push(format!(
-            "{} {} by {} executed past its limit, open until a second administrator \
+            "{} by {} executed past its limit, open until a second administrator \
              acknowledges it -- `atomos approve {}`",
-            acted.weight,
-            acted.class,
+            acted.class.counted(acted.weight),
             acted.actor,
             hex::encode(acted.statement)
         ));
@@ -542,7 +540,8 @@ pub fn alerts(ledger: &Ledger, limits: &Limits, now: &Reading) -> Vec<String> {
                 let count = weighed(ledger, &ages, class, actor, window);
                 if count >= limit.alerting(window) && count > 0 {
                     said.push(format!(
-                        "{count} {class} by {} in the last {}, of a limit of {}",
+                        "{} by {} in the last {}, of a limit of {}",
+                        class.counted(count),
                         actor.unwrap_or("every administrator"),
                         window.word(),
                         limit.over(window)
@@ -587,8 +586,9 @@ impl fmt::Display for Judgement {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "{} {} by {}",
-            self.act.weight, self.act.class, self.act.actor
+            "{} by {}",
+            self.act.class.counted(self.act.weight),
+            self.act.actor
         )?;
         if !self.act.objects.is_empty() {
             write!(formatter, " ({})", self.act.objects.join(", "))?;
@@ -819,7 +819,7 @@ mod tests {
         assert_eq!(four.wants(), Consent::FourEyes);
         assert!(
             four.to_string()
-                .starts_with("1 administrator grants by nick (ben), needing four eyes: "),
+                .starts_with("1 administrator grant by nick (ben), needing four eyes: "),
             "{four}"
         );
         let recovery = judged(&ledger, &limits(), &now, with(Consent::Recovery, 9));
@@ -907,7 +907,7 @@ mod tests {
         assert_eq!(judgement.wants(), Consent::FourEyes);
         assert_eq!(
             judgement.to_string(),
-            "1 administrator grants by nick: the ledger did not read, and was put aside a day \
+            "1 administrator grant by nick: the ledger did not read, and was put aside a day \
              ago or less, and no count is known"
         );
         assert_eq!(

@@ -50,7 +50,7 @@ use atomos_system_monitor_model::sample::Extras;
 use atomos_system_monitor_model::signal::{self, Target};
 
 use crate::columns::Kept;
-use crate::messages::{self, Units};
+use crate::messages;
 use crate::process::Process;
 
 glib::wrapper! {
@@ -240,7 +240,6 @@ impl ProcessesPage {
     pub fn show_table(&self, table: Vec<Value>, own_uid: u32) {
         let imp = self.imp();
         imp.own_uid.set(own_uid);
-        let units = self.units();
         let now = glib::DateTime::now_local().ok();
         let mut next: HashMap<(u32, u64), Value> = table
             .into_iter()
@@ -250,11 +249,11 @@ impl ProcessesPage {
             let mut items = imp.items.borrow_mut();
             items.retain(|key, item| {
                 next.remove(key)
-                    .map(|value| item.set_value(value, units, now.as_ref()))
+                    .map(|value| item.set_value(value, now.as_ref()))
                     .is_some()
             });
             for (key, value) in next {
-                items.insert(key, Process::new(value, units, now.as_ref()));
+                items.insert(key, Process::new(value, now.as_ref()));
             }
         }
         self.relaid();
@@ -265,24 +264,6 @@ impl ProcessesPage {
             .sorter()
             .inspect(|sorter| sorter.changed(gtk::SorterChange::Different));
         self.selection_changed();
-    }
-
-    /// How the processes' sizes are written.
-    #[must_use]
-    pub fn units(&self) -> Units {
-        Units {
-            iec: self.imp().memory_in_iec.get(),
-            bits: false,
-        }
-    }
-
-    /// Writes every process's texts anew, in the units now chosen.
-    fn rewritten(&self) {
-        let units = self.units();
-        let now = glib::DateTime::now_local().ok();
-        for item in self.imp().items.borrow().values() {
-            item.rewritten(units, now.as_ref());
-        }
     }
 
     /// Lays the processes shown out: each at the top, or under its parent

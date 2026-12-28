@@ -121,13 +121,13 @@ impl Trend {
                 Text::with(message, vec![time(at)])
             }
             Self::FrostTonight { lowest } => {
-                Text::with(text::FROST_TONIGHT, vec![units.degrees(Some(*lowest))])
+                Text::with(text::FROST_TONIGHT, vec![units.temperature(Some(*lowest))])
             }
             Self::WarmerTomorrow { high } => {
-                Text::with(text::WARMER_TOMORROW, vec![units.degrees(Some(*high))])
+                Text::with(text::WARMER_TOMORROW, vec![units.temperature(Some(*high))])
             }
             Self::ColderTomorrow { high } => {
-                Text::with(text::COLDER_TOMORROW, vec![units.degrees(Some(*high))])
+                Text::with(text::COLDER_TOMORROW, vec![units.temperature(Some(*high))])
             }
             Self::HighsRising => Text::of(text::HIGHS_RISING),
             Self::HighsFalling => Text::of(text::HIGHS_FALLING),

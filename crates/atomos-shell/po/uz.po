@@ -289,11 +289,6 @@ msgstr "Ish maydoni %d"
 msgid "Failed to launch “%s”"
 msgstr "“%s” ishga tushmadi"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
-msgid "%d%%"
-msgstr "%d%%"
-
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” javob bermayapti"

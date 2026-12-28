@@ -1703,7 +1703,7 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
     let now = machine.updater().reading(at).now;
     let shown = braked::overview(&ledger(&machine), &Limits::default(), &now);
     let alert = format!(
-        "ALERT: 1 publications by nick executed past its limit, open until a second \
+        "ALERT: 1 publication by nick executed past its limit, open until a second \
          administrator acknowledges it -- `atomos approve {}`",
         hex::encode(statement)
     );

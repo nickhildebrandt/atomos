@@ -18,6 +18,9 @@ kind = "own"
 # Every hash and every drawn GUID: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# A count of disks with its noun in its plural, by the one message type
+# (§5d rule 54, the coordinator's R9-2).
+atomos-gettext = { workspace = true }
 # What carries a disk, and the kernel's files of a device: the one
 # definition the installer, the pools and the inventory share (Q-370,
 # decision 0099).
@@ -35,6 +38,9 @@ atomos-output = { workspace = true }
 atomos-pool-members = { workspace = true }
 # The least a member's size is held to.
 atomos-pools-model = { workspace = true }
+# A disk's size and the room an installation needs and has, written for a
+# person by the one writer of a quantity (§5d rule 54).
+atomos-quantity-notation = { workspace = true }
 # The machine's settings, which name its disks by their serials.
 atomos-settings = { workspace = true }
 # A device opened by its descriptor, its sectors and its zeroing (decision

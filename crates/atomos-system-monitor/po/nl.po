@@ -46,21 +46,6 @@ msgstr "_Vernieuwinterval in seconden"
 msgid "_Chart Data Points"
 msgstr "_Gegevenspunten in grafiek weergeven"
 
-msgid "Memory and Swap"
-msgstr "Geheugen en wisselgeheugen"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Geheugen en wisselgeheugen in IEC weergeven"
-
-msgid "Network"
-msgstr "Netwerk"
-
-msgid "_Show Network Speed in Bits"
-msgstr "Netwerk_snelheid in bits weergeven"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Netwerk_totalen in bits weergeven"
-
 msgid "Processes"
 msgstr "Processen"
 
@@ -72,9 +57,6 @@ msgstr "Waarschuwen bij het beëindigen of _gedwongen stoppen van processen"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "Processorgebruik door aantal processoren _delen"
-
-msgid "Show Memory in IEC"
-msgstr "Geheugen in IEC weergeven"
 
 msgid "File Systems"
 msgstr "Bestandssystemen"
@@ -166,8 +148,14 @@ msgstr "Proces b_eëindigen"
 msgid "More Actions"
 msgstr "Meer acties"
 
+msgid "Memory and Swap"
+msgstr "Geheugen en wisselgeheugen"
+
 msgid "Swap"
 msgstr "Wisselgeheugen"
+
+msgid "Network"
+msgstr "Netwerk"
 
 msgid "Receiving"
 msgstr "Ontvangen"
@@ -672,10 +660,6 @@ msgstr "Object"
 msgid "CPU%d"
 msgstr "Processor%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Cache %s"
@@ -684,9 +668,9 @@ msgid "not available"
 msgstr "niet beschikbaar"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%1$s (%2$s%%) van %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr "%1$s (%2$s) van %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -841,13 +825,6 @@ msgstr "Solaris-modus voor CPU-percentage"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Als dit is ingesteld draait Systeemmonitor in ‘Solaris-stand’, waar het processorgebruik van een taak is opgedeeld aan de hand van het totale aantal processoren. Anders staat het in ‘Irix-stand’."
 
-msgid "Show memory in IEC"
-msgstr "Geheugen in IEC weergeven"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Of het geheugen van de processen in binaire eenheden (KiB, MiB, GiB) wordt weergegeven in plaats van in decimale (kB, MB, GB)."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Vloeiend vernieuwen aan/uit"
 
@@ -908,33 +885,12 @@ msgstr "Processorgebruik als gestapelde grafiek weergeven"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Als dit is ingesteld, wordt het processorgebruik als een gestapelde grafiek getoond."
 
-msgid "Show memory and swap in IEC"
-msgstr "Geheugen en wisselgeheugen in IEC weergeven"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Of de pagina Grafieken geheugen en wisselgeheugen in binaire eenheden (KiB, MiB, GiB) weergeeft in plaats van in decimale (kB, MB, GB)."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Netwerk weergeven op logaritmische schaal"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "Of de grafiek van geheugen en wisselgeheugen op een logaritmische schaal wordt getekend, zodat een klein gebruik naast een groot totaal zichtbaar is."
-
-msgid "Show network traffic in bits"
-msgstr "Netwerksnelheid in bits weergeven"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "Of de netwerksnelheden in bits per seconde worden weergegeven in plaats van in bytes."
-
-msgid "Show network totals in bits"
-msgstr "Netwerktotalen in bits weergeven"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "Of de netwerktotalen voor ontvangen en verzonden in bits worden weergegeven in plaats van in bytes."
 
 msgid "CPU colors"
 msgstr "Processorkleuren"

@@ -289,11 +289,6 @@ msgstr "فضای‌کاری %Id"
 msgid "Failed to launch “%s”"
 msgstr "راه‌اندازی «%s» شکست خورد"
 
-# Taken from GNOME's eog catalogue (main, a33e42497703).
-#. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
-msgid "%d%%"
-msgstr "%Id٪"
-
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» پاسخگو نیست"

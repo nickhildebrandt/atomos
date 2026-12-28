@@ -21,7 +21,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU1" [named]
-                                Label GtkLabel "35.0 %" [named]
+                                Label GtkLabel "35.0\u{a0}%" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -30,7 +30,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU2" [named]
-                                Label GtkLabel "50.0 %" [named]
+                                Label GtkLabel "50.0\u{a0}%" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -39,7 +39,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU3" [named]
-                                Label GtkLabel "65.0 %" [named]
+                                Label GtkLabel "65.0\u{a0}%" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -48,7 +48,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU4" [named]
-                                Label GtkLabel "80.0 %" [named]
+                                Label GtkLabel "80.0\u{a0}%" [named]
                         Label GtkLabel "Speicher und Auslagerungsspeicher" [named]
                         Img AtomosSystemMonitorGraph [named] [described]
                         Grid GtkFlowBox
@@ -60,7 +60,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Speicher" [named]
-                                Label GtkLabel "6.4\u{a0}GB (37.5%) von 17.2\u{a0}GB\nZwischenspeicher 4.8\u{a0}GB" [named]
+                                Label GtkLabel "6\u{a0}GiB (37.5\u{a0}%) von 16\u{a0}GiB\nZwischenspeicher 4.5\u{a0}GiB" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -69,7 +69,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Auslagerungsspeicher" [named]
-                                Label GtkLabel "1.1\u{a0}GB (25.0%) von 4.3\u{a0}GB" [named]
+                                Label GtkLabel "1\u{a0}GiB (25.0\u{a0}%) von 4\u{a0}GiB" [named]
                         Label GtkLabel "Netzwerk" [named]
                         Img AtomosSystemMonitorGraph [named] [described]
                         Grid GtkFlowBox
@@ -81,10 +81,10 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Empfangen" [named]
-                                Label GtkLabel "2.5\u{a0}MB/s" [named]
+                                Label GtkLabel "20\u{a0}Mbit/s" [named]
                                 Generic GtkBox
                                   Label GtkLabel "Insgesamt empfangen" [named]
-                                  Label GtkLabel "82.0\u{a0}MB" [named]
+                                  Label GtkLabel "82\u{a0}MB" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -93,10 +93,10 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Senden" [named]
-                                Label GtkLabel "400.0\u{a0}kB/s" [named]
+                                Label GtkLabel "3.2\u{a0}Mbit/s" [named]
                                 Generic GtkBox
                                   Label GtkLabel "Insgesamt gesendet" [named]
-                                  Label GtkLabel "12.0\u{a0}MB" [named]
+                                  Label GtkLabel "12\u{a0}MB" [named]
                         Label GtkLabel "Datentr\u{e4}ger" [named]
                         Img AtomosSystemMonitorGraph [named] [described]
                         Grid GtkFlowBox
@@ -111,7 +111,7 @@ Window AtomosSystemMonitorWindow [named]
                                 Label GtkLabel "12.3\u{a0}MB/s" [named]
                                 Generic GtkBox
                                   Label GtkLabel "Insgesamt gelesen" [named]
-                                  Label GtkLabel "319.5\u{a0}MB" [named]
+                                  Label GtkLabel "319\u{a0}MB" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]

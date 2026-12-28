@@ -46,21 +46,6 @@ msgstr "Interval akt_ualizace v sekundách"
 msgid "_Chart Data Points"
 msgstr "Datové body _grafu"
 
-msgid "Memory and Swap"
-msgstr "Paměť a odkládací prostor"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Zobrazovat paměť a odkládací prostor pomocí binárních předpon"
-
-msgid "Network"
-msgstr "Síť"
-
-msgid "_Show Network Speed in Bits"
-msgstr "Zobrazovat rychlo_st sítě v bitech"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Zobrazovat _celkový síťový provoz v bitech"
-
 msgid "Processes"
 msgstr "Procesy"
 
@@ -72,9 +57,6 @@ msgstr "Varovat před ukončením nebo _vynuceném zastavení procesů"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Dělit vytížení procesoru počtem procesorů"
-
-msgid "Show Memory in IEC"
-msgstr "Zobrazovat paměť pomocí binárních předpon"
 
 msgid "File Systems"
 msgstr "Souborové systémy"
@@ -167,8 +149,14 @@ msgstr "U_končit proces"
 msgid "More Actions"
 msgstr "Další akce"
 
+msgid "Memory and Swap"
+msgstr "Paměť a odkládací prostor"
+
 msgid "Swap"
 msgstr "Odkládací prostor"
+
+msgid "Network"
+msgstr "Síť"
 
 msgid "Receiving"
 msgstr "Příjem"
@@ -661,10 +649,6 @@ msgstr "Objekt"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Mezipaměť %s"
@@ -673,9 +657,9 @@ msgid "not available"
 msgstr "nedostupné"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%1$s (%2$s %%) z %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr "%1$s (%2$s) z %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -830,13 +814,6 @@ msgstr "Režim Solaris CPU"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Je-li ZAPNUTO, system-monitor pracuje v „režimu Solaris“, ve kterém je vytížení procesoru u úlohy děleno celkovým počtem procesorů. Jinak pracuje v „režimu Irix“."
 
-msgid "Show memory in IEC"
-msgstr "Zobrazovat paměť pomocí binárních předpon"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Zda se paměť procesů vypisuje v binárních jednotkách (KiB, MiB, GiB) místo desítkových (kB, MB, GB)."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Povolit/zakázat plynulé aktualizování"
 
@@ -897,33 +874,12 @@ msgstr "Zobrazit graf CPU jako skládaný plošný graf"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Je-li je zapnuto, system-monitor zobrazuje graf CPU jako skládaný plošný graf namísto čárového grafu."
 
-msgid "Show memory and swap in IEC"
-msgstr "Zobrazovat paměť a odkládací prostor pomocí binárních předpon"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Zda stránka Prostředky vypisuje paměť a odkládací prostor v binárních jednotkách (KiB, MiB, GiB) místo desítkových (kB, MB, GB)."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Zobrazovat paměť na logaritmické stupnici"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "Zda se graf paměti a odkládacího prostoru vykresluje na logaritmické stupnici, aby bylo malé využití vidět vedle velkého celku."
-
-msgid "Show network traffic in bits"
-msgstr "Zobrazovat síťový provoz v bitech"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "Zda se rychlosti sítě vypisují v bitech za sekundu místo bajtů."
-
-msgid "Show network totals in bits"
-msgstr "Zobrazovat celkový síťový provoz v bitech"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "Zda se celkový přijatý a odeslaný síťový provoz vypisuje v bitech místo bajtů."
 
 msgid "CPU colors"
 msgstr "Barvy CPU"

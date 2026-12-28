@@ -46,21 +46,6 @@ msgstr "_Päivitysväli sekunneissa"
 msgid "_Chart Data Points"
 msgstr "_Käyrien tietopisteet"
 
-msgid "Memory and Swap"
-msgstr "Muisti ja sivutus"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Näytä muisti ja sivutus IEC-muodossa"
-
-msgid "Network"
-msgstr "Verkko"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Näytä verkkoliikenteen nopeus bitteinä"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Näytä verkon kokonaisliikenne _bitteinä"
-
 msgid "Processes"
 msgstr "Prosessit"
 
@@ -72,9 +57,6 @@ msgstr "Varoita e_nnen prosessien lopettamista tai pysäyttämistä pakottamalla
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Jaa suoritinkäyttö suoritinten lukumäärällä"
-
-msgid "Show Memory in IEC"
-msgstr "Näytä muisti IEC-muodossa"
 
 msgid "File Systems"
 msgstr "Tiedostojärjestelmät"
@@ -166,8 +148,14 @@ msgstr "_Lopeta prosessi"
 msgid "More Actions"
 msgstr "Lisää toimintoja"
 
+msgid "Memory and Swap"
+msgstr "Muisti ja sivutus"
+
 msgid "Swap"
 msgstr "Swap"
+
+msgid "Network"
+msgstr "Verkko"
 
 msgid "Receiving"
 msgstr "Vastaanottaa"
@@ -661,10 +649,6 @@ msgstr "Objekti"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Välimuisti %s"
@@ -673,9 +657,9 @@ msgid "not available"
 msgstr "ei saatavilla"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%1$s (%2$s %%) / %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr "%1$s (%2$s) / %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -830,13 +814,6 @@ msgstr "Käytä Solaris-tilaa suoritinprosenteille"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Jos TOSI, järjestelmän valvonta toimii Solaris-tilassa, jossa tehtävän suoritinkäyttö on jaettu suorittimien määrällä. Muussa tapauksessa valvonta toimii Irix-tilassa."
 
-msgid "Show memory in IEC"
-msgstr "Näytä muisti IEC-muodossa"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Näytetäänkö prosessien muisti binääriyksiköissä (KiB, MiB, GiB) eikä desimaaliyksiköissä (kB, MB, GB)."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Käytä tai älä käytä pehmeää päivitystä"
 
@@ -897,33 +874,12 @@ msgstr "Näytä suoritinkäyrä pinomaisena aluekäyränä"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Jos TOSI, järjestelmän valvonta näyttää suoritinkäyrän pinomaisena aluekäyränä viivan sijaan."
 
-msgid "Show memory and swap in IEC"
-msgstr "Näytä muisti ja sivutus IEC-muodossa"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Näyttääkö Resurssit-sivu muistin ja sivutuksen binääriyksiköissä (KiB, MiB, GiB) eikä desimaaliyksiköissä (kB, MB, GB)."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Näytä muisti logaritmiasteikolla"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "Piirretäänkö muisti- ja sivutuskäyrä logaritmiasteikolla, jotta pienikin käyttö erottuu suuren kokonaisuuden rinnalla."
-
-msgid "Show network traffic in bits"
-msgstr "Näytä verkkoliikenne bitteinä"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "Näytetäänkö verkon nopeudet bitteinä sekunnissa tavujen sijaan."
-
-msgid "Show network totals in bits"
-msgstr "Näytä verkkoliikenteen kokonaisluvut bitteinä"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "Näytetäänkö verkosta vastaanotetut ja verkkoon lähetetyt kokonaismäärät bitteinä tavujen sijaan."
 
 msgid "CPU colors"
 msgstr "Suorittimien värit"

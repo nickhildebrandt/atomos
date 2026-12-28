@@ -30,6 +30,7 @@ use atomos_config::expectations;
 use atomos_config::project::plane::Management;
 use atomos_config::schema::Config;
 use atomos_config::warnings::{self, Said, Warning};
+use atomos_gettext::Message;
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::module::ModuleId;
@@ -37,6 +38,7 @@ use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{self, Rootfs};
 use atomos_modulekit::sandbox::Sandbox;
 use atomos_modulekit::sources::Sources;
+use atomos_quantity_notation::{Notation, Stored};
 
 use crate::manifest::{self, Manifest};
 use crate::material::{self, Material};
@@ -1172,6 +1174,21 @@ fn recorded_warnings(said: &[Said]) -> Vec<manifest::Warning> {
         .collect()
 }
 
+/// A count of the installed packages the archive's current indexes do not
+/// name.
+const UNINDEXED: Message = Message::counted(
+    "%s installed package is not in the archive's current indexes and is recorded without a \
+     checksum",
+    "%s installed packages are not in the archive's current indexes and are recorded without a \
+     checksum",
+);
+
+/// A count of the paths of a tree.
+const PATHS: Message = Message::counted("%s path", "%s paths");
+
+/// A count of packages.
+const PACKAGES: Message = Message::counted("%s package", "%s packages");
+
 /// What a person has to be told about the finished tree (§6a): packages the
 /// record names without a checksum, when the archive's indexes were read, and
 /// an image of another release than the accounts the check step knew.
@@ -1188,9 +1205,8 @@ fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<W
         told.push(Warning::new(
             &warnings::PACKAGES_WITHOUT_CHECKSUM,
             format!(
-                "{} installed package(s) are not in the archive's current indexes and are \
-                 recorded without a checksum: {}",
-                unnamed.len(),
+                "{}: {}",
+                UNINDEXED.english_counted(unnamed.len() as u64),
                 unnamed
                     .iter()
                     .take(10)
@@ -1293,9 +1309,9 @@ fn without_tooling(
         tooling::take_out(&mut assembled.rootfs, &asked, packages).map_err(Error::from)
     })?;
     tracing::info!(
-        "took the package tooling out: {} paths of {} package(s) -- {}",
-        taken.paths,
-        taken.packages.len(),
+        "took the package tooling out: {} of {} -- {}",
+        PATHS.english_counted(taken.paths as u64),
+        PACKAGES.english_counted(taken.packages.len() as u64),
         taken.packages.join(", ")
     );
     Ok(manifest::Tooling {
@@ -1699,11 +1715,11 @@ fn allowed(
         if weight.packages > 0 {
             let more = crate::watchdog::allowance(weight);
             tracing::debug!(
-                "step {}: {} package(s), {} KiB unpacked at most, may take {more:.0?} besides \
-                 its {} and its waits for them",
+                "step {}: {}, {} unpacked at most, may take {more:.0?} besides its {} and its \
+                 waits for them",
                 index + 1,
-                weight.packages,
-                weight.installed,
+                PACKAGES.english_counted(weight.packages),
+                Stored(weight.installed.saturating_mul(1024)).written(&Notation::ENGLISH),
                 planned.step.limit
             );
             progress.allows(first + index, more);
@@ -2053,8 +2069,8 @@ fn ahead((plan, sandbox): (&plan::Plan, &dyn Sandbox), supplies: &run::Supplies<
         .flat_map(|(package, need)| crate::pool::wanted(&[package], &directory, need))
         .collect();
     tracing::debug!(
-        "{} package(s) asked for ahead of the steps, from step {} on",
-        wanted.len(),
+        "{} asked for ahead of the steps, from step {} on",
+        PACKAGES.english_counted(wanted.len() as u64),
         first + 1
     );
     supplies.fetch.ahead(wanted);

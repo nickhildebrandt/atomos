@@ -46,21 +46,6 @@ msgstr "_Eguneratze-tartea segundotan:"
 msgid "_Chart Data Points"
 msgstr "_Diagramaren datu-puntuak"
 
-msgid "Memory and Swap"
-msgstr "Memoria eta trukatze-espazioa"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Erakutsi memorian eta trukatze-espazioa IECn"
-
-msgid "Network"
-msgstr "Sarea"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Erakutsi sareko abiadura bitetan"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Erakutsi sareko _guztizkoak bitetan"
-
 msgid "Processes"
 msgstr "Prozesuak"
 
@@ -72,9 +57,6 @@ msgstr "Abisatu prozesuak amaitu edo _gelditzea behartu aurretik"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Zatitu PUZaren erabilera PUZ kopuruarekin"
-
-msgid "Show Memory in IEC"
-msgstr "Erakutsi memoria IEC moduan"
 
 msgid "File Systems"
 msgstr "Fitxategi-sistemak"
@@ -167,8 +149,14 @@ msgstr "_Amaitu prozesua"
 msgid "More Actions"
 msgstr "Ekintza gehiago"
 
+msgid "Memory and Swap"
+msgstr "Memoria eta trukatze-espazioa"
+
 msgid "Swap"
 msgstr "Trukatze-espazioa"
+
+msgid "Network"
+msgstr "Sarea"
 
 msgid "Receiving"
 msgstr "Jasotzen"
@@ -646,10 +634,6 @@ msgstr "Objektua"
 msgid "CPU%d"
 msgstr "%d.PUZ"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "%s cachea"
@@ -658,9 +642,9 @@ msgid "not available"
 msgstr "ez dago erabilgarri"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%3$s(e)tik %1$s (%% %2$s)"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr "%3$s(e)tik %1$s (%2$s)"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -815,13 +799,6 @@ msgstr "Solaris moduaren PUZ ehunekoa"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "TRUE (egia) bada, sistemaren monitorea ”Solaris moduan” funtzionatuko du, non atazen PUZ erabilera PUZ kopuru osoaren artean zatituko den. Bestela ”Irix moduan” funtziona dezake."
 
-msgid "Show memory in IEC"
-msgstr "Erakutsi memoria IEC moduan"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Prozesuen memoria unitate bitarretan (KiB, MiB, GiB) idazten den ala ez, unitate hamartarretan (kB, MB, GB) idatzi beharrean."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Gaitu/desgaitu freskatze leuna"
 
@@ -882,33 +859,12 @@ msgstr "Erakutsi PUZaren diagrama metatutako areen diagrama gisa"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "TRUE (egia) bada, sistemaren monitoreak PUZaren diagrama metatutako areen diagrama gisa erakutsiko du, marren diagrama baten ordez."
 
-msgid "Show memory and swap in IEC"
-msgstr "Erakutsi memorian eta trukatze-espazioa IECn"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Baliabideak orriak memoria eta trukatze-espazioa unitate bitarretan (KiB, MiB, GiB) idazten dituen ala ez, unitate hamartarretan (kB, MB, GB) idatzi beharrean."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Erakutsi memoria eskala logaritmikoan"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "Memoriaren eta trukatze-espazioaren grafikoa eskala logaritmikoan marrazten den ala ez, erabilera txiki bat osotasun handi baten ondoan ikus dadin."
-
-msgid "Show network traffic in bits"
-msgstr "Erakutsi sareko trafikoa bitetan"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "Sarearen abiadurak bit segundoko idazten diren ala ez, byte-tan idatzi beharrean."
-
-msgid "Show network totals in bits"
-msgstr "Erakutsi sareko guztizkoak bitetan"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "Sarean jasotako eta bidalitako guztizkoak bitetan idazten diren ala ez, byte-tan idatzi beharrean."
 
 msgid "CPU colors"
 msgstr "PUZen koloreak"
