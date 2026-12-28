@@ -427,7 +427,7 @@ mod tests {
     fn the_job_judges_the_index_s_pin_and_says_so() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         pinned(root, "[toolchain]\nchannel = \"1.101.0\"\n");
         assert_eq!(
             judged(root, &Ok(current(RELEASES)), DUE),
@@ -471,7 +471,7 @@ mod tests {
     fn a_landing_never_lowers_the_pin_nor_lands_a_stale_one() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         let commit = |message: &str| {
             git(
                 root,
@@ -599,7 +599,7 @@ mod tests {
                 .starts_with("toolchain currency: the index could not be read: "),
         );
         std::fs::remove_file(root.join(".git")).expect("removed");
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         assert_eq!(
             failure(&Ok(current(RELEASES))),
             "toolchain currency: rust-toolchain.toml is not in the index, and the job reads its \

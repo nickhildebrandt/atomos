@@ -6,6 +6,8 @@
 //! taken for the caller the test names, and a module held until the test
 //! lets it go; and a client that speaks Varlink.
 
+#![allow(dead_code, reason = "each test file uses a part of what is shared")]
+
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
