@@ -423,6 +423,16 @@ pub enum Command {
         #[command(subcommand)]
         what: Brakes,
     },
+    /// The project ledger: the project's acts, each verified where it stands
+    ///
+    /// Versions and publications, the vault's writes, incidents and
+    /// erasures -- each an entry its actor alone signed, judged against the
+    /// admission register, which alone says who may sign.
+    Ledger {
+        /// What to do.
+        #[command(subcommand)]
+        what: Ledgers,
+    },
     /// Order a restore of a machine's pools from its hub's backups (Q-300).
     ///
     /// Written beside the machine's keys, and carried by its next image --
@@ -465,7 +475,10 @@ pub enum Command {
     /// answer `--json` gives, says what.
     Diff(DiffArguments),
 
-    /// A machine's journal, off the machine (roadmap M4.123).
+    /// A machine's journal and the project ledger, verified off the machine
+    ///
+    /// Whether what was written stays as written (roadmap M4.123, decision
+    /// 0349).
     Journal {
         /// What to do.
         #[command(subcommand)]
@@ -790,23 +803,31 @@ pub enum Refusals {
     },
 }
 
-/// What can be done with a machine's journal off the machine.
+/// What can be done off the machine with what a project wrote: a
+/// machine's journal and the project ledger.
 #[derive(Debug, Subcommand)]
 pub enum Journals {
-    /// Say whether a machine's journal was changed after it was written:
-    /// which nothing can tell yet.
+    /// Say whether the project ledger or a machine's journal was changed
     ///
-    /// journald seals nothing, and atomos's own sealer is not built (roadmap
-    /// M4.123): until it is, a machine's journal is not tamper-evident, and
-    /// this says so of the machine named and exits with 3, no verdict
-    /// either way (decision 0075).
+    /// The project ledger is verified whole: every entry where it stands,
+    /// against the admission register beside the project's file, and the
+    /// replica against the checkpoint it verified last. A machine's
+    /// journal, asked only where one machine is named, nothing
+    /// can tell yet: journald seals nothing, and atomos's own sealer is not
+    /// built (roadmap M4.123), so this says so of it. Exits with 0 where
+    /// everything verified holds; with 3 where something has no verdict --
+    /// a journal, a project that keeps no ledger yet, or a register here
+    /// that lags behind the ledger (decisions 0075, 0379); and with 4 where
+    /// the ledger does not hold, the highest winning.
     Verify(JournalVerifyArguments),
 }
 
 /// What `atomos journal verify` is told.
 #[derive(Debug, clap::Args)]
 pub struct JournalVerifyArguments {
-    /// The machine, as `atomos build` takes it.
+    /// The project, its directory, or one of its machines, as `atomos
+    /// build` takes it; the project in the working directory where none is
+    /// named.
     pub config: Option<PathBuf>,
 }
 
@@ -1559,6 +1580,30 @@ pub enum Brakes {
         /// The project, its directory, or one of its machines; the project
         /// in the working directory where none is named.
         config: Option<PathBuf>,
+    },
+}
+
+/// What `atomos ledger` can be asked.
+#[derive(Debug, Subcommand)]
+pub enum Ledgers {
+    /// List every act of the project ledger, in order
+    ///
+    /// Each by its position, the day it was signed on, its kind and its
+    /// digest, the admission register's head it was judged against, then
+    /// its actor, who alone signed it.
+    ///
+    /// The ledger is the project's replica, `atomos.project.store/` beside
+    /// its file. Every entry is verified where it stands before anything is
+    /// said: a ledger put back under the checkpoint verified last, a fork
+    /// of it, or an entry that does not hold is said as the refusal it is.
+    /// Where the register here lags behind the ledger, the entries before
+    /// the first that names a head it does not hold yet are listed, and
+    /// the lag is said.
+    List {
+        /// The project: its file, or its directory. Defaults to the project in
+        /// the working directory.
+        #[arg(short = 'p', long = "project", value_name = "PATH")]
+        project: Option<PathBuf>,
     },
 }
 

@@ -230,6 +230,11 @@ atomos key rotate
     --recovery-key-file <RECOVERY_KEY_FILE>
     --blank-sheet-output <FILE>
 
+atomos ledger
+
+atomos ledger list
+    -p, --project <PATH>
+
 atomos lock
 
 atomos lock update
