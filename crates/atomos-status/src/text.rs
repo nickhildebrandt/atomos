@@ -441,6 +441,14 @@ pub fn item_page(status: &Status, id: &ItemId, columns: usize) -> Option<String>
     if let (true, Assessment::Judged { at, as_of, .. }) =
         (item.seen_by(tier), item.judged().assessment())
     {
+        // The state its source said, in what it means, escaped as every
+        // text from the machine.
+        if let Some(stated) = item.judged().stated() {
+            rows.push((
+                "state".to_owned(),
+                Foreign::from(stated.to_string().as_str()).escaped(),
+            ));
+        }
         let age = status.at.duration_since(*at).unsigned_abs();
         rows.push((
             "read".to_owned(),

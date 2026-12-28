@@ -70,7 +70,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use atomos_output::{Outcome, Output};
+use atomos_output::Output;
 
 use self::record::{Measure, Record, Row, Unit, Verdict};
 use self::remote::{CONNECT, HOST_KEY_REFUSED, Identity, Remote, UNREACHED};
@@ -132,7 +132,7 @@ topics: firmware, display, frames (--samples: each latency claim's motions,
 the trend: --trend, or $XDG_STATE_HOME/atomos-ci/hardware/<host>/trend.jsonl
 the captures: --archive, or $XDG_STATE_HOME/atomos-ci/hardware/<host>/captures/
 
-exit: 0 held or recorded, 1 failed, 2 unmet (a skip), 3 usage,
+exit: 0 held or recorded, 1 failed, 2 not applicable (a skip), 3 usage,
       75 the machine unreachable or the measure invalid: run again;
       compare: 0 no figure worse, 1 a figure worse, 65 a trend of mixed images,
       74 a trend unreadable
@@ -1265,16 +1265,7 @@ fn kept(row: Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
             return fault.status();
         }
     };
-    let outcome = match record.verdict {
-        Verdict::Held | Verdict::Recorded => Outcome::Held,
-        Verdict::Failed => Outcome::Failed,
-        Verdict::Unmet | Verdict::Invalid | Verdict::Undecided => Outcome::Unchecked,
-    };
-    output.outcome(
-        outcome,
-        &format!("{} {}", record.claim, record.verdict.word()),
-        &record.measured(),
-    );
+    output.outcome(record.verdict.told(), &record.claim, &record.measured());
     for evidence in &record.evidence {
         output.note(evidence);
     }
@@ -1515,7 +1506,7 @@ fn withdrawn(reboot: &Reboot, program: &Path, fault: &Fault) -> Record {
             let verdict = judged.verdict;
             evidence.push(format!(
                 "the trial judged, {}, which takes away every trial it finds:",
-                verdict.word()
+                verdict.told()
             ));
             evidence.extend(judged.evidence);
             if verdict == Verdict::Invalid {

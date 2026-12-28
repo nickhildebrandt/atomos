@@ -248,13 +248,11 @@ fn said(run: &Run, path: &Path, output: &Output) {
                 milliseconds(Some(animation.first_frame_ns))
             ),
         ),
-        Verdict::Invalid(invalidities) => output.outcome(
-            Outcome::Unchecked,
-            &format!("{name}: invalid"),
-            &joined(invalidities),
-        ),
+        Verdict::Invalid(invalidities) => {
+            output.outcome(Outcome::Invalid, &name, &joined(invalidities));
+        }
         Verdict::Failed(unmet) => {
-            output.outcome(Outcome::Failed, &format!("{name}: failed"), &joined(unmet));
+            output.outcome(Outcome::Failed, &name, &joined(unmet));
         }
     }
 }

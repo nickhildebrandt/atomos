@@ -571,9 +571,10 @@ fn a_noisy_batch_asks_to_run_again_and_a_failed_scene_fails() {
     let failed = harness(judging().chain([path.to_str().expect("UTF-8").to_owned()]));
     assert_eq!(failed.code, Some(1));
     assert!(
-        failed
-            .stderr
-            .contains("failed: no trigger is marked in the trace"),
+        failed.stderr.contains(&format!(
+            "\u{2717} {}: no trigger is marked in the trace",
+            path.display()
+        )),
         "{}",
         failed.stderr
     );
