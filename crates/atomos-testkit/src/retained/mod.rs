@@ -178,6 +178,30 @@ pub const VGDB: &str = "/usr/bin/vgdb";
 /// program started under memcheck, so that no test reaches the network.
 pub const SYMBOL_SERVERS: &str = "DEBUGINFOD_URLS";
 
+/// How long a test waits for a program under memcheck -- its start, its
+/// end, work it does for the first time, `vgdb`'s answer for it -- before
+/// it fails: [`Timeout::Boot`], the class of a program run on a software
+/// processor, which memcheck's is: it translates each of the program's
+/// paths the first time it runs it, and runs the code it made in place of
+/// the processor. Each wait is for the program's own word -- its serving
+/// line, its end, an answer --, which a passing test meets long before the
+/// bound: the bound only says that it no longer lives.
+///
+/// [`Timeout::Start`], the class of a natively started program, is not one
+/// for it. The compositor said it served 0.14 to 0.19 s after its start
+/// natively and 6.3 to 7.4 s after it under memcheck, on its own: 40 to 50
+/// times as long (atomos-build5 and -build18, 64 processors, 2026-12-28).
+/// With nine `yes` a processor beside it and 32 copies at once (load 470
+/// to 627), it said so 1.7 to 3.9 s after its start natively, and 81 to
+/// 196 s after it under memcheck: every copy past Start's minute, as two
+/// tests of `tests/retained.rs` were in a round of the flakes stage at a
+/// load of 594, said only as far as the keyboard's line. Five minutes
+/// leave the slowest of them a third of the bound.
+///
+/// A wait for work it has done before -- translated already -- keeps the
+/// bound of what it waits for.
+pub const WITHIN: Timeout = Timeout::Boot;
+
 /// The fewest repetitions of the warm-up, and so of the first round:
 /// eight, past the first capacity of every `Vec` -- four elements, eight of
 /// one byte each --, so that a collection that grows from empty is
@@ -1113,7 +1137,7 @@ impl Memcheck {
                 format!("--pid={pid}").into(),
             ])
             .args(question.words())
-            .timeout(Timeout::Start)
+            .timeout(WITHIN)
             .output()
             .map_err(|source| Error::Asked {
                 pid,
