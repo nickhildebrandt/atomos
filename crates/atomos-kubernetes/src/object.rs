@@ -19,15 +19,17 @@ use std::fmt;
 
 use atomos_json::{Map, Value};
 
+use crate::NotJson;
+
 /// The most bytes a name of the API's may have (a DNS subdomain's, RFC 1123).
 pub const MOST_NAME: usize = 253;
 
 /// Why an answer is no object of the API's.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It is no JSON.
-    #[error("the answer is no JSON")]
-    Unread(#[source] atomos_json::Error),
+    /// It is no JSON: where it stops being JSON, never what it holds.
+    #[error(transparent)]
+    NotJson(#[from] NotJson),
     /// It is no object, or a list whose items are none.
     #[error("the answer is no object of the API's")]
     NoObject,
@@ -210,7 +212,7 @@ impl Object {
 /// [`Error`] where `input` is no JSON, no object, or one whose metadata
 /// the API would not have written.
 pub fn read(input: &[u8]) -> Result<Vec<Object>, Error> {
-    let value: Value = atomos_json::from_slice(input).map_err(Error::Unread)?;
+    let value: Value = atomos_json::from_slice(input).map_err(|error| NotJson::of(&error))?;
     let Value::Object(mut top) = value else {
         return Err(Error::NoObject);
     };
@@ -485,7 +487,12 @@ mod tests {
     fn what_the_api_would_not_have_written_is_refused_by_its_cause() {
         let refused = |text: &str| read(text.as_bytes()).expect_err("refused").to_string();
         assert_eq!(refused("[1]"), "the answer is no object of the API's");
-        assert!(matches!(read(b"{"), Err(Error::Unread(_))));
+        assert_eq!(
+            refused("{"),
+            "the answer is no JSON of the form asked: it ends before it is whole, at line 1, \
+             column 1"
+        );
+        assert!(matches!(read(b"{"), Err(Error::NotJson(_))));
         assert_eq!(refused("{}"), "the object's kind is missing or no string");
         assert_eq!(
             refused(r#"{"kind":"LeaseList"}"#),
