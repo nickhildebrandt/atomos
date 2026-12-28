@@ -46,6 +46,7 @@ use atomos_journal::message::keyring::{
     KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_REFUSED,
     KEYRING_PASSPHRASE_REFUSED,
 };
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_journal::{Journal, Priority, Said};
 use atomos_secret::SecretBox;
 use atomos_serving::accepting::{Accepted, Accepting};
@@ -192,6 +193,11 @@ impl Giving {
 /// (`held_until`), the nearest firing first. What the loop's sources say
 /// is said in `journal` between its turns.
 ///
+/// `supervisor` is told the unit is alive at every beat of its watchdog
+/// ([`Heartbeat`]), by the loop that waits for the connections -- which
+/// waits no longer: a timer of the same loop marks each beat due, and it
+/// is told between the loop's turns (D-20261224-1434-20).
+///
 /// # Errors
 ///
 /// [`std::io::ErrorKind::InvalidInput`] where the socket does not listen;
@@ -202,6 +208,7 @@ pub fn serve(
     giving: Giving,
     until: Instant,
     journal: &mut dyn Journal,
+    supervisor: &mut dyn Supervisor,
 ) -> Result<(), std::io::Error> {
     // A socket that does not listen is refused at every accept(2), each a
     // failure the loop would wait out to the deadline: said at once.
@@ -218,6 +225,7 @@ pub fn serve(
         until,
         failed: None,
         saying: Vec::new(),
+        alive: false,
     };
     let mut event_loop = EventLoop::<Held>::new().map_err(std::io::Error::other)?;
     let handle = event_loop.handle();
@@ -225,6 +233,22 @@ pub fn serve(
     handle
         .insert_source(Timer::from_duration(left(until)), passed(stop.clone()))
         .map_err(std::io::Error::other)?;
+    // The watchdog's beat, a timer of the same loop that marks it due; told
+    // between the loop's turns, so that a loop that hangs tells it no more.
+    // A watchdog of no time is none: its timer would turn the loop without
+    // a wait.
+    if let Some(every) = supervisor
+        .watchdog()
+        .filter(|watchdog| !watchdog.is_zero())
+        .and_then(|_| Heartbeat::of(&*supervisor, Instant::now()).every())
+    {
+        handle
+            .insert_source(Timer::from_duration(every), move |_, held: &mut Held| {
+                held.alive = true;
+                TimeoutAction::ToDuration(every)
+            })
+            .map_err(std::io::Error::other)?;
+    }
     let deadlines = handle.clone();
     handle
         .insert_source(
@@ -261,6 +285,9 @@ pub fn serve(
         .map_err(std::io::Error::other)?;
     let stopping = event_loop.stop();
     let ran = event_loop.run(&mut held, |held| {
+        if std::mem::take(&mut held.alive) {
+            supervisor.tell("WATCHDOG=1");
+        }
         held.said_in(journal);
         // Everything given, or a deadline that could not be kept: the loop
         // ends before it waits again.
@@ -275,13 +302,15 @@ pub fn serve(
 }
 
 /// What the early unit's loop holds: what is still to give, until when,
-/// why a nearer deadline could not be kept, where it could not, and what
-/// its sources said since the journal last heard them.
+/// why a nearer deadline could not be kept, where it could not, what its
+/// sources said since the journal last heard them, and whether a beat of
+/// the watchdog is due to be told.
 struct Held {
     giving: Giving,
     until: Instant,
     failed: Option<atomos_event_loop::Error>,
     saying: Vec<Saying>,
+    alive: bool,
 }
 
 /// A line the early unit's loop says.
@@ -537,6 +566,7 @@ mod tests {
     use atomos_journal::message::keyring::{
         KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_PASSPHRASE_REFUSED,
     };
+    use atomos_journal::notify::{SHORTEST_BEAT, Systemd, Told};
     use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_secret::SecretBox;
     use atomos_testkit::descriptors::Full;
@@ -647,7 +677,15 @@ mod tests {
             processes: processes.clone(),
         };
         let until = Instant::now() + Timeout::Answer.duration();
-        let served = std::thread::spawn(move || serve(&listener, giving, until, &mut journal));
+        let served = std::thread::spawn(move || {
+            serve(
+                &listener,
+                giving,
+                until,
+                &mut journal,
+                &mut Systemd::default(),
+            )
+        });
         // A process in no unit is given nothing: the unit's loop runs.
         assert!(fetch(&socket).is_none());
         atomos_testkit::peers::placed(&processes, pid, &format!("/system.slice/{KEYRING_UNIT}"));
@@ -717,6 +755,42 @@ mod tests {
         );
     }
 
+    /// Requirement: D-20261224-1434-20 item 1, the coordinator's ruling 3
+    /// on servicehangs' review -- the early key's unit, watched as every
+    /// service of atomos's own, tells systemd it is alive while it waits for
+    /// the units it gives to, its loop turned at each beat. Technique: a
+    /// watchdog of two shortest beats and nobody connecting for a hundred,
+    /// on a listener of the kernel's. Oracle: `sd_watchdog_enabled(3)` --
+    /// told every half of the watchdog's time; a loop that waited for its
+    /// deadline alone would wait the hundred out at once, and tell nothing.
+    #[test]
+    fn the_unit_is_alive_at_every_beat_while_nobody_asks() {
+        let directory = atomos_testkit::shallow::directory("early").expect("a directory");
+        let listener = UnixListener::bind(directory.path().join("give")).expect("bound");
+        let told = Told::watched(SHORTEST_BEAT * 2);
+        let early = atomos_vault::Vault::open(&vault("p"), &phrase("p"))
+            .and_then(|vault| vault.early_key())
+            .expect("a key");
+        let giving = Giving {
+            key: Some(early),
+            unlock: None,
+            user: u32::MAX,
+            processes: std::path::PathBuf::from("/nonexistent"),
+        };
+        let until = Instant::now() + SHORTEST_BEAT * 100;
+        serve(
+            &listener,
+            giving,
+            until,
+            &mut Recording::default(),
+            &mut told.clone(),
+        )
+        .expect("waited");
+        let said = told.states();
+        assert_ne!(said, Vec::<String>::new());
+        assert!(said.iter().all(|said| said == "WATCHDOG=1"), "{said:?}");
+    }
+
     /// Requirement: what the early unit holds past its deadline is said to
     /// be given to nobody, the first of it named, and the unit ends without
     /// a connection. Technique: equivalence, each of what it gives alone
@@ -746,7 +820,14 @@ mod tests {
         ] {
             let giving = giving(held.0, held.1);
             assert_eq!(giving.first_held(), named);
-            serve(&listener, giving, Instant::now(), &mut journal).expect("ended");
+            serve(
+                &listener,
+                giving,
+                Instant::now(),
+                &mut journal,
+                &mut Systemd::default(),
+            )
+            .expect("ended");
             let said: Vec<(Priority, Option<&str>, String)> = heard
                 .try_iter()
                 .map(|entry| {

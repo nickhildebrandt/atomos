@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use atomos_journal::notify::Told;
+use atomos_journal::notify::{SHORTEST_BEAT, Told};
 use atomos_json::{Map, Value, json};
 use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
 use atomos_power::program::{Error, Kernel, Pace, Places, SOCKET, names_a_supply, serve};
@@ -2126,6 +2126,53 @@ fn systemd_s_watchdog_hears_the_service_each_round_on_mains_too() {
             .iter()
             .all(|told| told == "WATCHDOG=1")
     );
+}
+
+/// Requirement: D-20261224-1434-20 item 1, the coordinator's ruling 5 on
+/// servicehangs' review -- the service beats at the tree's one period
+/// (`atomos_journal::notify::Heartbeat`), never sooner than its shortest
+/// beat, whatever the watchdog. Technique: boundary value, a watchdog of a
+/// microsecond, whose half is nought. Oracle: [`SHORTEST_BEAT`], each
+/// beat at least that long after the one before.
+#[test]
+fn a_watchdog_shorter_than_the_shortest_beat_is_told_at_the_shortest_beat() {
+    let service = supervised(
+        common::intel_laptop,
+        slow(Timeout::Answer.duration()),
+        nowhere(),
+        Some(SHORTEST_BEAT / 1000),
+    );
+    // The `count`th beat, READY=1 told before the first.
+    let beat = |count: usize| {
+        let told = service
+            .told
+            .awaited_where("a beat", Timeout::Answer.duration(), |states| {
+                states.len() > count
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(told[count], "WATCHDOG=1");
+        Instant::now()
+    };
+    // Nine waits between the first beat heard and the tenth: a loop that
+    // waited nought would tell all ten at once.
+    let first = beat(1);
+    let mut tenth = first;
+    for count in 2..=10 {
+        tenth = beat(count);
+    }
+    assert!(
+        tenth.duration_since(first) >= SHORTEST_BEAT * 8,
+        "{:?}",
+        tenth.duration_since(first)
+    );
+    let Service {
+        announce, running, ..
+    } = service;
+    drop(announce);
+    let (code, journal) = running
+        .join()
+        .unwrap_or_else(|_| panic!("the service's thread panicked"));
+    assert_eq!(code, 1, "{journal}");
 }
 
 #[test]

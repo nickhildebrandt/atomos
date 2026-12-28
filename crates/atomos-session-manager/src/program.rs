@@ -73,7 +73,7 @@ use atomos_journal::message::session_manager::{
     SESSION_INHIBITION_NOT_FORWARDED, SESSION_INHIBITION_REFUSED, SESSION_INHIBITION_RELEASED,
     SESSION_MANAGER_SERVING, SESSION_SUSPEND_MADE, SESSION_SUSPEND_NOT_MADE,
 };
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 
@@ -216,8 +216,10 @@ pub struct Service {
     asking: Option<Asking>,
     /// How long the person is asked at most.
     asked_at_most: Duration,
-    /// When systemd is next told the service is alive, where it watches.
-    beat_at: Option<Instant>,
+    /// How systemd is told the service is alive, from its first round on:
+    /// the tree's one beat (D-20261224-1434-20), none where it does not
+    /// watch.
+    heartbeat: Option<Heartbeat>,
     /// What the journal was told last of each `Can` question logind did
     /// not answer, by logind's method: said again only once it changes, so
     /// that a refusal known and documented -- each opening of the power
@@ -272,7 +274,7 @@ impl Service {
             forwarded: BTreeMap::new(),
             asking: None,
             asked_at_most: places.asked_at_most,
-            beat_at: None,
+            heartbeat: None,
             unanswered: BTreeMap::new(),
         })
     }
@@ -288,10 +290,7 @@ impl Service {
         journal: &mut dyn atomos_journal::Journal,
         supervisor: &mut dyn Supervisor,
     ) -> Result<(), Error> {
-        let beat = supervisor.watchdog().map(|watchdog| watchdog / 2);
-        if let Some(beat) = beat {
-            self.beat_at.get_or_insert_with(|| Instant::now() + beat);
-        }
+        self.heartbeat_of(supervisor);
         self.wait()?;
         if let Some(asking) = self.asking.take_if(|asking| asking.until <= Instant::now()) {
             self.closed(&asking, journal);
@@ -299,7 +298,7 @@ impl Service {
         while let Some(message) = self.session.receive(Duration::ZERO).map_err(session_bus)? {
             self.heard(&message, journal)?;
             // Calls that keep coming do not starve systemd's watchdog.
-            self.beat(beat, supervisor);
+            self.beat(supervisor);
         }
         while self
             .system
@@ -307,19 +306,20 @@ impl Service {
             .map_err(system_bus)?
             .is_some()
         {}
-        self.beat(beat, supervisor);
+        self.beat(supervisor);
         Ok(())
     }
 
     /// systemd told the service is alive, where its beat is due.
-    fn beat(&mut self, beat: Option<Duration>, supervisor: &mut dyn Supervisor) {
-        let now = Instant::now();
-        if let (Some(beat), Some(at)) = (beat, self.beat_at)
-            && at <= now
-        {
-            supervisor.tell("WATCHDOG=1");
-            self.beat_at = Some(now + beat);
-        }
+    fn beat(&mut self, supervisor: &mut dyn Supervisor) {
+        self.heartbeat_of(supervisor)
+            .beat(supervisor, Instant::now());
+    }
+
+    /// The service's heartbeat, made from `supervisor` at its first round.
+    fn heartbeat_of(&mut self, supervisor: &dyn Supervisor) -> &mut Heartbeat {
+        self.heartbeat
+            .get_or_insert_with(|| Heartbeat::of(supervisor, Instant::now()))
     }
 
     /// Waits until a bus has something, the watchdog's beat is due or the
@@ -330,8 +330,11 @@ impl Service {
         if self.session.pending() || self.system.pending() {
             return Ok(());
         }
+        let now = Instant::now();
         let longest = [
-            self.beat_at,
+            self.heartbeat
+                .and_then(|heartbeat| heartbeat.due_in(now))
+                .map(|due| now + due),
             self.asking.as_ref().map(|asking| asking.until),
         ]
         .into_iter()

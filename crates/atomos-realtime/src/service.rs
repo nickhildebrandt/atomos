@@ -57,6 +57,7 @@ use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_CALLS_LIMITED, REALTIME_GRANTED,
     REALTIME_REFUSED, REALTIME_UNGUARDED,
 };
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::Roots;
@@ -256,10 +257,13 @@ impl<'a> Shared<'a> {
 }
 
 /// Serves on `connection` until the bus closes it, saying every grant and
-/// refusal to `journal`; `ready` is told once the name is the service's.
-/// The canary and its watchdog run beside it on threads of their own for
-/// as long, each scheduled as it must be as the service starts, and on
-/// duty while a thread is held or grants are refused ([`crate::canary`]).
+/// refusal to `journal`; `supervisor` is told the service is ready once the
+/// name is the service's, and that it is alive at every beat of its
+/// watchdog ([`Heartbeat`]), by the loop that answers -- which waits on the
+/// bus no longer (D-20261224-1434-20). The canary and its watchdog of the
+/// grants run beside it on threads of their own for as long, each
+/// scheduled as it must be as the service starts, and on duty while a
+/// thread is held or grants are refused ([`crate::canary`]).
 ///
 /// # Errors
 ///
@@ -269,7 +273,7 @@ pub fn serve(
     connection: &mut Connection,
     settings: &Settings<'_>,
     journal: &mut (dyn Journal + Send),
-    ready: impl FnOnce(),
+    supervisor: &mut dyn Supervisor,
 ) -> Result<(), Error> {
     let journal = &Shared::new(journal);
     let guard = &Mutex::new(Guard::new(settings.bounds.threads));
@@ -319,7 +323,7 @@ pub fn serve(
             (guard, duty),
             unguarded,
             journal,
-            ready,
+            supervisor,
         )
     });
     match served {
@@ -338,7 +342,7 @@ fn serving(
     (guard, duty): (&Mutex<Guard>, &Duty),
     unguarded: Option<Unguarded>,
     journal: &Shared<'_>,
-    ready: impl FnOnce(),
+    supervisor: &mut dyn Supervisor,
 ) -> Result<(), Error> {
     if connection.request_name(
         const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
@@ -348,7 +352,7 @@ fn serving(
     {
         return Err(Error::Taken);
     }
-    ready();
+    supervisor.tell("READY=1");
     if let Some(why) = unguarded {
         journal.locked().say(
             Priority::Error,
@@ -357,16 +361,19 @@ fn serving(
         );
     }
     let mut kept = Kept::new(settings.bounds, (guard, duty), unguarded);
+    let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
     loop {
-        // A call is answered; a signal, or nothing within the hour, is
-        // passed over, and the service waits on.
-        let message = connection.receive(Duration::from_secs(3600))?;
+        // A call is answered; a signal, or nothing within the hour or the
+        // next beat, is passed over, and the service waits on.
+        let longest = heartbeat.within(Duration::from_secs(3600), Instant::now());
+        let message = connection.receive(longest)?;
         if let Some(call) = message.filter(|message| message.kind() == Kind::MethodCall) {
             let answer = answer(connection, settings, &mut kept, &call, journal)?;
             if !call.flags().contains(Flags::NO_REPLY_EXPECTED) {
                 connection.send(&answer, settings.patience)?;
             }
         }
+        heartbeat.beat(supervisor, Instant::now());
     }
 }
 

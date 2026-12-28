@@ -153,9 +153,14 @@ pub struct ProgramManifest {
     pub restart: Restart,
     /// How long it may go without telling its manager it is alive
     /// (`WatchdogSec=`), as systemd reads a span: past it, it is taken for
-    /// hung, killed and started again as [`Self::restart`] says. For a
-    /// [`Kind::Notify`] one alone, which says it is alive over the same
-    /// socket it says it is ready on.
+    /// hung, said so (`UNIT_RESULT=watchdog`), killed and started again as
+    /// [`Self::restart`] says. For one that keeps running
+    /// ([`Kind::keeps_running`]), which says it is alive over the socket
+    /// systemd names in `NOTIFY_SOCKET` -- its main process's alone, which
+    /// systemd takes from a watchdog without a `NotifyAccess=` of its own
+    /// (`systemd.service(5)`). Every service of atomos's own that runs until
+    /// it is stopped has one: a hang of it is never unseen
+    /// (D-20261224-1434-20).
     pub watchdog: Option<String>,
     /// How many descriptors systemd keeps for it across a restart, in its
     /// file descriptor store (`FileDescriptorStoreMax=`): what the program

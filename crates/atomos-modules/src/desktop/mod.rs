@@ -1199,6 +1199,8 @@ fn defaults() -> String {
 #[must_use]
 pub fn broker() -> Service {
     let mut service = Service::declared(ProgramManifest {
+        // Told it is alive by its one loop, which waits no longer.
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         capabilities: vec![Capability::WakeAlarm],
         readable: vec!["/run/systemd/users".to_owned()],
         limits: atomos_program_manifest::Limits {
@@ -1245,6 +1247,9 @@ pub fn broker() -> Service {
 pub fn realtime() -> Service {
     Service::declared(ProgramManifest {
         kind: Kind::Notify,
+        // Told it is alive by the thread that answers, which waits on the
+        // bus no longer.
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         user: User::Fixed(REALTIME_SERVICE.to_owned()),
         restart: Restart::Recovering(REALTIME_RECOVERY),
         capabilities: vec![Capability::RaisePriority],
@@ -1832,6 +1837,9 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
     .reaching(Network::Unix);
     program.start = vec![own.path.to_owned()];
     program.kind = Kind::Exec;
+    // Told it is alive by its loop, each turn of which waits no longer than
+    // the next beat (`atomos_clipboard_history::holder::Holder::run`).
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     program.user = User::Fixed(person.to_owned());
     // Started again after the shell's waits whenever it ends by itself,
     // and stopped with the session.
@@ -1876,6 +1884,9 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
         .reaching(Network::Unix);
     program.start = vec![atomos_programs::SHELL.path.to_owned(), part.to_owned()];
     program.kind = Kind::Exec;
+    // Told it is alive by a timer of GLib's main loop, which a loop caught
+    // in a handler never turns to (`atomos_desktop_kit::program::beating`).
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     program.user = User::Fixed(person.to_owned());
     // Started again after its waits whenever it ends by itself -- killed,
     // crashed, or its connection ended, the compositor's crash among it --,
@@ -2098,6 +2109,10 @@ fn greeter_session() -> Service {
     // Up once it serves (`READY=1`): the login screen, ordered after it,
     // finds its socket there.
     program.kind = Kind::Notify;
+    // Told it is alive by the same event loop as a person's session's, as
+    // often: a login screen whose compositor hangs is said and started
+    // again (docs/desktop/rules.md R22.39).
+    program.watchdog = Some(COMPOSITOR_WATCHDOG.to_owned());
     program.limits.files = Some(COMPOSITOR_FILES);
     program.user = User::Fixed(GREETER.to_owned());
     program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -2150,6 +2165,9 @@ fn login_screen(uid: Option<u32>) -> Service {
         LOGIN_SOCKET.to_owned(),
     ];
     program.kind = Kind::Exec;
+    // Told it is alive by a timer of GLib's main loop, as the shell's parts
+    // are (`atomos_desktop_kit::program::beating`).
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     program.user = User::Fixed(GREETER.to_owned());
     // Started again a second after it failed: a compositor that crashed,
     // which ends it too, is started again directly after 100 ms, and the
@@ -2234,6 +2252,9 @@ fn drawing_unit() -> Service {
         DRAWING_FILE.to_owned(),
     ];
     program.kind = Kind::Holding;
+    // Told it is alive as it holds, by the wait for the compositor's open,
+    // which waits no longer.
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     // Its wait for a card, ten seconds at most, and a renderer made, bounded
     // until it is ready: a renderer that never comes fails it, and the
     // session's start with it, rather than leave the session waiting. Its
@@ -2584,6 +2605,12 @@ mod tests {
         assert_eq!(history.program.user, User::Fixed("ada".to_owned()));
         assert_eq!(history.program.slice, Slice::Session(1000));
         assert_eq!(history.program.restart, Restart::Recovering(SHELL_RECOVERY));
+        // Its loop says it is alive (`Holder::run`): a holder caught in a
+        // turn is said and started again.
+        assert_eq!(
+            history.program.watchdog.as_deref(),
+            Some(crate::systemd::WATCHDOG)
+        );
         assert_eq!(
             history.bound_to,
             ["atomos-desktop.service", "user-runtime-dir@1000.service"]
