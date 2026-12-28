@@ -4,7 +4,8 @@
 review of M0.129: built, a detail of the implementation); before: proposed 2026-12-23 by the
 controlclients block (the dependency audit's item 4), for the coordinator's
 review; amended 2026-12-25 (leasenames), 2026-12-26 (unboundreload: the
-departure ended) and 2026-12-27 (the claim's flush and list of zones) ·
+departure ended), 2026-12-27 (the claim's flush and list of zones) and
+2026-12-28 (a view's record) ·
 **Paragraphs:** §3 (no external command), §5, §5d rules 17 and
 28, §7, §12b
 
@@ -259,6 +260,27 @@ test that holds it (STRIDE):
   Each has a case of the differential oracle: what Unbound learnt of two
   forwarders at port 53, by `dump_infra`, before, after one is forgotten
   and after all are; the list of a zone read and one not yet, and of none.
+- **Amended 2026-12-28** (train foldtraint3): the breaker of an operator's
+  test of a name turned round (roadmap M3.229) told Debian's
+  `unbound-control` a zone of the name's own in the view, `static`, and
+  the name's one address in it. It tells them through the test daemon's
+  verbs (`atomos-testd view-local-zone <view> <zone> static`,
+  `view-local-data <view> <name> <address>`):
+  - the local zone type `static` (`LocalZoneType::Static`), beside
+    `always_nxdomain`; the longest type's word, which bounds a zone in a
+    view, is still `always_nxdomain`'s.
+  - `view_local_data` (`Command::ViewLocalData`): a record added to a
+    view, which Unbound reads as the rest of the command's own line
+    (`do_view_data_add`), written as the records `local_datas` carries are.
+    Threat (tampering): a record's line may be up to 2,027 characters, so a
+    record in a view (`RecordInView`) is made only where the command's
+    line is within 1,023 bytes; the test daemon makes the record itself,
+    an A record of an IPv4 address kept 300 s, never from a text the
+    caller writes. Done only where Unbound answers `ok`: `no view with
+    name: <view>` is refused, as for a view's zone.
+  Each has a case of the differential oracle: the printer of a view made
+  a static zone of its own at another address, answered so, and shown
+  again once the zone is taken away; a record in a view Unbound has not.
 - An oracle holds the client to Unbound itself: the pinned Unbound told
   each command by this client and by its own `unbound-control`, which
   answer alike word for word, and the zone read again as asked.

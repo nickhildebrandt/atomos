@@ -7,9 +7,14 @@
 //! - `view-local-zone <view> <zone> <type>`: the zone a local zone of the
 //!   type in the view, which answers the view's clients before the server
 //!   does -- a name a network's view answers made one that does not exist
-//!   (the neighbours' claims);
+//!   (`always_nxdomain`: the neighbours' claims, an operator's test of a
+//!   name), or one answered from what the zone is given alone (`static`:
+//!   an operator's test of a name turned round);
+//! - `view-local-data <view> <name> <address>`: an address of the name, an
+//!   IPv4 record kept for [`TTL`], added to the view -- to the zone of the
+//!   name's own the breaker made `static` before;
 //! - `view-local-zone-remove <view> <zone>`: the zone taken out of the view
-//!   again;
+//!   again, with what it was given;
 //!
 //! and what the claim that nothing leaves in the clear asks of it
 //! (`dns:nothing_in_the_clear`):
@@ -25,14 +30,24 @@
 //! Each told done only where Unbound said `ok`: a view it has not, which
 //! its own client calls done, fails the breaker here.
 
+use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_unbound_control::command::{Command, InView, LocalZoneType, Servers, View};
+use atomos_unbound_control::command::{
+    Command, Data, InView, LocalZoneType, Record, RecordInView, Servers, View,
+};
 use atomos_unbound_control::reply::Reply;
 
 /// How long the resolver is given to answer: it sets a zone in memory.
 const WITHIN: Duration = Duration::from_secs(10);
+
+/// How long a client may keep a record `view-local-data` adds: five
+/// minutes, as every name the resolver answers for a network
+/// (`atomos_modules::unbound::TTL`) and every lease's name it is told
+/// (`atomos_lease_names::sink::TTL`) -- neither a crate this one may depend
+/// on (§5).
+const TTL: u32 = 300;
 
 /// The verb `verb` with its arguments `rest`, told the resolver on
 /// `socket`, what it lists written to `out`.
@@ -48,6 +63,7 @@ pub(crate) fn verb(
 ) -> Result<(), String> {
     match verb {
         "view-local-zone" => view_local_zone(rest, socket),
+        "view-local-data" => view_local_data(rest, socket),
         "view-local-zone-remove" => view_local_zone_remove(rest, socket),
         "flush-infra" => flush_infra(rest, socket),
         "list-auth-zones" => list_auth_zones(rest, socket, out),
@@ -70,6 +86,36 @@ pub(crate) fn view_local_zone(rest: &[String], socket: &Path) -> Result<(), Stri
         .find(|known| known.word() == kind)
         .ok_or_else(|| format!("{kind:?} is no type of a local zone atomos sets"))?;
     told(socket, &Command::ViewLocalZone(in_view(view, zone)?, kind))
+}
+
+/// `view-local-data <view> <name> <address>`: an A record of `name` at the
+/// IPv4 `address`, kept for [`TTL`], added to `view` of the resolver on
+/// `socket`.
+///
+/// # Errors
+///
+/// Arguments it does not read -- a view's name that is none, a name that
+/// is none, an address that is no IPv4 address, a record whose line with
+/// the view's name is longer than Unbound reads -- or the resolver not told
+/// or refusing, and why.
+pub(crate) fn view_local_data(rest: &[String], socket: &Path) -> Result<(), String> {
+    let [view, name, address] = rest else {
+        return Err("usage: view-local-data <view> <name> <address>".to_owned());
+    };
+    let view = View::new(view).map_err(|error| atomos_error::said(&error))?;
+    let name = name
+        .parse()
+        .map_err(|error| format!("{name:?} is no name: {}", atomos_error::said(&error)))?;
+    let address: Ipv4Addr = address
+        .parse()
+        .map_err(|_| format!("{address:?} is no IPv4 address"))?;
+    let record = Record {
+        name,
+        ttl: TTL,
+        data: Data::A(address),
+    };
+    let data = RecordInView::new(view, record).map_err(|error| atomos_error::said(&error))?;
+    told(socket, &Command::ViewLocalData(data))
 }
 
 /// `view-local-zone-remove <view> <zone>`, told the resolver on `socket`.
@@ -173,7 +219,10 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::thread::JoinHandle;
 
-    use super::{flush_infra, list_auth_zones, verb, view_local_zone, view_local_zone_remove};
+    use super::{
+        flush_infra, list_auth_zones, verb, view_local_data, view_local_zone,
+        view_local_zone_remove,
+    };
 
     /// A stand-in for Unbound on a socket in `directory`, which answers
     /// each connection, in turn, with the next of `answers`: the socket,
@@ -240,6 +289,120 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UNBOUND-2. Technique: partition. Oracle: specification.
+    /// A name made a static zone of its own in a network's view and given
+    /// the one address there, kept five minutes, each done where the
+    /// resolver said `ok`, and refused where it named no such view or could
+    /// not add the record.
+    #[test]
+    fn a_name_is_told_at_one_address_in_a_view_where_the_resolver_says_ok() {
+        let directory =
+            atomos_testkit::shallow::directory("testd-resolver").expect("a directory of its own");
+        let (socket, serving) = resolver(
+            directory.path(),
+            &[
+                "ok\n",
+                "ok\n",
+                "no view with name: guests\n",
+                "error in syntax or out of memory, intranet.example.org. 300 IN A 192.0.2.53\n",
+            ],
+        );
+        assert_eq!(
+            view_local_zone(&words(&["lan", "intranet.example.org.", "static"]), &socket),
+            Ok(())
+        );
+        assert_eq!(
+            view_local_data(
+                &words(&["lan", "intranet.example.org.", "192.168.50.5"]),
+                &socket
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            view_local_data(
+                &words(&["guests", "intranet.example.org", "192.0.2.53"]),
+                &socket
+            ),
+            Err("the resolver refused it: no view with name: guests".to_owned())
+        );
+        assert_eq!(
+            view_local_data(
+                &words(&["lan", "intranet.example.org", "192.0.2.53"]),
+                &socket
+            ),
+            Err(
+                "the resolver refused it: error in syntax or out of memory, \
+                 intranet.example.org. 300 IN A 192.0.2.53"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            serving.join().expect("the stand-in"),
+            [
+                "UBCT1 view_local_zone lan intranet.example.org static\n",
+                "UBCT1 view_local_data lan intranet.example.org. 300 IN A 192.168.50.5\n",
+                "UBCT1 view_local_data guests intranet.example.org. 300 IN A 192.0.2.53\n",
+                "UBCT1 view_local_data lan intranet.example.org. 300 IN A 192.0.2.53\n",
+            ]
+        );
+    }
+
+    /// Verifies: REQ-UNBOUND-1, REQ-UNBOUND-3. Technique: partition,
+    /// boundary. Oracle: specification. A record's arguments it does not
+    /// read are refused before anything is told, and a resolver not running
+    /// is said.
+    #[test]
+    fn a_record_s_arguments_it_does_not_read_are_refused_and_nothing_is_told() {
+        let directory =
+            atomos_testkit::shallow::directory("testd-resolver").expect("a directory of its own");
+        let socket = directory.path().join("control");
+        // The longest name, each byte a `(`, written as `\040`: with the
+        // command, the view and the rest of the record, longer than Unbound
+        // reads.
+        let label = |length: usize| "\\040".repeat(length);
+        let long = format!("{0}.{0}.{0}.{1}.", label(63), label(61));
+        for (arguments, said) in [
+            (
+                &["lan", "a.example"][..],
+                "usage: view-local-data <view> <name> <address>",
+            ),
+            (
+                &["lan", "a.example", "192.0.2.53", "60"],
+                "usage: view-local-data <view> <name> <address>",
+            ),
+            (
+                &["a b", "a.example", "192.0.2.53"],
+                "\"a b\" is no view's name: 1 to 63 ASCII letters, digits, '-', '_' or '.'",
+            ),
+            (&["lan", "a..b", "192.0.2.53"], "\"a..b\" is no name: "),
+            (
+                &["lan", "a.example", "2001:db8::53"],
+                "\"2001:db8::53\" is no IPv4 address",
+            ),
+            (
+                &["lan", "a.example", "192.0.2.256"],
+                "\"192.0.2.256\" is no IPv4 address",
+            ),
+            (&["lan", &long, "192.0.2.53"], "the record "),
+        ] {
+            let why = view_local_data(&words(arguments), &socket).expect_err("refused");
+            assert!(why.starts_with(said), "{arguments:?}: {why}");
+        }
+        let why = view_local_data(&words(&["lan", "a.example", "192.0.2.53"]), &socket)
+            .expect_err("nobody listens");
+        assert!(why.starts_with("Unbound's control socket "), "{why}");
+        // The verb its own.
+        assert_eq!(
+            verb(
+                "view-local-data",
+                &words(&["lan"]),
+                &socket,
+                &mut Vec::<u8>::new()
+            ),
+            Err("usage: view-local-data <view> <name> <address>".to_owned())
+        );
+    }
+
     /// Verifies: REQ-UNBOUND-1, REQ-UNBOUND-3, REQ-UNBOUND-22. Technique:
     /// partition. Oracle: specification. What it does not read is refused
     /// before anything is told, each verb its own and another word none,
@@ -288,6 +451,10 @@ mod tests {
             (
                 "view-local-zone",
                 "usage: view-local-zone <view> <zone> <type>",
+            ),
+            (
+                "view-local-data",
+                "usage: view-local-data <view> <name> <address>",
             ),
             (
                 "view-local-zone-remove",
