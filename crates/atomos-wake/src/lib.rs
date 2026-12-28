@@ -20,9 +20,12 @@
 //!   `atomos_peer`.
 //! - [`wakes`]: the wakes held, one per person, and the bounds.
 //! - [`serving`]: the socket, the timers and the loop.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod peer;
 pub mod serving;
 pub mod wakes;

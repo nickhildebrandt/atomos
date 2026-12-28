@@ -112,8 +112,8 @@ const TESTS: &[Test] = &[
         body: a_relative_state_home_is_ignored_for_the_one_in_the_home,
     },
     Test {
-        name: "the_program_says_its_version_and_the_commit_it_was_built_from",
-        body: the_program_says_its_version_and_the_commit_it_was_built_from,
+        name: "the_program_answers_its_command_line_as_its_tree_says",
+        body: the_program_answers_its_command_line_as_its_tree_says,
     },
     Test {
         name: "it_links_debian_s_c_library_alone",
@@ -888,17 +888,18 @@ fn a_relative_state_home_is_ignored_for_the_one_in_the_home() {
     bus_gone(&daemon.end(bus));
 }
 
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Run::new(PROGRAM)
-        .args(["--version"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(out.status.success(), "{out:?}");
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_notifications::command_line::COMMAND_LINE`: the help, the
+/// version line of decision 0068, GNU's refusal with the usage status).
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-notifications"))
+        atomos_testkit::command_line::unanswered(
+            std::path::Path::new(PROGRAM),
+            &atomos_notifications::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
 
 fn it_links_debian_s_c_library_alone() {

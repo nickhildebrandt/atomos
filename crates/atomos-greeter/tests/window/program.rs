@@ -7,7 +7,8 @@
 //! unit starts it -- with `--login-socket` and a socket listening there,
 //! without the option, without its path, with a relative path, with an
 //! argument it does not know, and with nobody listening (its exit codes,
-//! its lines, and who connected).
+//! its lines, and who connected); and its command line answered as its
+//! tree says.
 
 use std::cell::Cell;
 use std::ffi::{CStr, CString};
@@ -69,8 +70,8 @@ pub(crate) fn program_tests() -> Vec<Test> {
             the_built_program_connects_to_the_socket_named,
         ),
         Test::new(
-            "program::the_program_says_its_version",
-            the_program_says_its_version,
+            "program::the_program_answers_its_command_line_as_its_tree_says",
+            the_program_answers_its_command_line_as_its_tree_says,
         ),
         Test::new(
             "program::the_machine_s_settings_are_the_greeter_s",
@@ -373,38 +374,36 @@ fn said_as(
 /// Requirement: a greeter whose command line names no absolute path of
 /// the login daemon's socket, or whose daemon cannot be reached there,
 /// says why to the journal and ends unavailable (69), before GTK opens
-/// anything, so that its unit starts it again. Technique: equivalence
-/// partitioning of the command line -- no option, the option without its
-/// path, a relative path, an option it does not know, an argument after
-/// the path -- and error guessing: an absolute path nobody listens at.
-/// Oracle: the exit code, and the journal's entry by its message and
-/// the reason it names.
+/// anything, so that its unit starts it again; a command line its tree
+/// refuses -- no option, the option without its path, an option it does
+/// not know, a word after the path -- ends with the usage status, 2, in
+/// GNU's words, before anything else. Technique: equivalence partitioning
+/// of the command line, and error guessing: an absolute path nobody
+/// listens at. Oracle: the exit code, and the journal's entry by its
+/// message and the reason it names; the tree's refusal.
 fn the_built_program_ends_saying_why() {
     let (_directory, nobody) = daemon_s_socket();
     let nobody = nobody
         .to_str()
         .unwrap_or_else(|| panic!("the temporary directory's path is no UTF-8"));
+    for arguments in [
+        Vec::new(),
+        vec![LOGIN_SOCKET],
+        vec!["--socket", nobody],
+        vec![LOGIN_SOCKET, nobody, "greet"],
+    ] {
+        let (code, said) = run(&arguments);
+        assert_eq!(code, Some(2), "{arguments:?}: {said}");
+        assert!(
+            said.contains("Try '") && said.contains(" --help' for more information."),
+            "{arguments:?}: {said}"
+        );
+    }
     for (arguments, why) in [
-        (
-            Vec::new(),
-            "no --login-socket PATH names the login daemon's socket".to_owned(),
-        ),
-        (
-            vec![LOGIN_SOCKET],
-            "--login-socket needs the path of the login daemon's socket".to_owned(),
-        ),
         (
             vec![LOGIN_SOCKET, "run/atomos-login/de.ts13.atomos.Login"],
             "--login-socket needs an absolute path, not \"run/atomos-login/de.ts13.atomos.Login\""
                 .to_owned(),
-        ),
-        (
-            vec!["--socket", nobody],
-            "unknown argument \"--socket\"; known: --login-socket PATH, --version".to_owned(),
-        ),
-        (
-            vec![LOGIN_SOCKET, nobody, "--version"],
-            "unknown argument \"--version\"; known: --login-socket PATH, --version".to_owned(),
         ),
         (
             vec![LOGIN_SOCKET, nobody],
@@ -469,17 +468,18 @@ fn the_built_program_connects_to_the_socket_named() {
     );
 }
 
-/// `--version` says the program and its version, as every atomos program
-/// does (decision 0068), and opens nothing.
-fn the_program_says_its_version() {
-    let output = Run::new(env!("CARGO_BIN_EXE_atomos-greeter"))
-        .args(["--version"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_greeter::command_line::COMMAND_LINE`: the help, the version
+/// line of decision 0068, GNU's refusal with the usage status), each said
+/// before it opens anything.
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-greeter"))
+        atomos_testkit::command_line::unanswered(
+            Path::new(env!("CARGO_BIN_EXE_atomos-greeter")),
+            &atomos_greeter::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
 }
 

@@ -23,6 +23,8 @@
 //!   systems.
 //! - [`service`]: one connection served -- the call answered, the
 //!   capabilities shed, the events relayed.
+//! - [`command_line`]: its program's command line's tree, by which `main`
+//!   reads its words.
 //!
 //! The program is `src/main.rs`; this library is what it and its own
 //! tests link (§5d rule 4) -- among them the tests that serve the person's
@@ -41,6 +43,7 @@
 use atomos_search_feed_interface::refusal::Refusal;
 use atomos_syscall_process::Errno;
 
+pub mod command_line;
 pub mod grant;
 pub mod service;
 

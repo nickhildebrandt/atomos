@@ -180,8 +180,8 @@ fn service_tests() -> Vec<Test> {
             the_program_rings_a_timer_with_no_clocks_open_and_then_exits,
         ),
         Test::new(
-            "the_program_says_its_version_and_nothing_else",
-            the_program_says_its_version_and_nothing_else,
+            "the_program_answers_its_command_line_as_its_tree_says",
+            the_program_answers_its_command_line_as_its_tree_says,
         ),
     ]
 }
@@ -1806,14 +1806,16 @@ fn the_program_ends_failed_where_no_state_directory_is_named() {
     );
 }
 
-fn the_program_says_its_version_and_nothing_else() {
-    let output = atomos_testkit::run::Run::new(PROGRAM)
-        .args(["--version"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert!(output.status.success());
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_clocks_alarms::command_line::COMMAND_LINE`: the help, the
+/// version line of decision 0068, GNU's refusal with the usage status).
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("atomos-clocks-alarms {}\n", atomos_version::STATED)
+        atomos_testkit::command_line::unanswered(
+            Path::new(PROGRAM),
+            &atomos_clocks_alarms::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
 }

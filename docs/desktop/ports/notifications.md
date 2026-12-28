@@ -214,9 +214,11 @@ byte now writes five at the most.
   alone answered and signalled -- a bystander's match rule sees nothing --
   and its change of hands followed, a record it cannot read, one it cannot
   write said once and written when the disk is back, and tried once more
-  as it stops, a name owned by another, no bus and no state, `--version`,
-  what it links, and the activation token on the wire: the sender hears
-  it right before the action, a bystander nothing.
+  as it stops, a name owned by another, no bus and no state, its command
+  line -- it takes no word of its own, answers `--help` and `--version`
+  and refuses any other word with 2, as its tree in `atomos-arguments`'
+  model says --, what it links, and the activation token on the wire: the
+  sender hears it right before the action, a bystander nothing.
 - The fuzz target `read_notification_record`: the record, the markup and
   its bound.
 

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-search-feed` as its socket unit runs it: it serves the connection
-//! on its standard input and says to the journal how it ended; any argument
-//! is no command of it. What its peer asked and was answered -- a home
-//! refused, a message that is none, a peer gone -- ends it with success, so
-//! that no person who may connect can fail its unit, and with it a boot's
-//! check and a version's trial; a fault of its own fails it
-//! (`atomos_journal::per_connection`). It keeps its standard error as its
-//! journal, where an entry is its priority, its message's name and its
-//! text.
+//! on its standard input and says to the journal how it ended. What its
+//! peer asked and was answered -- a home refused, a message that is none, a
+//! peer gone -- ends it with success, so that no person who may connect can
+//! fail its unit, and with it a boot's check and a version's trial; a fault
+//! of its own fails it (`atomos_journal::per_connection`). It keeps its
+//! standard error as its journal, where an entry is its priority, its
+//! message's name and its text.
 
 mod common;
 
@@ -18,9 +17,7 @@ use std::os::unix::net::UnixStream;
 use std::process::{Child, Output, Stdio};
 
 use atomos_journal::message::Message;
-use atomos_journal::message::search_feed::{
-    SEARCH_FEED_CONNECTION_NOT_SERVED, SEARCH_FEED_NOT_STARTED,
-};
+use atomos_journal::message::search_feed::SEARCH_FEED_CONNECTION_NOT_SERVED;
 use atomos_json::Map;
 use atomos_search_feed_interface::refusal::Refusal;
 use atomos_search_feed_interface::{GRANT, LIMIT, PATIENCE};
@@ -142,19 +139,4 @@ fn a_standard_input_that_is_no_connection_fails_it_said_as_an_error() {
         )),
         "{text}"
     );
-}
-
-#[test]
-fn anything_else_is_answered_with_how_it_is_run() {
-    for arguments in [&["serve"][..], &["feed", "again"]] {
-        let out = Run::new(env!("CARGO_BIN_EXE_atomos-search-feed"))
-            .args(arguments)
-            .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(out.status.code(), Some(2), "{out:?}");
-        assert_eq!(
-            said_once(&out, 3, &SEARCH_FEED_NOT_STARTED),
-            "usage: atomos-search-feed (its socket unit runs it, a connection on standard input)"
-        );
-    }
 }

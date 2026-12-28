@@ -22,6 +22,9 @@ serves = ["org.gnome.SessionManager"]
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # D-Bus without GLib: the person's session bus it serves on, logind on the
 # system bus (decision 0150).
 atomos-dbus = { workspace = true }
@@ -32,6 +35,10 @@ atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # GNOME's name the service owns, built as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The unit a caller of the machine's actions runs in, by its pidfd
 # (decision 0216): the shell's top bar alone may ask them.
 atomos-peer = { workspace = true }

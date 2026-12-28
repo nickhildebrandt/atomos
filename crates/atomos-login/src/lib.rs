@@ -21,13 +21,17 @@
 //!
 //! A library beside the program so that the fuzz target reads calls as the
 //! daemon does, and a test can serve the daemon on a socket and a bus of
-//! its own with a PAM stack of its own. The program is `main.rs`.
+//! its own with a PAM stack of its own. The program is `main.rs`: its
+//! command line's tree (`command_line`), by which it reads its words, and
+//! what each command does (`program`) are here.
 
 #![forbid(unsafe_code)]
 
 pub mod authentication;
 pub mod caller;
+pub mod command_line;
 pub mod people;
+pub mod program;
 pub mod protocol;
 pub mod server;
 pub mod session;

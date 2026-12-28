@@ -38,6 +38,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The desktop's journal line, its stylesheet and the domain the dialog is
 # translated in, as every program of the atomos Desktop has them.
 atomos-desktop-kit = { workspace = true }
@@ -48,6 +51,10 @@ atomos-gettext = { workspace = true }
 # The journal's one say and the program's messages of its catalogue (§5d rule 27,
 # decision 0256).
 atomos-journal = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The agent's own session as logind keeps it, found the one way a process
 # of a session is found (decision 0216).
 atomos-peer = { workspace = true }

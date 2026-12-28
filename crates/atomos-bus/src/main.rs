@@ -8,28 +8,29 @@
 //! `ATOMOS_BUS_CONTROLLER` names, and the journal's stream as standard
 //! error, and reads nothing else: it takes the controller first, on its one
 //! thread, while a descriptor may still be taken, confines itself, and
-//! serves the bus its launcher tells it ([`atomos_bus::program`]).
+//! serves the bus its launcher tells it ([`atomos_bus::program`]). It takes
+//! no word ([`atomos_bus::command_line`]), and answers `--help` and
+//! `--version` before it takes its controller.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::process::ExitCode;
 
+use atomos_bus::command_line::{COMMAND_LINE, UNSTARTED};
 use atomos_bus::program;
 use atomos_journal::message::bus::BUS_STARTED_WRONGLY;
 use atomos_journal::{Journal, Priority};
-
-/// The status the broker ends with where it was started without its
-/// controller: `EX_USAGE` of sysexits(3).
-const UNSTARTED: u8 = 64;
 
 #[expect(
     clippy::disallowed_methods,
     reason = "its journal lines go to standard error, which the unit that runs it reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
 )]
 fn main() -> ExitCode {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    // Read first: the reading writes only its answers and opens no
+    // descriptor, so the controller is still the one to be taken.
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         return ExitCode::from(status);
     }
     // The one descriptor it is handed, taken before any other is made.
@@ -46,7 +47,7 @@ fn main() -> ExitCode {
                 program::CONTROLLER
             ),
         );
-        return ExitCode::from(UNSTARTED);
+        return ExitCode::from(UNSTARTED.status);
     };
     let descriptors = program::confine();
     ExitCode::from(program::serve(

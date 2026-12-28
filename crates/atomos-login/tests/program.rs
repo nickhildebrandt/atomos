@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The program: its command line, the socket it binds and opens to every
-//! account, a connection of a process that is neither the greeter nor a
-//! lock screen closed unanswered, and its end on SIGTERM. What it says on
-//! its standard error -- text, as no journal listens -- is read by each
-//! line's priority and its message's name, and the data it names.
+//! The daemon, `serve`: the socket it binds and opens to every account, a
+//! connection of a process that is neither the greeter nor a lock screen
+//! closed unanswered, and its end on SIGTERM. What it says on its standard
+//! error -- text, as no journal listens -- is read by each line's priority
+//! and its message's name, and the data it names.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
@@ -74,6 +74,7 @@ fn served(failures: Failures) {
     // systemd's side of the readiness protocol, the test's.
     let notified = UnixDatagram::bind(directory.path().join("notify")).expect("bound");
     let mut child = atomos_testkit::run::command(PROGRAM)
+        .arg("serve")
         .arg("--socket")
         .arg(&socket)
         .arg("--attempts")
@@ -178,32 +179,6 @@ fn ended_by_sigterm_telling_its_stop(
 }
 
 #[test]
-fn a_command_line_not_as_it_is_to_be_is_refused() {
-    for arguments in [
-        &[][..],
-        &["--socket", "/a"][..],
-        &["--attempts", "/a", "--socket", "/b"][..],
-        &["verify"][..],
-        &["verify", "--attempts", "/a"][..],
-    ] {
-        let out = Run::new(PROGRAM)
-            .args(arguments)
-            .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(out.status.code(), Some(1), "{arguments:?}");
-        let said = String::from_utf8_lossy(&out.stderr);
-        let lines: Vec<&str> = said.lines().collect();
-        assert_eq!(lines.len(), 1, "{said}");
-        // The usage, which names both ways it is run.
-        let text = text_of(lines[0], 3, &LOGIN_NOT_SERVING);
-        assert!(
-            text.contains("--attempts PATH") && text.contains("verify --socket PATH"),
-            "{said}"
-        );
-    }
-}
-
-#[test]
 fn a_socket_that_cannot_be_bound_is_said() {
     let directory = tempfile::tempdir().expect("a directory");
     // A directory with something in it where the socket belongs, and a
@@ -222,6 +197,7 @@ fn a_socket_that_cannot_be_bound_is_said() {
     ] {
         let out = Run::new(PROGRAM)
             .args([
+                "serve".as_ref(),
                 "--socket".as_ref(),
                 socket.as_os_str(),
                 "--attempts".as_ref(),

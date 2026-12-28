@@ -29,6 +29,9 @@ harness = false
 name = "namespaced"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # A refusal and a failure said whole, each cause under it once (§5d rule
 # 39).
 atomos-error = { workspace = true }
@@ -40,6 +43,10 @@ atomos-json = { workspace = true }
 # The mount table, which a home's mount and the datasets beneath it are
 # judged against before they are granted a feed (decision 0205).
 atomos-mounts = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).

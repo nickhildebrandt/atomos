@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-session-manager` does run as a program: says its version,
-//! as every atomos program does (decision 0068); finds its buses where the
-//! environment names them; tells systemd it is ready once it holds its
-//! name, which the session's unit waits for; ends, said at error priority,
-//! when it cannot start or a bus is gone, for systemd to start it again.
+//! What `atomos-session-manager` does run as a program: answers its
+//! command line as its tree says, `--help` and `--version` among it; finds
+//! its buses where the environment names them; tells systemd it is ready
+//! once it holds its name, which the session's unit waits for; ends, said
+//! at error priority, when it cannot start or a bus is gone, for systemd to
+//! start it again.
 
 mod common;
 
@@ -26,22 +27,19 @@ use common::{Inhibitors, Said, logind};
 /// The program as built.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-session-manager");
 
-/// Verifies: R23.15. Technique: fault-injection. Oracle: observation.
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_session_manager::command_line::COMMAND_LINE`: the help, the
+/// version line of decision 0068, GNU's refusal with the usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Run::new(PROGRAM)
-        .args(["--version"])
-        .output()
-        .expect("the program runs");
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!(
-            "{}\n",
-            atomos_version::Identity::of("atomos-session-manager")
-        )
+        atomos_testkit::command_line::unanswered(
+            std::path::Path::new(PROGRAM),
+            &atomos_session_manager::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
 
 /// Verifies: R23.15. Technique: fault-injection. Oracle: observation.

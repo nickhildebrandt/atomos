@@ -41,13 +41,19 @@ pub enum Verdict {
 }
 
 impl Verdict {
-    /// The program's exit code: 0 for [`Verdict::Authenticated`] alone.
+    /// The program's exit code (REQ-LOGIN-32), as the exit codes of the
+    /// command-line standard (CLI-050) mean them: 0 for
+    /// [`Verdict::Authenticated`] alone; 4 refused -- done, and the subject,
+    /// the password, does not hold --; 1 waits -- the daemon could not do
+    /// what was asked, judge the password, now --; 3 unavailable, no
+    /// verdict; never 2, the status of a refused command line
+    /// ([`crate::command_line::COMMAND_LINE`]).
     #[must_use]
     pub const fn code(self) -> u8 {
         match self {
             Self::Authenticated => 0,
-            Self::Refused => 1,
-            Self::Waits(_) => 2,
+            Self::Refused => 4,
+            Self::Waits(_) => 1,
             Self::Unavailable => 3,
         }
     }
@@ -245,6 +251,9 @@ mod tests {
         assert_eq!(read(&[longest.as_slice(), b"a"].concat()), None);
     }
 
+    /// Verifies: REQ-LOGIN-32. Technique: partition -- each verdict once.
+    /// Oracle: specification (REQ-LOGIN-32's codes, the meanings of
+    /// CLI-050's table).
     #[test]
     fn each_verdict_has_its_own_exit_code_and_only_success_is_zero() {
         let codes: Vec<u8> = [
@@ -256,7 +265,7 @@ mod tests {
         .into_iter()
         .map(Verdict::code)
         .collect();
-        assert_eq!(codes, [0, 1, 2, 3]);
+        assert_eq!(codes, [0, 4, 1, 3]);
     }
 
     #[test]

@@ -3,19 +3,23 @@
 //! `atomos-wake`: the broker that wakes a suspended machine for a person's
 //! alarm (decision 0138), started by systemd for its socket, which it is
 //! handed as its standard input (`StandardInput=socket`).
+//!
+//! It takes no word of its own ([`atomos_wake::command_line`]) and answers
+//! `--help` and `--version`; what it says goes to the journal.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::os::fd::AsFd as _;
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_wake::command_line::COMMAND_LINE;
 use atomos_wake::serving::{Broker, say};
 
 fn main() -> std::process::ExitCode {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         return std::process::ExitCode::from(status);
     }
     let journal = &mut atomos_journal::Process;
