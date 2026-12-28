@@ -10,6 +10,10 @@ mod common;
 // The machine's own name resolution, by each kind of machine.
 #[path = "networks/asking.rs"]
 mod asking;
+// The ways out's kernel parameters, refused where the step's input names a
+// key the kernel has not.
+#[path = "networks/kernel_parameters.rs"]
+mod kernel_parameters;
 // The observer of the networks kept apart, on a client of one.
 #[path = "networks/observing.rs"]
 mod observing;

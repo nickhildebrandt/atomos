@@ -19,8 +19,6 @@
 //! setting is never written that nothing claims, nor claimed that nothing
 //! writes.
 //!
-//! [`kernel_settings`]: atomos_config::expectations::kernel_settings
-//!
 //! ## Module loading stays open, and only what is signed and wanted loads
 //!
 //! Images used to lock module loading once the machine was up. That guarantee
@@ -75,18 +73,18 @@
 //!
 //! [§12]: ../../../CONTRIBUTING.md
 
-use std::fmt::Write as _;
-
+use atomos_composition::ResourceKind;
 use atomos_config::expectations::{
     CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, GENERATORS, GRAPHICS_DEVICE_RULES,
     KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT,
-    graphics_device_rules, kernel_settings_file, udisks_declared, udisks_mount_options,
+    graphics_device_rules, kernel_settings, udisks_declared, udisks_mount_options,
 };
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -101,10 +99,66 @@ pub const ID: ModuleId = ModuleId::new("hardening");
 /// [`atomos_config::expectations::forwarding`] is told.
 const FORWARDS: &str = "forwards";
 
-/// The input of the step that holds a member of a cluster's settings, a
-/// `key = value` line each ([`Config::cluster_sysctls`]); empty on any other
-/// machine.
-const CLUSTER: &str = "cluster";
+/// The instance the settings are declared in: the name of the file the
+/// claims read them back from ([`KERNEL_SETTINGS_FILE`], in `sysctl.d`)
+/// without its directory and `.conf`, which the realiser puts back, so that
+/// the file is spelt once. Spelt otherwise, it is a name the vocabulary
+/// refuses, said when the settings are written.
+fn kernel_settings_instance() -> &'static str {
+    KERNEL_SETTINGS_FILE
+        .rsplit_once('/')
+        .and_then(|(_, file)| file.strip_suffix(".conf"))
+        .unwrap_or(KERNEL_SETTINGS_FILE)
+}
+
+/// What the inputs of the step name a member of a cluster's kernel
+/// parameters by, before each one's key ([`Config::cluster_sysctls`]): what
+/// the kubelet holds the kernel to (decision 0148).
+const CLUSTER: &str = "cluster:";
+
+/// Why the image's kernel parameters are what they are, said in their
+/// file's header.
+const HARDENED: &str = "§12, which is not a block in the configuration";
+
+/// And why a member of a cluster's are more, said beside it: the kubelet's
+/// keys are no hardening, and their file says so (decision 0148, M5.180).
+const MEMBER: &str = "and, a member of a cluster, what the kubelet holds the kernel to and no \
+                      huge page, which no control group could bound there (decision 0148, \
+                      M5.180)";
+
+/// Write the kernel's settings `step` holds: those the claims hold the
+/// machine to, from the one table both read, forwarding as `forwards` says;
+/// and a member of a cluster's, what the kubelet holds the kernel to, and
+/// no huge page, which no control group could bound there (decision 0148,
+/// M5.180), which its claims read from the same configuration.
+fn install_kernel_settings(image: &mut Rootfs, step: &Step, forwards: bool) -> Result<(), Error> {
+    let cluster: Vec<(&str, &str)> = step
+        .inputs
+        .iter()
+        .filter_map(|(key, value)| Some((key.strip_prefix(CLUSTER)?, value.as_str())))
+        .collect();
+    let because = if cluster.is_empty() {
+        HARDENED.to_owned()
+    } else {
+        format!("{HARDENED}; {MEMBER}")
+    };
+    let mut settings = kernel_settings(forwards)
+        .map(|setting| {
+            let (key, value) = setting.parameter();
+            systemfile::parameter(ID, &key, value)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    for (key, value) in cluster {
+        settings.push(systemfile::parameter(ID, key, value)?);
+    }
+    systemfile::install_kernel(
+        image,
+        ID,
+        (ResourceKind::Sysctl, kernel_settings_instance()),
+        &because,
+        &settings,
+    )
+}
 
 /// The package of `sysctl(8)`, which the claims read each setting back
 /// with (`sysctl -n`) and the breaking tests change one with, on every
@@ -138,11 +192,7 @@ impl Legacy for Hardening {
         // a router, and a member of a cluster forwards too, between its pods,
         // their tunnel and the cluster's network (decision 0148).
         let routes = config.forwards();
-        let cluster: Vec<String> = config
-            .cluster_sysctls()
-            .iter()
-            .map(|(key, value)| format!("{key} = {value}"))
-            .collect();
+        let cluster = config.cluster_sysctls();
         // And whether udisks is there, which its package's declaration says:
         // its mount options go with it.
         let mounts = udisks_declared(config).is_some();
@@ -170,8 +220,10 @@ impl Legacy for Hardening {
         let step = masked()
             .fold(step, |step, (link, _)| step.writes(Place::path(link)))
             .with(FORWARDS, routes.to_string())
-            .with(CLUSTER, cluster.join("\n"))
             .with("udisks", mounts.to_string());
+        let step = cluster.iter().fold(step, |step, (key, value)| {
+            step.with(format!("{CLUSTER}{key}"), value.to_string())
+        });
         let step = MASKED_UNITS
             .iter()
             .fold(step, |step, (unit, _)| step.writes(systemd::masking(unit)));
@@ -208,27 +260,7 @@ impl Legacy for Hardening {
             });
         };
 
-        // The settings the claims hold the machine to, from the one table
-        // both read; and a member of a cluster's, what the kubelet holds the
-        // kernel to, and no huge page, which its claims read from the same
-        // configuration.
-        let mut contents = kernel_settings_file(forwards);
-        if let Some(cluster) = step.inputs.get(CLUSTER).filter(|lines| !lines.is_empty()) {
-            let _ = writeln!(
-                contents,
-                "# A member of a cluster: what the kubelet holds the kernel to (decision 0148),\n\
-                 # and no huge page, which no control group could bound there (M5.180)."
-            );
-            let _ = writeln!(contents, "{cluster}");
-        }
-        systemfile::install(
-            image,
-            &SystemFile {
-                path: KERNEL_SETTINGS_FILE.to_owned(),
-                contents,
-                because: "§12, which is not a block in the configuration".to_owned(),
-            },
-        )?;
+        install_kernel_settings(image, step, forwards)?;
 
         // The text the claim holds the machine to, its header in it -- where
         // udisks is, which reads it.
