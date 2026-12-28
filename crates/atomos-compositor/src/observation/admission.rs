@@ -21,7 +21,8 @@
 //! ([`admitted`]): the kernel names the process that connected by its user
 //! and its pidfd (`SO_PEERCRED`, `SO_PEERPIDFD`); the user must be root,
 //! and -- both hold, or nothing is served -- the process must be one the named unit's own group lists
-//! (`<slice>/<unit>/cgroup.procs`, [`atomos_peer::Caller::judged_in_system_unit`]),
+//! (`<slice>/<unit>/cgroup.procs`, the slice nested by its name's dashes as
+//! systemd places it, [`atomos_peer::Caller::judged_in_system_unit`]),
 //! still there once judged. The compositor runs as the person, under
 //! `ProtectProc=invisible`, and sees no root process's `/proc`: the
 //! group's list, which everyone may read, is what tells it. A system
@@ -185,7 +186,7 @@ mod tests {
     /// Roots whose agent's group lists `procs`.
     fn listing(at: &Path, procs: &str) -> Roots {
         let groups = at.join("groups");
-        let group = groups.join("atomos-test.slice/atomos-testd.service");
+        let group = groups.join("atomos.slice/atomos-test.slice/atomos-testd.service");
         std::fs::create_dir_all(&group).expect("a group");
         std::fs::write(group.join("cgroup.procs"), procs).expect("its processes");
         Roots {

@@ -80,17 +80,32 @@ fn opening_read(line: &str, id: &str) -> Opening {
 fn opened_by_typing(machine: &mut Machine, (id, name): (&str, &str)) -> Opening {
     let line = machine.told(
         &format!("open {id} {name}"),
-        |said| {
-            said.lines()
-                .find(|line| {
-                    line.starts_with(&format!("TESTD opened {id}\t"))
-                        || line.starts_with(&format!("TESTD opened failed {id}\t"))
-                })
-                .map(str::to_owned)
-        },
+        |said| answer_in(said, id),
         Timeout::Scenario.duration(),
     );
     opening_read(&line, id)
+}
+
+/// The daemon's whole answer to `open` of `id` in what the machine `said`,
+/// from its word on: `TESTD opened <id>` or `TESTD opened failed <id>` and
+/// what follows after a tab, wherever on its line the console's journal
+/// put it (after the time and the daemon's name). A failure is an answer:
+/// the wait ends on it at once, and [`opening_read`] fails with its text.
+fn answer_in(said: &str, id: &str) -> Option<String> {
+    let answers = [
+        format!("TESTD opened {id}\t"),
+        format!("TESTD opened failed {id}\t"),
+    ];
+    said.split_inclusive('\n')
+        .filter(|line| line.ends_with('\n'))
+        .find_map(|line| {
+            let line = line.trim_end_matches(['\r', '\n']);
+            answers
+                .iter()
+                .find_map(|answer| line.find(answer.as_str()))
+                .and_then(|at| line.get(at..))
+                .map(str::to_owned)
+        })
 }
 
 /// `opening`'s moments printed, and held in their order: the overview
