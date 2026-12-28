@@ -46,11 +46,15 @@
 //! picture of the screen.
 //! What it says that more than one place says, it says through
 //! [`journal`].
+//!
+//! Its command line's tree, by which `main` reads its words, is
+//! [`command_line`].
 
 #![forbid(unsafe_code)]
 
 pub mod call;
 pub mod caller;
+pub mod command_line;
 pub mod dconf;
 pub mod gvariant;
 pub mod gvdb;

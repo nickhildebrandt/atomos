@@ -5,9 +5,13 @@
 //! and serving until the bus ends. It connects to the system bus, or to
 //! the one `DBUS_SYSTEM_BUS_ADDRESS` names, as every D-Bus client does;
 //! its unit names none.
+//!
+//! It takes no word of its own ([`atomos_realtime::command_line`]) and
+//! answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -19,6 +23,7 @@ use atomos_journal::message::realtime::REALTIME_SERVICE_FAILED;
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_peer::Roots;
 use atomos_realtime::canary::Watch;
+use atomos_realtime::command_line::COMMAND_LINE;
 use atomos_realtime::grant::Machine;
 use atomos_realtime::service::{self, Bounds, Settings};
 
@@ -26,9 +31,8 @@ use atomos_realtime::service::{self, Bounds, Settings};
 const PATIENCE: Duration = Duration::from_secs(25);
 
 fn main() -> ExitCode {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         return ExitCode::from(status);
     }
     let journal = &mut atomos_journal::Process;

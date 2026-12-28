@@ -36,6 +36,9 @@ name = "service"
 # The one launcher of D-Bus activation, by which the Clocks are opened
 # for a ringing alarm (decision 0239).
 atomos-activation = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The interface Clocks asks it over, the records' form and its file, one
 # definition for both programs (§5d rule 28).
 atomos-clocks-interface = { workspace = true }
@@ -58,6 +61,10 @@ atomos-gstreamer = { workspace = true }
 atomos-journal = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The shell's live items, served on the service's connection, and what an
 # item is (decision 0262).
 atomos-shell-interface = { workspace = true }

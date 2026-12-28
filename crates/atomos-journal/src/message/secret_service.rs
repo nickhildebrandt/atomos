@@ -11,22 +11,6 @@ use super::declaration::messages;
 use crate::entry::FieldName;
 
 messages! {
-    /// The provider was started with arguments it does not take.
-    SECRET_SERVICE_ARGUMENTS_REFUSED = {
-        id: "secret-service-arguments-refused",
-        message_id: 0xfadc_5fb2_5c7d_4215_971c_91c0_3de7_c643,
-        kind: Operational,
-        category: Build,
-        title: "The Secret Service was started with arguments it does not take",
-        explanation: "The person's Secret Service takes no argument but \
-                      `--version`, and was given others: it did not start, \
-                      and no program of the person's session can keep or \
-                      read a secret. The entry names the arguments.",
-        remedy: "Start it as its unit does, without arguments; where its \
-                 unit was changed, give it back the one the image ships.",
-        finding: None,
-    };
-
     /// The provider could not start: its places, its store or its key, the
     /// session bus, its name or its socket.
     SECRET_SERVICE_NOT_STARTED = {

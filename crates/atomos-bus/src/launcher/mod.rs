@@ -55,14 +55,15 @@
 //! M22.309).
 
 pub mod activation;
+pub mod command_line;
 pub mod listening;
 
 use std::ffi::{OsStr, OsString};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
-use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::Invocation;
 use atomos_bus_policy::{self as policy, Accounts, Scope, SetAside, Tree};
 use atomos_confinement::launch::{Helper, Program};
 use atomos_dbus::authentication::Guid;
@@ -100,9 +101,11 @@ pub const MACHINE_ID: &str = "/etc/machine-id";
 /// of sysexits(3), for its unit to start the bus again.
 pub const BROKER_ENDED: u8 = 70;
 
-/// The status the launcher ends with where it was started wrongly -- an
-/// argument it does not know, no socket from systemd: `EX_USAGE`.
-pub const USAGE: u8 = 64;
+/// The status the launcher ends with where systemd handed it no socket --
+/// started otherwise than by its socket's unit: `EX_USAGE` of sysexits(3).
+/// A command line its tree refuses ends it with the usage status, 2
+/// ([`command_line::COMMAND_LINE`]).
+pub const UNHANDED: u8 = 64;
 
 /// The status the launcher ends with where the broker could not be
 /// started or told the bus: `EX_UNAVAILABLE`.
@@ -133,9 +136,6 @@ pub const MACHINE_PROCESSES: &str = "it reads the unit of every connection's pro
 /// Why the launcher could not serve its bus.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It was started with arguments it does not know.
-    #[error("usage: atomos-bus-launch system [--monitored] | session <user ID> [--monitored]")]
-    Usage,
     /// systemd handed no socket as its protocol says.
     #[error("the socket systemd handed could not be read")]
     Listening(#[source] listening::Error),
@@ -208,31 +208,30 @@ pub struct Launch {
 }
 
 impl Launch {
-    /// The launch `arguments` -- after the program's name -- say:
-    /// `system`, or `session` and the person's user ID in decimal digits
-    /// (its unit's instance, `%i`), then `--monitored` where it is a test
-    /// image's bus.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Usage`] for any other.
-    pub fn read(arguments: &[OsString]) -> Result<Self, Error> {
-        let words: Vec<Option<&str>> = arguments.iter().map(|argument| argument.to_str()).collect();
-        let (bus, monitored) = match words.as_slice() {
-            [Some("system"), rest @ ..] => (Some(Bus::System), rest),
-            [Some("session"), Some(person), rest @ ..] => {
-                (user_id(person).map(|person| Bus::Session { person }), rest)
-            }
-            _ => (None, &[][..]),
+    /// The launch `invocation`, the tree's reading of the launcher's
+    /// command line, asks: `system`, or `session` and the person's user ID
+    /// (its unit's instance, `%i`), and whether `--monitored` was given --
+    /// a test image's bus; none for an invocation of no bus, which the
+    /// tree never gives.
+    #[must_use]
+    pub fn of(invocation: &Invocation) -> Option<Self> {
+        let command = invocation.command();
+        let bus = if std::ptr::eq(command, &raw const command_line::SYSTEM) {
+            Bus::System
+        } else if std::ptr::eq(command, &raw const command_line::SESSION) {
+            let person = invocation
+                .operand::<u32>(command_line::PERSON)
+                .ok()?
+                .first()
+                .copied()?;
+            Bus::Session { person }
+        } else {
+            return None;
         };
-        let monitored = match monitored {
-            [] => Some(false),
-            [Some("--monitored")] => Some(true),
-            _ => None,
-        };
-        bus.zip(monitored)
-            .map(|(bus, monitored)| Self { bus, monitored })
-            .ok_or(Error::Usage)
+        Some(Self {
+            bus,
+            monitored: invocation.flag(&command_line::MONITORED),
+        })
     }
 
     /// The bus's options for `instance`, its policy compiled from the
@@ -272,15 +271,6 @@ impl Launch {
             Bus::Session { person } => activation::compiled(services, person),
         }
     }
-}
-
-/// The user ID `word` says: decimal digits alone, as a unit's instance
-/// names it.
-fn user_id(word: &str) -> Option<u32> {
-    word.bytes()
-        .all(|byte| byte.is_ascii_digit())
-        .then(|| word.parse().ok())
-        .flatten()
 }
 
 /// Where the launcher reads and asks what its bus needs of the machine.
@@ -324,25 +314,23 @@ pub fn machine_id(text: &str) -> Option<String> {
     .then(|| id.to_owned())
 }
 
-/// The launcher's program: its arguments and the socket systemd handed it
-/// read from the process, the broker at `broker` started and supervised,
-/// the machine read and asked at `places` -- [`Places::machine`] but in a
-/// test --, its journal on standard error. The status it ends with.
+/// The launcher's program run as `invocation`, its command line as its
+/// tree read it, asks: the socket systemd handed it read from the process,
+/// the broker at `broker` started and supervised, the machine read and
+/// asked at `places` -- [`Places::machine`] but in a test --, its journal
+/// on standard error. The status it ends with: the usage status for an
+/// invocation of no bus, which the tree never gives, before anything is
+/// read.
 #[expect(
     clippy::disallowed_methods,
     reason = "its journal lines go to standard error, which the unit that runs it reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
 )]
-pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
+pub fn main(invocation: &Invocation, broker: &Path, places: Places<'_>) -> u8 {
+    let Some(launch) = Launch::of(invocation) else {
+        return command_line::COMMAND_LINE.usage;
+    };
     let mut stream = std::io::stderr();
     let journal: &mut dyn Journal = &mut stream;
-    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let launch = match Launch::read(&arguments) {
-        Ok(launch) => launch,
-        Err(usage) => {
-            journal::started_wrongly(journal, usage);
-            return ExitCode::from(USAGE);
-        }
-    };
     let variable = |name: &str| std::env::var(name).ok();
     let handed = listening::read(
         variable("LISTEN_PID").as_deref(),
@@ -361,10 +349,10 @@ pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
             .ok_or(Error::Listening(listening::Error::Unhanded))
     });
     match handed {
-        Ok(listener) => ExitCode::from(run(launch, listener, broker, places, journal)),
+        Ok(listener) => run(launch, listener, broker, places, journal),
         Err(why) => {
             journal::started_wrongly(journal, atomos_error::said(&why));
-            ExitCode::from(USAGE)
+            UNHANDED
         }
     }
 }
@@ -540,7 +528,7 @@ fn started(broker: &Path, guid: Guid) -> Result<(Helper, PeerConnection), Error>
         [(theirs.as_fd(), CONTROLLER), (standard_error.as_fd(), 2)];
     let helper = Helper::start(&Program {
         path: broker,
-        arguments: &[],
+        arguments: crate::command_line::WORDS,
         descriptors: &descriptors,
         environment: &environment,
     })
@@ -846,7 +834,6 @@ impl Supervised<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::ffi::OsString;
     use std::io::Write as _;
     use std::os::fd::{AsFd as _, OwnedFd};
     use std::os::unix::net::UnixStream;
@@ -996,66 +983,26 @@ mod tests {
         assert!(said.contains("the broker could not be told"), "{said}");
     }
 
-    fn words(words: &[&str]) -> Vec<OsString> {
-        words.iter().map(OsString::from).collect()
-    }
-
-    /// Requirement: the launcher is told its bus, and whether it is a test
-    /// image's, by its arguments alone (roadmap M22.37, P2). Technique:
-    /// partition, every valid form and the invalid classes. Oracle: the
-    /// usage.
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of no
+    /// bus, which only a hand-made invocation is. Oracle: specification
+    /// (the tree's usage status; no socket read, no broker started).
     #[test]
-    fn the_launcher_is_told_its_bus_and_whether_it_is_a_test_image_s() {
+    fn an_invocation_of_no_bus_ends_with_the_usage_status() {
+        let invocation = atomos_arguments::Invocation {
+            path: vec![super::command_line::COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        assert_eq!(Launch::of(&invocation), None);
         assert_eq!(
-            Launch::read(&words(&["system"])).ok(),
-            Some(Launch {
-                bus: Bus::System,
-                monitored: false
-            })
+            super::main(
+                &invocation,
+                std::path::Path::new("/nonexistent/atomos-bus"),
+                Places::machine()
+            ),
+            2
         );
-        assert_eq!(
-            Launch::read(&words(&["system", "--monitored"])).ok(),
-            Some(Launch {
-                bus: Bus::System,
-                monitored: true
-            })
-        );
-        assert_eq!(
-            Launch::read(&words(&["session", "1000"])).ok(),
-            Some(Launch {
-                bus: Bus::Session { person: 1000 },
-                monitored: false
-            })
-        );
-        assert_eq!(
-            Launch::read(&words(&["session", "4294967295", "--monitored"])).ok(),
-            Some(Launch {
-                bus: Bus::Session { person: u32::MAX },
-                monitored: true
-            })
-        );
-        for refused in [
-            &[][..],
-            &["user"][..],
-            &["session"][..],
-            &["session", "--monitored"][..],
-            &["session", "+1000"][..],
-            &["session", "4294967296"][..],
-            &["session", ""][..],
-            &["system", "1000"][..],
-            &["--monitored", "system"][..],
-            &["system", "--monitored", "x"][..],
-            &["system", "-m"][..],
-        ] {
-            assert_eq!(
-                Launch::read(&words(refused)).map_err(|error| error.to_string()),
-                Err(
-                    "usage: atomos-bus-launch system [--monitored] | session <user ID> [--monitored]"
-                        .to_owned()
-                ),
-                "{refused:?}"
-            );
-        }
     }
 
     /// Requirement: a release's buses are monitored as P2 says, a test

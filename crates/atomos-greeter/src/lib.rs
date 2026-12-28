@@ -20,14 +20,19 @@
 //!   screen shares), whose entry is emptied on every change of what is
 //!   shown.
 //!
-//! The program is `src/main.rs`, which only runs [`program::run`]. The
-//! rest is a library so that the window tests in `tests/` (a `harness =
-//! false` target on a headless display) drive the same greeter the program
-//! runs.
+//! - Its command line ([`command_line`]) names the login daemon's socket,
+//!   as its unit starts it; `--help` and `--version` are answered, and any
+//!   other word refused.
+//!
+//! The program is `src/main.rs`, which reads its words by its tree and
+//! then runs [`program::run`]. The rest is a library so that the window
+//! tests in `tests/` (a `harness = false` target on a headless display)
+//! drive the same greeter the program runs.
 
 #![forbid(unsafe_code)]
 
 pub mod clock;
+pub mod command_line;
 pub mod greeter;
 pub mod journal;
 pub mod messages;

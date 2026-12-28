@@ -1,12 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The greeter of the atomos Desktop: see the library.
+//! The greeter of the atomos Desktop: see the library. It reads its words
+//! by its tree first ([`atomos_greeter::command_line`]) -- the login
+//! daemon's socket, as its unit names it -- and answers `--help` and
+//! `--version`.
 
 #![forbid(unsafe_code)]
 
-fn main() -> std::process::ExitCode {
+use std::ops::ControlFlow;
+use std::process::ExitCode;
+
+use atomos_greeter::command_line::COMMAND_LINE;
+
+fn main() -> ExitCode {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    let invocation = match atomos_output::invoked(&COMMAND_LINE, &identity) {
+        ControlFlow::Continue(invocation) => invocation,
+        ControlFlow::Break(status) => return ExitCode::from(status),
+    };
     // What GTK and the libraries under it say, in the program's journal
     // (decision 0256).
     atomos_desktop_kit::journal::library::install(atomos_journal::Process);
-    atomos_greeter::program::run()
+    atomos_greeter::program::run(&invocation)
 }

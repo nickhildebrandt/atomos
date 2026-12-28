@@ -15,12 +15,15 @@
 //! end asked by `SIGTERM` or `SIGINT`. [`serve`] is the same program with
 //! what it reaches named, which the tests run on their own.
 //!
-//! Exit codes: 0 after an end asked for -- the person's session started,
-//! the greeter's unit is stopped; 69 (`EX_UNAVAILABLE`) where the greeter
-//! has no connection to the daemon -- its command line names no absolute
-//! path of the daemon's socket, or nothing listens there -- or lost it:
-//! its unit starts it again with a new one, three times in a minute at
-//! most, and is failed then -- what follows is the login wiring's (DQ-18,
+//! Its words are read by its tree before ([`crate::command_line`]):
+//! `--help` and `--version` answered, and a command line without the
+//! login daemon's socket refused with the usage status, 2. Exit codes
+//! besides: 0 after an end asked for -- the person's session started, the
+//! greeter's unit is stopped; 69 (`EX_UNAVAILABLE`) where the greeter has
+//! no connection to the daemon -- the path its command line names is no
+//! absolute one, or nothing listens there -- or lost it: its unit starts
+//! it again with a new one, three times in a minute at most, and is failed
+//! then -- what follows is the login wiring's (DQ-18,
 //! `docs/desktop/login.md`); 70 (`EX_SOFTWARE`) where GTK cannot start.
 
 use std::cell::{Cell, RefCell};
@@ -34,6 +37,7 @@ use std::task::Poll;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_arguments::Invocation;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::translation;
 use atomos_greeter_model::conversation::Finish;
@@ -43,62 +47,55 @@ use atomos_login_client::connection::{self, REPLY_WITHIN};
 use atomos_syscall_process::process::Signal;
 
 use crate::clock::{self, Now};
+use crate::command_line;
 use crate::greeter::Greeter;
 use crate::messages::DOMAIN;
 use crate::window::{Journal, Window};
 
 /// The exit code of a greeter with no connection to the daemon, or one
-/// lost: `EX_UNAVAILABLE`.
-pub const UNAVAILABLE: u8 = 69;
+/// lost: `EX_UNAVAILABLE`, as its tree's table says it.
+pub const UNAVAILABLE: u8 = command_line::UNAVAILABLE.status;
 
-/// The exit code of a greeter whose toolkit could not start: `EX_SOFTWARE`.
-pub const SOFTWARE: u8 = 70;
+/// The exit code of a greeter whose toolkit could not start: `EX_SOFTWARE`,
+/// as its tree's table says it.
+pub const SOFTWARE: u8 = command_line::SOFTWARE.status;
 
 /// The option that names the login daemon's socket, followed by its
-/// absolute path: the one option the greeter takes, `--version` aside.
+/// absolute path: the one option the greeter takes
+/// ([`command_line::LOGIN_SOCKET`]), as a word.
 pub const LOGIN_SOCKET: &str = "--login-socket";
 
-/// Why the command line names no path of the login daemon's socket.
+/// Why the command line names no path of the login daemon's socket the
+/// greeter connects to: its tree requires the option and its path, so
+/// only a path that is no absolute one is left to refuse here.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 enum CommandLine {
-    /// No [`LOGIN_SOCKET`].
+    /// No [`LOGIN_SOCKET`], which the tree's reading never gives.
     #[error("no {} PATH names the login daemon's socket", LOGIN_SOCKET)]
     NoLoginSocket,
-    /// [`LOGIN_SOCKET`] without the path after it.
-    #[error("{} needs the path of the login daemon's socket", LOGIN_SOCKET)]
-    NoPath,
     /// A path that is not absolute.
     #[error("{} needs an absolute path, not \"{}\"", LOGIN_SOCKET, .0.display())]
     RelativePath(PathBuf),
-    /// An argument the greeter does not know.
-    #[error("unknown argument {:?}; known: {} PATH, --version", .0, LOGIN_SOCKET)]
-    Unknown(String),
 }
 
-/// The path of the login daemon's socket `arguments` name: exactly
-/// [`LOGIN_SOCKET`] and an absolute path.
-fn login_socket(arguments: &[String]) -> Result<PathBuf, CommandLine> {
-    match arguments {
-        [] => Err(CommandLine::NoLoginSocket),
-        [option] if option == LOGIN_SOCKET => Err(CommandLine::NoPath),
-        [option, path] if option == LOGIN_SOCKET => {
-            let path = PathBuf::from(path);
-            if path.is_absolute() {
-                Ok(path)
-            } else {
-                Err(CommandLine::RelativePath(path))
-            }
-        }
-        [option, _, unknown, ..] if option == LOGIN_SOCKET => {
-            Err(CommandLine::Unknown(unknown.clone()))
-        }
-        [unknown, ..] => Err(CommandLine::Unknown(unknown.clone())),
+/// The path of the login daemon's socket `invocation` names: an absolute
+/// one.
+fn login_socket(invocation: &Invocation) -> Result<PathBuf, CommandLine> {
+    let path = invocation
+        .value::<PathBuf>(&command_line::LOGIN_SOCKET)
+        .ok()
+        .flatten()
+        .ok_or(CommandLine::NoLoginSocket)?;
+    if path.is_absolute() {
+        Ok(path)
+    } else {
+        Err(CommandLine::RelativePath(path))
     }
 }
 
-/// A connection to the login daemon at the socket `arguments` name.
-fn connected(arguments: &[String]) -> Result<UnixStream, Box<dyn std::error::Error>> {
-    let path = login_socket(arguments)?;
+/// A connection to the login daemon at the socket `invocation` names.
+fn connected(invocation: &Invocation) -> Result<UnixStream, Box<dyn std::error::Error>> {
+    let path = login_socket(invocation)?;
     Ok(connection::connected(&path)?)
 }
 
@@ -144,15 +141,12 @@ pub fn machine() -> Settings {
     }
 }
 
-/// Runs the greeter on the machine.
-pub fn run() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, "atomos-greeter") {
-        return ExitCode::from(status);
-    }
+/// Runs the greeter on the machine, its command line read before
+/// (`src/main.rs`, [`crate::command_line`]).
+pub fn run(invocation: &Invocation) -> ExitCode {
     // The daemon is connected to once, before GTK opens anything: a
     // greeter that cannot reach it ends before it shows a screen.
-    let socket = connected(&arguments);
+    let socket = connected(invocation);
     translation::bind_or_warn(DOMAIN, Path::new(LOCALE_DIRECTORY));
     match socket {
         Ok(socket) => serve(machine(), socket, ended_by_signal()),

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-secret-service --version` says: the one line every atomos
-//! program says, through `atomos_version::Identity` (decision 0068) -- and
-//! what it says of an argument it does not take.
+//! What `atomos-secret-service` says to its arguments: to `--version`,
+//! `--help` and a word it does not know what its tree says; and to none,
+//! in a session that names no runtime directory or no bus, why it ends.
 
-use atomos_journal::message::secret_service::{
-    SECRET_SERVICE_ARGUMENTS_REFUSED, SECRET_SERVICE_NOT_STARTED,
-};
+use atomos_journal::message::secret_service::SECRET_SERVICE_NOT_STARTED;
 use atomos_testkit::run::Run;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-secret-service");
@@ -19,34 +17,20 @@ fn said_once_at_error(stderr: &[u8], message: &atomos_catalogue::Entry) -> bool 
     said.lines().count() == 1 && said.starts_with(&format!("<3>[{}] ", message.id))
 }
 
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_secret_service::command_line::COMMAND_LINE`: the help, the
+/// version line of decision 0068, GNU's refusal said in the journal at
+/// error with the usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Run::new(PROGRAM)
-        .args(["--version"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!(
-            "{}\n",
-            atomos_version::Identity::of("atomos-secret-service")
-        )
-    );
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
-}
-
-#[test]
-fn an_argument_the_program_does_not_take_is_refused() {
-    let out = Run::new(PROGRAM)
-        .args(["--serve"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(out.status.code(), Some(2), "{out:?}");
-    assert!(
-        said_once_at_error(&out.stderr, &SECRET_SERVICE_ARGUMENTS_REFUSED)
-            && String::from_utf8_lossy(&out.stderr).contains("--serve"),
-        "{out:?}"
+        atomos_testkit::command_line::unanswered_at(
+            std::path::Path::new(PROGRAM),
+            &atomos_secret_service::command_line::COMMAND_LINE,
+            Some(atomos_journal::Priority::Error)
+        ),
+        Vec::<String>::new()
     );
 }
 

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What `atomos-settingsd` does run as a program: says its version, as
-//! every atomos program does (decision 0068); finds its buses where the
-//! environment names them, as every D-Bus client does, and the compositor
-//! on the connection it was handed (`WAYLAND_SOCKET`) -- never on the
-//! public display (R22.34); finds the person's graphical session in
-//! logind's record of them (`/run/systemd/users/<uid>`); tells systemd it
-//! is ready; ends, said at error priority, when it cannot start or a bus
-//! it serves on is gone, for systemd to start it again.
+//! What `atomos-settingsd` does run as a program: answers its command
+//! line as its tree says, `--help` and `--version` among it; finds its
+//! buses where the environment names them, as every D-Bus client does,
+//! and the compositor on the connection it was handed (`WAYLAND_SOCKET`)
+//! -- never on the public display (R22.34); finds the person's graphical
+//! session in logind's record of them (`/run/systemd/users/<uid>`); tells
+//! systemd it is ready; ends, said at error priority, when it cannot start
+//! or a bus it serves on is gone, for systemd to start it again.
 //!
 //! logind's record is the test's own: `main` gives the test, before any
 //! thread is made (which the kernel requires, and a libtest harness
@@ -46,17 +46,18 @@ use common::logind::{self, Losses, Said};
 /// The program as built.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-settingsd");
 
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Run::new(PROGRAM)
-        .args(["--version"])
-        .output()
-        .expect("the program runs");
-    assert!(out.status.success(), "{out:?}");
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_settingsd::command_line::COMMAND_LINE`: the help, the version
+/// line of decision 0068, GNU's refusal with the usage status).
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-settingsd"))
+        atomos_testkit::command_line::unanswered(
+            std::path::Path::new(PROGRAM),
+            &atomos_settingsd::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
 
 fn the_program_without_its_system_bus_says_so_and_ends() {
@@ -128,8 +129,8 @@ fn trials(arguments: &atomos_test_harness::Arguments) -> Vec<Trial> {
     };
     let tests: [(&str, fn()); 5] = [
         (
-            "the_program_says_its_version_and_the_commit_it_was_built_from",
-            the_program_says_its_version_and_the_commit_it_was_built_from,
+            "the_program_answers_its_command_line_as_its_tree_says",
+            the_program_answers_its_command_line_as_its_tree_says,
         ),
         (
             "the_program_without_its_system_bus_says_so_and_ends",

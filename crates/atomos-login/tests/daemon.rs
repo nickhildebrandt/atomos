@@ -1054,6 +1054,10 @@ fn verified_bytes(bed: &Bed, account: Option<&str>, written: Vec<u8>) -> (Option
     )
 }
 
+/// Verifies: REQ-LOGIN-32. Technique: decision-table -- the right
+/// password, in its normal form, a wrong one, an account that waits, no
+/// person of the machine, no account. Oracle: specification (REQ-LOGIN-32's
+/// statuses, the wait's seconds on standard output).
 #[test]
 fn verify_is_zero_for_the_right_password_alone_and_counts_with_the_greeter() {
     let bed = Bed::new(&Made::default());
@@ -1069,7 +1073,7 @@ fn verify_is_zero_for_the_right_password_alone_and_counts_with_the_greeter() {
     for _ in 0..FREE {
         assert_eq!(
             verified(&bed, Some("alice"), "wrong"),
-            (Some(1), String::new())
+            (Some(4), String::new())
         );
     }
     // The console's failures hold the greeter, and the greeter's wait
@@ -1082,15 +1086,18 @@ fn verify_is_zero_for_the_right_password_alone_and_counts_with_the_greeter() {
     assert_eq!(
         verified(&bed, Some("alice"), "right"),
         (
-            Some(2),
+            Some(1),
             format!("Too many failed attempts: the next is taken in {FIRST_WAIT} s.\n")
         )
     );
     // No person of this machine, and no account at all.
-    assert_eq!(verified(&bed, Some("nobody"), "right").0, Some(1));
+    assert_eq!(verified(&bed, Some("nobody"), "right").0, Some(4));
     assert_eq!(verified(&bed, None, "right").0, Some(3));
 }
 
+/// Verifies: REQ-LOGIN-33. Technique: boundary -- bytes that are no UTF-8,
+/// and more than PAM hands a module. Oracle: specification (refused with
+/// REQ-LOGIN-32's 4; the daemon never asked, the account's run untouched).
 #[test]
 fn verify_refuses_what_is_no_password_pam_gave_without_asking() {
     let bed = Bed::new(&Made::default());
@@ -1098,15 +1105,19 @@ fn verify_refuses_what_is_no_password_pam_gave_without_asking() {
     // daemon never asked -- the account's run is untouched.
     assert_eq!(
         verified_bytes(&bed, Some("alice"), b"r\xffght\0".to_vec()),
-        (Some(1), String::new())
+        (Some(4), String::new())
     );
     assert_eq!(
         verified_bytes(&bed, Some("alice"), vec![b'a'; 4096]),
-        (Some(1), String::new())
+        (Some(4), String::new())
     );
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-34. Technique: fault-injection -- a module that
+/// refuses and says why, one that fails closed, a daemon that is not
+/// there. Oracle: specification (what the module said, and refused with 4;
+/// 3 where there is no verdict).
 #[test]
 fn verify_says_what_the_daemon_says_and_fails_closed() {
     let bed = Bed::new(&Made {
@@ -1126,7 +1137,7 @@ fn verify_says_what_the_daemon_says_and_fails_closed() {
     });
     assert_eq!(
         verified(&bed, Some("alice"), "right"),
-        (Some(1), "No, says the module.\n".to_owned())
+        (Some(4), "No, says the module.\n".to_owned())
     );
     // A daemon that fails closed, and one that is not there.
     let bed = Bed::new(&Made {
@@ -1759,4 +1770,39 @@ fn a_connection_the_daemon_has_no_descriptor_for_is_waited_out_said_and_answered
     // Every doubling the run reached was said, and no failure past it.
     let last = refusals.last().map_or(0, |(_, (count, _))| *count);
     assert!(last <= failed && failed < 2 * last, "{said:?}");
+}
+
+/// A stack whose one module runs a program that reads the password and
+/// ends with `status`, held for the daemon's whole life as every stack is.
+fn ending_with(status: u8) -> &'static str {
+    format!(
+        "auth required pam_exec.so expose_authtok quiet /bin/sh -c [tr -d '\\000' >/dev/null; \
+         exit {status}]\naccount required pam_permit.so\n"
+    )
+    .leak()
+}
+
+/// Verifies: REQ-LOGIN-32. Technique: decision-table -- a program
+/// `pam_exec` runs ending with 0, and with each status `atomos-login
+/// verify` gives besides: 1, 2, 3 and 4. Oracle: specification (`pam_exec(8)`:
+/// the module succeeds where the program ends with 0 and fails alike for
+/// every other status -- so that the renumbering of 2026-12-27, a refusal
+/// 1 -> 4 and the account's wait 2 -> 1, changes no stack's verdict).
+#[test]
+fn pam_exec_reads_only_whether_its_program_ended_with_zero() {
+    let verdict = |stack: &'static str| {
+        let bed = Bed::new(&Made {
+            stack,
+            ..Made::default()
+        });
+        let mut greeter = bed.connect(Caller::Greeter);
+        step(greeter.call("Begin", &json!({"account": "alice"})));
+        greeter.call("Answer", &json!({"answer": "any"}))
+    };
+    assert!(verdict(ending_with(0)).is_ok());
+    let failed = verdict(ending_with(1));
+    assert!(failed.is_err(), "{failed:?}");
+    for stack in [ending_with(2), ending_with(3), ending_with(4)] {
+        assert_eq!(verdict(stack), failed, "{stack}");
+    }
 }

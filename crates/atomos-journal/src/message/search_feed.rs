@@ -10,24 +10,6 @@
 use super::declaration::messages;
 
 messages! {
-    /// The search feed was started with an argument, and ended.
-    SEARCH_FEED_NOT_STARTED = {
-        id: "search-feed-not-started",
-        message_id: 0x6de4_3943_18b6_4102_b76b_68de_fb53_8a48,
-        kind: Operational,
-        category: Build,
-        title: "The search feed was started with an argument and ended",
-        explanation: "atomos-search-feed is started by its socket unit, one \
-                      instance for each connection, which it is handed as its \
-                      standard input, and takes no argument but --version. It \
-                      was given another, and ended at once with status 2; the \
-                      entry says how it is run.",
-        remedy: "Nothing, where a person started it by hand: it is started by \
-                 its socket. Where its unit gives it an argument, the unit is \
-                 a fault of the version: report it.",
-        finding: None,
-    };
-
     /// The search feed did not serve the connection it was started for.
     SEARCH_FEED_CONNECTION_NOT_SERVED = {
         id: "search-feed-connection-not-served",
