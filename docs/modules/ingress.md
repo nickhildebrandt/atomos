@@ -43,7 +43,10 @@ What the build writes:
   which its group may write.
 - **The units**, one job each, which the diagram in
   [decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md#placement-and-privileges-2026-12-16)
-  draws:
+  draws, each starting the program with one of its commands (`load`,
+  `unload`, `attach`, `detach`, `attach-card`, `detach-card`, `assess`,
+  `clients`; it answers `--help` and `--version` as every program does, and
+  refuses an attachment that does not read before it does anything):
   - `atomos-ingress.service`, `/usr/lib/atomos/atomos-ingress load`: a
     oneshot that stays active once it has exited. It loads the object --
     the kernel's verifier its first judge -- writes the budgets, pins the
