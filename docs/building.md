@@ -198,17 +198,16 @@ ATOMOS_COMMIT_DATE=2026-12-13
 
 A plain `cargo build`, an editor's check or a test's build states neither,
 and its programs say `(unknown)` in place of the commit; `--from-record`
-holds no build to one of them, nor does `atomos __manual` write pages it
-could not date. Builds with and without them in one `target/` compile the
-programs anew at each switch. `ci/revision.py` refuses an `ATOMOS_COMMIT`
-or `ATOMOS_COMMIT_DATE` already set that says otherwise, so that a value
-left in a shell never names a build. It states only the top of a working
-tree of its own repository: a source archive unpacked inside another
-checkout has no revision, and is refused rather than stated as that
-checkout's commit. `-dirty` is exact: every tracked file's bytes, kind and
-owner's executable bit are held to the commit whatever the clone's
-configuration or attributes say, and a file nobody added that the
-repository does not ignore counts.
+holds no build to one of them. Builds with and without them in one
+`target/` compile the programs anew at each switch. `ci/revision.py`
+refuses an `ATOMOS_COMMIT` or `ATOMOS_COMMIT_DATE` already set that says
+otherwise, so that a value left in a shell never names a build. It states
+only the top of a working tree of its own repository: a source archive
+unpacked inside another checkout has no revision, and is refused rather
+than stated as that checkout's commit. `-dirty` is exact: every tracked
+file's bytes, kind and owner's executable bit are held to the commit
+whatever the clone's configuration or attributes say, and a file nobody
+added that the repository does not ignore counts.
 
 **The release's bytes.** The command writes the build machine's paths as
 neutral ones besides: the checkout's, cargo's home's and rustup's as
