@@ -65,3 +65,4 @@ Validate ./box.atomos.yaml · 6 steps
 warning[pool-redundancy-lowered] acknowledged: a fourth disk's room for the database; the site's hub keeps its backup
 warning[data-without-backup] acknowledged: the site's hub pulls the database's dumps every night
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for pool-redundancy-lowered, data-without-backup, unbuilt-journal-sealing

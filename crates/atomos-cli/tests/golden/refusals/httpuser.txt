@@ -10,3 +10,4 @@ error[value-refused]: tests.http: not a page a browser is asked for
    = found:    an address with a user and a password before its host (not shown)
    = help: write it as a browser's address bar has it: https://wiki.example.org/health
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html

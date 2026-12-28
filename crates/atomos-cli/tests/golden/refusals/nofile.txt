@@ -9,3 +9,4 @@ error[value-refused]: machines.name: the machine "files" is described in no file
    = found:    nothing at ./files.atomos.yaml
    = help: write the machine's file there -- a machine joins its project with a line here and a file of its own -- or name the file it is described in with the entry's `file`
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html

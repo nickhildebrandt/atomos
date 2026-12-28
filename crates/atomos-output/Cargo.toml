@@ -31,6 +31,11 @@ atomos-error = { workspace = true }
 # timeline's events, each written as atomos-json writes a value; and, in the
 # tests, the timeline read back as JSON (roadmap M0.268).
 atomos-json = { workspace = true }
+# atomos's namespace, which the manual's address a finding's page is
+# reached at is built from (decision 0319, roadmap M14.8): here, not in
+# atomos-catalogue, a shared part offered under MIT that links no member
+# of atomos's but another shared part (D-20261230-0011-4).
+atomos-namespace = { workspace = true }
 # The bytes a step has moved, written for a person by the one writer of a
 # quantity (§5d rule 55).
 atomos-quantity-notation = { workspace = true }

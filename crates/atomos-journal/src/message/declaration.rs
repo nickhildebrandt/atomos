@@ -37,13 +37,12 @@ macro_rules! messages {
             subject: None,
             title: $title,
             impact: None,
-            check: None,
-            message_id: Some(atomos_catalogue::journal::MessageId::new($message_id)),
-            logged: Some(&atomos_catalogue::journal::Logged {
+            explanation: atomos_catalogue::Explanation::Logged(&atomos_catalogue::journal::Logged {
                 explanation: $explanation,
                 remedy: $remedy,
                 finding: $finding,
             }),
+            message_id: Some(atomos_catalogue::journal::MessageId::new($message_id)),
         };)*
 
         /// Every message of the program, in the order they are declared.

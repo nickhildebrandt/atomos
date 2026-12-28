@@ -33,9 +33,6 @@
 //! - `every-construct`: the code of the protocols' crate's own protocol of
 //!   every construct, which its test `tests/every_construct.rs` compiles;
 //! - `s3`: the S3 operations' code, from the model its pins name;
-//! - `messages`: the documentation's page of the journal's messages,
-//!   `docs/warnings/journal/README.md`, from `atomos_journal::message`
-//!   (decision 0256);
 //! - `web-protocol`: the browser's seam protocol's Rust and C++, from its
 //!   CDDL schema by `atomos-cddl`, each file carrying the schema's FNV-1a
 //!   of 128 bits;
@@ -183,10 +180,6 @@ const GENERATORS: &[Generator] = &[
         writes: Writes::Files(s3_code),
     },
     Generator {
-        name: "messages",
-        writes: Writes::Files(messages),
-    },
-    Generator {
         name: atomos_cddl::protocols::WEB.name,
         writes: Writes::Files(web_protocol),
     },
@@ -234,19 +227,6 @@ fn s3_code(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
         .into_iter()
         .map(|(path, text)| (format!("{S3}/{path}"), text.into_bytes()))
         .collect())
-}
-
-/// The documentation's page of the journal's messages, from the one
-/// catalogue: written whole, whatever the workspace holds.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "a generator of whole files is a `Files`, which returns a Result for the generators that read"
-)]
-fn messages(_: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
-    Ok(vec![(
-        atomos_journal::message::PAGE.to_owned(),
-        atomos_journal::message::page().into_bytes(),
-    )])
 }
 
 /// The protocols' code, from the XML the pins of the crate at `root` name.
@@ -541,7 +521,7 @@ pub(crate) mod tests {
     /// What the check of the repository reads, each by its path from the
     /// repository's root and the path to it: named rather than the root,
     /// so that a change to any of them runs the check (M0.27).
-    const READS: [(&str, &str); 29] = [
+    const READS: [(&str, &str); 28] = [
         (
             REGISTRY,
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/generated.tsv"),
@@ -718,13 +698,6 @@ pub(crate) mod tests {
             ),
         ),
         (
-            "docs/warnings/journal/README.md",
-            concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../docs/warnings/journal/README.md"
-            ),
-        ),
-        (
             "crates/atomos-s3/",
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/atomos-s3/"),
         ),
@@ -824,7 +797,6 @@ pub(crate) mod tests {
         crates/atomos-s3/src/operation/catalogue.rs\tcargo xtask build generated s3\tcrates/atomos-s3/model/\tthe catalogue\n\
         crates/atomos-s3/src/operation/codes.rs\tcargo xtask build generated s3\tcrates/atomos-s3/model/\tthe codes\n\
         crates/atomos-s3/src/operation/enumerations.rs\tcargo xtask build generated s3\tcrates/atomos-s3/model/\tthe enumerations\n\
-        docs/warnings/journal/README.md\tcargo xtask build generated messages\tcrates/atomos-journal/src/message/\tthe page\n\
         crates/atomos-web-protocol/src/generated/mod.rs\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
         crates/atomos-web-protocol/src/generated/codec/mod.rs\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
         crates/atomos-web-protocol/src/generated/codec/command.rs\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
@@ -874,7 +846,7 @@ pub(crate) mod tests {
     fn every_generated_file_of_the_repository_is_what_its_generator_writes() {
         let checked = check(repository(), every());
         let generators = checked.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(generators, 10);
+        assert_eq!(generators, 9);
     }
 
     /// State transition: a workspace's files missing, written, then each
@@ -901,15 +873,7 @@ pub(crate) mod tests {
             first.contains(&"crates/atomos-s3/src/operation/catalogue.rs".to_owned()),
             "{first:?}"
         );
-        assert!(
-            first.contains(&"docs/warnings/journal/README.md".to_owned()),
-            "{first:?}"
-        );
-        assert_eq!(
-            std::fs::read_to_string(root.join("docs/warnings/journal/README.md")).expect("read"),
-            atomos_journal::message::page()
-        );
-        assert_eq!(check(root, every()).expect("as generated"), 10);
+        assert_eq!(check(root, every()).expect("as generated"), 9);
         assert_eq!(
             generate(root, every()).expect("nothing to do"),
             Vec::<String>::new()
@@ -942,7 +906,7 @@ pub(crate) mod tests {
             "outside"
         );
         assert!(!extra.exists());
-        assert_eq!(check(root, every()).expect("as generated"), 10);
+        assert_eq!(check(root, every()).expect("as generated"), 9);
     }
 
     /// Generators named run alone, and a name of none is refused before
@@ -973,7 +937,7 @@ pub(crate) mod tests {
         assert_eq!(
             refused.to_string(),
             "`tools` is no generator of `cargo xtask build generated`: requirements, build-host, \
-             vocabulary, outcomes, wayland, every-construct, s3, messages, web-protocol, icons"
+             vocabulary, outcomes, wayland, every-construct, s3, web-protocol, icons"
         );
     }
 
