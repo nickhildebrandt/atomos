@@ -186,10 +186,10 @@ impl Home {
 fn mount_of(file: &OwnedFd) -> Result<(u64, bool), Errno> {
     // Every kernel atomos runs (6.12) says a file's mount (since 5.8).
     let asked = atomos_syscall::fs::statx(file, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID)?;
-    let root = StatxAttributes::MOUNT_ROOT.bits();
+    let root = StatxAttributes::MOUNT_ROOT;
     Ok((
         asked.stx_mnt_id,
-        asked.stx_attributes_mask & root != 0 && asked.stx_attributes & root != 0,
+        asked.stx_attributes_mask.contains(root) && asked.stx_attributes.contains(root),
     ))
 }
 

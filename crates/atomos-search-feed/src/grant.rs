@@ -181,8 +181,8 @@ fn is_home(mount: &Mount) -> bool {
 /// Whether `file` is the root of a mount.
 fn is_mount_root(file: &OwnedFd) -> Result<bool, Errno> {
     let asked = atomos_syscall::fs::statx(file, "", AtFlags::EMPTY_PATH, StatxFlags::TYPE)?;
-    let root = StatxAttributes::MOUNT_ROOT.bits();
-    Ok(asked.stx_attributes_mask & root != 0 && asked.stx_attributes & root != 0)
+    let root = StatxAttributes::MOUNT_ROOT;
+    Ok(asked.stx_attributes_mask.contains(root) && asked.stx_attributes.contains(root))
 }
 
 /// The mount `mount` as a dataset of the home `home`, whose own mount is

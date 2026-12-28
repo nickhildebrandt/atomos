@@ -206,6 +206,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/fs/fanotify.rs` -- rustix has no fanotify(7)
 - own -> `src/fs/handed.rs` -- a place a unit was handed, judged by the object mounted there
 - own -> `src/fs/handle.rs` -- rustix has no `name_to_handle_at(2)`
+- own -> `src/fs/permissions.rs` -- `fchmodat2(2)` and `fchownat(2)`, written from chmod(2) and chown(2); nothing of rustix (roadmap M24.31)
 - own -> `src/landlock.rs` -- rustix has no Landlock (decision 0139)
 - own -> `src/lib.rs`
 - own -> `src/malformed.rs` -- the one refusal of bytes the kernel writes that are not what it writes, for every reader of this crate that takes records apart by safe code

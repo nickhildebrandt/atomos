@@ -510,6 +510,20 @@ mod tests {
         "Sync for Region",
         "a part's bytes",
         "a part's bytes written",
+        // the calls atomos's own commands make (roadmap M24.31, the
+        // syscallcommands block; decision 0125's surface, the study
+        // corecommands' list): a file's permission bits and owner changed
+        // through a name or a descriptor, its extended attributes through
+        // a descriptor, and bytes moved between descriptors in the kernel.
+        "fchmodat2",
+        "fchownat",
+        "fgetxattr",
+        "flistxattr",
+        "fsetxattr",
+        "fremovexattr",
+        "splice",
+        "tee",
+        "sendfile",
     ];
 
     #[test]

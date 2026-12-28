@@ -6392,9 +6392,12 @@ group) and fails the step that left a process running
     file. A move of what exists already -- a file renamed by a person, a
     directory into the trash, a laid tree into its name, a folder an
     operation made under a hidden name -- is the same module's `moved`,
-    `Existing::Refused` where nothing may be overwritten. A file system
-    that refuses `RENAME_NOREPLACE` (NFS, 9p, FUSE) is answered by its one
-    fallback, and no program writes another: a file or a link takes the
+    `Existing::Refused` where nothing may be overwritten; two names that
+    trade what they hold, at once (`mv --exchange`), are its `exchanged`,
+    `RENAME_EXCHANGE`, emulated on no file system that lacks it, which
+    answers `EINVAL` (REQ-FILE-8). A file system that refuses
+    `RENAME_NOREPLACE` (NFS, 9p, FUSE) is answered by its one fallback,
+    and no program writes another: a file or a link takes the
     name by `linkat(2)`, which a name taken in between refuses, and then
     loses its old one; a directory by `mkdirat(2)`, which a name taken in
     between refuses, and `rename(2)` over the empty directory made, which

@@ -14,6 +14,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use atomos_syscall_process::Errno;
 
 use super::{Advice, FallocateFlags, MemfdFlags, OFlags, SealFlags, SeekFrom};
+use crate::io::kernel_offset;
 use crate::path::Argument;
 use crate::raw;
 
@@ -182,11 +183,10 @@ pub fn copy_file_range(
     to_offset: &mut u64,
     length: usize,
 ) -> Result<usize, Errno> {
-    let mut source = i64::try_from(*from_offset).map_err(|_| Errno::INVAL)?;
-    let mut target = i64::try_from(*to_offset).map_err(|_| Errno::INVAL)?;
+    let mut source = kernel_offset(*from_offset)?;
+    let mut target = kernel_offset(*to_offset)?;
     let copied =
         raw::fs::copy_file_range(from.as_fd(), &mut source, to.as_fd(), &mut target, length)?;
-    // The kernel moves both forward from where they were, never below zero.
     *from_offset = source.unsigned_abs();
     *to_offset = target.unsigned_abs();
     Ok(copied)
