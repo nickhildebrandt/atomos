@@ -617,7 +617,7 @@ fn a_project_s_allowance_holds_on_its_machines_for_the_networks_they_serve() {
 /// Verifies: S-REF-3. Technique: partition. Oracle: specification.
 #[test]
 fn an_allowance_narrowed_to_a_machine_that_asks_nobody_upstream_is_refused() {
-    // A class's devices are handed their addresses: `lan` hands them out
+    // A class's machines are handed their addresses: `lan` hands them out
     // for it, a line more before the allowance.
     for (instances, file, handed, line) in [
         (

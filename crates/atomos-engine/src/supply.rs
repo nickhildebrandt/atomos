@@ -321,7 +321,7 @@ fn hear(
 }
 
 /// What the indexes `heard` names say, each taken from where it heard the
-/// archive -- the build machine's mirrors, or the imports of
+/// archive -- the build host's mirrors, or the imports of
 /// snapshot.debian.org a record's or a lock list's state is in -- held to
 /// the hash its path names, and every place passed over for it said with
 /// the release files'.
@@ -373,7 +373,7 @@ fn supply((heard, read): (&Heard, &Read), plan: &Plan, cache: &Cache) -> Result<
 }
 
 /// Where this build reaches Debian's archives ([`crate::mirror::race`]):
-/// as the build machine's `setting` names them, from the mirror its last
+/// as the build host's `setting` names them, from the mirror its last
 /// race chose, or from the winner of a race run now -- each candidate asked
 /// by a fetcher of `fetcher`'s scheduler of its own, stopped once the race
 /// is decided: what the losers still fetch ends there. Nothing is raced

@@ -185,7 +185,7 @@ const FILES_BY_STICK: &[crate::common::administrator::Acknowledged] =
     &[crate::common::administrator::Acknowledged {
         warning: "updates-by-stick-alone",
         because: "the file server is on a network with a pool alone and keeps no vault, so \
-                  versions reach it by its installer stick alone",
+                  versions reach it by its installation medium alone",
     }];
 
 /// The flagship example's project copied into `at/office`, every file of

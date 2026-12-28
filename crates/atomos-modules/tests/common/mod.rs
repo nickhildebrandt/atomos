@@ -653,7 +653,7 @@ pub(crate) fn the_desk_testing(tests: &str) -> atomos_config::schema::Config {
 
 /// Berlin's router of a project of two sites linked by `WireGuard` (Q-274):
 /// it runs `lan-ber`, goes out by `uplink-ber` with an address its provider
-/// hands it, and dials Hamburg's router at its fixed address, `lan-ham`
+/// hands it, and dials Hamburg's router at its static address, `lan-ham`
 /// behind it.
 pub(crate) fn linked_router() -> atomos_config::schema::Config {
     let source = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \

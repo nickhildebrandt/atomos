@@ -299,7 +299,7 @@ fn on_the_way(to: &str, home: Option<&str>) -> Vec<String> {
 /// Who the copy belongs to, resolved against the image's own accounts.
 ///
 /// A name rather than a number is the usual case and the readable one, and it
-/// is resolved **in the image** rather than on the build machine: `www-data`
+/// is resolved **in the image** rather than on the build host: `www-data`
 /// is 33 in a Debian image and something else entirely on the machine
 /// somebody happens to be building from.
 fn owner_of(image: &Rootfs, step: &Step) -> Result<Owner, Error> {

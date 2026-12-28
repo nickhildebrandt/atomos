@@ -265,12 +265,12 @@ pub struct Image {
     pub format: Format,
     /// The UKI: the file itself, or what the disk holds where the firmware
     /// looks -- or, where that is systemd-boot, the newest version's it
-    /// starts, or on an installer medium the UKI of the entry its menu
+    /// starts, or on an installation medium the UKI of the entry its menu
     /// begins on, its `default`.
     pub uki: Vec<u8>,
     /// What starts that UKI where an entry of systemd-boot's starts it -- a
     /// version's system entry (decision 0061), or a machine's on an
-    /// installer medium: nothing for a UKI, a disk that holds it where the
+    /// installation medium: nothing for a UKI, a disk that holds it where the
     /// firmware looks, or one with no boot loader to start it by.
     pub started: Option<Started>,
     /// The list of the partitions the machine may create its pools on, as
@@ -302,7 +302,7 @@ pub struct Started {
     /// ([`crate::boot_entries::started`]): a version's system entry under
     /// `loader/entries/`, its boot counter with it where it has one --
     /// `atomos_20261209t0130z+2-1.conf` -- as systemd-boot reads and renames
-    /// it; on an installer medium the machine's entry, which counts
+    /// it; on an installation medium the machine's entry, which counts
     /// nothing.
     pub name: String,
     /// The boot loader the firmware starts it by: systemd-boot under
@@ -1361,7 +1361,7 @@ impl Fat<'_> {
     }
 
     /// The UKI the disk starts, on a disk whose system is in a slot
-    /// (decision 0061) or an installer medium, as the one model of
+    /// (decision 0061) or an installation medium, as the one model of
     /// systemd-boot's menu says it ([`crate::boot_entries`], [`started_of`]):
     /// of every UKI under `EFI/Linux/` only what the menu reads of it
     /// ([`crate::uki::menu_part`]), every `.conf` under `loader/entries/`

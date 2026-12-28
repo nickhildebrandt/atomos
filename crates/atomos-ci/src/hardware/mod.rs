@@ -6,7 +6,7 @@
 //!
 //! `run` asks the machine under test one claim. It copies the harness's
 //! program -- `atomos-hardware-harness`, which links the product the
-//! driver does not, built on a build machine and named with `--program`:
+//! driver does not, built on a build host and named with `--program`:
 //! the driver builds nothing, as nothing is built where it runs -- over
 //! SSH into the machine's `/run/atomos-hardware-harness/`, where it stays
 //! until the machine's next boot empties that memory file system; starts it
@@ -87,7 +87,7 @@ commands:
       [--within <seconds>] <claim> [--cycles <n>] [--seconds <n>] [--samples <n>]
       [--app <app>]
                      one claim asked of the machine under test: the harness's program
-                     (built on a build machine, named with --program) copied into the
+                     (built on a build host, named with --program) copied into the
                      machine's /run, started there as a unit of root's, looked at until
                      it ended -- within what its numbers size unless --within says --
                      and its record kept in the trend
@@ -488,7 +488,7 @@ impl Numbers {
 pub struct Run {
     /// The machine.
     pub remote: Remote,
-    /// The harness's program, built on a build machine.
+    /// The harness's program, built on a build host.
     pub program: PathBuf,
     /// The trend file, where not the machine's default.
     pub trend: Option<PathBuf>,
@@ -774,7 +774,7 @@ fn read_run(rest: &[String]) -> Result<Run, Error> {
     })?;
     let program = program.ok_or(Error::Missing {
         command: "run",
-        what: "--program, the harness's program built on a build machine",
+        what: "--program, the harness's program built on a build host",
     })?;
     let claim = claim.ok_or(Error::Missing {
         command: "run",
@@ -855,7 +855,7 @@ fn read_reboot(rest: &[String]) -> Result<Reboot, Error> {
         (true, None) => {
             return Err(Error::Missing {
                 command: "reboot",
-                what: "--program with --rollback, the harness's program built on a build machine",
+                what: "--program with --rollback, the harness's program built on a build host",
             });
         }
         (false, Some(_)) => {
@@ -2146,7 +2146,7 @@ mod tests {
             refused("run --machine laptop camera"),
             Error::Missing {
                 command: "run",
-                what: "--program, the harness's program built on a build machine"
+                what: "--program, the harness's program built on a build host"
             }
         );
         assert_eq!(
@@ -2485,7 +2485,7 @@ mod tests {
             refused("reboot --machine laptop --reason trial --rollback"),
             Error::Missing {
                 command: "reboot",
-                what: "--program with --rollback, the harness's program built on a build machine"
+                what: "--program with --rollback, the harness's program built on a build host"
             }
         );
         assert_eq!(

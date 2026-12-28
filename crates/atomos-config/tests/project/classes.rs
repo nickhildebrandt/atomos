@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A class of machines: its devices named by their machine ids and told
+//! A class of machines: its machines named by their machine ids and told
 //! apart, and what its file may not say -- nothing one device makes for
 //! itself, each refusal of rule 4 a test of its own.
 
@@ -72,9 +72,9 @@ fn a_class_s_file_is_refused_a_card_s_hardware_address() {
         ("desk", DESK),
         ("kiosk", card),
     ])
-    .expect_err("one device's card");
+    .expect_err("one machine's card");
     // Requirement: a class's refused hardware address names the slot first,
-    // and how to read it on a device of the class (round 15, rule 4; the
+    // and how to read it on a machine of the class (round 15, rule 4; the
     // benchgate measurement of 2026-12-22, whose first remedy named the
     // address a class refuses). Technique: an example of the refused
     // partition. Oracle: the rule -- a class binds by the PCI slot, as udev
@@ -97,7 +97,7 @@ fn a_class_s_file_is_refused_a_card_s_hardware_address() {
         "{}",
         atomos_error::said(&refused)
     );
-    // A slot every device of the class has.
+    // A slot every machine of the class has.
     office(&[
         ("gw", ROUTER),
         ("files", SERVER),
@@ -248,7 +248,7 @@ fn kiosk(rest: &str) -> String {
 fn a_class_s_vault_holds_only_what_every_device_shares() {
     // Rule 4: the passphrase of the network every device joins -- nothing
     // one device makes for itself. A class is pulled by no backup hub: its
-    // devices have no fixed address one could reach them at (Q-454).
+    // devices have no static address one could reach them at (Q-454).
     let class = of_shared(SHARED, "kiosk", &kiosk("")).expect("a class that shares");
     let fields: Vec<(&str, String)> = class
         .references()
@@ -299,7 +299,7 @@ fn a_class_is_refused_a_tunnel_s_key() {
 
 #[test]
 fn a_class_s_file_is_refused_a_host_name_of_its_own() {
-    // Rule 4: a class's host name is each device's, its class's and its
+    // Rule 4: a class's host name is each machine's, its class's and its
     // machine ID's, made at boot -- never one the build writes.
     let Err(Error::Parse {
         path,

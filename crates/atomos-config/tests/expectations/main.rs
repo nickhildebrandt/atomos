@@ -148,7 +148,7 @@ fn decides(check: &Check, tool: &str, answer: &str) -> bool {
 /// before the check is asked, and the check's own. A claim about the
 /// machine's processes reads every process `/proc` lists, and a test asks
 /// it of its own alone (CONTRIBUTING.md §5d rule 43): a
-/// build machine's thousands of processes, of the account that runs the
+/// build host's thousands of processes, of the account that runs the
 /// tests, made a kiosk's scan of each process's owner and command line
 /// take more than a minute at a load of 263 (the flakes job's third row,
 /// 2026-12-28), and another run's process may be taken for the test's.

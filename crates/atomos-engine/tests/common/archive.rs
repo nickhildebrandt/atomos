@@ -17,7 +17,7 @@ use atomos_modulekit::upstream::{Release, Upstream};
 pub(crate) const TRIXIE: &str = "debian/dists/trixie/InRelease";
 pub(crate) const SECURITY: &str = "debian-security/dists/trixie-security/InRelease";
 
-/// And where Debian's network serves them, which a build machine that
+/// And where Debian's network serves them, which a build host that
 /// names no mirror asks.
 pub(crate) const TRIXIE_AT: &str = "http://deb.debian.org/debian/dists/trixie/InRelease";
 pub(crate) const SECURITY_AT: &str =

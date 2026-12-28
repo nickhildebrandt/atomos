@@ -48,7 +48,7 @@ and its `models` stage runs them.
 
 ProVerif and Tamarin are the two provers in wide use for protocols like
 this one; both prove properties for unboundedly many sessions. They were
-compared on December 24, 2026, on a build machine, on the composition
+compared on December 24, 2026, on a build host, on the composition
 reduced to its core -- one exporter, one quote each way -- and on the same
 model without the exporter in the quote. Both proved the agreement and
 both found the relay attack once the exporter was gone. ProVerif took

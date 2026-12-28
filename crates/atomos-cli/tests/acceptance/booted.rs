@@ -88,7 +88,7 @@ fn the_flags_of(described: &atomos_qemu::machine::Machine) -> String {
 fn the_oldest_processor_hashes_with_the_best_its_model_has_whatever_the_host() {
     // Requirement: a machine started on a named model is held to its
     // model's driver, never the host's (roadmap M15.87; the host of the
-    // build machines has SHA-NI, Haswell has none). Technique: example of
+    // build hosts has SHA-NI, Haswell has none). Technique: example of
     // the one model a test starts on. Oracle: Linux 6.12's `sha256_ssse3`
     // order, AVX2's with AVX2 and BMI2.
     let model = atomos_hardware::level::BASELINE.oldest_model();

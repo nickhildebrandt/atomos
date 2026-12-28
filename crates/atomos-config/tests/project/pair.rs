@@ -272,7 +272,7 @@ fn what_only_one_machine_can_hold_is_refused_on_a_pair() {
             "  - network: uplink\n    role: consumer\n    address: 203.0.113.7\n    gateway: \
              203.0.113.1\nvault:\n  unlock: passphrase\n",
             "networks.address",
-            "a fixed address on a network a pair does not provide",
+            "a static address on a network a pair does not provide",
         ),
         (
             "  - network: uplink\n    pppoe:\n      username: isp\n      password: \

@@ -6,9 +6,9 @@
 //!
 //! A file system of its own, so that a run that writes more than its room
 //! is refused by the kernel -- `ENOSPC`, which the program that wrote says
-//! -- and nothing the programs write reaches the build machine's disk, or
+//! -- and nothing the programs write reaches the build host's disk, or
 //! takes from another build's. Its bytes are memory, and swap where the
-//! kernel moves them there: what a build machine needs is the largest room
+//! kernel moves them there: what a build host needs is the largest room
 //! of a run, in memory and swap together ([`Machine::holds`]), and each run
 //! that much free as it starts, under its control group's limit
 //! ([`Free::holds`]), and a kernel
@@ -182,7 +182,7 @@ impl Own {
     }
 }
 
-/// What the build machine has for the rooms of its runs: its memory and
+/// What the build host has for the rooms of its runs: its memory and
 /// its swap, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Machine {
@@ -224,11 +224,11 @@ impl Machine {
     }
 }
 
-/// A room larger than the build machine's memory and swap together.
+/// A room larger than the build host's memory and swap together.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "a step's programs may write {room}{}, which this machine cannot hold: it has {} of memory \
-     and {} of swap, and what they write is held in those (Q-308). A build machine needs \
+     and {} of swap, and what they write is held in those (Q-308). A build host needs \
      memory and swap together of at least the largest room a step of its build may write",
     because(.room.why()),
     sized(.machine.memory),
@@ -244,7 +244,7 @@ pub struct Short {
 /// Where the kernel's control groups are, its version 2 hierarchy.
 const GROUPS: &str = "/sys/fs/cgroup";
 
-/// What the build machine has free for a run's room as the run starts
+/// What the build host has free for a run's room as the run starts
 /// (Q-308): the memory its kernel could give programs without swapping
 /// and the swap unused, which is what the run's tmpfs is held in -- less
 /// than the machine has where atomos, another build or anything else
@@ -328,7 +328,7 @@ impl Free {
     }
 }
 
-/// A room larger than what the build machine has free as its run starts.
+/// A room larger than what the build host has free as its run starts.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "a step's programs may write {room}{}, more than this machine has free for them now: {} of \
@@ -509,7 +509,7 @@ mod tests {
             error.to_string(),
             "a step's programs may write 2GiB in 1 files (a test's), which this machine cannot \
              hold: it has 1GiB of memory and 1073741823B of swap, and what they write is held in \
-             those (Q-308). A build machine needs memory and swap together of at least the \
+             those (Q-308). A build host needs memory and swap together of at least the \
              largest room a step of its build may write"
         );
         let without = Machine {

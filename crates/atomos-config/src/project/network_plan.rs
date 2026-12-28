@@ -7,7 +7,7 @@
 //!
 //! - Each network's range is its own, and each subdomain one network's,
 //!   and hides no name of the project's.
-//! - Each fixed address is one host's on its network -- a machine's, its
+//! - Each static address is one host's on its network -- a machine's, its
 //!   provider's, a `WireGuard` peer's -- and none is in the run its provider
 //!   hands out.
 //! - Each VLAN id is one network's among those the machines of one site are
@@ -389,7 +389,7 @@ impl Hosts {
 /// Every single machine's address on a network the project provides where
 /// its file writes none: derived from its name, among the hosts of the
 /// network's range outside the run its provider hands out, past every host
-/// held already -- its provider's, a fixed address another machine writes, a
+/// held already -- its provider's, a static address another machine writes, a
 /// `WireGuard` peer's, and one derived from a name before it. The names are
 /// taken in their order, never the files': of two that lead to one host, the
 /// one that sorts first holds it, and the other takes the next free one, and
@@ -618,7 +618,7 @@ fn attachment_on<'a>(networks: &'a [Attachment], network: &str) -> Option<(usize
         .find(|(_, attachment)| attachment.network.value == network)
 }
 
-/// Who holds a fixed address on a network.
+/// Who holds a static address on a network.
 #[derive(Debug, Clone, Copy)]
 enum Holder<'a> {
     /// A machine, at the address its file writes.
@@ -633,7 +633,7 @@ enum Holder<'a> {
     Pair { name: &'a str, written: bool },
 }
 
-/// A fixed address on a network, its holder, and the line it is written at.
+/// A static address on a network, its holder, and the line it is written at.
 struct Held<'a> {
     network: &'a str,
     host: u32,
@@ -708,7 +708,7 @@ fn of_its_file(file: &str, primary: &str) -> Option<String> {
     (file != primary).then(|| file.to_owned())
 }
 
-/// Every fixed address the files of the single machines `apart` write --
+/// Every static address the files of the single machines `apart` write --
 /// files refused as a whole, read for what they tell the others: they hold
 /// those hosts as much as an assembled machine's file does.
 fn written_apart<'a>(apart: &'a [(&Entry, &'a str, &'a [Attachment])]) -> Vec<Held<'a>> {
@@ -733,7 +733,7 @@ fn written_apart<'a>(apart: &'a [(&Entry, &'a str, &'a [Attachment])]) -> Vec<He
         .collect()
 }
 
-/// Every fixed address on the project's networks: each `WireGuard` peer's,
+/// Every static address on the project's networks: each `WireGuard` peer's,
 /// as the project declares it, then each machine's, as assembled -- a
 /// provider's that its file does not write said of the range it is derived
 /// from.
@@ -809,7 +809,7 @@ fn held<'a>(project_path: &'a str, machines: &'a [(&Entry, String, Config)]) -> 
     held
 }
 
-/// Each fixed address on a network one host's -- two machines', a
+/// Each static address on a network one host's -- two machines', a
 /// machine's and its provider's, a machine's and a `WireGuard` peer's --
 /// and none in the run of addresses the network's provider hands out.
 ///

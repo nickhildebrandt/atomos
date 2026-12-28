@@ -72,7 +72,7 @@
 //!   §5d rule 36), the copy kept the socket bound, and the server's bind
 //!   failed -- for one candidate in a hundred beside one thread starting
 //!   programs, one in twenty beside four, and five in a row on a busy build
-//!   machine (2026-12-18).
+//!   host (2026-12-18).
 //!
 //! What it may meet is a port a program bound by its number: a service of
 //! the machine, or another test's server on a candidate of its own. That

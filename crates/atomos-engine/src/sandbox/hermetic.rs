@@ -3,7 +3,7 @@
 //! The machine a recipe's build sees (roadmap M24.72; the owner's one build
 //! environment everywhere the same, D-20261224-0027, and builds repeatable
 //! bit for bit, D-20261224-0010): one machine, the same on every build
-//! machine, made by construction rather than by hoping a build looks at
+//! host, made by construction rather than by hoping a build looks at
 //! nothing.
 //!
 //! What a program could learn of the machine it runs on, and how each is
@@ -18,7 +18,7 @@
 //! - **the kernel's interface**: the calls of the floor kernel, Linux 6.6
 //!   (`atomos_syscall::seccomp::FLOOR`, Q-308), and no later one -- the
 //!   program actions' filter answers a newer call as one the kernel lacks,
-//!   and a build machine whose kernel is older is refused by name
+//!   and a build host whose kernel is older is refused by name
 //!   ([`kernel_at_the_floor`]). The one constant gives the filter its
 //!   calls and the build its release;
 //! - **the processors and the memory**: `sched_getaffinity(2)` and
@@ -26,9 +26,9 @@
 //!   `/proc/meminfo` files of the sandbox's own: [`Machine::PROCESSORS`]
 //!   processor of x86-64's third level and [`Machine::MEMORY`] bytes.
 //!   Parallelism is to be the job server's, never a count of processors
-//!   (the brief's item 3), so that a build machine of 64 processors and one
+//!   (the brief's item 3), so that a build host of 64 processors and one
 //!   of 4 build the same bytes; until then a recipe may still count the
-//!   build machine's own -- OpenZFS's passes its `available_parallelism`
+//!   build host's own -- OpenZFS's passes its `available_parallelism`
 //!   as `make -j` and as its configure's `TEST_JOBS`, which configure
 //!   would otherwise set from the one processor answered here -- and two
 //!   such machines give two command lines (roadmap M24.72, its waits);
@@ -36,14 +36,14 @@
 //!   a group(5) of the one name, and a `HOME` of its own that is empty;
 //! - **the environment**: [`ENVIRONMENT`] over whatever the build gives,
 //!   [`DEFAULTS`] under it, and only what it gives besides -- never the
-//!   build machine's own;
+//!   build host's own;
 //! - **the places a build writes**: one file system in memory, bound at
 //!   each of [`PLACES`] -- the executor's own names (`atomos_recipe::plan`),
 //!   so that a recipe's build has one layout whichever way it runs -- held
 //!   to the room of the step the recipe is built for (Q-308,
-//!   [`super::room`]), which the build machine's memory and swap are held
+//!   [`super::room`]), which the build host's memory and swap are held
 //!   to before the first step, so that a block's size, an entry's type and
-//!   the order of a directory never follow the build machine's disk;
+//!   the order of a directory never follow the build host's disk;
 //! - **the limits**: the program actions' limits, the descriptors and the
 //!   stack among them as the pairs systemd gives every service.
 //!
@@ -97,7 +97,7 @@ impl Machine {
     pub(super) const ARCHITECTURE: &'static str = "x86_64";
     /// The processors a build sees: one, so that nothing that counts them
     /// makes more work at once than the job server hands out, on the
-    /// smallest build machine as on the largest.
+    /// smallest build host as on the largest.
     pub(super) const PROCESSORS: usize = 1;
     /// The bytes of memory a build sees: 32 GiB.
     pub(super) const MEMORY: u64 = 32 << 30;
@@ -113,7 +113,7 @@ impl Machine {
 }
 
 /// The kernel this process runs on, held to the floor
-/// (`atomos_syscall::seccomp::FLOOR`, Q-308): a build machine whose kernel
+/// (`atomos_syscall::seccomp::FLOOR`, Q-308): a build host whose kernel
 /// is older has calls a build is told it has missing, and is refused by
 /// its release, before anything is laid.
 ///
@@ -123,7 +123,7 @@ impl Machine {
 /// where the kernel's names could not be read.
 pub(super) fn kernel_at_the_floor() -> Result<(), Error> {
     let names = atomos_syscall::system::uname()
-        .or_unavailable("the build machine's kernel could not be named")?;
+        .or_unavailable("the build host's kernel could not be named")?;
     at_the_floor(&names.release)
 }
 
@@ -178,7 +178,7 @@ pub(super) const ENVIRONMENT: [(&str, &str); 8] = [
 /// build names none of the same name: the search path for programs, the
 /// executor's (`atomos_recipe::toolchain::PATH`) -- the tools of a pass,
 /// then LLVM's, then the root's -- which a recipe that names its own, as
-/// data its key holds, sets aside. Never the build machine's.
+/// data its key holds, sets aside. Never the build host's.
 pub(super) const DEFAULTS: [(&str, &str); 1] = [("PATH", atomos_recipe::toolchain::PATH)];
 
 /// The places a recipe's build writes, each where it is in the root and
@@ -391,7 +391,7 @@ pub(super) fn answer(notification: &Notification) -> Result<Answer, Unanswered> 
 /// The machine's files laid in `machine` -- a file system in memory of the
 /// sandbox's own -- and each bound, read-only, over its place in `root`
 /// where the root has that place as a file: procfs's own, for a build
-/// machine whose kernel has them, and the account's databases.
+/// host whose kernel has them, and the account's databases.
 pub(super) fn lay_files(machine: &Path, root: &Path) -> Result<(), Error> {
     for (place, contents) in files() {
         let source = machine.join(place.replace('/', "-"));
@@ -466,7 +466,7 @@ pub(super) fn the_machine_laid(work: &Path, merged: &Path) -> Result<(), Error> 
 }
 
 /// The machine named as [`Machine`] names it: its host name and its NIS
-/// domain name, which a new UTS namespace takes from the build machine's.
+/// domain name, which a new UTS namespace takes from the build host's.
 pub(super) fn name_the_machine() -> Result<(), Error> {
     atomos_syscall::system::sethostname(Machine::NODE.as_bytes())
         .or_unavailable("the machine a build sees could not be named")?;
@@ -698,7 +698,7 @@ mod tests {
 
     /// Verifies: REQ-BUILD-720. Technique: scenario, and boundary -- the
     /// release before the floor and the floor's own. Oracle: this build
-    /// machine's kernel, which `uname(2)` names: every machine the tests
+    /// host's kernel, which `uname(2)` names: every machine the tests
     /// run on is at the floor or above it, so the check lets it build; a
     /// release below the floor is refused by name.
     #[test]
@@ -716,7 +716,7 @@ mod tests {
         );
         assert_eq!(
             atomos_error::said(&refused),
-            "the build machine runs Linux 6.5.13, and a recipe's build is given the calls of Linux \
+            "the build host runs Linux 6.5.13, and a recipe's build is given the calls of Linux \
              6.6: it builds on Linux 6.6 or later (Q-308)"
         );
     }

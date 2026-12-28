@@ -19,7 +19,7 @@ use atomos_testkit::timeout::Timeout;
 /// 0077) -- the image's `update-ca-certificates` and the programs its claim
 /// asks -- in which the authorities' directories are those under `at`: the
 /// bundle and its links, the local authorities, the program's hooks --
-/// none, so that the build machine's own are not asked -- and a `/run` of
+/// none, so that the build host's own are not asked -- and a `/run` of
 /// its own.
 fn inside(at: &Path, script: &str) -> (bool, String) {
     let bound = format!(
