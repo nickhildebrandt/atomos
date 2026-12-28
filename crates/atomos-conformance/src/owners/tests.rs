@@ -1065,7 +1065,7 @@ fn the_cache_builders_step_is_held_to_the_engine_s_stage() {
         rows[0].owners,
         [
             "crates/atomos-engine/src/image_caches/mod.rs",
-            "crates/atomos-engine/tests/sandbox.rs",
+            "crates/atomos-engine/tests/sandbox/caches.rs",
             "crates/atomos-modulekit/src/sandbox.rs",
         ]
     );

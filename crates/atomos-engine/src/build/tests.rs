@@ -17,7 +17,7 @@ fn the_image_s_caches_are_built_only_in_their_stage() {
     super::caches_built(&Refusing, (&mut none, None), None, &crate::progress::Silent)
         .expect("no stage");
     assert!(none.is_empty());
-    // In its stage, over a tree that holds none of the seven builders,
+    // In its stage, over a tree that holds none of the eight builders,
     // the stamps are laid and no sandbox is asked.
     let mut tree = Rootfs::new();
     super::caches_built(
