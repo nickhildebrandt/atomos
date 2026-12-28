@@ -36,8 +36,11 @@ Its generated dashboard follows one skeleton. A section appears only where
 something produces it: the verdict, saturation, restarts and logs today.
 The traffic, objectives, probes, references, traces and backups sections
 wait for their producers, and `validate` names each with the reason. A
-metrics panel whose series do not arrive says "not assessable" and names
-what sends nothing, instead of showing an empty graph.
+metrics panel whose series do not arrive says "unknown" and names what
+sends nothing, instead of showing an empty graph: unknown is the verdict a
+source that sends nothing has everywhere in atomos. The verdict panel shows
+the workload's verdict by the same words, from fine to fault, each in its
+colour: a warning in orange.
 
 ## Let the platform read the workload's own metrics
 

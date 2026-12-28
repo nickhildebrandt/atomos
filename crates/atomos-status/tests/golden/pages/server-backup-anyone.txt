@@ -1,9 +1,9 @@
 store, by its report to workstation                        atomos 20261216t0200z
-4 faults, 2 warnings, 1 item unknown         read 2026-12-26 14:02 UTC as anyone
+4 faults, 2 warnings, 1 unknown              read 2026-12-26 14:02 UTC as anyone
 
 Backup
   Backup: backups 1
-x Backup: a fault; details for root
+x Backup: fault; details for root
 - Journal shipping: not known here; details for root
 
 2 with details for root: run0 atomos status backup
