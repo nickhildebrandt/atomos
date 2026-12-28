@@ -139,7 +139,11 @@ its own (below, "Times, kept and judged").
 **The machine, measured.** The driver reads the cores the scheduler gives
 it and the memory `/proc/meminfo` and the cgroup's `memory.max` allow,
 keeps four gigabytes back -- half of a small machine -- and plans within
-the rest. `CARGO_BUILD_JOBS` lowers the cores; `ATOMOS_CI_CORES` sets them.
+the rest. A bound it cannot read is never taken for none: where its list
+of groups names no group of the unified hierarchy (cgroup v1), or a group
+of it cannot be read under `/sys/fs/cgroup` (a hybrid host, or a
+hierarchy mounted elsewhere or nowhere), it refuses to plan, naming the
+file it could not read. `CARGO_BUILD_JOBS` lowers the cores; `ATOMOS_CI_CORES` sets them.
 No host name and no machine's size is written in the CI: a laptop of 8
 cores and 16 GiB and a build VM of 64 cores and 128 GiB run the same stages,
 side by side as far as each has room.

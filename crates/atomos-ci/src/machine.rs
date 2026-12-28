@@ -8,6 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::control_group::{self, Group};
+
 /// What a run may use of the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Machine {
@@ -85,6 +87,10 @@ pub enum Error {
         /// The file.
         path: String,
     },
+    /// The memory bounds of the run's control group could not be read: a
+    /// bound unread is never taken for none.
+    #[error("the memory bounds of the run's control group could not be read")]
+    Bounds(#[source] control_group::Error),
     /// The machine's host name could not be read.
     #[error("the machine's host name could not be read from {path}")]
     Hostname {
@@ -160,34 +166,62 @@ pub fn total_memory(meminfo: &Path) -> Result<u64, Error> {
         .ok_or(Error::NoTotal { path })
 }
 
-/// The tightest memory limit of the control group `cgroup` -- the path
-/// `/proc/self/cgroup`'s line `0::` names -- and of those above it, as the
-/// files `memory.max` under `root` say them; none where none is set. A
-/// path that climbs (`..`) or names the current directory (`.`) is no
-/// control group's: the kernel writes neither, and the files read stay
-/// under `root`.
-#[must_use]
-pub fn group_limit(root: &Path, cgroup: &str) -> Option<u64> {
-    bounding_group(root, cgroup).map(|(_, limit)| limit)
+/// Where this process lies among the control groups, as a kernel's files
+/// say it: its group, and every memory bound it is held to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placement {
+    /// Its group's path from the hierarchy's root, as its list of groups
+    /// gives it: `/` for the root of its control-group namespace.
+    pub listed: String,
+    /// Its group's directory under the hierarchy's mount.
+    pub group: PathBuf,
+    /// The bounds of its group and of every group above it, the nearest
+    /// first, each in bytes ([`control_group::bounded`]).
+    pub bounds: Vec<(Group, u64)>,
 }
 
-/// The control group whose `memory.max` is the tightest of `cgroup`'s and
-/// those above it, as [`group_limit`] reads them, and that limit: the group
-/// whose bound the kernel holds `cgroup`'s processes to first. The nearest
-/// of several equal ones; none where none is set.
-#[must_use]
-pub fn bounding_group(root: &Path, cgroup: &str) -> Option<(PathBuf, u64)> {
-    let listed = atomos_syscall_process::control_group::listed_group(cgroup)?;
-    atomos_syscall_process::control_group::bounded(root, listed)
-        .into_iter()
-        .map(|(group, bound)| (group.path().to_path_buf(), bound))
-        .reduce(|tightest, group| {
-            if group.1 < tightest.1 {
-                group
-            } else {
-                tightest
-            }
-        })
+impl Placement {
+    /// The tightest of its bounds; none where none is set.
+    #[must_use]
+    pub fn limit(&self) -> Option<u64> {
+        self.bounds.iter().map(|(_, bound)| *bound).min()
+    }
+}
+
+/// The placement of the group `listed` names -- a path from the root of
+/// the hierarchy mounted at `kernel.groups`, as a list of groups gives it
+/// ([`control_group::listed_group`]) -- and the bounds it is held to.
+///
+/// # Errors
+///
+/// What [`control_group::bounded`] meets: a bound that cannot be read is
+/// never taken for none.
+pub fn placement(kernel: &Kernel, listed: &str) -> Result<Placement, control_group::Error> {
+    let bounds = control_group::bounded(&kernel.groups, listed)?;
+    let own = listed.trim_start_matches('/');
+    let group = if own.is_empty() {
+        kernel.groups.clone()
+    } else {
+        kernel.groups.join(own)
+    };
+    Ok(Placement {
+        listed: listed.to_owned(),
+        group,
+        bounds,
+    })
+}
+
+/// This process's placement, by its list of groups, `kernel.cgroup`
+/// ([`control_group::listed_at`]), and
+/// [`placement`].
+///
+/// # Errors
+///
+/// [`control_group::Error::Io`] where the list cannot be read,
+/// [`control_group::Error::Ungrouped`] where it has no line `0::`, and
+/// those of [`placement`].
+pub fn placed(kernel: &Kernel) -> Result<Placement, control_group::Error> {
+    placement(kernel, &control_group::listed_at(&kernel.cgroup)?)
 }
 
 /// The key of the machine the kernel names `name`: the name, in lower case
@@ -236,7 +270,8 @@ impl Kernel {
 ///
 /// # Errors
 ///
-/// A count told that is no number, or a kernel whose memory cannot be read.
+/// A count told that is no number, or a kernel whose memory or memory
+/// bounds cannot be read.
 pub fn measured(told: &Told) -> Result<Machine, Error> {
     let available = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     measured_by(told, available, &Kernel::this())
@@ -247,11 +282,14 @@ pub fn measured(told: &Told) -> Result<Machine, Error> {
 ///
 /// # Errors
 ///
-/// A count told that is no number, or memory the files do not say.
+/// A count told that is no number, memory the files do not say, or a
+/// memory bound of its control groups that cannot be read.
 pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Machine, Error> {
     let total = total_memory(&kernel.meminfo)?;
-    let cgroup = std::fs::read_to_string(&kernel.cgroup).unwrap_or_default();
-    let memory = group_limit(&kernel.groups, &cgroup).map_or(total, |limit| limit.min(total));
+    let memory = placed(kernel)
+        .map_err(Error::Bounds)?
+        .limit()
+        .map_or(total, |limit| limit.min(total));
     let path = kernel.hostname.display().to_string();
     let name = std::fs::read_to_string(&kernel.hostname).map_err(|source| Error::Hostname {
         path: path.clone(),
@@ -270,7 +308,7 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
 
 #[cfg(test)]
 mod tests {
-    use super::{Kernel, Told, bounding_group, cores, group_limit, key, measured, measured_by};
+    use super::{Kernel, Told, cores, key, measured, measured_by, placed, placement};
 
     fn told(cores: Option<&str>, cargo_jobs: Option<&str>) -> Told {
         Told {
@@ -305,69 +343,113 @@ mod tests {
         assert!(cores(&told(None, Some("x")), 8).is_err());
     }
 
-    #[test]
-    fn the_tightest_limit_of_the_group_and_those_above_it_holds() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
-        let leaf = root.path().join("user.slice/session.scope");
-        std::fs::create_dir_all(&leaf).expect("made");
-        std::fs::write(root.path().join("user.slice/memory.max"), "17179869184\n")
-            .expect("written");
-        std::fs::write(leaf.join("memory.max"), "max\n").expect("written");
-        let cgroup = "0::/user.slice/session.scope\n";
-        assert_eq!(group_limit(root.path(), cgroup), Some(17_179_869_184));
-        std::fs::write(leaf.join("memory.max"), "8589934592\n").expect("written");
-        assert_eq!(group_limit(root.path(), cgroup), Some(8_589_934_592));
-        assert_eq!(
-            group_limit(root.path(), "1:name=systemd:/\n"),
-            None,
-            "no unified group"
-        );
-        assert_eq!(
-            group_limit(root.path(), "0::/elsewhere\n"),
-            None,
-            "no limit set"
-        );
-        // A path that climbs out of the root reads nothing outside it: the
-        // limit beside the root is no group's of it.
-        let inner = root.path().join("inner");
-        std::fs::create_dir_all(&inner).expect("made");
-        std::fs::write(root.path().join("memory.max"), "4096\n").expect("written");
-        assert_eq!(group_limit(&inner, "0::/../x\n"), None, "climbs");
-        assert_eq!(
-            group_limit(&inner, "0::/./x\n"),
-            None,
-            "names the directory"
-        );
-        assert_eq!(group_limit(&inner, "0::/x\n"), None, "stays under it");
+    /// The files of a kernel under `at`: its groups' root handed the
+    /// memory controller, as a machine's is, and without a `memory.max` of
+    /// its own.
+    fn kernel_in(at: &std::path::Path) -> Kernel {
+        let groups = at.join("groups");
+        std::fs::create_dir_all(&groups).expect("made");
+        std::fs::write(groups.join("cgroup.controllers"), "cpu io memory pids\n").expect("written");
+        Kernel {
+            meminfo: at.join("meminfo"),
+            cgroup: at.join("cgroup"),
+            groups,
+            hostname: at.join("hostname"),
+            processes: at.join("processes"),
+        }
     }
 
-    /// Verifies: REQ-CI-641. Technique: boundary (a bound above, below and
-    /// equal to another). Oracle: specification: the group the kernel holds
-    /// the run to first is the one of the tightest bound, the nearest of two
-    /// equal ones.
+    /// The group `path` under `kernel`'s root, handed the memory controller
+    /// and bound at `max`.
+    fn laid(kernel: &Kernel, path: &str, max: &str) {
+        let group = kernel.groups.join(path);
+        std::fs::create_dir_all(&group).expect("made");
+        std::fs::write(group.join("cgroup.controllers"), "cpu memory pids\n").expect("written");
+        std::fs::write(group.join("memory.max"), format!("{max}\n")).expect("written");
+    }
+
+    /// Verifies: REQ-CI-353, REQ-CI-641. Technique: partition (a bound at
+    /// the group, above it, both; none; no group of the unified hierarchy named; a
+    /// bound that cannot be read). Oracle: specification: the tightest
+    /// bound of the group and those above it, none where none is set, and
+    /// a list or a bound that cannot be read an error naming its file,
+    /// never "no bound".
     #[test]
-    fn the_bounding_group_is_the_one_of_the_tightest_limit_and_the_nearest_of_equals() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
-        let slice = root.path().join("gate.slice");
-        let scope = slice.join("run.scope");
-        std::fs::create_dir_all(&scope).expect("made");
-        std::fs::write(slice.join("memory.max"), "1024\n").expect("written");
-        std::fs::write(scope.join("memory.max"), "max\n").expect("written");
-        let cgroup = "0::/gate.slice/run.scope\n";
+    fn the_tightest_limit_of_the_group_and_those_above_it_holds() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let kernel = kernel_in(at.path());
+        laid(&kernel, "user.slice", "17179869184");
+        laid(&kernel, "user.slice/session.scope", "max");
+        let listed = "/user.slice/session.scope";
+        let limit = |listed| placement(&kernel, listed).map(|placed| placed.limit());
+        assert_eq!(limit(listed).expect("read"), Some(17_179_869_184));
+        laid(&kernel, "user.slice/session.scope", "8589934592");
+        assert_eq!(limit(listed).expect("read"), Some(8_589_934_592));
+        let placed_in = placement(&kernel, listed).expect("read");
         assert_eq!(
-            bounding_group(root.path(), cgroup),
-            Some((slice.clone(), 1024)),
-            "the slice bounds the scope below it"
+            (placed_in.listed.as_str(), placed_in.group.as_path()),
+            (
+                listed,
+                kernel.groups.join("user.slice/session.scope").as_path()
+            )
         );
-        std::fs::write(scope.join("memory.max"), "1024\n").expect("written");
         assert_eq!(
-            bounding_group(root.path(), cgroup),
-            Some((scope.clone(), 1024)),
-            "of two equal, the nearest"
+            placed_in
+                .bounds
+                .into_iter()
+                .map(|(group, bound)| (group.path().to_path_buf(), bound))
+                .collect::<Vec<_>>(),
+            vec![
+                (
+                    kernel.groups.join("user.slice/session.scope"),
+                    8_589_934_592
+                ),
+                (kernel.groups.join("user.slice"), 17_179_869_184),
+            ],
+            "the nearest first"
         );
-        std::fs::write(scope.join("memory.max"), "512\n").expect("written");
-        assert_eq!(bounding_group(root.path(), cgroup), Some((scope, 512)));
-        assert_eq!(bounding_group(root.path(), "0::/elsewhere\n"), None);
+        laid(&kernel, "elsewhere", "max");
+        assert_eq!(limit("/elsewhere").expect("read"), None, "no limit set");
+        // The root of the process's control-group namespace: the mount.
+        let root = placement(&kernel, "/").expect("read");
+        assert_eq!((root.limit(), root.group), (None, kernel.groups.clone()));
+        // This process's own list, read.
+        let said = |list: &str| {
+            std::fs::write(&kernel.cgroup, list).expect("written");
+            placed(&kernel)
+                .map(|placed| placed.limit())
+                .map_err(|error| atomos_error::said(&error))
+        };
+        assert_eq!(
+            said("0::/user.slice/session.scope\n"),
+            Ok(Some(8_589_934_592))
+        );
+        assert_eq!(
+            said("1:name=systemd:/\n"),
+            Err(format!(
+                "{} names no group of the unified hierarchy: it has no line `0::<path>`",
+                kernel.cgroup.display()
+            )),
+            "no unified group is no bound"
+        );
+        std::fs::remove_file(kernel.groups.join("user.slice/memory.max")).expect("removed");
+        let unread = said("0::/user.slice/session.scope\n");
+        assert!(
+            unread.as_ref().is_err_and(|said| said.starts_with(&format!(
+                "{} could not be read: ",
+                kernel.groups.join("user.slice/memory.max").display()
+            ))),
+            "{unread:?}"
+        );
+        assert_eq!(
+            said("0::/../x\n"),
+            Err(
+                "`/../x` names no group beneath the hierarchy's mount: a part of it climbs (`..`) \
+                 or names the current directory (`.`)"
+                    .to_owned()
+            ),
+            "a group outside the namespace"
+        );
     }
 
     #[test]
@@ -405,17 +487,16 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-353. Technique: fault injection (each file gone or
+    /// saying nothing taken, in the order the machine is read). Oracle:
+    /// specification: a machine is its kernel's memory, its group's bound
+    /// where less, and its name; a file that cannot be read is said, and a
+    /// bound unread never taken for none.
     #[test]
     fn a_machine_is_measured_by_its_kernel_s_files() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = |name: &str| directory.path().join(name);
-        let kernel = Kernel {
-            meminfo: at("meminfo"),
-            cgroup: at("cgroup"),
-            groups: at("groups"),
-            hostname: at("hostname"),
-            processes: at("processes"),
-        };
+        let kernel = kernel_in(directory.path());
         let measured =
             |told: &Told| measured_by(told, 8, &kernel).map_err(|error| atomos_error::said(&error));
         let path = at("meminfo").display().to_string();
@@ -437,8 +518,32 @@ mod tests {
             measured(&told(None, None)),
             Err(format!("{path} says no MemTotal"))
         );
-        // 16 GiB, and no name: none to keep its times under.
+        // 16 GiB, and no list of its groups: its bound is not known.
         std::fs::write(at("meminfo"), "MemTotal: 16777216 kB\n").expect("written");
+        let cgroup = at("cgroup").display().to_string();
+        assert!(
+            measured(&told(None, None)).is_err_and(|error| error.starts_with(&format!(
+                "the memory bounds of the run's control group could not be read: {cgroup} could \
+                 not be read: "
+            ))),
+            "{:?}",
+            measured(&told(None, None))
+        );
+        // A group whose bound cannot be read: not known either.
+        std::fs::write(at("cgroup"), "0::/ci\n").expect("written");
+        std::fs::create_dir_all(at("groups/ci")).expect("made");
+        std::fs::write(at("groups/ci/cgroup.controllers"), "memory\n").expect("written");
+        assert!(
+            measured(&told(None, None)).is_err_and(|error| error.starts_with(&format!(
+                "the memory bounds of the run's control group could not be read: {} could not be \
+                 read: ",
+                at("groups/ci/memory.max").display()
+            ))),
+            "{:?}",
+            measured(&told(None, None))
+        );
+        // Unbounded, and no name: none to keep its times under.
+        laid(&kernel, "ci", "max");
         let hostname = at("hostname").display().to_string();
         assert!(
             measured(&told(None, None)).is_err_and(|error| error.starts_with(&format!(
@@ -460,9 +565,7 @@ mod tests {
             (8, 16 << 30, "builder")
         );
         // A group's limit bounds it.
-        std::fs::write(at("cgroup"), "0::/ci\n").expect("written");
-        std::fs::create_dir_all(at("groups/ci")).expect("made");
-        std::fs::write(at("groups/ci/memory.max"), "8589934592\n").expect("written");
+        laid(&kernel, "ci", "8589934592");
         let machine = measured_by(&told(None, Some("4")), 8, &kernel).expect("measured");
         assert_eq!(
             (machine.cores, machine.memory, machine.key.as_str()),

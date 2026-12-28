@@ -43,7 +43,15 @@
 //! - **A machine the kernel killed for want of memory** in a test's groups
 //!   is said after what the test said ([`control_groups::killed_for_memory`]):
 //!   at the run's bound the kernel kills in the run's own groups, and the
-//!   machine ends without a word.
+//!   machine ends without a word. The runner's own group's count is read
+//!   as each test starts and ends, for every test -- a test in no groups of
+//!   its own runs there, its machines with it --: a kill there while tests
+//!   ran counts for each of them, as the kernel does not say whose it was.
+//!   Where that count cannot be read -- a runner in the machine's own root,
+//!   or in a group not handed the memory controller -- no test's peak is
+//!   kept, and each test says so on the stage's standard error. Beside the red of a test so killed stand
+//!   the words "no verdict: its machine was killed for memory", and the most
+//!   it held -- cut short -- is never kept as its need.
 //! - **A wait for room is no time of the test's own:** it is left out of
 //!   its time, which the stage judges and keeps, and its deadline is moved
 //!   by it; the time is said beside the test. Where every running test
@@ -62,7 +70,9 @@
 //! the page cache of files -- and its groups are emptied when it ends,
 //! before its memory is given back. How it came out is written to
 //! `<results>/<test>.done`: its status, its seconds, the most
-//! it held or reserved in mebibytes (`-` where neither was measured) and
+//! it held or reserved in mebibytes (`-` where neither was measured, where
+//! the kernel killed any process for want of memory in its groups or in
+//! the runner's own group while it ran, or where that is not known) and
 //! the seconds it waited for room. A test is told the file it names the
 //! case it ran in, `<results>/<test>.case` ([`CASE`]), and is handed what the
 //! stage and the driver placed for every test ([`PLACED`]): the run's
@@ -294,6 +304,10 @@ struct Running {
     deadline: Duration,
     /// Its groups, where the run is laid in control groups.
     groups: Option<[PathBuf; 2]>,
+    /// How many processes of the run's own group the kernel had killed for
+    /// want of memory as it started ([`room::Host::killed_for_memory`]), or
+    /// why that is not known.
+    kills: Result<u64, String>,
     /// The most its groups held at once, in mebibytes.
     peak: Option<u64>,
     /// Its requests waiting, and since when one has.
@@ -468,6 +482,12 @@ impl Runner<'_> {
             arguments.extend(["--ignored".to_owned(), "--nocapture".to_owned()]);
         }
         arguments.push("--test-threads=1".to_owned());
+        // Read before the test starts, so that whatever it is killed by is
+        // counted after.
+        let kills = run
+            .host
+            .killed_for_memory()
+            .map_err(|error| atomos_error::said(&error));
         let program = match &run.scope {
             Some(scope) => Program::new(&run.driver)
                 .args(["control-groups", "exec"])
@@ -522,6 +542,7 @@ impl Runner<'_> {
                 began: Instant::now(),
                 deadline: test.deadline,
                 groups,
+                kills,
                 peak: None,
                 waiting: 0,
                 since: None,
@@ -698,16 +719,19 @@ impl Runner<'_> {
             .saturating_sub(waited);
         let reserved = self.ledger.end(account);
         self.answers.retain(|_, (owner, _)| *owner != account);
-        let peak = match (running.peak, reserved) {
-            (None, 0) => "-".to_owned(),
-            (peak, reserved) => peak.unwrap_or(0).max(reserved).to_string(),
-        };
         if let Some(emptied) = emptied {
             self.output.error(&format!("{}: {emptied}", running.name));
         }
-        if let Some(groups) = &running.groups {
-            killed(self.run, &running.name, groups, self.output)?;
-        }
+        let killed = killed(self.run, &running);
+        let spared = said_killed(self.run, &running.name, &killed, status, self.output)?;
+        // The most a test held or reserved is its need only where nothing
+        // of it was killed for memory: one killed half way held no more
+        // than it had reached, and its machines not yet started reserved
+        // nothing.
+        let peak = match (spared, running.peak, reserved) {
+            (false, ..) | (true, None, 0) => "-".to_owned(),
+            (true, peak, reserved) => peak.unwrap_or(0).max(reserved).to_string(),
+        };
         let done = format!(
             "{status} {:.3} {peak} {:.3}\n",
             seconds.as_secs_f64(),
@@ -782,36 +806,108 @@ fn within(bounding: Option<(&Path, u64)>) -> String {
     )
 }
 
-/// What the kernel's out-of-memory killer killed of `test`'s in its
-/// `groups`, said after what the test said (`<results>/<test>.log`) and
-/// through `output`, the stage's display: where the run's bound is reached the kernel
-/// kills in the run's own groups, and a machine killed so ends without a
-/// word, which its test reads as a machine that stopped answering. A count
-/// that cannot be read is said through `output`.
-fn killed(run: &Run, test: &str, groups: &[PathBuf; 2], output: &Output) -> Result<(), Error> {
-    let mut killed = 0;
-    for group in groups {
+/// The words that stand beside the red of a test the kernel killed
+/// processes of for want of memory: its red says nothing of the code it
+/// tests.
+const NO_VERDICT: &str = "no verdict: its machine was killed for memory";
+
+/// What the kernel's out-of-memory killer killed for want of memory while
+/// a test ran, as far as it is known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Killed {
+    /// Its count read in each place: of the test's own groups (`oom_kill`
+    /// of their `memory.events`), nought where it has none; and of the
+    /// run's own group, from as the test started to as it ended.
+    Counted {
+        /// In the test's own groups.
+        own: u64,
+        /// In the run's own group, as the test started and as it ended.
+        window: (u64, u64),
+    },
+    /// A count that could not be read, and why.
+    Unknown(String),
+}
+
+/// What the kernel killed for want of memory while `running` ran: in its
+/// own groups, where it has any, and in the run's own group -- where a test
+/// in no group of its own runs, and its machines with it -- between its
+/// start and its end; a kill there counts for every test that ran
+/// meanwhile, as the kernel does not say whose it was.
+fn killed(run: &Run, running: &Running) -> Killed {
+    let mut own = 0;
+    for group in running.groups.iter().flatten() {
         match control_groups::killed_for_memory(group) {
-            Ok(count) => killed += count,
-            Err(error) => {
-                output.error(&format!(
-                    "{test}: whether the kernel killed any of its processes for want of memory \
-                     is not known: {}",
-                    atomos_error::said(&error)
-                ));
-                return Ok(());
-            }
+            Ok(count) => own += count,
+            Err(error) => return Killed::Unknown(atomos_error::said(&error)),
         }
     }
-    if killed == 0 {
-        return Ok(());
+    let ended = run.host.killed_for_memory();
+    match (&running.kills, ended) {
+        (Ok(started), Ok(ended)) => Killed::Counted {
+            own,
+            window: (*started, ended),
+        },
+        (Err(why), _) => Killed::Unknown(why.clone()),
+        (_, Err(error)) => Killed::Unknown(atomos_error::said(&error)),
     }
-    let sentence = format!(
-        "the kernel killed {killed} of this test's processes for want of memory within \
-         {} (oom_kill of its groups' memory.events): a machine of the test's that \
-         ended without a word was killed so, and did not hang",
-        within(run.host.bounding())
+}
+
+/// Whether `test` is known to have been spared by the kernel's
+/// out-of-memory killer, by what it `killed`. A kill is said after what
+/// the test said (`<results>/<test>.log`) and through `output`, the
+/// stage's display: where the run's bound is reached the kernel kills in
+/// the run's own groups, and a machine killed so ends without a word,
+/// which its test reads as a machine that stopped answering. Where the test failed --
+/// `status`, how it came out, not nought -- the words [`NO_VERDICT`] begin
+/// what is said: the stage prints what the test said above its red. A
+/// count that cannot be read is said through `output`, and the test is
+/// not known to be spared.
+fn said_killed(
+    run: &Run,
+    test: &str,
+    killed: &Killed,
+    status: i32,
+    output: &Output,
+) -> Result<bool, Error> {
+    let (own, (started, ended)) = match killed {
+        Killed::Counted { own, window } => (*own, *window),
+        Killed::Unknown(why) => {
+            output.error(&format!(
+                "{test}: whether the kernel killed any of its processes for want of memory is \
+                 not known, and the most it held is not kept as its need: {why}"
+            ));
+            return Ok(false);
+        }
+    };
+    let within = within(run.host.bounding());
+    let mut parts = Vec::new();
+    if own > 0 {
+        parts.push(format!(
+            "the kernel killed {own} of this test's processes for want of memory within {within} \
+             (oom_kill of its groups' memory.events)"
+        ));
+    }
+    if ended > started {
+        parts.push(format!(
+            "the kernel killed {} of the processes in the run's own group for want of memory \
+             within {within} while this test ran (oom_kill of its memory.events, {started} as it started \
+             and {ended} as it ended)",
+            ended - started
+        ));
+    }
+    if parts.is_empty() {
+        return Ok(true);
+    }
+    let what = format!(
+        "{}: a machine of the test's that ended without a word may have been killed so, rather \
+         than hang; the most it held is not kept as its need",
+        parts.join("; ")
     );
+    let sentence = if status == 0 {
+        what
+    } else {
+        format!("{NO_VERDICT} -- {what}")
+    };
     let log = run.results.join(format!("{test}.log"));
     std::fs::OpenOptions::new()
         .append(true)
@@ -822,7 +918,7 @@ fn killed(run: &Run, test: &str, groups: &[PathBuf; 2], output: &Output) -> Resu
         })
         .map_err(|source| Error::Unwritten(test.to_owned(), log, source))?;
     output.error(&format!("{test}: {sentence}"));
-    Ok(())
+    Ok(false)
 }
 
 /// A failed `test`'s record kept in `kept`: what it said, in `results`, as
@@ -1001,6 +1097,19 @@ mod tests {
         )
         .expect("written");
         std::fs::write(&kernel.cgroup, "0::/run.scope\n").expect("written");
+        // The machine's root, which hands its groups the memory controller,
+        // and the process's group, unbounded, the kernel having killed none
+        // of its processes.
+        let group = kernel.groups.join("run.scope");
+        std::fs::create_dir_all(&group).expect("made");
+        std::fs::write(
+            kernel.groups.join("cgroup.controllers"),
+            "cpu memory pids\n",
+        )
+        .expect("written");
+        std::fs::write(group.join("cgroup.controllers"), "cpu memory pids\n").expect("written");
+        std::fs::write(group.join("memory.max"), "max\n").expect("written");
+        std::fs::write(group.join("memory.events"), "oom 0\noom_kill 0\n").expect("written");
         super::room::Host::of(&kernel).expect("this process's group read")
     }
 
@@ -1148,94 +1257,127 @@ mod tests {
         assert_eq!(placed(|_: &str| None), Vec::new(), "none set");
     }
 
-    /// Verifies: REQ-CI-490, REQ-CI-641, REQ-CI-642. Technique: scenario (a
-    /// run laid in control groups, its groups read). Oracle: specification:
-    /// a test born through the driver, what its groups held that the
-    /// kernel cannot give back at once the most it held, its groups
-    /// emptied, a group that cannot be emptied said, what the kernel killed
-    /// of a test's for want of memory said after what the test said, and
-    /// nothing said of a test it killed nothing of.
-    #[test]
-    fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        let driver = driver_in(here);
-        let binary = here.join("program");
-        atomos_testkit::executable::write(&binary, "#!/bin/sh\necho \"$@\"\n", 0o755);
-        let scope = here.join("scope");
-        // A machine of the test's killed by the kernel for want of memory,
-        // in its group under `tests/`.
-        // Its groups hold three mebibytes beside five of page cache on the
-        // file lists -- a sixth, shared memory, lies on the anonymous ones --
-        // and one: four.
-        for (group, current, stat, events) in [
+    /// `test`'s two groups under `scope`, empty, the kernel having killed
+    /// `killed` of its processes in each: they hold three mebibytes beside
+    /// five of page cache on the file lists -- a sixth, shared memory, lies
+    /// on the anonymous ones -- and one: four.
+    fn held(scope: &Path, test: &str, killed: (u64, u64)) {
+        for (group, current, stat, killed) in [
             (
                 "tests",
                 "8388608\n",
                 "anon 2097152\nfile 6291456\nshmem 1048576\ninactive_file 5242880\n\
                  active_file 0\nslab_reclaimable 0\n",
-                "oom 1\noom_kill 1\n",
+                killed.0,
             ),
             (
                 "builds",
                 "1048576\n",
                 "anon 1048576\nfile 0\nshmem 0\ninactive_file 0\nactive_file 0\n\
                  slab_reclaimable 0\n",
-                "oom 0\noom_kill 0\n",
+                killed.1,
             ),
         ] {
-            let at = scope.join(group).join("measured");
+            let at = scope.join(group).join(test);
             std::fs::create_dir_all(&at).expect("made");
             std::fs::write(at.join("memory.current"), current).expect("written");
             std::fs::write(at.join("memory.stat"), stat).expect("written");
-            std::fs::write(at.join("memory.events"), events).expect("written");
+            std::fs::write(
+                at.join("memory.events"),
+                format!("oom {killed}\noom_kill {killed}\n"),
+            )
+            .expect("written");
             std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
+        }
+    }
+
+    /// Verifies: REQ-CI-490, REQ-CI-641, REQ-CI-642. Technique: scenario (a
+    /// run laid in control groups, its groups read), decision table (a
+    /// test failed or passed; the kernel killing none of its processes,
+    /// some, or its count not read). Oracle: specification: a test born
+    /// through the driver, what its groups held that the kernel cannot give
+    /// back at once the most it held, its groups emptied, a group that
+    /// cannot be emptied said; what the kernel killed of a test's for want
+    /// of memory said after what the test said, beside a red with the words
+    /// "no verdict: its machine was killed for memory"; the most a test
+    /// held kept as its need only where it is known that nothing of it was
+    /// killed; nothing said of a test it killed nothing of.
+    #[test]
+    fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        let driver = driver_in(here);
+        let binary = here.join("program");
+        atomos_testkit::executable::write(
+            &binary,
+            "#!/bin/sh\necho \"$@\"\n[ \"$2\" != killed ]\n",
+            0o755,
+        );
+        let scope = here.join("scope");
+        // The kernel killed nothing of `measured`'s, a process in the tests'
+        // group of `killed`'s, which failed, and two in the builds' group of
+        // `survived`'s, which passed.
+        for (test, killed) in [
+            ("measured", (0, 0)),
+            ("killed", (1, 0)),
+            ("survived", (0, 2)),
+        ] {
+            held(&scope, test, killed);
         }
         emptied(&scope, "spared", 0);
         // A test whose groups were never made: nothing measured, and its
         // groups said, as they cannot be emptied.
         let run_of = asked(here, &binary, Some(&scope), &driver);
-        let most = run(
-            &run_of,
-            vec![named("measured"), named("unmade"), named("spared")],
-            |_| 1,
-            &Output::kept(false).0,
-        )
-        .expect("ran");
-        assert_eq!(most, 3);
+        let tests = ["measured", "killed", "survived", "unmade", "spared"];
+        let (output, kept) = Output::kept(false);
+        let most = run(&run_of, tests.map(named).to_vec(), |_| 1, &output).expect("ran");
+        assert_eq!(most, 3, "three at a time, as the run allows");
         let done = |name: &str| {
-            std::fs::read_to_string(here.join(format!("{name}.done"))).expect("its end written")
+            let done = std::fs::read_to_string(here.join(format!("{name}.done")))
+                .expect("its end written");
+            let fields: Vec<String> = done.split_whitespace().map(str::to_owned).collect();
+            (fields[0].clone(), fields[2].clone())
         };
-        let measured: Vec<String> = done("measured")
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
-        assert_eq!(
-            (measured[0].as_str(), measured[2].as_str()),
-            ("0", "4"),
-            "{measured:?}"
-        );
+        let ended = |status: &str, peak: &str| (status.to_owned(), peak.to_owned());
+        assert_eq!(done("measured"), ended("0", "4"), "the most it held");
+        assert_eq!(done("killed"), ended("1", "-"), "cut short: not kept");
+        assert_eq!(done("survived"), ended("0", "-"), "cut short: not kept");
+        assert_eq!(done("unmade"), ended("0", "-"), "not known to be whole");
+        assert_eq!(done("spared"), ended("0", "0"), "nothing held");
         assert_eq!(
             std::fs::read_to_string(here.join("measured.born")).expect("born through the driver"),
             "measured\n"
         );
+        let said =
+            |name: &str| std::fs::read_to_string(here.join(format!("{name}.log"))).expect("said");
         assert_eq!(
-            std::fs::read_to_string(here.join("measured.log")).expect("said"),
-            "--exact measured --test-threads=1\n\
-             the kernel killed 1 of this test's processes for want of memory within the \
-             host's memory (oom_kill of its groups' memory.events): a machine of the test's \
-             that ended without a word was killed so, and did not hang\n"
+            said("killed"),
+            "--exact killed --test-threads=1\n\
+             no verdict: its machine was killed for memory -- the kernel killed 1 of this test's \
+             processes for want of memory within the host's memory (oom_kill of its groups' \
+             memory.events): a machine of the test's that ended without a word may have been \
+             killed so, rather than hang; the most it held is not kept as its need\n"
         );
         assert_eq!(
-            std::fs::read_to_string(here.join("unmade.log")).expect("said"),
-            "--exact unmade --test-threads=1\n",
-            "nothing said of kills it cannot count"
+            said("survived"),
+            "--exact survived --test-threads=1\n\
+             the kernel killed 2 of this test's processes for want of memory within the host's \
+             memory (oom_kill of its groups' memory.events): a machine of the test's that ended \
+             without a word may have been killed so, rather than hang; the most it held is not \
+             kept as its need\n",
+            "a test that passed has its verdict"
         );
-        assert_eq!(
-            std::fs::read_to_string(here.join("spared.log")).expect("said"),
-            "--exact spared --test-threads=1\n",
-            "nothing said where nothing was killed"
-        );
+        for (name, why) in [
+            ("measured", "nothing said where nothing was killed"),
+            ("unmade", "nothing said of kills it cannot count"),
+            ("spared", "nothing said where nothing was killed"),
+        ] {
+            assert_eq!(
+                said(name),
+                format!("--exact {name} --test-threads=1\n"),
+                "{why}"
+            );
+        }
         for group in ["tests", "builds"] {
             assert_eq!(
                 std::fs::read_to_string(scope.join(group).join("measured/cgroup.kill"))
@@ -1243,12 +1385,103 @@ mod tests {
                 "1"
             );
         }
-        assert!(done("unmade").starts_with("0 "), "{}", done("unmade"));
-        assert!(
-            done("unmade").contains(" 0 "),
-            "nothing it held: {}",
-            done("unmade")
+        // The stage's display says each kill and each count it cannot read.
+        let status = kept.status();
+        for line in [
+            format!("killed: {}", said("killed").lines().nth(1).expect("said")),
+            format!(
+                "survived: {}",
+                said("survived").lines().nth(1).expect("said")
+            ),
+            "unmade: whether the kernel killed any of its processes for want of memory is not \
+             known, and the most it held is not kept as its need: "
+                .to_owned(),
+        ] {
+            assert!(status.contains(&line), "{line:?} in {status:?}");
+        }
+    }
+
+    /// Verifies: REQ-CI-641, REQ-CI-642. Technique: decision table (the
+    /// run's own group's count of kills grown while a laid test ran; not
+    /// readable as a test ended; not readable as one started). Oracle:
+    /// specification: a kill in the run's own group while a test ran keeps
+    /// none of its peak and stands beside its red with the words "no
+    /// verdict"; a count that cannot be read keeps no peak either.
+    #[test]
+    fn a_kill_in_the_run_s_own_group_while_a_test_ran_keeps_none_of_its_peak() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        let driver = driver_in(here);
+        let binary = here.join("program");
+        let events = here.join("groups/run.scope/memory.events");
+        atomos_testkit::executable::write(
+            &binary,
+            format!(
+                "#!/bin/sh\necho \"$@\"\ncase \"$2\" in\n\
+                 windowed) printf 'oom 3\\noom_kill 3\\n' >'{0}'; exit 1 ;;\n\
+                 unread) rm '{0}' ;;\nesac\n",
+                events.display()
+            ),
+            0o755,
         );
+        let scope = here.join("scope");
+        let tests = ["windowed", "unread", "started_unread"];
+        for test in tests {
+            held(&scope, test, (0, 0));
+        }
+        // One at a time, in order: the first kills, the second takes the
+        // count away as it runs, the third starts without one.
+        let run_of = Run {
+            jobs: 1,
+            ..asked(here, &binary, Some(&scope), &driver)
+        };
+        let (output, kept) = Output::kept(false);
+        run(&run_of, tests.map(named).to_vec(), |_| 1, &output).expect("ran");
+        let done = |name: &str| {
+            let done = std::fs::read_to_string(here.join(format!("{name}.done"))).expect("its end");
+            let fields: Vec<String> = done.split_whitespace().map(str::to_owned).collect();
+            (fields[0].clone(), fields[2].clone())
+        };
+        let ended = |status: &str, peak: &str| (status.to_owned(), peak.to_owned());
+        assert_eq!(done("windowed"), ended("1", "-"), "killed while it ran");
+        assert_eq!(done("unread"), ended("0", "-"), "not known as it ended");
+        assert_eq!(
+            done("started_unread"),
+            ended("0", "-"),
+            "not known as it started"
+        );
+        let said =
+            |name: &str| std::fs::read_to_string(here.join(format!("{name}.log"))).expect("said");
+        assert_eq!(
+            said("windowed"),
+            "--exact windowed --test-threads=1\n\
+             no verdict: its machine was killed for memory -- the kernel killed 3 of the \
+             processes in the run's own group for want of memory within the host's memory while \
+             this test ran (oom_kill of its memory.events, 0 as it started and 3 as it ended): a machine of the \
+             test's that ended without a word may have been killed so, rather than hang; the most \
+             it held is not kept as its need\n"
+        );
+        for name in ["unread", "started_unread"] {
+            assert_eq!(
+                said(name),
+                format!("--exact {name} --test-threads=1\n"),
+                "nothing said of kills it cannot count"
+            );
+        }
+        // The stage's display says the kill and each count it cannot read.
+        let status = kept.status();
+        let windowed = format!(
+            "windowed: {}",
+            said("windowed").lines().nth(1).expect("said")
+        );
+        assert!(status.contains(&windowed), "{windowed:?} in {status:?}");
+        for name in ["unread", "started_unread"] {
+            let unknown = format!(
+                "{name}: whether the kernel killed any of its processes for want of memory is \
+                 not known, and the most it held is not kept as its need: "
+            );
+            assert!(status.contains(&unknown), "{unknown:?} in {status:?}");
+        }
     }
 
     /// Verifies: REQ-CI-490. Technique: fault injection (the test's log
@@ -1638,6 +1871,10 @@ mod tests {
         );
         host_with(here, 4096);
         std::fs::create_dir_all(slice.join("run.scope")).expect("made");
+        for group in [slice.clone(), slice.join("run.scope")] {
+            std::fs::write(group.join("cgroup.controllers"), "memory\n").expect("written");
+        }
+        std::fs::write(slice.join("run.scope/memory.max"), "max\n").expect("written");
         std::fs::write(slice.join("memory.max"), format!("{}\n", 239_u64 << 30)).expect("written");
         std::fs::write(here.join("cgroup"), "0::/gate.slice/run.scope\n").expect("written");
         let bounded = super::room::Host::of(&kernel_in(here)).expect("of");
