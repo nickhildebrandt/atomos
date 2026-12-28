@@ -218,6 +218,10 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             capabilities: &[Capability::ReachHardware, Capability::Administer],
             writes: &[],
             runtime: None,
+            alone: atomos_program_manifest::Alone {
+                runtime: false,
+                state: false,
+            },
             state: None,
             configuration_mode: None,
             devices: DISKS,

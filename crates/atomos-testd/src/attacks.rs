@@ -39,6 +39,12 @@ const WORKLOAD: &str = "workload";
 /// k3s's unit, which a machine of a cluster runs in its workload.
 const K3S: &str = "k3s.service";
 
+/// Where `k3s kubectl` reads the administrator's kubeconfig, as k3s writes
+/// it at every start (`atomos_config::project::K3S_KUBECONFIG`, which the
+/// tests hold it to; the daemon in the image carries no configuration's
+/// model).
+const KUBECONFIG: &str = "--kubeconfig=/run/k3s/k3s.yaml";
+
 /// Where the machine's control groups are, cgroup v2's one tree.
 const GROUPS: &str = "/sys/fs/cgroup";
 
@@ -422,6 +428,7 @@ impl Round {
                 &[
                     "/usr/bin/k3s",
                     "kubectl",
+                    KUBECONFIG,
                     "wait",
                     "--for=condition=Ready",
                     &node,
@@ -483,6 +490,14 @@ mod tests {
     };
     use crate::answer::{Answer, Asking};
     use crate::claim::Claim;
+
+    #[test]
+    fn k3s_is_asked_by_the_kubeconfig_it_writes() {
+        assert_eq!(
+            super::KUBECONFIG.strip_prefix("--kubeconfig="),
+            Some(atomos_config::project::K3S_KUBECONFIG)
+        );
+    }
 
     /// How the stand-in answers a program that begins so -- once a claim
     /// was made, where it begins `after:` -- ended well or not, with what it
@@ -664,7 +679,8 @@ mod tests {
             ),
             ("uname -n".to_owned(), SAID_WITHIN),
             (
-                "/usr/bin/k3s kubectl wait --for=condition=Ready node/node2 --timeout=240s"
+                "/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml wait --for=condition=Ready \
+                 node/node2 --timeout=240s"
                     .to_owned(),
                 BACK_WITHIN,
             ),
@@ -862,7 +878,7 @@ mod tests {
         );
         assert!(
             ran.last()
-                .is_some_and(|(run, _)| run.starts_with("/usr/bin/k3s kubectl wait")),
+                .is_some_and(|(run, _)| run.starts_with("/usr/bin/k3s kubectl --kubeconfig=")),
             "nothing run after the machine stayed gone: {ran:?}"
         );
     }

@@ -569,3 +569,134 @@ fn what_the_machine_sends_meets_the_output_and_postrouting_hooks_alone() {
     );
     assert_eq!(evaluation.sending(&nowhere, Load::Any), Vec::new());
 }
+
+/// Verifies: REQ-FIREWALL-2. Technique: partition, a variable's limit as
+/// the table leaves it, as a file it includes redefines it, and as nothing
+/// declares it. Oracle: specification (nftables binds `limit name $x` to
+/// the variable as `define` and the last `redefine` above the rule leave
+/// it; measured with Debian's nft 1.1.3, block startwritesinrun).
+#[test]
+fn a_limit_a_variable_names_is_the_one_its_last_redefinition_names() {
+    // The image's limit matches what stays within its rate, the start's
+    // only what goes over it: under a load within every rate, a rule of
+    // the image's limit drops, and one of the start's lets through.
+    let text = table(
+        "limit least { rate 1/second }\ndefine l = \"least\"\ninclude \"/sized\"\n\
+         chain c {\ntype filter hook input priority 0; policy accept;\nlimit name $l drop\n}",
+    );
+    let fates = |sized: &str| -> Vec<Fate> {
+        let evaluation = evaluated(&text, &[("/sized", Included::Declarations(sized))])
+            .unwrap_or_else(|error| panic!("{sized}: {}", atomos_error::said(&error)));
+        evaluation
+            .arriving(&evaluation.space().everything(), Load::Within)
+            .into_iter()
+            .map(|outcome| outcome.fate)
+            .collect()
+    };
+    let dropped = Fate::Dropped(Place {
+        table: 0,
+        chain: 0,
+        rule: Some(0),
+    });
+    // What arrives for the machine meets the rule; what it forwards, which
+    // no chain here judges, is accepted either way.
+    assert!(fates("").contains(&dropped));
+    let sized = fates("limit sized { rate over 5/second }\nredefine l = \"sized\"\n");
+    assert!(!sized.contains(&dropped), "{sized:?}");
+    assert!(sized.contains(&Fate::Accepted), "{sized:?}");
+    assert_eq!(
+        refused(
+            &text,
+            &[("/sized", Included::Declarations("redefine l = \"nowhere\""))]
+        ),
+        "line 7: the limit nowhere, which the table does not declare"
+    );
+    assert_eq!(
+        refused(
+            &text.replace("$l", "$m"),
+            &[("/sized", Included::Declarations(""))]
+        ),
+        "line 7: the variable m, which the table does not declare"
+    );
+    let error = evaluated(
+        &text,
+        &[("/sized", Included::Declarations("redefine k = \"least\""))],
+    )
+    .err()
+    .unwrap_or_else(|| panic!("a redefinition of nothing was modelled"));
+    assert_eq!(
+        std::error::Error::source(&error)
+            .map(ToString::to_string)
+            .as_deref(),
+        Some(
+            "line 1: `redefine k`, which no `define` before it names, which the proof does not model"
+        )
+    );
+}
+
+/// A table whose rule's limit a variable names, a limit over its rate,
+/// and a file a program may write at start, `/sized`, included after it.
+fn started() -> String {
+    table(
+        "limit least { rate over 1/second }\ndefine l = \"least\"\ninclude \"/sized\"\n\
+         chain c {\ntype filter hook input priority 0; policy accept;\nlimit name $l drop\n}",
+    )
+}
+
+/// Why a start's file `sized` is refused.
+fn refused_start(sized: &str) -> String {
+    refused(&started(), &[("/sized", Included::Redefinitions(sized))])
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: error guessing, a start's file
+/// that redefines a limit to one of the other kind. Oracle: specification (a
+/// file that may be written or not changes no fate: decision 0309).
+#[test]
+fn a_start_s_file_that_redefines_a_limit_to_the_other_kind_is_refused() {
+    assert!(
+        evaluated(
+            &started(),
+            &[(
+                "/sized",
+                Included::Redefinitions(
+                    "limit sized { rate over 5/second }\nredefine l = \"sized\"\n"
+                )
+            )]
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        refused_start("limit sized { rate 5/second }\nredefine l = \"sized\"\n"),
+        "/sized, which the ruleset includes, may redefine a limit only to one of its kind, and \
+         holds $l redefined to sized, a limit of another kind than least"
+    );
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: error guessing, a start's file
+/// that redefines a limit to one no table declares. Oracle: specification
+/// (decision 0309).
+#[test]
+fn a_start_s_file_that_names_an_unknown_limit_is_refused() {
+    assert_eq!(
+        refused_start("redefine l = \"nowhere\"\n"),
+        "/sized, which the ruleset includes, may redefine a limit only to one of its kind, and \
+         holds $l redefined to nowhere, a limit the table does not declare"
+    );
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: error guessing, a start's file
+/// that holds a set, and one that declares a limit no redefinition names.
+/// Oracle: specification (decision 0309).
+#[test]
+fn a_start_s_file_that_holds_anything_else_is_refused() {
+    assert_eq!(
+        refused_start("set x { type ipv4_addr; }"),
+        "/sized, which the ruleset includes, may redefine a limit only to one of its kind, and \
+         holds a set, a counter or a timeout"
+    );
+    assert_eq!(
+        refused_start("limit spare { rate over 5/second }\n"),
+        "/sized, which the ruleset includes, may redefine a limit only to one of its kind, and \
+         holds the limit spare, which no redefinition names"
+    );
+}

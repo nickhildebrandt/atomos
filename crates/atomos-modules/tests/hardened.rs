@@ -15,7 +15,7 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{Daemon, harden, run_as};
-use atomos_program_manifest::{AddressFamily, Capability};
+use atomos_program_manifest::{AddressFamily, Alone, Capability};
 
 use common::files::text;
 use common::sandboxes::Nothing;
@@ -410,6 +410,10 @@ const QUIET: Daemon = Daemon {
     capabilities: &[],
     writes: &[],
     runtime: None,
+    alone: Alone {
+        runtime: false,
+        state: false,
+    },
     state: None,
     configuration_mode: None,
     devices: &[],
@@ -464,6 +468,10 @@ fn a_daemon_is_hardened_as_it_is_described() {
             lifted: &[("ProtectClock", "it keeps the clock")],
             capabilities: &[Capability::SetClock],
             runtime: Some("quiet"),
+            alone: Alone {
+                runtime: true,
+                state: true,
+            },
             state: Some("quiet"),
             configuration_mode: Some(0o2750),
             tasks: Some(1),
@@ -480,8 +488,11 @@ fn a_daemon_is_hardened_as_it_is_described() {
         "# Lifted from the baseline: ProtectClock, because it keeps the clock.\n",
         // Kept when it stops, as the directory it made itself would be.
         "RuntimeDirectory=quiet\nRuntimeDirectoryPreserve=yes\n",
-        // And one that outlives it, its account's.
-        "StateDirectory=quiet\n",
+        // Its own alone to enter, where it holds a secret.
+        "RuntimeDirectoryPreserve=yes\nRuntimeDirectoryMode=0700\n",
+        // And one that outlives it, its account's, and its own alone to
+        // enter as well.
+        "StateDirectory=quiet\nStateDirectoryMode=0700\n",
         // Its configuration directory's mode as its package has it, in the
         // four digits systemd reads.
         "ConfigurationDirectoryMode=2750\n",
@@ -620,6 +631,10 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
         (
             Daemon {
                 runtime: Some(""),
+                alone: Alone {
+                    runtime: false,
+                    state: false,
+                },
                 ..QUIET
             },
             "is not a directory's name",
@@ -637,6 +652,39 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
                 ..QUIET
             },
             "is not the baseline's to lift",
+        ),
+    ] {
+        let said = atomos_error::said(&harden(&mut common::image(), &refused).expect_err(why));
+        assert!(said.contains(why), "{said}");
+    }
+}
+
+#[test]
+fn a_directory_its_own_alone_is_refused_where_the_daemon_names_none() {
+    for (refused, why) in [
+        // A secret's directory asked of a daemon that has none.
+        (
+            Daemon {
+                runtime: None,
+                alone: Alone {
+                    runtime: true,
+                    state: false,
+                },
+                ..QUIET
+            },
+            "root's alone, a directory under /run it names none of",
+        ),
+        // And a kept directory its own alone, of a daemon that keeps none.
+        (
+            Daemon {
+                state: None,
+                alone: Alone {
+                    runtime: false,
+                    state: true,
+                },
+                ..QUIET
+            },
+            "its own alone, a directory it keeps it names none of",
         ),
     ] {
         let said = atomos_error::said(&harden(&mut common::image(), &refused).expect_err(why));

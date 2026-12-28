@@ -1807,6 +1807,10 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             capabilities: &[Capability::Administer],
             writes: &[],
             runtime: Some(ZED_RUNTIME),
+            alone: atomos_program_manifest::Alone {
+                runtime: false,
+                state: false,
+            },
             state: None,
             configuration_mode: None,
             devices: &[

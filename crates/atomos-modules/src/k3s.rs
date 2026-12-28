@@ -76,8 +76,9 @@ use core::net::IpAddr;
 use std::fmt::Write as _;
 
 use atomos_config::project::{
-    CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SETTINGS, K3S_SETTINGS_DROP_INS, K3S_SHA256,
-    K3S_SIZE, K3S_VERSION, POD_PREFIX, POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
+    CLUSTER_DATA, CLUSTER_RESOLVER, K3S_KUBECONFIG, K3S_PROGRAM, K3S_SETTINGS,
+    K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SIZE, K3S_VERSION, POD_PREFIX, POD_RANGE, PODS_RESOLVER,
+    PODS_ROOT, SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
 use atomos_config::schema::networks::Role;
@@ -591,6 +592,7 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          cluster-dns: {CLUSTER_RESOLVER}\n\
          resolv-conf: {PODS_RESOLVER}\n\
          token-file: {TOKEN}\n\
+         write-kubeconfig: {K3S_KUBECONFIG}\n\
          write-kubeconfig-mode: \"0600\"\n\
          protect-kernel-defaults: true\n\
          secrets-encryption: true\n\
