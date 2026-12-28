@@ -18,7 +18,7 @@
 
 mod imp;
 
-use atomos_calculator_model::form::Shown;
+use atomos_calculator_model::form::{self, Shown};
 use atomos_calculator_model::history::Calculation;
 use gtk::gdk::{Key, ModifierType};
 use gtk::prelude::*;
@@ -114,8 +114,9 @@ impl HistoryView {
     }
 
     /// Uses the row at `position` of the list, as a click, Enter or Space
-    /// does: its answer goes in at the display's cursor, through the
-    /// window's action, which closes an overlaid pane.
+    /// does: its answer goes in at the display's cursor as a calculation
+    /// takes it back ([`form::insertable`]), through the window's action,
+    /// which closes an overlaid pane.
     fn activated(&self, position: u32) {
         let item = self
             .imp()
@@ -125,7 +126,8 @@ impl HistoryView {
             .and_downcast::<HistoryItem>();
         if let Some(item) = item {
             // A pane in no window has no action to run, and chooses nothing.
-            let _ = self.activate_action("win.insert-answer", Some(&item.answer().to_variant()));
+            let answer = form::insertable(&item.answer(), item.form());
+            let _ = self.activate_action("win.insert-answer", Some(&answer.to_variant()));
         }
     }
 

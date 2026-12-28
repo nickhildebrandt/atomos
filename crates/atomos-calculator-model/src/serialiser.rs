@@ -23,9 +23,10 @@
 //!
 //! A result is shown ([`Serialiser::show`]) in one of the [`Form`]s it
 //! offers -- the decimal, or for an exact rational that is no integer the
-//! improper fraction and the mixed number -- and marked approximate where
-//! the text, read back as the literal reader reads it, is not the value:
-//! the owner's decision Q-601, which upstream had no counterpart of.
+//! recurring decimal, the improper fraction and the mixed number -- or as
+//! the continued fraction a function asks for, and marked approximate
+//! where the text, read back as the literal reader reads it, is not the
+//! value: the owner's decision Q-601, which upstream had no counterpart of.
 
 use std::cmp::Ordering;
 
@@ -33,7 +34,10 @@ use atomos_multiprecision::{Float, Integer, Rational};
 
 use crate::budget::Budget;
 use crate::error::{Error, Kind};
-use crate::form::{FRACTION_SLASH, Form, Shown, WHOLE_SEPARATOR};
+use crate::form::{
+    FRACTION_SLASH, Form, OVERLINE, PERIOD_BOUND, Shown, TERM_BOUND, WHOLE_SEPARATOR,
+};
+use crate::number::fraction::{self, Convergents, Expansion, Terms};
 use crate::number::{EXACT_BITS, Number, literal};
 use crate::text::{self, Text};
 
@@ -205,12 +209,14 @@ impl Serialiser {
         }
     }
 
-    /// The forms a number is shown in, the decimal first: the fractions too
-    /// for an exact rational that is no integer, where it is written in
-    /// decimal -- the bases of the Programming view are a machine word's,
-    /// whose fractions no notation writes -- and where the budget allows
-    /// its digits; the mixed number only beyond one, where it is not the
-    /// improper fraction.
+    /// The forms a number is switched between, the decimal first: for an
+    /// exact rational that is no integer, where it is written in decimal --
+    /// the bases of the Programming view are a machine word's, whose
+    /// fractions no notation writes -- and where the budget allows its
+    /// digits, the improper fraction, the mixed number beyond one, where it
+    /// is not the improper fraction, and the recurring decimal where its
+    /// digits recur within [`PERIOD_BOUND`]. The continued fraction
+    /// is no form switched to: a function asks for it.
     #[must_use]
     pub fn forms(&self, number: &Number, budget: &Budget) -> Vec<Form> {
         let fraction = number
@@ -218,55 +224,187 @@ impl Serialiser {
             .filter(|exact| *exact.denominator() != 1)
             .filter(|_| self.base == 10 && self.representation_base == 10)
             .filter(|exact| budget.check_output_digits(fraction_digits(exact)).is_ok());
-        match fraction {
-            None => vec![Form::Decimal],
-            Some(exact) if exact.numerator().clone().absolute() < *exact.denominator() => {
-                vec![Form::Decimal, Form::ImproperFraction]
-            }
-            Some(_) => Form::ALL.to_vec(),
+        let Some(exact) = fraction else {
+            return vec![Form::Decimal];
+        };
+        let mut forms = vec![Form::Decimal, Form::ImproperFraction];
+        if exact.numerator().clone().absolute() >= *exact.denominator() {
+            forms.push(Form::MixedNumber);
         }
+        if recurrence(exact, budget).is_some() {
+            forms.push(Form::RecurringDecimal);
+        }
+        forms
     }
 
     /// Shows a number in a form (Q-601): in `form` where the number offers
     /// it ([`Serialiser::forms`]) -- a mixed number of a proper fraction is
-    /// the fraction -- else as a decimal, and marked approximate where its
-    /// text is not its value: the decimal's text read back as a rational
-    /// ([`Serialiser::read_back`]) and compared with the exact rational,
-    /// and every value without one, whose float may be a rounding however
-    /// short its digits; a fraction is exact by construction, and an
-    /// infinity or NaN held as its bits is named, not approximated.
+    /// the fraction -- or as its continued fraction where it is real and
+    /// written in decimal, else as a decimal; and marked approximate where
+    /// its text is not its value: the decimal's text read back as a
+    /// rational ([`Serialiser::read_back`]) and compared with the exact
+    /// rational, every value without one, whose float may be a rounding
+    /// however short its digits, and a continued fraction cut; a fraction
+    /// and a recurring decimal are exact by construction, and an infinity
+    /// or NaN held as its bits is named, not approximated.
     ///
     /// # Errors
     ///
     /// As [`Serialiser::write`]; the budget ran out.
     pub fn show(&self, number: &Number, form: Form, budget: &mut Budget) -> Result<Shown, Error> {
+        if form == Form::ContinuedFraction
+            && let Some(shown) = self.continued_fraction(number, budget)?
+        {
+            return Ok(shown);
+        }
         let offered = self.forms(number, budget);
         let form = match form {
             Form::MixedNumber if !offered.contains(&form) => Form::ImproperFraction,
             _ => form,
         };
-        match number.exact().filter(|_| offered.contains(&form)) {
-            Some(exact) if form.is_fraction() => {
-                budget.check()?;
-                Ok(Shown {
-                    text: self.fraction(exact, form == Form::MixedNumber),
-                    form,
-                    approximate: false,
-                })
+        let exact_text = number
+            .exact()
+            .filter(|_| form.is_exact() && offered.contains(&form))
+            .and_then(|exact| match form {
+                Form::RecurringDecimal => self.recurring(exact, budget),
+                _ => Some(self.fraction(exact, form == Form::MixedNumber)),
+            });
+        if let Some(text) = exact_text {
+            budget.check()?;
+            return Ok(Shown {
+                text,
+                form,
+                approximate: false,
+            });
+        }
+        let text = self.write(number, budget)?;
+        let approximate = number.is_finite()
+            && number.exact().is_none_or(|exact| {
+                self.read_back(&text, number.precision()).as_ref() != Some(exact)
+            });
+        Ok(Shown {
+            text,
+            form: Form::Decimal,
+            approximate,
+        })
+    }
+
+    /// A recurring decimal written (Q-601): the sign once in front, the
+    /// integer digits grouped as a decimal's, the radix, the digits before
+    /// the period, and each digit of the period followed by U+0305; none
+    /// where the digits end or recur beyond [`PERIOD_BOUND`]. Written fixed
+    /// in every format: the period is the point of the form.
+    fn recurring(&self, exact: &Rational, budget: &Budget) -> Option<String> {
+        let (pre_period, period) = recurrence(exact, budget)?;
+        let places = usize::try_from(pre_period)
+            .ok()?
+            .checked_add(usize::try_from(period).ok()?)?;
+        let numerator = exact.numerator().clone().absolute();
+        let denominator = exact.denominator();
+        let whole = &numerator / denominator;
+        let scale = Integer::natural_power(10, u32::try_from(places).ok()?)?;
+        let digits = ((&numerator % denominator) * scale / denominator.clone()).to_string_radix(10);
+        let digits = format!("{digits:0>places$}");
+        let (before, recurring) = digits.split_at(places - usize::try_from(period).ok()?);
+        let mut text = String::with_capacity(places * 3 + 4);
+        if exact.numerator().is_negative() {
+            text.push(MINUS);
+        }
+        text.push_str(&self.grouped(&whole.to_string_radix(10)));
+        text.push(self.radix);
+        text.push_str(before);
+        for digit in recurring.chars() {
+            text.push(digit);
+            text.push(OVERLINE);
+        }
+        Some(text)
+    }
+
+    /// A real number's continued fraction written (Q-601), `[a\u{2080};
+    /// a\u{2081}, \u{2026}]`, its terms ungrouped: all of an exact rational's,
+    /// up to [`TERM_BOUND`]; of a value without one, the terms of the binary
+    /// fraction its float holds until the convergent is within
+    /// `10^-trailing_digits` of it, the decimals the accuracy shows. Where
+    /// terms remain, U+2026 ends them and the text is marked approximate, as
+    /// every value without its rational is. None where the number is
+    /// complex, not in decimal, or its float's binary fraction longer than
+    /// an exact rational may be, or its digits beyond the budget's, as the
+    /// fractions are offered, or the accuracy's decimals more than a number
+    /// holds.
+    ///
+    /// # Errors
+    ///
+    /// The budget ran out, a step a term.
+    fn continued_fraction(
+        &self,
+        number: &Number,
+        budget: &mut Budget,
+    ) -> Result<Option<Shown>, Error> {
+        let value = number
+            .rational_value()
+            .filter(|_| self.base == 10 && self.representation_base == 10);
+        // A value without its rational is cut at `10^-trailing_digits`,
+        // none where the accuracy asks for more digits than a number holds.
+        let places = u32::try_from(self.trailing_digits).unwrap_or(u32::MAX);
+        let scale = number
+            .exact()
+            .is_none()
+            .then(|| Integer::natural_power(10, places));
+        let Some(value) = value
+            .filter(|value| budget.check_output_digits(fraction_digits(value)).is_ok())
+            .filter(|_| scale != Some(None))
+        else {
+            return Ok(None);
+        };
+        let scale = scale.flatten();
+        // |p/q - a/b| <= 10^-d, of integers alone: |p b - q a| 10^d <= q b.
+        let within = |convergents: &Convergents, scale: &Integer| {
+            let (numerator, denominator) = convergents.parts();
+            let difference = numerator.clone() * value.denominator().clone()
+                - denominator.clone() * value.numerator().clone();
+            difference.absolute() * scale.clone()
+                <= denominator.clone() * value.denominator().clone()
+        };
+        let mut terms = Terms::of(&value).peekable();
+        let mut convergents = Convergents::default();
+        let mut text = String::from("[");
+        let mut count = 0;
+        let mut cut = false;
+        while let Some(term) = terms.next() {
+            budget.charge(1)?;
+            count += 1;
+            let close = match &scale {
+                Some(scale) => {
+                    convergents.push(&term);
+                    within(&convergents, scale)
+                }
+                None => count == TERM_BOUND,
+            };
+            text.push_str(match count {
+                1 => "",
+                2 => "; ",
+                _ => ", ",
+            });
+            if term.is_negative() {
+                text.push(MINUS);
             }
-            _ => {
-                let text = self.write(number, budget)?;
-                let approximate = number.is_finite()
-                    && number.exact().is_none_or(|exact| {
-                        self.read_back(&text, number.precision()).as_ref() != Some(exact)
-                    });
-                Ok(Shown {
-                    text,
-                    form: Form::Decimal,
-                    approximate,
-                })
+            text.push_str(&term.absolute().to_string_radix(10));
+            if close && terms.peek().is_some() {
+                text.push_str(if count == 1 {
+                    "; \u{2026}"
+                } else {
+                    ", \u{2026}"
+                });
+                cut = true;
+                break;
             }
         }
+        text.push(']');
+        Ok(Some(Shown {
+            text,
+            form: Form::ContinuedFraction,
+            approximate: scale.is_some() || cut,
+        }))
     }
 
     /// A fraction written (Q-601): the sign once in front, then the
@@ -716,6 +854,22 @@ fn fraction_digits(exact: &Rational) -> usize {
             .saturating_add(1)
     };
     digits(exact.numerator()).saturating_add(digits(exact.denominator()))
+}
+
+/// Where an exact rational's decimal digits recur within
+/// [`PERIOD_BOUND`], and the budget allows them: the digits before its
+/// period and the period's.
+fn recurrence(exact: &Rational, budget: &Budget) -> Option<(u64, u32)> {
+    match fraction::decimal_expansion(exact, PERIOD_BOUND) {
+        Expansion::Recurring { pre_period, period } => {
+            let digits = usize::try_from(pre_period.saturating_add(u64::from(period))).ok()?;
+            budget
+                .check_output_digits(fraction_digits(exact).saturating_add(digits))
+                .is_ok()
+                .then_some((pre_period, period))
+        }
+        Expansion::Terminating | Expansion::BeyondBound => None,
+    }
 }
 
 /// An infinity or NaN held as its bits.
