@@ -75,11 +75,15 @@
 //!   with every secret withheld by the one redaction of evidence
 //!   (`atomos_secret_patterns::withheld`), which the effect stage's runner
 //!   keeps a failed test's output through;
-//! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
+//! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the
+//!   repository's merge drivers ([`crate::fold::driver`]), and the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
-//! - `cargo xtask fold rows|locks|numbers <path>...` and `fold check
+//! - `cargo xtask fold rows|locks|numbers|derived <path>...`, the same as
+//!   Git's merge driver runs it (`--driver %O %A %B %P`), and `fold check
 //!   --onto <stack> <commit>` -- a batch folded ([`crate::fold`]);
+//! - `cargo xtask derive [--check]` -- every file derived where a tree is
+//!   put together written again from the tree ([`crate::derive`]);
 //! - `cargo xtask restructure plan|apply|compare|paths|carry ...` -- the
 //!   repository's move into its domain folders, and a branch begun before
 //!   it carried over it ([`crate::restructure`]), until the day its program
@@ -111,8 +115,8 @@
 //! - `cargo xtask hardware <command> ...` -- the hardware test harness on
 //!   a machine under test ([`crate::hardware`]), with its own exit codes;
 //! - `cargo xtask features regenerate|check` -- what cargo resolves, the
-//!   features each build root turns on, written down for the cache epochs
-//!   ([`crate::features`]);
+//!   features each build root turns on, written down for the cache epochs,
+//!   and the release set, written or held ([`crate::features`]);
 //! - `cargo xtask generate [--check] [<name>...]` -- every generated file
 //!   written again by the command `ci/generated.tsv` names for it
 //!   ([`crate::generate`]);
@@ -219,6 +223,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "withhold" => withhold(rest),
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
+        "derive" => crate::derive::task(rest),
         "bless" => crate::bless::task(rest),
         "schedule" => crate::schedule::main(rest),
         "continuous" => crate::continuous::main(rest),
@@ -328,11 +333,16 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 withhold <from> <to>\n\
     \x20                    <from> written to <to> with every secret withheld, as evidence is\n\
     \x20 setup [--check] [--for <stage>[,...]]\n\
-    \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
-    \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
-    \x20 fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>\n\
-    \x20                    a batch folded: a conflicted index, lock or file of counts merged\n\
-    \x20                    three ways, and the stack checked after a block's commit is picked\n\
+    \x20                    the repository's merge drivers, and the host's tools, as\n\
+    \x20                    ci/tools.tsv lists them: those of the stages or groups named\n\
+    \x20                    (all, compile, workspace, tests), or of every stage\n\
+    \x20 fold rows|locks|numbers|derived <path>..., fold check --onto <stack> <commit>\n\
+    \x20                    a batch folded: a conflicted index, lock, file of counts or derived\n\
+    \x20                    file merged three ways, and the stack checked after a pick; with\n\
+    \x20                    --driver <base> <ours> <theirs> <path>, the merge as Git's driver\n\
+    \x20 derive [--check]\n\
+    \x20                    every file derived where a tree is put together written again from\n\
+    \x20                    the tree; --check writes nothing and fails where a file differs\n\
     \x20 restructure plan|apply|compare|paths|carry ...\n\
     \x20                    the repository's move into its domain folders, checked against its\n\
     \x20                    inverse, and a branch begun before it carried over it (until 2027-01-16)\n\
@@ -373,7 +383,8 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    stage starts each\n\
     \x20 features regenerate|check [--workspace <directory>]\n\
     \x20                    what cargo resolves, the features each build root turns on,\n\
-    \x20                    written down for the cache epochs, or held to the file\n\
+    \x20                    written down for the cache epochs (derive --check holds it),\n\
+    \x20                    and the release set, written or held to the programs' table\n\
     \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...,\n\
     \x20 compliance ..., rust ...\n\
     \x20                    the manual, the desktop's tree, the website, the oracles'\n\
@@ -461,6 +472,9 @@ pub enum Error {
     /// The history could not be found or kept.
     #[error(transparent)]
     History(#[from] history::Error),
+    /// The repository's merge drivers could not be read or written.
+    #[error(transparent)]
+    Fold(#[from] crate::fold::Error),
     /// A program of the run's own could not be started or waited for: the
     /// revision's statement.
     #[error(transparent)]
@@ -2398,6 +2412,9 @@ fn setup(arguments: &[String]) -> ExitCode {
     let result = crate::repository::root(&here)
         .map_err(Error::from)
         .and_then(|root| {
+            // The repository's merge drivers first: its own configuration,
+            // which no clone carries over, and no host's tools.
+            let drivers = drivers(&root, check, &output)?;
             let set_up = tools::setup(&root, check, &stages, &output, &tools::Host::this)?;
             // What the list fails to declare no setup can install: said, and
             // the setup fails, so that the list is mended.
@@ -2406,13 +2423,38 @@ fn setup(arguments: &[String]) -> ExitCode {
             if !undeclared.is_empty() {
                 output.error(&oracle_tools::said(&undeclared));
             }
-            Ok(set_up && undeclared.is_empty())
+            Ok(drivers && set_up && undeclared.is_empty())
         });
     match result {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => failed(&output, &atomos_error::said(&error)),
     }
+}
+
+/// The fold's merge drivers in the configuration of the repository at
+/// `root` (`crate::fold::driver`), written where one is lacking -- or,
+/// `check`, only said: whether every one is the fold's at the end, Git
+/// having written what it was asked to.
+///
+/// # Errors
+///
+/// Git could not be asked, or refused to write.
+pub fn drivers(root: &Path, check: bool, output: &Output) -> Result<bool, crate::fold::Error> {
+    let lacking = crate::fold::driver::unconfigured(root)?;
+    if lacking.is_empty() {
+        output.note("this repository's configuration defines the fold's merge drivers");
+        return Ok(true);
+    }
+    for lacked in &lacking {
+        output.note(&format!("this repository's configuration: {lacked}"));
+    }
+    if check {
+        return Ok(false);
+    }
+    crate::fold::driver::configure(root)?;
+    output.note("the fold's merge drivers written into this repository's configuration");
+    Ok(true)
 }
 
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
