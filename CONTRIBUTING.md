@@ -1925,6 +1925,7 @@ can test.
 | `atomos-oscal` | NIST's Open Security Controls Assessment Language (OSCAL) 1.x, the one reader of its documents: a catalogue's metadata and every control of it, its groups' and its enhancements' among them, with each control's identifier, class, title and properties (decision 0088, roadmap M14.30) |
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
+| `atomos-test-workspaces` | Where a QEMU test's workspace lies, said once: a directory of each user's own under /var/tmp and in it the test's name, digits of its checkout and of the test, for the harness that makes it and the CI's command that tells a script where a checkout's lie; test tooling, in no image |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -3774,6 +3775,11 @@ inherited from the workspace, each by the crate it is:
   line it says to `--version`, and on nothing else of this project. It is
   harness: a development dependency, or a dependency of the harness crates
   `atomos-testkit` and `atomos-desktop-testkit` (§5d rule 3).
+  `atomos-test-workspaces` depends on `atomos-crc` alone of this project,
+  whose FNV-1a names a checkout and a test: the one place a QEMU test's
+  workspace's path is made, which the harness `atomos-testkit` makes it by
+  and the CI's driver `atomos-ci` says to a script by (`cargo xtask
+  workspaces`), a leaf both may link, as neither may link the other.
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
   fingerprints its list, and on `atomos-matching`, whose folding compares a
   password with the names it must not be made of, on `atomos-secret`,
@@ -4734,7 +4740,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     harness's home (the release host's do, on purpose; 2026-12-27). Where
     the code reaches a socket in a directory deeper than an address holds,
     rule 40's way, the test makes it deep on purpose
-    (`atomos_testkit::qemu::deeper_than_an_address`).
+    (`atomos_testkit::qemu::deeper_than_an_address`). A test whose
+    process of another user -- one of the person's subordinate IDs --
+    reaches its directory by its path makes the directory under
+    `/var/tmp`, which every user may enter (FHS 3.0, 5.15), where the
+    test's own temporary directory may lie in one only the person may
+    enter, says why in a comment, and takes away, as the directory's
+    owner, what the other user left in it.
     No socket's address depends on where the checkout lies: the coverage
     stage builds its tests -- all of them but the property tests, the
     oracles and the QEMU tests -- in a directory deeper than an address
@@ -4746,9 +4758,12 @@ again to write it (`atomos_syscall_process::file::openat2`,
     itself -- digits of its checkout, and of the source file that asks, its
     test program and its own name, never a name its author chose -- so that
     no two tests share one (two named alike built into one, 2026-12-22),
-    and locked for as long as the test holds it, so that no two runs share
-    one either; a test of several machines gives each a directory of the
-    workspace (`Workspace::directory`). A failed test's workspace is kept,
+    in a directory of its user's own, `atomos-qemu-<user ID>`, mode 700 and
+    refused where it is not theirs alone, so that no two users testing one
+    checkout share one either (2026-12-25), and locked for as long as the
+    test holds it, so that no two runs share one either; a test of
+    several machines gives each a directory of the workspace
+    (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test. Passed or
     failed, the test keeps its record (`atomos_testkit::evidence`): its
     phases' times and its machines' consoles, bounded and with every secret

@@ -44,9 +44,6 @@ atomos-archive-decoder = { workspace = true }
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).
 atomos-bus = { workspace = true }
-# The workspace's one FNV-1a, a test's directory named by it (roadmap
-# M0.296): a leaf.
-atomos-crc = { workspace = true }
 # The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
 # server as the policy's server profile says one speaks, under a certificate
 # of its own -- chosen there and nowhere else (decision 0074).
@@ -120,6 +117,9 @@ atomos-syscall-process = { workspace = true }
 # their own, which the program's main thread enters before any thread is
 # made; and a performance budget's trial.
 atomos-test-harness = { workspace = true }
+# Where a QEMU test's workspace lies, said once for the harness and the
+# CI's command that tells a script (roadmap M0.550): a leaf.
+atomos-test-workspaces = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }
