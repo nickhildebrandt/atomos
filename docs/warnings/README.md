@@ -97,11 +97,13 @@ where the analysis requires what it misses
 ([the risk analysis](../schema/rules.md)): a pool's redundancy where others
 depend on the machine (`pool-without-integrity`; a machine nobody else
 depends on needs no mirror, Q-337), a backup where it keeps data
-(`data-without-backup`), one owner where the project is large,
+(`data-without-backup`), a second owner where the project is large,
 250 people or machines or more (`sole-owner-at-organisation-scale`; for a
 household, a handful of people or an enterprise short of large, one owner
-is appropriate and nothing is said), the Management Plane off the
-perimeter where a machine of the project stands off it
+is appropriate and nothing is said), no more owners than four at any
+scale (`too-many-owners`; where every administrator of three or more
+holds `full`, a hint, `every-administrator-an-owner`), the Management
+Plane off the perimeter where a machine of the project stands off it
 (`plane-on-the-perimeter`), a test of its behaviour for each application
 of the project's own where the machine's risk is elevated (`medium`) or
 above (`application-without-tests`; decision 0277 §9). The hardware is
@@ -179,9 +181,10 @@ matrix after NIST SP 800-30 Rev. 1 (Appendix I, Table I-2):
 | critical | high | high | critical | critical |
 
 A finding about the project as a whole is weighed by the project alone, so
-that every machine says it with one severity: one owner's impact against
+that every machine says it with one severity: its owners' impact against
 the project's tier, which no machine's exposure raises
-([`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md)).
+([`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md),
+[`too-many-owners`](too-many-owners.md)).
 What an operation met -- an archive, a key's days, a test -- carries none;
 a vulnerability's own rating is mapped onto the same four words by one
 table ([the scan](../build/scan.md)), and weighed by the software-advisory
@@ -204,6 +207,7 @@ Each held entry's own impact:
 | [`passwords-below-standard`](passwords-below-standard.md) | medium |
 | [`plane-on-the-perimeter`](plane-on-the-perimeter.md) | high |
 | [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | high |
+| [`too-many-owners`](too-many-owners.md) | medium |
 | [`root-over-ssh`](root-over-ssh.md) | high |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | high |
 | [`brake-evidence-without-end`](brake-evidence-without-end.md) | low |
@@ -391,11 +395,14 @@ space of the identifiers here.
 | [`brake-raised`](brake-raised.md) | security | A limit of the velocity brake is raised above atomos's default | held until acknowledged | limit, by its field and window -- `brake.deletions per hour` |
 | [`passwords-below-standard`](passwords-below-standard.md) | security | A person's password may be shorter than the standard's fifteen characters | held until acknowledged | -- |
 | [`plane-on-the-perimeter`](plane-on-the-perimeter.md) | security | The Management Plane runs on the perimeter, where another machine could carry it | held until acknowledged | -- |
-| [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | security | One owner administers a large project, and no four eyes approve its brake's releases | held until acknowledged | -- |
+| [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | security | Fewer than two owners administer a large project | held until acknowledged | -- |
+| [`too-many-owners`](too-many-owners.md) | security | More than four owners administer the project | held until acknowledged | -- |
+| [`every-administrator-an-owner`](every-administrator-an-owner.md) | security | Every administrator of the project holds `full` | information | -- |
+| [`administrator-not-admitted`](administrator-not-admitted.md) | security | An administrator's entry is not admitted and is not in force | operational | -- |
 | [`administrator-key-expiring`](administrator-key-expiring.md) | security | An administrator's key expires within a month | operational | -- |
 | [`administrator-key-expired`](administrator-key-expired.md) | security | An administrator's key has expired and signs nothing new | operational | -- |
 | [`own-administrator-key-expiring`](own-administrator-key-expiring.md) | security | Your own administrator key expires within a month, or has expired | operational | -- |
-| [`recovery-key-used`](recovery-key-used.md) | security | The recovery key was used, and no other administrator has confirmed it | operational | -- |
+| [`recovery-key-used`](recovery-key-used.md) | security | The recovery key was used, and no owner has confirmed it | operational | -- |
 | [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
 | [`vault-not-opened`](vault-not-opened.md) | security | The machine's vault did not open: it runs without its secrets | operational | -- |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | held until acknowledged | -- |

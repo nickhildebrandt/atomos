@@ -264,7 +264,10 @@ reader, the project's side verified first too)
 > every machine keeps as state; the writer counts only signers the
 > register has not revoked. Without a plane a project has exactly one
 > administrator (D-20261225-0852), and the writer reads the image's list
-> as below.
+> as below. *Changed 2026-12-28* (adminidentity; D-20261227-1526-31,
+> D-20261228-0305-4): without a plane, as many administrators as its
+> owners admit, each in force once signed; the writer reads the image's
+> list all the same.
 
 > **Amended 2026-12-25** (D-20261224-0545-5, the owner's "look for old
 > technology and for speed to gain", 2026-12-24; block `updatewire`): **a

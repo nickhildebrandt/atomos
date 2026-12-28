@@ -224,7 +224,7 @@ fn assemble_one(
         passwords: project.passwords.clone(),
         roles: project.roles.clone(),
         emergency_contacts: project.emergency_contacts.clone(),
-        administration: administration(project, project_path),
+        administration: super::administration::of(project),
         scale: scale(project),
         pair,
         ssh_hosts,
@@ -263,9 +263,10 @@ fn assemble_one(
 fn published(project: &Project, project_path: &str) -> Option<crate::schema::update::Published> {
     let administrators =
         crate::schema::administrators::owners(project_path, &project.administrators);
-    let first = project.administrators.iter().find(|entry| {
-        entry.admitted.is_some() && crate::schema::administrators::holds_full(entry)
-    })?;
+    let first = project
+        .administrators
+        .iter()
+        .find(|entry| crate::schema::administrators::is_owner(entry))?;
     (!administrators.is_empty()).then(|| crate::schema::update::Published {
         project: project.name.value.clone(),
         at: at(&first.name),
@@ -294,18 +295,6 @@ fn recovery(project: &Project, project_path: &str) -> Option<crate::schema::upda
     })
 }
 
-/// Who administers a project, as the finding of a sole owner weighs it
-/// (decision 0097 as amended 2026-12-23).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Administration {
-    /// The project's owners, by name: the administrators it admits who hold
-    /// `full` -- every approver a machine verifies, and so the four eyes a
-    /// machine's brake can have (decision 0096).
-    pub administrators: Vec<String>,
-    /// Where its first administrator is written.
-    pub at: Location,
-}
-
 /// The scale of `project` (Q-617): its sites' people together -- a site's
 /// headcount is required, and one not written is refused before any machine
 /// is assembled ([`crate::choices`]) -- and its machines, each one, a pair's
@@ -329,22 +318,6 @@ pub(crate) fn scale(project: &Project) -> crate::risk::Scale {
             })
             .sum(),
     }
-}
-
-/// [`Administration`] of `project`, read from `project_path`: none where it
-/// lists no administrator.
-fn administration(project: &Project, project_path: &str) -> Option<Administration> {
-    let first = project.administrators.first()?;
-    Some(Administration {
-        administrators: crate::schema::administrators::owners(
-            project_path,
-            &project.administrators,
-        )
-        .into_iter()
-        .map(|administrator| administrator.name)
-        .collect(),
-        at: at(&first.name),
-    })
 }
 
 /// What of a machine's the project file says beyond its fields: a link's
@@ -621,6 +594,9 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     }
     if let Some(administration) = &config.administration {
         take(administration.at, "administrators", "administrators");
+        for waiting in &administration.waiting {
+            take(waiting.at, "administrators.name", "administrators.name");
+        }
     }
     written_of_the_policies(config, &mut take);
     if let plane::Management::Plane {

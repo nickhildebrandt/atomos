@@ -758,11 +758,11 @@
 # The concepts: The model.
 
 - term: image project
-  definition: A project none of whose machines provides anything to others and that has one administrator, so that it has no atomos Management Plane.
+  definition: A project none of whose machines provides anything to others, so that it has no atomos Management Plane, however many administrators it has.
   explained: concepts/the-management-plane.md
 
 - term: managed project
-  definition: A project a machine of which provides something to others, or that has two administrators or more, and that therefore has one atomos Management Plane.
+  definition: A project a machine of which provides something to others, and that therefore has one atomos Management Plane.
   explained: concepts/the-management-plane.md
 
 - term: atomos Management Plane
@@ -783,10 +783,6 @@
 
 - term: placement model
   definition: The one ordered reading of a project's files that names the machine best suited to run the atomos Management Plane.
-  explained: concepts/the-management-plane.md
-
-- term: shared project key
-  definition: One administrator's key that several people of a small team hold together, so that the project counts one administrator.
   explained: concepts/the-management-plane.md
 
 # The concepts: Data and availability.

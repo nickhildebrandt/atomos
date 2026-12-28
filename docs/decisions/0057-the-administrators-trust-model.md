@@ -206,3 +206,21 @@ key loses neither the vault nor the right to sign. `validate` refuses fewer
 > `full` and the recovery key. The owner's word of 2026-12-22 20:47 was
 > "at least two keys on record", not who is a recipient, so 0096 stands --
 > an owner's decision over a lane's.
+
+> **Amended 2026-12-28** (adminidentity; the owner, D-20261225-0852 as
+> changed by D-20261227-1526-31 and D-20261228-0305-4; the coordinator's
+> addendum of 2026-12-28 04:47): who is an administrator follows groups --
+> from Identity where the project's Management Plane runs it, and from the
+> project's file without one -- several administrators either way, so a
+> project needs no plane for having several, and the shared project key of
+> Q-515 is no form of its own any more. A new administrator is in force
+> only once an existing one who holds `full`, or the recovery key, has
+> signed: a membership in Identity proposes and never grants alone, so
+> whoever breaks into Identity makes no administrator, and the signed list
+> stays the trust anchor. Without Identity, or with Identity down,
+> administrators work on as before (Q-353). The persons who hold `full` are
+> counted once, by their entries, one per mail address and never by key,
+> and two findings read that count: `sole-owner-at-organisation-scale`
+> (fewer than two in a large project) and `too-many-owners` (more than four
+> at any scale; CIS Microsoft 365 Foundations 1.1.3, Microsoft's "fewer
+> than five") -- roadmap M18.57.

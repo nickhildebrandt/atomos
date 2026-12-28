@@ -752,54 +752,6 @@ impl Project {
             .collect()
     }
 
-    /// Whether the administrator `name` is a competent co-signer of an act
-    /// that uses `used` on the machine `machine` (decision 0096): admitted,
-    /// and holding that right on it, or `full`. The one question of rights
-    /// the velocity brake asks of a second pair of eyes (decision 0097);
-    /// whether they are the actor, or one the actor added lately, is the
-    /// brake's own. An act on the project itself -- publishing, admitting,
-    /// removing -- uses `full`, which every machine answers alike; one on
-    /// several machines asks of each.
-    ///
-    /// Read from a project its own check passed, read from `path`: a name
-    /// the list lacks or has not admitted, and a machine the project lacks,
-    /// co-sign nothing.
-    #[must_use]
-    pub fn cosigns(
-        &self,
-        path: &str,
-        name: &str,
-        used: atomos_vault::administrator::rights::Right,
-        machine: &str,
-    ) -> bool {
-        let Some(entry) = self
-            .administrators
-            .iter()
-            .find(|entry| entry.name.value == name && entry.admitted.is_some())
-        else {
-            return false;
-        };
-        let Some(at) = self
-            .machines
-            .iter()
-            .find(|entry| entry.name.value == machine)
-        else {
-            return false;
-        };
-        let (Ok(appointment), Ok(site)) = (self.appointment(path, entry), self.site_of(path, at))
-        else {
-            return false;
-        };
-        let known_as = at.known_as();
-        appointment.rights.cosigns(
-            used,
-            atomos_vault::administrator::rights::Place {
-                machine: &known_as,
-                site: site.map(|site| site.name.value.as_str()),
-            },
-        )
-    }
-
     /// The machine that asks a test, where its `machine` names one.
     pub(super) fn asked_from_a_machine(
         &self,

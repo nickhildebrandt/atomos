@@ -354,7 +354,7 @@ pub struct Config {
     /// Who administers the machine's project, for the finding of a sole
     /// owner (decision 0097). Never in a file, taken from the project as the
     /// machine is assembled.
-    pub administration: Option<crate::project::Administration>,
+    pub administration: Option<crate::project::administration::Administration>,
 
     /// How many depend on the machine's project: its sites' people and its
     /// machines, the scale the risk analysis weighs every finding's severity

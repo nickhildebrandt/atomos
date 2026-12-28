@@ -39,9 +39,11 @@ fn today() -> Day {
 }
 
 /// The project's plane written on its one machine, the one `atomos init`
-/// made in `at`: a project of two administrators is managed (Q-511), and
-/// the machine the plane runs on never sleeps, so the `sleep` line `atomos
-/// init` wrote goes.
+/// made in `at`: a managed project, whose plane -- atomos Identity with it
+/// -- runs nowhere while the test does, as when Identity is down (Q-353):
+/// what an administrator and the recovery key do from their own computer
+/// needs none of it. The machine the plane runs on never sleeps, so the
+/// `sleep` line `atomos init` wrote goes.
 fn plane_on_its_machine(at: &Path) {
     let file = std::fs::read_dir(at)
         .expect("the project's directory")
@@ -1293,6 +1295,7 @@ fn miscopied(words: &str, places: &[usize]) -> String {
     miscopied.join(" ")
 }
 
+/// Verifies: REQ-IDENTITY-325. Technique: scenario. Oracle: specification.
 #[test]
 fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is_said() {
     let at = Workspace::new("recovery-admits");
@@ -1538,6 +1541,7 @@ fn confirmation_rehearsed(at: &Path, (key, name): (&Path, &str), arguments: &[&s
     );
 }
 
+/// Verifies: REQ-IDENTITY-325. Technique: scenario. Oracle: specification.
 #[test]
 fn an_administrator_admitted_independently_confirms_a_use_and_takes_it_with_them() {
     let at = Workspace::new("recovery-confirmed");

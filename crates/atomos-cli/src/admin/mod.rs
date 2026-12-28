@@ -636,9 +636,14 @@ pub(crate) fn add(
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
     let admitter = acting(project, &own)?;
-    // Judged before anything is written: the register of a project without
-    // a plane refuses a grant to another person, and admits nobody.
-    crate::register::admissible(project, &entry.key)?;
+    // The register's grant judged, and kept pending, before anything is
+    // written: one its rule refuses admits nobody.
+    let logging = crate::register::listing(
+        project,
+        &own,
+        &crate::register::Change::Grant(&entry.key, &appointment.rights, entry.expires),
+        output,
+    )?;
     let signature = entry.admitted_by(&own, &appointment)?.to_string();
     let changed = change::changed(
         &source,
@@ -678,7 +683,9 @@ pub(crate) fn add(
         ]);
     }
     opened.anchored(&anchor)?;
+    crate::register::pended(logging.as_ref())?;
     together(project, (&original, changed), (&path, &opened), ADMITTING)?;
+    crate::register::listed(project, logging, output)?;
     output.summary(&summary);
     Ok(())
 }
@@ -1182,7 +1189,7 @@ fn themselves_alone(
 
 /// Whether the entry `entry` held the vault: admitted, and granted `full`.
 fn entry_held_the_vault(entry: &atomos_config::schema::administrators::Administrator) -> bool {
-    entry.admitted.is_some() && atomos_config::schema::administrators::holds_full(entry)
+    atomos_config::schema::administrators::is_owner(entry)
 }
 
 /// `atomos admin remove` of one's own entry, `leaving`, by its key -- one
