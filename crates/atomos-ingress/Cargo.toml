@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The program's object's file header and sections, read by the one reader
 # of ELF (CONTRIBUTING §5): the loader reads its symbols, relocations, maps
 # and programs from them (decision 0086).
@@ -29,6 +32,9 @@ atomos-error = { workspace = true }
 # read here as they read it (decision 0086).
 atomos-ingress-definition = { workspace = true }
 atomos-journal = { workspace = true }
+# Its command line answered on its streams: its help and version on standard
+# output, a refusal in the journal (atomos_output::invoked_with_refusals, §6b).
+atomos-output = { workspace = true }
 # Kea's state directory watched by inotify(7), and the wait for it: the
 # clients' table is told as Kea writes, never by a round of its own. Its
 # `bpf` calls are the loader's: maps made, the program loaded, pinned,
