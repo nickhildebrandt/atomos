@@ -86,7 +86,7 @@ impl Machine {
             sealed: at("efi/EFI/ATOMOS/ssh/host.tpm"),
             record: at("efi/EFI/ATOMOS/ssh/host.rec"),
             mark: at("efi/EFI/ATOMOS/ssh/host.new"),
-            public: at("etc/ssh/ssh_host_ed25519_key.pub"),
+            public: at("run/atomos-ssh-host-key/ssh_host_ed25519_key.pub"),
             recorded: at("run/atomos-init/ssh-host-key-recorded"),
             root: directory.path().to_owned(),
         };
@@ -913,7 +913,10 @@ fn a_record_that_cannot_be_read_keeps_the_key_from_being_sealed() {
     // PCR 7 read, or nothing put, said. Technique: error guessing over each
     // input of the record. Oracle: the ESP untouched.
     for (what, broken) in [
-        ("public half gone", "etc/ssh/ssh_host_ed25519_key.pub"),
+        (
+            "public half gone",
+            "run/atomos-ssh-host-key/ssh_host_ed25519_key.pub",
+        ),
         ("PCR 7 gone", "sys/pcr-sha256/7"),
     ] {
         let machine = Machine::first();
@@ -941,7 +944,7 @@ fn a_record_that_cannot_be_read_keeps_the_key_from_being_sealed() {
         ),
         (
             "no key",
-            "etc/ssh/ssh_host_ed25519_key.pub",
+            "run/atomos-ssh-host-key/ssh_host_ed25519_key.pub",
             "ssh-ed25519\n".to_owned(),
         ),
     ] {

@@ -409,22 +409,49 @@ And what the rest of the ruleset holds to:
   `/etc/atomos/connection-share`, 6 %, and `atomos-connection-table.service`
   works the size out of it and the memory the kernel counts at every start,
   before `systemd-sysctl` applies it, as root holding no capability and
-  writing two files of the image's in place and nothing else (the unit
-  module's `Root::Sizing`): the share over 384 bytes an entry,
+  writing two files under `/run` and nothing else -- nothing of the
+  image's, as no start writes beside `/var` what the state model does not
+  declare ([decision 0094](../decisions/0094-one-state-model.md),
+  STD-STRUCT-27) -- each whole or not at all, by the one replacement
+  (`atomos_syscall_process::replacement`), in directories of root's that
+  systemd makes it (`RuntimeDirectory=`; the unit module's
+  `Root::Sizing`): the share over 384 bytes an entry,
   between 131,072 and 4,194,304 -- 671,088 on a router of 4 GiB; any size
   will do, as the kernel spreads entries over its buckets by
   `reciprocal_scale`, so none is rounded -- written as `nf_conntrack_max`
-  to `/etc/sysctl.d/81-atomos-connection-table.conf`, beside as many buckets
+  to `/run/sysctl.d/81-atomos-connection-table.conf`, beside as many buckets
   rounded up to a whole 4 KiB page of bucket heads, 512 of them, which is
   what the kernel allocates whatever it is asked (671,232 for 671,088).
-  The image carries that file for the least table, which the machine keeps
-  where the unit fails. It is held under the sizing units' ceiling,
+  `systemd-sysctl` reads it after the image's
+  `/etc/sysctl.d/80-atomos-connections.conf`, which holds the least table,
+  131,072 -- of two files that set one key, the later name's wins
+  (sysctl.d(5)) -- so that the machine keeps the least where the unit
+  fails. The SYN proxy's thresholds of the table in force go to
+  `/run/atomos-connection-table/handshakes.nft`: of the table sized, or --
+  where the share or the memory is not known -- of the least, for the ports
+  the image names in `/etc/atomos/handshakes.nft`, which nothing writes --
+  after the size, so that they are those of the table the kernel is given.
+  The ruleset includes the image's file, which declares each port's limit
+  for the least table and a variable of the port's name that names it
+  (`define`), and then every `*.nft` file of the unit's directory under
+  `/run`, which declares the sized limits and names them by the same
+  variables (`redefine`); each port's rule names its limit by its variable
+  (`limit name $handshakes.<network>.tcp<port>`). A wildcard nothing
+  matches includes nothing, so a start whose unit wrote no thresholds --
+  one that never ran, or ended before it wrote -- loads the ruleset with
+  the least table's, and the unit's failure is a finding of its own, as any
+  failed unit's; the file is written whole or not at all, under a name of
+  the replacement's own that no `*.nft` matches until it is whole
+  (measured with Debian's nft 1.1.3, block startwritesinrun: no file, a
+  sized file, and a staging name beside it load; a file cut short under the
+  matched name would not). It is held under the sizing units' ceiling,
   `hardening:confined/atomos-connection-table.service`, and stays active
   once it wrote its files, `hardening:running/atomos-connection-table.service`.
   Nothing of it is PID 1's
   ([atomos-init](../boot/atomos-init.md#what-pid-1-does)). Elsewhere
   `/etc/sysctl.d/80-atomos-connections.conf` sets both to
-  131,072, the size every client's ceiling is a sixteenth of. That file also
+  131,072, the size every client's ceiling is a sixteenth of, and nothing
+  sizes it again. That file also
   says what the tracker is told beside the size, where it matters and
   nowhere else. Where a port is proxied
   ([below](#before-the-connection-tracker)), no connection is taken up in
@@ -498,7 +525,7 @@ All of it is derived; there is no field.
 | --- | --- | --- |
 | `chain early`, `prerouting` at `raw` (-300), every machine | The loopback accepted; martian sources dropped; `0.0.0.0/8` but to the limited broadcast or local multicast; seven TCP flag combinations no stack sends -- none at all, SYN with FIN or RST, FIN with RST, and FIN, PSH or URG without ACK | The tracker would look each one up only to call it invalid |
 | `chain early`, every machine | `fib saddr . mark . iif oif missing drop`: strict reverse-path filtering; on a `WireGuard` tunnel loose, `fib saddr oif missing`. The unspecified source the kernel's lookup lets by itself. Where there are several ways out, what arrives by one is first marked with that one's routing table, `meta mark set iifname map { ... }`, and the mark taken off after the check: the lookup of a sender on the internet asks the table of the way out the packet came by, not the first's | A client cannot make this machine answer into another network, nor an internet sender pass as an inside one, nor a sender on the internet be refused by the second way out while the first is up. The kernel's own `rp_filter` is off ([`hardening`](hardening.md#hardening)): it would look every forwarded packet's route up a second time |
-| `chain early`, a network the internet reaches into | A SYN, `tcp flags & (fin\|syn\|rst\|ack) == syn`, to each TCP opening there, for an address of the network it came in on (`fib daddr . iif type local`), `limit name "handshakes.<network>.tcp<port>" notrack` -- a limit of its own per opening | The SYN proxy's first half, under pressure alone. The limits are a file the ruleset includes, `/etc/atomos/handshakes.nft`, which `atomos-connection-table` writes at every start for the table it sizes, before the ruleset loads: a sixteenth of the table over 120 s over the machine's proxied openings -- 68 a second for one on the least table, 349 on a router of 4 GiB -- so that a flood below every threshold holds no more of it than one client's forwarded connections may, for `syn_sent`'s two minutes at the longest. The image carries the least table's, should the unit not work the size out. Below it a SYN is tracked, the service answers it itself, and the client keeps every option it offered -- where the proxy would drop window scaling, SACK and ECN from a client that sends no timestamp, Windows' default. **The ceiling:** a public service that takes more SYNs a second than its threshold honestly is answered by the proxy for as long as it does, its clients without timestamps without window scaling and SACK |
+| `chain early`, a network the internet reaches into | A SYN, `tcp flags & (fin\|syn\|rst\|ack) == syn`, to each TCP opening there, for an address of the network it came in on (`fib daddr . iif type local`), `limit name $handshakes.<network>.tcp<port> notrack` -- a limit of its own per opening, named by its variable | The SYN proxy's first half, under pressure alone. The limits are the image's for the least table, `/etc/atomos/handshakes.nft`, and those of a file the ruleset includes after it by a wildcard, `/run/atomos-connection-table/*.nft`, which `atomos-connection-table` writes at every start for the table it sizes -- or the least where it sizes none -- before the ruleset loads, and which redefines each port's variable to name its own: a sixteenth of the table over 120 s over the machine's proxied openings -- 68 a second for one on the least table, 349 on a router of 4 GiB -- so that a flood below every threshold holds no more of it than one client's forwarded connections may, for `syn_sent`'s two minutes at the longest. The image's limits hold where the unit wrote none. Below it a SYN is tracked, the service answers it itself, and the client keeps every option it offered -- where the proxy would drop window scaling, SACK and ECN from a client that sends no timestamp, Windows' default. **The ceiling:** a public service that takes more SYNs a second than its threshold honestly is answered by the proxy for as long as it does, its clients without timestamps without window scaling and SACK |
 | `chain early_output`, a network the internet reaches into | `meta nfproto ipv4 tcp sport <port> tcp flags & (fin\|syn\|rst\|ack) == syn\|ack tcp window 0 notrack` on each TCP opening the SYN proxy answers | The proxy's own answer, kept from the tracker as the SYN it answers was. The kernel sends it with no entry -- the SYN was untracked -- so the tracker would look it up afresh, and a client connecting again from the port of a connection it remembers, closed, finds that entry: its sequence number and timestamp shifted by the earlier connection's offsets, the cookie the client answers is no longer the proxy's, and the client is never handed on (measurement 0354, section 5). The window tells it apart: a listener's SYN-ACK announces one, the proxy's none (`synproxy_send_client_synack`), so the service's own answers below the threshold stay tracked. **What it cannot mend:** under a flood, a client the proxy answered still hangs for good when one packet after its cookie is lost -- its handshake ACK on the way, or the proxy's SYN to the server -- if its MSS is 1460, as most clients' is: the kernel checks its later probes' cookie one below the SYN's sequence number, which never passes. Only the kernel can mend that; until it does, about one answered client in two hundred hangs during an attack on a path that loses 0.5 % |
 | `chain early`, a network the internet reaches into | `udp dport <port> fib daddr . iif type local notrack` on each `WireGuard` port there, an access's or a link's; and in `early_output`, `oifname "<network>" udp sport <port> notrack` | A forged datagram is no entry of the table, where each would be one, unreplied. Its guard is `WireGuard`'s own: a handshake costs a sender a cookie once the device is under load, and every sender's handshakes are limited (`wg_ratelimiter`); the ruleset's ceiling counts new connections, which an untracked packet never is, so none is written there |
 | `chain translation`, `postrouting` at `srcnat`, a machine that translates | `oifname { <ways out> } ct timeout set "translated"`, before each `masquerade` | The idle timeout of a translated connection, [above](#hardening). After the tracker, not in `early`: a timeout object binds only to an entry the tracker has made and not yet confirmed, and a rule before it matches and sets nothing -- the oracle `only_a_translated_connection_is_forgotten_idle_in_hours` found it so. A `nat` chain sees each new connection once, forwarded or the machine's own |

@@ -226,7 +226,12 @@ roadmap M5.157.
   `FlexVolume` directory below `/var` (`/var/lib/kubelet/volumeplugins`),
   which Kubernetes makes at every start where it is not -- by default in
   the image's `/usr/libexec` (STD-STRUCT-27); secrets encrypted in etcd
-  with `secretbox`; the admin kubeconfig 0600; no registry asked; etcd at
+  with `secretbox`; the admin kubeconfig 0600, written at every start to
+  `/run/k3s/k3s.yaml` (`write-kubeconfig`), which every `k3s kubectl` of
+  the module's and the claims' names (`--kubeconfig`) -- never k3s's
+  default in the image's `/etc/rancher/k3s`, where k3s makes only a link
+  to it at every start, a row of the state model's (STD-STRUCT-27); no
+  registry asked; etcd at
   TLS 1.3 for its clients and its peers.
 
 ## Cut to atomos
@@ -384,7 +389,8 @@ machines:
     nobody, and no pod asks.
 - **A member that lost its data** -- its disk replaced -- is refused under
   its old name, as the cluster holds its node's password and its etcd
-  member: remove it first (`k3s kubectl delete node <name>`), then start
+  member: remove it first (`k3s kubectl --kubeconfig=/run/k3s/k3s.yaml
+  delete node <name>`), then start
   it; `atomos machine replace` will do it (M19.38).
 - **A founder that lost its data while every other member is down** founds
   a second cluster: replace a server with the others up.

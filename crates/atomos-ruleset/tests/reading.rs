@@ -1253,3 +1253,71 @@ fn a_departure_in_a_value_is_refused_at_its_line() {
         "line 2: `x` where the end of the statement belongs"
     );
 }
+
+/// Verifies: REQ-FIREWALL-1. Technique: syntax, a variable defined and
+/// redefined in a table and a limit named by one, and partition, each
+/// departure refused at its line. Oracle: specification (nftables'
+/// `define`, `redefine` and `limit name $x`, measured with Debian's nft
+/// 1.1.3, block startwritesinrun).
+#[test]
+fn a_variable_names_a_limit_and_every_departure_is_refused_at_its_line() {
+    let ruleset = read(
+        "table inet t {\n\tdefine l = \"least\"\n\tredefine l = \"sized\"\n\
+         \tdefine k = \"kept\"\n\tchain c {\n\t\tlimit name $l drop\n\t}\n}\n",
+    )
+    .expect("the file reads");
+    let table = &ruleset.tables[0];
+    let variables: Vec<(&str, &str)> = table
+        .variables
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    assert_eq!(variables, vec![("k", "kept"), ("l", "sized")]);
+    assert_eq!(
+        table.chains[0].rules[0].terms,
+        vec![Term::Match(Match::LimitOf("l".to_owned())), DROP]
+    );
+    let table = |body: &str| format!("table inet t {{\n{body}\n}}\n");
+    for (text, expected) in [
+        (
+            table("define l = \"a\"\ndefine l = \"b\""),
+            "line 3: l is declared twice in its table",
+        ),
+        (
+            table("redefine l = \"a\""),
+            "line 2: `redefine l`, which no `define` before it names, which the proof does not \
+             model",
+        ),
+        (
+            table("define l = 5"),
+            "line 2: `5` where the name of a limit belongs",
+        ),
+        (table("define l \"a\""), "line 2: `\"a\"` where `=` belongs"),
+        (
+            table("chain c {\n}\ndefine l = \"a\""),
+            "line 4: `define` after a chain of the table, which the proof does not model",
+        ),
+        (
+            table("chain c {\n}\nredefine l = \"a\""),
+            "line 4: `redefine` after a chain of the table, which the proof does not model",
+        ),
+        (
+            table("chain c {\n}\ninclude \"/a\""),
+            "line 4: `include` after a chain of the table, which the proof does not model",
+        ),
+        (
+            in_chain("limit name $ drop"),
+            "line 3: `$` where the limit's name belongs",
+        ),
+        (
+            in_chain("limit name l drop"),
+            "line 3: `l` where the limit's name belongs",
+        ),
+        (
+            in_chain("limit name { drop"),
+            "line 3: `{` where the limit's name belongs",
+        ),
+    ] {
+        assert_eq!(unread(&text), expected, "{text}");
+    }
+}

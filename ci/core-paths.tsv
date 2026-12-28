@@ -39,6 +39,7 @@ crates/atomos-modules/src/kea.rs	unit rendering, a base module -- `kea` — the 
 crates/atomos-modules/src/networks.rs	unit rendering, a base module -- `networks` — what this machine is on each network
 crates/atomos-modules/src/firewall/mod.rs	unit rendering, a base module -- `firewall` — closed, and then opened in single places
 crates/atomos-modules/src/firewall/browse.rs	unit rendering, a base module -- `firewall` — the scan service's browse in its ruleset, its answers let in and nothing else
+crates/atomos-modules/src/firewall/table.rs	unit rendering, a base module -- The connection table, as the image sizes it, and the unit that sizes it at every start
 crates/atomos-modules/src/time.rs	unit rendering, a base module -- `time` — the clock, which nobody should have to configure
 crates/atomos-modules/src/account.rs	unit rendering, a base module -- `account` — the one place a user or a group comes into existence
 crates/atomos-modules/src/users.rs	unit rendering, a base module -- `users` — the people who may log in

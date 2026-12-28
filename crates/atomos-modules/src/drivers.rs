@@ -166,6 +166,10 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     user: systemd::DaemonUser::Account(SUPPLICANT_ACCOUNT),
     writes: &[],
     runtime: Some("wpa_supplicant"),
+    alone: atomos_program_manifest::Alone {
+        runtime: false,
+        state: false,
+    },
     state: None,
     configuration_mode: None,
     devices: &["/dev/rfkill rw"],
@@ -310,6 +314,10 @@ pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
     user: systemd::DaemonUser::Account(BLUETOOTH_ACCOUNT),
     writes: &[],
     runtime: None,
+    alone: atomos_program_manifest::Alone {
+        runtime: false,
+        state: false,
+    },
     state: Some("bluetooth"),
     // Debian's unit asks 0555 of /etc/bluetooth, which its package lays
     // 0755: systemd said at every start that the two differ (measurement

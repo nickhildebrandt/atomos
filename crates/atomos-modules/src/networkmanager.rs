@@ -166,6 +166,10 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     user: systemd::DaemonUser::Root(Root::NetworkManager),
     writes: &["/etc/NetworkManager", "/var/lib/NetworkManager"],
     runtime: Some("NetworkManager"),
+    alone: atomos_program_manifest::Alone {
+        runtime: false,
+        state: false,
+    },
     state: None,
     configuration_mode: None,
     // Granted for what is built and booted, and nothing ahead of it: a PPPoE
