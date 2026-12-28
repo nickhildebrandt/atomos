@@ -89,12 +89,15 @@ fn served(
 
 /// The line that answers `reloaded <name>`: `TESTD reloaded <name>` where
 /// the name is answered after the reload as before it, and otherwise the
-/// same and, after a tab, why not.
+/// same and, after a tab, why not -- the daemon's one reply
+/// ([`atomos_test_world::said::Reply`]).
 fn said(name: &str, runner: Runner<'_>) -> String {
-    match reloaded(name, runner) {
-        Ok(()) => format!("TESTD reloaded {name}"),
-        Err(why) => format!("TESTD reloaded {name}\t{why}"),
-    }
+    atomos_test_world::said::Reply::new(
+        atomos_test_world::said::Act::Reloaded,
+        name,
+        reloaded(name, runner),
+    )
+    .written()
 }
 
 /// Whether the resolver, reloaded, answers `name` once systemd's reload of
