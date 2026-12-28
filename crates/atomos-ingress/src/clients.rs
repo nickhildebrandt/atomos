@@ -39,7 +39,7 @@ use atomos_error::said;
 use atomos_ingress_definition::attachment::{Attachment, Protection, read};
 use atomos_ingress_definition::leases::{self, Held};
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_syscall::fs::inotify::Directory;
 
 use crate::program::{Asked, Context, say};
@@ -234,15 +234,19 @@ pub fn run<T: Table, W: Watch>(
             (until, beat) => until.or(beat),
         };
         if let Err(error) = watch.wait(longest) {
-            say(
-                journal,
-                Priority::Error,
-                format!(
-                    "Kea's leases cannot be watched, and the clients that hold one are no \
-                     longer told: {}",
-                    said(&error)
-                ),
-            );
+            // Its last words, after systemd is told it stops: they go by its
+            // stream and keep its unit, though it ends at once (decision 0256 §1).
+            last_words(supervisor, || {
+                say(
+                    journal,
+                    Priority::Error,
+                    format!(
+                        "Kea's leases cannot be watched, and the clients that hold one are no \
+                         longer told: {}",
+                        said(&error)
+                    ),
+                );
+            });
             return 1;
         }
         if beat.is_some() {
@@ -607,6 +611,7 @@ mod tests {
 
     #[test]
     fn a_watch_that_fails_ends_the_run() {
+        let mut told = Told::default();
         let (code, journal) = ran(
             &["1:lan=dhcp@192.168.10.0"],
             &mut Stand::default(),
@@ -615,12 +620,15 @@ mod tests {
                     fails: true,
                     ..Asked::default()
                 },
-                &mut Told::default(),
+                &mut told,
             ),
             9,
         );
         assert_eq!(code, 1);
         assert!(journal.contains("cannot be watched"), "{journal}");
+        // systemd told it stops before its last line, which the process's
+        // journal then says by its stream (decision 0256 §1).
+        assert_eq!(told.states, ["READY=1", "STOPPING=1"]);
     }
 
     #[test]

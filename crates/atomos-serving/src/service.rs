@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, LoopHandle, Signals, Stop, TimeoutAction, Timer};
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_syscall_process::process::Signal;
 
 /// Why a service's loop could not be made, or ended in a failure.
@@ -132,16 +132,20 @@ impl<Data: 'static> Service<Data> {
             }
             turn(data)
         });
-        supervisor.tell("STOPPING=1");
-        // The run's own timer leaves with it: a later run sets its own. A
-        // run that failed ended the loop, and its failure is the one said.
-        let removed = watching.map(|token| handle.remove(token));
-        ran?;
-        removed.transpose()?;
-        Ok(self
-            .signalled
-            .take()
-            .map_or(Ended::Stopped, Ended::Signalled))
+        // systemd is told it stops, however the run ended, by the one way a
+        // program tells it: what the service says after goes by its stream
+        // and keeps its unit, though it ends at once (decision 0256 §1).
+        last_words(supervisor, || {
+            // The run's own timer leaves with it: a later run sets its own. A
+            // run that failed ended the loop, and its failure is the one said.
+            let removed = watching.map(|token| handle.remove(token));
+            ran?;
+            removed.transpose()?;
+            Ok(self
+                .signalled
+                .take()
+                .map_or(Ended::Stopped, Ended::Signalled))
+        })
     }
 }
 
