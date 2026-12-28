@@ -1,6 +1,7 @@
 # 0444 -- atomos-json against serde_json 1.0.157
 
-**Date:** 2026-12-26; the final tree measured 2026-12-27
+**Date:** 2026-12-26; the final tree measured 2026-12-27; the rows below
+1.0 profiled and measured again 2026-12-28 (jsonspeed)
 **Question:** Decision D-20261226-1648 asks adopted code to be at least as
 fast as what it was adopted from. Is `atomos-json` -- serde_json 1.0.157
 adopted (roadmap M3.104), every `unsafe` replaced by safe code: the string
@@ -29,7 +30,24 @@ meet it (the coordinator's ruling of 2026-12-27). It allocates exactly as
 serde_json does, and in `Display` fewer times. How it came there --
 slower as adopted in four kinds of case, each traced to one change and
 fixed safely -- is told in the sections below, in the order it was
-measured.
+measured. **Profiled again (2026-12-28, section "The rows below 1.0
+profiled"):** a stream counted every byte, a `\u` escape and the writer's
+escapes took more instructions, and a fraction's count saturated at each
+digit; mended, in the final measurement (one shared build VM, none quiet
+offered, ten rounds) a stream is 1.26 to 1.56 times as fast, a `&[u8]` at
+least 1.0 in every row, writing the new escape-dense inputs up to 1.95
+times. Still below 1.0 in all three final measurements: reading a `&str`
+into a value from the S3 model and the CycloneDX schema and typed from
+the S3 model (0.979 to 0.994), where atomos-json executes fewer
+instructions than serde_json as far as profiled and its one piece of
+work of its own is the check that a borrowed string's ends lie between
+characters, 0.95 % of its instructions, which serde_json skips by
+`unsafe` -- the coordinator's to decide. Writing the escape-mix input
+falls below 1.0 in one row or another on every machine, a different row
+each time (0.881 to 1.278), with fewer instructions than serde_json's.
+Core's float parser, handed each number's own bytes, reads the floats at
+0.83 of serde_json's speed against 0.98 to 1.01, so `src/lexical`
+stays.
 ---
 
 ## Input and hardware
@@ -420,6 +438,220 @@ and the JSONPath compliance suite were other crates' test fixtures, which
 a crate's own test does not read (C-DATA-1), and were dropped before this
 measurement.
 
+## The rows below 1.0 profiled (jsonspeed, 2026-12-28)
+
+The lane jsonspeed (roadmap M3.333) profiled the rows below 1.0 of the
+section above, mended what the profile showed was more work than
+serde_json's, and measured again; the review archreview-r96 (R96-9) added
+three things to measure: the escape-dense inputs, core's float parser in
+place of `src/lexical`, and the cost of the counts mended to hold in the
+shipped profile.
+
+**How it was profiled.** The build VMs give a guest no hardware counters
+(`perf stat -e cycles` is not supported there), so the profile counts
+instructions: a driver of the two libraries, built from the same source
+with symbols in the workspace's release profile and target CPU and kept in
+the lane's temporary directory, never committed, ran each case a fixed
+number of passes under `valgrind --tool=cachegrind --branch-sim=yes`
+(instructions, conditional branches and simulated mispredictions, by
+function and by source line through `cg_annotate`), and `perf record -e
+cpu-clock` gave the share of time by function. The same instructions on
+both sides, the same simulated cache misses (reading the S3 model from a
+`&str`: 990,184 and 989,696 data misses of the first level) and a ratio
+below 1.0 mean the cause is not work this code does more.
+
+**The new inputs** (R96-9 item 3), synthetic and written by serde_json as
+the floats are: `escapes-control`, one string of 2^20 control characters,
+each of the 32 in turn, five written by a short escape and the others by
+`\u` and four hexadecimal digits (5,636,100 bytes); `escapes-marks`, 10,000
+strings of 64 quotation marks and reverse solidi (1,310,001 bytes);
+`escapes-mix`, 10,000 strings of text with an escape every few characters
+and characters beyond ASCII between them, as a description or a log line
+holds them (1,288,891 bytes).
+
+**What the profile found, and what changed:**
+
+- **A stream counted every byte.** The stream reader executed 12.6 % more
+  instructions than serde_json's on the CycloneDX examples: a string's
+  continuation bytes were counted byte by byte with a checked addition,
+  which does not vectorise under the profile's overflow checks, and the
+  next byte was a call. Now a string's continuation bytes are counted once
+  the string has ended, over the decoded bytes, by a wrapping sum the
+  compiler vectorises, and only an escape that decoded to more than one
+  byte is counted apart; the next byte is inlined. 174.0 million
+  instructions against serde_json's 211.6 million on the examples; a
+  stream is 1.27 to 1.53 times as fast in the final measurement.
+- **A `\u` escape decoded its digits from one table** and pushed even an
+  ASCII code point through the general encoder. Now two literal tables,
+  the second's values 16 times the first's, as upstream's are, and an
+  ASCII code point is pushed as its byte. Reading `escapes-control` from a
+  `&[u8]`: 490.9 million instructions against 511.7 million, from 7.9 %
+  more.
+- **The writer took each escaped byte through the scan again** and wrote
+  an escape through a slice whose length the compiler did not know. The
+  first measurement of the escape-dense rows (atomos-build8, five rounds,
+  the readers already mended) had every writer row of them below 1.0,
+  0.51 to 0.86. Now a run of escaped bytes is written byte by byte without
+  entering the scan again (R96-9 item 3), and each escape is a slice of a
+  known length, a control character's from a table at six times its value,
+  any other's from one at twice it, chosen by one branch: writing
+  `escapes-control` 429.7 million instructions against 465.4 million,
+  `escapes-marks` 296.2 against 340.3, the simulated mispredictions equal
+  to serde_json's.
+- **The count of a fraction's digits** saturated at each digit since it
+  was mended to hold in the shipped profile (R96-9 item 1), and reading
+  floats fell below 1.0 in both final measurements of the tree with it,
+  though it executed fewer instructions than serde_json (246.8 million
+  against 252.1 million from a `&str`) with fewer mispredictions. The
+  count is now an `i64`, which no input overflows; a written exponent is
+  added to it there and the sum saturated once, in the function that
+  makes the float (bounding the count before the exponent was added read
+  `0.`, 2^31 + 1 zeros, a one and `e2147483647` as 0.1, not 0.001, as the
+  lane's review found). Both trees built in turn, first on atomos-build18
+  (five rounds each, load 2 to 3 per core): from a `&str` 0.920 (0.913 to
+  0.946) with the saturating count and 1.036 (1.029 to 1.045) with the
+  wide one, from a `&[u8]` 1.007 and 1.037; then on the final tree, with
+  the final measurement below (atomos-build7, ten rounds each): from a
+  `&str` 0.956 (0.930 to 0.971) against 0.984 (0.959 to 1.008), from a
+  `&[u8]` 0.960 (0.949 to 0.979) against 1.008 (0.965 to 1.020).
+
+**Core's float parser** (R96-9 item 2). `str::parse::<f64>` in place of
+`src/lexical`, in a build of the final tree for the measurement alone,
+never staged: a `&str`'s and a `&[u8]`'s reader keep where a number
+starts, scan its fraction and exponent without counting them, and hand
+core the number's own bytes; a stream keeps `src/lexical`. Built in turn
+with the final tree and measured with the final measurement below
+(atomos-build7, ten rounds each): reading the floats at 0.831 (0.744 to
+0.840) of serde_json's speed from a `&str` and 0.833 (0.764 to 0.845)
+from a `&[u8]`, against 0.984 (0.959 to 1.008) and 1.008 (0.965 to
+1.020) with `src/lexical`; the ranges do not meet. Core is not as fast,
+so `src/lexical` stays, the reason in its module's documentation. A first
+comparison (atomos-build11, five rounds each) handed core the number
+written out again as text from the significand and exponent the reader
+had counted, a cost core would not have in a reader of its own; it gave
+0.706 and 0.707 against 0.976 and 0.946, and is superseded by this one,
+which the lane's review asked for.
+
+**Placement, not work.** The two builds of that comparison execute the
+same instructions wherever no float is read (reading `escapes-mix` from a
+`&[u8]`: 401.95 and 402.05 million; the typed S3 model: 111.998 million
+in both), yet their ratios differ beyond the spread of either: reading
+`escapes-mix` from a `&[u8]` 0.897 in one and 1.129 in the other, the
+typed S3 model from a `&str` 1.026 and 0.981. A change of a few percent
+in either direction follows the code's placement in the binary, not its
+work, so a row within that of 1.0 is not told from 1.0 by this test.
+
+**What stays below 1.0, and why.**
+
+- **Reading a `&str`** into a value from the S3 model and the CycloneDX
+  schema and typed from the S3 model: 0.979 to 0.994 in all three final
+  measurements below. The profile finds no more work: from the S3 model,
+  three passes, 199.99 million instructions against serde_json's 201.43
+  million. One piece of work is atomos's own: a string with no escape is
+  sliced from the text, `&self.text[start..end]`, which checks that both
+  ends lie between characters -- 1.89 million instructions and 1.01
+  million branches of the 199.99 million, 0.95 %, in `core::str::traits`
+  -- where serde_json skips the check by `unsafe`. Whether that check
+  goes behind a private function of `unsafe` is the coordinator's to
+  decide before anything is staged (D-20261226-1648, D-20261227-1526-33);
+  nothing of it is in the tree. Other `&str` rows fall below 1.0 in one
+  measurement of three and not in the others (the CycloneDX examples,
+  the typed schema, the floats, the control characters).
+- **Writing `escapes-mix`**: each of its four rows below 1.0 on one
+  machine or another and above on the rest, 0.881 to 1.278, with the
+  same writer throughout -- in the final measurement `Display` at 0.883
+  and compact text, bytes and pretty text at 1.207 to 1.278, on
+  atomos-build7 earlier the other way round. Not more work: writing it,
+  the string writer executes 113.4 million instructions against
+  serde_json's 127.2 million, with 1.44 million simulated mispredictions
+  against 1.94 million.
+- **Text of the floats**, compact and pretty, 0.989 to 1.006 (at parity);
+  both libraries write a float through the same formatter, zmij, with the
+  same instructions.
+
+**The final measurement.** The test of the section "Method", ten rounds,
+on the final source (`find . -name '*.rs' | sort | xargs sha256sum |
+sha256sum` in `crates/atomos-json/src` on the machine: `e141e3e4...`
+before the first round and after the last; the final tree differs from it
+in two doc comments alone, of `src/lexical` and of `de.rs`'s
+`saturated_exponent`, written from this measurement) on atomos-build7, 13:13 to 13:42 UTC, each round the final
+tree's whole test and the reading test of the two builds of the
+comparisons above, in turn, the order reversed every other round. The
+brief asked for a quiet machine: none was offered. The least loaded build
+VM the pool gave stood at 0.86 per core at the start and 0.65 to 1.36
+between the rounds; one at 2.72 was refused and the run stopped, and one
+had no room on its disk. Beside it, the medians of the same test
+on two earlier trees whose reading of numbers differs: on atomos-build7
+(10:44 to 10:59 UTC, 0.27 to 1.7 per core, `67f0d658...`), and on
+atomos-build15 (10:08 to 10:23 UTC, 0.4 to 1.6 per core, `5d829987...`,
+its long fraction's exponent bounded before a written exponent was
+added). A row's ratio is the median of its ten rounds' medians, in bold
+where the figure shown is below 1.0.
+
+| Case | Input | Bytes | Ratio, median (final) | Lowest, highest | Runs below 1.0 | Ratio, median (build7, 10:44) | Ratio, median (build15) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| from_str value | s3-model | 3,918,004 | **0.987** | 0.927, 1.049 | 7 of 10 | **0.987** | **0.994** |
+| from_slice value | s3-model | 3,918,004 | 1.013 | 0.988, 1.024 | 1 of 10 | 1.020 | 1.036 |
+| from_reader value | s3-model | 3,918,004 | 1.340 | 1.284, 1.540 | 0 of 10 | 1.448 | 1.404 |
+| from_str value | cyclonedx-bom-schema | 315,722 | **0.990** | 0.971, 1.001 | 9 of 10 | **0.990** | **0.993** |
+| from_slice value | cyclonedx-bom-schema | 315,722 | 1.028 | 1.007, 1.045 | 0 of 10 | 1.028 | 1.042 |
+| from_reader value | cyclonedx-bom-schema | 315,722 | 1.265 | 1.224, 1.310 | 0 of 10 | 1.274 | 1.272 |
+| from_str value | cyclonedx-examples | 316,854 | 1.006 | 0.986, 1.022 | 2 of 10 | **0.990** | 1.005 |
+| from_slice value | cyclonedx-examples | 316,854 | 1.046 | 1.036, 1.069 | 0 of 10 | 1.034 | 1.052 |
+| from_reader value | cyclonedx-examples | 316,854 | 1.276 | 1.251, 1.378 | 0 of 10 | 1.301 | 1.344 |
+| from_str value | floats | 1,993,301 | **0.984** | 0.959, 1.008 | 7 of 10 | 1.000 | 1.028 |
+| from_slice value | floats | 1,993,301 | 1.008 | 0.965, 1.020 | 2 of 10 | 1.014 | 1.024 |
+| from_reader value | floats | 1,993,301 | 1.563 | 1.499, 1.657 | 0 of 10 | 1.461 | 1.453 |
+| from_str value | escapes-control | 5,636,100 | **0.996** | 0.945, 1.149 | 5 of 10 | 1.070 | 1.002 |
+| from_slice value | escapes-control | 5,636,100 | 1.115 | 1.059, 1.160 | 0 of 10 | 1.063 | 1.054 |
+| from_reader value | escapes-control | 5,636,100 | 1.489 | 1.384, 1.590 | 0 of 10 | 1.486 | 1.482 |
+| from_str value | escapes-marks | 1,310,001 | 1.118 | 1.067, 1.189 | 0 of 10 | 1.213 | 1.203 |
+| from_slice value | escapes-marks | 1,310,001 | 1.079 | 1.007, 1.164 | 0 of 10 | 1.101 | 1.032 |
+| from_reader value | escapes-marks | 1,310,001 | 1.392 | 1.219, 1.451 | 0 of 10 | 1.462 | 1.415 |
+| from_str value | escapes-mix | 1,288,891 | 1.090 | 1.018, 1.224 | 0 of 10 | 1.220 | 1.103 |
+| from_slice value | escapes-mix | 1,288,891 | 1.030 | 0.985, 1.053 | 1 of 10 | 1.160 | 1.081 |
+| from_reader value | escapes-mix | 1,288,891 | 1.466 | 1.156, 1.640 | 0 of 10 | 1.532 | 1.544 |
+| from_str typed | s3-model | 3,918,004 | **0.984** | 0.981, 1.008 | 9 of 10 | **0.984** | **0.979** |
+| from_slice typed | s3-model | 3,918,004 | 1.042 | 1.029, 1.059 | 0 of 10 | 1.039 | 1.006 |
+| from_str typed | cyclonedx-bom-schema | 315,722 | 1.005 | 0.972, 1.115 | 4 of 10 | **0.969** | **0.999** |
+| from_slice typed | cyclonedx-bom-schema | 315,722 | 1.036 | 0.977, 1.193 | 1 of 10 | 1.035 | 1.061 |
+| to_string value | s3-model | 1,975,228 | 1.441 | 1.208, 1.789 | 0 of 10 | 1.168 | 1.120 |
+| to_vec value | s3-model | 1,975,228 | 1.418 | 1.225, 1.838 | 0 of 10 | 1.213 | 1.131 |
+| to_string_pretty value | s3-model | 2,985,547 | 1.175 | 1.082, 1.302 | 0 of 10 | 1.118 | 1.082 |
+| Display value | s3-model | 1,975,228 | 1.233 | 1.109, 1.309 | 0 of 10 | 1.239 | 1.227 |
+| to_string value | cyclonedx-bom-schema | 229,588 | 1.865 | 1.471, 1.969 | 0 of 10 | 1.421 | 1.383 |
+| to_vec value | cyclonedx-bom-schema | 229,588 | 1.763 | 1.552, 1.928 | 0 of 10 | 1.460 | 1.383 |
+| to_string_pretty value | cyclonedx-bom-schema | 320,331 | 1.373 | 1.189, 1.435 | 0 of 10 | 1.181 | 1.135 |
+| Display value | cyclonedx-bom-schema | 229,588 | 1.646 | 1.330, 1.675 | 0 of 10 | 1.854 | 1.468 |
+| to_string value | cyclonedx-examples | 256,698 | 1.670 | 1.499, 1.984 | 0 of 10 | 1.333 | 1.353 |
+| to_vec value | cyclonedx-examples | 256,698 | 1.894 | 1.499, 2.019 | 0 of 10 | 1.331 | 1.373 |
+| to_string_pretty value | cyclonedx-examples | 317,917 | 1.311 | 1.215, 1.530 | 0 of 10 | 1.149 | 1.276 |
+| Display value | cyclonedx-examples | 256,698 | 1.571 | 1.507, 1.610 | 0 of 10 | 1.784 | 1.553 |
+| to_string value | floats | 1,993,301 | **0.998** | 0.994, 1.011 | 7 of 10 | **0.998** | 1.003 |
+| to_vec value | floats | 1,993,301 | **0.998** | 0.972, 1.001 | 8 of 10 | 1.000 | 1.006 |
+| to_string_pretty value | floats | 2,293,302 | 1.003 | 0.991, 1.021 | 4 of 10 | **0.998** | **0.989** |
+| Display value | floats | 1,993,301 | 1.047 | 0.979, 1.105 | 2 of 10 | 1.081 | 1.019 |
+| to_string value | escapes-control | 5,636,100 | 1.314 | 1.079, 1.389 | 0 of 10 | 1.349 | 1.348 |
+| to_vec value | escapes-control | 5,636,100 | 1.297 | 1.032, 1.581 | 0 of 10 | 1.357 | 1.336 |
+| to_string_pretty value | escapes-control | 5,636,104 | 1.312 | 1.101, 1.345 | 0 of 10 | 1.345 | 1.329 |
+| Display value | escapes-control | 5,636,100 | 1.135 | 0.480, 1.368 | 4 of 10 | 1.173 | 1.117 |
+| to_string value | escapes-marks | 1,310,001 | 1.470 | 1.098, 1.538 | 0 of 10 | 1.618 | 1.576 |
+| to_vec value | escapes-marks | 1,310,001 | 1.470 | 1.096, 1.502 | 0 of 10 | 1.615 | 1.611 |
+| to_string_pretty value | escapes-marks | 1,340,002 | 1.298 | 1.116, 1.500 | 0 of 10 | 1.606 | 1.599 |
+| Display value | escapes-marks | 1,310,001 | 1.953 | 1.522, 2.031 | 0 of 10 | 1.750 | 1.839 |
+| to_string value | escapes-mix | 1,288,891 | 1.278 | 1.064, 1.410 | 0 of 10 | **0.905** | **0.945** |
+| to_vec value | escapes-mix | 1,288,891 | 1.207 | 1.030, 1.302 | 0 of 10 | **0.919** | 1.007 |
+| to_string_pretty value | escapes-mix | 1,318,892 | 1.240 | 1.052, 1.425 | 0 of 10 | **0.926** | **0.936** |
+| Display value | escapes-mix | 1,288,891 | **0.883** | 0.853, 0.916 | 10 of 10 | 1.058 | **0.881** |
+
+Below 1.0 on the final source: reading a `&str` into a value from the S3
+model (0.987), the CycloneDX schema (0.990), the floats (0.984) and the
+control characters (0.996), typed from the S3 model (0.984); the floats'
+compact text and bytes, at parity (0.998); `Display` of `escapes-mix`
+(0.883). Every stream row is at least 1.26, every `&[u8]` row at least
+1.0; writing the escape-dense inputs is up to 1.95 times as fast as
+serde_json, reading them up to 1.49 times.
+
 ## What follows
 
 1. After the fixes, writing, `Display` and reading a stream with strings
@@ -434,6 +666,11 @@ measurement.
    serde_json skips the check by `unsafe`. Whether that is accepted, or
    measured again on a machine of its own, is the coordinator's to decide
    (D-20261226-1648; no `unsafe` restored).
+   **Profiled 2026-12-28** (section "The rows below 1.0 profiled"): the
+   check is 0.95 % of the `&str` reader's instructions on the S3 model,
+   and atomos-json executes fewer instructions than serde_json there; the
+   case for one private function of `unsafe` in its place, with its
+   figures, is with the coordinator, nothing of it staged.
 3. **Closed** by inlining (section above). Reading a stream of numbers
    alone was 12 to 23 % slower. In the profile
    atomos-json's `Deserializer::<IoRead>::peek_or_null` (0.74 % of the

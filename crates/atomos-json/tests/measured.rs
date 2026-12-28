@@ -275,9 +275,56 @@ fn synthetic_floats() -> MeasuredInput {
     }
 }
 
+/// The characters of one string at most this long are escaped ones.
+const ESCAPED: usize = 1 << 20;
+
+/// The strings of the inputs of many escaped strings.
+const ESCAPED_STRINGS: usize = 10_000;
+
+/// `strings` as `serde_json` writes them, an array, named `name`.
+fn written_strings(name: &'static str, strings: &[String]) -> MeasuredInput {
+    match serde_json::to_string(strings) {
+        Ok(text) => MeasuredInput {
+            name,
+            texts: vec![text],
+        },
+        Err(refused) => panic!("the strings of {name} are written: {}", said(&refused)),
+    }
+}
+
+/// One string of [`ESCAPED`] control characters, each of the 32 in turn:
+/// written, five of them by their short escape and the others by `\u`
+/// and four hexadecimal digits; the input where escaping costs most.
+fn escaped_controls() -> MeasuredInput {
+    let controls: String = (0..ESCAPED)
+        .map(|index| char::from(u8::try_from(index % 32).unwrap_or(0)))
+        .collect();
+    written_strings("escapes-control", &[controls])
+}
+
+/// [`ESCAPED_STRINGS`] strings of 64 quotation marks and reverse solidi,
+/// in turn: every character escaped by a short escape.
+fn escaped_marks() -> MeasuredInput {
+    let marks: String = "\"\\".repeat(32);
+    written_strings("escapes-marks", &vec![marks; ESCAPED_STRINGS])
+}
+
+/// [`ESCAPED_STRINGS`] strings of text with an escape every few
+/// characters -- a line's end, a tab, a quotation, a path's reverse
+/// solidus, a control character -- and characters beyond ASCII between
+/// them, as a description or a log line holds them.
+fn escaped_mix() -> MeasuredInput {
+    let line = "line one\n\t\"quoted\" in C:\\path\\to \u{e9}t\u{e9}\u{1}, \u{1f600}\r\n";
+    let strings: Vec<String> = (0..ESCAPED_STRINGS)
+        .map(|index| format!("{index}: {line}{line}"))
+        .collect();
+    written_strings("escapes-mix", &strings)
+}
+
 /// The inputs every case runs on: the largest JSON of the workspace that
 /// is a crate's data or model, not another crate's test fixtures
-/// (C-DATA-1).
+/// (C-DATA-1), and the synthetic inputs of floats and of escaped strings,
+/// where a reader's and a writer's own work per byte is most.
 fn measured_inputs() -> Vec<MeasuredInput> {
     vec![
         one_file_input(
@@ -293,6 +340,9 @@ fn measured_inputs() -> Vec<MeasuredInput> {
         ),
         cyclonedx_examples(),
         synthetic_floats(),
+        escaped_controls(),
+        escaped_marks(),
+        escaped_mix(),
     ]
 }
 
