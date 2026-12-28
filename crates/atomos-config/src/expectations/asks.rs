@@ -17,7 +17,7 @@
 
 use atomos_yaml::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Why};
 use crate::error::Location;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
@@ -308,7 +308,7 @@ pub(super) fn page(url: &atomos_uri::Written) -> Option<(String, u16, String)> {
 
 /// How a claim that asks `host` by its name is broken: the name pointed,
 /// for a moment, where nothing answers -- and, turned round, not at all, for
-/// `why`.
+/// `why`. Its claim meets another answer, as [`pointed`]'s does.
 fn pointed_unless_turned(host: &str, turned: bool, why: &'static str) -> Breaker {
     if turned {
         Breaker::Unbreakable(Why::TurnedRound, why)
@@ -322,7 +322,9 @@ fn pointed_unless_turned(host: &str, turned: bool, why: &'static str) -> Breaker
 const NOWHERE: &str = "192.0.2.1";
 
 /// A breaker that points `host` at `address` for a moment, in the hosts
-/// file the C library reads before it asks a resolver.
+/// file the C library reads before it asks a resolver. Its claim, a script
+/// that gives up on what it asks within its own time, meets another
+/// answer: the script ends failing.
 fn pointed(host: &str, address: &str) -> Breaker {
     Breaker::Commands {
         // First, as the first line of a name is the one that answers it --
@@ -337,6 +339,7 @@ fn pointed(host: &str, address: &str) -> Breaker {
             "grep -vx '{address} {host}' /etc/hosts > /run/atomos-hosts; \
              cat /run/atomos-hosts > /etc/hosts && rm /run/atomos-hosts"
         ),
+        outcome: Outcome::Otherwise,
     }
 }
 

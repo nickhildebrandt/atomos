@@ -14,7 +14,7 @@
 
 use super::hardening::UNCONFINED;
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, answers, dropped_in, installed,
+    Breaker, Check, Expectation, Level, Origin, Outcome, Section, answers, dropped_in, installed,
     off_the_list, quoted,
 };
 use crate::schema::Config;
@@ -108,6 +108,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl disable --quiet {}", quoted(&unit)),
                 mends: format!("systemctl enable --quiet {}", quoted(&unit)),
+                outcome: Outcome::Otherwise,
             },
             id: format!("services:enabled/{name}"),
             level: Level::Two,
@@ -118,7 +119,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
             ),
         },
         Expectation {
-            breaker: super::stopped(unit.clone()),
+            breaker: super::stopped(unit.clone(), Outcome::Otherwise),
             id: format!("services:running/{name}"),
             level: Level::Three,
             origin: origin.clone(),
@@ -179,7 +180,7 @@ fn listens(service: &Service) -> Vec<Expectation> {
     service
         .ports()
         .map(|(port, written)| Expectation {
-            breaker: super::stopped(unit.clone()),
+            breaker: super::stopped(unit.clone(), Outcome::Otherwise),
             id: format!("services:listens/{}/{}", service.name.value, port.written()),
             level: Level::Three,
             origin: Origin::placed("services.speaks", written),
@@ -255,6 +256,7 @@ fn requires(service: &Service) -> Vec<Expectation> {
                     quoted(&copy)
                 ),
                 mends: format!("rm {} && systemctl daemon-reload", quoted(&copy)),
+                outcome: Outcome::Otherwise,
             },
             id: format!(
                 "services:requires/{}/{}",
@@ -339,6 +341,7 @@ fn reachability(config: &Config, service: &Service) -> Vec<Expectation> {
                                  {set} '{{ 0.0.0.0/0 }}'"
                             ),
                             mends: format!("systemctl start {}.service", crate::threats::SETS),
+                            outcome: Outcome::Otherwise,
                         },
                         id: format!("services:narrowed/{name}/{network}/{}", port.written()),
                         level: Level::Four,

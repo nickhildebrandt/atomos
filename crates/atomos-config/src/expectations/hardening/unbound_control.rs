@@ -49,6 +49,7 @@ pub(super) fn unbound_control_not_shipped(config: &Config) -> Option<Expectation
         breaker: Breaker::Commands {
             breaks: format!("ln -s /usr/bin/true {control}"),
             mends: format!("rm {control}"),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
         id: "hardening:not_shipped/unbound_control".to_owned(),
         level: Level::Two,

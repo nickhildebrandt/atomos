@@ -5,7 +5,7 @@
 //! no later word on the line took one back (decision 0102).
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, Expectation, Level, Origin, PtraceScope, Why,
+    A_32_BIT_PROGRAM, Breaker, Check, Expectation, Level, Origin, Outcome, PtraceScope, Why,
     kernel_command_line, of_the_scope, reports,
 };
 use crate::schema::Config;
@@ -182,6 +182,7 @@ fn kfence() -> [Expectation; 2] {
             breaker: Breaker::Commands {
                 breaks: format!("echo 0 > {interval}"),
                 mends: format!("echo {KFENCE_INTERVAL} > {interval}"),
+                outcome: Outcome::Otherwise,
             },
             ..kernel_claim("kfence", Level::Two, reports(interval, KFENCE_INTERVAL))
         },

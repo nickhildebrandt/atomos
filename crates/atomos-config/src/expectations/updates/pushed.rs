@@ -97,7 +97,7 @@
 
 use atomos_program_manifest::Device;
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::schema::update::{
     BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE,
     REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, REPORT_SOCKET, REPORTED_AT, SLOTS,
@@ -478,6 +478,7 @@ fn unbound_alone(listened: &[String]) -> Option<Breaker> {
              EXIT; rm -f {} || failed=1; systemctl daemon-reload || failed=1",
             files.join(" ")
         ),
+        outcome: Outcome::Otherwise,
     })
 }
 
@@ -612,6 +613,7 @@ pub(super) fn by_stick_alone(origin: Origin) -> Expectation {
                 )])
             ),
             mends: format!("rm {} && systemctl daemon-reload", added.file()),
+            outcome: Outcome::Otherwise,
         },
         id: "updates:by_stick_alone".to_owned(),
         level: Level::Two,
@@ -804,7 +806,7 @@ mod tests {
     use atomos_brake::class::Class;
 
     use super::super::tests::{claimed, receiving, unclocked};
-    use super::{Breaker, Check, Level};
+    use super::{Breaker, Check, Level, Outcome};
 
     /// What `updates:by_stick_alone` decides where `systemctl` says each
     /// unit's load state as `loaded` names it and `getent` finds the account
@@ -884,9 +886,15 @@ mod tests {
             (stick.origin.field(), stick.origin.line()),
             ("updates.reachable_from", Some(5))
         );
-        let Breaker::Commands { breaks, mends } = &stick.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &stick.breaker
+        else {
             panic!("{:?}", stick.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert_eq!(
             breaks,
             "printf '%s\\n' '[Socket]\nListenStream=/run/atomos-broken-push' > \
@@ -1129,7 +1137,7 @@ exit 1
         assert_eq!(super::unbound_alone(&[]), None);
         // On two, the other's socket moved to the next port before the
         // first is bound to none, and started again after it.
-        let Some(Breaker::Commands { breaks, mends }) =
+        let Some(Breaker::Commands { breaks, mends, .. }) =
             super::unbound_alone(&["lan".to_owned(), "dmz".to_owned()])
         else {
             panic!("a breaker of commands");
@@ -1177,7 +1185,7 @@ exit 1
             0o755,
         );
         let names: Vec<String> = listened.iter().map(|name| (*name).to_owned()).collect();
-        let Some(Breaker::Commands { breaks, mends }) = super::unbound_alone(&names) else {
+        let Some(Breaker::Commands { breaks, mends, .. }) = super::unbound_alone(&names) else {
             panic!("a breaker of commands");
         };
         let units = at.join("units");
@@ -1358,9 +1366,13 @@ exit 1
         // the instance's alone of two named alike, and the breaker, unread,
         // broke nothing (the QEMU boot of 2026-12-16).
         assert!(!script.contains("atomos-broken.conf"), "{script}");
-        let Breaker::Commands { breaks, .. } = &unreached.breaker else {
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &unreached.breaker
+        else {
             panic!("{:?}", unreached.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(breaks.contains("TemporaryFileSystem=\n"), "{breaks}");
         assert!(
             breaks.starts_with("mkdir -p '/run/systemd/system/atomos-update-push-a@.service.d'"),
@@ -1508,11 +1520,16 @@ exit 1
                 "{}",
                 argv[4]
             );
-            let (Breaker::Commands { breaks, .. } | Breaker::Refusing { breaks, .. }) =
-                &claim.breaker
+            let (Breaker::Commands {
+                breaks, outcome, ..
+            }
+            | Breaker::Refusing {
+                breaks, outcome, ..
+            }) = &claim.breaker
             else {
                 panic!("{:?}", claim.breaker);
             };
+            assert_eq!(*outcome, Outcome::Otherwise);
             assert!(breaks.contains(undone), "{breaks}");
         }
         // Every unit of the updater's, and what each needs, loaded; and
@@ -1523,9 +1540,15 @@ exit 1
         // image's os-release.
         let floor = claimed(&claims, "updates:floor");
         assert_eq!(floor.id, "updates:floor");
-        let Breaker::Commands { breaks, mends } = &floor.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &floor.breaker
+        else {
             panic!("{:?}", floor.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.contains("IMAGE_VERSION=20251231t0000z")
                 && breaks
@@ -1541,9 +1564,13 @@ exit 1
             panic!("{:?}", ordered.check);
         };
         assert_eq!(argv[..4], ["timeout", "30", "bash", "-c"]);
-        let Breaker::Commands { breaks, .. } = &ordered.breaker else {
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &ordered.breaker
+        else {
             panic!("{:?}", ordered.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.contains("boot-complete.target.d")
                 && breaks.contains("Requires=systemd-journald.service"),
@@ -1591,11 +1618,15 @@ exit 1
             argv[4]
         );
         let Breaker::Refusing {
-            breaks, provoked, ..
+            breaks,
+            outcome,
+            provoked,
+            ..
         } = &clock.breaker
         else {
             panic!("{:?}", clock.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(breaks.contains("ProtectClock=yes\n"), "{breaks}");
         assert_eq!(provoked.fields(), ["seccomp", "errno", "clock_adjtime"]);
     }
@@ -1796,9 +1827,13 @@ exit 1
             "{}",
             argv[4]
         );
-        let Breaker::Commands { breaks, .. } = &units.breaker else {
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &units.breaker
+        else {
             panic!("{:?}", units.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.contains("atomos-update-report.socket.d")
                 && breaks.contains("Requires=atomos-update-nothing.service"),
@@ -1823,9 +1858,13 @@ exit 1
         for line in super::RECEIVER_CONFINED {
             assert!(argv[2].contains(line), "{line}: {}", argv[2]);
         }
-        let Breaker::Commands { breaks, .. } = &receiver.breaker else {
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &receiver.breaker
+        else {
             panic!("{:?}", receiver.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.starts_with("mkdir -p '/run/systemd/system/atomos-update-receive@.service.d'")
                 && breaks.contains("PrivateNetwork=no\n"),
@@ -1844,9 +1883,15 @@ exit 1
             "{}",
             argv[2]
         );
-        let Breaker::Commands { breaks, mends } = &reached.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &reached.breaker
+        else {
             panic!("{:?}", reached.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.contains("atomos-update-report.socket.d")
                 && breaks.contains("SocketUser=root\n")
@@ -2059,9 +2104,13 @@ echo '{said}'
             ] {
                 assert!(argv[2].contains(&asked), "{asked}: {}", argv[2]);
             }
-            let Breaker::Commands { breaks, .. } = &claim.breaker else {
+            let Breaker::Commands {
+                breaks, outcome, ..
+            } = &claim.breaker
+            else {
                 panic!("{:?}", claim.breaker);
             };
+            assert_eq!(*outcome, Outcome::Otherwise);
             assert!(
                 breaks
                     .starts_with("mkdir -p '/run/systemd/system/atomos-update-receive@.service.d'")

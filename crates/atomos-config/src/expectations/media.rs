@@ -46,7 +46,7 @@
 
 use atomos_peer::unit::PIPEWIRE;
 
-use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, PathKind};
 use crate::media::{
     Brought, CLOCK_DROP_IN, PLUGINS, REALTIME_ASKED_AS_MERGED, REALTIME_ASKED_BY, REALTIME_LIMITED,
     SESSION_PLUGINS, SILENCE_DROP_IN, SOUND_UNITS, SUSPENDED_AFTER, clock_as_merged, framework,
@@ -71,6 +71,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("mv {CLOCK_DROP_IN} {clock_aside}"),
                 mends: format!("mv {clock_aside} {CLOCK_DROP_IN}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("media:sound/clock/{setting}"),
             level: Level::Three,
@@ -96,6 +97,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
         breaker: Breaker::Commands {
             breaks: format!("mv {SILENCE_DROP_IN} {silence_aside}"),
             mends: format!("mv {silence_aside} {SILENCE_DROP_IN}"),
+            outcome: Outcome::Otherwise,
         },
         id: "media:sound/suspended_after_silence".to_owned(),
         level: Level::One,
@@ -126,6 +128,7 @@ fn realtime_asked(origin: &Origin) -> Vec<Expectation> {
                 breaker: Breaker::Commands {
                     breaks: format!("mv {drop_in} {aside}"),
                     mends: format!("mv {aside} {drop_in}"),
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("media:sound/{setting}/{configuration}"),
                 level: Level::Three,
@@ -168,6 +171,7 @@ fn realtime_limited(unit: &str, origin: &Origin) -> Expectation {
                  {drop_in} && systemctl daemon-reload"
             ),
             mends: format!("rm {drop_in} && systemctl daemon-reload"),
+            outcome: Outcome::Otherwise,
         },
         id: format!("media:sound/realtime_limited/{unit}"),
         level: Level::Three,
@@ -248,6 +252,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("mv {path} {aside}"),
                 mends: format!("mv {aside} {path}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!(
                 "media:gstreamer/{}",
