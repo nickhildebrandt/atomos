@@ -932,6 +932,9 @@ pub enum Mode {
 pub struct Locking {
     /// The project's lock list, as the build starts.
     pub lock: Lock,
+    /// Where it is kept, as a person finds it: what a refusal by it names.
+    /// None for a lock list no file holds.
+    pub at: Option<std::path::PathBuf>,
     /// The image being built, by its machine's name.
     pub image: String,
     /// How the build takes it.

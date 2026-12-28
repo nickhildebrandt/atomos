@@ -9,7 +9,7 @@ declarations 37
 (credential kea-dhcp4.service tsig kea-tsig)	(m/i1 account/a)
 (directory /srv/a 0755 (owner a b) no)	(m/i2 account/a)
 (directory /srv/data 0750 (owner root root) yes)	(m/i1 account/a)
-(download zfs https://example.org/zfs.tar.gz)	(m/i2 account/a)
+(download zfs https://example.org/zfs.tar.gz unreviewed)	(m/i2 account/a)
 (drop-in nftables.service atomos ((Service ((Environment (A=1)) (NoNewPrivileges (yes))))))	(m/i1 account/a)
 (edit /etc/a.json json a 1)	(m/i0 account/a)
 (edit /usr/lib/os-release key-value NAME atomos)	(m/i1 account/a)

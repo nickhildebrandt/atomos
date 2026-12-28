@@ -75,7 +75,7 @@ fn plan_of(
     let asked = atomos_engine::plan::Answers::of(config, &registry, &Generated::default())
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
     let mut auxiliary = asked
-        .gather(sources)
+        .gather(&registry, sources, None)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
     common::faces_pinned_in(&mut auxiliary);
     asked

@@ -499,8 +499,11 @@ fn ready(
 
     let keys = signing(place, &kept_in, &display)?;
     let sources = crate::program::sources_beside(place.file());
+    // The lock list's pins and identities are facts a module declares from
+    // (roadmap M3.137), so the plan is derived with them.
+    let locking = crate::lock::locking(taking.as_ref(), &config.name.value.to_string());
     let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
-        atomos_engine::build::prepare(config, &registry, &sources, made)
+        atomos_engine::build::prepare(config, &registry, &sources, made, locking.as_ref())
             .with_context(|| format!("{display}: working out what to build"))
     })?;
     // The invocation's one fetch scheduler, which every build of it shares.

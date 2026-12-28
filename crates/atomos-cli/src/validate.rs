@@ -301,7 +301,11 @@ pub(crate) fn read_and_planned(
     // build would say it, reading what it reads.
     let (asked, aux) = route.run(gathering, || {
         atomos_engine::plan::Answers::of(config, &registry, &nothing_generated)
-            .and_then(|asked| asked.gather(&sources).map(|aux| (asked, aux)))
+            .and_then(|asked| {
+                asked
+                    .gather(&registry, &sources, None)
+                    .map(|aux| (asked, aux))
+            })
             .with_context(|| format!("{display}: reading what the build would read"))
     })?;
     let plan = route.run(deriving, || {
@@ -309,7 +313,9 @@ pub(crate) fn read_and_planned(
             .derive(&registry, &aux)
             .with_context(|| format!("{display}: working out what a build would do"))
     })?;
-    let modules = asked.modules(&registry);
+    let modules = asked
+        .modules(&registry)
+        .with_context(|| format!("{display}: working out the machine's modules"))?;
     Ok(ReadAndPlanned {
         display,
         read,
@@ -753,8 +759,8 @@ mod tests {
             let nothing = Generated::unknown();
             let modules = |config: &atomos_config::schema::Config| {
                 atomos_engine::plan::Answers::of(config, &registry, &nothing)
+                    .and_then(|asked| asked.modules(&registry))
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-                    .modules(&registry)
             };
             let projects = examined()
                 .into_iter()
