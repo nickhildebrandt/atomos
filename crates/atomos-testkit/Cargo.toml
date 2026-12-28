@@ -32,6 +32,15 @@ required-features = ["network", "qemu"]
 harness = false
 name = "card"
 
+# The console raced for and the compositor's stand-in, the parts a desktop
+# machine's QEMU test hands its machine: its `main` plays the part its
+# variable names -- each part that takes or gives up a terminal blocks
+# SIGHUP before any thread is made -- and runs its tests where none is
+# named.
+[[test]]
+harness = false
+name = "console_race"
+
 [dependencies]
 # A package's files told apart by kind, as the build's reader of its data.tar
 # gives them, and the ZIP archives the scan's tests are published, by
@@ -243,6 +252,10 @@ atomos-init = { workspace = true }
 # The discovery `atomos install` and atomos Setup find a disk by, run in a
 # guest whose own udev names its disks (roadmap M19.67).
 atomos-installer = { workspace = true }
+# The compositor's stand-in of the console race (roadmap M22.725) telling
+# its unit it is ready and alive, by the one sender of `sd_notify(3)`'s
+# words.
+atomos-journal = { workspace = true }
 # QEMU's answer to `query-pci`, the devices it put in each slot, read. A
 # development dependency alone: as a dependency of the testkit its
 # comparisons of numbers with JSON values would reach every crate's tests,

@@ -278,6 +278,7 @@ crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	until: 2027-01-31
 crates/atomos-testd/src/probe/ssh.rs	Duration::from_millis(200)	the patience a login that shows nothing is read for, whose end is asked: it is then told `exit`
 crates/atomos-testkit/src/budget/held.rs	Duration::from_millis(50)	the processor time a measured run works for, five of the ticks /proc/stat counts in, so that a sibling busy throughout the run is charged some of them meanwhile: work done, never a bound on the clock; the verdict is which runs were alone
 crates/atomos-testkit/src/served.rs	Duration::from_millis(600)	the claim: a body took at least what its pace allows, 60,000 bytes at 100,000 a second: a least time, which no load can break
+crates/atomos-testkit/tests/console_race.rs	Duration::from_secs(1)	how far into the race the racer ends the processes its last word names, as block consolekept's racer ended the compositor a second in: the race beside them first, then without them; its test asserts a least time, which no load can break
 crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: QEMU is quiet within it
 crates/atomos-update/src/push.rs	Duration::from_millis(50)	the writer's idle bound under test, which an administrator's command that holds its connection and says nothing outlasts
 crates/atomos-testkit/tests/openzfs_defects.rs	Duration::from_secs(2)	a load's length where ATOMOS_OPENZFS_DEFECTS_FOR says nothing, the control's; the verdict is the content read back, never the clock

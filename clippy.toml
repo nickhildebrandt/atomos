@@ -83,6 +83,13 @@ disallowed-methods = [
     # and the processes test program's child asks it of a kernel a seccomp
     # filter makes lack it, to see `ENOSYS` handed on and no emulation made.
     { path = "atomos_syscall::fs::fchmodat2", reason = "changes a file's bits by Linux 6.6's call, which the image's kernel has and a build machine's may not: the image's own commands alone (roadmap M24.31, decision 0125)", allow-invalid = true },
+    # atomos-syscall's calls that switch the virtual consoles and give a
+    # controlling terminal up: logind alone switches atomos's consoles, and no
+    # program of atomos's holds a console it could give up but the console's
+    # holder (decision 0293). The test kit's console race asks both, as a
+    # process of the person's that races for the console would.
+    { path = "atomos_syscall::fs::ioctl_vt_activate", reason = "switches the consoles or gives a terminal up: logind alone switches atomos's consoles (decision 0293); the test kit's console race alone, which plays a process of the person's that tries to take the console and to switch from it", allow-invalid = true },
+    { path = "atomos_syscall::fs::ioctl_tiocnotty", reason = "switches the consoles or gives a terminal up: logind alone switches atomos's consoles (decision 0293); the test kit's console race alone, which plays a process of the person's that tries to take the console and to switch from it", allow-invalid = true },
     # A test's directory is a tempfile::TempDir, removed when the test ends and
     # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
     # rule 31, decision 0052). Code outside the tests that needs the system's
