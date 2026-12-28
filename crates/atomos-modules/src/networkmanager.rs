@@ -7,13 +7,26 @@
 //! a network brought up goes through here, so that what "the backend" means is
 //! decided once (D-31, master prompt section 11).
 //!
-//! What is **not** here yet is the profiles — one keyfile per network — and the
-//! reason is worth reading before adding them: a keyfile's connection type and
-//! a VLAN's parent both depend on which socket the operator plugged the cable
-//! into, which is hardware and comes from outside the configuration (Q-034).
-//! The whole design, the three candidates for who writes those keyfiles and the
-//! oracle that will check them are in
-//! [the network phase](../../../docs/planning/the-network-phase.md).
+//! What is **not** here is the profiles -- one keyfile per network under
+//! `/etc/NetworkManager/system-connections` -- because a keyfile's connection
+//! type and a VLAN's parent both depend on which socket the cable is in,
+//! which is the machine's hardware, not what its networks are (Q-034). One
+//! pure function binds them, `atomos_settings::profiles`, beside each
+//! socket's `.link` file: out of the networks the configuration declares and
+//! the sockets the machine's settings name, or a `socket:` the configuration
+//! writes where every machine it builds has the same one (Q-119).
+//! [`crate::networks`] writes what it makes into the image, for a machine
+//! whose wiring the build is given.
+//!
+//! A stateless image is always bound so: one whose network nobody binds is
+//! refused at the build (Q-119). An image to be installed, built without its
+//! wiring, carries no profile, and its networks come up nowhere until the
+//! machine is bound, which nothing does yet: roadmap M8.2 has `atomos-init`
+//! render the binding from the settings on the ESP, as the network plan of
+//! the atomos Network Manager (M21.1), which superseded the keyfile Q-052 had
+//! the installer write (decision 0121). The build's half is
+//! [the network phase](../../../docs/planning/the-network-phase.md)'s
+//! candidate D.
 //!
 //! ## Who writes `/etc/resolv.conf`
 //!

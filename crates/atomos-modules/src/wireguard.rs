@@ -19,20 +19,30 @@
 //! WireGuard's generic family (`atomos_netlink::wireguard`, roadmap M21.10),
 //! and `wg` is the tests' oracle alone:
 //!
-//! - **Loose reverse-path filtering on each tunnel's interface** (master prompt
-//!   §27): every other interface keeps the hardening's strict mode, and what a
-//!   tunnel carries beside an ordinary network is routed asymmetrically by its
-//!   nature.
 //! - **Proxy ARP on each wire a tunnel is beside**: a host on the wire asks
 //!   for a peer's address as for any neighbour's, and the wire's interface
 //!   answers for it -- the peer's route leads through the tunnel, so the
-//!   kernel answers for that address and no other on the network.
+//!   kernel answers for that address and no other on the network. Written
+//!   for each wire by name, so that systemd applies the line as the
+//!   interface appears.
+//!
+//! A tunnel's reverse path is not this module's to filter (master prompt
+//! §27). The kernel's own filter, `rp_filter`, is off on every interface
+//! ([`crate::hardening`]); the firewall ([`crate::firewall`]) filters
+//! reverse paths in its early chain, before the connection tracker, by one
+//! route lookup
+//! ([`atomos_config::filtering`]). It filters strictly on every interface
+//! but a tunnel's -- a packet is dropped whose source this machine would not
+//! answer through the interface it arrived on; a cluster member's pods' own
+//! interfaces are held to its pods' addresses instead -- and loosely on each
+//! tunnel's interface ([`Config::tunnels`]), where only a source no route at
+//! all leads to is dropped, as what a tunnel carries beside an ordinary
+//! network is routed asymmetrically by its nature.
 //!
 //! A link between sites (Q-274) is one more tunnel: its own interface, named
-//! by the link, filtered as loosely, its peer the other end.
-//!
-//! Written for each interface by name, so that systemd applies the lines as
-//! the interface appears.
+//! by the link, filtered as loosely, its peer the other end. On an end of one
+//! this module adds `ping`, from `iputils-ping`, which the claim that the
+//! link carries asks with.
 
 use atomos_composition::{Resource, ResourceKind};
 use atomos_config::schema::{Config, at};
@@ -53,9 +63,10 @@ pub const ID: ModuleId = ModuleId::new("wireguard");
 /// of one.
 const PING: &str = "iputils-ping";
 
-/// The file of `sysctl.d` the wires' proxy ARP is written to: beside the
-/// hardening's own, read after it, applied to every interface that exists
-/// and again for each one that appears.
+/// The file of `sysctl.d` proxy ARP is written to: a file of its own beside
+/// the hardening's, which says nothing of proxy ARP, applied by
+/// `systemd-sysctl` to every interface that exists and again for each one
+/// that appears.
 const SYSCTL: &str = "70-atomos-wireguard";
 
 /// The module.
