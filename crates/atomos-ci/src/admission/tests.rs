@@ -1808,3 +1808,65 @@ fn an_acceptance_run_s_crate_is_told_as_cargo_tells_it() {
     assert_eq!(printed(super::handed_on(probe())), env!("CARGO_PKG_NAME"));
     assert_eq!(printed(probe()), "none");
 }
+
+/// Verifies: REQ-CI-6121. Technique: inspection of the sources, over
+/// every place the driver starts a test program itself. Oracle:
+/// specification -- the requirement's one environment: each place
+/// starts its programs by `as_cargo_runs` and hands what was placed no
+/// other way, and no code of the crate tells a program a variable of
+/// cargo's by its name, so no stage starts a test program with an
+/// environment of its own.
+#[test]
+fn every_test_program_the_driver_starts_itself_is_started_one_way() {
+    let starters = [
+        ("admission/mod.rs", include_str!("mod.rs")),
+        ("flakes/mod.rs", include_str!("../flakes/mod.rs")),
+        ("flakes/rounds.rs", include_str!("../flakes/rounds.rs")),
+        ("budgets/mod.rs", include_str!("../budgets/mod.rs")),
+    ];
+    let folded = ["program.env(", "name, value)"].concat();
+    let start = ["as_cargo_runs", "("].concat();
+    for (file, text) in starters {
+        // The code, without its tests.
+        let code = text
+            .split("\n#[cfg(test)]\nmod tests")
+            .next()
+            .unwrap_or(text);
+        let defined = file == "admission/mod.rs";
+        assert!(
+            code.matches(&start).count() > usize::from(defined),
+            "{file} starts no test program by {start}"
+        );
+        if !defined {
+            assert_eq!(
+                code.matches(&folded).count(),
+                0,
+                "{file} hands what was placed to a program of its own accord"
+            );
+        }
+    }
+    let told = crate::flakes::enter::CARGO_TOLD.map(|name| format!(".env(\"{name}\""));
+    let mut telling = Vec::new();
+    let mut directories = vec![std::path::PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src"
+    ))];
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).expect("the crate's sources are read") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                directories.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                let text = std::fs::read_to_string(&path).expect("a source is read");
+                if told.iter().any(|told| text.contains(told.as_str())) {
+                    telling.push(path);
+                }
+            }
+        }
+    }
+    assert_eq!(
+        telling,
+        Vec::<std::path::PathBuf>::new(),
+        "a test program told a variable of cargo's elsewhere"
+    );
+}
