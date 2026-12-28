@@ -455,6 +455,9 @@ msgstr "Dodawanie plików do „%s”"
 msgid "Deleting the files from “%s”"
 msgstr "Usuwanie plików z „%s”"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Zmienianie nazw plików w „%s”"
@@ -477,8 +480,8 @@ msgstr "Pobieranie listy plików"
 msgid "Extraction completed successfully"
 msgstr "Pomyślnie ukończono rozpakowywanie"
 
-msgid "_Show the Files"
-msgstr "_Wyświetl pliki"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -766,65 +769,70 @@ msgid "Archive"
 msgstr "Archiwum"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Utworzenie nowego archiwum"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Otwarcie archiwum"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Rozpakowanie plików z archiwum"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Dodanie plików do archiwum"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Zapisanie pod inną nazwą"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Wyświetlenie właściwości archiwum"
+msgid "Properties"
+msgstr "Właściwości"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Zmiana nazwy pliku lub katalogu w archiwum"
+msgid "Rename"
+msgstr "Zmiana nazwy"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Widok"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Wyświetlenie drzewa katalogów w panelu bocznym"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Wyświetlenie zawartości archiwum jako listę plików"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Wyświetlenie zawartości archiwum jako strukturę katalogów"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Wyświetlenie/ukrycie ukrytych plików"
+msgid "Show Hidden Files"
+msgstr "Wyświetla ukryte pliki"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Odświeżenie"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Aktywacja położenia"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Wstecz"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Dalej"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "W górę"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Katalog domowy"
 
@@ -833,19 +841,19 @@ msgid "Common"
 msgstr "Wspólne"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "Wyszukiwanie"
+msgid "Search"
+msgstr "Wyszukaj"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Zaznaczenie wszystkiego"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Odznaczenie wszystkiego"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Usunięcie plików lub katalogów z archiwum"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

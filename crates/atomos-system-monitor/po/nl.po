@@ -710,11 +710,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Processen"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Zoeken"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Vernieuwen"
 
@@ -722,7 +722,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Afhankelijkheden"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Eigenschappen"
 

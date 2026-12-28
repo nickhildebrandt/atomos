@@ -473,6 +473,9 @@ msgstr "Dodavanje datoteka u \"%s\""
 msgid "Deleting the files from “%s”"
 msgstr "Brišem datoteke s \"%s\""
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Preimenovanje datoteka u \"%s\""
@@ -495,8 +498,8 @@ msgstr "Preuzimam popis datoteka"
 msgid "Extraction completed successfully"
 msgstr "Raspakiravanje uspješno završeno"
 
-msgid "_Show the Files"
-msgstr "_Prikaži datoteke"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -785,70 +788,70 @@ msgid "Archive"
 msgstr "Arhiva"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Stvori novu arhivu"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Otvori arhivu"
+msgid "Extract"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Raspakiraj datoteke iz arhive"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Dodaj datoteke u arhivu"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Spremi pod drugim nazivom"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Prikaži svojstva arhive"
+msgid "Properties"
+msgstr "Svojstva"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Preimenuj datoteku ili mapu u arhivi"
+msgid "Rename"
+msgstr "Preimenuj"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Prikaz"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Prikaži pogled stabla mapa u bočnom panelu"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Prikaži sadržaj arhive kao popis datoteka"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Prikaži sadržaj arhive kao strukturu mape"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Prikaži ili sakrij skrivene datoteke"
+msgid "Show Hidden Files"
+msgstr "Prikaži skrivene datoteke"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Osvježi"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Fokusiraj lokaciju"
+msgid "Enter Location"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Natrag"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Naprijed"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Gore"
 
-# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Osobna mapa"
 
@@ -857,19 +860,19 @@ msgid "Common"
 msgstr "Uobičajeno"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "Pretraži"
+msgid "Search"
+msgstr "Pretraga"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Odaberi sve"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "U_kloni odabir"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Obriši datoteke ili mape iz arhive"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

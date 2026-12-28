@@ -13,6 +13,7 @@
 
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::acts;
 use atomos_gettext::Message;
 use atomos_sound_recorder_model::text::Text;
 use atomos_sound_recorder_model::{age, naming};
@@ -32,8 +33,10 @@ pub const SUMMARY: Message = Message::new("Record sound via the microphone and p
 /// rulebook, R23.2, gives every item one).
 pub const ABOUT: Label = Label::new("_About Sound Recorder");
 
-/// The toast of a deleted recording, `%s` its name.
-pub const DELETED: Message = Message::new("\"%s\" deleted");
+/// The toast of a recording moved to the trash, `%s` its name, in real
+/// quotation marks, as Files says it (upstream's `"%s" deleted`, in
+/// typewriter quotes, for a file it put in the trash).
+pub const DELETED: Message = Message::new("\u{201c}%s\u{201d} moved to trash");
 /// The toast's button that takes a deletion back.
 pub const UNDO: Label = Label::new("Undo");
 
@@ -53,10 +56,11 @@ pub const NO_MICROPHONE: Message = Message::new("No microphone is connected");
 pub const NO_SOUND_SERVER: Message =
     Message::new("No sound service is running, so no microphone can be found");
 
-/// The export dialog's title.
-pub const EXPORT_TITLE: Message = Message::new("Export Recording");
-/// The export dialog's button.
-pub const EXPORT: Label = Label::new("_Export");
+/// The title of the dialog that saves a copy of a recording, which always
+/// asks for a place: Save As, the desktop's act (upstream's Export).
+pub const SAVE_AS: Message = Message::new("Save As");
+/// Its button.
+pub const SAVE: Label = Label::command_of(acts::SAVE);
 
 /// The toast where a recording failed (new in the port: upstream only
 /// logged).
@@ -91,9 +95,9 @@ pub const PLAYBACK_FAILED: Message = Message::new("The recording could not be pl
 /// section, which the recorder's own general keys join.
 pub const SECTION_RECORDING: Message = Message::in_context(SHORTCUTS, "Recording");
 /// `recorder.start`.
-pub const SHORTCUT_RECORD: Label = Label::in_context(SHORTCUTS, "Record");
+pub const SHORTCUT_RECORD: Label = Label::name_of(acts::RECORD);
 /// `recorder.stop`.
-pub const SHORTCUT_STOP: Label = Label::in_context(SHORTCUTS, "Stop Recording");
+pub const SHORTCUT_STOP: Label = Label::name_of(acts::STOP_RECORDING);
 /// Space: `recorder.pause`, `recorder.resume`, `recording.play` and
 /// `recording.pause`.
 pub const SHORTCUT_PLAY_PAUSE: Label = Label::in_context(SHORTCUTS, "Play / Pause / Resume");
@@ -104,11 +108,11 @@ pub const SHORTCUT_SEEK_BACKWARD: Label = Label::in_context(SHORTCUTS, "Seek Bac
 /// `recording.seek-forward`.
 pub const SHORTCUT_SEEK_FORWARD: Label = Label::in_context(SHORTCUTS, "Seek Forward");
 /// `recording.rename`.
-pub const SHORTCUT_RENAME: Label = Label::in_context(SHORTCUTS, "Rename");
-/// `recording.export`.
-pub const SHORTCUT_EXPORT: Label = Label::in_context(SHORTCUTS, "Export");
+pub const SHORTCUT_RENAME: Label = Label::name_of(acts::RENAME);
+/// Saving a copy of a recording.
+pub const SHORTCUT_SAVE_AS: Label = Label::name_of(acts::SAVE_AS);
 /// `win.search` (new in the port: upstream had no search).
-pub const SHORTCUT_SEARCH: Label = Label::in_context(SHORTCUTS, "Search");
+pub const SHORTCUT_SEARCH: Label = Label::name_of(acts::SEARCH);
 
 /// The preferences' row of the microphone's default (new in the port).
 pub const SYSTEM_DEFAULT: Message = Message::new("System Default");
@@ -128,7 +132,7 @@ pub const FOLDER_NOT_LOCAL: Message =
 /// translations, whose catalogues end it in no ellipsis in any language
 /// (the desktop's rulebook, R23.6); the shortcuts' names are
 /// [`crate::application::PROGRAM`]'s.
-pub const LABELS: [Label; 4] = [ABOUT, UNDO, FOLDER_SELECT, EXPORT];
+pub const LABELS: [Label; 4] = [ABOUT, UNDO, FOLDER_SELECT, SAVE];
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -143,8 +147,8 @@ pub fn all() -> Vec<Message> {
         MICROPHONE_MISSING,
         NO_MICROPHONE,
         NO_SOUND_SERVER,
-        EXPORT_TITLE,
-        EXPORT.message(),
+        SAVE_AS,
+        SAVE.message(),
         RECORDING_FAILED,
         EXPORT_FAILED,
         DELETE_FAILED,
@@ -162,7 +166,7 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_SEEK_BACKWARD.message(),
         SHORTCUT_SEEK_FORWARD.message(),
         SHORTCUT_RENAME.message(),
-        SHORTCUT_EXPORT.message(),
+        SHORTCUT_SAVE_AS.message(),
         SHORTCUT_SEARCH.message(),
         SYSTEM_DEFAULT,
         NOT_CONNECTED,
@@ -195,7 +199,7 @@ pub fn text(text: &Text) -> String {
 #[must_use]
 pub fn note(message: Message) -> Option<&'static str> {
     match message {
-        DELETED => Some("Translators: %s is the name of the recording that was deleted."),
+        DELETED => Some("Translators: %s is the name of the recording moved to the trash."),
         MICROPHONE_MISSING | NOT_CONNECTED => {
             Some("Translators: %s is the name of a microphone, such as \"Built-in Audio\".")
         }

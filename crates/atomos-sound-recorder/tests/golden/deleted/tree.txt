@@ -39,7 +39,7 @@ Window AtomosSoundRecorderWindow [named]
               TabPanel AdwViewStackPage
             Alert AdwToastWidget
               Generic AdwBin
-                Label GtkLabel "\"Lecture\" deleted" [named]
+                Label GtkLabel "\u{201c}Lecture\u{201d} moved to trash" [named]
               Button GtkButton "Undo" [named]
                 Label GtkLabel "Undo" [named]
               Button GtkButton
