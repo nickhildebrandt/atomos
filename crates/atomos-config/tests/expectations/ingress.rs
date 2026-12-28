@@ -77,6 +77,33 @@ fn lifted_for(interface: &str, restart: &str) -> String {
     )
 }
 
+/// The start line the drop-in `breaker` lays starts the program with, read
+/// by the program's tree as `attach` (REQ-ARG-17): the words of its last
+/// `ExecStart=`, as systemd reads them, after the program's path. The
+/// drop-in is the text the breaker's first `printf` writes; what follows
+/// it lifts the unit's refusal of a stop for its restart.
+fn started_attaching(breaker: &Breaker) {
+    let Breaker::Commands { breaks, .. } = breaker else {
+        panic!("commands: {breaker:?}");
+    };
+    let dropped = breaks
+        .split_once("printf %s '")
+        .and_then(|(_, rest)| rest.split_once('\''))
+        .map_or_else(|| panic!("no drop-in written: {breaks}"), |(text, _)| text);
+    let lines = atomos_testkit::command_line::unit_commands(dropped, "ExecStart")
+        .unwrap_or_else(|why| panic!("{why}"));
+    let (_, words) = lines.last().unwrap_or_else(|| panic!("{breaks}"));
+    let (program, words) = words.split_first().unwrap_or_else(|| panic!("{breaks}"));
+    assert_eq!(program, atomos_programs::INGRESS.path);
+    let invocation =
+        atomos_testkit::command_line::started(&atomos_ingress::command_line::COMMAND_LINE, words)
+            .unwrap_or_else(|why| panic!("{why}"));
+    assert!(std::ptr::eq(
+        invocation.command(),
+        &raw const atomos_ingress::command_line::ATTACH
+    ));
+}
+
 fn words(config: &atomos_config::schema::Config) -> Vec<String> {
     atomos_config::ingress::attachments(config)
         .iter()
@@ -287,6 +314,7 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
         assert_eq!(claimed.origin.field, "networks.dhcp", "{id}");
         assert_eq!(claimed.breaker, starved, "{id}");
     }
+    started_attaching(&starved);
 }
 
 #[test]
@@ -350,6 +378,7 @@ fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_th
             ),
         }
     );
+    started_attaching(&judged.breaker);
     // The last VLAN moved to the first, never past the last there is.
     let last = indoc! {"
         domain: home.arpa

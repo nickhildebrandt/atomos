@@ -483,7 +483,7 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
         "--contains '' -- --quiet --output=cat \
          _SYSTEMD_UNIT=atomos-restore-check-data.service --after-cursor=\"$cursor\" \
          --priority=err 2>/dev/null; printf 'the check refused it: %s\\n' \
-         \"$(/usr/lib/atomos/atomos-testd read-journal --quiet --output=cat \
+         \"$(/usr/lib/atomos/atomos-testd read-journal -- --quiet --output=cat \
          _SYSTEMD_UNIT=atomos-restore-check-data.service --after-cursor=\"$cursor\" \
          --priority=err | head -n 1)\"",
     ] {

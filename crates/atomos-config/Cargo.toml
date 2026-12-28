@@ -258,17 +258,27 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The tests' projects, every choice they leave out written as recommended.
 atomos-config = { features = ["recommended"], workspace = true }
+# The ingress program's tree, by which a test reads the start line a
+# breaker's drop-in lays for it (REQ-ARG-17).
+atomos-ingress = { workspace = true }
 # The language a test's project recovery key is written in, as the vault
 # makes one by the recovery engine (decision 0060, amended 2026-12-24).
 atomos-recovery = { workspace = true }
 # The kernel's account of the memory, read by its one parser (§5d rule
 # 28): the machine a test of the claims' memory runs on.
 atomos-syscall-process = { workspace = true }
+# The test daemon's command line's tree, which the words a claim's script
+# starts the daemon with are read by, as the daemon reads them
+# (D-20261223-0659-4).
+atomos-testd = { workspace = true }
 # The stand-ins a claim's script runs, written so that starting one is never
 # refused as busy (§5d rule 36); and whether the run compares with its
 # golden files or blesses them, the one reading of `ATOMOS_BLESS` (§5d rule
 # 32).
 atomos-testkit = { workspace = true }
+# The time service's tree, by which a test reads the words the boot's wait
+# and the claims' status ask it with.
+atomos-time = { workspace = true }
 indoc = { workspace = true }
 # The one calendar (decision 0107): Debian's dates and a debt row's last
 # day counted as days and seconds since 1970.
