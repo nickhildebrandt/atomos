@@ -5,13 +5,20 @@
 //! what runs (decision 0067).
 //!
 //! Every check of decision 0057 a device makes of an image that this part of
-//! the updater has the means for is here, in one place:
+//! the updater has the means for is here, in one place -- but for the
+//! signatures, which are checked before the manifest is read at all
+//! ([`crate::written::verified_then_read`]), and whose proof the one kind of
+//! manifest judged here carries ([`Signed`]):
 //!
 //! - **the signatures** are the set the scheme requires, each over the
-//!   manifest's lines, for the update's namespace, by a key one of the
-//!   project's administrators holds as the image lists them, on a day it
-//!   signs on -- the machine's today, as an expired key signs nothing new
-//!   (Q-389); the [`Verifier`] says which, and checks them;
+//!   manifest's lines as raw bytes, for the update's namespace, by a key
+//!   one of the project's administrators holds as the image lists them, on
+//!   a day it signs on -- the machine's today, as an expired key signs
+//!   nothing new (Q-389); the [`crate::verifier::Verifier`] says which, and
+//!   checks them before any line is read: a [`Signed`] manifest is one
+//!   [`crate::manifest::read`] read from what the verifier vouched for
+//!   (REQ-SIGN-215), its signer the administrator it named, whose key is
+//!   held to the day here again, as a verifier may vouch whatever the day;
 //! - **the project and the machine** are this one's, so that a manifest
 //!   signed for another of an administrator's projects, or another machine,
 //!   is none for this one;
@@ -62,7 +69,6 @@ use atomos_vault::administrator::Day;
 
 use crate::manifest::{Manifest, Signed};
 use crate::settings::Settings;
-use crate::verifier::Verifier;
 
 /// What runs: its version, the root hash its signed command line names, and
 /// the minimum version the TPM holds.
@@ -223,8 +229,16 @@ pub enum Refusal {
     },
 }
 
-/// What `signed` brings the machine `settings` describe, which runs
-/// `running`, judged on `today`, its signatures held by `verifier`.
+/// What `signed` -- a manifest read from what a verifier vouched for, and
+/// the administrator who signed it -- brings the machine `settings`
+/// describe, which runs `running`, judged on `today`. Only a [`Signed`]
+/// manifest is judged, which [`crate::manifest::read`] alone makes.
+///
+/// Its signer's key is held to `today` here, whatever the verifier held it
+/// to: a verifier vouches for a signature whatever the day where the
+/// project reads a publication it keeps
+/// ([`crate::verifier::Verifier::authenticated`]), and an expired key signs
+/// nothing new (Q-389) however the manifest was read.
 ///
 /// Past its day, a manifest is refused as [`Refusal::Expired`]: the one
 /// refusal a machine says as a warning rather than an error, as nothing on
@@ -233,16 +247,15 @@ pub enum Refusal {
 /// # Errors
 ///
 /// [`Refusal`], the first check that does not hold, in the order the module
-/// says them: the signatures before anything they vouch for is believed.
+/// says them: the signer's key on `today` first, as the signatures over the
+/// lines held before the manifest was read.
 pub fn judged(
-    signed: &Signed,
-    verifier: &impl Verifier,
+    signed: &Signed<'_>,
     (settings, running): (&Settings, Running<'_>),
     today: Day,
 ) -> Result<Verdict, Refusal> {
-    let manifest = &signed.manifest;
-    let administrator =
-        verifier.signer(manifest.statement().as_bytes(), &signed.signatures, today)?;
+    signed.signer().signs_on(today).map_err(Refusal::Signer)?;
+    let manifest = signed.manifest();
     if manifest.project != settings.project || manifest.machine != settings.machine {
         return Err(Refusal::Elsewhere {
             project: manifest.project.clone(),
@@ -285,7 +298,7 @@ pub fn judged(
         }
         Ok(Verdict::Newer {
             manifest: Box::new(manifest.clone()),
-            signer: administrator.name.clone(),
+            signer: signed.signer().name.clone(),
             hardware,
         })
     };
@@ -323,7 +336,8 @@ mod tests {
     use super::{Refusal, Running, Verdict};
     use crate::manifest::{Held, Manifest, read};
     use crate::settings::Settings;
-    use crate::verifier::Ed25519;
+    use crate::verifier::{Ed25519, Verifier as _};
+    use crate::written::verified_then_read;
 
     /// The key of the administrator every manifest here declares.
     const DECLARED: &str =
@@ -343,10 +357,10 @@ mod tests {
     /// `20261201t0800z`, was marked good.
     const FLOOR: &str = "2026-12-01";
 
-    /// [`super::judged`], its signatures held to `administrators`, the
-    /// running system's root hash [`RUNNING_ROOT`].
+    /// [`super::judged`], the running system's root hash [`RUNNING_ROOT`]:
+    /// see [`judged_on`].
     fn judged(
-        signed: &crate::manifest::Signed,
+        written: &str,
         administrators: &[Administrator],
         (settings, version): (&Settings, &str),
         today: Day,
@@ -357,12 +371,25 @@ mod tests {
             floor: Some(FLOOR.parse().expect("a day")),
             hardware: Some(&MACHINE),
         };
-        super::judged(
-            signed,
-            &Ed25519 { administrators },
-            (settings, running),
-            today,
-        )
+        judged_on(written, administrators, (settings, running), today)
+    }
+
+    /// [`super::judged`] of the manifest `written`, as the writer comes to
+    /// it: its signatures held to `administrators` over its lines' raw
+    /// bytes, and only then its lines read.
+    fn judged_on(
+        written: &str,
+        administrators: &[Administrator],
+        (settings, running): (&Settings, Running<'_>),
+        today: Day,
+    ) -> Result<Verdict, Refusal> {
+        let verifier = Ed25519 { administrators };
+        let signed = match verified_then_read(written.as_bytes(), &verifier, today, read) {
+            Ok(signed) => signed,
+            Err(crate::written::Error::Refused(refused)) => return Err(refused),
+            Err(error) => panic!("read: {}", atomos_error::said(&error)),
+        };
+        super::judged(&signed, (settings, running), today)
     }
 
     fn manifest(version: &str) -> Manifest {
@@ -418,9 +445,9 @@ mod tests {
         "2026-12-13".parse().expect("a day")
     }
 
-    /// `manifest` as `key` signs it, read back.
-    fn signed(manifest: &Manifest, key: &PrivateKey) -> crate::manifest::Signed {
-        read(manifest.signed(key).expect("signed").as_bytes()).expect("read")
+    /// `manifest` as `key` signs it.
+    fn signed(manifest: &Manifest, key: &PrivateKey) -> String {
+        manifest.signed(key).expect("signed")
     }
 
     #[test]
@@ -459,12 +486,13 @@ mod tests {
     #[test]
     fn a_manifest_changed_after_it_was_signed_is_refused_as_tampered() {
         let key = PrivateKey::generate().expect("a key");
-        let mut read_back = signed(&manifest("20261213t1200z"), &key);
+        let written = signed(&manifest("20261213t1200z"), &key);
         // A part's hash changed on the way: the signature is over the one
         // that was signed.
-        read_back.manifest.system.sha256 = [8; 32];
+        let changed = written.replacen(&hex::encode([7; 32]), &hex::encode([8; 32]), 1);
+        assert_ne!(changed, written);
         let refused = judged(
-            &read_back,
+            &changed,
             &[administrator("nick", &key)],
             (&settings(), "20261201t0800z"),
             today(),
@@ -517,6 +545,47 @@ mod tests {
             "{}",
             atomos_error::said(&late)
         );
+        // Read however a verifier vouched for it -- whatever the day, as the
+        // project reads a publication it keeps -- a manifest valid until
+        // after the key is judged by the key's days all the same.
+        let lasting = Manifest {
+            expires: "2028-01-01".parse().expect("a day"),
+            ..manifest("20261213t1200z")
+        };
+        let written = signed(&lasting, &key);
+        let verifier = Ed25519 {
+            administrators: &list,
+        };
+        let apart = crate::manifest::separated(written.as_bytes()).expect("held apart");
+        let vouched = verifier
+            .authenticated(&apart)
+            .expect("nick's, whatever the day");
+        let whenever = read(&vouched).expect("read");
+        let running = Running {
+            version: "20261201t0800z",
+            root_hash: &RUNNING_ROOT,
+            floor: Some(FLOOR.parse().expect("a day")),
+            hardware: Some(&MACHINE),
+        };
+        let late = super::judged(
+            &whenever,
+            (&settings(), running),
+            "2027-12-02".parse().expect("a day"),
+        )
+        .expect_err("expired");
+        assert!(
+            matches!(
+                late,
+                Refusal::Signer(atomos_vault::administrator::Error::Expired { .. })
+            ),
+            "{}",
+            atomos_error::said(&late)
+        );
+        // Within the key's days, the same manifest is newer.
+        assert!(matches!(
+            super::judged(&whenever, (&settings(), running), today()),
+            Ok(Verdict::Newer { .. })
+        ));
     }
 
     #[test]
@@ -672,11 +741,9 @@ mod tests {
             hardware: Some(&MACHINE),
         };
         assert!(matches!(
-            super::judged(
+            judged_on(
                 &signed(&manifest("20261130t2359z"), &key),
-                &Ed25519 {
-                    administrators: &list
-                },
+                &list,
                 (&settings(), running),
                 today(),
             ),
@@ -739,11 +806,9 @@ mod tests {
         // Its hardware not read: held to nothing it has, so the larger one
         // is refused, and one that asks nothing of the machine written.
         let unread = |manifest: &Manifest| {
-            super::judged(
+            judged_on(
                 &signed(manifest, &key),
-                &Ed25519 {
-                    administrators: &list,
-                },
+                &list,
                 (
                     &settings(),
                     Running {
