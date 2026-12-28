@@ -31,7 +31,10 @@ const RESOLVER: u16 = 53;
 pub(crate) fn tell(address: Ipv4Addr) {
     println!(
         "{}",
-        line(address, &out(ROUTE, SocketAddrV4::new(address, RESOLVER)))
+        line(
+            address,
+            &out(ROUTE, PATIENCE, SocketAddrV4::new(address, RESOLVER))
+        )
     );
 }
 
@@ -43,15 +46,17 @@ fn line(address: Ipv4Addr, way: &Result<String, (String, String)>) -> String {
     }
 }
 
-/// The way out a packet to `at` leaves by, as `route` and the address say,
-/// where what listens at `at` answered there; or that way -- `-` where no
-/// route leads there -- and why not.
-fn out(route: &[&str], at: SocketAddrV4) -> Result<String, (String, String)> {
+/// The way out a packet to `at` leaves by, as `route` and the address say
+/// within `asked`, where what listens at `at` answered there; or that way
+/// -- `-` where no route leads there, or none was said within `asked` --
+/// and why not. The daemon asks within the world's [`PATIENCE`], and is
+/// asked again where it said none (`atomos test`'s failing over); a test
+/// asks within the bound of a program it starts.
+fn out(route: &[&str], asked: Duration, at: SocketAddrV4) -> Result<String, (String, String)> {
     let address = at.ip().to_string();
-    let mut asked = route.to_vec();
-    asked.push(&address);
-    let said =
-        crate::answer::output_within(&asked, PATIENCE).map_err(|why| ("-".to_owned(), why))?;
+    let mut argv = route.to_vec();
+    argv.push(&address);
+    let said = crate::answer::output_within(&argv, asked).map_err(|why| ("-".to_owned(), why))?;
     let Some(by) = device(&said.printed).filter(|_| said.worked) else {
         return Err((
             "-".to_owned(),
@@ -181,12 +186,17 @@ mod tests {
 
     #[test]
     fn the_way_to_the_world_on_the_loopback_is_the_loopback() {
+        // The kernel's route is asked of `ip`, a program started: given
+        // the bound of one, never the world's two seconds, which a machine
+        // at work passed before `ip` was given a processor (2026-12-25, at
+        // a load of 190).
+        let started = Timeout::Start.duration();
         let (answering, at) = world();
-        assert_eq!(super::out(super::ROUTE, at), Ok("lo".to_owned()));
+        assert_eq!(super::out(super::ROUTE, started, at), Ok("lo".to_owned()));
         answering.join().expect("the world");
         // Where nobody answers, the way is said, and why.
         let (_held, empty) = nobody();
-        let Err((by, why)) = super::out(super::ROUTE, empty) else {
+        let Err((by, why)) = super::out(super::ROUTE, started, empty) else {
             panic!("an answer where nobody listens");
         };
         assert_eq!(by, "lo");
@@ -196,8 +206,9 @@ mod tests {
     #[test]
     fn a_way_the_kernel_does_not_say_is_none() {
         let at = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 53);
+        let started = Timeout::Start.duration();
         // A route asked of something that says nothing, and fails.
-        let Err((by, why)) = super::out(&["false"], at) else {
+        let Err((by, why)) = super::out(&["false"], started, at) else {
             panic!("a way where nothing was said");
         };
         assert_eq!(
@@ -205,7 +216,7 @@ mod tests {
             ("-", "no route to 192.0.2.1: ")
         );
         // And of something that is not there to ask.
-        let Err((by, _)) = super::out(&["/nonexistent/atomos-route"], at) else {
+        let Err((by, _)) = super::out(&["/nonexistent/atomos-route"], started, at) else {
             panic!("a way where nothing could be asked");
         };
         assert_eq!(by, "-");
