@@ -112,16 +112,17 @@ pub fn says_line(arguments: &str, line: &str, within: u32) -> String {
 
 /// A script's command that prints what `journalctl arguments` prints, read
 /// whole -- and nothing, failing, where it never was: for a substitution,
-/// `said=$(...)`, whose assignment then fails. Run as root, as a claim's
-/// script runs, it reads once journald has stored every entry written
-/// before; run as a person, it reads what journald has stored, since
-/// journald synchronises for root alone (`atomos-testd`'s `journal`
-/// module): a script that reads as a person and needs the newest entry
-/// synchronises as root first (`journalctl --sync`), as
+/// `said=$(...)`, whose assignment then fails. journalctl's words stand
+/// after `--`, so that the daemon reads none of them as its own. Run as
+/// root, as a claim's script runs, it reads once journald has stored every
+/// entry written before; run as a person, it reads what journald has
+/// stored, since journald synchronises for root alone (`atomos-testd`'s
+/// `journal` module): a script that reads as a person and needs the newest
+/// entry synchronises as root first (`journalctl --sync`), as
 /// `journal:read_by_whom` does.
 #[must_use]
 pub fn read(arguments: &str) -> String {
-    format!("{TESTD} read-journal {arguments}")
+    format!("{TESTD} read-journal -- {arguments}")
 }
 
 /// A script's command that prints where the journal ends now, for a read of
@@ -163,7 +164,7 @@ pub fn run_of(unit: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::reads_the_journal;
 
     #[test]
@@ -201,7 +202,7 @@ mod tests {
             "journalctl --file \"$file\" --header",
             "sh -c 'journalctl --sync'",
             "sh -c \"journalctl --vacuum-files=1\"",
-            "/usr/lib/atomos/atomos-testd read-journal --boot",
+            "/usr/lib/atomos/atomos-testd read-journal -- --boot",
             "/usr/lib/atomos/atomos-testd journal-says --within 30 --contains x -- --boot",
             "systemctl status systemd-journald",
             "echo journalctl-like",
@@ -231,11 +232,95 @@ mod tests {
         );
         assert_eq!(
             super::read("--boot -o cat"),
-            "/usr/lib/atomos/atomos-testd read-journal --boot -o cat"
+            "/usr/lib/atomos/atomos-testd read-journal -- --boot -o cat"
         );
         assert_eq!(
             super::cursor(),
             "/usr/lib/atomos/atomos-testd journal-cursor"
         );
+    }
+
+    /// The daemon's own words of `words` -- words that name the daemon's
+    /// path, then its own --: those after its path. A test's: it fails
+    /// where no word is the daemon's path.
+    pub(crate) fn daemon_words(words: &[impl AsRef<str>]) -> Vec<String> {
+        let at = words
+            .iter()
+            .position(|word| word.as_ref() == super::TESTD)
+            .unwrap_or_else(|| panic!("no {} among the words", super::TESTD));
+        words[at + 1..]
+            .iter()
+            .map(|word| word.as_ref().to_owned())
+            .collect()
+    }
+
+    /// The daemon's own words of each command of `script`'s that starts it,
+    /// as [`daemon_words`] gives one: from the daemon's path to the end of
+    /// the command -- a `;`, `&`, `|`, `)`, closing quote or line's end --
+    /// split at spaces, each of `given`'s shell words replaced by the value
+    /// the shell would give it. A script's daemon commands here quote no
+    /// word they give it.
+    pub(crate) fn daemon_words_in(script: &str, given: &[(&str, &str)]) -> Vec<Vec<String>> {
+        script
+            .match_indices(super::TESTD)
+            .map(|(at, _)| {
+                let rest = &script[at..];
+                let command = rest
+                    .find([';', '&', '|', ')', '\'', '\n'])
+                    .map_or(rest, |end| &rest[..end]);
+                let words: Vec<String> = command
+                    .split_whitespace()
+                    .map(|word| {
+                        given.iter().fold(word.to_owned(), |word, (shell, value)| {
+                            word.replace(shell, value)
+                        })
+                    })
+                    .collect();
+                daemon_words(&words)
+            })
+            .collect()
+    }
+
+    /// `starts`, the daemon's own words of each, held to this crate's
+    /// golden of `place` for the daemon's own tests to read by its tree
+    /// (`atomos_testkit::command_line::held_starts`, REQ-ARG-17): this
+    /// crate links no program's library (C-DEPS-3).
+    pub(crate) fn held_by_the_daemon(place: &str, starts: &[Vec<String>]) {
+        atomos_testkit::command_line::held_starts(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+            atomos_programs::TESTD.name,
+            place,
+            starts,
+        );
+    }
+
+    /// The daemon's own words of a script's journal command, as the shell
+    /// splits them -- quoted alike by systemd and `sh` here.
+    fn reached(script: &str) -> Vec<String> {
+        let commands = atomos_testkit::command_line::unit_command(script)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let [(_, words)] = commands.as_slice() else {
+            panic!("{script} is not one command: {commands:?}");
+        };
+        daemon_words(words)
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- each producer, with
+    /// journalctl's words that begin with `-`. Oracle: specification (the
+    /// words the producers write; atomos-testd's own tests read the golden
+    /// by its tree).
+    #[test]
+    fn each_command_a_script_reads_the_journal_by_is_held_for_the_daemon_s_tree() {
+        let quoted = super::super::quoted("rpz: applied");
+        let starts: Vec<Vec<String>> = [
+            super::says("--boot --unit=unbound.service", &[&quoted], 30),
+            super::says_line("--boot --unit=unbound.service", "kept", 0),
+            super::read("--boot --unit=unbound.service"),
+            super::cursor(),
+        ]
+        .iter()
+        .map(|script| reached(script))
+        .collect();
+        held_by_the_daemon("journal", &starts);
     }
 }

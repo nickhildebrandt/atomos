@@ -1,0 +1,25 @@
+read-journal	--	--no-pager	--quiet	-o	cat	--output-fields=MESSAGE_ID	--after-cursor="$cursor"	UNIT="$1"	MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f	MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c
+journal-says	--within	5	--line	7ad2d189f7e94e70a38c781354912448	--	--after-cursor="$cursor"	-o	cat	--output-fields=MESSAGE_ID	INVOCATION_ID="$2"	MESSAGE_ID=7ad2d189f7e94e70a38c781354912448	>
+journal-cursor
+read-journal	--	--no-pager	--quiet	-o	cat	--output-fields=MESSAGE_ID	--after-cursor="$cursor"	UNIT="$1"	MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f	MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c
+journal-says	--within	5	--line	7ad2d189f7e94e70a38c781354912448	--	--after-cursor="$cursor"	-o	cat	--output-fields=MESSAGE_ID	INVOCATION_ID="$2"	MESSAGE_ID=7ad2d189f7e94e70a38c781354912448	>
+journal-cursor
+hold-threads	4096
+read-journal	--	--no-pager	--quiet	-o	cat	--output-fields=MESSAGE_ID	--after-cursor="$cursor"	UNIT="$1"	MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f	MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c
+journal-says	--within	5	--line	7ad2d189f7e94e70a38c781354912448	--	--after-cursor="$cursor"	-o	cat	--output-fields=MESSAGE_ID	INVOCATION_ID="$2"	MESSAGE_ID=7ad2d189f7e94e70a38c781354912448	>
+journal-cursor
+fill-memory
+read-journal	--	--no-pager	--quiet	-o	cat	--output-fields=MESSAGE_ID	--after-cursor="$cursor"	UNIT="$1"	MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f	MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c
+journal-says	--within	5	--line	7ad2d189f7e94e70a38c781354912448	--	--after-cursor="$cursor"	-o	cat	--output-fields=MESSAGE_ID	INVOCATION_ID="$2"	MESSAGE_ID=7ad2d189f7e94e70a38c781354912448	>
+journal-cursor
+read-journal	--	--since	"@$since"	-u	atomos-attack-1	-o	cat
+read-journal	--	--no-pager	--quiet	-o	cat	--output-fields=MESSAGE_ID	--after-cursor="$cursor"	UNIT="$1"	MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f	MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c
+journal-says	--within	5	--line	7ad2d189f7e94e70a38c781354912448	--	--after-cursor="$cursor"	-o	cat	--output-fields=MESSAGE_ID	INVOCATION_ID="$2"	MESSAGE_ID=7ad2d189f7e94e70a38c781354912448	>
+journal-cursor
+read-journal	--	--since	"@$since"	-u	atomos-layers-marker	-o	cat
+read-journal	--	--since	"@$since"	-u	"$unit"	-o	cat
+read-journal	--	--no-pager	--quiet	-o	cat	--output-fields=MESSAGE_ID	--after-cursor="$cursor"	UNIT="$1"	MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f	MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c
+journal-says	--within	5	--line	7ad2d189f7e94e70a38c781354912448	--	--after-cursor="$cursor"	-o	cat	--output-fields=MESSAGE_ID	INVOCATION_ID="$2"	MESSAGE_ID=7ad2d189f7e94e70a38c781354912448	>
+journal-cursor
+fill-memory	/dev/shm/atomos-attack-1
+fill-memory	/tmp/atomos-attack-1

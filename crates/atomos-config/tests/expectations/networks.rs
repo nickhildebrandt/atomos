@@ -1481,7 +1481,7 @@ fn dialled_on(script: &str, keyring: &str, lines: &[&str]) -> (bool, String) {
             "#!/bin/sh\nat='{at}'\ncase \"$*\" in\n  'journal-says --within 30 --contains \
              [keyring-dial-let] external:  -- --boot --output=cat \
              --unit=atomos-keyring.service') grep -qF \"$5\" \"$at/keyring\" ;;\n  \
-             'read-journal --boot \
+             'read-journal -- --boot \
              --output=cat --unit=NetworkManager.service') cat \"$at/networkmanager\" ;;\n  \
              *) echo \"asked: $*\" >&2; exit 2 ;;\nesac\n",
             at = at.display()
