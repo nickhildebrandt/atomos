@@ -23,9 +23,9 @@ atomos-acme = { path = "../crates/atomos-acme", features = ["harness"] }
 # A ZIP entry's kind, as atomos's own formats name it (`serve_archive`).
 atomos-archive = { path = "../crates/atomos-archive" }
 # tar, ZIP, RAR and ar, read as everything of atomos's reads them
-# (`read_tar`, `read_zip`, `read_rar`, `read_rar_headers`, `read_ar`, and
-# OSV's archive in `read_vulnerability_feeds`); RAR's decoders each alone
-# through the `harness` feature's ways in (`decode_rar4`, `decode_rar5`,
+# (`read_tar`, `read_zip`, `read_rar`, `read_rar_headers`, `read_rar_volumes`,
+# `read_ar`, and OSV's archive in `read_vulnerability_feeds`); RAR's decoders
+# each alone through the `harness` feature's ways in (`decode_rar4`, `decode_rar5`,
 # `decode_ppmd`, `decode_rar_parts`), past the headers' CRCs.
 atomos-archive-read = { path = "../crates/atomos-archive-read", features = ["harness"] }
 # BlueZ's objects followed as Settings follows them
@@ -2637,6 +2637,10 @@ path = "targets/read_rar.rs"
 [[bin]]
 name = "read_rar_headers"
 path = "targets/read_rar_headers.rs"
+
+[[bin]]
+name = "read_rar_volumes"
+path = "targets/read_rar_volumes.rs"
 
 [[bin]]
 name = "decode_rar4"
