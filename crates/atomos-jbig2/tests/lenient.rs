@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/lenient.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the lenient decode as the only one and the grouping
-// by partition are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/lenient.rs`; the lenient decode as
+//! the only one and the grouping by partition are atomos's own.
+//!
 //! Streams that break T.88 the way real encoders do, decoded as PDF
 //! readers decode them: the decode is lenient, there is no strict one.
 

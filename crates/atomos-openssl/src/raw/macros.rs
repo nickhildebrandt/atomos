@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/macros.rs`; an encrypted PEM handed no passphrase
+//! refused.
+//!
 //! The readers and writers of an object's DER and PEM encodings, declared
 //! once for every type that has them: each macro writes the method or
 //! function over the one OpenSSL call it is given (`d2i_X509`,

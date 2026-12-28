@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/lexical/digit.rs` by Alexander Huszagh, who
-// condensed it from his rust-lexical for serde_json, under the MIT or
-// Apache-2.0 licence; adopted and changed for atomos as roadmap M3.104
-// records.
 
+//! Follows `serde_json`: `src/lexical/digit.rs`; changed for atomos, `to_digit`
+//! giving the digit itself.
+//!
 //! Helpers to convert and add digits from characters.
 
 /// The value of the ASCII decimal digit `c`: every caller hands one, read

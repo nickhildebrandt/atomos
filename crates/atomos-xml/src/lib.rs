@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The one XML reader of atomos: a document read into a tree of elements,
 //! each holding its attributes, its text and its children, every name
 //! resolved by its namespace -- by the namespace's URI, never by the

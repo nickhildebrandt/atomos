@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `vm::fuel` by Armin Ronacher, under the Apache
-// License 2.0 (ATTRIBUTION.md); changed for atomos: the counter the thread's
-// while a render runs, so that work inside a value pays as an instruction does.
 
+//! Follows `minijinja`: `minijinja/src/vm/fuel.rs`; changed: the counter the
+//! thread's while a render runs, so that work inside a value pays as an
+//! instruction does.
+//!
 //! Fuel: what bounds a render's work. One unit an instruction; for text, a
 //! unit for each so many bytes a walk goes through, by what the walk does
 //! with each ([`Walk`]); one for each item a list, a comparison or a filter

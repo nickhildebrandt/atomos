@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own (decision 0125): rustix has no PTP clock's requests.
 
+//! atomos's own.
+//!
+//! rustix has no PTP clock's requests (decision 0125).
+//!
 //! A PTP hardware clock read against the system's wall clock, through its
 //! character device (`linux/ptp_clock.h`): on a virtual machine whose
 //! hypervisor is KVM, the host's clock as `/dev/ptp_kvm` offers it.

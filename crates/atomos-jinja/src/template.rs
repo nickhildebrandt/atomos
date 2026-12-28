@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `template` by Armin Ronacher, under the Apache
-// License 2.0 (ATTRIBUTION.md); changed for atomos: a template stands alone,
-// with no blocks, macros or loader.
 
+//! Follows `minijinja`: `minijinja/src/template.rs`; changed: a template stands
+//! alone, with no blocks, macros or loader.
+//!
 //! A template compiled against its environment, and the step from source to
 //! instructions: lexed, parsed and generated once, rendered as often as it is
 //! asked.

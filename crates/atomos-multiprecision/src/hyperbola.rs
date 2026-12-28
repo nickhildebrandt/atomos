@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The unit hyperbola `x^2 - y^2 = 1`, where MPC's inverse sine never ends,
 //! and the closed forms that take its points instead.
 //!

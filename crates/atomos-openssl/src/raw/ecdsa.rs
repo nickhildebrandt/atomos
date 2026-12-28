@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/ecdsa.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! An ECDSA signature as its two integers (`ECDSA_SIG`), read from the DER
 //! OpenSSL's signers write -- SEC 1's `ECDSA-Sig-Value` (RFC 5480 section
 //! 2.2.3), a SEQUENCE of `r` and `s` -- for a format that carries the two

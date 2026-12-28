@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; changed for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/utils/serial.rs`; changed for atomos.
+//!
 //! Serials: the numbers a compositor puts on its events (a configure, a
 //! ping) so that a client's answer names the event it answers. They wrap
 //! round, so they are compared by the shorter way round the circle.

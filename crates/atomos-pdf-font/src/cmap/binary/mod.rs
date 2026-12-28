@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-cmap's `bcmap/mod.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the form read only from the compiled-in set, never from a document, a
-// base resolved among the predefined `CMap`s with its depth counted, and
-// the checked arithmetic on every length and code are atomos's own.
 
+//! Follows `hayro-cmap`: `hayro-cmap/src/bcmap/mod.rs`; the form read only from
+//! the compiled-in set, never from a document, and a base resolved among the
+//! predefined `CMap`s are atomos's own.
+//!
 //! hayro's binary form of a `CMap` (`LaurenzV/cmap-resources`, branch
 //! `hayro`), in which the predefined `CMap`s are compiled in.
 //!

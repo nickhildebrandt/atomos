@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/bn.rs`; an error where upstream asserts.
+//!
 //! Integers of any size (`BIGNUM`) and the scratch space OpenSSL computes
 //! with them in (`BN_CTX`).
 //!

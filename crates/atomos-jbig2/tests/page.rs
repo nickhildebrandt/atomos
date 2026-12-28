@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/page.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the size given to `decode_at_size` in place of
-// `DecodeOptions`, the packed rows of 1 for black and the refusals of a
-// page's size are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/page.rs`; the size given to
+//! `decode_at_size` in place of `DecodeOptions`, the packed rows of 1 for black
+//! and the refusals of a page's size are atomos's own.
+//!
 //! Pages (T.88 section 7.4.8): striped pages, of known and unknown
 //! height, and the size a PDF image gives its page; the packed rows of
 //! the decoded page (REQ-PDF-24).
