@@ -700,16 +700,25 @@ fn a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_fil
     // fixture (which serves NTS by the internal CA, so trusts its root) with
     // no root, then with a root file that is no certificate. Oracle: the
     // file's name and the refusal's words, as the remedy the requirement
-    // names. Its `updates` line is left out: the project admits no
+    // names. Its `updates` block is left out: the project admits no
     // administrator here, which a push needs.
     let temporary = directory("malformed-root");
     let at = temporary.path();
     every_file_copied(std::path::Path::new("data/machines/gateway"), at);
     let machine = at.join("gateway.atomos.yaml");
+    // The block whole: its key's line and the lines indented below it.
+    let mut in_updates = false;
     let unpushed: String = std::fs::read_to_string(&machine)
         .expect("the machine")
         .lines()
-        .filter(|line| !line.starts_with("updates:"))
+        .filter(|line| {
+            if line.starts_with("updates:") {
+                in_updates = true;
+            } else if !line.starts_with(' ') {
+                in_updates = false;
+            }
+            !in_updates
+        })
         .flat_map(|line| [line, "\n"])
         .collect();
     std::fs::write(&machine, unpushed).expect("the machine written");
