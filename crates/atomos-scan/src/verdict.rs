@@ -295,6 +295,7 @@ fn publisher(feed: &Feed) -> &'static str {
         Feed::Nvd(_) => "NVD",
         Feed::Kev => "CISA's catalogue",
         Feed::Epss => "FIRST's scoring",
+        Feed::Chromium => "Google's release dashboard",
     }
 }
 
@@ -335,6 +336,7 @@ mod tests {
                     why: String::new(),
                 })
                 .collect(),
+            browsers: Vec::new(),
         }
     }
 
@@ -730,6 +732,10 @@ mod tests {
             ("debian-security-tracker", day, day * 3),
             ("first-epss", day, day * 3),
             ("nvd-2002", day, day * 3),
+            // Google pauses Chromium's Stable for weeks over the summer and
+            // the year's end: 27 days without a release is current, 29 is
+            // not (measurement 0479).
+            ("google-chromium-releases", day * 27, day * 29),
         ] {
             let fresh = judged(&clean(), &[dated(feed, now, Some(now - current))], now);
             assert_eq!(fresh.verdict, Verdict::Holds, "{feed}");
@@ -787,6 +793,20 @@ mod tests {
             ["cisa-kev", "debian-security-tracker's", "first-epss's"]
         );
         assert!(said(&both)[2].contains("FIRST's scoring is ever left"));
+        let google = judged(
+            &clean(),
+            &[dated("google-chromium-releases", now, Some(now - day * 29))],
+            now,
+        );
+        assert!(
+            said(&google)[0].contains(
+                "by the newest release it lists, 29 days before its publisher confirmed it \
+                 2026-12-20T18:00:07Z: older than the 28 days Google's release dashboard is \
+                 ever left"
+            ),
+            "{:?}",
+            said(&google)
+        );
     }
 
     #[test]

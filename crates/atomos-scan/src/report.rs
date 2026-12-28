@@ -19,6 +19,7 @@ use atomos_config::warnings::Said;
 use atomos_output::envelope::{self, Finding};
 use serde::{Deserialize, Serialize};
 
+use crate::browser::Lag;
 use crate::feeds::Kept;
 use crate::finding::{Maintenance, Rating, Vulnerability};
 use crate::matching::Unassessed;
@@ -55,6 +56,10 @@ pub struct Image {
     pub maintenance: Vec<Maintenance>,
     /// What of it could not be assessed, and why.
     pub unassessed: Vec<Unassessed>,
+    /// How far each browser it carries is behind its maker's newest
+    /// release (roadmap M4.257): one fact a browser, none where it carries
+    /// none.
+    pub browsers: Vec<Lag>,
 }
 
 /// How much of an image a scan held to the feeds, by what a feed knows its
@@ -310,6 +315,7 @@ mod tests {
                         reason: Reason::NoFeed,
                         why: "no feed".to_owned(),
                     }],
+                    browsers: Vec::new(),
                 },
                 Image {
                     bill_of_materials: "empty.cdx.json".to_owned(),
@@ -320,6 +326,7 @@ mod tests {
                     vulnerabilities: Vec::new(),
                     maintenance: Vec::new(),
                     unassessed: Vec::new(),
+                    browsers: Vec::new(),
                 },
             ],
         }
@@ -418,7 +425,7 @@ mod tests {
                 "assessed": {"source_packages": 0, "crates": 0},
                 "counts": {"critical": 0, "high": 0, "medium": 0, "low": 0, "negligible": 0,
                            "unknown": 0, "urgent": 0},
-                "vulnerabilities": [], "maintenance": [], "unassessed": []
+                "vulnerabilities": [], "maintenance": [], "unassessed": [], "browsers": []
             }),
             "nothing null, every list there"
         );

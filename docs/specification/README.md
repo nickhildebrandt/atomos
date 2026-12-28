@@ -77,7 +77,7 @@ source that owes them named in the inventory.
 | DOCUMENT | The release document: its model, `atomos.doc/1`, the model's canonical JSON, schema and design digest, the parts collected from a project's sources, and the project's metadata it begins with | `REQ-DOCUMENT-<n>` | [document.md](document.md) | `atomos-doc-model`; `crates/atomos-cli/src/doc/`, `crates/atomos-config/src/project/metadata.rs` |
 | DOCS | Documentation, the manual, the website | `REQ-DOCS-<n>` | [documentation.md](documentation.md) | `atomos-manual-build` |
 | COMPLIANCE | The one compliance data set: the frameworks atomos follows mapped once to what carries each requirement, the Grundschutz++ catalogue's pin, and the reader of OSCAL | `REQ-COMPLIANCE-<n>` | [compliance.md](compliance.md) | `atomos-compliance`, `atomos-oscal`; `crates/atomos-manual-build/src/compliance.rs` |
-| SCAN | The vulnerability scan and its feeds | `REQ-SCAN-<n>` | -- | `atomos-scan`, `atomos-feeds` |
+| SCAN | The vulnerability scan and its feeds | `REQ-SCAN-<n>` | [scan.md](scan.md) | `atomos-scan`, `atomos-feeds` |
 | BUS | D-Bus and Varlink | `REQ-BUS-<n>` | -- | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
 | NAMESPACE | The one namespace every name atomos coins is built from, and the names a program asks a bus for | `REQ-NAMESPACE-<n>` | [namespace.md](namespace.md) | `atomos-namespace` |
 | DEVICEPLUGIN | The kubelet's device plugin that hands `/dev/kvm` to a cluster's pods: the resource's name, the devices advertised, a container's allocation and the kubelet's directory reconciled | `REQ-DEVICEPLUGIN-<n>` | [device-plugin.md](device-plugin.md) | `atomos-device-plugin` |
@@ -1381,6 +1381,7 @@ at the rates that measurement assumes.
 | crates/atomos-init/src/sys.rs | critical | [0125](../decisions/0125-atomos-syscall.md); REQ-BOOT-54, x58, x147, x151 | PID 1's system calls and the flags each is made with; a wrong flag mounts the root writable or the verity device unchecked |
 | crates/atomos-init/src/verity/ | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); REQ-BOOT-49, x49, x50, x51, x52, x53 | the root read through dm-verity as the signed command line names it, and its root hash as the kernel shows it to the updater; a fault mounts a root the build did not make |
 | crates/atomos-intake/ | major | M24.9; REQ-DEP-12; REQ-DEP-13; REQ-DEP-14; REQ-DEP-15; REQ-DEP-16; REQ-DEP-17; REQ-DEP-18 | the one upstream watch's intake rule, a pure leaf the CI's driver and the product decide by alike |
+| crates/atomos-intake/src/chromiumdash.rs | major | REQ-DEP-276 | reads Google's listing of Chromium's releases, input from outside; a misread is refused, and a listing read wrong says a browser current or behind wrongly, in a fact the report shows beside the listing it was read from |
 | crates/atomos-intake/src/item.rs | critical | REQ-DEP-18 | the work item a release makes, addressed by what it is of; one release under two identities would open a hole twice or close one never opened |
 | crates/atomos-intake/src/lib.rs | major | M24.9 | declares the modules |
 | crates/atomos-intake/src/rule.rs | critical | REQ-DEP-13; REQ-DEP-14; REQ-DEP-15; REQ-DEP-16; REQ-DEP-17 | when a release is taken: a verdict wrong takes a release whose source was refused, holds a severe fix back, or lets the toolchain's pin pass a gate it should fail |

@@ -167,7 +167,7 @@ entered by the block that adds it.
 | [0159](../decisions/0159-the-dependency-model-s-engine.md) | - | in force | REQ-MIGRATIONS-34, REQ-MIGRATIONS-64; owed: BUILD, MODULE |
 | [0160](../decisions/0160-three-retention-classes.md) | - | in force | REQ-UPDATE-103; owed: OBSERVE, CONFIG |
 | [0161](../decisions/0161-graded-containment.md) | - | in force | REQ-FIREWALL-78, REQ-FIREWALL-79, REQ-FIREWALL-80, REQ-FIREWALL-81, REQ-FIREWALL-185, REQ-FIREWALL-186, REQ-FIREWALL-187 |
-| [0162](../decisions/0162-one-software-advisory-step.md) | - | in force | owed: SCAN, BUILD |
+| [0162](../decisions/0162-one-software-advisory-step.md) | - | in force | REQ-SCAN-148, REQ-SCAN-149, REQ-SCAN-150; owed: SCAN, BUILD |
 | [0200](../decisions/0200-the-ci-in-rust.md) | amended by [0358](../decisions/0358-what-stops-a-landing.md) | in force | REQ-CI-4, REQ-CI-12, REQ-CI-13, REQ-CI-15, REQ-CI-21, REQ-CI-22, REQ-CI-23, REQ-CI-66, REQ-CI-68, REQ-CI-330, REQ-CI-342, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-346, REQ-CI-347, REQ-CI-348, REQ-CI-349, REQ-CI-350, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-354, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-358, REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-363, REQ-CI-364, REQ-CI-365, REQ-CI-366, REQ-CI-367, REQ-CI-368, REQ-CI-369, REQ-CI-370, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-380, REQ-CI-381, REQ-CI-382, REQ-CI-383, REQ-CI-384, REQ-CI-386, REQ-CI-387, REQ-CI-388, REQ-CI-389, REQ-CI-390, REQ-CI-392, REQ-CI-393, REQ-CI-394, REQ-CI-397, REQ-CI-398, REQ-CI-597, REQ-CI-610, REQ-CI-611, REQ-CI-612, REQ-CI-613, REQ-CI-614, REQ-CI-622, REQ-CI-785, REQ-CI-787, REQ-DEP-1, REQ-DEP-10 |
 | [0201](../decisions/0201-the-location-service.md) | amended 2026-12-22 | in force | REQ-PERM-102, REQ-PERM-103, REQ-PERM-104, REQ-PERM-105, REQ-PERM-106, REQ-PERM-107, REQ-PERM-108; owed: DESKTOP |
 | [0202](../decisions/0202-atomos-s-own-power-service.md) | - | in force | REQ-PERM-149; owed: DESKTOP |
@@ -1349,6 +1349,7 @@ entered by the block that adds it.
 | M4.228 | - | in force | REQ-IMAGE-346, REQ-SEC-243 |
 | M4.233 | - | in force | REQ-LOGIN-169 |
 | M4.202 | - | in force | owed: SEC, PERIPHERAL |
+| M4.257 | - | in force | REQ-DEP-276, REQ-SCAN-148, REQ-SCAN-149, REQ-SCAN-150 |
 | M5.1 | 2026-12-20 | in force | REQ-SIGN-40; owed: CLUSTER |
 | M5.2 | 2026-12-20 | superseded by M1.6 | owed: CONTAINER, CLUSTER |
 | M5.3 | 2026-12-22 | in force | owed: CLUSTER, IDENTITY |
@@ -2345,7 +2346,7 @@ entered by the block that adds it.
 | M23.21 | - | in force | owed: STORAGE |
 | M23.22 | amended 2026-12-20 | in force | owed: DOCS, STORAGE |
 | M23.23 | - | in force | none: measurements that set the sidecar's limits and inform the owner's choices |
-| M24.9 | - | in force | REQ-CI-590, REQ-DEP-12, REQ-DEP-13, REQ-DEP-14, REQ-DEP-15, REQ-DEP-16, REQ-DEP-17, REQ-DEP-18, REQ-DEP-269, REQ-DEP-270, REQ-DEP-271, REQ-DEP-272, REQ-DEP-273, REQ-DEP-274, REQ-DEP-275 |
+| M24.9 | - | in force | REQ-CI-590, REQ-DEP-12, REQ-DEP-13, REQ-DEP-14, REQ-DEP-15, REQ-DEP-16, REQ-DEP-17, REQ-DEP-18, REQ-DEP-269, REQ-DEP-270, REQ-DEP-271, REQ-DEP-272, REQ-DEP-273, REQ-DEP-274, REQ-DEP-275, REQ-DEP-276 |
 | M24.69 | - | in force | none: a removal, of the `.deb`-header check M15.6 built; the requirements it ends name it as what supersedes them |
 | M24.81 | - | in force | REQ-BUILD-702, REQ-BUILD-703, REQ-BUILD-704, REQ-BUILD-705, REQ-BUILD-706, REQ-IMAGE-324 |
 | M22.621 | - | in force | REQ-CI-6088, REQ-DIRECTORIES-1, REQ-DIRECTORIES-2, REQ-DIRECTORIES-3, REQ-DIRECTORIES-4, REQ-DIRECTORIES-5, REQ-DIRECTORIES-6, REQ-DIRECTORIES-7 |

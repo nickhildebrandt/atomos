@@ -76,6 +76,10 @@ atomos-error = { workspace = true }
 # atomos (decision 0336): what a test's server is held to is what the
 # product's are.
 atomos-http = { workspace = true }
+# Where Google's release dashboard lists a channel's releases, which the
+# scan's publisher answers at the address the scan asks: the listing's one
+# reader's own (`Published::feeds`).
+atomos-intake = { workspace = true }
 # A failure to accept a connection, waited out as every server of atomos's
 # waits it out: the directory the harness serves a guest over HTTP.
 atomos-journal = { workspace = true }

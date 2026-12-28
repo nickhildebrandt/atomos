@@ -718,6 +718,23 @@ entries! {
     /// hint, never acknowledged.
     COMPONENT_UNMAINTAINED = "component-unmaintained", Security, Information, Image, None,
         "A component of the image is unmaintained, or its maintainers give notice";
+    /// A browser of the finished image behind its maker's newest release
+    /// of the channel it follows (roadmap M4.257, decision 0162): past the
+    /// day the one upstream watch's intake had a release it lacks due --
+    /// more than a week after it came out, or at once for an urgent
+    /// vulnerability of the browser; the milestones it lacks are said and
+    /// decide nothing of their own. Once for each browser at the version
+    /// held, its facts the version held, the milestone of its maker's
+    /// newest and what makes a release due at once. Its own impact is high; the step weighs it critical
+    /// where a release is due at once, as an urgent finding weighs.
+    BROWSER_BEHIND = "browser-behind", Security, Held(High), Image,
+        Some("browser's package, by its name and the version held -- `chromium 156.0.8078.159-1~deb13u1`"),
+        "The image's browser is behind its maker's newest release";
+    /// A browser of the finished image that lacks only releases the intake
+    /// still holds by its week (roadmap M4.257): a hint, never
+    /// acknowledged -- the image is as current as the intake keeps it.
+    BROWSER_RELEASE_PENDING = "browser-release-pending", Security, Information, Image, None,
+        "The image's browser lacks a release the intake takes within its week";
 }
 
 /// A finding as a command says it: with the reason the configuration

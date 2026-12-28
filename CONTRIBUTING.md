@@ -1875,7 +1875,7 @@ can test.
 | `atomos-document-scanner-model` | The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service |
 | `atomos-scanner-interface` | The Document Scanner's client of the scan service: de.ts13.atomos.Scanner's calls and replies on the wire, read into the model's records, each page read from the descriptor the service hands over |
 | `atomos-document-scanner` | The Document Scanner of the atomos Desktop: GNOME Document Scanner ported to Rust on GTK 4 and libadwaita, scanning through the scan service alone |
-| `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports |
+| `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV, FIRST's EPSS and Google's listing of Chromium's releases -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports, and how far an image's browser is behind its maker's newest release |
 | `atomos-compositor-interface` | What the atomos Desktop's compositor and the programs that read it share: its frame records (decision 0225), their fields, their reader and their writer, one JSON object a line |
 | `atomos-frametrace` | The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped |
 | `atomos-hardware-harness` | The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, the compositor's renderer, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; and captures what the hardware is into an archive written only where no identifier of the machine occurs in it; never shipped |
@@ -1902,7 +1902,7 @@ can test.
 | `atomos-attestation` | What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks |
 | `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table, nothing of it on the machine |
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
-| `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike |
+| `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike -- and the one reader of Google's listing of Chromium's releases |
 | `atomos-statistics` | The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile (Hyndman and Fan's eighth), the robust spread, the shift between two versions with its exact distribution-free interval, and a quantile's confidence sequence, valid at whatever sample a run stops; a leaf |
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
 | `atomos-status` | What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing |
@@ -3340,13 +3340,17 @@ inherited from the workspace, each by the crate it is:
   every program; nothing depends on it but the fuzz targets of what a
   caller sends and of the directory it is handed ([decision
   0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
-- `atomos-intake` depends on nothing of this project: the one upstream
+- `atomos-intake` depends on `atomos-error` alone, for the one wording of
+  a JSON fault: the one upstream
   watch's intake rule (roadmap M24.9) -- an upstream's
   version read and ordered, its cadence class, what becomes of a release
   and the work item it makes -- one pure function of `jiff`'s days, by
   which `atomos-ci`'s landing check and release tier judge the toolchain's
   pin, and which the product's readers of advisories (`atomos-scan`, whose
-  vulnerability is its finding) and of recipes decide by too. A
+  vulnerability is its finding) and of recipes decide by too; and the one
+  reader of a source both are to read, Google's listing of Chromium's
+  releases (`chromiumdash`, roadmap M4.257), which the scan reads and the
+  watch of every upstream is to read (02-watchall). A
   leaf, so that both may link it and the driver still links nothing of
   the product; severe is no word of its own, but the finding's predicate
   it asks (`Finding::urgent`).

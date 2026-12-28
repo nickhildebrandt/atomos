@@ -23,7 +23,8 @@
 //!   warning or error -- and its severity on the machine, by the risk
 //!   analysis; [`principles`] holds the hand lists versioned with atomos;
 //!   [`step`] raises what was found as entries of the one catalogue, which
-//!   the machine's file acknowledges.
+//!   the machine's file acknowledges; [`browser`] says how far an image's
+//!   browser is behind its maker's newest release (roadmap M4.257).
 //!
 //! `atomos scan` runs it where images are built, never on a device. It is
 //! its own crate because what it holds is a responsibility of its own --
@@ -32,6 +33,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod browser;
 pub mod cvss;
 pub mod feeds;
 pub mod fetch;

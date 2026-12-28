@@ -10,8 +10,9 @@
 //! | [`Feed::Nvd`] | The CVSS assessments of one year's CVEs | gzip of JSON, its `.meta` beside it |
 //! | [`Feed::Kev`] | The CVEs known to be exploited in the wild | JSON |
 //! | [`Feed::Epss`] | Every CVE's probability of exploitation | gzip of CSV |
+//! | [`Feed::Chromium`] | Google's releases of Chromium's Stable channel for Linux: what an image's browser is held to (roadmap M4.257) | JSON, served gzip-encoded |
 //!
-//! None of the five is signed by its publisher: each is fetched over TLS 1.3
+//! None of the six is signed by its publisher: each is fetched over TLS 1.3
 //! from its publisher's own host, NVD's held to the SHA-256 its `.meta`
 //! file says, and every one kept under its own SHA-256 -- named in a scan's
 //! report, so that a scan can be made again from exactly the same feeds
@@ -55,6 +56,12 @@ pub enum Feed {
     Kev,
     /// FIRST's daily scores of the probability of exploitation.
     Epss,
+    /// Google's releases of Chromium's Stable channel for Linux, as its
+    /// release dashboard lists them
+    /// ([`atomos_intake::chromiumdash::STABLE_LINUX`]): the maker's newest
+    /// security release an image's browser is held to (roadmap M4.257).
+    /// Taken where an image holds a browser ([`crate::browser`]).
+    Chromium,
 }
 
 /// The form a feed's document is published in.
@@ -84,6 +91,9 @@ pub struct Addresses {
     pub kev: String,
     /// FIRST's current scores.
     pub epss: String,
+    /// Google's release dashboard, to which its listing of a channel's
+    /// releases for a platform is added ([`Feed::url`]).
+    pub chromiumdash: String,
 }
 
 impl Default for Addresses {
@@ -95,6 +105,7 @@ impl Default for Addresses {
             kev: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
                 .to_owned(),
             epss: "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz".to_owned(),
+            chromiumdash: "https://chromiumdash.appspot.com".to_owned(),
         }
     }
 }
@@ -120,6 +131,10 @@ pub enum Dating {
     /// its own date says how old that year is, not whether NVD still
     /// publishes.
     NewestPublication,
+    /// The moment the newest release it lists came out: Google's listing of
+    /// a channel's releases, which says no moment of its own and changes
+    /// only when Google releases.
+    NewestRelease,
 }
 
 impl fmt::Display for Dating {
@@ -130,6 +145,7 @@ impl fmt::Display for Dating {
             Self::Released => "its dateReleased",
             Self::ScoreDate => "its score_date",
             Self::NewestPublication => "NVD's newest publication",
+            Self::NewestRelease => "the newest release it lists",
         })
     }
 }
@@ -144,6 +160,7 @@ impl Feed {
             Self::Nvd(_) => Dating::NewestPublication,
             Self::Kev => Dating::Released,
             Self::Epss => Dating::ScoreDate,
+            Self::Chromium => Dating::NewestRelease,
         }
     }
 
@@ -158,7 +175,10 @@ impl Feed {
     /// OSV's records of `crates.io` change only as advisories of crates are
     /// published or mended, and went at most 8.8 days without in the two
     /// years before 2026-12-22, 5.5 in the last of them: ten days
-    /// (measurement 0197, decision 0287).
+    /// (measurement 0197, decision 0287). Google released Chromium's
+    /// Stable for Linux at least every 22 days since its weekly security
+    /// updates began in 2023, its longest pauses over the summer and the
+    /// year's end: four weeks (measurement 0479).
     #[must_use]
     pub fn freshness_lifetime(&self) -> Duration {
         match self {
@@ -169,6 +189,7 @@ impl Feed {
                 Duration::from_hours(2 * 24)
             }
             Self::Kev => Duration::from_hours(21 * 24),
+            Self::Chromium => Duration::from_hours(28 * 24),
         }
     }
 
@@ -189,6 +210,13 @@ impl Feed {
             Self::Nvd(year) => format!("{}/nvdcve-2.0-{year}.json.gz", addresses.nvd),
             Self::Kev => addresses.kev.clone(),
             Self::Epss => addresses.epss.clone(),
+            // The channel's releases, newest first, as many as about two
+            // years of Stable hold: an image's browser behind by more is
+            // said to be behind by at least the listing's first day.
+            Self::Chromium => atomos_intake::chromiumdash::address(
+                &addresses.chromiumdash,
+                atomos_intake::chromiumdash::STABLE_LINUX,
+            ),
         }
     }
 
@@ -196,7 +224,7 @@ impl Feed {
     #[must_use]
     pub fn form(&self) -> Form {
         match self {
-            Self::Tracker | Self::Kev => Form::Json,
+            Self::Tracker | Self::Kev | Self::Chromium => Form::Json,
             Self::Nvd(_) | Self::Epss => Form::Gzip,
             Self::Osv(_) => Form::Zip,
         }
@@ -209,6 +237,7 @@ impl Feed {
             "debian-security-tracker" => Some(Self::Tracker),
             "cisa-kev" => Some(Self::Kev),
             "first-epss" => Some(Self::Epss),
+            "google-chromium-releases" => Some(Self::Chromium),
             _ => {
                 if let Some(year) = name.strip_prefix("nvd-") {
                     return year.parse().ok().map(Self::Nvd);
@@ -238,6 +267,7 @@ impl fmt::Display for Feed {
             Self::Nvd(year) => write!(formatter, "nvd-{year}"),
             Self::Kev => formatter.write_str("cisa-kev"),
             Self::Epss => formatter.write_str("first-epss"),
+            Self::Chromium => formatter.write_str("google-chromium-releases"),
         }
     }
 }
@@ -348,6 +378,12 @@ mod tests {
             ),
             (Feed::Kev, Dating::Released, "its dateReleased", day * 21),
             (Feed::Epss, Dating::ScoreDate, "its score_date", day * 2),
+            (
+                Feed::Chromium,
+                Dating::NewestRelease,
+                "the newest release it lists",
+                day * 28,
+            ),
         ] {
             assert_eq!(feed.dating(), dating, "{feed}");
             assert_eq!(dating.to_string(), said);
@@ -450,6 +486,12 @@ mod tests {
                 "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz",
                 Form::Gzip,
             ),
+            (
+                Feed::Chromium,
+                "google-chromium-releases",
+                "https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Linux&num=120",
+                Form::Json,
+            ),
         ] {
             assert_eq!(feed.to_string(), name);
             assert_eq!(feed.url(&addresses), url);
@@ -491,8 +533,9 @@ mod tests {
             nvd,
             kev,
             epss,
+            chromiumdash,
         } = Addresses::default();
-        for address in [tracker, osv, nvd, kev, epss] {
+        for address in [tracker, osv, nvd, kev, epss, chromiumdash] {
             let read = atomos_https::Address::read(&address)
                 .filter(|read| read.scheme() == "https")
                 .unwrap_or_else(|| panic!("{address} is no HTTPS address"));

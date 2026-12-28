@@ -31,6 +31,14 @@
 //! - A package of a hand list ([`crate::principles`]) is
 //!   `software-against-principles`, held until acknowledged, its subject the
 //!   package -- once, whatever version.
+//! - A browser behind its maker's newest release ([`crate::browser`]) at
+//!   the level its lag says: a warning, `browser-behind`, held until
+//!   acknowledged, its subject the browser's package and the version held,
+//!   its facts that version, the maker's newest and the urgent
+//!   vulnerabilities that make a release due at once -- so that its
+//!   acknowledgement lapses with the maker's next release; a hint,
+//!   `browser-release-pending`, where the intake still holds every release
+//!   it lacks by its week.
 //!
 //! An acknowledgement is written in the machine's file and changes nothing
 //! of the image: the step alone runs again
@@ -39,6 +47,7 @@
 use atomos_catalogue::{Entry, Severity};
 use atomos_config::warnings::{self, Warning};
 
+use crate::browser::{self, Lag};
 use crate::finding::{Maintenance, Status, Vulnerability};
 use crate::level::{self, Level, Weighing};
 use crate::principles::Held;
@@ -48,7 +57,9 @@ use crate::report::Image;
 /// weighs, `held` the packages of it a hand list names
 /// ([`crate::principles::held`]): the errors and the urgent warnings each,
 /// in the report's order, then one warning for each package the other
-/// warnings are of, then the hand list's, then the hints.
+/// warnings are of, then the hand list's, then each browser behind its
+/// maker -- its warning, or its hint -- then the hints of the
+/// vulnerabilities.
 #[must_use]
 pub fn raised(image: &Image, weighing: Weighing, held: &[Held]) -> Vec<Warning> {
     let name = named(image);
@@ -87,6 +98,12 @@ pub fn raised(image: &Image, weighing: Weighing, held: &[Held]) -> Vec<Warning> 
     }
     raised.extend(packages.iter().map(|package| package.warning(name)));
     raised.extend(held.iter().map(|held| against(name, held, weighing)));
+    raised.extend(
+        image
+            .browsers
+            .iter()
+            .filter_map(|lag| behind(name, lag, weighing)),
+    );
     if little > 0 {
         let (vulnerabilities, weigh) = if little == 1 {
             ("1 vulnerability", "weighs")
@@ -285,6 +302,90 @@ fn against(name: &str, held: &Held, weighing: Weighing) -> Warning {
     .weighed(weighed(&warnings::SOFTWARE_AGAINST_PRINCIPLES, weighing))
 }
 
+/// The finding of `lag`, a browser behind its maker, of the image `name`,
+/// weighed on the machine `weighing` weighs where it is held: none where
+/// the browser lacks nothing.
+fn behind(name: &str, lag: &Lag, weighing: Weighing) -> Option<Warning> {
+    let behind = lag.behind.as_ref()?;
+    let newest = format!(
+        "the newest of {}, {} of {}",
+        lag.channel, lag.newest.version, lag.newest.day
+    );
+    if behind.level == Level::Hint {
+        // The days and the day due are the first missing release's.
+        let above = match behind.milestones {
+            0 => String::new(),
+            1 => ", a milestone above its own".to_owned(),
+            more => format!(", {more} milestones above its own"),
+        };
+        let lacks = if behind.releases == 1 {
+            format!("{newest}{above}, out {}", browser::days(behind.days))
+        } else {
+            format!(
+                "{} releases of {}, the first {} of {}, out {}, the newest {} of {}{above}",
+                behind.releases,
+                lag.channel,
+                behind.since.version,
+                behind.since.day,
+                browser::days(behind.days),
+                lag.newest.version,
+                lag.newest.day
+            )
+        };
+        let first = if behind.releases == 1 {
+            "it"
+        } else {
+            "the first"
+        };
+        return Some(Warning::new(
+            &warnings::BROWSER_RELEASE_PENDING,
+            format!(
+                "{name}: {} {} lacks {lacks}: the intake takes {first} on {}",
+                lag.browser, lag.version, behind.due
+            ),
+        ));
+    }
+    // Due at once, it weighs as an urgent finding does.
+    let severity = if lag.urgent() {
+        weighing.weighed(Severity::Critical)
+    } else {
+        weighed(&warnings::BROWSER_BEHIND, weighing)
+    };
+    let due = if behind.urgent.is_empty() {
+        format!("was due by the intake on {}", behind.due)
+    } else {
+        format!("is due at once for the urgent {}", behind.urgent.join(", "))
+    };
+    let why = format!(
+        "{} of {}, the first release it lacks, {due}",
+        behind.since.version, behind.since.day
+    );
+    // Its facts name Google's newest milestone, not its newest release: an
+    // acknowledgement lapses as the browser falls a milestone further
+    // behind, not at each of Google's weekly releases (the coordinator's
+    // ruling of 2026-12-28, point 2).
+    Some(
+        Warning::held(
+            &warnings::BROWSER_BEHIND,
+            format!(
+                "{}\n{}\n{}\n{}",
+                lag.package,
+                lag.version,
+                lag.newest.milestone,
+                behind.urgent.join(" ")
+            ),
+            format!(
+                "{name}: {} {} is {} behind {newest}: {why}",
+                lag.browser,
+                lag.version,
+                behind.distance()
+            ),
+        )
+        .of(&lag.package)
+        .weighed(severity),
+    )
+}
+
 /// The hint of `advised`, an advisory of maintenance.
 fn unmaintained(name: &str, advised: &Maintenance) -> Warning {
     let beyond = advised
@@ -338,6 +439,7 @@ mod tests {
             vulnerabilities,
             maintenance,
             unassessed: Vec::new(),
+            browsers: Vec::new(),
         }
     }
 
@@ -750,5 +852,172 @@ mod tests {
             "{{\"type\": \"application\", \"name\": \"python3\", \"version\": \"{version}\", \
              \"purl\": \"pkg:deb/debian/python3@{version}?arch=amd64\"}}"
         ))
+    }
+
+    /// Verifies: REQ-SCAN-149. A browser behind its maker is said with the
+    /// milestones it lacks, one or none, "at least" where the listing begins
+    /// after it, and why it is due -- the intake's week passed, or at once for
+    /// its urgent findings, which weigh it critical as every urgent finding is.
+    /// Technique: decision table over the milestones, the listing's start and
+    /// the urgent findings. Oracle: the texts written by hand, the severity by
+    /// the one weighing.
+    #[test]
+    fn a_browser_behind_says_its_milestones_and_what_makes_it_due() {
+        use crate::browser::{Behind, Dated, Lag};
+        use crate::level::Level;
+
+        let lag = |milestones: u64, at_least: bool, urgent: &[&str]| Lag {
+            browser: "Chromium".to_owned(),
+            package: "chromium 159.0.8154.107-1~deb13u1".to_owned(),
+            version: "159.0.8154.107".to_owned(),
+            channel: "Google's Stable for Linux".to_owned(),
+            newest: Dated {
+                version: "160.0.8195.40".to_owned(),
+                milestone: 160,
+                day: "2026-12-20".to_owned(),
+            },
+            of: "2026-12-28".to_owned(),
+            behind: Some(Behind {
+                since: Dated {
+                    version: "159.0.8154.112".to_owned(),
+                    milestone: 159,
+                    day: "2026-12-17".to_owned(),
+                },
+                days: 11,
+                at_least,
+                releases: 2,
+                milestones,
+                due: "2026-12-24".to_owned(),
+                urgent: urgent.iter().map(|id| (*id).to_owned()).collect(),
+                level: Level::Warning,
+            }),
+        };
+        let lacks = "behind the newest of Google's Stable for Linux, 160.0.8195.40 of \
+                     2026-12-20: 159.0.8154.112 of 2026-12-17, the first release it lacks,";
+        let unknown = Weighing::UNKNOWN;
+        for (lag, said, severity) in [
+            (
+                lag(0, false, &[]),
+                format!("is 11 days {lacks} was due by the intake on 2026-12-24"),
+                unknown.weighed(Severity::High),
+            ),
+            (
+                lag(1, true, &[]),
+                format!(
+                    "is 1 milestone and at least 11 days {lacks} was due by the intake on \
+                     2026-12-24"
+                ),
+                unknown.weighed(Severity::High),
+            ),
+            (
+                lag(1, false, &["CVE-2026-1", "CVE-2026-2"]),
+                format!(
+                    "is 1 milestone and 11 days {lacks} is due at once for the urgent \
+                     CVE-2026-1, CVE-2026-2"
+                ),
+                unknown.weighed(Severity::Critical),
+            ),
+        ] {
+            let mut kiosk = image(Vec::new(), Vec::new());
+            kiosk.browsers = vec![lag];
+            let raised = raised(&kiosk, unknown, &[]);
+            assert_eq!(
+                raised
+                    .iter()
+                    .map(|warning| (warning.id(), warning.text.as_str(), warning.severity))
+                    .collect::<Vec<_>>(),
+                [(
+                    "browser-behind",
+                    format!("gw: Chromium 159.0.8154.107 {said}").as_str(),
+                    Some(severity)
+                )]
+            );
+        }
+    }
+
+    /// Verifies: REQ-SCAN-149. A browser within its week is said by the
+    /// first release it lacks -- the one its days and its day due are of --
+    /// the newest beside it where it lacks several, and the milestones it
+    /// lacks, which hold nothing back within the week. Technique: partition
+    /// by how many releases it lacks, one and more, and by milestones
+    /// lacked, none, one and several. Oracle: specification, the texts
+    /// written by hand.
+    #[test]
+    fn a_hint_names_the_first_release_lacked_and_the_milestones_above() {
+        use crate::browser::{Behind, Dated, Lag};
+        use crate::level::Level;
+
+        let dated = |version: &str, milestone: u64, day: &str| Dated {
+            version: version.to_owned(),
+            milestone,
+            day: day.to_owned(),
+        };
+        let lag = |held: &str, newest: Dated, since: Dated, releases: usize, milestones: u64| Lag {
+            browser: "Chromium".to_owned(),
+            package: format!("chromium {held}-1~deb13u1"),
+            version: held.to_owned(),
+            channel: "Google's Stable for Linux".to_owned(),
+            newest,
+            of: "2026-12-17".to_owned(),
+            behind: Some(Behind {
+                since,
+                days: 2,
+                at_least: false,
+                releases,
+                milestones,
+                due: "2026-12-22".to_owned(),
+                urgent: Vec::new(),
+                level: Level::Hint,
+            }),
+        };
+        for (lag, said) in [
+            (
+                lag(
+                    "159.0.8154.58",
+                    dated("159.0.8154.112", 159, "2026-12-17"),
+                    dated("159.0.8154.107", 159, "2026-12-15"),
+                    2,
+                    0,
+                ),
+                "gw: Chromium 159.0.8154.58 lacks 2 releases of Google's Stable for Linux, the \
+                 first 159.0.8154.107 of 2026-12-15, out 2 days, the newest 159.0.8154.112 of \
+                 2026-12-17: the intake takes the first on 2026-12-22",
+            ),
+            (
+                lag(
+                    "159.0.8154.112",
+                    dated("160.0.8195.20", 160, "2026-12-15"),
+                    dated("160.0.8195.20", 160, "2026-12-15"),
+                    1,
+                    1,
+                ),
+                "gw: Chromium 159.0.8154.112 lacks the newest of Google's Stable for Linux, \
+                 160.0.8195.20 of 2026-12-15, a milestone above its own, out 2 days: the intake \
+                 takes it on 2026-12-22",
+            ),
+            (
+                lag(
+                    "157.0.8103.50",
+                    dated("159.0.8154.112", 159, "2026-12-17"),
+                    dated("159.0.8154.107", 159, "2026-12-15"),
+                    2,
+                    2,
+                ),
+                "gw: Chromium 157.0.8103.50 lacks 2 releases of Google's Stable for Linux, the \
+                 first 159.0.8154.107 of 2026-12-15, out 2 days, the newest 159.0.8154.112 of \
+                 2026-12-17, 2 milestones above its own: the intake takes the first on 2026-12-22",
+            ),
+        ] {
+            let mut kiosk = image(Vec::new(), Vec::new());
+            kiosk.browsers = vec![lag];
+            let raised = raised(&kiosk, Weighing::UNKNOWN, &[]);
+            assert_eq!(
+                raised
+                    .iter()
+                    .map(|warning| (warning.id(), warning.text.as_str()))
+                    .collect::<Vec<_>>(),
+                [("browser-release-pending", said)]
+            );
+        }
     }
 }

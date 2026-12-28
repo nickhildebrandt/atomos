@@ -104,6 +104,10 @@ pub const PAGE: usize = 10;
 /// The years of NVD's feeds [`Published::feeds`] publishes.
 pub const YEARS: [u16; 3] = [2008, 2024, 2026];
 
+/// Where [`Published::feeds`] publishes Google's release dashboard: the
+/// path the scan's `Addresses::chromiumdash` names, on the publisher.
+pub const CHROMIUMDASH: &str = "/chromiumdash";
+
 /// The media type of TAXII 2.1's answers (section 1.6.8).
 pub const TAXII: &str = "application/taxii+json;version=2.1";
 
@@ -192,8 +196,12 @@ impl Published {
     /// [`YEARS`] and its `.meta` under `/nvd/`, and the `.meta` of its feed
     /// of recent changes, last modified `at`; CISA's catalogue at
     /// `/kev.json`, released `at`, dated and untagged; FIRST's current scores
-    /// at `/epss/current.csv.gz`, a redirect to the day's, scored `at`.
-    /// Every other is tagged.
+    /// at `/epss/current.csv.gz`, a redirect to the day's, scored `at`;
+    /// Google's listing of Chromium's Stable releases for Linux at
+    /// [`CHROMIUMDASH`]'s `fetch_releases`, untagged, as Google serves it,
+    /// each release moved by the same whole days, so that the newest came
+    /// out the day before `at`'s, at the time of day it came out. Every
+    /// other is tagged.
     ///
     /// A live publisher's content is current: what each says of when it is
     /// of is `at`, so that a scan judges the fixtures by their content as it
@@ -306,7 +314,25 @@ impl Published {
                 "epss-1",
             ),
         );
+        published.publish_releases(directory, at);
         published
+    }
+
+    /// Google's listing of Chromium's releases in `directory`, current at
+    /// `at` ([`releases_moved`]), where the scan asks for it under
+    /// [`CHROMIUMDASH`].
+    fn publish_releases(&self, directory: &Path, at: jiff::Timestamp) {
+        let listed = std::fs::read(directory.join("chromium-releases.json")).expect("a fixture");
+        self.publish(
+            &atomos_intake::chromiumdash::address(
+                CHROMIUMDASH,
+                atomos_intake::chromiumdash::STABLE_LINUX,
+            ),
+            Document {
+                body: releases_moved(&listed, at),
+                ..Document::default()
+            },
+        );
     }
 
     /// OSV's archives of the fixtures in `directory`, current at `at`:
@@ -740,6 +766,44 @@ fn worded(status: u16, fields: &[(&str, &str)], body: Vec<u8>) -> Answer {
         .with_body(body)
 }
 
+/// Google's listing `listed`, each release's `time` -- milliseconds since
+/// the epoch, written `"time":<digits>` as Google writes it -- moved by the
+/// same whole days, so that the newest came out on the day before `at`'s,
+/// in UTC, at the time of day it came out: the days between releases, and
+/// their times of day, as Google listed them, and every release of the
+/// past. Nothing else of the listing changes.
+///
+/// # Panics
+///
+/// If `listed` is no text, or names no release's time.
+fn releases_moved(listed: &[u8], at: jiff::Timestamp) -> Vec<u8> {
+    const DAY: i64 = 86_400_000;
+    const TIME: &str = "\"time\":";
+    let text = std::str::from_utf8(listed).expect("a listing of text");
+    let mut parts = text.split(TIME);
+    let first = parts.next().unwrap_or_default();
+    let timed: Vec<(i64, &str)> = parts
+        .map(|part| {
+            let digits = part.bytes().take_while(u8::is_ascii_digit).count();
+            (part[..digits].parse().expect("a time"), &part[digits..])
+        })
+        .collect();
+    let newest = timed
+        .iter()
+        .map(|(time, _)| *time)
+        .max()
+        .expect("a release");
+    let yesterday = at.as_millisecond().div_euclid(DAY) - 1;
+    let moved = (yesterday - newest.div_euclid(DAY)) * DAY;
+    let mut written = first.to_owned();
+    for (time, rest) in timed {
+        written.push_str(TIME);
+        written.push_str(&(time + moved).to_string());
+        written.push_str(rest);
+    }
+    written.into_bytes()
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -773,6 +837,24 @@ mod tests {
             .expect("a head that reads")
             .expect("whole")
             .head
+    }
+
+    /// Verifies: REQ-SCAN-150. The publisher's listing is current at the
+    /// moment it publishes, its releases as Google listed them -- the days
+    /// between and each release's time of day kept. Technique: boundary.
+    /// Oracle: specification, the moments by hand.
+    #[test]
+    fn google_s_listing_is_moved_by_whole_days_to_end_the_day_before() {
+        let at = jiff::Timestamp::from_second(1_798_416_000 + 3_600).expect("2026-12-28T01:00Z");
+        let moved = super::releases_moved(
+            br#"[{"time":1797536254705,"version":"2"},{"time":1797371115040,"version":"1"}]"#,
+            at,
+        );
+        // 2026-12-17T19:37:34.705Z ten days on: 2026-12-27, the day before.
+        assert_eq!(
+            String::from_utf8(moved).expect("text"),
+            r#"[{"time":1798400254705,"version":"2"},{"time":1798235115040,"version":"1"}]"#
+        );
     }
 
     #[test]

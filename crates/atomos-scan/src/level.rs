@@ -34,8 +34,10 @@ use atomos_config::schema::Config;
 
 use crate::finding::{Rating, Status, Vulnerability};
 
-/// Q-479's three levels, the least first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// Q-479's three levels, the least first, written by their words
+/// ([`Level::word`], the one spelling a report writes and serialises).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[serde(into = "&'static str")]
 pub enum Level {
     /// Said, and holding nothing back: Q-479's info.
     Hint,
@@ -55,6 +57,12 @@ impl Level {
             Self::Warning => "warning",
             Self::Error => "error",
         }
+    }
+}
+
+impl From<Level> for &'static str {
+    fn from(level: Level) -> Self {
+        level.word()
     }
 }
 
@@ -317,6 +325,24 @@ mod tests {
             // No machine at all is weighed as the most a machine can be.
             let unknown = levelled(&vulnerability, Weighing::UNKNOWN);
             proptest::prop_assert!(more.level <= unknown.level);
+        }
+    }
+
+    /// Verifies: REQ-SCAN-148. A level is serialised as the word a report
+    /// writes it with, one spelling for both. Technique: exhaustive over the
+    /// three levels. Oracle: specification, Q-479's words.
+    #[test]
+    fn a_level_is_written_as_its_word() {
+        for (level, word) in [
+            (Level::Hint, "hint"),
+            (Level::Warning, "warning"),
+            (Level::Error, "error"),
+        ] {
+            assert_eq!(level.word(), word);
+            assert_eq!(
+                serde_json::to_value(level).expect("serialized"),
+                serde_json::json!(word)
+            );
         }
     }
 }

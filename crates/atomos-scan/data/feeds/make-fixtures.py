@@ -46,6 +46,26 @@ RustSec's (CC0-1.0), GitHub's (CC-BY-4.0, the GitHub Advisory Database) and
 OpenSSF's malicious packages (Apache-2.0). They are not made here; the test
 publisher writes them into an archive, dated as it publishes it.
 
+`chromium-releases.json` is Google's listing of Chromium's Stable releases
+for Linux, byte for byte as its release dashboard answered
+`https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Linux&num=120`
+on 2026-12-28 at 01:21 UTC (72,130 bytes, SHA-256
+68d80bac5c700d1543ad6983f656c0ed1ac1041ba799df9127094908bb669cba): the
+120 releases from 131.0.6778.139 of 2024-12-10 to 159.0.8154.112 of
+2026-12-17. No release came out between 2026-12-17 and that day, so it is
+the listing as it stood on 2026-12-22 too. It is not made here; the test
+publisher moves its releases by whole days, so that the newest came out
+the day before it publishes it. Its terms: Google states none for the
+listing -- the answer carries no licence, and neither does the dashboard's
+page or script, read on 2026-12-28, whose only notice is of its source
+code, "Copyright 2016 The Chromium Authors ... governed by a BSD-style
+license". What it holds are facts of Chromium's releases: channels,
+platforms, milestones, version numbers, the moments of release and the
+commit hashes of Chromium's own repositories, which the Chromium Authors
+publish under the BSD 3-Clause licence. It is redistributed as that
+record of facts; should Google state terms for it, it is cut to the
+fields the reader reads.
+
 Run from this directory: python3 make-fixtures.py
 """
 

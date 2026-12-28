@@ -144,7 +144,7 @@ pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str, at: &Path) {
     let system = output(at, "root.raw");
     the_bill_s_packages_are_the_image_s(components, &sbom, &record, &system);
     what_atomos_laid_is_in_the_bill_as_the_image_holds_it(components, &record, (at, &system));
-    the_bill_scans_to_a_verdict(at);
+    the_bill_scans_to_a_verdict(at, &record);
 }
 
 /// A scan of the bill reaches a verdict (roadmap M4.117): every component
@@ -155,63 +155,19 @@ pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str, at: &Path) {
 /// Against the scan's own fixtures, as their publishers publish them,
 /// fetched into a cache of the test's on the loopback and named by a report
 /// `--feeds` takes them by: the verdict is the bill's, not today's feeds'.
-fn the_bill_scans_to_a_verdict(at: &Path) {
-    use atomos_scan::fetch::{Keeper, Taking};
+/// And an image whose `record` names Chromium's package -- the kiosk's --
+/// is said with one browser, held to the newest release of Google's
+/// listing; any other with none (roadmap M4.257).
+fn the_bill_scans_to_a_verdict(at: &Path, record: &serde_json::Value) {
     use atomos_scan::scanning::{self, Scanned};
-    use atomos_testkit::published::{Published, YEARS};
 
     let bill = at.join("image.cdx.json");
     let scanned = Scanned::read("image.cdx.json", &std::fs::read(&bill).expect("the bill"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let crates = scanning::crates(std::slice::from_ref(&scanned));
     assert!(!crates.is_empty(), "the crates of atomos's programs");
-    let published =
-        Published::feeds(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-scan/data/feeds"));
-    let client = atomos_https::Client::trusting_only(atomos_https::policy::SCAN, published.pem())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-        .reaching(&published.url("/"));
     let cache = at.join("scan-cache");
-    let keeper = Keeper::open(
-        &cache.join("scan"),
-        &atomos_cache::usage::Usage::new(),
-        client,
-        atomos_scan::feeds::Addresses {
-            tracker: published.url("/tracker/data/json"),
-            osv: published.url("/osv"),
-            nvd: published.url("/nvd"),
-            kev: published.url("/kev.json"),
-            epss: published.url("/epss/current.csv.gz"),
-        },
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let one = std::slice::from_ref(&scanned);
-    let feeds = keeper
-        .feeds(
-            &scanning::ecosystem(one),
-            &scanning::packages(one),
-            &crates,
-            &Taking::Live,
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let (_, assessing) = keeper
-        .assessments(
-            &BTreeSet::new(),
-            &YEARS.into_iter().collect(),
-            &Taking::Live,
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let named: Vec<_> = feeds
-        .taken
-        .into_iter()
-        .chain(assessing)
-        .map(|taken| taken.kept)
-        .collect();
-    let report = at.join("scan-feeds.json");
-    std::fs::write(
-        &report,
-        serde_json::json!({"result": {"feeds": named, "images": []}, "findings": []}).to_string(),
-    )
-    .expect("the report of the feeds");
+    let report = feeds_reported(at, &scanned, &cache);
     let out = crate::common::atomos()
         .args(["scan".as_ref(), "--feeds".as_ref(), report.as_os_str()])
         .args(["--cache".as_ref(), cache.as_os_str()])
@@ -232,6 +188,35 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
         serde_json::from_slice(&out.stdout).expect("the report is JSON");
     let image = &answered["result"]["images"][0];
     assert_eq!(image["unassessed"], serde_json::json!([]), "{said}");
+    // What the build laid, read from its record by the package's name and
+    // never through the scan's own list of browsers: Chromium, held to the
+    // newest release of the listing the scan was given.
+    let lays_chromium = record["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .any(|package| package["name"] == "chromium");
+    let browsers = image["browsers"].as_array().expect("the browsers");
+    if lays_chromium {
+        assert_eq!(browsers.len(), 1, "one browser: {said}");
+        let lag = &browsers[0];
+        assert_eq!(
+            (&lag["browser"], &lag["newest"]["version"]),
+            (
+                &serde_json::json!("Chromium"),
+                &serde_json::json!(listing_s_newest())
+            ),
+            "{lag}"
+        );
+        assert!(
+            lag["package"]
+                .as_str()
+                .is_some_and(|package| package.starts_with("chromium ")),
+            "{lag}"
+        );
+    } else {
+        assert_eq!(browsers.len(), 0, "no browser: {said}");
+    }
     assert!(
         image["assessed"]["source_packages"].as_u64() > Some(0)
             && image["assessed"]["crates"].as_u64() == Some(scanned.subjects.crates.len() as u64),
@@ -246,6 +231,98 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
             .all(|finding| finding["id"] != "not-assessed"),
         "{said}"
     );
+}
+
+/// The version of the newest release of Google's listing the scan's
+/// fixtures hold, read from the listing as Google wrote it: the release
+/// with the latest `time`.
+fn listing_s_newest() -> String {
+    let listing: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../atomos-scan/data/feeds/chromium-releases.json"),
+        )
+        .expect("the listing"),
+    )
+    .expect("JSON");
+    let newest = listing
+        .as_array()
+        .expect("releases")
+        .iter()
+        .max_by_key(|release| release["time"].as_u64())
+        .expect("a release");
+    newest["version"].as_str().expect("a version").to_owned()
+}
+
+/// The feeds a scan of `scanned` takes, as their publishers publish the
+/// scan's own fixtures, fetched into `cache` on the loopback, and the
+/// report in `at` naming them, which `--feeds` takes them by.
+fn feeds_reported(
+    at: &Path,
+    scanned: &atomos_scan::scanning::Scanned,
+    cache: &Path,
+) -> std::path::PathBuf {
+    use atomos_scan::fetch::{Keeper, Taking};
+    use atomos_scan::scanning;
+    use atomos_testkit::published::{Published, YEARS};
+
+    let published =
+        Published::feeds(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-scan/data/feeds"));
+    let client = atomos_https::Client::trusting_only(atomos_https::policy::SCAN, published.pem())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .reaching(&published.url("/"));
+    let keeper = Keeper::open(
+        &cache.join("scan"),
+        &atomos_cache::usage::Usage::new(),
+        client,
+        atomos_scan::feeds::Addresses {
+            tracker: published.url("/tracker/data/json"),
+            osv: published.url("/osv"),
+            nvd: published.url("/nvd"),
+            kev: published.url("/kev.json"),
+            epss: published.url("/epss/current.csv.gz"),
+            chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let one = std::slice::from_ref(scanned);
+    let feeds = keeper
+        .feeds(
+            &scanning::ecosystem(one),
+            &scanning::packages(one),
+            &scanning::crates(one),
+            &Taking::Live,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let (_, assessing) = keeper
+        .assessments(
+            &BTreeSet::new(),
+            &YEARS.into_iter().collect(),
+            &Taking::Live,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Google's releases of Chromium, where the image holds a browser: the
+    // kiosk's (roadmap M4.257).
+    let releases = scanning::holds_a_browser(one).then(|| {
+        keeper
+            .releases(&Taking::Live)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .taken
+    });
+    let named: Vec<_> = feeds
+        .taken
+        .into_iter()
+        .chain(assessing)
+        .chain(releases)
+        .map(|taken| taken.kept)
+        .collect();
+    let report = at.join("scan-feeds.json");
+    std::fs::write(
+        &report,
+        serde_json::json!({"result": {"feeds": named, "images": []}, "findings": []}).to_string(),
+    )
+    .expect("the report of the feeds");
+    report
 }
 
 /// The bill's packages are those the finished image holds: every package
