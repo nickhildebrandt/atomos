@@ -1692,34 +1692,57 @@ fn opened_in_encoding() {
     let windows = own(&kept, true, false);
     windows.activate();
     until("the session started", || windows.list().len() == 1);
-    let window = newest(&windows);
-    for path in [&big, &remembered] {
-        windows.open(&window, &gio::File::for_path(path), Some("ISO-8859-1"));
-    }
-    until("both read", || {
+    // The test holds neither the window nor a document past the session's
+    // end, only weak references: GTK disposes a destroyed window at its last
+    // reference, and until then its views go on laying out, and the large
+    // document's context engine analysing, the ten mebibytes read -- 7 to
+    // 15 s of work that the end's drain waits for, past its bound under
+    // load (measurement 0476).
+    let window = {
+        let window = newest(&windows);
+        for path in [&big, &remembered] {
+            windows.open(&window, &gio::File::for_path(path), Some("ISO-8859-1"));
+        }
+        window.downgrade()
+    };
+    // The texts are read as the read ends, before the views' background
+    // layout of them, which this test does not wait for: with three busy
+    // threads a processor beside it, that runs past a drain's bound
+    // (measurement 0476).
+    until_undrained("both read", || {
         read_file(&windows, &big).is_some() && read_file(&windows, &remembered).is_some()
     });
-    let large = read_file(&windows, &big).unwrap_or_else(|| panic!("no page"));
-    assert_eq!(large.charset(), "ISO-8859-1");
-    assert!(text_of(&large).starts_with("fn main() { let x = \"caf\u{e9}\"; }"));
-    assert_eq!(
-        large.large_file_mode(),
-        Some(atomos_text_editor::document::LargeFileMode::Large)
-    );
-    assert!(!large.is_highlight_syntax(), "a large file is highlighted");
-    assert!(!large.is_highlight_matching_brackets());
-    large.leave_large_file_mode();
-    assert!(
-        large
-            .language()
-            .is_some_and(|language| language.id() == "rust"),
-        "the language was not guessed"
-    );
-    let plain = read_file(&windows, &remembered).unwrap_or_else(|| panic!("no page"));
-    assert_eq!(text_of(&plain), "fn main() {}\n// caf\u{e9}");
-    assert_eq!(plain.language_choice(), Some(Language::Plain));
-    assert!(plain.language().is_none());
+    let documents = {
+        let large = read_file(&windows, &big).unwrap_or_else(|| panic!("no page"));
+        assert_eq!(large.charset(), "ISO-8859-1");
+        assert!(text_of(&large).starts_with("fn main() { let x = \"caf\u{e9}\"; }"));
+        assert_eq!(
+            large.large_file_mode(),
+            Some(atomos_text_editor::document::LargeFileMode::Large)
+        );
+        assert!(!large.is_highlight_syntax(), "a large file is highlighted");
+        assert!(!large.is_highlight_matching_brackets());
+        large.leave_large_file_mode();
+        assert!(
+            large
+                .language()
+                .is_some_and(|language| language.id() == "rust"),
+            "the language was not guessed"
+        );
+        let plain = read_file(&windows, &remembered).unwrap_or_else(|| panic!("no page"));
+        assert_eq!(text_of(&plain), "fn main() {}\n// caf\u{e9}");
+        assert_eq!(plain.language_choice(), Some(Language::Plain));
+        assert!(plain.language().is_none());
+        [large.downgrade(), plain.downgrade()]
+    };
     session_ended(&windows);
+    assert!(window.upgrade().is_none(), "the window outlived its end");
+    assert!(
+        documents
+            .iter()
+            .all(|document| document.upgrade().is_none()),
+        "a document outlived its window"
+    );
 }
 
 /// A draft the session's full list cannot take keeps its page: the journal
