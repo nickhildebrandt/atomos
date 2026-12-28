@@ -59,6 +59,9 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
             // cites it), kept where this index is written again.
             "| [0159](0159-the-dependency-model-s-engine.md) | One engine for every graph atomos \
              reads |\n",
+            // The deps fixture's decision whose table lists what the CI's
+            // driver links (C-CRATES-5), kept here too.
+            "| [0200](0200-the-ci-in-rust.md) | The CI in Rust |\n",
             // The record of the decision the release set's header names,
             // which every fixture's tree holds, kept here too.
             "| [0318](0318-one-build-for-every-image.md) | One build for every image |\n",
