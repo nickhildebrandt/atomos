@@ -2,6 +2,7 @@
 
 | Upstream | Source | Version | Follows | Licence |
 | --- | --- | --- | --- | --- |
+| h2 | crates.io | 0.4.21 | 0.4.21 | MIT |
 | ureq-proto | crates.io | 0.7.2 | 0.7.2 | MIT OR Apache-2.0 |
 
 This crate's messages -- a client's and a server's state machines, a
@@ -19,6 +20,22 @@ watched: the CI driver (`cargo xtask adopted`) fails the `deps` stage where
 an advisory names the version followed (the manifest's `follows`), and the
 upstream watch (`upstream-watch`) makes a newer ureq-proto release a work
 item (decision 0125 §6).
+
+The crate's HTTP/2, its module `http2` -- its frames, its field compression
+(HPACK) and its streams' state machine with the counters that bound a
+flood -- is adopted code too: **h2** 0.4.21 (repository
+<https://github.com/hyperium/h2>, crates.io's `h2-0.4.21.crate`, SHA-256
+`b634322c4924093fe6a6e05ecbe5717cd3c6014934455f4ae8e5cf14ba3264a8`),
+taken in, made a connection without any input or output, one owner and no
+lock, and held to atomos's rules, as decision 0436 records on the owner's
+grant of 2026-12-26 (hc-3) and his decision D-20261226-1648. Every change
+of h2's after 0.4.21 up to 2026-12-28 was read (8d9fbb8, 025dae2, 8cdf34a,
+242a0fb, 8a62a7d, 0ef48bf, 39a3c7c); the one that bounds a client's
+buffered interim responses (0ef48bf) is held here by `Limits::interim`.
+h2 is named here as the origin only; the code is atomos's own, held
+to atomos's whole standard, and compatible with nothing upstream.
+Upstream is watched as ureq-proto is (`cargo xtask adopted`,
+`upstream-watch`).
 
 ## Licence
 
@@ -53,6 +70,86 @@ Its author, as its manifest names him: Martin Algesten. atomos's changes
 are licensed Apache-2.0. Every adopted source file says in the first
 paragraph of its documentation which files of ureq-proto it follows and
 what is atomos's own.
+
+### h2
+
+h2 is licensed MIT. atomos takes it under the **Apache License, Version
+2.0**, atomos's own licence; the MIT notice travels with the crate, word for
+word from `LICENSE` in that release:
+
+    Copyright (c) 2017 h2 authors
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+Its authors, as its manifest names them: Carl Lerche and Sean McArthur.
+atomos's changes are licensed Apache-2.0. Every adopted source file says in
+the first paragraph of its documentation which files of h2 it follows and
+what is atomos's own.
+
+### HPACK's test stories
+
+`tests/fixtures/hpack/` holds every story h2's `test/fixture.rs` tests of
+**hpack-test-case** (<https://github.com/http2jp/hpack-test-case>, as h2
+carries them at commit `d1a9b403a6fc180c47e720274ad8f819d5187716`, its
+`fixtures/hpack/`), all twelve implementations: stories 00 to 31 of
+`go-hpack`, `haskell-http2-linear`, `haskell-http2-linear-huffman`,
+`haskell-http2-naive`, `haskell-http2-naive-huffman`,
+`haskell-http2-static`, `haskell-http2-static-huffman`, `nghttp2`,
+`node-http2-hpack` and `python-hpack`, and 00 to 30 of
+`nghttp2-16384-4096` and `nghttp2-change-table-size`, which have no story
+31 -- 382 stories. `raw-data/`, the stories' unencoded header lists, h2
+does not test, and it is not carried. Converted from JSON to lines, each
+file's head saying how. A story's fields are the same in all twelve
+implementations -- compared story by story and case by case before they
+were folded, none differs -- so they stand once, in `stories.txt`; each
+implementation's file holds only its own: each story's name and the
+SHA-256 of its JSON file, each case's table size and wire. Twelve files
+of fields and wire, 33,248,801 bytes, became these thirteen, 17,124,779
+bytes. Licensed MIT; the notice, word for word from the repository's
+`LICENSE`:
+
+    Copyright (c) 2013 HTTP/2 Japan Community
+
+    Permission is hereby granted, free of charge, to any person obtaining
+    a copy of this software and associated documentation files (the
+    "Software"), to deal in the Software without restriction, including
+    without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to
+    permit persons to whom the Software is furnished to do so, subject to
+    the following conditions:
+
+    The above copyright notice and this permission notice shall be
+    included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+    NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+    LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+    WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## What atomos changed
 
@@ -142,9 +239,57 @@ takes nothing of are in `## Not taken`):
   (`src/ext.rs`'s `StatusExt`): `Scheme` and `Authority` are the crate's
   own, and redirects are atomos-http-agent's.
 
+### What was left out of h2, and why
+
+- **The asynchronous connection**: `Arc<Mutex<Inner>>`, the stored wakers,
+  the handles (`SendRequest`, `SendStream`, `RecvStream`, `ResponseFuture`,
+  `Connection` as a future), `tokio`, `tokio-util`'s `FramedRead` and
+  `FramedWrite`, `futures-core`, `atomic-waker`: one owner drives one
+  machine by `receive`, `event` and `transmit`, and commands by stream.
+- **The `bytes`, `http`, `indexmap`, `slab`, `fnv` and `tracing` crates**:
+  the standard library's buffers and maps, the crate's own `Request`,
+  `Response`, `Fields` and `Authority`, no log.
+- **Buffered sending** (`proto/streams/buffer.rs`, `prioritize.rs`'s
+  queues and capacity assignment): `send` writes into the frames not yet
+  transmitted what the windows and `Limits::output` allow and says how
+  much; no queue holds the rest, which stays the caller's.
+- **The priority tree** (`frame/priority.rs`'s dependency applied,
+  `prioritize.rs`'s scheduling): RFC 9113 section 5.3 deprecated it;
+  PRIORITY frames are read, checked and ignored.
+- **Server push** (`PUSH_PROMISE` sent or received, `SETTINGS_ENABLE_PUSH`
+  1, `client::PushPromises`, `server::SendPushedResponse`): refused, a
+  connection error where a server sends one.
+- **The extended CONNECT protocol** (RFC 8441, `ext.rs`'s `Protocol`,
+  `SETTINGS_ENABLE_CONNECT_PROTOCOL`): not offered.
+- **A reset stream's queue by a clock** (`reset_stream_duration`): the
+  streams reset by this endpoint are remembered by count, the oldest let go,
+  as h2 0.4.21 does past its maximum.
+- **h2's defaults** (no limit of streams, a field list of 16 MiB): every
+  limit is the caller's `Limits`, conservative by default (API-1118).
+- **GOAWAY's debug data sent**: GOAWAY carries the code alone. A peer's
+  debug data is handed to the caller in `Event::GoAway`, for its
+  diagnostics.
+- **`from_utf8_unchecked`**, h2's one `unsafe` line (`hpack/header.rs`):
+  the crate forbids `unsafe`.
+
+Within `hpack/`, which is followed whole: `header.rs`'s typed `Header`,
+`Name` and `BytesStr` with h2's one `from_utf8_unchecked` (names and
+values are bytes here, judged by the layer above); the decoder's
+refusals of UTF-8, a status and a pseudo-field (the layer above's), and
+`InvalidRepresentation` and `InvalidIntegerPrefix`, which no input can
+reach; `NeedMore` and a block decoded in parts (a block is decoded
+whole); fields without a name; the encoder's scratch buffers (it writes
+into the caller's); the `ControlFlow` stop; the tracing spans. Added: a
+block after a lowered table size must begin with the size update the
+lowering owes (RFC 7541 section 4.2; nghttp2 refuses it the same way, h2
+does not), and a sensitive field is never looked up in the dynamic
+table.
+
 ## Changes taken
 
 - `ureq-proto` pull request 44, commit `8da19ce134cc` -> `tests/advisories.rs` -- a field name of 65,536 bytes or more in a response's head made 0.6's `src/parser.rs` abort on `http`'s limit; upstream returns an error since 0.7.0. The crate takes no code of it, since its own head reader (decision 0336) bounds every line before it holds one; `tests/advisories.rs` holds the class
+- `h2` commit `0ef48bf` -> `src/http2/mod.rs`, `src/http2/connection.rs`, `tests/http2/exchanges.rs` -- a client's buffered interim responses bounded; here by their number, `Limits::interim`, past which the stream is reset
+- `h2` issue 246 -> `tests/http2/streams.rs` -- a RST_STREAM a peer sent on a stream both sides had ended made h2 panic, mended upstream before 0.4.21; the crate takes no code of it, and `tests/http2/streams.rs` holds the case: the reset passed over, no GOAWAY
 
 ## Upstream tests
 
@@ -466,6 +611,64 @@ none either.
 - `ureq-proto:src/server/test/state_send_response.rs` `buffer_overflow` -- not ported: tests a write into a caller's fixed slice, its overflow; the machines write into a `Vec<u8>` the driver owns and drains (`## Not taken`: `ureq-proto:src/util.rs`)
 - `ureq-proto` documentation examples: 3 -- none ported as a doc test: `src/client/mod.rs`'s and `src/server/mod.rs`'s walk one exchange through upstream's `Call` and `Reply` with a caller's fixed output slice, and `src/server/recvbody.rs`'s reads a content by `consume_direct_read`, none of which the crate keeps; the machines' whole exchanges are held by `tests/client.rs` and `tests/server.rs`, and the states are shown by the diagrams of `src/client.rs` and `src/server.rs`
 
+### Upstream's tests of h2
+
+Every test of h2 0.4.21 is ported to atomos's harness or named here with
+why it does not apply. Each atomos test that ports one says so on a line
+above it, `// Ports h2 0.4.21: <file> <test>`, so that the map is in the
+tests themselves: `tests/http2/` (its modules `exchanges`, `streams`,
+`flow`, `connection` and `advisories`) for the repository's suite, the
+unit tests of `src/http2/` for those of `src/`. The suite of h2's
+repository, `tests/h2-tests/tests/` with its harness `h2-support`, runs on
+Tokio against a mock peer; it is rewritten against the connection
+without input or output, frames written by hand in and frames read out.
+The reasons a test is not ported are few, each a part not taken above:
+the asynchronous handles and their wakers; buffered sending and its
+capacity reservation; server push; the extended CONNECT protocol; a
+builder's option of h2's that is a `Limits` field here or nothing; Tokio's
+input and output errors; and tests h2 leaves empty or commented out.
+Where h2 and atomos answer differently, the test asserts atomos's answer
+and says h2's beside it, with why.
+
+Of the repository's suite, 171 of 256 are ported:
+
+- `h2:tests/h2-tests/tests/client_request.rs` -> `tests/http2/connection.rs`, `tests/http2/exchanges.rs`, `tests/http2/streams.rs`, `src/http2/connection.rs` -- 47: 40 ported (`request_stream_id_overflows` as a unit test of `src/http2/connection.rs`, its first identifier set where h2's builder sets it); not: the extended CONNECT protocol (4), a handle moved to another task, a pending-open queue's handle dropped, an empty ignored test
+- `h2:tests/h2-tests/tests/codec_read.rs` -> `tests/http2/connection.rs` -- 15: 10 ported; not: server push, empty ignored tests (4)
+- `h2:tests/h2-tests/tests/codec_write.rs` -> `tests/http2/connection.rs` -- 4: 3 ported; not: a zero-length write of Tokio's
+- `h2:tests/h2-tests/tests/flow_control.rs` -> `tests/http2/advisories.rs`, `tests/http2/connection.rs`, `tests/http2/exchanges.rs`, `tests/http2/flow.rs` -- 53: 26 ported; not: buffered sending and capacity reservation (19), `set_target_window_size` at run time (2), wakers (2), empty ignored tests (4)
+- `h2:tests/h2-tests/tests/go_away.rs` -> `tests/http2/connection.rs`, `tests/http2/streams.rs` -- 9: 4 ported; not: Tokio's input and output errors (5)
+- `h2:tests/h2-tests/tests/hammer.rs` -- not ported: its 1 test, 5,000 TCP connections on threads
+- `h2:tests/h2-tests/tests/informational_responses.rs` -> `tests/http2/exchanges.rs` -- 10: 9 ported; not: a byte budget over interim responses (their number is bounded, `Limits::interim`)
+- `h2:tests/h2-tests/tests/ping_pong.rs` -> `tests/http2/connection.rs` -- 5: 3 ported; not: a PING of the user's (no command sends one), the `PingPong` handle
+- `h2:tests/h2-tests/tests/prioritization.rs` -> `tests/http2/exchanges.rs`, `tests/http2/flow.rs` -- 7: 5 ported; not: a timing variant of a ported test, a pending-open queue
+- `h2:tests/h2-tests/tests/push_promise.rs` -> `tests/http2/connection.rs` -- 13: 1 ported (push refused); not: server push (11), an empty ignored test
+- `h2:tests/h2-tests/tests/server.rs` -> `tests/http2/advisories.rs`, `tests/http2/connection.rs`, `tests/http2/exchanges.rs`, `tests/http2/flow.rs`, `tests/http2/streams.rs` -- 47: 35 ported; not: server push (6), the extended CONNECT protocol (3), `poll_reset` on a used handle, `http::Extensions`, an empty ignored test
+- `h2:tests/h2-tests/tests/stream_states.rs` -> `tests/http2/advisories.rs`, `tests/http2/connection.rs`, `tests/http2/streams.rs` -- 40: 32 ported; not: buffered sending (3), server push (2), a reset stream's expiry by a clock, a test commented out, and a server's HEADERS on a client's idle stream, which h2 resets and atomos ends the connection for (RFC 9113 section 5.1.1)
+- `h2:tests/h2-tests/tests/trailers.rs` -> `tests/http2/exchanges.rs` -- 5: 3 ported; not: a waker, an empty ignored test
+
+Of `src/`, outside `hpack/`:
+
+- `h2:src/frame/data.rs` -> `src/http2/frame.rs` -- 4: all ported
+- `h2:src/frame/headers.rs` -> `tests/http2/exchanges.rs` -- 6: 3 ported by the requests' tests (CONNECT's, OPTIONS's and every other's pseudo-fields); not: a block decoded in parts, the extended CONNECT protocol, `http`'s header map's capacity
+- `h2:src/frame/mod.rs` -> `src/http2/frame.rs` -- 1: ported by the frames' readers' tests
+- `h2:src/error.rs` -- not ported: its 1 test, a conversion of h2's error types
+- `h2:src/codec/framed_read.rs` -- not ported: its 1 test, `http`'s header map's reservation
+- `h2:src/proto/connection.rs` -> `tests/http2/advisories.rs` -- 3: 2 ported; not: a budget configured by a builder
+- `h2:src/proto/streams/counts.rs` -> `tests/http2/advisories.rs` -- 8: 7 ported; not: a budget resized with charges outstanding (the budget is the connection's window's, fixed)
+- `h2:src/proto/streams/flow_control.rs` -> `src/http2/stream.rs` -- 1: ported
+- `h2:src/proto/streams/recv.rs` -- not ported: its 1 test, of the receive buffer, which is not taken
+- `h2:src/proto/streams/state.rs` -> `tests/http2/streams.rs` -- 3: all ported
+
+Of `hpack/`, `header.rs` and `table.rs` have no tests; RFC 7541 Appendix
+C's examples are atomos's own tests besides:
+
+- `h2:src/hpack/decoder.rs` -> `src/http2/hpack/decoder.rs` -- 5: 4 ported; not: `test_peek_u8`, a helper not taken
+- `h2:src/hpack/encoder.rs` -> `src/http2/hpack/encoder.rs` -- 20: all ported, the two sensitive fields' by name
+- `h2:src/hpack/huffman/` -> `src/http2/hpack/huffman/decode.rs`, `src/http2/hpack/huffman/encode.rs`, `src/http2/hpack/huffman/mod.rs` -- 12: all ported, h2's seeded loops as property tests
+- `h2:src/hpack/test/fixture.rs` -> `src/http2/hpack/tests.rs` -- 382, a story each, of twelve implementations: all ported, one test an implementation, every story carried (`## Licence`, HPACK's test stories)
+- `h2:src/hpack/test/fuzz.rs` -> `src/http2/hpack/tests.rs` -- 2: one ported as a property test; `hpack_fuzz_seeded` is commented out upstream
+- `h2` documentation examples: 41 -- none ported as a doc test: `src/client.rs`'s 21, `src/server.rs`'s 16 and `src/share.rs`'s 3 drive h2's asynchronous handles (`SendRequest`, `SendStream`, `Connection` as a future) on Tokio, which the module does not take, and `src/frame/mod.rs`'s one, marked `ignore`, shows a macro h2 does not export; the eight other fenced blocks of the files followed -- `src/lib.rs`'s manifest, `src/hpack/decoder.rs`'s five layouts and the diagrams of `src/proto/streams/flow_control.rs` and `src/proto/streams/state.rs` -- are text, no doc test; a connection's whole exchanges are held by `tests/http2/`
+
 ## Names
 
 The states of `Call<State>` and `Reply<State>` (`Prepare`, `SendRequest`,
@@ -519,17 +722,35 @@ are named in `## What atomos changed` and `## Files`.
 - `ureq-proto:src/error.rs` `Error::BadHostHeader` -> `src/server.rs` `Refused::Hostless`
 - `ureq-proto:src/error.rs` `Error::TooManyHostHeaders` -> `src/server.rs` `Refused::Hostless`
 
+### Of h2
+
+- `h2:src/frame/reason.rs` `Reason` -> `src/http2/frame.rs` `ErrorCode` -- RFC 9113 section 7 names them error codes
+- `h2:src/frame/stream_id.rs` `StreamId::ZERO` -> `src/http2/frame.rs` `StreamId::CONNECTION`
+- `h2:src/frame/stream_id.rs` `StreamId::is_zero` -> `src/http2/frame.rs` `StreamId::is_connection`
+- `h2:src/frame/stream_id.rs` `StreamId::is_client_initiated` -> `src/http2/frame.rs` `StreamId::by_client`
+- `h2:src/frame/stream_id.rs` `StreamId::next_id` -> `src/http2/frame.rs` `StreamId::next`
+- `h2:src/frame/util.rs` `strip_padding` -> `src/http2/frame.rs` `unpadded`
+- `h2:src/error.rs` `Error` -> `src/http2/mod.rs` `Violation` -- a peer's connection error, which this endpoint ends the connection for
+- `h2:src/error.rs` `Error` -> `src/http2/mod.rs` `Ending` -- how a connection ended
+- `h2:src/error.rs` `Error` -> `src/http2/mod.rs` `Unsendable` -- why a command cannot be carried out
+- `h2:src/hpack/decoder.rs` `DecoderError` -> `src/http2/hpack/mod.rs` `Undecodable`
+- `h2:src/proto/streams/state.rs` `State` -> `src/http2/stream.rs` `Half` -- one direction of a stream, each with its own state
+- `h2:src/proto/streams/flow_control.rs` `FlowControl` -> `src/http2/stream.rs` `Receiving` -- the window a stream receives on; the sending side's is `Window`, h2's name
+
 ## Not taken
 
-What of its upstream's `src/` the crate did not take, a unit each, and why
-(CONTRIBUTING §5d rule 47; the units are `ci/adopted/ureq-proto.units`).
-Within the units it follows, it did not take `src/client/redirect.rs` and
+What of its upstreams' `src/` the crate did not take, a unit each, and why
+(CONTRIBUTING §5d rule 47; the units are `ci/adopted/ureq-proto.units` and
+`ci/adopted/h2.units`). Within the units of ureq-proto it follows, it did
+not take `src/client/redirect.rs` and
 `src/client/rawheaders.rs` (`## What atomos changed`), and the tests under
 `src/client/test/` and `src/server/test/` are ported to `tests/`
 (`## Upstream tests`), so none of these is a file the crate keeps.
 
 - `ureq-proto:src/parser.rs` -- the reader of heads: decision 0336's reader (`src/grammar.rs`, `src/request.rs`, `src/response.rs`) is the one reader, and `httparse` takes a line feed alone
 - `ureq-proto:src/util.rs` -- the writer into a caller's fixed slices, `ArrayVec`, the trace dump and the byte helpers: the machines write into a `Vec<u8>`, a field list is the crate's own `Fields`, the crate logs nothing, and the grammar of decision 0336 (`src/grammar.rs`) compares and finds lines
+- `h2:src/ext.rs` -- the extended CONNECT protocol of RFC 8441, not offered
+- `h2:src/fuzz_bridge.rs` -- a door into the asynchronous internals for h2's own fuzzing; the connection's input is its fuzzing door here
 
 ## Files
 
@@ -561,9 +782,66 @@ Within the units it follows, it did not take `src/client/redirect.rs` and
 - `ureq-proto:src/error.rs` -> `src/framing.rs` -- a framing that does not read as `Unframed`, a length above the reader's limit and a `CONNECT`'s content among them: a framing's refusal is said apart from a head's, with the status it is answered with
 - `ureq-proto:src/lib.rs` -> `src/lib.rs` -- the sans-IO design kept, bytes in and bytes out and no runtime, and the crate's own message model (`Request`, `Response`, `Fields`, `Limits`, `Error`) in place of the `http` crate's: HTTP/1.1, HTTP/2 and HTTP/3 share one model of a message, and every length is bounded by the caller
 - `ureq-proto:src/ext.rs` -> `src/lib.rs` -- `HeaderIterExt::has` as `Fields::lists`, a value read as bytes in place of `http`'s text and its empty elements passed over: a field's value is bytes, and RFC 9110 section 5.6.1 asks a recipient to pass over empty elements
+- `h2:src/lib.rs` -> `src/http2/mod.rs` -- the module's design and its errors' split, as one machine a connection with no handle, future or waker: one owner drives one machine by `receive`, `event` and `transmit`, and commands by stream (decision 0436)
+- `h2:src/client.rs` -> `src/http2/mod.rs` -- what a client may do, as `Client`'s commands and events, its form written anew: no handle, no future, no waker, one owner (decision 0436)
+- `h2:src/server.rs` -> `src/http2/mod.rs` -- what a server may do, as `Server`'s commands and events, its form written anew: no handle, no future, no waker, one owner (decision 0436)
+- `h2:src/share.rs` -> `src/http2/mod.rs` -- sending content within the windows and giving a window back, as `send`, `capacity` and `consume`, with no buffered sending: `send` writes what the windows and `Limits::output` allow and says how much, and no queue holds the rest, which stays the caller's
+- `h2:src/error.rs` -> `src/http2/mod.rs` -- the errors, as `Violation`, `Ending` and `Unsendable`, with no input or output error among them: the connection reads and writes no socket, its driver does
+- `h2:src/proto/mod.rs` -> `src/http2/mod.rs` -- the limits' defaults, as `Limits`, each the caller's and conservative by default: h2's defaults, no limit of streams and a field list of 16 MiB, leave a server that sets nothing open to the floods of 2023 to 2026 (API-1118)
+- `h2:src/frame/mod.rs` -> `src/http2/frame.rs` -- the frame types and the read of a frame's payload, each refusal named by the error code RFC 9113 gives it, and PUSH_PROMISE left out: a refusal is answered as the section defining its frame asks, and server push is refused (RFC 9113 section 8.4)
+- `h2:src/frame/head.rs` -> `src/http2/frame.rs` -- a frame's head, as `Head`, read from its nine bytes and written into the caller's buffer: the standard library's buffers serve in place of the `bytes` crate
+- `h2:src/frame/stream_id.rs` -> `src/http2/frame.rs` -- `StreamId`, the identifier after the last `None` in place of `StreamIdOverflow` and its methods named in whole words: an `Option` says what an error type of its own said, and atomos names by its rules (`## Names`)
+- `h2:src/frame/reason.rs` -> `src/http2/frame.rs` -- `Reason` as `ErrorCode`: RFC 9113 section 7 names them error codes
+- `h2:src/frame/util.rs` -> `src/http2/frame.rs` -- padding removed, as `unpadded`, a slice of the payload in place of a trimmed `Bytes`: the standard library's slices serve in place of the `bytes` crate
+- `h2:src/frame/data.rs` -> `src/http2/frame.rs` -- DATA read, and written into the caller's buffer: the connection writes every frame into a buffer the driver sends
+- `h2:src/frame/headers.rs` -> `src/http2/frame.rs` -- HEADERS' and CONTINUATION's fragments read, a priority in HEADERS read only to be judged, and a block written in frames into the caller's buffer: RFC 9113 section 5.3.2 deprecated the priority signal, and the connection writes every frame into a buffer the driver sends
+- `h2:src/frame/priority.rs` -> `src/http2/frame.rs` -- PRIORITY read and checked, its dependency never applied: RFC 9113 section 5.3 deprecated the priority tree
+- `h2:src/frame/reset.rs` -> `src/http2/frame.rs` -- RST_STREAM read, and written into the caller's buffer: the connection writes every frame into a buffer the driver sends
+- `h2:src/frame/settings.rs` -> `src/http2/frame.rs` -- SETTINGS read, checked and written, the extended CONNECT's setting left out: RFC 8441's extended CONNECT is not offered
+- `h2:src/frame/ping.rs` -> `src/http2/frame.rs` -- PING read, and written into the caller's buffer: the connection writes every frame into a buffer the driver sends
+- `h2:src/frame/go_away.rs` -> `src/http2/frame.rs` -- GOAWAY read, and written with the code alone, a peer's debug data handed to the caller in `Event::GoAway`: debug data is the peer's diagnostics, and this endpoint sends none
+- `h2:src/frame/window_update.rs` -> `src/http2/frame.rs` -- WINDOW_UPDATE read, and written into the caller's buffer: the connection writes every frame into a buffer the driver sends
+- `h2:src/frame/headers.rs` -> `src/http2/fields.rs` -- the pseudo-fields and a field list's checks, as `read` and `Malformed`, read into the crate's own `Request`, `Response` and `Fields`, names held to lower case and values to RFC 9110's grammar, `:authority` and `Host` agreeing, `:scheme` the connection's own, a `101` refused, trailers held to the rules of HTTP/1.1's and the extended CONNECT's `:protocol` left out: one message model serves every version of HTTP, and two fields naming two authorities are RUSTSEC-2026-0388's class
+- `h2:src/proto/peer.rs` -> `src/http2/fields.rs` -- what a side expects of a field block, as `Expected`, read into the crate's own `Request` and `Response` in place of the `http` crate's: one message model serves every version of HTTP
+- `h2:src/proto/streams/state.rs` -> `src/http2/stream.rs` -- a stream's states, as each half's `Half`, the states reserved by PUSH_PROMISE left out: server push is not offered and is refused (RFC 9113 section 8.4)
+- `h2:src/proto/streams/flow_control.rs` -> `src/http2/stream.rs` -- a window, as `Window` and `Receiving`, a receiving window granted again as the caller says it consumed what came: content is handed out of the receive buffer without a copy, so the peer is granted only what the caller let go
+- `h2:src/proto/streams/stream.rs` -> `src/http2/stream.rs` -- a stream's record, as `Stream`, with no waker or queue, the caller's hold on a stream the peer opened counted until the caller lets it go: work a reset cancels is never more than the streams allowed (CVE-2023-44487)
+- `h2:src/codec/mod.rs` -> `src/http2/connection.rs` -- the frames read from the receive buffer and written to the send buffer, with no `tokio-util` framed reader or writer: the driver gives the bytes it read and sends what was written, so the machine keeps no input or output
+- `h2:src/codec/framed_read.rs` -> `src/http2/connection.rs` -- a frame's size and a field block's CONTINUATION frames bounded, each limit the caller's; every field block decoded before its stream's fate is decided, a PRIORITY frame of the wrong length a stream error, and a SETTINGS frame whose length is no multiple of six, an acknowledgement with a payload and a PING of other than eight bytes refused as `FRAME_SIZE_ERROR`: h2 answers a HEADERS frame whose stream depends on itself before decoding its block, so the peer's HPACK table and h2's part (RFC 7541 section 2.3.2), ends the connection for a PRIORITY frame's length where RFC 9113 section 6.3 asks a stream error, and answers `PROTOCOL_ERROR` where sections 6.5 and 6.7 ask `FRAME_SIZE_ERROR` (decision 0436); not-forwarded: waits for the owner
+- `h2:src/codec/framed_write.rs` -> `src/http2/connection.rs` -- frames written whole, into a buffer the driver sends and only as far as `Limits::output` allows: the content a connection holds before `transmit` is bounded however wide a peer opens its windows
+- `h2:src/codec/error.rs` -> `src/http2/connection.rs` -- a frame's refusals, each said with the section of RFC 9113 it breaks: a refusal is said where it arises, with what was refused
+- `h2:src/proto/connection.rs` -> `src/http2/connection.rs` -- the connection's phases and its end, one owner in place of `Arc<Mutex<Inner>>` and events in place of wakers: one machine a connection, owned by its driver, as §14 asks (decision 0436)
+- `h2:src/proto/error.rs` -> `src/http2/connection.rs` -- a stream's and a connection's errors told apart, with no input or output error: the connection reads and writes no socket, its driver does
+- `h2:src/proto/go_away.rs` -> `src/http2/connection.rs` -- going away, GOAWAY carrying the code and the last stream processed alone: this endpoint sends no debug data
+- `h2:src/proto/ping_pong.rs` -> `src/http2/connection.rs` -- PING answered and counted in a span the driver begins, with no PING of the user's and no `PingPong` handle: no command sends one, and the machine keeps no clock
+- `h2:src/proto/settings.rs` -> `src/http2/connection.rs` -- SETTINGS applied when they are acknowledged, and counted in a span the driver begins: a flood of SETTINGS ends the connection with `ENHANCE_YOUR_CALM`, and the machine keeps no clock (decision 0436)
+- `h2:src/proto/streams/counts.rs` -> `src/http2/connection.rs` -- the streams counted against the limits, a reset stream held against them until the caller lets its work go: the peer cannot open more work than the limit by resetting (CVE-2023-44487)
+- `h2:src/proto/streams/recv.rs` -> `src/http2/connection.rs` -- what is received on a stream, its windows and its floods, content handed out of the receive buffer without a copy, and a server's HEADERS on a client's idle stream ending the connection: the caller takes content where it lies, and RFC 9113 section 5.1.1 asks a connection error where h2 resets the stream; not-forwarded: waits for the owner
+- `h2:src/proto/streams/send.rs` -> `src/http2/connection.rs` -- what is sent on a stream, written only as far as the windows and `Limits::output` allow: no queue holds a caller's content
+- `h2:src/proto/streams/streams.rs` -> `src/http2/connection.rs` -- the streams kept and the reset ones remembered by count, the oldest let go, never by a clock: the machine keeps no clock, and h2 0.4.21 lets the oldest go past its maximum as well
+- `h2:src/proto/streams/store.rs` -> `src/http2/connection.rs` -- the streams by number, in a map of the standard library's in place of `slab` and `indexmap`: the crate keeps its one dependency, `thiserror` (decision 0436)
+- `h2:src/proto/streams/prioritize.rs` -> `src/http2/connection.rs` -- the connection's send window shared by the streams, with no queues, no capacity assigned and no scheduling: buffered sending is not taken, and RFC 9113 section 5.3 deprecated the priority tree
+- `h2:src/proto/streams/mod.rs` -> `src/http2/connection.rs` -- the streams' configuration, as `Limits`, each limit the caller's: a server that sets nothing is bounded all the same (API-1118)
+- `h2:src/hpack/mod.rs` -> `src/http2/hpack/mod.rs` -- the module's parts, names and values as bytes judged by the layer above: RFC 9113 section 8.2 is the layer above's, which reads what the decoder hands it
+- `h2:src/hpack/header.rs` -> `src/http2/hpack/mod.rs` -- a field's size in the dynamic table, of a name and a value as bytes in place of the typed `Header`, `Name` and `BytesStr`: the crate forbids `unsafe`, and h2's one `from_utf8_unchecked` goes with the typed header
+- `h2:src/hpack/header.rs` -> `src/http2/hpack/table.rs` -- the fields never indexed by value (`skip_value_index`), a field's sensitivity judged by its name and a sensitive field never matched against the dynamic table at all: a sensitive value is never compressed against what the table holds (RFC 7541 section 7.1)
+- `h2:src/hpack/decoder.rs` -> `src/http2/hpack/mod.rs` -- `DecoderError` as `Undecodable`, each refusal a sentence naming RFC 7541's section, and `InvalidRepresentation` and `InvalidIntegerPrefix`, which no input can reach, left out: a refusal says the rule it breaks
+- `h2:src/hpack/decoder.rs` -> `src/http2/hpack/static_table.rs` -- the static table, generated from RFC 7541 Appendix A by `tests/hpack_tables.rs`: a table a published source defines is generated from that source (CONTRIBUTING §5d rule 7)
+- `h2:src/hpack/decoder.rs` -> `src/http2/hpack/decoder.rs` -- the decoder, its integers, strings and dynamic table, its fields handed out borrowed and a block decoded whole, its refusals of UTF-8, a status and a pseudo-field and `NeedMore` left out, and a block after a lowered table size refused where it does not begin with the size update the lowering owes: nothing is allocated for a field but the table's entry, the layer above judges a field, and RFC 7541 section 4.2 asks the update, which nghttp2 refuses the same way and h2 does not; not-forwarded: waits for the owner
+- `h2:src/hpack/encoder.rs` -> `src/http2/hpack/encoder.rs` -- the encoder and its size updates, its fields names and values of bytes written straight after the caller's block, with no scratch buffer of its own: the encoder writes into the caller's buffer, so nothing is copied twice
+- `h2:src/hpack/table.rs` -> `src/http2/hpack/table.rs` -- the encoder's table and its Robin Hood index, names and values as bytes hashed by FNV-1a written here: neither the `fnv` crate nor h2's typed header is taken
+- `h2:src/hpack/huffman/mod.rs` -> `src/http2/hpack/huffman/mod.rs` -- the Huffman code's entry points, the tests' random strings drawn by proptest rather than a seeded generator: a failing case is kept beside its test (CONTRIBUTING §5d rule 51)
+- `h2:src/hpack/huffman/decode.rs` -> `src/http2/hpack/huffman/decode.rs` -- the decoder, twelve bits a look, decoding into a `Vec` it takes back on a refusal, with no cast: the crate's lints refuse a cast that may lose bits
+- `h2:src/hpack/huffman/decode.rs` -> `src/http2/hpack/huffman/table.rs` -- the fast table, carried as data rather than built by a constant function: it is generated by `tests/hpack_tables.rs` and held to it
+- `h2:src/hpack/huffman/encode.rs` -> `src/http2/hpack/huffman/encode.rs` -- the encoder, writing four octets at a time into a `Vec`, with no cast: the crate's lints refuse a cast that may lose bits
+- `h2:src/hpack/huffman/table.rs` -> `src/http2/hpack/huffman/table.rs` -- generated from RFC 7541 Appendix B by `tests/hpack_tables.rs`, its layout h2's: a table a published source defines is generated from that source (CONTRIBUTING §5d rule 7)
+- `h2:src/hpack/test/mod.rs` -> `src/http2/hpack/tests.rs` -- the tests' module, the decoder and the encoder held together in one file of `hpack`'s: the module's tests stand beside it
+- `h2:src/hpack/test/fixture.rs` -> `src/http2/hpack/tests.rs` -- hpack-test-case's stories, carried in a plain form of lines and read with no JSON reader: the crate keeps its one dependency, and a story's fields stand once (`## Licence`, HPACK's test stories)
+- `h2:src/hpack/test/fuzz.rs` -> `src/http2/hpack/tests.rs` -- random field lists encoded and decoded, drawn by proptest with the sizes acknowledged to the decoder one by one, and the decoder held to its bounds over any octets, RFC 7541 Appendix C's examples beside them atomos's own: a failing case is kept beside its test (CONTRIBUTING §5d rule 51)
 - own -> `src/authority.rs`
 - own -> `src/forwarding.rs`
 - own -> `src/grammar.rs`
+- own -> `src/http2/hpack/harness.rs` -- the fuzz target's way in
 - own -> `src/multipart.rs` -- written from RFC 7578 and RFC 2046 section 5.1; ureq-proto reads no body's format
 - own -> `src/observer/body.rs`
 - own -> `src/observer/head.rs`

@@ -62,6 +62,7 @@ mod content;
 pub mod forwarding;
 mod framing;
 mod grammar;
+pub mod http2;
 pub mod multipart;
 pub mod observer;
 mod parameter;
@@ -70,6 +71,8 @@ mod response;
 pub mod server;
 
 use std::fmt;
+use std::ops::Range;
+use std::sync::Arc;
 
 pub use authority::{Authority, Hostless, Scheme, Target};
 pub use content::{Decoder, Encoder, Malformed, Piece, Unwritten};
@@ -294,14 +297,29 @@ pub enum Invalid {
 }
 
 /// A field of a head: its name, a token, and its value, without the white
-/// space around it -- held in one allocation, the name's bytes before the
-/// value's.
-#[derive(Clone, PartialEq, Eq)]
+/// space around it -- the name's bytes before the value's in one
+/// allocation, its own or the one every field of a message read from
+/// HTTP/2 shares, so that reading a message costs one allocation for all
+/// its fields and a field's copy none.
+#[derive(Clone)]
 pub struct Field {
-    bytes: Box<[u8]>,
-    /// The name's length: where the value begins.
+    bytes: Arc<[u8]>,
+    /// Where the name begins.
+    start: usize,
+    /// Where the name ends and the value begins.
     name: usize,
+    /// Where the value ends.
+    end: usize,
 }
+
+impl PartialEq for Field {
+    fn eq(&self, other: &Self) -> bool {
+        self.bytes[self.start..self.end] == other.bytes[other.start..other.end]
+            && self.name - self.start == other.name - other.start
+    }
+}
+
+impl Eq for Field {}
 
 impl fmt::Debug for Field {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -332,28 +350,51 @@ impl Field {
         Ok(Self::trusted(name.as_bytes(), value))
     }
 
-    /// The field `name: value`, both held to the grammar already.
+    /// The field `name: value`, both held to the grammar already: one
+    /// allocation of its own.
     fn trusted(name: &[u8], value: &[u8]) -> Self {
-        let mut bytes = Vec::with_capacity(name.len() + value.len());
-        bytes.extend_from_slice(name);
-        bytes.extend_from_slice(value);
+        // Allocated once at its length, then copied into as two slices: an
+        // iterator of the bytes themselves copies them one by one.
+        let mut bytes: Arc<[u8]> = std::iter::repeat_n(0, name.len() + value.len()).collect();
+        let (head, tail) = Arc::make_mut(&mut bytes).split_at_mut(name.len());
+        head.copy_from_slice(name);
+        tail.copy_from_slice(value);
         Self {
-            bytes: bytes.into_boxed_slice(),
+            bytes,
+            start: 0,
             name: name.len(),
+            end: name.len() + value.len(),
         }
+    }
+
+    /// The field whose name is `name` of `bytes` and whose value is the
+    /// bytes after it up to `end`, both held to the grammar already: the
+    /// allocation shared, none of its own.
+    fn shared(bytes: &Arc<[u8]>, name: Range<usize>, end: usize) -> Self {
+        Self {
+            bytes: Arc::clone(bytes),
+            start: name.start,
+            name: name.end,
+            end,
+        }
+    }
+
+    /// Its name's bytes, as it was written.
+    fn name_bytes(&self) -> &[u8] {
+        &self.bytes[self.start..self.name]
     }
 
     /// Its name, as it was written.
     #[must_use]
     pub fn name(&self) -> &str {
         // A token is ASCII, and so UTF-8.
-        std::str::from_utf8(&self.bytes[..self.name]).unwrap_or_default()
+        std::str::from_utf8(self.name_bytes()).unwrap_or_default()
     }
 
     /// Its value.
     #[must_use]
     pub fn value(&self) -> &[u8] {
-        &self.bytes[self.name..]
+        &self.bytes[self.name..self.end]
     }
 
     /// Its value as text, where it is UTF-8.
@@ -366,7 +407,7 @@ impl Field {
     /// regard to case (RFC 9110 section 5.1).
     #[must_use]
     pub fn named(&self, name: &str) -> bool {
-        self.bytes[..self.name].eq_ignore_ascii_case(name.as_bytes())
+        self.name_bytes().eq_ignore_ascii_case(name.as_bytes())
     }
 }
 
@@ -466,7 +507,7 @@ impl Fields {
     /// The fields written, each `name: value` and its line's end.
     fn write(&self, out: &mut Vec<u8>) {
         for field in &self.0 {
-            write_field(out, &field.bytes[..field.name], field.value());
+            write_field(out, field.name_bytes(), field.value());
         }
     }
 }

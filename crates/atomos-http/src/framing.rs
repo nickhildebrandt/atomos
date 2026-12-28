@@ -49,19 +49,8 @@ impl Framing {
         match self {
             Self::Empty => {}
             Self::Length(length) => {
-                // At most twenty decimal digits, written on the stack.
-                let mut digits = [0_u8; 20];
-                let mut at = digits.len();
-                let mut rest = length;
-                loop {
-                    at -= 1;
-                    digits[at] = b'0' + u8::try_from(rest % 10).unwrap_or(0);
-                    rest /= 10;
-                    if rest == 0 {
-                        break;
-                    }
-                }
-                crate::write_field(out, b"Content-Length", &digits[at..]);
+                let mut buffer = [0_u8; 20];
+                crate::write_field(out, b"Content-Length", digits(length, &mut buffer));
             }
             Self::Chunked => crate::write_field(out, b"Transfer-Encoding", b"chunked"),
         }
@@ -272,8 +261,24 @@ impl Method {
     }
 }
 
+/// `value`'s decimal digits, written on the stack into `buffer`: at most
+/// twenty, as many as a `u64` has.
+pub(crate) fn digits(value: u64, buffer: &mut [u8; 20]) -> &[u8] {
+    let mut at = buffer.len();
+    let mut rest = value;
+    loop {
+        at -= 1;
+        buffer[at] = b'0' + u8::try_from(rest % 10).unwrap_or(0);
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    &buffer[at..]
+}
+
 /// The number `digits` writes in decimal digits alone, where it fits.
-fn decimal(digits: &[u8]) -> Option<u64> {
+pub(crate) fn decimal(digits: &[u8]) -> Option<u64> {
     if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
         return None;
     }
