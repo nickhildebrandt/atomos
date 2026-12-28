@@ -28,7 +28,7 @@ crates/atomos-cli/src/testing/mod.rs	101	open: M0.496, until 2027-01-31: `atomos
 crates/atomos-cli/src/testing/qemu/mod.rs	41	open: M0.496, until 2027-01-31: QEMU and its TPM started for a described machine, which only a host that runs QEMU reaches: measured by the QEMU tests, for the machines' list (Q-708)
 crates/atomos-cli/src/testing/running.rs	119	open: M0.496, until 2027-01-31: a whole run of an image, its first boot and its breaking boot, behind a launcher seam on the harness's start of a machine, which lets machines standing in on their lines reach it (coverharness built it on 1dcd09e5cd; its port to the merged testing/qemu.rs is the row's)
 crates/atomos-cli/src/validate.rs	4
-crates/atomos-cli/src/vault.rs	20
+crates/atomos-cli/src/vault.rs	18
 crates/atomos-config/src/expectations/wire/mod.rs	3
 crates/atomos-config/src/expectations/wire/world.rs	1
 crates/atomos-config/src/project/assemble.rs	3
@@ -66,7 +66,7 @@ crates/atomos-modules/src/ssh.rs	2
 crates/atomos-modules/src/storage.rs	5
 crates/atomos-modules/src/trust/mod.rs	1
 crates/atomos-output/src/board.rs	7
-crates/atomos-output/src/lib.rs	10
+crates/atomos-output/src/lib.rs	7
 crates/atomos-output/src/route.rs	11
 crates/atomos-output/src/summary.rs	2
 crates/atomos-provider-simulator/src/lib.rs	1
