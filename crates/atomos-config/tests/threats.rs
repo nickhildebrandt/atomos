@@ -158,6 +158,7 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
         names,
         [
             "api.met.no",
+            "chromiumdash.appspot.com",
             "club.example.org",
             "deb.debian.org",
             "digicert.com",
