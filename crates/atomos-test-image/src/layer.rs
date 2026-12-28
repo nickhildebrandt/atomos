@@ -199,7 +199,7 @@ impl std::fmt::Debug for Entry {
 
 /// Every entry of the test's layer for `fitting`, of an image that says
 /// `said` of itself in its sections, its test line `line` -- in the order the archive holds
-/// them: the daemon and its parts, the tunnels' profiles with the test's
+/// them: the journal on the console, the daemon and its parts, the tunnels' profiles with the test's
 /// devices, the world's trust, the keyring's short periods, the updater's
 /// words, the vault, the radios,
 /// the stand-in for Setup, the files a test stands in with, the fixtures,
@@ -224,6 +224,16 @@ pub fn entries(
             content,
         });
     };
+    // The journal on the console as a drop-in of journald's, which the
+    // daemon can take away for the attack round, as the kernel's parameter
+    // could not be (measurement 0491).
+    let (forwarding, forwarded) = atomos_test_world::JOURNAL_ON_THE_CONSOLE;
+    lay(
+        Fitting::JournalOnTheConsole,
+        forwarding,
+        0o644,
+        Content::File(forwarded.as_bytes().to_vec()),
+    );
     for (path, mode, content) in daemon(fitting.daemon, said) {
         lay(Fitting::Daemon, &path, mode, content);
     }

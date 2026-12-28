@@ -52,7 +52,7 @@ const ADMINISTRATOR_UNITS: &str = "/etc/systemd/system";
 /// The section of a unit a breaker's drop-in, or the unit it adds, writes
 /// its lines in: the sections systemd reads in the units the breakers
 /// change (systemd.unit(5), systemd.service(5), systemd.socket(5),
-/// systemd.timer(5)).
+/// systemd.timer(5), systemd.slice(5), systemd.scope(5)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Section {
     /// `[Unit]`, of every unit.
@@ -69,6 +69,8 @@ pub(super) enum Section {
     Install,
     /// `[Slice]`, of a slice: a layer's (decision 0152).
     Slice,
+    /// `[Scope]`, of a scope: the service manager's (decision 0152).
+    Scope,
 }
 
 impl Section {
@@ -82,6 +84,7 @@ impl Section {
             Self::Path => "[Path]",
             Self::Install => "[Install]",
             Self::Slice => "[Slice]",
+            Self::Scope => "[Scope]",
         }
     }
 }
