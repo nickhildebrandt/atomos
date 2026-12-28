@@ -44,6 +44,7 @@ pub(crate) mod help;
 pub(crate) mod hosted_sound;
 pub(crate) mod inhibitions;
 pub(crate) mod kept;
+pub(crate) mod keyring_order;
 pub(crate) mod kiosk;
 pub(crate) mod kiosk_memory;
 pub(crate) mod kiosk_session;

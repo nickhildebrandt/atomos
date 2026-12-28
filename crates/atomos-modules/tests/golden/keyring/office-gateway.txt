@@ -5,8 +5,8 @@
 Description=Open this machine's vault and hold it
 DefaultDependencies=no
 Conflicts=shutdown.target
-Wants=var-lib-atomos\x2dkeyring-vault.mount
-After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service var-lib-atomos\x2dkeyring-vault.mount
+Wants=systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
 Before=sysinit.target shutdown.target
 
 [Service]
@@ -28,7 +28,7 @@ RuntimeDirectory=atomos-keyring
 RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/notify
-BindReadOnlyPaths=-/run/dbus
+BindReadOnlyPaths=/run/dbus
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
 ReadWritePaths=-/var/lib/atomos-keyring/vault
@@ -145,6 +145,10 @@ X-AtomosStartedBecause=what needs a secret of the vault is held back at every st
 # a network starts before it.
 FailureAction=halt
 Before=network-pre.target
+== /etc/tmpfiles.d/atomos-keyring.conf  file, 0644, 0:0
+# Written by atomos: the system bus's directory, there before the keyring starts, which it is shown whatever starts first (decision 0327 as amended 2026-12-28).
+# Changes here are replaced on the next build; change the configuration instead.
+d /run/dbus 0755 root root -
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

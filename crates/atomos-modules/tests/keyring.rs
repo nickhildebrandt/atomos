@@ -141,8 +141,11 @@ fn the_keyring_the_tpm_opens_the_vault_for_runs_in_the_moment_with_the_tpm_alone
         "\nBefore=sysinit.target shutdown.target\n",
         "\nConflicts=shutdown.target\n",
         "\nTimeoutStartSec=1min\n",
+        // And after systemd's tmpfiles, which make the bus's directory its
+        // `/run` binds (decision 0327 as amended 2026-12-28).
         "\nAfter=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
-         systemd-pcrmachine.service systemd-pcrfs-root.service\n",
+         systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service\n",
+        "\nWants=systemd-tmpfiles-setup.service\n",
         "\nDevicePolicy=closed\n",
         "\nDeviceAllow=/dev/tpmrm0 rw\n",
         "\nSupplementaryGroups=tss\n",

@@ -136,8 +136,8 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Open this machine's vault and hold it
-Wants=var-lib-atomos\x2dkeyring-vault.mount
-After=dbus.service var-lib-atomos\x2dkeyring-vault.mount
+Wants=systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
+After=dbus.service systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
 Before=systemd-ask-password-wall.service
 
 [Service]
@@ -158,7 +158,7 @@ RuntimeDirectory=atomos-keyring
 RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/notify
-BindReadOnlyPaths=-/run/dbus
+BindReadOnlyPaths=/run/dbus
 BindPaths=/run/systemd/ask-password
 BindReadOnlyPaths=-/run/atomos-early
 ReadWritePaths=-/var/lib/atomos-keyring/vault
@@ -266,6 +266,10 @@ WantedBy=multi-user.target
 X-AtomosStartedBecause=what needs a secret of the vault is held back at every start until the vault is open
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0
+== /etc/tmpfiles.d/atomos-keyring.conf  file, 0644, 0:0
+# Written by atomos: the system bus's directory, there before the keyring starts, which it is shown whatever starts first (decision 0327 as amended 2026-12-28).
+# Changes here are replaced on the next build; change the configuration instead.
+d /run/dbus 0755 root root -
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

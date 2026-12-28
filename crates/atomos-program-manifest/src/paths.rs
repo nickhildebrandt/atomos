@@ -125,7 +125,11 @@ pub struct Shown {
     pub path: String,
     /// Whether the program cannot start without it: a path another service
     /// makes, which may not be there yet, is left out where it is not
-    /// (systemd's `-`).
+    /// (systemd's `-`). The bind is made once, as the program starts, and a
+    /// path left out then stays out for the program's life, made later or
+    /// not: so a path is left out only where its caller says why it may be
+    /// missing and what the program does without it, never one the program
+    /// waits for (decision 0327 as amended 2026-12-28).
     pub needed: bool,
     /// Whether it writes there (`BindPaths=`) rather than reads
     /// (`BindReadOnlyPaths=`): a directory it leaves what another reads in.
@@ -185,7 +189,10 @@ pub const NOTIFY_SOCKET: &str = "/run/systemd/notify";
 
 /// The system bus's directory, which the unit module shows a case of
 /// root's that reaches the manager over it (`Root::acts_on_the_manager`):
-/// the directory rather than its socket, which a restarted bus makes anew.
+/// the directory rather than its socket, which a restarted bus makes anew,
+/// and one the unit cannot start without -- a bind is made once, as the
+/// unit starts, and a directory left out then would never be there for it,
+/// made later or not (decision 0327 as amended 2026-12-28).
 pub const BUS_DIRECTORY: &str = "/run/dbus";
 
 /// How a program sees `/dev` ([`crate::ProgramManifest::dev`]).
