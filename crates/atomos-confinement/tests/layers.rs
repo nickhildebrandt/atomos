@@ -12,11 +12,14 @@
 //! crate should find.
 
 use std::io::ErrorKind;
+use std::os::fd::AsFd as _;
 
 use atomos_confinement::layers::{
-    Error, Limits, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
+    Beneath, Error, Limits, forbid_privileges, limit_resources, restrict_access,
+    restrict_system_calls,
 };
 use atomos_confinement::system_calls::AllowList;
+use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit};
 use atomos_syscall_process::Errno;
 
@@ -48,6 +51,8 @@ fn unchanged() -> Limits {
     }
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition, fault-injection.
+/// Oracle: observation (the limits as getrlimit(2) reads them from the kernel).
 #[test]
 fn the_limits_are_laid_soft_and_hard_and_a_dump_s_is_nought() {
     let limits = unchanged();
@@ -117,6 +122,8 @@ fn started_without_privileges() -> bool {
         .any(|line| line == "NoNewPrivs:\t1")
 }
 
+/// Verifies: REQ-PERM-122. Technique: state-transition.
+/// Oracle: observation (the kernel's answers to the confined thread).
 #[test]
 fn a_thread_confined_by_the_three_layers_opens_nothing_and_makes_its_calls() {
     assert!(
@@ -128,10 +135,10 @@ fn a_thread_confined_by_the_three_layers_opens_nothing_and_makes_its_calls() {
     list.push_str("openat\ngetppid\n");
     let list = AllowList::read(&list).expect("a list");
     let confined = std::thread::spawn(move || {
-        let before = restrict_access();
+        let before = restrict_access(&[]);
         let unfiltered = restrict_system_calls(&list);
         forbid_privileges().expect("laid");
-        restrict_access().expect("laid");
+        restrict_access(&[]).expect("laid");
         restrict_system_calls(&list).expect("laid");
         let parent = std::os::unix::process::parent_id();
         let opened = std::fs::File::open("/etc/hostname").map(drop);
@@ -159,4 +166,43 @@ fn a_thread_confined_by_the_three_layers_opens_nothing_and_makes_its_calls() {
     assert_eq!(atomos_syscall::process::dumpable(), Ok(false));
     // The rest of the process is not confined.
     std::fs::File::open("/etc/hostname").expect("opened here");
+}
+
+/// Verifies: REQ-OPS-5. Technique: equivalence partitioning (the folder
+/// handed, a folder beside it). Oracle: the kernel's answer to each open.
+#[test]
+fn a_thread_granted_rights_beneath_a_folder_it_was_handed_reaches_that_folder_alone() {
+    let place = tempfile::tempdir().expect("a directory");
+    std::fs::create_dir(place.path().join("handed")).expect("made");
+    std::fs::write(place.path().join("handed/inside"), b"in").expect("written");
+    std::fs::write(place.path().join("beside"), b"out").expect("written");
+    let handed = std::fs::File::open(place.path().join("handed")).expect("opened");
+    let file = std::fs::File::open(place.path().join("beside")).expect("opened");
+    let root = place.path().to_owned();
+    let (refused, read, beside) = std::thread::spawn(move || {
+        forbid_privileges().expect("laid");
+        // A folder's right on a file is no grant.
+        let refused = restrict_access(&[Beneath {
+            descriptor: file.as_fd(),
+            access: AccessFs::READ_DIR,
+        }]);
+        restrict_access(&[Beneath {
+            descriptor: handed.as_fd(),
+            access: AccessFs::READ_FILE | AccessFs::READ_DIR,
+        }])
+        .expect("laid");
+        (
+            refused,
+            std::fs::read(root.join("handed/inside")).map_err(|error| error.kind()),
+            std::fs::read(root.join("beside")).map_err(|error| error.kind()),
+        )
+    })
+    .join()
+    .expect("the thread ended");
+    assert!(
+        matches!(refused, Err(Error::Grant(Errno::INVAL))),
+        "{refused:?}"
+    );
+    assert_eq!(read, Ok(b"in".to_vec()));
+    assert_eq!(beside, Err(ErrorKind::PermissionDenied));
 }

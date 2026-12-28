@@ -117,9 +117,9 @@ impl Origin for Gathering {
         let mut read = counted.lock().unwrap_or_else(PoisonError::into_inner);
         *read += 1;
         all.notify_all();
-        let (read, waited) = all
-            .wait_timeout_while(read, Timeout::Answer.duration(), |read| *read < self.count)
-            .unwrap_or_else(PoisonError::into_inner);
+        let (read, waited) =
+            atomos_testkit::waited::notified(all, read, Timeout::Answer, |read| *read < self.count)
+                .unwrap_or_else(PoisonError::into_inner);
         assert!(!waited.timed_out(), "{} of {} asked", *read, self.count);
         drop(read);
         http::Answer::new(200)
@@ -161,7 +161,7 @@ fn measured(directory: &Path) {
     std::fs::create_dir(&cache).expect("made");
     let url = read("url");
     let fetcher = Fetcher::new(
-        atomos_https::Client::trusting_only(atomos_https::policy::FORECASTS, &read("pem"))
+        atomos_https::Client::trusting_only(atomos_http_agent::policy::FORECASTS, &read("pem"))
             .expect("a client")
             .reaching(&url),
         &url,

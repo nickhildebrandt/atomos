@@ -33,7 +33,7 @@ mod dhcp;
 pub(crate) mod forged;
 mod layout;
 pub(crate) mod lookup;
-mod pages;
+pub(crate) mod pages;
 mod ports;
 pub(crate) mod ppp;
 mod provider;
@@ -51,6 +51,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
+
+use atomos_test_world::answer::{Speaker, Verdict};
+use atomos_test_world::summary::{self, Summary};
 
 use self::audits::audited;
 use self::crossing::answering;
@@ -350,10 +353,6 @@ pub(crate) fn handed() -> Result<Option<Handed>, atomos_test_world::handed::Unha
 /// was handed nothing, which makes no prober; and false, said on its line
 /// as the prober's `probed nothing`, where a file it was handed does not
 /// unpack.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub(crate) fn probed(
     handed: Result<Option<Handed>, atomos_test_world::handed::Unhanded>,
     run: impl FnOnce(&Handed) -> bool,
@@ -361,7 +360,10 @@ pub(crate) fn probed(
     match handed {
         Ok(handed) => handed.is_none_or(|handed| run(&handed)),
         Err(why) => {
-            println!("TESTD probed nothing\t{}", atomos_error::said(&why));
+            crate::said::line(&format!(
+                "TESTD probed nothing\t{}",
+                atomos_error::said(&why)
+            ));
             false
         }
     }
@@ -939,6 +941,7 @@ impl Prober {
             &requested,
             (status, seconds, &held),
             should,
+            &output_within,
         ))
     }
 }
@@ -1049,8 +1052,12 @@ fn asker(claim: &Claim) -> Option<Asker<'_>> {
 /// of every round). Beside the names, the client that holds a lease is
 /// made known on every network a flood is sent on ([`flooded_on`]), which
 /// the floods, one after another, then wait for no more (at c4329a0a: five
-/// of them, twelve seconds each). Each asked `afresh` where so asked, as
-/// [`Prober::answered`] asks it.
+/// of them, twelve seconds each). The names after the scans, never beside
+/// them: a name refused is proven by a time -- not given within the fifteen
+/// seconds the service that names the leases takes -- and a scan beside it
+/// loads the machine that service runs on, so that a name given late would
+/// read as refused (measurement 0342). Each asked `afresh` where so asked,
+/// as [`Prober::answered`] asks it.
 fn answered_beside_each_other(
     prober: &Prober,
     claims: &[&Claim],
@@ -1176,19 +1183,18 @@ fn flooded_on(claim: &Claim) -> Option<&str> {
 /// operator's own tests, which this round would ask again while the machine
 /// settles: each is asked once, on the line, when whoever runs both machines
 /// has heard the machine answer for itself -- asked before, a test asked once
-/// would be asked of a machine still coming up. Each claim asked `afresh`
-/// in a round after the first: the machine may have been broken since the
-/// prober took its lease, and what it hands out is asked of it again.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// would be asked of a machine still coming up. Begun by the line of round
+/// `number`; each claim asked afresh in a round after the first: the
+/// machine may have been broken since the prober took its lease, and what
+/// it hands out is asked of it again.
 fn asked_round(
     prober: &Prober,
     claims: &[Claim],
     clock: &impl atomos_monotonic::Clock,
-    afresh: bool,
+    number: u32,
 ) {
+    crate::said::line(&summary::begun(Speaker::Prober, number));
+    let afresh = number > 1;
     // The machine as it is now, asked once for this pass.
     prober.unsettled();
     let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
@@ -1232,35 +1238,43 @@ fn asked_round(
         },
     );
 
-    let failed = answers.iter().filter(|(_, answer)| answer.fails()).count();
-    println!(
-        "TESTD probed summary {} answered, {failed} failed",
-        answers.len() - failed
+    crate::said::line(
+        &Summary::of(
+            Speaker::Prober,
+            answers
+                .iter()
+                .filter_map(|(_, answer)| Verdict::named(answer.word())),
+            0,
+        )
+        .written(),
     );
+}
+
+/// The first round of a prober handed nothing to ask: begun, and summed up
+/// as none.
+fn unasked_round() -> [String; 2] {
+    [
+        summary::begun(Speaker::Prober, 1),
+        Summary::of(Speaker::Prober, [], 0).written(),
+    ]
 }
 
 /// The prober's answer to `claim`, asking it having taken `took`, said on
 /// its line with the network it was asked from -- after the prober's own
 /// state in each namespace it stands in, where the claim failed asked from
 /// a network ([`beside`]).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) {
-    for line in probed_lines(
+    crate::said::answered(&probed_lines(
         prober,
         claim,
         (answer, took, crate::answer::now()),
         beside::run,
-    ) {
-        println!("{line}");
-    }
+    ));
 }
 
 /// What the prober says of `claim`, its answer, how long asking it took and
-/// when it was given: the answer's line, after the prober's own state, read
-/// by `run`, where the claim failed asked from a network.
+/// when it was given: the answer's lines, after the prober's own state,
+/// read by `run`, where the claim failed asked from a network.
 fn probed_lines(
     prober: &Prober,
     claim: &Claim,
@@ -1273,7 +1287,7 @@ fn probed_lines(
     } else {
         Vec::new()
     };
-    lines.push(answer.line(
+    lines.extend(answer.lines(
         atomos_test_world::answer::Speaker::Prober,
         claim,
         (from, took, at),
@@ -1283,17 +1297,13 @@ fn probed_lines(
 
 /// What became of a disturbance's `gone` or `back`: the word and the
 /// service, and after a tab why nothing was done.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn said_served(word: &str, service: Service, done: Result<usize, String>) {
     let service = service.word();
-    match done {
-        Ok(0) => println!("TESTD probed {word} {service}\tthe prober serves none"),
-        Ok(_) => println!("TESTD probed {word} {service}"),
-        Err(why) => println!("TESTD probed {word} {service}\t{why}"),
-    }
+    crate::said::line(&match done {
+        Ok(0) => format!("TESTD probed {word} {service}\tthe prober serves none"),
+        Ok(_) => format!("TESTD probed {word} {service}"),
+        Err(why) => format!("TESTD probed {word} {service}\t{why}"),
+    });
 }
 
 /// The claims handed, the claims file's `contents`: every one, which the
@@ -1313,12 +1323,8 @@ fn stood_for_and_asked(contents: &str, left_out: &str) -> (Vec<Claim>, Vec<Claim
 /// Stand on the wires and answer every claim that is asked from a network,
 /// printing each answer as the daemon prints its own, after `probed` -- and
 /// then stay there, the world the machine asks, until stopped: asked again on
-/// its line, where it has one. False where it could not stand on them.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-pub(crate) fn run_handed(handed: &Handed) -> bool {
+/// its `line`, where it has one. False where it could not stand on them.
+pub(crate) fn run_handed(handed: &Handed, line: Option<&std::fs::File>) -> bool {
     let (every, claims) = stood_for_and_asked(&handed.claims, &handed.left_out);
     let prober = handed
         .written
@@ -1348,15 +1354,15 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     let mut prober = match prober {
         Ok(prober) => prober,
         Err(why) => {
-            println!("TESTD probed nothing\t{why}");
+            crate::said::line(&format!("TESTD probed nothing\t{why}"));
             return false;
         }
     };
 
     if handed.unasked {
-        println!("TESTD probed summary 0 answered, 0 failed");
+        crate::said::lines(unasked_round().iter().map(String::as_str));
     } else {
-        asked_round(&prober, &claims, &atomos_monotonic::Monotonic, false);
+        asked_round(&prober, &claims, &atomos_monotonic::Monotonic, 1);
     }
     // Asked on its line, where it has one: a round of its own -- the machine
     // after something was done to it -- and one claim at a time, once each
@@ -1364,19 +1370,18 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     // asked again once it is mended (docs/boot/testd.md, "Asked on its
     // line").
     let mut rounds = 1;
-    crate::asked::serve(|command| {
+    crate::asked::serve(line, |command| {
         let (id, when) = match command {
             crate::asked::Command::Round => {
                 rounds += 1;
-                println!("TESTD probed round {rounds}");
-                asked_round(&prober, &claims, &atomos_monotonic::Monotonic, true);
+                asked_round(&prober, &claims, &atomos_monotonic::Monotonic, rounds);
                 return;
             }
             crate::asked::Command::At(network, address) => {
-                match prober.moved(&network, address) {
-                    Ok(()) => println!("TESTD probed at {network} {address}"),
-                    Err(why) => println!("TESTD probed at {network} {address}\t{why}"),
-                }
+                crate::said::line(&match prober.moved(&network, address) {
+                    Ok(()) => format!("TESTD probed at {network} {address}"),
+                    Err(why) => format!("TESTD probed at {network} {address}\t{why}"),
+                });
                 return;
             }
             crate::asked::Command::Gone(service) => {
@@ -1391,7 +1396,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
             crate::asked::Command::Beyond(id) => (id, tls::When::Beyond),
             _ => return,
         };
-        println!("{}", said_again(&prober, &claims, &id, when));
+        crate::said::answered(&said_again(&prober, &claims, &id, when));
     });
     // And then it stays the world, whatever it was handed: the machine on
     // the other end of its wires still asks it for names, an address and the
@@ -1410,7 +1415,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
 /// last asked -- or, [`tls::When::Beyond`], a certificate's horizon judged
 /// one second past the last instant it lasts, as the breaking run asks it
 /// (`beyond <id>`), where only a `tls` claim with a horizon is asked.
-fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> String {
+fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> Vec<String> {
     let answered = crate::claim::by_id(claims, id).and_then(|claim| {
         let answer = match when {
             tls::When::Now => prober.answered_again(claim, true),
@@ -1422,22 +1427,24 @@ fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> S
         Some((claim, answer?))
     });
     match answered {
-        Some((claim, (answer, took))) => answer.line(
+        Some((claim, (answer, took))) => answer.lines(
             atomos_test_world::answer::Speaker::Prober,
             claim,
             (prober.asked_from(claim), took, crate::answer::now()),
         ),
-        None => atomos_test_world::answer::Answer {
-            reason: "not asked: no claim of the prober's".to_owned(),
-            at: Some(crate::answer::now()),
-            ..atomos_test_world::answer::Answer::new(
-                atomos_test_world::answer::Speaker::Prober,
-                atomos_test_world::answer::Verdict::Failed,
-                id,
-                "-",
-            )
-        }
-        .written(),
+        None => vec![
+            atomos_test_world::answer::Answer {
+                reason: "not asked: no claim of the prober's".to_owned(),
+                at: Some(crate::answer::now()),
+                ..atomos_test_world::answer::Answer::new(
+                    atomos_test_world::answer::Speaker::Prober,
+                    atomos_test_world::answer::Verdict::Failed,
+                    id,
+                    "-",
+                )
+            }
+            .written(),
+        ],
     }
 }
 
@@ -1469,9 +1476,27 @@ mod tests {
     use atomos_monotonic::{Clock, Moved};
 
     use super::layout::{networks, plan};
-    use super::{Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed};
+    use super::{
+        Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed, unasked_round,
+    };
     use crate::answer::Answer;
     use crate::settling::SETTLING;
+
+    /// Verifies: REQ-TEST-844. Technique: partition. Oracle: specification (a round begun and summed up, of none).
+    #[test]
+    fn a_prober_handed_nothing_to_ask_begins_its_round_and_sums_up_none() {
+        assert_eq!(
+            unasked_round(),
+            [
+                "TESTD probed round 1",
+                "TESTD probed summary 0 answered, 0 failed"
+            ]
+        );
+        assert_eq!(
+            atomos_test_world::summary::differences(&(unasked_round().join("\n") + "\n")),
+            []
+        );
+    }
 
     #[test]
     fn a_device_is_never_printed_with_its_private_half() {
@@ -1528,7 +1553,7 @@ mod tests {
         );
         let clock = Moved::new();
         let started = clock.now();
-        asked_round(&standing_nowhere(), &claims, &clock, false);
+        asked_round(&standing_nowhere(), &claims, &clock, 1);
         assert_eq!(clock.now() - started, SETTLING);
     }
 
@@ -1607,11 +1632,12 @@ mod tests {
             [
                 "TESTD probed network probe1 addresses\twire UP probe1".to_owned(),
                 "TESTD probed network probe2 addresses\twire UP probe2".to_owned(),
-                failed.line(
+                failed.lines(
                     atomos_test_world::answer::Speaker::Prober,
                     &claims[0],
                     (Some("private"), took, at)
-                ),
+                )[0]
+                .clone(),
             ]
         );
         assert!(
@@ -1676,6 +1702,93 @@ mod tests {
         );
     }
 
+    /// Requirement: decision 0405's differential, as the prober asks it: a
+    /// page is asked by curl inside the namespace of the network the claim
+    /// is asked from, at the machine's address there, and then by atomos's
+    /// client, this daemon again, in the same namespace at the same address
+    /// and port. Partitions: read alike, the claim is curl's; read apart,
+    /// it fails. The oracle: the commands as `ip netns exec` takes them.
+    #[test]
+    fn a_page_is_asked_by_curl_and_by_atomos_s_client_from_the_claim_s_network() {
+        let wire = Wire {
+            network: "private".to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+        let mut prober = standing(sides);
+        prober
+            .targets
+            .insert("private".to_owned(), Ipv4Addr::new(192, 168, 10, 1));
+        let namespace = prober.side("private").expect("a side").namespace.clone();
+        let page = "{\"state\":\"up\"}\napplication/json\n200";
+        let asked = |own: &str| {
+            let commands = std::cell::RefCell::new(Vec::new());
+            let run = |argv: &[&str], _: std::time::Duration| {
+                commands.borrow_mut().push(
+                    argv.iter()
+                        .map(|word| (*word).to_owned())
+                        .collect::<Vec<_>>(),
+                );
+                let printed = if argv.contains(&"ask-page") {
+                    own
+                } else {
+                    page
+                };
+                crate::answer::ran_once(
+                    &["printf", "%s", printed],
+                    atomos_testkit::timeout::Timeout::Start.duration(),
+                )
+            };
+            let answer = prober.browsed(
+                ("private", "private"),
+                "http://router.example:8080/state",
+                &super::pages::Requested {
+                    method: "GET",
+                    body: None,
+                },
+                ("200", "5", &super::pages::Held::Text("up")),
+                true,
+                &run,
+            );
+            (answer, commands.into_inner())
+        };
+        let (alike, commands) = asked(page);
+        assert!(matches!(alike, Answer::Ok(_)), "{alike:?}");
+        let program = super::itself().expect("this program");
+        assert_eq!(commands.len(), 2);
+        assert_eq!(
+            commands[0][..5],
+            ["ip", "netns", "exec", namespace.as_str(), "curl"]
+        );
+        assert_eq!(
+            commands[1],
+            [
+                "ip",
+                "netns",
+                "exec",
+                namespace.as_str(),
+                program.as_str(),
+                "ask-page",
+                "192.168.10.1",
+                "8080",
+                "http://router.example:8080/state",
+                "GET",
+                "5"
+            ]
+        );
+        let (apart, _) = asked("{\"state\":\"up\"}\napplication/json\n500");
+        assert_eq!(
+            apart,
+            Answer::Failed(
+                "GET http://router.example:8080/state at 192.168.10.1 from private is read \
+                 apart by curl and atomos's client: curl read the status 200, atomos's \
+                 client 500"
+                    .to_owned()
+            )
+        );
+    }
+
     #[test]
     fn a_round_after_the_first_asks_dhcp_afresh() {
         // The machine handed the prober its lease, and the first round
@@ -1702,11 +1815,11 @@ mod tests {
         let (claims, _) = crate::claim::read(
             "firewall:dhcp\t4\tfirewall:-\tport-open\tprivate\tudp/67\tprivate\n",
         );
-        for (afresh, waited) in [(false, std::time::Duration::ZERO), (true, SETTLING)] {
+        for (number, waited) in [(1, std::time::Duration::ZERO), (2, SETTLING)] {
             let clock = Moved::new();
             let started = clock.now();
-            asked_round(&prober, &claims, &clock, afresh);
-            assert_eq!(clock.now() - started, waited, "afresh: {afresh}");
+            asked_round(&prober, &claims, &clock, number);
+            assert_eq!(clock.now() - started, waited, "round {number}");
         }
     }
 
@@ -1720,7 +1833,7 @@ mod tests {
         );
         let clock = Moved::new();
         let started = clock.now();
-        asked_round(&standing_nowhere(), &claims, &clock, true);
+        asked_round(&standing_nowhere(), &claims, &clock, 2);
         assert_eq!(clock.now(), started);
     }
 
@@ -1885,7 +1998,10 @@ mod tests {
     pub(super) fn datagrams() -> (std::net::UdpSocket, std::net::SocketAddrV4) {
         let socket =
             std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket of the loopback");
-        let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
+        let std::net::SocketAddr::V4(at) = atomos_testkit::port::Port::of_datagrams(&socket)
+            .expect("its port")
+            .address()
+        else {
             panic!("an IPv4 address");
         };
         (socket, at)
@@ -2161,7 +2277,7 @@ mod tests {
             let packed =
                 atomos_test_image::handed::written(&packing, name, contents).expect("packed");
             std::fs::create_dir_all(from.join(name)).expect("an entry");
-            std::fs::copy(packed, from.join(name).join("raw")).expect("handed");
+            atomos_testkit::mode::copied(packed, from.join(name).join("raw")).expect("handed");
         };
         hand("claims", "the claims");
         hand("networks", "the networks");
@@ -2228,7 +2344,7 @@ mod tests {
         for name in ["claims", "networks", "wires"] {
             let packed = atomos_test_image::handed::written(&packing, name, name).expect("packed");
             std::fs::create_dir_all(from.join(name)).expect("an entry");
-            std::fs::copy(packed, from.join(name).join("raw")).expect("handed");
+            atomos_testkit::mode::copied(packed, from.join(name).join("raw")).expect("handed");
         }
         let asked = std::cell::Cell::new(0);
         let asking = |came: bool| {
@@ -2395,8 +2511,11 @@ mod tests {
         // line format of docs/boot/testd.md, the claim's kind and what was
         // asked among it.
         let said = |id: &str, when| {
-            let line = super::said_again(&prober, &claims, id, when);
-            let mut answer = atomos_test_world::answer::Answer::read(&line).expect("an answer");
+            let lines = super::said_again(&prober, &claims, id, when);
+            let [line] = lines.as_slice() else {
+                panic!("one answer line: {lines:?}")
+            };
+            let mut answer = atomos_test_world::answer::Answer::read(line).expect("an answer");
             assert!(answer.at.is_some(), "{line}");
             answer.took = None;
             answer.at = None;

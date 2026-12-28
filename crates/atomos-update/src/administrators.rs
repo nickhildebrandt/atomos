@@ -309,6 +309,7 @@ mod tests {
         format!("{name} {created} {expires} {}\n", KEYS[0])
     }
 
+    /// Verifies: REQ-UPDATE-185. Technique: partition. Oracle: specification.
     #[test]
     fn each_line_is_an_administrator_with_their_key_and_its_days() {
         // Partition: a list as the build writes it, header and blank line
@@ -490,6 +491,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-185. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn a_refused_line_refuses_the_whole_list_and_is_said_by_its_number_and_field() {
         // The contract: a list with a line it refuses is refused whole --

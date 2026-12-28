@@ -1,0 +1,11 @@
+[core]
+	bare = false
+# Signed with the administrator's key: `atomos admin init --sign-commits`.
+[gpg]
+	format = ssh
+[user]
+	signingKey = "/home/a b/.ssh/#id;atomos\\x\"q\""
+[commit]
+	gpgSign = true
+[tag]
+	gpgSign

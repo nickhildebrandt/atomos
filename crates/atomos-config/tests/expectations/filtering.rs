@@ -59,6 +59,8 @@ fn breaks(claim: &Expectation) -> &str {
     }
 }
 
+/// Verifies: REQ-FIREWALL-87, REQ-FIREWALL-88. Technique: partition.
+/// Oracle: specification (proxied where the internet reaches in, not on the served network).
 #[test]
 fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
     let claims = public(PUBLIC);
@@ -90,8 +92,8 @@ fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
     assert_eq!(
         scaled.breaker,
         Breaker::Commands {
-            breaks: "sysctl -q -w net.core.rmem_max=16777216".to_owned(),
-            mends: "sysctl -q -w net.core.rmem_max=212992".to_owned(),
+            breaks: "echo '16777216' > '/proc/sys/net/core/rmem_max'".to_owned(),
+            mends: "echo '212992' > '/proc/sys/net/core/rmem_max'".to_owned(),
         }
     );
     // No port of the network the machine serves is proxied.
@@ -102,6 +104,8 @@ fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-91. Technique: partition.
+/// Oracle: specification (dropped by the ruleset, the kernel's `rp_filter` off).
 #[test]
 fn a_network_this_machine_serves_is_claimed_to_drop_a_forged_source() {
     let claims = public(PUBLIC);
@@ -153,6 +157,8 @@ fn a_network_this_machine_serves_is_claimed_to_drop_a_forged_source() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-93. Technique: partition.
+/// Oracle: specification (stepping aside where the machine's own address is special-purpose).
 #[test]
 fn a_bogon_is_claimed_refused_only_where_the_internet_routes_to_the_machine() {
     let claims = public(PUBLIC);
@@ -184,6 +190,9 @@ fn a_bogon_is_claimed_refused_only_where_the_internet_routes_to_the_machine() {
     assert!(!ids(&closed).contains(&"firewall:bogons/uplink"));
 }
 
+/// Verifies: REQ-FIREWALL-55, REQ-FIREWALL-57, REQ-FIREWALL-89. Technique: partition.
+/// Oracle: specification (131072 to 4194304 entries at 6 % over 384 bytes; 7440 s translated,
+/// five days otherwise; `nf_conntrack_tcp_loose = 0` where a port is proxied alone).
 #[test]
 fn the_tracker_s_table_is_claimed_as_the_machine_works_it_out() {
     let claims = public(PUBLIC);
@@ -217,27 +226,33 @@ fn the_tracker_s_table_is_claimed_as_the_machine_works_it_out() {
     assert!(argv[2].starts_with("entries=131072; test"), "{}", argv[2]);
     // Where the SYN proxy answers, no connection taken up in its middle;
     // and where connections are carried, a routed one kept the kernel's
-    // five days -- broken by the translator's, as it once was everywhere.
-    for (id, value) in [
-        ("firewall:tracking/whole", "0\n."),
-        ("firewall:tracking/routed", "432000\n."),
+    // five days -- each a kernel setting, broken as its kind is.
+    for (id, name, value) in [
+        (
+            "firewall:tracking/whole",
+            "net.netfilter.nf_conntrack_tcp_loose",
+            "0",
+        ),
+        (
+            "firewall:tracking/routed",
+            "net.netfilter.nf_conntrack_tcp_timeout_established",
+            "432000",
+        ),
     ] {
-        let Check::CommandSucceeds { argv } = &claim(&claims, id).check else {
-            panic!("a command");
-        };
-        assert!(
-            argv[2].ends_with(&format!("'{value}'")),
-            "{id}: {}",
-            argv[2]
+        let tracking = claim(&claims, id);
+        assert_eq!(
+            tracking.check,
+            Check::KernelSetting {
+                name: name.to_owned(),
+                value: value.to_owned(),
+                held: true,
+            }
         );
+        assert_eq!(tracking.breaker, Breaker::OfItsKind, "{id}");
         // Neither on a machine that carries and proxies nothing: the
         // kernel's own there, a connection forgotten taken up again.
         assert!(!ids(&alone).contains(&id), "{id}");
     }
-    assert_eq!(
-        breaks(claim(&claims, "firewall:tracking/routed")),
-        "sysctl -q -w net.netfilter.nf_conntrack_tcp_timeout_established=7440"
-    );
     // Nothing translated without a route out.
     assert!(!ids(&claims).contains(&"firewall:tracking/translated"));
     // A router that proxies nothing keeps loose pickup; one that routes out
@@ -267,6 +282,8 @@ fn the_tracker_s_table_is_claimed_as_the_machine_works_it_out() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-87. Technique: partition. Oracle: specification (a sixteenth of
+/// the table over 120 s over the proxied ports, at least one).
 #[test]
 fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_connection_table_derives_them() {
     let claims = public(&PUBLIC.replace("speaks: [https]", "speaks: [https, https/8443]"));
@@ -307,6 +324,8 @@ fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_connection_table_derives_the
     assert!(!ids(&closed).contains(&"firewall:handshake_thresholds"));
 }
 
+/// Verifies: REQ-FIREWALL-92. Technique: partition.
+/// Oracle: specification (what arrives by a way out marked with that way's table).
 #[test]
 fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
     let project = indoc! {"
@@ -400,6 +419,8 @@ fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-91. Technique: partition.
+/// Oracle: specification (loosely on a `WireGuard` tunnel, by the firewall alone).
 #[test]
 fn a_tunnel_is_claimed_filtered_loosely_by_the_firewall_and_nowhere_else() {
     let joined = claims_on(

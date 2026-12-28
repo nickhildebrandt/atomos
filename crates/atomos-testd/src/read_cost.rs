@@ -769,6 +769,11 @@ enum Seen {
 /// when that was known. Whatever it says after is read and let go of,
 /// so that no pipe it writes fills; it runs until the caller stops it, and
 /// its starter is ended as it is dropped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the start's patience is the asker's bound, which testd keeps: the first frame or \
+              the program's end within it, or `timed-out`"
+)]
 fn first_frame(asked: &[String], patience: Duration) -> Result<(String, Instant), String> {
     use std::io::BufRead as _;
 

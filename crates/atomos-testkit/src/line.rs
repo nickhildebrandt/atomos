@@ -38,7 +38,9 @@ impl Line {
     #[must_use]
     pub fn start(upstream: u16, cut: Option<u64>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
+        let address = crate::port::Port::of_listener(&listener)
+            .expect("the port it was given")
+            .address();
         let stop = Arc::new(AtomicBool::new(false));
         let carried = Arc::new(Mutex::new(Vec::new()));
         let cut = Arc::new(Mutex::new(cut));
@@ -182,7 +184,9 @@ mod tests {
     /// each.
     fn counting(connections: usize) -> (u16, std::thread::JoinHandle<Vec<usize>>) {
         let server = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = server.local_addr().expect("its address").port();
+        let port = crate::port::Port::of_listener(&server)
+            .expect("its port")
+            .number();
         let reading = std::thread::spawn(move || {
             (0..connections)
                 .map(|_| {
@@ -243,7 +247,8 @@ mod tests {
     fn a_connection_whose_server_stops_reading_holds_up_no_other() {
         const SECOND: usize = 64 << 20;
         let server = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let line = Line::start(server.local_addr().expect("its address").port(), None);
+        let upstream = crate::port::Port::of_listener(&server).expect("its port");
+        let line = Line::start(upstream.number(), None);
         // The first: written until the line takes no more, its server
         // reading nothing -- what the line relays waits on that server.
         let mut first = TcpStream::connect(("127.0.0.1", line.port())).expect("connected");

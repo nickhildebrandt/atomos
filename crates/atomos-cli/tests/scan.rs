@@ -32,7 +32,7 @@ fn fixtures() -> PathBuf {
 
 /// The scan's client, trusting `published` alone and reaching its host.
 fn client(published: &Published) -> atomos_https::Client {
-    atomos_https::Client::trusting_only(atomos_https::policy::SCAN, published.pem())
+    atomos_https::Client::trusting_only(atomos_http_agent::policy::SCAN, published.pem())
         .expect("a client")
         .reaching(&published.url("/"))
 }
@@ -154,7 +154,7 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
     let at = Workspace::new("scan");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
     let bill = fixtures().join("gw.cdx.json");
-    std::fs::copy(&bill, at.join("gw.cdx.json")).expect("the bill, beside");
+    atomos_testkit::mode::copied(&bill, at.join("gw.cdx.json")).expect("the bill, beside");
     let (code, answered, said) = scanned(
         &at,
         &[
@@ -208,7 +208,7 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
 fn an_image_s_findings_are_said_as_tables_weighed_as_on_the_most_exposed_machine() {
     let at = Workspace::new("scan-tables");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
-    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json"))
+    atomos_testkit::mode::copied(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json"))
         .expect("the bill, beside");
     let (code, tables, said) = scanned(
         &at,
@@ -415,7 +415,8 @@ fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
     // another registry. Oracle: the fixtures' records of crates.io.
     let at = Workspace::new("scan-crates");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
-    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json")).expect("the bill");
+    atomos_testkit::mode::copied(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json"))
+        .expect("the bill");
     let (code, tables, said) = scanned(
         &at,
         &[
@@ -861,7 +862,8 @@ fn an_error_of_the_step_is_acknowledged_by_no_file_nor_a_hint() {
     // line.
     let at = Workspace::new("scan-malicious");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
-    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json")).expect("a bill");
+    atomos_testkit::mode::copied(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json"))
+        .expect("a bill");
     let (machine, chosen) = machine_in(&at);
     for refused in [
         "malicious-component",

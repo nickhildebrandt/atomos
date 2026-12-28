@@ -22,6 +22,9 @@ kind = "own"
 [dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # The ECB's document fetched over HTTPS, as every atomos program asks, on
 # the machine's own trust store (Q-237).
 atomos-https = { workspace = true }
@@ -56,8 +59,8 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against, how long a test waits, the programs
-# a test runs and the publisher the ECB is stood for by.
+# How long a test waits, the programs a test runs and the publisher the
+# ECB is stood for by.
 atomos-testkit = { workspace = true }
 # The calendar, the reader and the rates held to any input (§7); the afl
 # target is fuzz/targets/read_reference_rates.rs.

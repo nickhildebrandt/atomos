@@ -19,7 +19,8 @@ use crate::sources::Sources;
 pub struct Build<'a> {
     /// The image, as every step before this one left it.
     pub image: &'a mut Rootfs,
-    /// The files the configuration shipped beside itself. Reading them is
+    /// The files the configuration shipped beside itself, as far as the
+    /// step declared it reads them ([`Sources::declared`]). Reading them is
     /// allowed here and nowhere else: a plan has to be derivable without a
     /// filesystem, and doing the work cannot be.
     pub sources: &'a Sources,
@@ -124,6 +125,42 @@ mod tests {
         assert_eq!(
             none.downloaded("countries").map_err(|Refusal(why)| why),
             Err("this build gives no step a download, and this one asks for countries".to_owned())
+        );
+    }
+
+    /// A build in a log says how many entries its image holds and where its
+    /// sources are, and leaves the rest out. Partition: an empty image and
+    /// one with a file; oracle: the `Debug` contract above (the image's
+    /// entry count, the sources' root, `..` for the rest).
+    #[test]
+    fn a_build_in_a_log_says_its_image_size_and_its_sources() {
+        let (mut image, sources, written) = (
+            Rootfs::new(),
+            Sources::new("/srv/config"),
+            Written::default(),
+        );
+        let said = |image: &mut Rootfs| {
+            format!(
+                "{:?}",
+                Build {
+                    image,
+                    sources: &sources,
+                    sandbox: &Refusing,
+                    written: &written,
+                }
+            )
+        };
+        assert_eq!(
+            said(&mut image),
+            r#"Build { image: 0, sources: "/srv/config", .. }"#
+        );
+        image
+            .write("/etc/hostname", b"host\n", 0o644)
+            .expect("written");
+        let entries = image.len();
+        assert_eq!(
+            said(&mut image),
+            format!(r#"Build {{ image: {entries}, sources: "/srv/config", .. }}"#)
         );
     }
 }

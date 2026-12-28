@@ -25,7 +25,7 @@
 //!
 //! **Who may trash what** (decision 0227). Trashing is removing, so the
 //! caller must be able to write the file: an unconfined process of the
-//! person ([`App::Host`]) may trash what the person may, as xdg-desktop-
+//! person ([`Principal::Host`]) may trash what the person may, as xdg-desktop-
 //! portal lets the host; a confined app only a file it opened for reading
 //! and writing, or one it holds by `O_PATH` that the kernel says it may
 //! write through that descriptor -- which carries the app's own view, a
@@ -47,13 +47,12 @@ use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::path::{Component, Path, PathBuf};
 
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_peer::unit::Principal;
 use atomos_syscall::fs::{
     Access, AtFlags, CWD, Mode, OFlags, Stat, accessat, fcntl_getfl, fstat, openat, statat,
 };
 use atomos_syscall_process::Errno;
 use atomos_trash::Trash;
-
-use crate::caller::App;
 
 /// The interface.
 pub const INTERFACE: ReverseDomainName =
@@ -79,7 +78,7 @@ pub enum Error {
     WriteOnly,
     /// The caller may not write the file.
     #[error("{0} may not write the file it handed over")]
-    Unwritable(App),
+    Unwritable(Principal),
     /// The kernel names no path of the file the portal can reach.
     #[error("the file has no path the portal reaches")]
     Unresolved,
@@ -94,13 +93,17 @@ pub enum Error {
 }
 
 /// `file` -- where the call carried one -- moved to the person's `trash`
-/// for `app`: the name it has there.
+/// for `principal`: the name it has there.
 ///
 /// # Errors
 ///
 /// [`Error`] for a file the caller may not remove, that cannot be told
 /// apart from another, or that cannot be moved.
-pub fn trashed(file: Option<&OwnedFd>, app: &App, trash: &Trash) -> Result<String, Error> {
+pub fn trashed(
+    file: Option<&OwnedFd>,
+    principal: &Principal,
+    trash: &Trash,
+) -> Result<String, Error> {
     let file = file.ok_or(Error::Undescribed)?;
     let flags = fcntl_getfl(file).map_err(Error::Descriptor)?;
     let status = fstat(file).map_err(Error::Descriptor)?;
@@ -108,14 +111,15 @@ pub fn trashed(file: Option<&OwnedFd>, app: &App, trash: &Trash) -> Result<Strin
         if flags.contains(OFlags::NOFOLLOW) {
             return Err(Error::Link);
         }
-        *app == App::Host || accessat(file, "", Access::WRITE_OK, AtFlags::EMPTY_PATH).is_ok()
+        *principal == Principal::Host
+            || accessat(file, "", Access::WRITE_OK, AtFlags::EMPTY_PATH).is_ok()
     } else if flags.contains(OFlags::WRONLY) {
         return Err(Error::WriteOnly);
     } else {
-        *app == App::Host || flags.contains(OFlags::RDWR)
+        *principal == Principal::Host || flags.contains(OFlags::RDWR)
     };
     if !writable {
-        return Err(Error::Unwritable(app.clone()));
+        return Err(Error::Unwritable(principal.clone()));
     }
     let link = format!("/proc/self/fd/{}", file.as_raw_fd());
     let path = std::fs::read_link(link).map_err(|_| Error::Unresolved)?;
@@ -165,17 +169,17 @@ const fn same(left: &Stat, right: &Stat) -> bool {
 mod tests {
     use std::path::Path;
 
+    use atomos_peer::unit::Principal;
     use atomos_trash::Trash;
 
     use super::{Error, through_no_link, trashed};
-    use crate::caller::App;
 
     #[test]
     fn a_call_without_its_descriptor_trashes_nothing() {
         let data = tempfile::tempdir().expect("a directory");
         let trash = Trash::new(data.path(), 1000, &data.path().join("mountinfo"));
         assert!(matches!(
-            trashed(None, &App::Host, &trash),
+            trashed(None, &Principal::Host, &trash),
             Err(Error::Undescribed)
         ));
     }

@@ -85,7 +85,7 @@ pub const OFFSET: &str = "/var/lib/atomos-location/offset";
 
 /// How long a lookup may take, from its connection to its answer's last
 /// byte: the location's policy's deadline.
-pub const LOOKUP: Duration = atomos_https::policy::LOCATION.deadline();
+pub const LOOKUP: Duration = atomos_http_agent::policy::LOCATION.deadline();
 
 /// The slice of a person's service manager the callers run in: the
 /// desktop's infrastructure (rulebook R22.46).
@@ -144,7 +144,7 @@ pub enum Unkeyed {
     /// The credential is no key a URL's query carries as it is.
     #[error(
         "{} is no key a service is asked with: letters, digits, - and _ alone, at most {KEY} \
-         of them",
+       of them",
         path.display()
     )]
     Unusable {
@@ -227,7 +227,7 @@ pub fn run(
             None
         };
         let client =
-            atomos_https::Client::new(atomos_https::policy::LOCATION).reaching(&lookup.url);
+            atomos_https::Client::new(atomos_http_agent::policy::LOCATION).reaching(&lookup.url);
         let asker = crate::asking::Asker::new(
             client,
             &lookup.url,
@@ -690,7 +690,7 @@ fn accepted(
                 #[expect(
                     clippy::disallowed_methods,
                     reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
-                              memory it wanted comes back when something is closed, which no event says"
+                            memory it wanted comes back when something is closed, which no event says"
                 )]
                 std::thread::sleep(pause);
                 return;
@@ -838,8 +838,8 @@ fn read(
                                     Priority::Info,
                                     format!(
                                         "a session is refused, {unmeasured} so far: \
-                                         {application} asks where the machine is, and nothing \
-                                         measures it: the project chose no lookup service"
+                                       {application} asks where the machine is, and nothing \
+                                       measures it: the project chose no lookup service"
                                     ),
                                 );
                             }

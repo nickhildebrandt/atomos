@@ -9,7 +9,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -17,10 +16,11 @@ use atomos_cache::Store;
 use atomos_cache::collection::{Domain, Layout, Place, Policy};
 use atomos_cache::content::manifest::{Manifest, Part};
 use atomos_cache::content::outputs::{Action, Namespace, Output, Outputs, Plan, Standing, key};
-use atomos_cache::content::tree::{Moment, Reading, Times, Tree};
+use atomos_cache::content::tree::{self, Reading, Times};
 use atomos_cache::content::{BLOBS, Contents, Digest, MANIFESTS};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_cache::usage::Usage;
+use atomos_tree_digest::Tree;
 use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
 
@@ -36,10 +36,10 @@ fn case_directory(name: &str) -> tempfile::TempDir {
 fn read_built(root: &Path) -> atomos_cache::content::tree::Inventory {
     static NONE: std::sync::OnceLock<BTreeMap<atomos_cache::content::tree::RelativePath, Vec<u8>>> =
         std::sync::OnceLock::new();
-    Tree::read(
+    tree::read(
         root,
         &Reading {
-            times: Times::Epoch(Moment::at(1_766_534_400)),
+            times: Times::Epoch(atomos_tree_digest::Time::at(1_766_534_400)),
             capabilities: NONE.get_or_init(BTreeMap::new),
         },
     )
@@ -150,13 +150,22 @@ fn written(
     for (name, (bytes, mode)) in order {
         let at = root.join(name);
         fs::create_dir_all(at.parent().expect("a directory")).expect("made");
-        fs::write(&at, bytes).expect("written");
+        // A mode with an execute bit is written by a process of its own
+        // (§5d rule 36); its owner may still write it, to give its time.
+        let executable = mode & 0o111 != 0;
+        if executable {
+            atomos_testkit::executable::write(&at, bytes, *mode);
+        } else {
+            fs::write(&at, bytes).expect("written");
+        }
         fs::File::options()
             .write(true)
             .open(&at)
             .and_then(|opened| opened.set_modified(when))
             .expect("its time");
-        fs::set_permissions(&at, fs::Permissions::from_mode(*mode)).expect("its mode");
+        if !executable {
+            atomos_testkit::mode::set(&at, *mode).expect("its mode");
+        }
     }
     let (first, _) = files.iter().next().expect("one file at least");
     fs::hard_link(root.join(first), root.join("second-name")).expect("linked");

@@ -170,7 +170,7 @@ mod tests {
     /// no administrator here, which a push needs.
     fn gateway(directory: &Path) -> (Place, String, Read) {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/machines/gateway");
-        std::fs::copy(
+        atomos_testkit::mode::copied(
             fixture.join("atomos.project.yaml"),
             directory.join("atomos.project.yaml"),
         )

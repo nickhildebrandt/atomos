@@ -25,6 +25,7 @@ const JOINS: &str = "networks:\n  - network: office\nhardware: [wifi]\n";
 /// file, and the file, line and column it is refused at.
 type Case = (&'static str, String, String, (&'static str, u64, u64));
 
+/// Verifies: REQ-VAULT-17. Technique: partition. Oracle: specification.
 #[test]
 fn every_secret_written_out_is_refused_as_it_is_read_before_any_other_mistake() {
     // Partition by field, one of each the file holds as a reference; the

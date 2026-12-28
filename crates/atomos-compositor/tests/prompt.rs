@@ -48,7 +48,7 @@ use wayland_client::protocol::wl_seat;
 
 use common::captures::{SCREEN, capture_refused, drawn_by, pixel_of, taken_picture};
 use common::desktop::active;
-use common::logind::{Keeping, LogindStandIn, Say, said_by_logind, seat, system_bus};
+use common::logind::{Keeping, LogindStandIn, Say, said_by_logind_until, seat, system_bus};
 use common::world::{Guest, Window, World, drawn, heard_by, id, near, surface_location};
 
 /// The session's name, as logind would name it.
@@ -1106,7 +1106,7 @@ fn leaving_the_front_ends_every_question_and_is_told() {
     let stream = daemon.open(&mut world, "q1");
     let (mut dialog, _window) = question(&mut world, stream);
     fake.say(Say::Active(false, true));
-    let _said = said_by_logind(&mut world.session);
+    let _said = said_by_logind_until(&mut world.session, "the session left the front");
     assert!(!world.session.desktop().is_prompting());
     let (cancelled, _) = daemon.next_of(&mut world, "Cancelled");
     assert_eq!(text(&cancelled, "cookie"), "q1");
@@ -1357,10 +1357,12 @@ enum Step {
 }
 
 proptest! {
-    // Each case builds a whole session on a seat logind keeps, its lock
-    // client and up to five dialog connections, each drawn and pumped: 12
-    // keep it among the window tests' durations rather than a parser's.
-    #![proptest_config(atomos_testkit::properties::with_cases(12))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        12,
+        "Each case builds a whole session on a seat logind keeps, its lock client and up to five \
+        dialog connections, each drawn and pumped: 12 keep it among the window tests' durations \
+        rather than a parser's."
+    ))]
 
     /// Verifies: R22.36, R18.6, REQ-COMPOSITOR-6. Technique: property.
     /// Oracle: invariant.
@@ -1430,7 +1432,8 @@ proptest! {
                 Step::Leave => {
                     if !away {
                         fake.say(Say::Active(false, true));
-                        let _said = said_by_logind(&mut world.session);
+                        let _said =
+                            said_by_logind_until(&mut world.session, "the session left the front");
                         away = true;
                         cancelled.extend(
                             open.drain(..).map(|(cookie, _, _)| (cookie, "switched".to_owned())),
@@ -1440,7 +1443,11 @@ proptest! {
                 Step::Return => {
                     if away {
                         fake.say(Say::Active(true, true));
-                        let _said = said_by_logind(&mut world.session);
+                        // The session's own word of the return, not a line
+                        // it said before it: a question refused while away
+                        // (measurement 0476).
+                        let _said =
+                            said_by_logind_until(&mut world.session, "the session is in front again");
                         away = false;
                     }
                 }

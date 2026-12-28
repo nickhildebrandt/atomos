@@ -1510,8 +1510,7 @@ impl Party for Principal {
 impl Drop for Principal {
     fn drop(&mut self) {
         drop(self.control.take());
-        let _ = atomos_testkit::run::ended(&self.connector, Timeout::Answer);
-        let _ = self.connector.wait();
+        let _ = atomos_testkit::run::reaped(&mut self.connector, Timeout::Answer);
     }
 }
 
@@ -1652,8 +1651,7 @@ impl PartiesProgram {
 
         let directory =
             atomos_testkit::shallow::directory("bus-parties").expect("a directory of its own");
-        std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o755))
-            .expect("open to every party");
+        atomos_testkit::mode::set(directory.path(), 0o755).expect("open to every party");
         for above in directory.path().ancestors().skip(1) {
             let mode = std::fs::metadata(above)
                 .unwrap_or_else(|error| {

@@ -436,7 +436,6 @@ fn the_choice_weighs_the_index_s_coverage_and_reads_no_file() {
 /// and passed over).
 #[test]
 fn a_font_file_that_cannot_be_opened_is_counted_and_passed_over() {
-    use std::os::unix::fs::PermissionsExt;
     let fonts = directory();
     let latin = Script::Latin.samples();
     write(
@@ -445,7 +444,7 @@ fn a_font_file_that_cannot_be_opened_is_counted_and_passed_over() {
         &font_file(&Design::new("Good", latin)),
     );
     let closed = write(fonts.path(), "closed.ttf", b"no font");
-    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    atomos_testkit::mode::set(&closed, 0o000).unwrap();
     let system = SystemFonts::read(fonts.path());
     assert_eq!((system.faces(), system.unreadable()), (1, 1));
     assert_eq!(system.find(&request(Script::Latin)).unwrap().family, "Good");

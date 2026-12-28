@@ -391,10 +391,12 @@ fn an_administrator_s_name_and_mail_are_nowhere_in_the_model() {
 }
 
 proptest! {
-    // Each case copies a project and runs the program twice; eight cases
-    // reach every place a name is put with a new name each time, where the
-    // tier's count would run the program hundreds of times for one rule.
-    #![proptest_config(atomos_testkit::properties::with_cases(8))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        8,
+        "Each case copies a project and runs the program twice; eight cases reach every place \
+        a name is put with a new name each time, where the tier's count would run the program \
+        hundreds of times for one rule."
+    ))]
 
     /// Verifies: REQ-DOCUMENT-5. Technique: property. Oracle: specification.
     /// The canary written as an account's name -- the first of the
@@ -422,7 +424,7 @@ proptest! {
         let machine = at.join("gw01.atomos.yaml");
         let written = std::fs::read_to_string(&machine).expect("the machine");
         let accounts = "users:\n  - name: nick\n";
-        let because = "    because: the office example has no hub;";
+        let because = "    because: the office has no machine that holds backups yet;";
         proptest::prop_assert!(written.contains(accounts) && written.contains(because));
         std::fs::write(
             &machine,
@@ -432,7 +434,7 @@ proptest! {
                     &format!("users:\n  - name: {canary}\n    shell: /bin/bash\n    service: false\n  - name: nick\n"),
                     1,
                 )
-                .replacen(because, &format!("    because: {canary} says the office example has no hub;"), 1),
+                .replacen(because, &format!("    because: {canary} says the office has no machine that holds backups yet;"), 1),
         )
         .expect("written");
         let model = String::from_utf8(model(&at, &[])).expect("UTF-8");

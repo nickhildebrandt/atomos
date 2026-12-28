@@ -79,6 +79,7 @@
 //! blocking request of the one HTTPS client.
 
 pub mod controller;
+mod error;
 mod files;
 pub mod range;
 mod transfer;
@@ -97,134 +98,8 @@ use files::{Hashed, Identity, Lock};
 use range::Span;
 use waits::Waiting;
 
+pub use error::Error;
 pub use waits::{Wait, Waited, Waits};
-
-/// Why a file could not be had.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Error {
-    /// The last place it is at answered with something that is not it.
-    #[error("{url} answered {status}")]
-    Refused {
-        /// What was asked for.
-        url: String,
-        /// What it said.
-        status: u16,
-    },
-    /// None of the places it is at gave it.
-    #[error("no place it is at gave it: {}", each(tried))]
-    Nowhere {
-        /// What each place came to, in the order they were asked.
-        tried: Vec<Error>,
-    },
-    /// Nothing usable came back from the last place it is at.
-    #[error("{url}: {why}")]
-    Unfetched {
-        /// What was asked for.
-        url: String,
-        /// What went wrong, in words.
-        why: String,
-    },
-    /// What came back is not the file asked for: other bytes, or more.
-    #[error("{url} is not the file asked for: {why}")]
-    NotNamed {
-        /// Where it was fetched from.
-        url: String,
-        /// How it differs.
-        why: String,
-    },
-    /// What was asked for cannot be a file of the cache: its SHA-256 is no
-    /// sixty-four lower-case hexadecimal digits, or it names no place.
-    #[error("{sha256} cannot name a file of the cache at {}", into.display())]
-    Unnameable {
-        /// Its SHA-256, as given.
-        sha256: String,
-        /// Where it was to be kept.
-        into: PathBuf,
-    },
-    /// A file this build asked for ahead could not be had, and its
-    /// fetching stopped.
-    #[error("stopped: {why}")]
-    Stopped {
-        /// What stopped it, said whole.
-        why: String,
-    },
-    /// Neither the file nor its host's queue moved for longer than any of
-    /// its transfers may take: a transfer that never ended.
-    #[error("{url}: nothing moved for {quiet:?}, longer than a transfer may take")]
-    Stalled {
-        /// Where it was being fetched from.
-        url: String,
-        /// How long nothing moved.
-        quiet: Duration,
-    },
-    /// Another build holds the file's lock and wrote nothing to it for
-    /// longer than all its attempts may take: stopped, or frozen.
-    #[error(
-        "{} is held by another build that wrote nothing of it for {quiet:?}",
-        into.display()
-    )]
-    Held {
-        /// Where the file is kept.
-        into: PathBuf,
-        /// How long nothing was written.
-        quiet: Duration,
-    },
-    /// It was redirected where atomos follows no redirect: from HTTPS to
-    /// plain HTTP, or to another scheme for a file no hash holds.
-    #[error("{from} was redirected to {to}: {}", crossed(*downgrade))]
-    Redirected {
-        /// The address redirected: what was asked for, or a redirect's.
-        from: String,
-        /// Where it was redirected to.
-        to: String,
-        /// Whether the redirect left HTTPS for plain HTTP.
-        downgrade: bool,
-    },
-    /// A file of the cache could not be written or read.
-    #[error("{}", path.display())]
-    Io {
-        /// Where.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: Arc<std::io::Error>,
-    },
-}
-
-impl Error {
-    /// Whether a place said it has not got the file -- `404 Not Found` or
-    /// `410 Gone` -- which hands it to the next place: the one rule every
-    /// reader of a refusal goes by.
-    #[must_use]
-    pub fn absent(&self) -> bool {
-        matches!(
-            self,
-            Self::Refused {
-                status: 404 | 410,
-                ..
-            }
-        )
-    }
-}
-
-/// The line a redirect atomos refuses crossed: down from HTTPS to plain
-/// HTTP, where it was a `downgrade`, or from one scheme to another.
-const fn crossed(downgrade: bool) -> &'static str {
-    if downgrade {
-        "down from HTTPS to plain HTTP, which atomos never follows"
-    } else {
-        "another scheme for a file no hash holds, which atomos does not follow"
-    }
-}
-
-/// What each place came to, as [`Error::Nowhere`] says them.
-fn each(tried: &[Error]) -> String {
-    tried
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join("; ")
-}
 
 /// A file to have: where it is at, what it is, and where the cache keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -279,7 +154,7 @@ pub struct Settings {
 
 /// How long a host may send nothing before a transfer is given up as
 /// standing still: as long as a host is given to begin its answer by the
-/// archive's policy ([`atomos_https::policy::ARCHIVE`]), one figure for one
+/// archive's policy ([`atomos_http_agent::policy::ARCHIVE`]), one figure for one
 /// silence. Measured on a build machine, idle and beside twice its cores in
 /// load (2026-12-26, 60 bodies of db-ip, GitHub and deb.debian.org): the
 /// longest gap between two reads was 60.7 ms, none reached 100 ms; thirty
@@ -288,7 +163,7 @@ pub struct Settings {
 /// A body that comes steadily, however slowly, never stands still this
 /// long: at `client::SLOWEST` a TLS record of 16 KiB arrives every
 /// eighth of a second.
-pub const STILL: Duration = atomos_https::policy::ARCHIVE
+pub const STILL: Duration = atomos_http_agent::policy::ARCHIVE
     .step_times()
     .answer
     .expect("the archive's policy gives an answer a time of its own");
@@ -404,12 +279,12 @@ impl Settings {
 /// name looked up, a connection made and the request sent, the answer
 /// begun -- the archive's policy's steps together.
 fn one_hop() -> Duration {
-    atomos_https::policy::ARCHIVE.step_times().total()
+    atomos_http_agent::policy::ARCHIVE.step_times().total()
 }
 
 /// The longest one attempt whose body is given `body` may take: each hop
 /// of its redirects ([`one_hop`]), and its body. The whole each request is
-/// given ([`atomos_https::Request::within`]), so that a request ends by
+/// given ([`atomos_http_agent::Request::within`]), so that a request ends by
 /// the time the scheduler waits it out for.
 fn attempt(body: Duration) -> Duration {
     one_hop() * (1 + REDIRECTS) + body
@@ -461,7 +336,7 @@ impl Totals {
 
 /// How many redirects a request follows, at most: the archive's policy's
 /// number.
-pub const REDIRECTS: u32 = atomos_https::policy::ARCHIVE.redirects();
+pub const REDIRECTS: u32 = atomos_http_agent::policy::ARCHIVE.redirects();
 
 /// The longest pause a `Retry-After` is followed for: a host that asks for
 /// more is asked again after this, as a failed attempt is.
@@ -533,6 +408,18 @@ impl Scheduler {
             .iter()
             .map(|(host, lane)| (host.clone(), lane.controller.bound()))
             .collect()
+    }
+
+    /// Whether every transfer of its builds has ended within `within`:
+    /// none in flight -- a range's, a small file's -- and so none writing a
+    /// partial file any more. A file whose last range arrived may still be
+    /// joined from its ranges meanwhile; a file nobody wants any more never
+    /// is. Told by each transfer's end, as a build's own wait for its file
+    /// is told, never looked at again after a pause: for whoever needs what
+    /// a dropped fetcher's transfers left to stand still.
+    #[must_use]
+    pub fn transfers_ended_within(&self, within: Duration) -> bool {
+        self.inner.transfers_ended(self.inner.lock(), within)
     }
 }
 
@@ -1152,6 +1039,10 @@ impl Inner {
 
     /// One worker of `host`'s: a job at a time, while there are jobs and
     /// its host's number of connections has room for it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the worker waits until the earliest queued job's pause has passed, a time the fetch keeps itself, or for a change before it"
+    )]
     fn work(self: &Arc<Self>, host: &str) {
         let mut working = Working {
             inner: self,
@@ -1216,6 +1107,8 @@ impl Inner {
             }
             // Removed only under the lock this transfer held: no other
             // build writes the name meanwhile.
+            // Ordering: Relaxed -- read with the state mutex held, under which every
+            // store to the flag is made; the flag publishes no data of its own.
             if lock.is_some()
                 && task.superseded.load(Ordering::Relaxed)
                 && Self::outgrown(state.files.get(&job.sha256), task.span.start)
@@ -1353,6 +1246,8 @@ impl Inner {
             Outcome::Present => {
                 // Another build put it in its place: no file of this one's
                 // until it is had, and held to its hash then.
+                // Ordering: Relaxed -- a stop flag the transfer only polls; what it does
+                // on seeing it reads nothing written here before the state mutex is taken.
                 entry.superseded.store(true, Ordering::Relaxed);
                 files.remove(&job.sha256);
                 self.changed.notify_all();
@@ -1557,6 +1452,8 @@ impl Inner {
         };
         let host = host_of(&entry.wanted.sources[entry.source]);
         let ranges = self.lane(lanes, &host).ranges;
+        // Ordering: Relaxed -- a stop flag the transfer only polls; what it does on
+        // seeing it reads nothing written here before the state mutex is taken.
         entry.superseded.store(true, Ordering::Relaxed);
         entry.superseded = Arc::default();
         entry.cut = cut;
@@ -1575,6 +1472,8 @@ impl Inner {
             Hashed::Kept(identity) => {
                 entry.status = Status::Kept(identity);
                 entry.lock = None;
+                // Ordering: Relaxed -- a stop flag the transfer only polls; what it does
+                // on seeing it reads nothing written here before the state mutex is taken.
                 entry.superseded.store(true, Ordering::Relaxed);
                 state.totals.files += 1;
                 if entry.resumed {
@@ -1664,6 +1563,8 @@ impl Inner {
         // The ranges kept are another place's bytes: a file that comes out
         // wrong is fetched once more from its first byte.
         entry.resumed |= entry.parts.iter().any(|part| part.state == PartState::Done);
+        // Ordering: Relaxed -- a stop flag the transfer only polls; what it does on
+        // seeing it reads nothing written here before the state mutex is taken.
         entry.superseded.store(true, Ordering::Relaxed);
         entry.superseded = Arc::default();
         entry.cut = cut;
@@ -1695,6 +1596,8 @@ impl Inner {
             .collect();
         entry.status = Status::Failed(error);
         entry.lock = None;
+        // Ordering: Relaxed -- a stop flag the transfer only polls; what it does on
+        // seeing it reads nothing written here before the state mutex is taken.
         entry.superseded.store(true, Ordering::Relaxed);
         // Each is withdrawn from every file as it is stopped: none that
         // asked for this one is stopped already.
@@ -1719,6 +1622,8 @@ impl Inner {
                 && entry.askers.is_empty()
                 && matches!(entry.status, Status::Pending)
             {
+                // Ordering: Relaxed -- a stop flag the transfer only polls; what it does
+                // on seeing it reads nothing written here before the state mutex is taken.
                 entry.superseded.store(true, Ordering::Relaxed);
                 abandoned.push((sha256.clone(), host_of(&entry.wanted.sources[entry.source])));
             }
@@ -1734,6 +1639,10 @@ impl Inner {
     /// Wait for a change to the file `sha256`, which is pending: or, where
     /// neither it nor its host's queue moved for longer than one of their
     /// transfers may take, its end as stalled.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a pending file is waited for until it would have been quiet for longer than a transfer of it may take, the fetch's own bound on a stall"
+    )]
     fn waited<'s>(
         &'s self,
         mut state: MutexGuard<'s, State>,
@@ -1783,6 +1692,10 @@ impl Inner {
     fn paused(&self, asker: u64, attempt: u32, after: Option<Duration>) -> Option<Error> {
         let pause = self.pause(attempt, after);
         let state = self.lock();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the pause before the next attempt, the fetch's own backoff, ended early once the fetch stops"
+        )]
         let (state, _) = self
             .changed
             .wait_timeout_while(state, pause, |state| Self::stopped(state, asker).is_none())
@@ -1790,9 +1703,27 @@ impl Inner {
         Self::stopped(&state, asker)
     }
 
+    /// [`Scheduler::transfers_ended_within`], from `state` held: a transfer
+    /// can end only once the wait has let it go.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the transfers in flight waited for as each ends, within the scheduler's own bound"
+    )]
+    fn transfers_ended(&self, state: MutexGuard<'_, State>, within: Duration) -> bool {
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(state, within, |state| state.in_flight > 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        state.in_flight == 0
+    }
+
     /// A connection of `host`'s for fetcher `asker` to ask `url` over, one
     /// of the number the host is given, counted in flight until
     /// [`Inner::unslot`]: waited for while the host's queue moves.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a connection of the host's is waited for until its queue would have been quiet for longer than a transfer may take, the fetch's own bound on a stall"
+    )]
     fn slot(
         &self,
         asker: u64,
@@ -1964,7 +1895,7 @@ fn host_of(url: &str) -> String {
 
 /// How many transfers share the line as one begins: those in flight, every
 /// host's, and those queued that their hosts' connections start at once. A
-/// body is bounded once, as it is asked ([`atomos_https::Bound`]), so the
+/// body is bounded once, as it is asked ([`atomos_http_agent::Bound`]), so the
 /// first of a burst is bounded at the share the whole burst leaves it; one
 /// that more join later is cut by its bound and asked again at once where
 /// it kept pace (`Outcome::Lost`'s `gained`).

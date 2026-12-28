@@ -258,6 +258,8 @@ fn a_name_a_test_asks_is_no_need_of_the_machine_s_and_not_passed() {
     );
 }
 
+/// Verifies: REQ-VAULT-17. Technique: partition.
+/// Oracle: specification (no secret but a `vault:<entry>` reference).
 #[test]
 fn abuse_ch_s_key_is_a_reference_to_the_vault_and_never_the_key() {
     // A secret is a reference, refused written as itself (the rulebook,
@@ -1133,6 +1135,8 @@ fn a_project_s_allowances_are_held_to_the_project() {
     assert_eq!(name.field, "allowances.name");
 }
 
+/// Verifies: REQ-FIREWALL-101. Technique: decision-table.
+/// Oracle: specification (`threat-feed-left-out` held until acknowledged with a reason).
 #[test]
 fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     // Unacknowledged, a build error at the project's line: Feodo Tracker,
@@ -1238,14 +1242,14 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
 /// The hosts atomos's own code asks over HTTPS, each program's as its
 /// policy names them: the register of the one client's policies, which no
 /// crate but atomos-https makes, so that a fetch a program adds is in it
-/// (`atomos_https::policy::ALL`) -- but a name of one label, a link's
+/// (`atomos_http_agent::policy::ALL`) -- but a name of one label, a link's
 /// `localhost`, which no feed lists.
 fn registered() -> Vec<&'static str> {
-    atomos_https::policy::ALL
+    atomos_http_agent::policy::ALL
         .iter()
         .filter_map(|policy| match policy.reach() {
-            atomos_https::policy::Reach::Named(hosts) => Some(hosts),
-            atomos_https::policy::Reach::Any(_) => None,
+            atomos_http_agent::policy::Reach::Named(hosts) => Some(hosts),
+            atomos_http_agent::policy::Reach::Any(_) => None,
         })
         .flatten()
         .copied()
@@ -1296,7 +1300,7 @@ fn every_host_atomos_reaches_is_never_refused() {
     let bases: Vec<String> = atomos_oci::bases::ALL
         .iter()
         .map(|(base, _)| {
-            atomos_https::Address::read(base)
+            atomos_http_agent::Address::read(base)
                 .expect("a base with a host")
                 .host()
                 .to_owned()

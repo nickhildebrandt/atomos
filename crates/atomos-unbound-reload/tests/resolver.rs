@@ -334,8 +334,7 @@ fn the_reload_returns_once_unbound_serves_the_configuration_read_again() {
         .read_to_string(&mut rest)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
-        child
-            .wait()
+        atomos_testkit::run::reaped(&mut child, Timeout::Start)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .success(),
         "{rest}\n{}",

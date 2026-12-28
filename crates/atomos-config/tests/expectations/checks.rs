@@ -60,9 +60,10 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     // route of higher metric is listed but never taken.
     assert_eq!(
         check_of(&expectations, "networks:way_out/external"),
-        Check::CommandOutputContains {
-            argv: argv(&["ip", "route", "get", "192.0.2.1"]),
-            needle: " dev external ".to_owned(),
+        Check::RouteTaken {
+            destination: "192.0.2.1".to_owned(),
+            interface: "external".to_owned(),
+            gateway: None,
         }
     );
     // A mirror's line in a pool's layout whole, not a device's name with

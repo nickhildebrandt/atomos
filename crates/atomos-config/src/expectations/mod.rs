@@ -47,6 +47,7 @@ mod nss;
 mod operator_tests;
 mod packages;
 mod power;
+pub mod programs;
 pub mod reading;
 mod reflect;
 mod services;
@@ -79,28 +80,30 @@ pub use desktop::SCREEN_COMMAND_LINE;
 pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use hardening::{
-    AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE,
-    CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS,
-    CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
-    CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
-    DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt, ENGINE_EXPOSURE,
-    Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_EXPOSURE, GREETER_SESSION_CLASS,
-    GREETER_SESSION_EXPOSURE, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
-    HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
-    K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, MASKED_GENERATORS,
-    MASKED_UNITS, NAMING, NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE,
-    POWER_EXPOSURE, POWER_UNIT, REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE,
-    REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_EXPOSURE,
-    RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE, SERIAL_PASSWORD_AGENT,
-    SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE,
-    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT, SessionKind, TELEMETRY_EXPOSURE,
-    TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE,
+    ADMISSION_EXPOSURE, ADMISSION_UNIT, AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE,
+    BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE, CLIPBOARD_HISTORY_EXPOSURE,
+    CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND,
+    CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN,
+    Console, ConsoleSession, CredentialImport, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT,
+    DYNDNS_EXPOSURE, Debt, ENGINE_EXPOSURE, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
+    GREETER_EXPOSURE, GREETER_SESSION_CLASS, GREETER_SESSION_EXPOSURE, GREETER_SESSION_RUNS,
+    GREETER_SESSION_UNIT, GREETER_UNIT, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE,
+    INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE,
+    KERNEL_PARAMETERS_EXPOSURE, KEYRING_EXPOSURE, MASKED_GENERATORS, MASKED_UNITS, NAMING,
+    NAMING_EXPOSURE, NOTHING_DENIED, OPENING_EXPOSURE, OPENING_UNIT, PERSON_UNITS, POLKIT_PACKAGE,
+    POWER_EXPOSURE, POWER_UNIT, PRINT_EXPOSURE, REALTIME_EXPOSURE, REALTIME_UNIT,
+    REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_CONTROL_NOT_UNPACKED,
+    RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE,
+    SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_EXPOSURE,
+    SESSION_MANAGER_UNIT, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT, SessionKind,
+    TELEMETRY_EXPOSURE, TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE,
     THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE,
     TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES,
     UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, UNHELD,
-    UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket,
-    ZED_EXPOSURE, ceilings, console_session, graphics_device_rules, holding, pattern_matches,
-    researched, udisks_declared, udisks_mount_options, undriven_graphics_rules, unprofiled_on,
+    UNPROFILED, UNPROFILED_SERVICES, USB_HOLDING, USB_HOLDING_SHIPPED, USB_HOLDING_UNRELAYED,
+    UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, ZED_EXPOSURE, ceilings,
+    console_session, graphics_device_rules, holding, pattern_matches, researched, udisks_declared,
+    udisks_mount_options, undriven_graphics_rules, unprofiled_on,
 };
 pub use health::CRASH_STORE;
 pub use k3s::CLUSTER_COMMAND_LINE;
@@ -118,10 +121,29 @@ pub use ssh::{
     SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED,
     SSH_HOST_KEY_NONE, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_REFUSED, SSH_HOST_KEY_SEAL,
     SSH_HOST_KEY_SEALED, SSH_HOST_KEYS, SSH_KEPT_WHEN_SET_ASIDE, SSH_KEX, SSH_KNOWN_HOSTS,
-    SSH_MACS, SSH_PERSON_KEYS, SSH_POLICY, SSH_REVOKED_HOSTS, SSH_SFTP, SSH_SFTP_REFUSED,
-    SshDirective, authorised_keys,
+    SSH_MACS, SSH_NO_KEYS_COMMAND, SSH_PERSON_KEYS, SSH_POLICY, SSH_REVOKED_HOSTS, SSH_SFTP,
+    SSH_SFTP_REFUSED, SshDirective, authorised_keys,
 };
 pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND, UPDATED_IN_THE_BUILD};
+
+/// The strings the derivation's source writes shaped as a claim's id, as
+/// `data/claim-ids` keeps them: the comments before them left out.
+const CLAIM_IDS: &str = include_str!("../../data/claim-ids");
+
+/// Every string the derivation's source writes shaped as a claim's id --
+/// an area, a colon, and a facet or the part it fills in first, as
+/// `networks:answers/{on}/{name}` -- each once, in order: a claim's id
+/// whole, or as far as the part filled in when it is derived, and the few
+/// strings of the shape that are no id. This crate's test
+/// `tests/claim_ids.rs` reads them from the source and holds the list to
+/// it both ways, so that another crate -- the module contract, which holds
+/// each to the module that makes it -- asks them here and never reads the
+/// source (CONTRIBUTING.md 5d rule 7).
+pub fn written_ids() -> impl Iterator<Item = &'static str> {
+    CLAIM_IDS
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+}
 
 /// How much a check proves (§7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -429,6 +451,87 @@ pub enum Check {
         /// The file cache's share of the memory, in per cent.
         share: u8,
     },
+    /// What `of` takes, as a share of the memory the kernel says the machine
+    /// has (`MemTotal` in `/proc/meminfo`) in whole percent rounded down,
+    /// is at least `least` and at most `most`: compared by the daemon with
+    /// both values, never by a script's arithmetic over a program's words
+    /// (archreview-r26 R26-6: `awk` leaves the image with Debian).
+    MemoryShare {
+        /// What is measured.
+        of: Shared,
+        /// The least share it may be, in percent.
+        least: u8,
+        /// The most it may be, in percent.
+        most: u8,
+    },
+    /// Every capability set of `unit`'s main process -- inheritable,
+    /// permitted, effective, bounding and ambient, as the kernel keeps them
+    /// in `/proc/<pid>/status` -- is `held`, a bit for each capability
+    /// (capabilities(7)); and the unit runs a process. Read by the daemon,
+    /// not by a script's `awk` (archreview-r26 R26-6).
+    UnitCapabilities {
+        /// The unit, by its name.
+        unit: String,
+        /// The capabilities each set is to be, bit `n` for capability `n`.
+        held: u64,
+    },
+    /// The machine's name -- the kernel's host name -- resolves on the
+    /// machine itself to `<name>.<domain>` as its canonical name, compared
+    /// whole: what `hostname -f` asks, getaddrinfo(3) with `AI_CANONNAME`,
+    /// asked by the daemon through `getent ahosts` (archreview-r26 R26-6:
+    /// `hostname` is no program of the image).
+    FullyNamed {
+        /// The name the machine is to have.
+        name: MachineName,
+        /// The domain it is under.
+        domain: String,
+    },
+    /// sshd's own reading of its configuration, `sshd -T`, has for each
+    /// keyword `read` names exactly the values given with it, in order: a
+    /// keyword given once is read once. Asked by the daemon, not by a
+    /// script's `awk` (archreview-r26 R26-6).
+    SshdReads {
+        /// Each keyword, as `sshd -T` prints it in lower case, and a value.
+        read: Vec<(String, String)>,
+    },
+    /// The time service, asked by the daemon over its interface (decision
+    /// 0207), lists the source `name`, whole, answering: agreeing,
+    /// outvoted or unsynchronised, not unreached. Asked by the interface's
+    /// one client, not by a script's `awk` (archreview-r26 R26-6).
+    TimeSourceAnswers {
+        /// The source, by the name the service asks it by.
+        name: String,
+    },
+    /// A network the machine only joined is served by no Kea of the
+    /// machine's: the kernel has `interface`, some network's Kea holds a
+    /// packet socket, and none holds one on `interface` -- read from the
+    /// kernel's account of each Kea's sockets (`/proc/net/packet`), not by
+    /// `ip`, `ss` and `awk` (archreview-r26 R26-6).
+    KeaServesNot {
+        /// The joined network's interface.
+        interface: String,
+    },
+    /// The kernel setting `name` holds `value` -- or, not `held`, holds
+    /// another -- as the test daemon reads it under `/proc/sys` itself, no
+    /// program asked.
+    ///
+    /// `name` is spelled as `sysctl.d(5)` spells it: its parts separated by
+    /// `.`, a dot within a part -- a VLAN's interface, `eth0.10` -- written
+    /// `/`; or, its first separator a `/`, the path under `/proc/sys`
+    /// itself, where a dot is a dot (`net/ipv4/conf/eth0.10/rp_filter`). A
+    /// `*` within a part stands for any run of characters there, so that one
+    /// claim holds every interface to a setting
+    /// (`net.ipv4.conf.*.accept_redirects`); a name that matches no setting
+    /// fails the claim, never holds it. A value is compared word by word,
+    /// as the kernel prints a setting of several (`32768\t60999`).
+    KernelSetting {
+        /// The setting, or every setting a `*` matches.
+        name: String,
+        /// The value.
+        value: String,
+        /// Whether every setting matched holds the value, else another.
+        held: bool,
+    },
     /// The file exists and contains this substring.
     FileContains {
         /// Absolute path inside the image.
@@ -497,6 +600,18 @@ pub enum Check {
         takes: Takes,
         /// Argument vector, without a shell.
         argv: Vec<String>,
+    },
+    /// Running this command exits with status 0, and the report it wrote of
+    /// a person's suite -- JUnit's XML, CTRF or TAP, by what the file is --
+    /// is read and holds no failed case: each case said as a result of its
+    /// own, `<id>/<case>` (decision 0277 §5). The test daemon removes a
+    /// report left at the place before it runs the command, so that what it
+    /// reads is this run's.
+    CommandReports {
+        /// Argument vector, without a shell.
+        argv: Vec<String>,
+        /// The report's absolute path on the machine.
+        report: String,
     },
     /// Running this command fails, and what it complained of -- its standard
     /// error, never its output -- contains this substring.
@@ -853,6 +968,33 @@ pub enum Check {
     /// daemon's own holds `CAP_BPF`, and the units that load and attach the
     /// ingress program have no process left (decision 0086).
     IngressPrivilegeUnheld,
+    /// The interface `interface` is there with its link `layer` says --
+    /// its carrier up, or a PPP session's -- and holds the addresses
+    /// `address` says: as the kernel's route netlink tells the daemon
+    /// (rtnetlink(7), decision 0312), asked of the kernel and not of a
+    /// program that prints it (archreview-r27 R27-4: iproute2 leaves the
+    /// image with Debian).
+    LinkHeld {
+        /// The interface, by its name.
+        interface: String,
+        /// What its link is to be.
+        layer: LinkLayer,
+        /// What it is to be addressed with.
+        address: Addressed,
+    },
+    /// The route the kernel takes to `destination` -- asked of it as one
+    /// packet's (`RTM_GETROUTE`), not read from its tables -- leaves by
+    /// `interface`, through `gateway` where one is named: a second default
+    /// route of a worse metric is not the way the kernel takes.
+    RouteTaken {
+        /// The address the route is asked to, one that is nobody's, so that
+        /// asking sends nothing.
+        destination: String,
+        /// The interface the route is to leave by.
+        interface: String,
+        /// The router it is to leave through, where one is named.
+        gateway: Option<String>,
+    },
     /// The reader of the machine's hardware, `unit`, started again -- a
     /// oneshot, which ends before it is asked -- ends well, and its record
     /// at `record` is what the same reader reads of the machine outside the
@@ -1772,6 +1914,97 @@ impl PathKind {
     }
 }
 
+/// What a [`Check::MemoryShare`] measures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shared {
+    /// The bytes a file holds as a number: a block device's size, a
+    /// control group's bound.
+    File(String),
+    /// The writable layer the root lies under: `/` an overlay, by the
+    /// magic number statfs(2) says, of the size the kernel answers for it
+    /// -- its fragments times their size, statvfs(3).
+    Upper,
+}
+
+impl Shared {
+    /// The word the claim is written with: `upper`, or the file's path.
+    #[must_use]
+    pub fn word(&self) -> &str {
+        match self {
+            Self::File(path) => path,
+            Self::Upper => "upper",
+        }
+    }
+}
+
+/// The name a machine is to have, for a [`Check::FullyNamed`]: one of its
+/// own, or a class's device's, which its machine ID completes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MachineName {
+    /// This name.
+    Host(String),
+    /// The class's name, `-` and the first eight digits of `/etc/machine-id`.
+    Device(String),
+}
+
+impl MachineName {
+    /// The words the claim is written with: `host` or `device`, and the
+    /// name or the class.
+    #[must_use]
+    pub fn words(&self) -> [&str; 2] {
+        match self {
+            Self::Host(name) => ["host", name],
+            Self::Device(class) => ["device", class],
+        }
+    }
+}
+
+/// What a link is to be for a [`Check::LinkHeld`] to hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkLayer {
+    /// Its carrier up: the kernel's `IFF_LOWER_UP`.
+    Carrier,
+    /// A PPP session's: the kernel's link type `ARPHRD_PPP`.
+    Session,
+}
+
+impl LinkLayer {
+    /// The word the claim is written with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Carrier => "carrier",
+            Self::Session => "session",
+        }
+    }
+}
+
+/// What a link is to be addressed with for a [`Check::LinkHeld`] to hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Addressed {
+    /// An IPv4 address of global scope, which only a server's answer or a
+    /// session's gives a link that is configured by one: link-local and
+    /// host addresses are none.
+    Global,
+    /// No address of either family at all.
+    Nothing,
+    /// This IPv4 address with this prefix, as the schema writes it:
+    /// `10.0.0.1/24`, which `10.0.0.1/2` is not.
+    Exactly(String),
+}
+
+impl Addressed {
+    /// The word the claim is written with: `global`, `none`, or the address.
+    #[must_use]
+    pub fn word(&self) -> &str {
+        match self {
+            Self::Global => "global",
+            Self::Nothing => "none",
+            Self::Exactly(address) => address,
+        }
+    }
+}
+
 /// How long a test of an image (`atomos test`) waits for the image to
 /// answer every claim it asks from inside, once started: ten minutes, the
 /// one wait every claim's own time is held below (an attack's, its outer
@@ -1780,8 +2013,9 @@ impl PathKind {
 pub const ANSWERED_WITHIN: std::time::Duration = std::time::Duration::from_mins(10);
 
 /// How the id of each of the operator's own tests begins (Q-186):
-/// `tests:<name>`.
-pub const OPERATORS_TEST: &str = "tests:";
+/// `tests:<name>` -- the test world's, which tells a case of a test's suite
+/// by it as well.
+pub const OPERATORS_TEST: &str = atomos_test_world::answer::OPERATORS_TEST;
 
 /// The id of the operator's own test `name`: `tests:<name>`.
 #[must_use]
@@ -2016,26 +2250,26 @@ pub enum Why {
     Elsewhere,
 }
 
-/// A breaker for a kernel setting held at `value`: another value, and back
-/// (Q-230). `key` as `sysctl` takes it, slashes between its parts where a
-/// device's name may hold a dot.
-fn reassigned(key: &str, value: &str) -> Breaker {
-    let other = match value {
-        "0" | "2" => "1",
-        "1" => "0",
-        "3" => "2",
-        // A number of seconds, or another count: one of it, which the
-        // kernel takes of every such setting -- none of it it refuses of
-        // some (`kernel.keys.root_maxkeys` and `root_maxbytes`, whose
-        // least is one).
-        number if number.parse::<u32>().is_ok() => "1",
-        _ => "core",
-    };
-    let assigned = |value: &str| format!("sysctl -q -w {}", quoted(&format!("{key}={value}")));
-    Breaker::Commands {
-        breaks: assigned(other),
-        mends: assigned(value),
+/// That the kernel setting `name` holds `value`, as the test daemon reads it
+/// ([`Check::KernelSetting`]).
+fn kernel_setting(name: &str, value: &str) -> Check {
+    Check::KernelSetting {
+        name: name.to_owned(),
+        value: value.to_owned(),
+        held: true,
     }
+}
+
+/// What a breaker's script runs to give the kernel setting at `path` --
+/// its path under `/proc/sys`, a dot within a part a dot -- the value
+/// `value`: written to its file, as `sysctl.d(5)` writes it, no program
+/// asked.
+fn setting_written(path: &str, value: &str) -> String {
+    format!(
+        "echo {} > {}",
+        quoted(value),
+        quoted(&format!("/proc/sys/{path}"))
+    )
 }
 
 /// A breaker that drops what this machine sends that `matched` -- an
@@ -2404,12 +2638,13 @@ pub const FIRMWARE_RECORD: &str = "/usr/lib/atomos/firmware";
 
 /// Whether a machine of `config` lays any firmware, and so writes
 /// [`FIRMWARE_RECORD`]: every real machine, its network's and storage's
-/// and each hardware category's it names; a `vm` target none, whatever it
-/// names (Q-466: "a `vm` target carries none") -- a card passed through
-/// to one is the owner's to bring up.
+/// and each hardware category's it names; a virtual machine's target -- a
+/// `vm`, a machine of the test world -- none, whatever it names (Q-466: "a
+/// `vm` target carries none") -- a card passed through to one is the
+/// owner's to bring up.
 #[must_use]
 pub fn firmware_laid(config: &Config) -> bool {
-    config.target.value != crate::schema::Target::Vm
+    !config.target.value.virtual_machine()
 }
 
 /// A breaker that takes `package` off the image's list, and puts the list
@@ -2679,166 +2914,4 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Check, Location, Origin};
-
-    #[test]
-    fn a_unit_is_active_by_its_whole_state_and_by_no_other() {
-        // Partition of the states systemd says a unit is in (systemd's
-        // `ActiveState`, org.freedesktop.systemd1(5)): the claim holds on
-        // `active` alone, its negative on every other.
-        let Check::CommandOutputContains { argv, needle } = Check::unit_active("wiki.service")
-        else {
-            panic!("asked of what systemctl prints");
-        };
-        assert_eq!(
-            argv,
-            [
-                "systemctl",
-                "show",
-                "--property=ActiveState",
-                "wiki.service"
-            ]
-        );
-        for state in [
-            "active",
-            "reloading",
-            "inactive",
-            "failed",
-            "activating",
-            "deactivating",
-            "maintenance",
-            "refreshing",
-        ] {
-            let said = format!("ActiveState={state}\n");
-            assert_eq!(said.contains(&needle), state == "active", "{state}");
-        }
-        assert_eq!(
-            Check::unit_not_active("wiki.service"),
-            Check::CommandOutputExcludes { argv, needle }
-        );
-    }
-
-    #[test]
-    fn an_origin_is_said_by_its_field_and_its_place_or_as_a_default() {
-        // Partition of origins -- written in the machine's file, in the
-        // project's, defaulted, made by atomos, decided by two lines -- each
-        // said as docs/boot/testd.md's "origin" specifies.
-        let at = Location { line: 9, column: 9 };
-        let own = Origin::at("domain", at);
-        assert_eq!(own.to_string(), "domain:9:9");
-        assert_eq!((own.line(), own.place()), (Some(9), Some(at)));
-        let theirs = Origin::in_the_project("domain", Some(at));
-        assert_eq!(theirs.to_string(), "atomos.project.yaml: domain:9:9");
-        let defaulted = Origin::defaulted("domain");
-        assert_eq!(defaulted.to_string(), "domain:-");
-        assert_eq!((defaulted.line(), defaulted.place()), (None, None));
-        assert_eq!(Origin::written("domain", None), defaulted);
-        // A value atomos made, at no place: a default, never line nought.
-        let made = atomos_yaml::Spanned::new(true, atomos_text_location::Location::UNKNOWN);
-        assert_eq!(Origin::placed("domain", &made), defaulted);
-        // Two declarations deciding one claim: both said, the first's place
-        // the claim's.
-        let read: atomos_yaml::Spanned<bool> = atomos_yaml::read("\n\n   true\n").expect("a value");
-        let both = own.clone().and("files.replaces_atomos", &read);
-        assert_eq!(both.to_string(), "domain:9:9, files.replaces_atomos:3:4");
-        assert_eq!(both.place(), Some(at));
-        // Beside a default, or at no place, there is no second line to name.
-        assert_eq!(
-            Origin::defaulted("domain").and("files.replaces_atomos", &read),
-            defaulted
-        );
-        assert_eq!(own.clone().and("files.replaces_atomos", &made), own);
-        assert_eq!(
-            both.also(),
-            [(
-                "files.replaces_atomos".to_owned(),
-                Location { line: 3, column: 4 }
-            )]
-        );
-    }
-
-    #[test]
-    fn an_origin_is_read_back_from_what_it_says_and_nothing_else_is_one() {
-        // The one reader of the one form: each origin of the partition above
-        // read back as it was, and each text no origin says refused -- a
-        // line without its column, a line or column nought or with a leading
-        // nought or a sign, in either declaration, an empty field or one with
-        // a colon, a default with the project's file or a second
-        // declaration, a declaration after a comma without its place.
-        let at = Location { line: 9, column: 9 };
-        let read: atomos_yaml::Spanned<bool> = atomos_yaml::read("\n\n   true\n").expect("a value");
-        for origin in [
-            Origin::at("domain", at),
-            Origin::in_the_project("domain", Some(at)),
-            Origin::defaulted("(always)"),
-            Origin::at("files.from", at).and("files.replaces_atomos", &read),
-            Origin::in_the_project("tests.unit", Some(at)).and("tests.holds", &read),
-        ] {
-            assert_eq!(origin.to_string().parse::<Origin>(), Ok(origin.clone()));
-        }
-        for unsaid in [
-            "",
-            "hostname",
-            "hostname:4",
-            "hostname:0:3",
-            "hostname:4:0",
-            "hostname:04:11",
-            "hostname:4:011",
-            "hostname:+4:11",
-            "hostname:4:x",
-            ":4:5",
-            "a:b:4:5",
-            "atomos.project.yaml: domain:-",
-            "domain:-, files.from:6:11",
-            "domain:9:9, files.from:-",
-            "domain:9:9, files.from:6",
-            "domain:9:9, files.from:0:3",
-            "domain:9:9, files.from:6:0",
-            "domain:9:9,files.from:6:11",
-        ] {
-            assert_eq!(unsaid.parse::<Origin>(), Err(super::Unsaid), "{unsaid:?}");
-        }
-    }
-
-    proptest::proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-
-        #[test]
-        fn every_origin_said_is_read_back_as_it_was(
-            field in "[a-z_]{1,8}(\\.[a-z_]{1,8}){0,3}|[a-z_.:, -]{0,6}",
-            at in proptest::option::of((0_u64..100_000, 0_u64..500)),
-            in_project in proptest::bool::ANY,
-            also in proptest::collection::vec(
-                ("[a-z_]{1,8}|[a-z_.:, -]{0,4}", 0_u64..1000, 0_u64..500),
-                0..3,
-            ),
-        ) {
-            // Property: whatever the constructors make -- at line or column
-            // nought, a default, or a second declaration beside either --
-            // its saying reads back to it, where each field it names is a
-            // path as the schema writes one, and is refused where one is
-            // not, never read as another origin.
-            let place = at.map(|(line, column)| Location { line, column });
-            let mut origin = if in_project {
-                Origin::in_the_project(&field, place)
-            } else {
-                Origin::written(&field, place)
-            };
-            for (other, line, column) in also {
-                let value =
-                    atomos_yaml::Spanned::new((), atomos_text_location::Location::new(line, column, 0));
-                origin = origin.and(&other, &value);
-            }
-            let said = origin.to_string();
-            let read = said.parse::<Origin>();
-            let named = super::named(origin.field()).is_ok()
-                && origin.also().iter().all(|(other, _)| super::named(other).is_ok());
-            if named {
-                proptest::prop_assert_eq!(read, Ok(origin), "{}", said);
-            } else {
-                proptest::prop_assert_eq!(read, Err(super::Unsaid), "{}", said);
-            }
-        }
-    }
-}
+mod tests;

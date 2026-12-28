@@ -13,6 +13,7 @@ description = "Unbound's reload as its unit runs it (decision 0313): the resolve
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 domain = "network"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -32,8 +33,7 @@ thiserror = { workspace = true }
 # Unbound's notification to systemd waited for within a bound, read by read
 # (§5d rule 38).
 atomos-cryptography = { workspace = true }
-# What the program is linked against (tests/linked.rs, decision 0039), and
-# the pinned Unbound the reload is held to (decision 0077).
+# The pinned Unbound the reload is held to (decision 0077).
 atomos-testkit = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

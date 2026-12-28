@@ -51,6 +51,7 @@ fn changed(change: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
     encoded(&credential)
 }
 
+/// Verifies: REQ-BOOT-95, REQ-VAULT-118. Technique: partition. Oracle: specification.
 #[test]
 fn a_key_sealed_as_atomos_seals_it_is_accepted_and_every_other_sealing_refused() {
     assert_eq!(check(SEALED_SO, POLICY_KEY), Ok(()));
@@ -94,6 +95,7 @@ fn a_key_sealed_as_atomos_seals_it_is_accepted_and_every_other_sealing_refused()
     );
 }
 
+/// Verifies: REQ-BOOT-95, REQ-VAULT-118. Technique: partition. Oracle: specification.
 #[test]
 fn a_key_sealed_to_another_public_key_or_other_pcrs_is_refused() {
     // The same credential held to another image's key.
@@ -147,6 +149,8 @@ fn a_key_sealed_to_another_public_key_or_other_pcrs_is_refused() {
     }
 }
 
+/// Verifies: REQ-VAULT-118. Technique: boundary. Oracle: specification (systemd 257's
+/// headers, each padded to eight bytes).
 #[test]
 fn a_header_that_ends_on_eight_bytes_is_read_without_padding() {
     // systemd's IV is 12 bytes, padded by 4 to the TPM's header at 48: the
@@ -165,6 +169,8 @@ fn a_header_that_ends_on_eight_bytes_is_read_without_padding() {
     assert!(check(&late, POLICY_KEY).is_err());
 }
 
+/// Verifies: REQ-VAULT-120, REQ-BOOT-96. Technique: exhaustive, partition.
+/// Oracle: specification.
 #[test]
 fn a_credential_cut_short_or_no_base64_is_refused_and_never_read_past_its_end() {
     let decoded = base64(SEALED_SO).expect("base64");
@@ -191,6 +197,8 @@ fn a_credential_cut_short_or_no_base64_is_refused_and_never_read_past_its_end() 
     assert_eq!(Refusal::Short.to_string(), "it ends before its headers do");
 }
 
+/// Verifies: REQ-VAULT-120, REQ-BOOT-96. Technique: syntax. Oracle: specification
+/// (RFC 4648's examples and systemd's reading of base64).
 #[test]
 fn base64_is_read_no_looser_than_systemd_reads_it() {
     // RFC 4648's examples, padded, a space, a tab or a line's end anywhere.
@@ -216,6 +224,8 @@ fn base64_is_read_no_looser_than_systemd_reads_it() {
     }
 }
 
+/// Verifies: REQ-BOOT-96. Technique: partition, boundary. Oracle: specification
+/// (`systemd-creds`'s `7+12`).
 #[test]
 fn pcrs_are_said_as_systemd_creds_is_told_them() {
     assert_eq!(Pcrs(BOUND).to_string(), "7+12");
@@ -250,6 +260,7 @@ fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).expect("there").permissions().mode() & 0o777
 }
 
+/// Verifies: REQ-BOOT-95, REQ-VAULT-119. Technique: partition. Oracle: specification.
 #[test]
 fn a_key_sealed_as_atomos_seals_it_is_handed_on_as_it_was_read() {
     let (esp, root) = (directory(), directory());
@@ -268,6 +279,7 @@ fn a_key_sealed_as_atomos_seals_it_is_handed_on_as_it_was_read() {
     assert_eq!(HOST_KEY.sealed, "EFI/atomos/ssh/host.tpm");
 }
 
+/// Verifies: REQ-BOOT-96, REQ-VAULT-118. Technique: partition. Oracle: specification.
 #[test]
 fn a_key_sealed_otherwise_is_refused_and_why_is_left_for_the_claim() {
     for (credential, key, refusal) in [
@@ -302,6 +314,7 @@ fn a_key_sealed_otherwise_is_refused_and_why_is_left_for_the_claim() {
     );
 }
 
+/// Verifies: REQ-BOOT-97. Technique: partition. Oracle: specification.
 #[test]
 fn an_esp_that_keeps_no_key_hands_nothing_on_and_says_so_for_the_claim() {
     // A first boot: what the claim takes a key made at this boot for, and
@@ -322,6 +335,8 @@ fn an_esp_that_keeps_no_key_hands_nothing_on_and_says_so_for_the_claim() {
     assert_eq!(HOST_KEY.none, "run/atomos-init/ssh-host-key-none");
 }
 
+/// Verifies: REQ-VAULT-120, REQ-BOOT-96. Technique: boundary, fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_file_too_large_or_unreadable_is_refused_and_said() {
     // Larger than any sealed key, by a byte.
@@ -362,6 +377,7 @@ fn a_file_too_large_or_unreadable_is_refused_and_said() {
     );
 }
 
+/// Verifies: REQ-VAULT-118, REQ-BOOT-96. Technique: fault-injection. Oracle: specification.
 #[test]
 fn an_image_key_that_cannot_be_read_is_refused_and_a_root_not_written_said() {
     // The image's key a directory: read, and refused by the kernel.
@@ -413,6 +429,8 @@ fn an_image_key_that_cannot_be_read_is_refused_and_a_root_not_written_said() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-VAULT-120, REQ-VAULT-118. Technique: property. Oracle: invariant.
+    ///
     /// Whatever the ESP holds, the check ends in an answer, never a panic --
     /// which in PID 1 is a machine that stops before it can say why -- and
     /// accepts only what begins as the sealing atomos writes does.
@@ -427,6 +445,8 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-BOOT-95, REQ-VAULT-118. Technique: property. Oracle: invariant.
+    ///
     /// A byte of the fixture's headers changed -- anywhere in a field the
     /// check reads -- is refused.
     #[test]

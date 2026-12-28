@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::expectations;
 use atomos_config::project::plane::Management;
-use atomos_config::schema::{Config, Target};
+use atomos_config::schema::Config;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::download::Pin;
@@ -605,6 +605,17 @@ impl Prepared {
         }
     }
 
+    /// The same build, its plan cut after its last step that builds from
+    /// source in the facility (decision 0056): what [`recipes`] runs, whose
+    /// [`Prepared::stages`] a command says as they go. None where no step of
+    /// the plan builds from source. Cut again, it is the same.
+    #[must_use]
+    pub fn up_to_its_recipes(mut self, registry: &Registry) -> Option<Self> {
+        let last = (self.plan.steps.iter()).rposition(|planned| from_source(registry, planned))?;
+        self.plan.steps.truncate(last + 1);
+        Some(self)
+    }
+
     /// The build's waits for its files, which no stage's clock counts
     /// ([`crate::watchdog`]): of its fetcher, made now where none was
     /// given.
@@ -1039,7 +1050,7 @@ fn bootable(
         kernel,
         delivery.init,
         deliver::Booted {
-            virtual_machine: config.target.value == Target::Vm,
+            virtual_machine: config.target.value.virtual_machine(),
             screen: config.desktop.is_some(),
             cluster: config.cluster.is_some(),
             verity: &named,
@@ -1586,11 +1597,12 @@ pub fn assemble(
 const UNRECORDED: &str = "the steps were run for no record of a build";
 
 /// Run the steps of `prepared`'s plan the first through the last that builds
-/// from source in the facility (decision 0056), and say what each recipe
-/// they asked for was: in the cache, or built and kept there -- so that a
-/// build machine's cache holds them before the builds that need them start.
-/// Nothing is made of the result: no image, no record. A plan with no such
-/// step runs nothing.
+/// from source in the facility (decision 0056) --
+/// [`Prepared::up_to_its_recipes`], whose stages `progress` is told of --
+/// and say what each recipe they asked for was: in the cache, or built and
+/// kept there -- so that a build machine's cache holds them before the
+/// builds that need them start. Nothing is made of the result: no image, no
+/// record. A plan with no such step runs nothing.
 ///
 /// # Errors
 ///
@@ -1599,19 +1611,14 @@ pub fn recipes(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
     cache: &Cache,
-    mut prepared: Prepared,
+    prepared: Prepared,
     progress: &dyn Progress,
 ) -> Result<Prebuilt, Error> {
-    let from_source = |planned: &plan::Planned| {
-        registry
-            .get(planned.module)
-            .is_some_and(|module| module.builds_from_source(&planned.step))
-    };
-    let Some(last) = prepared.plan.steps.iter().rposition(from_source) else {
+    let Some(mut prepared) = prepared.up_to_its_recipes(registry) else {
         return Ok(Prebuilt::default());
     };
-    prepared.plan.steps.truncate(last + 1);
-    let stages = prepared.stages(config);
+    let steps = prepared.plan.steps.len();
+    let stages = prepared.stages(config).through_the_steps();
     let accounting = crate::accounting::Accounting::of_the_clock_alone(UNRECORDED);
     let waits = prepared.waits();
     let (assembled, overran) = crate::watchdog::within(
@@ -1632,11 +1639,11 @@ pub fn recipes(
     let assembled = overran.map_or(assembled, |overran| Err(Error::Overran(Box::new(overran))))?;
     let kept = (assembled.plan.steps.iter())
         .zip(&assembled.report.outcomes)
-        .filter(|(planned, outcome)| outcome.from_the_cache() && from_source(planned))
+        .filter(|(planned, outcome)| outcome.from_the_cache() && from_source(registry, planned))
         .map(|(planned, _)| (planned.module, planned.step.summary.clone()))
         .collect();
     Ok(Prebuilt {
-        steps: last + 1,
+        steps,
         asked: assembled.recipes,
         kept,
     })
@@ -1727,15 +1734,21 @@ fn held_by(
     })
 }
 
-/// Whether a step of the plan builds from source in the facility: one that
+/// Whether the step `planned` builds from source in the facility: one that
 /// signs a kernel module it built (decision 0054), or compiles a program of
 /// atomos's own (decision 0086).
+fn from_source(registry: &Registry, planned: &plan::Planned) -> bool {
+    registry
+        .get(planned.module)
+        .is_some_and(|module| module.builds_from_source(&planned.step))
+}
+
+/// Whether a step of `plan` builds from source in the facility
+/// ([`from_source`]).
 fn builds_from_source(plan: &plan::Plan, registry: &Registry) -> bool {
-    plan.steps.iter().any(|planned| {
-        registry
-            .get(planned.module)
-            .is_some_and(|module| module.builds_from_source(&planned.step))
-    })
+    plan.steps
+        .iter()
+        .any(|planned| from_source(registry, planned))
 }
 
 /// The packages every image's root is laid from ([`Variant::Required`]), by

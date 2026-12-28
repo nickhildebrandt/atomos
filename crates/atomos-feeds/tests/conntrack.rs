@@ -30,6 +30,8 @@ fn the_connections_to_a_set_s_networks_are_forgotten_and_the_rest_kept() {
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
         .env(INSIDE, "1")
+        // `timeout` ends it within 90 s, past the testkit's strictest bound.
+        .timeout(atomos_testkit::timeout::Timeout::Boot)
         .output()
         .expect("timeout and unshare are installed");
     let said = format!(

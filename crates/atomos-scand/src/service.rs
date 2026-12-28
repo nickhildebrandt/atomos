@@ -748,7 +748,7 @@ impl<D: Discovery> Service<D> {
             client::Error::Unreachable(source) if source.device_gone() => {
                 Refusal::Disconnected(id.to_owned())
             }
-            client::Error::Unreachable(source) => match source.device_refusal() {
+            client::Error::Unreachable(source) => match atomos_https::device_refusal(source) {
                 Some(tls::Error::Unconfirmed { presented, .. }) => {
                     Refusal::KeyUnconfirmed(id.to_owned(), Shown::of(presented))
                 }
@@ -1006,6 +1006,8 @@ impl<D: Discovery> Service<D> {
                         "lossy": lossy,
                     }))));
                 }
+                // Ordering: Acquire -- pairs with the AcqRel swap in `Service::stop`; only the
+                // flag's own value is read, it publishes no other data.
                 Err(_) if job.stopped.load(Ordering::Acquire) => Refusal::Cancelled,
                 Err(_) if stalled => Refusal::ReaderStalled,
                 Err(error) => self.refusal(job.scanner, &error),
@@ -1025,6 +1027,8 @@ impl<D: Discovery> Service<D> {
     /// which then waits, so that the service's threads stay within
     /// `serving::MOST_THREADS`.
     fn stop(&self, job: &Job<'_>) {
+        // Ordering: AcqRel -- the swap is atomic, so the scanner is told once; it pairs
+        // with the Acquire load in `streamed`, and the flag publishes no other data.
         if job.stopped.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -1075,7 +1079,7 @@ impl<D: Discovery> Service<D> {
 
 /// The eSCL client of `scanner`, taking it by `key`.
 fn by_key(scanner: &Scanner, key: Option<Fingerprint>) -> client::Scanner {
-    let client = atomos_https::Client::for_device(atomos_https::policy::SCANNER, key);
+    let client = atomos_https::Client::for_device(atomos_http_agent::policy::SCANNER, key);
     client::Scanner::new(client, &scanner.base())
 }
 
@@ -1125,6 +1129,7 @@ mod tests {
 
     use atomos_escl::client::Patience as _;
     use atomos_json::json;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::message::Reply;
 
@@ -1440,7 +1445,7 @@ mod tests {
         let id = "uuid:s";
         for (error, refusal) in [
             (
-                Error::Unreachable(atomos_https::Failure::Unconnected),
+                Error::Unreachable(atomos_http_agent::Failure::Unconnected),
                 Refusal::Unreachable(id.to_owned()),
             ),
             (Error::Truncated, Refusal::Unreachable(id.to_owned())),
@@ -1503,7 +1508,10 @@ mod tests {
         // name as well as any scanner's: never admitted, local as it is.
         let probe = std::net::UdpSocket::bind(("0.0.0.0", 0)).expect("a socket");
         probe.connect(("192.0.2.1", 9)).expect("a route out");
-        let own = probe.local_addr().expect("its address").ip();
+        let own = Port::of_datagrams(&probe)
+            .expect("its address")
+            .address()
+            .ip();
         assert!(!network.admits(own), "{own}");
     }
 
@@ -1528,11 +1536,9 @@ mod tests {
         let (letting, gate) = std::sync::mpsc::channel::<()>();
         stopping.run(move || {
             told.send(std::thread::current().id()).expect("told");
-            let _ = gate.recv_timeout(Timeout::Answer.duration());
+            let _ = atomos_testkit::waited::received(&gate, Timeout::Answer);
         });
-        let own = ran
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("it ran");
+        let own = atomos_testkit::waited::received(&ran, Timeout::Answer).expect("it ran");
         assert_ne!(own, here, "a thread of its own");
         assert_eq!(
             stopping.0.load(std::sync::atomic::Ordering::SeqCst),

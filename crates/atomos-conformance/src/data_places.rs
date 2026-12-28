@@ -33,6 +33,7 @@
 use std::collections::BTreeMap;
 
 use atomos_tsv::list;
+use proc_macro2::TokenTree;
 use regex::Regex;
 
 use crate::domains::in_crate;
@@ -111,96 +112,62 @@ fn unsourced(tree: &Tree, path: &str, inside: &str) -> Option<String> {
     })
 }
 
-/// The string literals of Rust's `text`, each with where it begins and
-/// what it holds as written, its escapes unread: raw strings of any number
-/// of `#`, strings and byte strings. Comments and character literals are
-/// passed over, so that a quote in either begins no string.
-fn literals(text: &str) -> Vec<(usize, &str)> {
-    let mut found = Vec::new();
-    let mut at = 0;
-    while at < text.len() {
-        let rest = &text[at..];
-        if rest.starts_with("//") {
-            at += rest.find('\n').unwrap_or(rest.len());
-            continue;
-        }
-        if let Some(end) = rest.strip_prefix("/*").and_then(|inner| inner.find("*/")) {
-            at += end + 4;
-            continue;
-        }
-        if let Some(after) = rest.strip_prefix('r') {
-            let hashes = after.len() - after.trim_start_matches('#').len();
-            if let Some(inner) = after[hashes..].strip_prefix('"') {
-                let closing = format!("\"{}", "#".repeat(hashes));
-                if let Some(end) = inner.find(&closing) {
-                    found.push((at, &inner[..end]));
-                    at += 1 + hashes + 1 + end + closing.len();
-                    continue;
-                }
-            }
-        }
-        let quoted = rest.strip_prefix("b\"").or_else(|| rest.strip_prefix('"'));
-        if let Some((inner, end)) = quoted.and_then(|inner| Some((inner, closed(inner)?))) {
-            found.push((at, &inner[..end]));
-            at += rest.len() - inner.len() + end + 1;
-            continue;
-        }
-        let character = rest.strip_prefix("b'").or_else(|| rest.strip_prefix('\''));
-        if let Some((inner, length)) =
-            character.and_then(|inner| Some((inner, character_literal(inner)?)))
-        {
-            at += rest.len() - inner.len() + length;
-            continue;
-        }
-        at += rest.chars().next().map_or(1, char::len_utf8);
-    }
-    found
-}
-
-/// Where the string `inner` begins closes -- the index of its closing
-/// quote -- an escape passing over the character after it.
-fn closed(inner: &str) -> Option<usize> {
-    let mut characters = inner.char_indices();
-    while let Some((at, character)) = characters.next() {
-        match character {
-            '\\' => {
-                characters.next()?;
-            }
-            '"' => return Some(at),
-            _ => {}
-        }
-    }
-    None
-}
-
-/// How long the character literal `inner` begins is, its closing quote
-/// included: one character but a quote, a backslash or a newline, or an
-/// escape -- `\u{...}`, `\xNN` or a backslash and any character.
-fn character_literal(inner: &str) -> Option<usize> {
-    let mut characters = inner.chars();
-    let first = characters.next()?;
-    let length = match first {
-        '\'' | '\n' => return None,
-        '\\' => {
-            let escaped = characters.as_str();
-            let unicode = escaped.strip_prefix("u{").and_then(|digits| {
-                let count = digits.len()
-                    - digits
-                        .trim_start_matches(|c: char| c.is_ascii_hexdigit())
-                        .len();
-                (count > 0 && digits[count..].starts_with('}')).then_some(3 + count + 1)
-            });
-            let hexadecimal = escaped.strip_prefix('x').and_then(|digits| {
-                (digits.len() >= 2 && digits.as_bytes()[..2].iter().all(u8::is_ascii_hexdigit))
-                    .then_some(4)
-            });
-            unicode
-                .or(hexadecimal)
-                .or_else(|| escaped.chars().next().map(|any| 1 + any.len_utf8()))?
-        }
-        other => other.len_utf8(),
+/// The string literals of the Rust file at `path` of `bytes`, from its
+/// tokens as the run read them ([`crate::syntax::lexed`]): each with the
+/// line it begins on and what it holds as written, its escapes unread --
+/// strings, byte strings, C strings and raw strings of any number of `#`.
+/// A comment holds none, a documentation comment, which the lexer hands on
+/// as an attribute's string, among them; a file that is no Rust holds none
+/// here, the rule that reads it as Rust says it cannot.
+fn literals(path: &str, bytes: &[u8]) -> Vec<(usize, String)> {
+    let Ok((text, tokens)) = crate::syntax::lexed(path, bytes, ID) else {
+        return Vec::new();
     };
-    inner[length..].starts_with('\'').then_some(length + 1)
+    let mut found = Vec::new();
+    let mut streams = vec![tokens];
+    while let Some(stream) = streams.pop() {
+        for token in stream {
+            match token {
+                TokenTree::Group(group) => streams.push(group.stream()),
+                TokenTree::Literal(literal) => {
+                    let span = literal.span();
+                    // A documentation comment begins with its `/`.
+                    if text.as_bytes().get(span.byte_range().start) == Some(&b'/') {
+                        continue;
+                    }
+                    if let Some(value) = string_value(&literal.to_string()) {
+                        found.push((span.byte_range().start, span.start().line, value.to_owned()));
+                    }
+                }
+                TokenTree::Ident(_) | TokenTree::Punct(_) => {}
+            }
+        }
+    }
+    // In the order the file writes them.
+    found.sort_unstable();
+    found
+        .into_iter()
+        .map(|(_, line, value)| (line, value))
+        .collect()
+}
+
+/// What the string literal written `written` holds as written, its
+/// escapes unread: its quotes, its prefix -- `b`, `c`, `r` and a raw
+/// string's `#`s -- and a suffix after it taken off; none where `written`
+/// is no string but a number or a character.
+fn string_value(written: &str) -> Option<&str> {
+    let unprefixed = written
+        .strip_prefix('b')
+        .or_else(|| written.strip_prefix('c'))
+        .unwrap_or(written);
+    if let Some(raw) = unprefixed.strip_prefix('r') {
+        let hashes = raw.len() - raw.trim_start_matches('#').len();
+        let inner = raw[hashes..].strip_prefix('"')?;
+        let closing = format!("\"{}", "#".repeat(hashes));
+        return inner.rfind(&closing).map(|end| &inner[..end]);
+    }
+    let inner = unprefixed.strip_prefix('"')?;
+    inner.rfind('"').map(|end| &inner[..end])
 }
 
 /// Where a file of a crate lies wrongly, and every path of its Rust into
@@ -316,9 +283,8 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
         if !rust {
             continue;
         }
-        let text = String::from_utf8_lossy(bytes);
-        for (at, value) in literals(&text) {
-            for climbed in climbing.captures_iter(value) {
+        for (line, value) in literals(path, bytes) {
+            for climbed in climbing.captures_iter(&value) {
                 let (Some(other), Some(kind)) = (climbed.get(1), climbed.get(2)) else {
                     continue;
                 };
@@ -329,7 +295,6 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
                     *used = true;
                     continue;
                 }
-                let line = text[..at].matches('\n').count() + 1;
                 finding(
                     path,
                     line,
@@ -506,28 +471,37 @@ pub(crate) const RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
-    use super::{RULE, character_literal, checked, literals};
+    use super::{RULE, checked, literals, string_value};
 
     /// Verifies: REQ-CI-50. Technique: partition. Oracle: specification
-    /// (the Rust Reference's string, raw string, byte string, character and
-    /// comment tokens).
-    /// Every kind of string is read as written; a comment and a character
-    /// literal hide no string, and a string never closed is none.
+    /// (the Rust Reference's string, raw string, byte string, C string,
+    /// character and comment tokens).
+    /// Every kind of string is read as written, on the line it begins; a
+    /// comment, a documentation comment, a character and a number hide no
+    /// string, and a file that is no Rust holds none.
     #[test]
     fn the_strings_of_rust_are_read_and_comments_and_characters_are_passed_over() {
-        let text = "a(\"x\\\"y\", r##\"q\"#\"##, b\"z\", 'c', '\\'', '\\u{1F600}', '\\x41', b'\\n')\n\
-                    // \"comment\"\n/* \"block\" */ r#\"multi\nline\"# \"open";
-        let read: Vec<&str> = literals(text).into_iter().map(|(_, value)| value).collect();
-        assert_eq!(read, ["x\\\"y", "q\"#", "z", "multi\nline"]);
-        assert_eq!(literals("x /* never closed \"s\""), [(18, "s")]);
-        assert_eq!(literals("r#\"never closed"), []);
-        assert_eq!(literals("'a"), []);
-        assert_eq!(character_literal("\\x4"), None);
-        assert_eq!(character_literal("\\u{}'"), None);
-        assert_eq!(character_literal("\\u{4}'"), Some(6));
-        assert_eq!(character_literal("\n'"), None);
-        assert_eq!(character_literal(""), None);
-        assert_eq!(character_literal("\\"), None);
+        let text = "/// \"doc\"\n//! \"inner\"\nfn f() { a(\"x\\\"y\", r##\"q\"#\"##, b\"z\", c\"w\", br\"v\",                     'c', '\\'', '\\u{1F600}', b'\\n', 1_u8)\n\
+                    // \"comment\"\n/* \"block\" */ m!(r#\"multi\nline\"#); }\n";
+        let read: Vec<(usize, String)> = literals("a.rs", text.as_bytes());
+        assert_eq!(
+            read,
+            [
+                (3, "x\\\"y".to_owned()),
+                (3, "q\"#".to_owned()),
+                (3, "z".to_owned()),
+                (3, "w".to_owned()),
+                (3, "v".to_owned()),
+                (5, "multi\nline".to_owned()),
+            ]
+        );
+        assert_eq!(literals("b.rs", b"fn f( { \"s\""), []);
+        assert_eq!(literals("c.rs", &[0xff, b'"', b's', b'"']), []);
+        assert_eq!(string_value("\"s\"suffix"), Some("s"));
+        assert_eq!(string_value("'c'"), None);
+        assert_eq!(string_value("b'c'"), None);
+        assert_eq!(string_value("1_u8"), None);
+        assert_eq!(string_value("r#\"never closed"), None);
     }
 
     /// Verifies: REQ-CI-50. Technique: partition. Oracle: specification

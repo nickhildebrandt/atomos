@@ -410,7 +410,7 @@ fn an_empty_battery_powers_the_machine_off_over_the_system_bus_under_its_hardeni
     );
     // The hold of 20 s, then the power-off: systemd's ordinary shutdown,
     // ended by the kernel's own line.
-    let said = plain(&seated.machine.finished(Timeout::Boot.duration()));
+    let said = plain(&seated.machine.finished(Timeout::Boot));
     assert!(
         said.contains("reboot: Power down"),
         "the machine did not power off:\n{}",

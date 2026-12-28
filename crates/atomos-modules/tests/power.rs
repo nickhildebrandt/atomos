@@ -34,7 +34,8 @@ const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bi
 /// connect to, from `sockets.target` on, and hands it to the service as its
 /// standard input; the service is started at boot all the same, watched by
 /// systemd's watchdog, as root without a capability in a PID namespace of
-/// its own, local sockets and netlink alone, of `/sys` the knobs its rows
+/// its own, stopped by the `SIGTERM` its program handles, local sockets and
+/// netlink alone, of `/sys` the knobs its rows
 /// write alone writable, and named after no unit of a desktop's; and
 /// decision 0327 -- it reaches systemd's manager over the system bus and
 /// its unit says why, in a user namespace of its own, and of `/run` it sees
@@ -125,6 +126,15 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
         .map(|path| path.to_str().expect("a path of text"))
     );
     assert!(!unit.contains("BindPaths="), "{unit}");
+    // Stopped by systemd's SIGTERM, which its program reads from a signal
+    // descriptor and ends at with status 0 -- the first of its own PID
+    // namespace is given it for that -- never by SIGKILL; and why, for the
+    // build's audit.
+    assert!(!unit.contains("\nKillSignal="), "{unit}");
+    assert!(
+        unit.contains("\nX-AtomosStopAnswered=atomos-power blocks SIGTERM"),
+        "{unit}"
+    );
     let writable: Vec<&str> = unit
         .lines()
         .find_map(|line| line.strip_prefix("ReadWritePaths="))

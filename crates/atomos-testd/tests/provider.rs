@@ -47,8 +47,7 @@ fn workspace(name: &str) -> tempfile::TempDir {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let at = temporary.path();
-    std::fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .expect("its mode");
+    atomos_testkit::mode::set(at, 0o700).expect("its mode");
     temporary
 }
 
@@ -57,8 +56,7 @@ struct Running(Child);
 
 impl Drop for Running {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        atomos_testkit::run::stopped(&mut self.0);
     }
 }
 
@@ -142,7 +140,7 @@ fn nsupdate(port: u16, root: &Path, secret: &str, commands: &str) -> std::proces
         format!("server 127.0.0.1 {port}\n{commands}send\n").as_bytes(),
     )
     .expect("written");
-    child.wait_with_output().expect("nsupdate ends")
+    atomos_testkit::run::finished(child, Timeout::Answer).expect("nsupdate ends")
 }
 
 /// The daemon's zone server for the terms of the program keeping [`DOMAIN`]
@@ -331,7 +329,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
     let authority = atomos_engine::world::authority().expect("the world's authority");
     let server = format!("https://127.0.0.1:{port}/nic/update");
     let client = atomos_https::Client::trusting_only(
-        atomos_https::policy::DYNDNS.within(Timeout::Answer.duration()),
+        atomos_http_agent::policy::DYNDNS.within(Timeout::Answer.duration()),
         &authority,
     )
     .expect("the world's authority trusted")

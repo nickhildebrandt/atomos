@@ -121,6 +121,7 @@ fn oracle_said(image: &Rootfs, ruleset: &str, sets: Option<&str>, broken: Option
     behaviour(image, ruleset, "reputation", &environment)
 }
 
+/// Verifies: REQ-FIREWALL-99, REQ-FIREWALL-100. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_that_forwards_declares_each_feed_s_set_and_drops_both_ways_by_it() {
     let written = rules(&forwarding(PUBLIC));
@@ -160,6 +161,7 @@ fn a_machine_that_forwards_declares_each_feed_s_set_and_drops_both_ways_by_it() 
     );
 }
 
+/// Verifies: REQ-FIREWALL-99. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_that_forwards_for_nobody_drops_by_no_feed() {
     let image = alone();
@@ -190,6 +192,7 @@ fn a_machine_that_forwards_for_nobody_drops_by_no_feed() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-113, REQ-FIREWALL-115. Technique: partition. Oracle: specification.
 #[test]
 fn a_service_narrowed_to_countries_is_dropped_from_outside_them_before_the_tracker() {
     let image = alone();
@@ -254,6 +257,8 @@ fn a_service_narrowed_to_countries_is_dropped_from_outside_them_before_the_track
     );
 }
 
+/// Verifies: REQ-FIREWALL-107, REQ-FIREWALL-110, REQ-FIREWALL-111. Technique: scenario.
+/// Oracle: specification.
 #[test]
 fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_loaded() {
     let image = forwarding(PUBLIC);
@@ -319,6 +324,8 @@ fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_load
     );
 }
 
+/// Verifies: REQ-FIREWALL-99, REQ-FIREWALL-104. Technique: scenario, fault-injection.
+/// Oracle: observation (the kernel's answers and counters, and the set after a failed load).
 #[test]
 #[ignore = "an oracle: needs the pinned nft and ip, and nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_listed_address_is_dropped_both_ways_and_counted_and_a_failed_load_changes_nothing() {
@@ -358,6 +365,8 @@ fn a_listed_address_is_dropped_both_ways_and_counted_and_a_failed_load_changes_n
     );
 }
 
+/// Verifies: REQ-FIREWALL-113, REQ-FIREWALL-115. Technique: scenario.
+/// Oracle: observation (the kernel's answers to senders inside and outside the countries).
 #[test]
 #[ignore = "an oracle: needs the pinned nft and ip, and nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_service_narrowed_to_countries_answers_inside_them_alone() {
@@ -401,6 +410,7 @@ fn a_service_narrowed_to_countries_answers_inside_them_alone() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-99. Technique: partition. Oracle: specification.
 #[test]
 fn a_forwarding_machine_with_no_resolver_to_protect_fetches_for_its_firewall_alone() {
     use atomos_modulekit::material::Generated;
@@ -426,6 +436,7 @@ fn a_forwarding_machine_with_no_resolver_to_protect_fetches_for_its_firewall_alo
     );
 }
 
+/// Verifies: REQ-FIREWALL-116, REQ-FIREWALL-115. Technique: partition. Oracle: specification.
 #[test]
 fn the_image_carries_the_month_its_build_pinned_as_the_countries_floor() {
     // Decision 0092: the month as published, known as of the first second
@@ -516,6 +527,7 @@ impl Sandbox for Giving {
     }
 }
 
+/// Verifies: REQ-FIREWALL-116. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_month_that_cannot_be_the_floor_is_refused_with_its_reason() {
     // Planned unpinned: no build hands a step over so.

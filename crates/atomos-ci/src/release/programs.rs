@@ -75,7 +75,6 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -758,11 +757,8 @@ pub fn gathered(
             ([], false) => Ok(()),
             ([directory], true) => {
                 run(&compiler(directory))?;
-                fs::set_permissions(
-                    directory.join("gschemas.compiled"),
-                    fs::Permissions::from_mode(0o644),
-                )
-                .map_err(unlaid)
+                // Read by every account the desktop runs as.
+                crate::modes::given(&directory.join("gschemas.compiled"), 0o644).map_err(unlaid)
             }
             _ => Err(Error::Unschemed {
                 into: into.to_path_buf(),
@@ -1704,7 +1700,7 @@ mod tests {
             ),
         )
         .expect("the lock");
-        std::fs::copy(NEUTRAL, root.join(PLACES)).expect("the neutral paths");
+        atomos_testkit::mode::copied(NEUTRAL, root.join(PLACES)).expect("the neutral paths");
     }
 
     /// Whether `bytes` hold `text`.

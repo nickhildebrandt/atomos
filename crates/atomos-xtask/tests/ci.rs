@@ -13,6 +13,8 @@
 
 mod common;
 mod conformant_fixture;
+#[path = "ci/deadlines.rs"]
+mod deadlines;
 mod deps_fixture;
 #[path = "ci/judging.rs"]
 mod judging;
@@ -26,11 +28,15 @@ mod tasks;
 mod toolchain;
 
 use std::fmt::Write as _;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::locked::{self, Locked};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -214,6 +220,86 @@ fn budgets(seconds: &str) -> String {
     )
 }
 
+/// The records every fixture's tree holds, each at its least, beside the
+/// ones [`Fixture::new`] writes from what it is given.
+const LEAST: [(&str, &str); 16] = [
+    // The owner table, which refuses no crate's product a path of
+    // its own, and the configuration it is generated into: what the
+    // clippy stage's job of the products' refusals reads.
+    (
+        "ci/owners.tsv",
+        "# No refusal.\n# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n",
+    ),
+    (
+        "clippy.toml",
+        "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, \
+         never these lines\ndisallowed-methods = []\n\ndisallowed-types = []\n\n\
+         disallowed-macros = []\n# END ci/owners.tsv\n",
+    ),
+    // The records the rules read (§8), each at its least.
+    ("CONTRIBUTING.md", "# Contributing\n"),
+    ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
+    ("ci/oracles/packages.lock", "# The oracles' lock list.\n"),
+    // The oracle groups, none, and the packages pinned for them.
+    (
+        "ci/oracles.tsv",
+        "# No oracle group.\n# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n",
+    ),
+    ("ci/oracles/packages", "# The packages it is pinned from.\n"),
+    ("docs/planning/roadmap.md", "# Roadmap\n"),
+    (
+        "docs/measurements/README.md",
+        "# Measurements\n\n[0220](0220-the-fixture-s-bound.md)\n",
+    ),
+    // The measurement stage 1's bound stands on (C-BUDGETS-1).
+    (
+        "docs/measurements/0220-the-fixture-s-bound.md",
+        "# 0220 -- The fixture's bound\n",
+    ),
+    // The tests on their way out, none: a run reads the list before
+    // its jobs, and one not in the index is never taken as empty.
+    (
+        "ci/obsolete.tsv",
+        "# Nothing on its way out.\n# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n",
+    ),
+    // What the repository's rules ask of every tree besides: the
+    // registry of generated files, naming the two locks the deps
+    // fixture writes and the release set its driver writes, and the
+    // documentation's two entries, every
+    // page of the brain linked from its own.
+    (
+        "ci/generated.tsv",
+        "# kind: data\n\
+         # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+         Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
+         fuzz/Cargo.lock\tcargo update --manifest-path fuzz/Cargo.toml\t\
+         fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n\
+         crates/atomos-epoch/data/release-set.tsv\tcargo xtask features regenerate\t\
+         every member's manifest\theld: cargo xtask features check\tthe release set\n",
+    ),
+    (
+        "docs/README.md",
+        "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
+         [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
+         [the modules](modules/README.md), [the test kinds](test-kinds.md), \
+         [performance](planning/performance.md)\n",
+    ),
+    ("manual/src/SUMMARY.md", "# Summary\n"),
+    // The technology table, which the technologies' rules read
+    // (C-TECHNOLOGIES-1 and C-FORMATS-2): no technology owned.
+    (
+        "ci/technologies.tsv",
+        "# No technology owned.\n# kind: data\n\
+         # columns:\ttechnology\towner\taccess\tlibraries\tfuzz\t[kind:]\t[layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t[primitives:]\t[review:]\t[standard:]\t[versions:]\twhy\n",
+    ),
+    // The table of test kinds, which the deps fixture adds its
+    // crates' rows to (\u{a7}7 test kinds).
+    (
+        "docs/test-kinds.md",
+        "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
+    ),
+];
+
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
     /// the workspace and fuzz targets' project the deps fixture writes, which
@@ -229,17 +315,6 @@ impl Fixture {
             ("ci/tools.tsv", tools),
             ("ci/budgets.tsv", budgets("900").as_str()),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
-            // The records the rules read (§8), each at its least.
-            ("CONTRIBUTING.md", "# Contributing\n"),
-            ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
-            ("ci/oracles/packages.lock", "# The oracles' lock list.\n"),
-            // The oracle groups, none, and the packages pinned for them.
-            (
-                "ci/oracles.tsv",
-                "# No oracle group.\n# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n",
-            ),
-            ("ci/oracles/packages", "# The packages it is pinned from.\n"),
-            ("docs/planning/roadmap.md", "# Roadmap\n"),
             // The decision the release set's header names (C-RECORDS-1),
             // its row added once the deps fixture's has been.
             ("docs/decisions/README.md", DECISIONS),
@@ -247,58 +322,10 @@ impl Fixture {
                 &format!("docs/decisions/{ONE_BUILD}"),
                 "# 0318 -- One build for every image\n\n**Status:** accepted\n",
             ),
-            (
-                "docs/measurements/README.md",
-                "# Measurements\n\n[0220](0220-the-fixture-s-bound.md)\n",
-            ),
-            // The measurement stage 1's bound stands on (C-BUDGETS-1).
-            (
-                "docs/measurements/0220-the-fixture-s-bound.md",
-                "# 0220 -- The fixture's bound\n",
-            ),
-            // The tests on their way out, none: a run reads the list before
-            // its jobs, and one not in the index is never taken as empty.
-            (
-                "ci/obsolete.tsv",
-                "# Nothing on its way out.\n# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n",
-            ),
-            // What the repository's rules ask of every tree besides: the
-            // registry of generated files, naming the two locks the deps
-            // fixture writes and the release set its driver writes, and the
-            // documentation's two entries, every
-            // page of the brain linked from its own.
-            (
-                "ci/generated.tsv",
-                "# kind: data\n\
-                 # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
-                 Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
-                 fuzz/Cargo.lock\tcargo update --manifest-path fuzz/Cargo.toml\t\
-                 fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n\
-                 crates/atomos-epoch/data/release-set.tsv\tcargo xtask features regenerate\t\
-                 every member's manifest\theld: cargo xtask features check\tthe release set\n",
-            ),
-            (
-                "docs/README.md",
-                "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
-                 [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
-                 [the modules](modules/README.md), [the test kinds](test-kinds.md), \
-                 [performance](planning/performance.md)\n",
-            ),
-            ("manual/src/SUMMARY.md", "# Summary\n"),
-            // The technology table, which the technologies' rules read
-            // (C-TECHNOLOGIES-1 and C-FORMATS-2): no technology owned.
-            (
-                "ci/technologies.tsv",
-                "# No technology owned.\n# kind: data\n\
-                 # columns:\ttechnology\towner\taccess\tlibraries\tfuzz\t[kind:]\t[layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t[primitives:]\t[review:]\t[standard:]\t[versions:]\twhy\n",
-            ),
-            // The table of test kinds, which the deps fixture adds its
-            // crates' rows to (\u{a7}7 test kinds).
-            (
-                "docs/test-kinds.md",
-                "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
-            ),
         ] {
+            fixture.write(path, text);
+        }
+        for (path, text) in LEAST {
             fixture.write(path, text);
         }
         // A character database of no line, and the width table it makes.
@@ -415,6 +442,28 @@ impl Fixture {
             .output()
             .expect("git ran");
         assert!(said.status.success(), "git {arguments:?}: {said:?}");
+    }
+
+    /// What the index holds committed as `message`, by its committer at
+    /// `at`, a commit of nothing changed as well.
+    fn committed_at(&self, message: &str, at: &str) {
+        let said = Run::new("git")
+            .args([
+                "-c",
+                "user.name=atomos",
+                "-c",
+                "user.email=",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ])
+            .env("GIT_COMMITTER_DATE", at)
+            .current_dir(self.root())
+            .output()
+            .expect("git ran");
+        assert!(said.status.success(), "{said:?}");
     }
 
     /// The repository made one every job of stage 1 passes: its workspace's
@@ -694,6 +743,7 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "events.jsonl",
         "clippy-wayland-panics.log",
         "clippy-legacy.log",
+        "clippy-refusals.log",
         "contract-legacy.log",
         "contract-cryptography.log",
         "contract-suites.log",
@@ -701,14 +751,14 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
-    // Six jobs, each started and ended: clippy's two -- the compositor's
-    // protocol code held to no reachable panic, and the shell script's
-    // checks -- and the contract stage's four -- the shell script's checks,
-    // the cryptography audit, the test targets' suites and the tests on
-    // their way out. The fixture's list is empty: no line says a test left
-    // out.
+    // Seven jobs, each started and ended: clippy's three -- the shell
+    // script's passes, the products' refusals and the compositor's protocol
+    // code held to no reachable panic -- and the contract stage's four --
+    // the shell script's checks, the cryptography audit, the test targets'
+    // suites and the tests on their way out. The fixture's list is empty:
+    // no line says a test left out.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 12, "{events}");
+    assert_eq!(events.lines().count(), 14, "{events}");
     assert!(!events.contains(r#""event":"left out""#), "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
     // Each job's end says what it spent of the processor.
@@ -1388,7 +1438,7 @@ fn the_unicode_task_takes_in_the_files_published_and_refuses_another() {
             record,
             "{file}\thttps://www.unicode.org/Public/18.0.0/ucd/{file}\t{digest}\tstale"
         );
-        std::fs::copy(
+        atomos_testkit::mode::copied(
             fixture.root().join(directory).join(file),
             fetched.join(file),
         )
@@ -1667,6 +1717,9 @@ fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
         all.contains("rerun it alone with: cargo xtask ci clippy"),
         "{all}"
     );
+    // Kept failed, though a job of it -- the products' refusals -- was
+    // ended with the run or never started: a stage that failed is history
+    // the judge reads, whatever its other jobs came to.
     assert!(fixture.kept().contains(&row("feature", "failed", "clippy")));
 }
 
@@ -2159,135 +2212,6 @@ fn outside_a_repository_nothing_is_planned() {
     }
 }
 
-// Requirement: decision 0144's point 4 held by one rule (decision 0200):
-// the shell script's test steps and acceptance tests ask the driver for
-// their deadlines, a line a name, as `deadlines_of` printed them.
-// Technique: partition (measured, never measured, a misused command line,
-// a history and names that cannot be read). Oracle: the decision's text
-// and the script's form of the answer.
-#[test]
-fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
-    let fixture = Fixture::new(TOOLS);
-    let history = fixture.directory.path().join("steps.tsv");
-    let rows: &[u8] = b"1\tfeature\tc1\t200.0\tok\tt\t-\t-\t-\t-\n\
-                        2\tfeature\tc2\t900.0\tfailed\tt\t-\t-\t-\t-\n\
-                        3\tfeature\tc3\t100.0\tok\t\xff\t-\t-\t-\t-\n\
-                        4\tfeature\tc4\t400.0\tok\t\xfe\t-\t-\t-\t-\n";
-    std::fs::write(
-        &history,
-        [format!("{}\n", atomos_ci::history::HEADER).as_bytes(), rows].concat(),
-    )
-    .expect("written");
-    let path = history.display().to_string();
-    let answered = |arguments: &[&str], names: &[u8]| {
-        fixture
-            .command(&[&["deadlines"], arguments].concat())
-            .current_dir(fixture.root())
-            .stdin(names)
-            .output()
-            .expect("ran")
-    };
-    let asked = |arguments: &[&str], names: &[u8]| Said::from(answered(arguments, names));
-    let said = asked(
-        &[&path, "feature", "300", "1800", "ok hung"],
-        b"t\nnever measured\n",
-    );
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert_eq!(said.output, "600\tt\n1800\tnever measured\n");
-    for misused in [
-        &[path.as_str(), "feature", "300"][..],
-        &[path.as_str(), "feature", "five minutes", "1800", "ok"][..],
-    ] {
-        let said = asked(misused, b"t\n");
-        assert_eq!(said.code, Some(3), "{misused:?}: {said:?}");
-        assert!(said.output.is_empty(), "{said:?}");
-    }
-    let directory = fixture.directory.path().display().to_string();
-    let said = asked(&[&directory, "feature", "300", "1800", "ok"], b"t\n");
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.errors.contains("could not be read"), "{said:?}");
-    // A name that is no UTF-8 is matched and answered by its bytes, as
-    // awk matched and printed it: two such names stay two, each drawn
-    // from its own runs and said as it was asked.
-    let raw = answered(
-        &[&path, "feature", "300", "1800", "ok"],
-        b"\xff\n\xfe\n\xfd\n",
-    );
-    assert_eq!(raw.status.code(), Some(0), "{raw:?}");
-    assert_eq!(raw.stdout, b"300\t\xff\n1200\t\xfe\n1800\t\xfd\n");
-    // Names that cannot be read: a directory for standard input.
-    let unread = atomos_testkit::run::command(PROGRAM)
-        .args(["deadlines", &path, "feature", "300", "1800", "ok"])
-        .current_dir(fixture.root())
-        .stdin(std::fs::File::open(fixture.directory.path()).expect("opened"))
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("started");
-    assert!(
-        atomos_testkit::run::ended(&unread, Timeout::Answer).expect("waited"),
-        "it never ended"
-    );
-    let said = Said::from(unread.wait_with_output().expect("reaped"));
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(
-        said.errors.contains("the names could not be read"),
-        "{said:?}"
-    );
-}
-
-// Requirement: measurement 0194's replay a command (roadmap): a
-// machine's stage history replayed against the deadlines the driver holds
-// its jobs to, failing where one would have ended a run that passed.
-// Technique: partition (bounds that hold, a passing run they would have
-// ended, no history named, one that cannot be read). Oracle: the rule
-// worked by hand, and the exit codes the task documents.
-#[test]
-fn a_stage_history_is_replayed_against_the_jobs_deadlines() {
-    let fixture = Fixture::new(TOOLS);
-    let healthy = fixture.directory.path().join("healthy.tsv");
-    let slowed = fixture.directory.path().join("slowed.tsv");
-    let fast = format!(
-        "{}\n{}",
-        atomos_ci::history::HEADER,
-        "1\tcommit\tc1\t10.0\tok\tlint\t-\t-\t-\t-\n".repeat(5)
-    );
-    std::fs::write(&healthy, &fast).expect("written");
-    std::fs::write(
-        &slowed,
-        format!("{fast}2\tcommit\tc2\t400.0\tok\tlint\t-\t-\t-\t-\n"),
-    )
-    .expect("written");
-    let (healthy, slowed) = (healthy.display().to_string(), slowed.display().to_string());
-    let said = fixture.xtask(&["deadlines", "--replay", &healthy], &[]);
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert_eq!(
-        said.output,
-        format!(
-            "{healthy}\n5 stage runs replayed, 0 past their deadline, 0 of them passed\n\
-             room\tlint\t30.00\n"
-        )
-    );
-    let said = fixture.xtask(&["deadlines", "--replay", &healthy, &slowed], &[]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(
-        said.output
-            .contains("ended\tcommit\tlint\t400.0 s\t300 s\tok\n"),
-        "{said:?}"
-    );
-    assert!(
-        said.errors
-            .contains("would have ended 1 run(s) that passed"),
-        "{said:?}"
-    );
-    let said = fixture.xtask(&["deadlines", "--replay"], &[]);
-    assert_eq!(said.code, Some(3), "{said:?}");
-    let directory = fixture.directory.path().display().to_string();
-    let said = fixture.xtask(&["deadlines", "--replay", &directory], &[]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.errors.contains("could not be read"), "{said:?}");
-}
-
 /// Until the process `pid` has ended -- a zombie, reaped, or gone before
 /// it was asked -- within [`Timeout::Start`], as its pidfd says it
 /// (`atomos_testkit::processes::ended_within`).
@@ -2296,26 +2220,55 @@ fn gone(what: &str, pid: &str) {
         .parse()
         .unwrap_or_else(|_| panic!("{what}: no process ID: {pid}"));
     assert_eq!(
-        atomos_testkit::processes::ended_within(pid, Timeout::Start.duration()),
+        atomos_testkit::processes::ended_within(pid, Timeout::Start),
         Ok(true),
         "{what}, not within Timeout::Start"
     );
 }
 
-/// Whether `holds` holds within [`Timeout::Start`], looked at every 20 ms:
-/// `what` said where it does not.
-fn until(what: &str, holds: impl Fn() -> bool) {
+/// A watch of `file`'s opens, inotify's `IN_OPEN` on it, set now: each
+/// open of it from here on is said, by whatever process -- and its closes,
+/// so that two opens in a row are never told as one (`inotify(7)` joins an
+/// event to the same one unread before it).
+fn opens_of(file: &std::path::Path) -> OwnedFd {
+    let watch = inotify::init(CreateFlags::NONBLOCK).expect("an inotify descriptor");
+    inotify::add_watch(
+        &watch,
+        file,
+        WatchFlags::OPEN | WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE,
+    )
+    .expect("the file watched");
+    watch
+}
+
+/// Until `watch` ([`opens_of`]) says its file was opened `times` times,
+/// within [`Timeout::Start`]: `what` said where it was not, with how many
+/// opens came.
+fn opened(what: &str, watch: &OwnedFd, times: usize) {
     let deadline = Instant::now() + Timeout::Start.duration();
-    while !holds() {
+    let mut opens = 0;
+    let mut buffer = [0_u8; 4096];
+    while opens < times {
+        let told = atomos_testkit::polled::within(deadline, |left| {
+            poll(&mut [PollFd::new(watch, PollFlags::IN)], Some(left))
+        })
+        .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
         assert!(
-            Instant::now() < deadline,
-            "{what}, not within Timeout::Start"
+            told > 0,
+            "{what}: {opens} of {times} opens, not within Timeout::Start"
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a state looked at every 20 ms -- the driver's own jobs' logs written, the lock held, the run's history made; the event it should wait on instead: each one's own -- the logs' IN_CLOSE_WRITE in the run's directory, the lock taken by the test itself, the history's IN_CREATE"
-        )]
-        std::thread::sleep(Duration::from_millis(20));
+        loop {
+            match inotify::read_events(watch, &mut buffer) {
+                Ok(events) => {
+                    opens += events
+                        .iter()
+                        .filter(|event| event.mask.contains(EventFlags::OPEN))
+                        .count();
+                }
+                Err(Errno::AGAIN) => break,
+                Err(error) => panic!("{what}: {}", atomos_error::said(&error)),
+            }
+        }
     }
 }
 
@@ -2347,21 +2300,23 @@ fn sleeping(
     let read = atomos_testkit::told::told("the stage sleeps", &pids, Timeout::Start);
     // The stage's jobs of the driver's own beside it ended, each log
     // written whole as its job ends: a stage is kept only once each of its
-    // jobs ended, and one asked to end is not.
-    let runs = fixture.directory.path().join("target/ci");
-    until("the driver's own jobs ended", || {
-        std::fs::read_dir(&runs)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|run| {
-                ["contract-cryptography.log", "contract-suites.log"]
-                    .iter()
-                    .all(|log| {
-                        std::fs::metadata(run.path().join(log)).is_ok_and(|log| log.len() > 0)
-                    })
-            })
-    });
+    // jobs ended, and one asked to end is not. Looked at again as each
+    // log of the run's directory -- the one whose stage sleeps -- is closed
+    // after it was written (`IN_CLOSE_WRITE`).
+    let run = std::fs::read_dir(fixture.directory.path().join("target/ci"))
+        .expect("the runs' directory")
+        .flatten()
+        .map(|run| run.path())
+        .find(|run| run.join("contract-legacy.log").is_file())
+        .expect("the directory of the run whose stage sleeps");
+    assert!(
+        atomos_testkit::watched::until(&run, WatchFlags::CLOSE_WRITE, Timeout::Start, || {
+            ["contract-cryptography.log", "contract-suites.log"]
+                .iter()
+                .all(|log| std::fs::metadata(run.join(log)).is_ok_and(|log| log.len() > 0))
+        }),
+        "the driver's own jobs ended, not within Timeout::Start"
+    );
     let [stage, child]: [String; 2] = read
         .split_whitespace()
         .map(str::to_owned)
@@ -2420,7 +2375,7 @@ fn send(signal: &str, pid: &str) {
 fn status_of(mut reaper: std::process::Child) -> std::process::ExitStatus {
     let ended = atomos_testkit::run::ended(&reaper, Timeout::Answer).expect("waited for");
     assert!(ended, "the reaper did not end within Timeout::Answer");
-    reaper.wait().expect("its status")
+    atomos_testkit::run::reaped(&mut reaper, Timeout::Answer).expect("its status")
 }
 
 /// The driver started on `fixture` with a stage that sleeps until it is
@@ -2568,30 +2523,17 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
         (&["clippy"][..], "target/.atomos-run-lock"),
     ] {
         let fixture = Fixture::new(TOOLS);
-        // A build holds the profile directory, a sweep the run lock: each
-        // by flock(1), until the test ends it -- flock turned into the
-        // program that holds the lock (`--no-fork`), so that the end the
-        // test gives the holder ends what holds the lock, and nothing of it
-        // outlives the test.
+        // A build holds the profile directory, a sweep the run lock: here
+        // the test itself, by flock(2) as each does, until it lets go -- no
+        // process of its own that holds it, so nothing of it outlives the
+        // test.
         let lock = fixture.root().join(held);
         std::fs::create_dir_all(lock.parent().expect("a directory")).expect("made");
-        std::fs::write(&lock, "").expect("written");
-        let mut holder = atomos_testkit::run::command("flock")
-            .args(["--exclusive", "--no-fork"])
-            .arg(&lock)
-            .args(["sleep", "600"])
-            .stdin(std::process::Stdio::null())
-            .spawn()
-            .expect("the holder started");
-        until("the lock is held", || {
-            std::fs::read_to_string("/proc/locks").is_ok_and(|locks| {
-                let inode =
-                    std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&lock).expect("there"));
-                locks
-                    .lines()
-                    .any(|line| line.contains(&format!(":{inode} ")))
-            })
-        });
+        let holder = Locked::try_exclusive(locked::opened(&lock, true).expect("made"))
+            .expect("the lock held by the test");
+        // The driver's tries of the lock, each an open of it, said from
+        // here on: the test's own open is before.
+        let tries = opens_of(&lock);
         let mut command = atomos_testkit::run::command(PROGRAM);
         command
             .arg("ci")
@@ -2604,20 +2546,19 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped());
         let mut reaper = command.spawn().expect("the driver started");
-        // The history is made before the sweep and the hold, which then
-        // wait on the lock held.
-        until("the run has begun", || fixture.history().is_dir());
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the sweep or the hold given 300 ms to try the lock the test's holder holds; the event it should wait on instead: the driver's open of the lock for each try, IN_OPEN on the lock file, which atomos-syscall's watch flags do not name yet"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
+        // The sweep or the hold tries the lock the test holds, each try an
+        // open of it: the first, taken without waiting, found it held; the
+        // second is a try of its wait.
+        opened(
+            &format!("{held}: the driver's tries of the lock"),
+            &tries,
+            2,
+        );
         let asked = Instant::now();
         send("-TERM", &reaper.id().to_string());
         let errors = reaper.stderr.take().expect("its errors");
         let status = status_of(reaper);
-        let _ = holder.kill();
-        let _ = holder.wait();
+        drop(holder);
         assert_eq!(status.code(), Some(128 + 15), "{held}");
         // At once: within the grace a program of the driver's own is given,
         // not after the minute a sweep waits for a build, nor the twelve a

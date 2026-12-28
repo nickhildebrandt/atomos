@@ -144,6 +144,10 @@ fn read(mut file: std::fs::File, path: PathBuf) -> Result<Key, Error> {
 
 /// A key made in `directory` and linked as `path`, or the key another
 /// start linked there meanwhile.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a key is made new, the person's alone at 0600"
+)]
 fn made(directory: &Path, path: PathBuf) -> Result<Key, Error> {
     let mut key = Key::default();
     random::private(key.expose_secret_mut())?;
@@ -294,8 +298,7 @@ mod tests {
         let file = dir.path().join(FILE);
         for length in [0, 31, 33, 100] {
             std::fs::write(&file, vec![7; length]).expect("written");
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))
-                .expect("the person's alone");
+            atomos_testkit::mode::set(&file, 0o600).expect("the person's alone");
             let said = kept(dir.path()).expect_err("refused").to_string();
             assert!(
                 said.ends_with(&format!("is {} bytes long, not a key's 32", length.min(33))),
@@ -311,8 +314,7 @@ mod tests {
         let file = dir.path().join(FILE);
         for mode in [0o640, 0o604, 0o620] {
             std::fs::write(&file, [7; 32]).expect("written");
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode))
-                .expect("exposed");
+            atomos_testkit::mode::set(&file, mode).expect("exposed");
             let said = kept(dir.path()).expect_err("refused").to_string();
             assert!(
                 said.ends_with(&format!(
@@ -323,7 +325,7 @@ mod tests {
             assert_eq!(std::fs::read(&file).expect("read"), [7; 32]);
         }
         // The person's alone, the same key is taken (the control).
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).expect("kept");
+        atomos_testkit::mode::set(&file, 0o400).expect("kept");
         assert_eq!(kept(dir.path()).expect("taken").expose_secret(), &[7; 32]);
     }
 

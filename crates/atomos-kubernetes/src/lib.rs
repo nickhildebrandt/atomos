@@ -7,7 +7,7 @@
 //! presented to the API server, no redirect followed, and every request
 //! bounded, its answer read by the one bounded read. Every program of
 //! atomos's that asks a cluster's API server asks through it, by its own
-//! policy ([`atomos_https::policy`]) and as a user of its own.
+//! policy ([`atomos_http_agent::policy`]) and as a user of its own.
 //!
 //! It speaks the API's JSON as the API documents it and no more: an object
 //! read ([`get`](Client::get)), a list of them by a label
@@ -42,8 +42,8 @@ pub mod pod;
 pub mod status;
 
 use atomos_cryptography::tls;
-use atomos_https::policy::{Policy, Scheme};
-use atomos_https::{Answer, Bound, Failure, Unread};
+use atomos_http_agent::policy::{Policy, Scheme};
+use atomos_http_agent::{Answer, Bound, Failure, Unread};
 
 use crate::status::Refusal;
 
@@ -203,14 +203,14 @@ mod tests {
         assert!(conflict.conflict() && !conflict.absent());
         let absent = Error::Refused(Refusal::of_code(404));
         assert!(absent.absent() && !absent.conflict());
-        let unanswered = Error::Unanswered(atomos_https::Failure::Other("gone"));
+        let unanswered = Error::Unanswered(atomos_http_agent::Failure::Other("gone"));
         assert!(!unanswered.absent() && !unanswered.conflict());
     }
 
     /// Verifies: REQ-KUBERNETES-1. Technique: partition. Oracle: specification.
     #[test]
     fn no_answer_is_said_as_unanswered() {
-        let made = Err(atomos_https::Failure::Unconnected);
+        let made = Err(atomos_http_agent::Failure::Unconnected);
         assert!(matches!(answered(made), Err(Error::Unanswered(_))));
     }
 }

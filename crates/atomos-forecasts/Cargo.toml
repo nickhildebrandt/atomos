@@ -31,6 +31,9 @@ atomos-error = { workspace = true }
 # written and read, the replies and the form of MET's symbols -- by the one
 # definition the Weather reads (§5d rule 4).
 atomos-forecasts-interface = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the
 # machine's own trust store (Q-237).
 atomos-https = { workspace = true }
@@ -56,6 +59,9 @@ atomos-syscall = { workspace = true }
 # file and the state replaced whole, the one way
 # (atomos_syscall_process::replacement::Replacement).
 atomos-syscall-process = { workspace = true }
+# The machine's accounts, asked of systemd's user database (decision
+# 0317).
+atomos-user-database = { workspace = true }
 # A call read and a reply sent, on atomos's own Varlink (decision 0136; one
 # protocol for the system layer, the owner, 2026-12-20).
 atomos-varlink = { workspace = true }
@@ -76,9 +82,11 @@ atomos-cryptography = { workspace = true }
 # A request's head as the one reader of HTTP/1.1's heads reads it
 # (decision 0336).
 atomos-http = { workspace = true }
-# What the program is linked against, how long a test waits, the publisher
-# MET is stood for by, and the loopback server a test's MET is.
+# How long a test waits, the publisher MET is stood for by, and the loopback
+# server a test's MET is.
 atomos-testkit = { workspace = true }
+# The user database a test's machine answers for its accounts with.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # An answer packed with gzip, as MET packs it.
 flate2 = { workspace = true }
 # Its readers and the cell held to any input (§7); the afl targets are

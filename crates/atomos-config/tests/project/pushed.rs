@@ -281,6 +281,7 @@ fn a_network_whose_clients_reach_each_other_is_recommended_whatever_the_address(
     assert_eq!(asked.recommended.as_deref(), Some("[lan]"));
 }
 
+/// Verifies: REQ-FIREWALL-38, REQ-UPDATE-141. Technique: partition. Oracle: specification.
 #[test]
 fn written_as_recommended_the_receiver_answers_there_alone() {
     let [gw, desk, laptop] = office_machines().expect("the office");
@@ -310,6 +311,7 @@ fn written_as_recommended_the_receiver_answers_there_alone() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-38. Technique: partition. Oracle: specification.
 #[test]
 fn the_receiver_listens_where_its_file_names_whatever_the_project_s_kind() {
     // Roadmap M9.61, partition over the project's kinds (Q-511, Q-621):
@@ -356,6 +358,7 @@ fn an_exposed_or_outbound_network_is_never_opened_unless_it_is_named() {
     assert_eq!(received_on(&desk), ["shopfloor", "lan"]);
 }
 
+/// Verifies: REQ-UPDATE-141, REQ-FIREWALL-38. Technique: partition. Oracle: specification.
 #[test]
 fn written_empty_nothing_reaches_the_receiver_and_nothing_is_opened() {
     let desk = desk_saying("updates:\n  reachable_from: []\n").expect("versions by stick alone");
@@ -365,6 +368,7 @@ fn written_empty_nothing_reaches_the_receiver_and_nothing_is_opened() {
     assert_eq!(received_on(&desk), Vec::<String>::new());
 }
 
+/// Verifies: REQ-UPDATE-140. Technique: partition. Oracle: specification.
 #[test]
 fn updates_written_without_its_one_field_is_refused_as_it_is_read() {
     // D1: the block's one field is what writing it says; a block without
@@ -376,6 +380,7 @@ fn updates_written_without_its_one_field_is_refused_as_it_is_read() {
     assert!(said.contains("missing field `reachable_from`"), "{said}");
 }
 
+/// Verifies: REQ-UPDATE-144, REQ-FIREWALL-38. Technique: partition. Oracle: specification.
 #[test]
 fn without_a_vault_opened_at_boot_nothing_is_opened() {
     let [mut gw, ..] = office_machines().expect("the office");

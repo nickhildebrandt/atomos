@@ -2,7 +2,7 @@
 
 //! MET Norway asked for a cell's forecast over HTTPS -- the one way out of
 //! the service, through the one client atomos has ([`atomos_https`]), held
-//! to the forecasts' policy ([`atomos_https::policy::FORECASTS`]): OpenSSL
+//! to the forecasts' policy ([`atomos_http_agent::policy::FORECASTS`]): OpenSSL
 //! with the machine's own trust store, HTTPS alone, MET's host alone, over
 //! IPv4 -- IPv6 is off as a stack on every atomos machine, so an address of
 //! it is never tried, and the unit gives the service no IPv6 socket -- no
@@ -38,7 +38,7 @@ pub const MET: &str = "https://api.met.no/weatherapi/locationforecast/2.0/comple
 
 /// How long a whole fetch may take, from its connection to its answer's
 /// last byte: the forecasts' policy's deadline.
-pub const DEADLINE: Duration = atomos_https::policy::FORECASTS.deadline();
+pub const DEADLINE: Duration = atomos_http_agent::policy::FORECASTS.deadline();
 
 /// The most bytes read of an answer as it came, packed or not: MET's
 /// complete answer is some 90 KB, 15 KB packed.
@@ -46,7 +46,8 @@ pub const LARGEST_TRANSFER: u64 = 1 << 20;
 
 /// The bound a forecast's body is read within: [`LARGEST_TRANSFER`] bytes,
 /// in the time of the whole fetch.
-const TRANSFER: atomos_https::Bound = atomos_https::Bound::new(LARGEST_TRANSFER, DEADLINE);
+const TRANSFER: atomos_http_agent::Bound =
+    atomos_http_agent::Bound::new(LARGEST_TRANSFER, DEADLINE);
 
 /// The longest `Last-Modified` kept to be sent back: an HTTP date is 29
 /// bytes.
@@ -101,10 +102,10 @@ impl Fetch {
 pub enum Error {
     /// MET could not be asked, or did not answer in time.
     #[error("MET could not be asked")]
-    Unasked(#[source] atomos_https::Failure),
+    Unasked(#[source] atomos_http_agent::Failure),
     /// Its answer was cut short, or did not come whole in time.
     #[error("MET's answer could not be read whole")]
-    Unread(#[source] atomos_https::Unread),
+    Unread(#[source] atomos_http_agent::Unread),
     /// It answered with another status than a forecast's.
     #[error("MET answered {0}")]
     Status(u16),
@@ -154,7 +155,7 @@ pub struct Head {
 /// MET, asked over one client.
 ///
 /// No connection is kept for the next fetch -- the policy's
-/// [`atomos_https::policy::Idle::Closed`] says why (decision 0206, as
+/// [`atomos_http_agent::policy::Idle::Closed`] says why (decision 0206, as
 /// amended on 2026-12-22; measurement 0190) -- nor is a TLS session
 /// resumed: atomos's client hands no session it was given to a connection
 /// after it (atomos-cryptography's `Stream::resumed` says so), so each
@@ -172,7 +173,7 @@ impl Fetcher {
     #[must_use]
     pub fn met() -> Self {
         Self::new(
-            atomos_https::Client::new(atomos_https::policy::FORECASTS),
+            atomos_https::Client::new(atomos_http_agent::policy::FORECASTS),
             MET,
         )
     }
@@ -221,7 +222,7 @@ impl Fetcher {
         };
         let body = if matches!(head.status, 200 | 203) {
             response.read().map_err(|why| match why {
-                atomos_https::Unread::Oversized { .. } => Error::TooLarge,
+                atomos_http_agent::Unread::Oversized { .. } => Error::TooLarge,
                 why => Error::Unread(why),
             })
         } else {

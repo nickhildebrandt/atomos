@@ -38,6 +38,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_vault::authority::{Cluster, ClusterFile};
 
 /// Where k3s keeps its data on a member: its own default, on a dataset of
@@ -115,8 +116,8 @@ pub const API_PORT: u16 = 6443;
 /// How long a member is waited for to answer: a handshake on the site's
 /// network takes milliseconds, and one that has not answered in this is
 /// not taken to be there -- the cluster's policy's deadline
-/// ([`atomos_https::policy::CLUSTER`]).
-pub const ANSWER_WITHIN: Duration = atomos_https::policy::CLUSTER.deadline();
+/// ([`atomos_http_agent::policy::CLUSTER`]).
+pub const ANSWER_WITHIN: Duration = atomos_http_agent::policy::CLUSTER.deadline();
 
 /// What could not be done.
 #[derive(Debug, thiserror::Error)]
@@ -252,14 +253,13 @@ fn made(directory: &Path) -> Result<(), Error> {
 /// `contents` written to `path` with `mode`, over what is there: a file in
 /// memory, written anew at every start.
 fn written(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(mode)
-        .open(path)
-        .and_then(|mut file| file.write_all(contents))
-        .map_err(failed("writing", path))
+    replace(
+        path,
+        Attributes::mode(mode),
+        Existing::Replaced,
+        |mut file| file.write_all(contents),
+    )
+    .map_err(failed("writing", path))
 }
 
 /// `contents` laid at `path` with `mode` durably, and never over a file
@@ -268,6 +268,10 @@ fn written(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
 /// synced. A loss of power leaves either no file or the whole one, never
 /// one cut short, which [`lay_down`] would take for another cluster's at
 /// every start after.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "an authority's file laid at its mode by its own link(2) protocol, never over a file there"
+)]
 fn durably(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
     let mut beside = path.as_os_str().to_owned();
     beside.push(BESIDE);
@@ -379,14 +383,15 @@ pub fn joining(
 #[must_use]
 pub fn answers(servers: &str, address: &str) -> bool {
     let url = format!("https://{address}:{API_PORT}/ping");
-    let Ok(client) = atomos_https::Client::trusting_only(atomos_https::policy::CLUSTER, servers)
+    let Ok(client) =
+        atomos_https::Client::trusting_only(atomos_http_agent::policy::CLUSTER, servers)
     else {
         return false;
     };
     client
         .reaching(&url)
         .get(&url)
-        .call(atomos_https::Bound::new(0, ANSWER_WITHIN))
+        .call(atomos_http_agent::Bound::new(0, ANSWER_WITHIN))
         .is_ok()
 }
 
@@ -862,11 +867,7 @@ mod tests {
         // Readable, as a file there keeps its mode: the key laid is root's
         // alone all the same.
         std::fs::write(tls.join("server-ca.key.new"), "-----BEGIN").expect("written");
-        std::fs::set_permissions(
-            tls.join("server-ca.key.new"),
-            std::fs::Permissions::from_mode(0o644),
-        )
-        .expect("readable");
+        atomos_testkit::mode::set(tls.join("server-ca.key.new"), 0o644).expect("readable");
         assert_eq!(
             lay_down(&entry, &data, &token).expect("laid"),
             Laid {

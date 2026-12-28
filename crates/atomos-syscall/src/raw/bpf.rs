@@ -952,12 +952,15 @@ mod tests {
         }
         assert(format!("BPF_OBJ_NAME_LEN == {OBJ_NAME_LEN}"));
         // What the information calls read: a map's kind and sizes, a
-        // program's tag, a link's kind, numbers and interface.
+        // program's number, tag and name, a link's kind, numbers and
+        // interface.
         for (structure, field, place) in [
             ("bpf_map_info", "type", 0),
             ("bpf_map_info", "key_size", 8),
             ("bpf_map_info", "value_size", 12),
+            ("bpf_prog_info", "id", 4),
             ("bpf_prog_info", "tag", 8),
+            ("bpf_prog_info", "name", 64),
             ("bpf_link_info", "type", 0),
             ("bpf_link_info", "id", 4),
             ("bpf_link_info", "prog_id", 8),

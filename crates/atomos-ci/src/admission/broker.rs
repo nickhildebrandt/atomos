@@ -167,7 +167,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let (sender, events) = std::sync::mpsc::channel();
         let broker = Broker::listening(Some(directory.path()), sender).expect("listening");
-        let within = atomos_testkit::timeout::Timeout::Answer.duration();
+        let within = atomos_testkit::timeout::Timeout::Answer;
         let mut asking = UnixStream::connect(broker.socket()).expect("connected");
         asking.write_all(b"reserve 2 512\n").expect("asked");
         let Event::Asked {
@@ -175,7 +175,7 @@ mod tests {
             account,
             mebibytes,
             answer,
-        } = events.recv_timeout(within).expect("its request")
+        } = atomos_testkit::waited::received(&events, within).expect("its request")
         else {
             panic!("no request");
         };
@@ -186,12 +186,14 @@ mod tests {
         assert_eq!(&heard, b"granted\n");
         drop(asking);
         assert!(matches!(
-            events.recv_timeout(within).expect("its end"),
+            atomos_testkit::waited::received(&events, within).expect("its end"),
             Event::Gone(gone) if gone == ticket
         ));
         let mut saying = UnixStream::connect(broker.socket()).expect("connected");
         saying.write_all(b"release 2\n").expect("said");
-        let Event::Unread { said, .. } = events.recv_timeout(within).expect("its line") else {
+        let Event::Unread { said, .. } =
+            atomos_testkit::waited::received(&events, within).expect("its line")
+        else {
             panic!("a request");
         };
         assert_eq!(said, "release 2\n");

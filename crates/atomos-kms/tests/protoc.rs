@@ -21,9 +21,6 @@
 
 mod common;
 
-use std::io::Write as _;
-use std::process::Stdio;
-
 use atomos_kms::message::{
     DecryptRequest, DecryptResponse, EncryptRequest, EncryptResponse, Method, SEED, StatusResponse,
 };
@@ -94,26 +91,19 @@ fn the_schema_is_the_one_kubernetes_published() {
 /// Where protoc is not there, or fails.
 fn protoc(arguments: &[&str], input: &[u8]) -> Vec<u8> {
     pinned();
-    let mut child = atomos_testkit::run::command("protoc")
+    // protoc reads the whole input and answers at once: the kit's run
+    // hands it the input and reaps it, within the run of a program.
+    let output = atomos_testkit::run::Run::new("protoc")
         .args(arguments)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .stdin(input.to_vec())
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
         .unwrap_or_else(|error| {
             panic!(
                 "protoc (is protobuf-compiler installed?): {}",
                 atomos_error::said(&error)
             )
         });
-    let mut stdin = child.stdin.take().expect("its input");
-    let input = input.to_vec();
-    let writing = std::thread::spawn(move || stdin.write_all(&input));
-    let output = child.wait_with_output().expect("protoc ran");
-    writing
-        .join()
-        .expect("the input written")
-        .expect("protoc took its input");
     assert!(
         output.status.success(),
         "protoc {arguments:?}: {}",

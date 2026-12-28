@@ -522,7 +522,7 @@ fn recorded(
     atomos_hardware::inventory::read(&format!(
         "memory {memory}\ncores {cores}\ncapabilities {}\ncapabilities-not-known \
          {not_known}\nsecure-boot on\nflaws {flaws}\ndisk sda 64000000000 [sda] hdd 512/512 \
-         write-back not-reported not-reported no-raid\n",
+         write-back not-reported:none not-reported:none no-raid\n",
         had.join(",")
     ))
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -1352,14 +1352,14 @@ fn a_plane_machine_is_refused_below_its_floor_by_a_mebibyte_or_a_gigabyte() {
     };
     let nvme = |bytes: u64| {
         format!(
-            "disk nvme0n1 {bytes} [nvme0n1] nvme 512/512 write-back not-reported \
-             not-reported no-raid\n"
+            "disk nvme0n1 {bytes} [nvme0n1] nvme 512/512 write-back not-reported:none \
+             not-reported:none no-raid\n"
         )
     };
     let sata = |bytes: u64| {
         format!(
-            "disk sda {bytes} [sda] hdd 512/512 write-back not-reported not-reported \
-             no-raid\n"
+            "disk sda {bytes} [sda] hdd 512/512 write-back not-reported:none \
+             not-reported:none no-raid\n"
         )
     };
     let acknowledged = super::acknowledged_findings(&plane_machine());

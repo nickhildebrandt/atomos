@@ -1,0 +1,1955 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Reading a configuration, the way every command that takes one reads it.
+//!
+//! `validate` and `build` both do this and neither may do it differently: a
+//! build that checked less than `validate` would be a build that succeeds on a
+//! configuration the check refuses (master prompt section 24). So the reading
+//! is four steps on the command's route, in one order, here.
+//!
+//! **Resolution comes first** (§14b): each file is read as YAML and its
+//! `variables` taken from it before anything else, every variable is resolved
+//! once -- a literal, a file, a command on the build machine -- and the file
+//! is read with each `${name}` the value of its variable, the project's ones
+//! known in every machine's file (decision 0282). What is checked, planned and
+//! built is that, so there is nothing left to look up anywhere behind it.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Error};
+use atomos_config::inputs;
+use atomos_config::warnings::{Said, Warning};
+use atomos_output::{Output, Route, Summary};
+
+/// The four steps of reading a configuration, put on a route before they run.
+pub(crate) struct Reading {
+    read: usize,
+    check: usize,
+    inputs: usize,
+    secrets: usize,
+}
+
+impl Reading {
+    /// The steps, at the end of the route as it is.
+    pub(crate) fn on(route: &Route) -> Self {
+        Self {
+            read: route.add("Read configuration and resolve variables"),
+            check: route.add("Check schema and coherence"),
+            inputs: route.add("Check build inputs on this machine"),
+            secrets: route.add("Check secret references against the vault"),
+        }
+    }
+}
+
+/// A configuration as a command has it: the model, and what filling it in took.
+///
+/// The second half is not decoration. A value that came from a command is an
+/// input like a package version (§13), so where it came from is said, and a
+/// person who asks why a machine says `v2.1.3` gets the command that said so
+/// -- and the record the value, as no line says one.
+pub(crate) struct Read {
+    /// The configuration itself, its variables put in and checked.
+    pub(crate) config: atomos_config::schema::Config,
+    /// Every variable it was read with -- its project's, then its own -- and
+    /// where each value came from.
+    pub(crate) variables: Vec<atomos_engine::variables::Filled>,
+    /// What there is to say about the secrets it names.
+    pub(crate) secrets: Secrets,
+    /// The entries of a project's vault no machine of it refers to.
+    pub(crate) unused: Vec<String>,
+    /// What is said of the machine's SSH host certificate where it ends
+    /// soon, once it is bound (`crate::ssh_hosts::bound`).
+    pub(crate) lagging: Vec<atomos_config::warnings::Warning>,
+    /// Every variable the reading filled, of every file it read -- the
+    /// machine's, the project's and its other machines' -- each with the
+    /// file that declares it, as the record of a build writes them
+    /// ([`atomos_engine::variables::written`]).
+    pub(crate) recorded: Vec<atomos_engine::manifest::Variable>,
+    /// The project as the reading resolved it, for a machine of one: what
+    /// a build judges what the project's machines need of each other by,
+    /// so that the check and the image are of one reading (§14b).
+    pub(crate) resolution: Option<Box<Resolution>>,
+}
+
+/// What the secrets a configuration names come to.
+pub(crate) enum Secrets {
+    /// It names none.
+    None,
+    /// It names some, and every one is in the vault beside it -- but those
+    /// the project derives and the vault lacks yet, which the build makes.
+    Held { names: usize, unmade: Vec<String> },
+    /// It names some, and there is no vault beside it to check them against:
+    /// the step that makes one ([`crate::vault::made_by`]).
+    NoVault {
+        names: usize,
+        vault: PathBuf,
+        made_by: String,
+    },
+}
+
+/// What a command reads: one machine of a project (round 15) -- assembled
+/// from the project's file and its own -- or a file that is no machine's.
+#[derive(Debug, Clone)]
+pub(crate) enum Place {
+    /// A file of its own: an image built already, which `atomos test` boots
+    /// as it is -- or, inside atomos, the configuration it builds the prober
+    /// from. A person's configuration is always a machine of a project
+    /// (Q-271), and one named alone is refused ([`places`]).
+    File(PathBuf),
+    /// A machine of the project whose file `project` is.
+    Machine {
+        /// The project's file.
+        project: PathBuf,
+        /// The machine's name, its entry's.
+        name: String,
+        /// The machine's own file.
+        file: PathBuf,
+    },
+}
+
+impl Place {
+    /// The machine's name in its project; none for a file of its own.
+    pub(crate) fn name(&self) -> Option<&str> {
+        match self {
+            Self::File(_) => None,
+            Self::Machine { name, .. } => Some(name),
+        }
+    }
+
+    /// What is kept beside: the configuration's file, or the project's --
+    /// its vault, its keys.
+    pub(crate) fn home(&self) -> &Path {
+        match self {
+            Self::File(file) => file,
+            Self::Machine { project, .. } => project,
+        }
+    }
+
+    /// The file the machine is described in, whose directory its inputs are
+    /// read from.
+    pub(crate) fn file(&self) -> &Path {
+        match self {
+            Self::File(file) | Self::Machine { file, .. } => file,
+        }
+    }
+
+    /// Its project's file, where it is a machine of one: what the tests the
+    /// project writes of it name their files' sources relative to.
+    pub(crate) fn project(&self) -> Option<&Path> {
+        match self {
+            Self::File(_) => None,
+            Self::Machine { project, .. } => Some(project),
+        }
+    }
+
+    /// Where the material a build makes is kept: beside the configuration,
+    /// or beside the project in a directory of the machine's own -- two
+    /// machines of one project are two identities.
+    pub(crate) fn keys(&self) -> PathBuf {
+        match self {
+            Self::File(file) => crate::material::beside(file),
+            Self::Machine { project, name, .. } => crate::material::beside(project).join(name),
+        }
+    }
+
+    /// Where the instance's root is for a command given `keys`: there where
+    /// it holds one, or else where [`Place::shared_keys`] keeps it.
+    pub(crate) fn root_in(&self, keys: Option<&PathBuf>) -> PathBuf {
+        keys.filter(|keys| keys.join(crate::derived::CA_ROOT_FILE).is_file())
+            .cloned()
+            .unwrap_or_else(|| self.shared_keys())
+    }
+
+    /// Where what is the whole instance's rather than one machine's is kept
+    /// -- the internal CA's root, which every machine's devices trust: beside
+    /// the configuration, or beside the project, above its machines' own.
+    pub(crate) fn shared_keys(&self) -> PathBuf {
+        match self {
+            Self::File(file) => crate::material::beside(file),
+            Self::Machine { project, .. } => crate::material::beside(project),
+        }
+    }
+
+    /// What binds its configuration: [`Place::shared_keys`] and
+    /// [`Place::keys`].
+    pub(crate) fn bound_by(&self) -> Keys {
+        Keys {
+            shared: self.shared_keys(),
+            machine: self.keys(),
+        }
+    }
+}
+
+/// Where the material that binds a machine's configuration is read from --
+/// the public halves a build made and wrote beside the project: the
+/// instance's root, its SSH host authority, the machine's certificate.
+/// They are the instance's, not a commit's, and a checkout has none.
+pub(crate) struct Keys {
+    /// The project's, every machine's.
+    pub(crate) shared: PathBuf,
+    /// The machine's own.
+    pub(crate) machine: PathBuf,
+}
+
+impl Keys {
+    /// Those of the machine `name` of the project whose file is `project`,
+    /// as [`Place::bound_by`] says them of its place.
+    pub(crate) fn of_machine(project: &Path, name: &str) -> Self {
+        Place::Machine {
+            project: project.to_owned(),
+            name: name.to_owned(),
+            file: PathBuf::new(),
+        }
+        .bound_by()
+    }
+}
+
+/// Which of a project's machines a command was given.
+enum Only {
+    /// The project: every machine of it.
+    Every,
+    /// One, by its name.
+    Called(String),
+    /// One, by its file beside the project's.
+    DescribedIn(String),
+}
+
+/// What a command was given, or found: a project -- its file, or its
+/// directory -- or a machine of a project, by its file or, in the project's
+/// directory, by its name; or an image, which only a test boots. Nothing
+/// given: the project in the working directory, every machine of it.
+///
+/// # Errors
+///
+/// As [`located`].
+pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>, Error> {
+    located(named).map(|located| located.places)
+}
+
+/// What [`located`] found.
+pub(crate) struct Located {
+    /// What is kept beside -- the vault, the keys: the project's file, or
+    /// the file named alone ([`Place::home`]).
+    pub(crate) home: PathBuf,
+    /// The machines the command is about.
+    pub(crate) places: Vec<Place>,
+    /// What is to be said of the project's administrators' keys and of its
+    /// recovery key, at the command's end ([`remind`]).
+    pub(crate) reminders: Vec<Warning>,
+    /// The project's acknowledgements, where the places are every machine of
+    /// it, and none where they are a part: what none of the machines raises
+    /// can be said of all of them alone.
+    pub(crate) acknowledged: Acknowledged,
+    /// The project's file read, where the places are every machine of it:
+    /// what its workloads and their entries derive is said of the project,
+    /// not of a machine, once its machines' files are read ([`platform`]).
+    pub(crate) project: Option<ProjectRead>,
+}
+
+/// A project's file, read with its variables filled: what [`platform`]
+/// reads its machines' files beside, and only it.
+pub(crate) struct ProjectRead {
+    /// The file.
+    file: PathBuf,
+    /// The file, as the command names it.
+    display: String,
+    /// What it says.
+    read: atomos_config::project::Project,
+    /// Its variables, filled.
+    variables: atomos_engine::variables::Resolved,
+}
+
+/// The project's acknowledgements, and the file they are written in.
+#[derive(Default)]
+pub(crate) struct Acknowledged {
+    /// The project's file, as the command names it.
+    pub(crate) file: String,
+    /// Its `acknowledge`.
+    pub(crate) acknowledge: Vec<atomos_config::schema::acknowledge::Acknowledgement>,
+}
+
+impl Located {
+    /// Every machine of the project `file`, shown as `display`, read as
+    /// `read` with its `variables` filled: with its acknowledgements and the
+    /// project.
+    fn every(
+        places: Vec<Place>,
+        reminders: Vec<Warning>,
+        file: PathBuf,
+        display: String,
+        read: atomos_config::project::Project,
+        variables: atomos_engine::variables::Resolved,
+    ) -> Self {
+        let project = ProjectRead {
+            file,
+            display,
+            read,
+            variables,
+        };
+        Self {
+            home: project.file.clone(),
+            places,
+            reminders,
+            acknowledged: Acknowledged {
+                file: project.display.clone(),
+                acknowledge: project.read.acknowledge.clone(),
+            },
+            project: Some(project),
+        }
+    }
+
+    /// A file that is no project's machine: an image, or atomos's own.
+    fn alone(place: Place) -> Self {
+        Self {
+            home: place.home().to_owned(),
+            places: vec![place],
+            reminders: Vec::new(),
+            acknowledged: Acknowledged::default(),
+            project: None,
+        }
+    }
+}
+
+/// [`places`], and what is to be said of the project's administrators' keys
+/// (Q-389): each that expires within a month, or expired and renews itself
+/// still -- the key of the person at the keyboard in a warning of its own --
+/// for the command to say with its other warnings, at its end ([`remind`]).
+///
+/// # Errors
+///
+/// Nothing that names a project or one of its machines; a configuration
+/// with no project beside it, which no machine is (Q-271); a project that
+/// does not read, or that lists an administrator's key past the days it
+/// renews itself on.
+pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
+    match what_was_given(named)? {
+        Given::Alone(place) => Ok(Located::alone(place)),
+        Given::Project(project, only) => of_the_project(&project, only, reminded),
+    }
+}
+
+/// [`located`] of a project that is compared and never built -- the
+/// baseline `atomos diff` holds a project to -- with nothing to say of its
+/// administrators' keys: their days are the project's as it is now, and a
+/// key since renewed or retired is no reason to refuse its past.
+///
+/// # Errors
+///
+/// As [`located`], but for its administrators' keys.
+pub(crate) fn located_without_reminders(named: &Path) -> Result<Located, Error> {
+    match what_was_given(Some(named))? {
+        Given::Alone(place) => Ok(Located::alone(place)),
+        Given::Project(project, only) => of_the_project(&project, only, |_, _| Ok(Vec::new())),
+    }
+}
+
+/// [`located`], for a build from a record whose variables are `variables`
+/// (Q-328): every file of the project resolved from here on -- its own
+/// first -- takes its variables as the record names them, whoever reads it
+/// ([`resolved`]).
+///
+/// # Errors
+///
+/// As [`located`]; an image, which is built already and no machine of a
+/// project, as a record is one machine's; and a second build from a record
+/// in one invocation, which `--from-record` never asks.
+pub(crate) fn located_from(
+    named: Option<&Path>,
+    variables: Vec<atomos_engine::manifest::Variable>,
+) -> Result<Located, Error> {
+    let (project, only) = match what_was_given(named)? {
+        Given::Project(project, only) => (project, only),
+        Given::Alone(image) => anyhow::bail!(
+            "{} is an image, built already: a record is one machine's of a project, and a build \
+             from it builds that machine again (Q-328)",
+            image.file().display()
+        ),
+    };
+    let taken = Taken {
+        project: project.clone(),
+        variables,
+    };
+    anyhow::ensure!(TAKEN.set(taken).is_ok(), ONE_RECORD);
+    of_the_project(&project, only, reminded)
+}
+
+/// Said where one invocation would take a second record: `--from-record`
+/// names one, and a build from it is one machine's.
+const ONE_RECORD: &str =
+    "a build from a record takes one record, and this invocation has taken one already";
+
+/// What a command was given, before any file of it is read: a file that is
+/// no project's machine, or a project and which of its machines.
+enum Given {
+    /// An image, built already.
+    Alone(Place),
+    /// The project whose file it is, and which of its machines.
+    Project(PathBuf, Only),
+}
+
+/// What `named` is ([`located`]), its files not read yet.
+fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
+    let project_in = |directory: &Path| {
+        let file = directory.join(atomos_config::project::FILE);
+        file.is_file().then_some(file)
+    };
+    let (project, only) = match named {
+        Some(named) if named.is_dir() => match project_in(named) {
+            Some(project) => (project, Only::Every),
+            None => anyhow::bail!(
+                "{} holds no {}: a project is a directory with one; `atomos init` makes one",
+                named.display(),
+                atomos_config::project::FILE
+            ),
+        },
+        Some(named) if named.file_name() == Some(atomos_config::project::FILE.as_ref()) => {
+            (named.to_owned(), Only::Every)
+        }
+        // An image built already -- a file, or a device that holds one -- is
+        // booted as it is, whatever is beside it.
+        Some(named) if named.exists() && !configuration(named)? => {
+            return Ok(Given::Alone(Place::File(named.to_owned())));
+        }
+        // A machine's file is read as the project beside it reads it: alone,
+        // it has neither a name nor the networks it is on.
+        Some(named) if named.exists() || named.components().count() > 1 => {
+            match (
+                project_in(crate::program::directory_of(named)),
+                named.file_name().and_then(|file| file.to_str()),
+            ) {
+                (Some(project), Some(file)) => (project, Only::DescribedIn(file.to_owned())),
+                _ => return Err(alone(named)),
+            }
+        }
+        Some(machine) => match (project_in(Path::new(".")), machine.to_str()) {
+            (Some(project), Some(name)) => (project, Only::Called(name.to_owned())),
+            _ => anyhow::bail!(
+                "{} is neither a file nor a machine of a project here: the working directory \
+                 holds no {}; `atomos init` makes one",
+                machine.display(),
+                atomos_config::project::FILE
+            ),
+        },
+        None => match project_in(Path::new(".")) {
+            Some(project) => (project, Only::Every),
+            None => anyhow::bail!(no_project_here()),
+        },
+    };
+    Ok(Given::Project(project, only))
+}
+
+/// [`located`], of the project whose file is `project` and its machines
+/// `only` names, what is to be said of its keys `reminded`.
+fn of_the_project(
+    project: &Path,
+    only: Only,
+    reminded: impl Fn(&str, &atomos_config::project::Project) -> Result<Vec<Warning>, Error>,
+) -> Result<Located, Error> {
+    let display = project.display().to_string();
+    let source = hand_written(project)?;
+    let (read, variables) = project_read(project, &display, &source)?;
+    let reminders = reminded(&display, &read)?;
+    let directory = crate::program::directory_of(project);
+    let machines: Vec<Place> = read
+        .machines
+        .iter()
+        .filter(|entry| match &only {
+            Only::Every => true,
+            // A pair by its name, as its members both.
+            Only::Called(name) => {
+                entry.name.value == *name
+                    || entry
+                        .pair
+                        .as_ref()
+                        .is_some_and(|membership| membership.pair.value == *name)
+            }
+            Only::DescribedIn(file) => entry.file() == *file,
+        })
+        .map(|entry| Place::Machine {
+            project: project.to_owned(),
+            name: entry.name.value.to_string(),
+            file: directory.join(entry.file()),
+        })
+        .collect();
+    let listed = |each: fn(&atomos_config::project::Entry) -> String| {
+        read.machines
+            .iter()
+            .map(each)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    match only {
+        // Said as both, since it is either: `first-image.img` before the
+        // build that makes it was read as a machine, and only said so
+        // (stage 3, 2026-12-17).
+        Only::Called(name) if machines.is_empty() => anyhow::bail!(
+            "{name:?} is no file here, and {display} has no machine called so; its machines are \
+             {}",
+            listed(|entry| entry.name.value.to_string())
+        ),
+        Only::DescribedIn(file) if machines.is_empty() => anyhow::bail!(
+            "{file} is beside {display} and describes none of its machines; their files \
+             are {}",
+            listed(atomos_config::project::Entry::file)
+        ),
+        Only::Every => Ok(Located::every(
+            machines,
+            reminders,
+            project.to_owned(),
+            display,
+            read,
+            variables,
+        )),
+        Only::Called(_) | Only::DescribedIn(_) => Ok(Located {
+            home: project.to_owned(),
+            places: machines,
+            reminders,
+            acknowledged: Acknowledged::default(),
+            project: None,
+        }),
+    }
+}
+
+/// What is said of the project shown as `display`, read as `read`, by every
+/// command that reads its machines: an administrator's key near or past its
+/// day (Q-389) -- one past renewing itself refused before any is built --
+/// and every use of the recovery key no administrator confirmed yet
+/// (Q-384).
+fn reminded(display: &str, read: &atomos_config::project::Project) -> Result<Vec<Warning>, Error> {
+    let today = atomos_vault::administrator::Day::today();
+    let mut reminders = atomos_config::schema::administrators::reminders(
+        display,
+        &read.administrators,
+        today,
+        own_public_key().as_ref(),
+    )?;
+    reminders.extend(atomos_config::schema::recovery::notices(
+        display,
+        (read.recovery.as_ref(), &read.administrators),
+        today,
+    )?);
+    reminders.extend(recovery_warnings());
+    Ok(reminders)
+}
+
+/// The public half of the administrator key of the person at the keyboard,
+/// beside the key as `<key>.pub`, where it is there and reads: whose
+/// reminders are said to them. Read without its passphrase, and nobody's
+/// where it is not there.
+pub(crate) fn own_public_key() -> Option<atomos_vault::administrator::PublicKey> {
+    crate::vault::public_key().ok()
+}
+
+/// What [`located`] found to say of the project's administrators' keys, said
+/// as the command's other warnings are: at its end.
+pub(crate) fn remind(output: &Output, reminders: &[Warning]) {
+    for reminder in reminders {
+        warn(output, reminder);
+    }
+}
+
+/// Whether the file `named` is a configuration -- text -- rather than an
+/// image, by what it begins with.
+fn configuration(named: &Path) -> Result<bool, Error> {
+    let mut start = Vec::with_capacity(crate::testing::LOOKED_AT);
+    std::fs::File::open(named)
+        .and_then(|file| {
+            std::io::Read::read_to_end(
+                &mut std::io::Read::take(file, crate::testing::LOOKED_AT as u64),
+                &mut start,
+            )
+        })
+        .with_context(|| format!("cannot read {}", named.display()))?;
+    Ok(crate::testing::a_configuration(&start))
+}
+
+/// Why a file named with no project beside it, which is no image -- those
+/// are booted as they are -- is not read: a configuration is refused, as
+/// every machine is one of a project (Q-271); what is not there cannot be
+/// read.
+fn alone(named: &Path) -> Error {
+    match configuration(named) {
+        Err(unread) => unread,
+        Ok(_) => anyhow::anyhow!(
+            "{} has no {} beside it, and a configuration is always a machine of a project \
+             (Q-271): `atomos init` there makes the project, and the file its machine's -- \
+             its `name` the machine's entry",
+            named.display(),
+            atomos_config::project::FILE
+        ),
+    }
+}
+
+/// Said where a command was given nothing and the working directory is no
+/// project's.
+fn no_project_here() -> String {
+    format!(
+        "nothing is named, and the working directory holds no {}: name a project or one of \
+         its machines, or `atomos init` makes one here",
+        atomos_config::project::FILE
+    )
+}
+
+/// One machine of a project, assembled, as [`every_machine`] assembles it.
+/// With every entry of the vault any machine of the project refers to.
+pub(crate) fn assembled(
+    project: &Path,
+    name: &str,
+) -> Result<(atomos_config::schema::Config, BTreeSet<String>), Error> {
+    let (machine, referred) = resolution(project)?.machine(name)?;
+    Ok((machine.config, referred))
+}
+
+/// The project whose file is at `project`, as the cache names it: every
+/// link followed, or where it would be where it is not there.
+pub(crate) fn project_named(project: &Path) -> PathBuf {
+    std::fs::canonicalize(project)
+        .or_else(|_| std::path::absolute(project))
+        .unwrap_or_else(|_| project.to_owned())
+}
+
+/// The project the machine at `place` is of, as the roots of the cache
+/// name it -- the path its file is at, every link followed, so that one
+/// project is one wherever it is built from, and the name the file gives it,
+/// which outlives the checkout -- with how much of the build machine's cache
+/// what its own builds alone use may take, where its file says
+/// (`cache.size`). None for a file that is no project's machine.
+///
+/// # Errors
+///
+/// The project's file does not read.
+pub(crate) fn project_cache(
+    place: &Place,
+) -> Result<Option<(atomos_cache::roots::Project, Option<u64>)>, Error> {
+    let Place::Machine { project, .. } = place else {
+        return Ok(None);
+    };
+    let display = project.display().to_string();
+    let source = hand_written(project)?;
+    let (read, _) = project_read(project, &display, &source)?;
+    let size = read
+        .cache
+        .as_ref()
+        .and_then(atomos_config::schema::cache::Cache::size_bytes);
+    Ok(Some((
+        atomos_cache::roots::Project {
+            file: project_named(project),
+            name: read.name.value,
+        },
+        size,
+    )))
+}
+
+/// Every machine of a project, by its name, assembled: the project read,
+/// every machine's file read -- one provider of each network is a fact about
+/// all of them -- and each put together with what of the project it is on.
+pub(crate) fn every_machine(
+    project: &Path,
+) -> Result<Vec<(String, atomos_config::schema::Config)>, Error> {
+    resolution(project)?.every()
+}
+
+/// A project's file read with its variables resolved and put in (§14b,
+/// decision 0282): the project, and its variables as they were filled.
+///
+/// # Errors
+///
+/// The file does not read, a variable cannot be filled, or a `${name}` in it
+/// is refused.
+pub(crate) fn project_read(
+    path: &Path,
+    display: &str,
+    source: &str,
+) -> Result<
+    (
+        atomos_config::project::Project,
+        atomos_engine::variables::Resolved,
+    ),
+    Error,
+> {
+    as_read(display, source);
+    let resolved = resolved(
+        path,
+        display,
+        source,
+        Some((path, atomos_config::project::FILE)),
+    )?;
+    let scope = atomos_config::substitution::Scope {
+        own: Some(&resolved.values),
+        project: None,
+    };
+    let read = atomos_config::project::read_with(display, source, &scope)?;
+    Ok((read, resolved))
+}
+
+/// A project with every file of it read and every variable of them
+/// resolved (§14b): what any of its machines is assembled from.
+pub(crate) struct Resolution {
+    /// The project's file, as the commands name it.
+    display: String,
+    /// The project.
+    project: atomos_config::project::Project,
+    /// The project's variables, filled.
+    variables: atomos_engine::variables::Resolved,
+    /// Each machine's file once, in the order the project's entries first
+    /// name it: the two members of a router pair are of one file.
+    files: Vec<Written>,
+    /// For each of the project's entries, in their order, its file: an
+    /// index into `files`.
+    machines: Vec<usize>,
+}
+
+/// A machine's file, read, its variables resolved.
+struct Written {
+    /// The file, as the project names it: its path from the project's
+    /// directory, its entry's `file`.
+    file: String,
+    /// The file, as the commands name it.
+    display: String,
+    /// What it holds.
+    source: String,
+    /// Its own variables, filled.
+    variables: atomos_engine::variables::Resolved,
+}
+
+/// What a command's reading step gathers of the place it reads.
+enum Gathered<'p> {
+    /// A file of its own, as it is written, its own variables resolved.
+    Alone(String, atomos_engine::variables::Resolved),
+    /// A machine of a project: the project resolved, and the machine's name.
+    Machine(Box<Resolution>, &'p str),
+}
+
+/// One machine of a project as a command has it once assembled.
+pub(crate) struct Machine {
+    /// Its name, its entry's.
+    pub(crate) name: String,
+    /// Its configuration.
+    pub(crate) config: atomos_config::schema::Config,
+    /// The variables it was read with -- its project's, then its own -- as
+    /// they were filled.
+    pub(crate) variables: Vec<atomos_engine::variables::Filled>,
+}
+
+/// The project whose file is `project` and every machine's file of it,
+/// each file's variables resolved once.
+///
+/// # Errors
+///
+/// A file does not read, or a variable cannot be filled.
+pub(crate) fn resolution(project: &Path) -> Result<Resolution, Error> {
+    let display = project.display().to_string();
+    let source = hand_written(project)?;
+    let (read, variables) = project_read(project, &display, &source)?;
+    Resolution::of(project, display, read, variables)
+}
+
+impl Resolution {
+    /// The project's file, read with its variables filled.
+    pub(crate) fn project(&self) -> &atomos_config::project::Project {
+        &self.project
+    }
+
+    /// The project whose file is `file`, shown as `display`, read as `read`
+    /// with its `variables` filled, and every machine's file of it, each
+    /// file's own variables resolved.
+    ///
+    /// # Errors
+    ///
+    /// A machine's file does not read, or a variable of it cannot be filled.
+    fn of(
+        project: &Path,
+        display: String,
+        read: atomos_config::project::Project,
+        variables: atomos_engine::variables::Resolved,
+    ) -> Result<Self, Error> {
+        let directory = crate::program::directory_of(project);
+        let mut files: Vec<Written> = Vec::with_capacity(read.machines.len());
+        let mut machines = Vec::with_capacity(read.machines.len());
+        for entry in &read.machines {
+            let named = entry.file();
+            // A file is read and its variables filled once, however many
+            // machines it describes: a pair's members are of one file, and
+            // its commands answer once for both.
+            if let Some(index) = files.iter().position(|written| written.file == named) {
+                machines.push(index);
+                continue;
+            }
+            let file = directory.join(&named);
+            let display = file.display().to_string();
+            let source = hand_written(&file)?;
+            // A file's variables are read and run beside that file, as a lone
+            // file's are: a machine's file may lie below the project's.
+            let variables = resolved(&file, &display, &source, Some((project, &named)))?;
+            machines.push(files.len());
+            files.push(Written {
+                file: named,
+                display,
+                source,
+                variables,
+            });
+        }
+        Ok(Self {
+            display,
+            project: read,
+            variables,
+            files,
+            machines,
+        })
+    }
+
+    /// Every machine, assembled: each machine's file read with its own
+    /// variables and its project's put in, and every one put together with
+    /// what of the project it is on -- every one, though one is asked for:
+    /// what a machine is told of the others is part of it.
+    ///
+    /// # Errors
+    ///
+    /// A machine's file is refused, or the project's machines together are.
+    pub(crate) fn assembled(&self) -> Result<Vec<Machine>, Error> {
+        let read = self.image_files()?;
+        let used: Vec<_> = read
+            .iter()
+            .map(|(_, _, machine)| machine.used.clone())
+            .collect();
+        let assembled = atomos_config::project::assemble_every(&self.project, &self.display, read)?;
+        // A machine's inputs are the project's variables its configuration
+        // holds -- those the project's file uses, and those its own file
+        // does -- and its own: one only another machine uses is none of its.
+        Ok(assembled
+            .into_iter()
+            .zip(self.written())
+            .zip(used)
+            .map(|(((entry, _, config), written), used)| Machine {
+                name: entry.name.value.to_string(),
+                config,
+                variables: self
+                    .variables
+                    .how
+                    .iter()
+                    .filter(|filled| {
+                        self.project.used.contains(&filled.name) || used.contains(&filled.name)
+                    })
+                    .chain(&written.variables.how)
+                    .cloned()
+                    .collect(),
+            })
+            .collect())
+    }
+
+    /// Every machine, assembled as [`Resolution::assembled`] assembles it,
+    /// by its name.
+    ///
+    /// # Errors
+    ///
+    /// As [`Resolution::assembled`].
+    pub(crate) fn every(&self) -> Result<Vec<(String, atomos_config::schema::Config)>, Error> {
+        Ok(self
+            .assembled()?
+            .into_iter()
+            .map(|machine| (machine.name, machine.config))
+            .collect())
+    }
+
+    /// Each machine's file, in the order of the project's entries: a pair's
+    /// one file once for each of its members.
+    fn written(&self) -> impl Iterator<Item = &Written> {
+        self.machines.iter().map(|&index| &self.files[index])
+    }
+
+    /// Every variable of every file of the project -- its own and every
+    /// machine's, whichever machine is built: each is filled to assemble
+    /// any one -- once, as the record of a build writes them, each with the
+    /// file that declares it as the project names it ([`Taken::of`]).
+    fn recorded(&self) -> Vec<atomos_engine::manifest::Variable> {
+        let project =
+            self.variables.how.iter().map(|filled| {
+                atomos_engine::variables::written(atomos_config::project::FILE, filled)
+            });
+        let machines = self.files.iter().flat_map(|written| {
+            written
+                .variables
+                .how
+                .iter()
+                .map(|filled| atomos_engine::variables::written(&written.file, filled))
+        });
+        project.chain(machines).collect()
+    }
+
+    /// Every machine's file of the project, each read with its own variables
+    /// and its project's put in: each machine's entry, its file as it is
+    /// said, and the file read.
+    ///
+    /// # Errors
+    ///
+    /// An image file is refused.
+    fn image_files(
+        &self,
+    ) -> Result<
+        Vec<(
+            &atomos_config::project::Entry,
+            String,
+            atomos_config::project::ImageFile,
+        )>,
+        Error,
+    > {
+        let mut read = Vec::with_capacity(self.machines.len());
+        let mut refused = Vec::new();
+        for (entry, written) in self.project.machines.iter().zip(self.written()) {
+            let scope = atomos_config::substitution::Scope {
+                own: Some(&written.variables.values),
+                project: Some(atomos_config::substitution::Inherited {
+                    file: &self.display,
+                    declared: &self.project.variables,
+                    values: &self.variables.values,
+                }),
+            };
+            // Every file's refusals, each file read whatever another's says:
+            // what a person mends in one pass (D-20261225-0413-6).
+            match atomos_config::project::image_with(&written.display, &written.source, &scope) {
+                Ok(machine) => read.push((entry, written.display.clone(), machine)),
+                Err(error) => refused.push(error),
+            }
+        }
+        if let Some(refused) = atomos_config::error::Error::every(refused) {
+            return Err(refused.into());
+        }
+        Ok(read)
+    }
+
+    /// The machine called `name`, assembled as [`Resolution::assembled`]
+    /// assembles every one, with every entry of the vault any machine of
+    /// the project refers to.
+    ///
+    /// # Errors
+    ///
+    /// As [`Resolution::assembled`], and the project has no machine called
+    /// so, or it is a member of a router pair whose addresses nothing holds
+    /// yet.
+    pub(crate) fn machine(&self, name: &str) -> Result<(Machine, BTreeSet<String>), Error> {
+        let assembled = self.assembled()?;
+        let referred = assembled
+            .iter()
+            .flat_map(|machine| machine.config.references())
+            .map(|reference| reference.entry.into_owned())
+            .collect();
+        let machine = assembled
+            .into_iter()
+            .find(|machine| machine.name == name)
+            .with_context(|| format!("{} has no machine called {name:?}", self.display))?;
+        // A member of a router pair waits for what holds the pair's addresses.
+        atomos_config::project::awaiting_vrrp(&self.display, &machine.config)?;
+        Ok((machine, referred))
+    }
+}
+
+/// What the project's workloads and their entries derive, and what their
+/// lines raise (roadmap M5.87), and every workload's observation plan
+/// (roadmap M5.167), its machines' files read: which of them
+/// provides a network, and so holds no workload's data, is the file's to
+/// say.
+///
+/// # Errors
+///
+/// A machine's file that does not read; a workload's placement on a
+/// machine that provides a network; a workload's dashboard file that does
+/// not read or that its check refuses; two workloads of one name observed
+/// apart.
+pub(crate) fn platform(project: ProjectRead) -> Result<Platform, Error> {
+    let file = project.file.clone();
+    let project = Resolution::of(
+        &project.file,
+        project.display,
+        project.read,
+        project.variables,
+    )?;
+    let files = project.image_files()?;
+    let read: Vec<(
+        &atomos_config::project::Entry,
+        &str,
+        &atomos_config::project::ImageFile,
+    )> = files
+        .iter()
+        .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
+        .collect();
+    let shown = atomos_config::workload::shown::of(&project.project, &project.display, &read)?;
+    // Each workload's people's dashboards of the project's own file, read
+    // and checked beside it as a machine's services' are beside its file
+    // (decision 0278 section 7).
+    let domain = project
+        .project
+        .domain
+        .as_ref()
+        .map(|domain| domain.value.as_str());
+    let base = file.parent().unwrap_or_else(|| Path::new("."));
+    for observed in atomos_config::observation::Observed::workloads(
+        &project.display,
+        &project.project.workloads,
+    ) {
+        atomos_config::observation::dashboards::read(&observed, "workloads", base, domain)?;
+    }
+    let observation =
+        atomos_config::observation::of_project(&project.project, &project.display, &read)?.map(
+            |plans| {
+                plans
+                    .iter()
+                    .flat_map(atomos_config::observation::said)
+                    .collect()
+            },
+        );
+    Ok(Platform { shown, observation })
+}
+
+/// What `validate` says of the project's own lines, once, after its
+/// machines.
+#[derive(Default)]
+pub(crate) struct Platform {
+    /// Its workloads and the entries that keep their data.
+    pub(crate) shown: atomos_config::workload::shown::Shown,
+    /// Every workload's observation plan (roadmap M5.167): none where the
+    /// project names no domain.
+    pub(crate) observation: Option<Vec<atomos_config::observation::Said>>,
+}
+
+/// The entries of the project's vault `vault` that no machine of the project
+/// refers to. Read without a passphrase: the names are in the clear. What
+/// the build keeps there of its own -- a machine's vault and its passphrase
+/// -- is in the vault's compartments, which are no entries.
+fn unused(vault: &Path, referred: &BTreeSet<String>) -> Result<Vec<String>, Error> {
+    if !vault.exists() {
+        return Ok(Vec::new());
+    }
+    Ok(crate::vault::names(vault)?
+        .into_iter()
+        .filter(|name| !referred.contains(name))
+        .collect())
+}
+
+/// The machine a file `<name>.atomos.yaml` describes: its name.
+fn named_by_its_file(file: &Path) -> String {
+    let name = file
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    name.strip_suffix(".atomos.yaml")
+        .map_or_else(|| name.clone(), str::to_owned)
+}
+
+/// Read a configuration, resolve it, and check it, as steps on `route` --
+/// in a build from a record, its variables and those of every file of its
+/// project as the record names them ([`located_from`]).
+///
+/// Answers the configuration as the commands name it, and what was read.
+pub(crate) fn checked(
+    place: &Place,
+    route: &Route,
+    reading: &Reading,
+) -> Result<(String, Read), Error> {
+    let path = place.file();
+    let display = path.display().to_string();
+    // A machine's file with no project beside it is atomos's own -- the
+    // prober's -- read as the one machine of a project that declares nothing
+    // else, called as its file is named: it knows its own variables alone.
+    let read = route.run(reading.read, || match place {
+        Place::File(_) => {
+            let source = hand_written(path)?;
+            let variables = resolved(path, &display, &source, None)?;
+            Ok(Gathered::Alone(source, variables))
+        }
+        Place::Machine { project, name, .. } => {
+            resolution(project).map(|resolution| Gathered::Machine(Box::new(resolution), name))
+        }
+    })?;
+
+    // Three parts, in order: syntax and coherence, then the inputs. The last is
+    // the only one that looks at the machine, and it is why `validate` answers
+    // "would this build run through here and now" rather than "is this text
+    // well formed".
+    let (config, referred, variables) = route.run(reading.check, || {
+        let (config, referred, variables) = match &read {
+            Gathered::Machine(resolution, name) => {
+                let (machine, referred) = resolution.machine(name)?;
+                (machine.config, Some(referred), machine.variables)
+            }
+            Gathered::Alone(source, variables) => (
+                atomos_config::project::alone_with(
+                    &display,
+                    &named_by_its_file(path),
+                    source,
+                    &atomos_config::substitution::Scope {
+                        own: Some(&variables.values),
+                        project: None,
+                    },
+                )?,
+                None,
+                variables.how.clone(),
+            ),
+        };
+        Ok::<_, anyhow::Error>((sound(&display, config)?, referred, variables))
+    })?;
+    route.run(reading.inputs, || {
+        inputs::check(&config, path, place.project())
+    })?;
+    let (secrets, unused) = route.run(reading.secrets, || {
+        let secrets = secrets(&display, &config, place)?;
+        let unused = match &referred {
+            Some(referred) => unused(&crate::vault::beside(place.home()), referred)?,
+            None => Vec::new(),
+        };
+        Ok::<_, anyhow::Error>((secrets, unused))
+    })?;
+    // What the record of a build of it names: every variable filled, of
+    // every file read -- a file of no project's by its own name.
+    let (recorded, resolution) = match read {
+        Gathered::Machine(resolution, _) => (resolution.recorded(), Some(resolution)),
+        Gathered::Alone(_, variables) => {
+            let file = path
+                .file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+            let recorded = variables
+                .how
+                .iter()
+                .map(|filled| atomos_engine::variables::written(&file, filled))
+                .collect();
+            (recorded, None)
+        }
+    };
+    Ok((
+        display,
+        Read {
+            config,
+            variables,
+            secrets,
+            unused,
+            lagging: Vec::new(),
+            recorded,
+            resolution,
+        },
+    ))
+}
+
+/// What is asked of a configuration once it reads, whichever way it was
+/// written.
+fn sound(
+    display: &str,
+    config: atomos_config::schema::Config,
+) -> Result<atomos_config::schema::Config, Error> {
+    // A finding about the configuration builds only acknowledged, with a
+    // reason (decision 0154).
+    atomos_config::warnings::acknowledged(display, &config)?;
+    // The sockets the configuration names itself are held to the settings'
+    // rules here, before anything is built: whether the rest is bound is
+    // the binding's to say ([`crate::machine::bound`]), with or without a file.
+    crate::machine::settings_for(display, &config, None)?;
+    Ok(config)
+}
+
+/// Resolve every `vault:` reference against the vault beside the
+/// configuration.
+///
+/// The names in a vault are stored in the clear precisely so that this can be
+/// done without anybody typing a passphrase (master prompt section 20).
+///
+/// A vault that is **not there** is a note rather than an error: a
+/// configuration is often read on a machine that is not the one holding its
+/// secrets, and refusing would make `validate` useless there.
+///
+/// A vault that **is** there and does not hold a name is an error: that is a
+/// reference to something that does not exist, which is the same kind of
+/// mistake as a network nobody declared.
+fn secrets(
+    display: &str,
+    config: &atomos_config::schema::Config,
+    place: &Place,
+) -> Result<Secrets, Error> {
+    let path = place.home();
+    let references = config.references();
+    if references.is_empty() {
+        return Ok(Secrets::None);
+    }
+    // Names, not the places they are named: one secret two fields refer to is
+    // one secret.
+    let names = references
+        .iter()
+        .map(|reference| &*reference.entry)
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+
+    let vault = crate::vault::beside(path);
+    if !vault.exists() {
+        return Ok(Secrets::NoVault {
+            names,
+            vault,
+            made_by: crate::vault::made_by(place)?,
+        });
+    }
+
+    let held = crate::vault::names(&vault)?;
+    // A WireGuard key is made, not typed; and so is the internal CA's root,
+    // which the clock's NTS keys are issued from: the build makes what the
+    // vault lacks of them (M3.5).
+    let derived = crate::derived::needed(config);
+    let mut unmade = std::collections::BTreeSet::new();
+    for reference in &references {
+        if held.iter().any(|name| *name == *reference.entry) {
+            continue;
+        }
+        if derived.iter().any(|key| key.entry == *reference.entry) {
+            unmade.insert(format!("{} (for {})", reference.entry, reference.field));
+            continue;
+        }
+        let remedy = format!(
+            "put it in with `atomos vault set {display} {}`, or refer to one that is there",
+            reference.entry
+        );
+        // Said of the file it is written in: a value the project gave, of
+        // the project's file and of the field as that file writes it.
+        let place = config.place_of(reference.field, reference.at);
+        let file = if place.in_project() {
+            path.display().to_string()
+        } else {
+            display.to_owned()
+        };
+        let field = place.field();
+        anyhow::bail!(
+            "{file}:{}: {field}: the vault holds no entry called {:?}\n  \
+             expected: one of the {} entr(ies) in {}\n  \
+             found:    nothing of that name\n  \
+             {remedy}",
+            reference.at,
+            reference.entry,
+            held.len(),
+            vault.display(),
+        );
+    }
+    Ok(Secrets::Held {
+        names,
+        unmade: unmade.into_iter().collect(),
+    })
+}
+
+impl Read {
+    /// What a summary says of every configuration it is about: its secrets,
+    /// its variables, what the build decided, its protection matrix as
+    /// `claimed` reads it, and what nothing builds yet.
+    ///
+    /// The decisions always, never behind a flag: a derived decision that is
+    /// only visible to somebody who asked for it is a silent one for everybody
+    /// else (§6a).
+    pub(crate) fn told(&self, claimed: &crate::claiming::Claimed, summary: &mut Summary) {
+        match &self.secrets {
+            Secrets::None => {}
+            Secrets::Held { names, unmade } if unmade.is_empty() => {
+                summary.row(["Secrets", &format!("{names} named, all in the vault")]);
+            }
+            Secrets::Held { names, unmade } => {
+                summary.row([
+                    "Secrets",
+                    &format!(
+                        "{names} named; the build makes {}, which the project derives and the \
+                         vault lacks yet",
+                        unmade.join(", ")
+                    ),
+                ]);
+            }
+            Secrets::NoVault { names, vault, .. } => {
+                summary.row([
+                    "Secrets",
+                    &format!("{names} named; no vault at {}", vault.display()),
+                ]);
+            }
+        }
+        // How the vault opens, said where the secrets are (Q-123) -- and by a
+        // hypervisor, by name, with the memory it costs (Q-120).
+        if let Some(vault) = &self.config.vault {
+            summary.row(["Vault", vault.value.unlock.value.said()]);
+        }
+        if !self.variables.is_empty() {
+            summary.section("Variables");
+            // Where each came from and how, never its value, which may be
+            // anything (REQ-BUILD-717).
+            for filled in &self.variables {
+                summary.row([filled.name.as_str(), &filled.said()]);
+            }
+        }
+        summary.section("Decisions");
+        for decision in atomos_config::decisions::derive(&self.config) {
+            summary.row([
+                decision.about,
+                decision.decided.as_str(),
+                &format!("because {}", decision.because),
+            ]);
+        }
+        crate::protection::summed(&claimed.protection, summary);
+    }
+
+    /// Every finding the configuration raises by itself -- its caveats, and
+    /// what it says that nothing builds yet -- each with its acknowledgement,
+    /// the vault's entries no machine refers to, and its SSH host
+    /// certificate where it ends soon. Not every one a build raises: what
+    /// the image and the archive say is the build's to add.
+    pub(crate) fn warnings(&self) -> Vec<Said> {
+        let raised = atomos_config::warnings::of_the_configuration(&self.config)
+            .into_iter()
+            .chain((!self.unused.is_empty()).then(|| {
+                atomos_config::warnings::Warning::new(
+                    &atomos_config::warnings::VAULT_ENTRY_UNUSED,
+                    format!(
+                        "the project's vault holds {} that no machine of the project refers \
+                         to: a secret kept for nothing is one more to lose, and the next to \
+                         refer to one by that name gets whatever it is",
+                        self.unused.join(", ")
+                    ),
+                )
+            }))
+            .chain(self.lagging.iter().cloned())
+            .collect();
+        atomos_config::warnings::said(&self.config, raised, None)
+    }
+
+    /// What a person should know about the configuration that is neither its
+    /// summary nor wrong: said after the summary, as information of the
+    /// catalogue.
+    pub(crate) fn noted(&self, output: &Output) {
+        if let Secrets::NoVault { made_by, .. } = &self.secrets {
+            output.finding(
+                &atomos_config::warnings::NO_VAULT_TO_CHECK_AGAINST,
+                &format!(
+                    "the secrets' names would be checked against a vault without a passphrase; \
+                     {made_by}"
+                ),
+            );
+        }
+    }
+}
+
+/// The internal CA's root a machine of a project is to trust, bound from the
+/// first of `keys` that holds it -- the directory `--keys` names, then the
+/// project's keys beside it, where the build that makes it writes it. In none, the
+/// image trusts nothing of the instance's, and the configuration's warnings
+/// say so (`instance-root-not-made`).
+///
+/// # Errors
+///
+/// A file there that cannot be read, or is not one certificate.
+pub(crate) fn trusting(
+    config: &mut atomos_config::schema::Config,
+    keys: &[&Path],
+) -> Result<(), Error> {
+    let Some(trust) = config.trust.as_mut() else {
+        return Ok(());
+    };
+    let mut found = None;
+    for keys in keys {
+        let file = keys.join(crate::derived::CA_ROOT_FILE);
+        match std::fs::read_to_string(&file) {
+            Ok(root) => {
+                found = Some((file, root));
+                break;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("reading {}", file.display()));
+            }
+        }
+    }
+    let Some((file, root)) = found else {
+        return Ok(());
+    };
+    let blocks = root.matches("-----BEGIN CERTIFICATE-----").count();
+    anyhow::ensure!(
+        blocks == 1 && root.trim_end().ends_with("-----END CERTIFICATE-----"),
+        "{} is not the one certificate the build writes of the internal CA's root: `atomos \
+         key rotate ca-root` makes the root anew and writes it there",
+        file.display()
+    );
+    trust.root = Some(root);
+    Ok(())
+}
+
+/// What binding a public half that is in none of the places it is looked
+/// for does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Absent {
+    /// Refuses, naming the command that makes it: a build's, whose image
+    /// is to trust it.
+    Refused,
+    /// Binds the public half of a pair made for the run and dropped with it:
+    /// a build of the recipes alone, which no such key reaches and which
+    /// ships nothing -- the only one that can name it
+    /// ([`crate::recipes::NothingShipped`]).
+    MadeForTheRun(crate::recipes::NothingShipped),
+}
+
+/// Each link's other end's public half, which the build of either end wrote
+/// beside the project (Q-274), read from the first of `keys` that has it --
+/// or, in none of them, as `absent` says.
+///
+/// # Errors
+///
+/// A link whose other end's public half is in none of them, naming the
+/// command that makes it, or one that is no key.
+pub(crate) fn linking(
+    display: &str,
+    config: &mut atomos_config::schema::Config,
+    keys: &[&Path],
+    absent: Absent,
+) -> Result<(), Error> {
+    for link in &mut config.links {
+        let name = atomos_config::project::LinkEnd::public_file(&link.name, &link.peer.name);
+        let mut found = None;
+        for keys in keys {
+            let file = keys.join(&name);
+            match std::fs::read_to_string(&file) {
+                Ok(public) => {
+                    found = Some((file, public));
+                    break;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(error).with_context(|| format!("reading {}", file.display()));
+                }
+            }
+        }
+        if found.is_none() && matches!(absent, Absent::MadeForTheRun(_)) {
+            let made = atomos_engine::material::WireGuardPair::made()
+                .context("making a link's key for the run")?;
+            link.peer.key = Some(made.public().to_owned());
+            continue;
+        }
+        let Some((file, public)) = found else {
+            anyhow::bail!(
+                "{display}: the link {:?} names {}'s public key, and {name} is not where the \
+                 build looks for it ({}), though the project's vault holds the key: `atomos \
+                 key rotate wireguard --of {}` makes both ends' keys anew and writes it there",
+                link.name,
+                link.peer.name,
+                keys.iter()
+                    .map(|keys| keys.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                link.name
+            );
+        };
+        let public = public.trim();
+        anyhow::ensure!(
+            atomos_config::schema::wireguard::public_key(public),
+            "{} is not the one public key the build writes: `atomos key rotate wireguard --of \
+             {}` makes the link's keys anew",
+            file.display(),
+            link.name
+        );
+        link.peer.key = Some(public.to_owned());
+    }
+    Ok(())
+}
+
+/// The backup's public halves the machine is configured with (Q-454), read
+/// from the first of `keys` holding each -- or, in none of them, as
+/// `absent` says: the hub's pulling and host keys a machine it pulls admits
+/// and knows, and its own signing key it verifies its snapshots by; and
+/// each pulled machine's host and fetching keys its hub knows and admits.
+///
+/// One in none of them, naming the command that makes it, or one that is no
+/// SSH key.
+pub(crate) fn backing_up(
+    display: &str,
+    config: &mut atomos_config::schema::Config,
+    keys: &[&Path],
+    absent: Absent,
+) -> Result<(), Error> {
+    use atomos_config::schema::backup;
+    let Some(backed) = config.backup.as_mut() else {
+        return Ok(());
+    };
+    if let Some(hub) = backed.to.as_mut() {
+        hub.key = Some(public_half(
+            display,
+            keys,
+            &backup::pull_entry(&hub.name),
+            absent,
+        )?);
+        hub.host_key = Some(public_half(
+            display,
+            keys,
+            &backup::host_entry(&hub.name),
+            absent,
+        )?);
+        backed.signer = Some(public_half(
+            display,
+            keys,
+            &backup::signer_entry(&config.name.value),
+            absent,
+        )?);
+    }
+    if let Some(holding) = backed.holding.as_mut() {
+        for source in &mut holding.sources {
+            source.host_key = Some(public_half(
+                display,
+                keys,
+                &backup::host_entry(&source.name),
+                absent,
+            )?);
+            source.key = Some(public_half(
+                display,
+                keys,
+                &backup::restore_entry(&source.name),
+                absent,
+            )?);
+        }
+    }
+    Ok(())
+}
+
+/// The restore orders `atomos restore` wrote beside the machine's keys, in
+/// `keys`, which the image carries (Q-300): none where it wrote none.
+///
+/// A file that cannot be read, a line that is no order, an order of a pool
+/// the machine does not have or of a machine no hub backs up, and two of
+/// one pool, each refused, naming the file and the command that writes it.
+pub(crate) fn restoring(
+    display: &str,
+    config: &mut atomos_config::schema::Config,
+    keys: &Path,
+) -> Result<(), Error> {
+    use atomos_config::schema::backup::{ORDER_FILE, Order};
+    let file = keys.join(ORDER_FILE);
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).with_context(|| format!("reading {}", file.display())),
+    };
+    let mut orders: Vec<Order> = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let order = Order::read(line).map_err(|unordered| {
+            anyhow::anyhow!(
+                "line {} of {} is no restore order: {}; `atomos restore` writes it",
+                index + 1,
+                file.display(),
+                atomos_error::said(&unordered)
+            )
+        })?;
+        let pool = order.pool().to_owned();
+        if !config.pools.iter().any(|known| known.name.value == pool) {
+            anyhow::bail!(
+                "{} orders a restore of the pool {pool}, which {display} does not have:                  `atomos restore` writes it, for one of the machine's pools",
+                file.display()
+            );
+        }
+        if orders.iter().any(|earlier| earlier.pool() == pool) {
+            anyhow::bail!(
+                "{} holds two restore orders of the pool {pool}: `atomos restore` writes one                  a pool",
+                file.display()
+            );
+        }
+        orders.push(order);
+    }
+    match config.backup.as_mut() {
+        Some(backed) if backed.to.is_some() => {
+            backed.orders = orders;
+            Ok(())
+        }
+        _ if orders.is_empty() => Ok(()),
+        _ => anyhow::bail!(
+            "{} orders a restore of {display}, which no hub backs up: there is nothing to              restore it from",
+            file.display()
+        ),
+    }
+}
+
+/// The public half of the backup's key `entry`, as `authorized_keys` and
+/// `known_hosts` take it: its type and key, without the comment.
+fn public_half(
+    display: &str,
+    keys: &[&Path],
+    entry: &str,
+    absent: Absent,
+) -> Result<String, Error> {
+    let name = atomos_config::schema::backup::public_file(entry);
+    for keys in keys {
+        let file = keys.join(&name);
+        match std::fs::read_to_string(&file) {
+            Ok(public) => {
+                let mut words = public.split_whitespace();
+                return match (words.next(), words.next()) {
+                    (Some(kind @ "ssh-ed25519"), Some(key)) => Ok(format!("{kind} {key}")),
+                    _ => anyhow::bail!(
+                        "{} is not the one public SSH key the build writes: `atomos key rotate \
+                         backup --of {entry}` makes the key anew",
+                        file.display()
+                    ),
+                };
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("reading {}", file.display()));
+            }
+        }
+    }
+    if matches!(absent, Absent::MadeForTheRun(_)) {
+        let made = atomos_engine::material::made("made for the run")
+            .context("making a backup's key for the run")?;
+        let mut words = made.public().split_whitespace();
+        return Ok(format!(
+            "{} {}",
+            words.next().unwrap_or_default(),
+            words.next().unwrap_or_default()
+        ));
+    }
+    anyhow::bail!(
+        "{display}: its backup is configured with the public half of {entry}, and {name} is not \
+         where the build looks for it ({}), though the project's vault holds the key: `atomos \
+         key rotate backup --of {entry}` makes it anew and writes it there",
+        keys.iter()
+            .map(|keys| keys.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+/// A settings file, read and checked -- and held to who names the machine,
+/// where `naming` says it, as the image does -- by the installer's one
+/// reader ([`atomos_installer::installation::settings_parsed`]): where a
+/// refusal is, the way every other error says it -- file, line and column (§6).
+pub(crate) fn settings_read(
+    path: &Path,
+    naming: Option<atomos_settings::Naming>,
+) -> Result<atomos_settings::Settings, Error> {
+    let written = hand_written(path)?;
+    atomos_installer::installation::settings_parsed(
+        atomos_installer::installation::Settings {
+            at: path,
+            text: &written,
+        },
+        naming,
+    )
+    .map_err(|refused| anyhow::anyhow!(atomos_error::said(&refused)))
+}
+
+/// Of `places`, the machines `machines` names -- each, where it names any.
+///
+/// # Errors
+///
+/// A name that is no machine's of the project, which says the names.
+pub(crate) fn chosen(places: Vec<Place>, machines: &[String]) -> Result<Vec<Place>, Error> {
+    if machines.is_empty() {
+        return Ok(places);
+    }
+    let named = |place: &Place| match place {
+        Place::Machine { name, .. } => Some(name.clone()),
+        Place::File(_) => None,
+    };
+    if let Some(unknown) = machines.iter().find(|machine| {
+        !places
+            .iter()
+            .any(|place| named(place).as_ref() == Some(*machine))
+    }) {
+        anyhow::bail!(
+            "the project has no machine called {unknown:?}; its machines are {}",
+            places
+                .iter()
+                .filter_map(named)
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    Ok(places
+        .into_iter()
+        .filter(|place| named(place).is_some_and(|name| machines.contains(&name)))
+        .collect())
+}
+
+/// The project a command reads: the project beside what is `named` -- its
+/// directory, or a machine's file in it -- or, where nothing is named, the
+/// one in the working directory. Its file is what the vault and the
+/// instance's keys are kept beside.
+///
+/// # Errors
+///
+/// No project there, which no configuration is without (Q-271).
+pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf, Error> {
+    let Some(named) = named else {
+        let project = Path::new(atomos_config::project::FILE);
+        anyhow::ensure!(project.is_file(), no_project_here());
+        return Ok(project.to_owned());
+    };
+    anyhow::ensure!(
+        named.exists(),
+        "no configuration at {}: name a project, its directory or one of its machines' files",
+        named.display()
+    );
+    let directory = if named.is_dir() {
+        named
+    } else {
+        crate::program::directory_of(named)
+    };
+    let project = directory.join(atomos_config::project::FILE);
+    anyhow::ensure!(
+        project.is_file(),
+        "{} has no {} beside it, and a configuration is always a machine of a project \
+         (Q-271): `atomos init` there makes one",
+        named.display(),
+        atomos_config::project::FILE
+    );
+    Ok(project)
+}
+
+/// The project and the words a vault verb was given: `wanted` words after a
+/// project or one of its machines, or the words alone and the project
+/// [`found`] in the working directory.
+///
+/// # Errors
+///
+/// No project there.
+pub(crate) fn with_words(words: &[String], wanted: usize) -> Result<(PathBuf, &[String]), Error> {
+    if words.len() > wanted {
+        Ok((found(Some(Path::new(&words[0])))?, &words[1..]))
+    } else {
+        Ok((found(None)?, words))
+    }
+}
+
+/// A file a person writes, read as the text it has to be.
+///
+/// Where it is not UTF-8, the line and column of the first byte that is not:
+/// the standard library says only that there is one somewhere, and a file
+/// saved in another encoding is usually right but for one accented letter.
+pub(crate) fn hand_written(path: &Path) -> Result<String, Error> {
+    finished_beside(path)?;
+    let display = path.display();
+    let bytes = std::fs::read(path).with_context(|| format!("cannot read {display}"))?;
+    let text = String::from_utf8(bytes).map_err(|error| {
+        let before = error
+            .as_bytes()
+            .get(..error.utf8_error().valid_up_to())
+            .and_then(|valid| std::str::from_utf8(valid).ok())
+            .unwrap_or_default();
+        let line = before.matches('\n').count() + 1;
+        let column = before
+            .rsplit('\n')
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .count()
+            + 1;
+        anyhow::anyhow!(
+            "{display}:{line}:{column}: not UTF-8 from here -- saved in another encoding, or \
+             not text at all; save it as UTF-8"
+        )
+    })?;
+    as_read(&display.to_string(), &text);
+    Ok(text)
+}
+
+/// `text` kept as what the file `display` names was read as: the text a
+/// refusal of it shows its lines from ([`failed`]), the last read of it --
+/// a text changed before it is written, as an edit reads it, among them.
+fn as_read(display: &str, text: &str) {
+    READ.with_borrow_mut(|read| read.insert(display.to_owned(), text.to_owned()));
+}
+
+thread_local! {
+    /// Every text this thread's reads read ([`as_read`]), by the name the
+    /// commands give its file: where a refusal's lines are shown from
+    /// ([`failed`]) -- the text the command read, never the file again.
+    static READ: std::cell::RefCell<std::collections::BTreeMap<String, String>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+/// What this thread's reads found beside the files they read
+/// ([`finished_beside`]), to be said once among the reading's reminders
+/// ([`recovery_warnings`]): a command reads its configuration on one
+/// thread.
+#[derive(Default)]
+struct Noted {
+    /// The files writes cut short by a crash were finished with.
+    finished: Vec<PathBuf>,
+    /// The files under a name the editor writes that it did not write for
+    /// this user, each once, however often it was found.
+    foreign: BTreeSet<PathBuf>,
+}
+
+thread_local! {
+    /// What this thread's reads found ([`Noted`]).
+    static NOTED: std::cell::RefCell<Noted> = std::cell::RefCell::new(Noted::default());
+}
+
+/// Every write of several files that a crash cut short beside `path`
+/// finished from its journal (`atomos_yaml_edit::recovered`, decision
+/// 0101) -- before the file is read, so that what is read is the whole of
+/// one write -- each file it finished noted, to be said; and every file
+/// under a name the editor writes that it did not write for this user --
+/// a project's directory comes from a repository -- left as it is, and
+/// noted.
+///
+/// # Errors
+///
+/// A write cut short that cannot be finished, named, with what to do; and
+/// this user's journal key refused or unread.
+pub(crate) fn finished_beside(path: &Path) -> Result<(), Error> {
+    let directory = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let recovered = atomos_yaml_edit::recovered(directory)
+        .with_context(|| format!("reading {}", path.display()))?;
+    NOTED.with_borrow_mut(|noted| {
+        noted.finished.extend(recovered.finished);
+        noted.foreign.extend(recovered.foreign);
+    });
+    Ok(())
+}
+
+/// What the reads of this command found beside the files they read
+/// ([`finished_beside`]), once: the notice of every file a write cut short
+/// was finished with, and a warning of each file under a name the editor
+/// writes that it did not write for this user.
+pub(crate) fn recovery_warnings() -> Vec<Warning> {
+    let noted = NOTED.with_borrow_mut(std::mem::take);
+    let mut warnings = Vec::new();
+    if !noted.finished.is_empty() {
+        let files: Vec<String> = noted
+            .finished
+            .iter()
+            .map(|file| file.display().to_string())
+            .collect();
+        warnings.push(Warning::new(
+            &atomos_config::warnings::WRITE_FINISHED,
+            format!(
+                "a write that a crash cut short was finished as its journal recorded it, before \
+                 anything was read: {} given the text it was to have",
+                files.join(", ")
+            ),
+        ));
+    }
+    warnings.extend(noted.foreign.iter().map(|file| {
+        Warning::new(
+            &atomos_config::warnings::WRITE_FOREIGN,
+            format!(
+                "{}: not written by atomos for this user; ignored, remove it if it is not yours",
+                file.display()
+            ),
+        )
+    }));
+    warnings
+}
+
+/// The variables of the configuration at `path`, its text `source` and
+/// `display` as the commands name it, read and resolved (§14b) beside it:
+/// the one way every file of a command is resolved -- and so, in a build
+/// from a record (Q-328), the one place that takes them as the record names
+/// those of the file `named`, the project's file and the file as the
+/// project names it ([`TAKEN`]).
+fn resolved(
+    path: &Path,
+    display: &str,
+    source: &str,
+    named: Option<(&Path, &str)>,
+) -> Result<atomos_engine::variables::Resolved, Error> {
+    let declared = atomos_config::schema::variables::declared(display, source)?;
+    let recorded = TAKEN.get().map(|taken| taken.of(named));
+    // No context of its own: the error starts with the file, line and column
+    // of the variable, and says which variable and what it was doing.
+    Ok(atomos_engine::variables::resolve(
+        display,
+        &declared,
+        crate::program::directory_of(path),
+        recorded.as_deref(),
+    )?)
+}
+
+/// The record a build from one takes its variables from (Q-328), for the
+/// whole invocation once [`located_from`] found the project: every file of
+/// it resolved after -- by the build, by what the project derives, by what
+/// its test reads -- takes its variables as the record names them, a
+/// command's not run and a file's held to its digest. Of the process, as
+/// an invocation is one build from one record (`--from-record` names one
+/// machine), and never set by any other command.
+static TAKEN: std::sync::OnceLock<Taken> = std::sync::OnceLock::new();
+
+/// What [`TAKEN`] holds.
+struct Taken {
+    /// The project's file, as the command found it.
+    project: PathBuf,
+    /// Every variable the record names, with the file that declares it.
+    variables: Vec<atomos_engine::manifest::Variable>,
+}
+
+impl Taken {
+    /// The variables the record names of the file `named` -- the project's
+    /// file, and the file as the project names it ([`Resolution::recorded`])
+    /// -- its own, and none of another file's of one name: none of a file of
+    /// no project's or of another project's, which the record names none of.
+    fn of(&self, named: Option<(&Path, &str)>) -> Vec<atomos_engine::manifest::Variable> {
+        // The project's file with every link followed, as the cache names
+        // it: one project wherever it is named from.
+        let ours = |project: &Path| project_named(project) == project_named(&self.project);
+        let Some((_, file)) = named.filter(|(project, _)| ours(project)) else {
+            return Vec::new();
+        };
+        self.variables
+            .iter()
+            .filter(|variable| variable.file == file)
+            .cloned()
+            .collect()
+    }
+}
+
+/// Every finding a command raised, said together at the end of what it says
+/// (decision 0042): each by its entry, its label its kind's
+/// ([`Output::finding`]), or, where the configuration acknowledged it, grey,
+/// as acknowledged and why (round 16).
+pub(crate) fn warned(output: &Output, warnings: &[Said]) {
+    for said in warnings {
+        match &said.because {
+            Some(because) => output.acknowledged(said.warning.entry, because),
+            None => warn(output, &said.warning),
+        }
+    }
+}
+
+/// One finding, said by its entry.
+pub(crate) fn warn(output: &Output, warning: &Warning) {
+    output.finding(warning.entry, &warning.text);
+}
+
+/// Why a command failed, said as its last word (§5d rule 39): a
+/// configuration's error as each diagnostic it is, under its entry's label
+/// -- `error[value-refused]:`, the identifier said once, by the label
+/// (roadmap M3.114) -- its line shown, masked, from the text the command
+/// read (`atomos_config::diagnostic`), after what the layers above it add,
+/// and how many there were after the last (D-20261225-0413-6); any other
+/// failure whole, every cause once, as an error.
+pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
+    let mut above: Vec<String> = Vec::new();
+    for cause in error.chain() {
+        if let Some(refused) = cause.downcast_ref::<atomos_config::error::Error>() {
+            let source = |file: &str| READ.with_borrow(|read| read.get(file).cloned());
+            let diagnostics = refused.diagnostics();
+            for diagnostic in &diagnostics {
+                let rendered = diagnostic.rendered(&source);
+                above.push(rendered.header);
+                output.diagnostic(diagnostic.entry, &above.join(": "), &rendered.body);
+                above.pop();
+            }
+            output.error(&counted(diagnostics.len()));
+            return;
+        }
+        above.push(cause.to_string());
+    }
+    output.error(&atomos_error::said(error.as_ref()));
+}
+
+/// How many refusals were said, as the last line after them says it.
+fn counted(refusals: usize) -> String {
+    match refusals {
+        1 => "refused: 1 refusal above".to_owned(),
+        many => format!("refused: {many} refusals above, each of them to mend"),
+    }
+}
+
+#[cfg(test)]
+mod tests;

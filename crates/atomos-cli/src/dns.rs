@@ -86,7 +86,7 @@ type Resolver = fn(SocketAddrV4, &Name, Kind) -> Result<Answer, asked::Error>;
 /// fetcher's own client of HTTPS.
 pub(crate) struct Asking {
     /// What Feodo Tracker is fetched with: a client of the fetcher's policy
-    /// ([`atomos_https::policy::FEEDS`]).
+    /// ([`atomos_http_agent::policy::FEEDS`]).
     client: atomos_https::Client,
     /// A feed's address, as the machine's fetcher locates it.
     url: Locating,
@@ -99,7 +99,7 @@ impl Asking {
     /// each resolver asked over UDP within [`asked::PATIENCE`].
     fn of_this_computer() -> Self {
         Self {
-            client: atomos_https::Client::new(atomos_https::policy::FEEDS),
+            client: atomos_https::Client::new(atomos_http_agent::policy::FEEDS),
             url: Box::new(Feed::urls),
             resolver: |server, name, kind| asked::asked(server, name, kind, asked::PATIENCE),
         }
@@ -893,7 +893,7 @@ mod tests {
         let url = published.url(url);
         Asking {
             client: atomos_https::Client::trusting_only(
-                atomos_https::policy::FEEDS,
+                atomos_http_agent::policy::FEEDS,
                 published.pem(),
             )
             .expect("a client"),
@@ -1861,7 +1861,7 @@ mod tests {
     fn a_machine_that_cannot_be_asked_leaves_what_feodo_says_and_each_allowance_for_some() {
         let directory = tempfile::tempdir().expect("a directory");
         for file in ["files.atomos.yaml", "gw01.atomos.yaml", "motd"] {
-            std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file))
+            atomos_testkit::mode::copied(Path::new(OFFICE).join(file), directory.path().join(file))
                 .expect("copied");
         }
         let project = std::fs::read_to_string(Path::new(OFFICE).join("atomos.project.yaml"))

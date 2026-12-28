@@ -13,6 +13,14 @@ domain = "machine"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
+libraries = [
+    "libc.so.6",
+    "libcrypto.so.3",
+    "libgcc_s.so.1",
+    "liblzma.so.5",
+    "libssl.so.3",
+    "libzstd.so.1",
+]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -27,6 +35,9 @@ atomos-archive-decoder = { workspace = true }
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # The records sent over HTTPS as every atomos program sends: OpenSSL, the
 # machine's own trust store, the hybrid key exchange (Q-237, decision 0066).
 atomos-https = { workspace = true }
@@ -71,6 +82,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# OCSF's schema read, the oracle every security event is held to
+# (tests/ocsf.rs).
+atomos-json = { workspace = true }
 # Journal files journald wrote, the tests' timeouts, and a receiver of
 # OpenTelemetry's logs a test stands up.
 atomos-testkit = { workspace = true }

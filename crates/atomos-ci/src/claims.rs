@@ -7,9 +7,13 @@
 //! acceptance test targets the stage ran.
 //!
 //! Each test's record (atomos-testkit's evidence module) keeps `claims`:
-//! every answer its machines' test daemons and probers said, a line each,
-//! `<console's number><TAB><answer line>`, the answer in its one form
-//! (`atomos_test_world::answer`). The job
+//! every answer its machines' test daemons and probers and `atomos test`
+//! said, a line each, `<line's number><TAB><answer line>`, the answer in
+//! its one form (`atomos_test_world::answer`), read from the speakers' own
+//! lines the record keeps in `daemon/` -- each machine's test daemon's line
+//! and `atomos test`'s own console, a record a line
+//! (`atomos_test_world::record`) --, never from a console, whose lines the
+//! kernel's messages tear. The job
 //!
 //! - **counts them by the claim's kind and verdict** and says the table
 //!   last, so that the stage's log ends with what its tests judged: how
@@ -17,11 +21,16 @@
 //!   about unbuilt work or were not judged;
 //! - **fails a test whose record does not keep what its machines
 //!   answered**: a record without `claims`, a line of it that is no answer,
-//!   or a console whose answers are not those its `claims` keeps of it --
-//!   read from the consoles themselves (`consoles/*.gz`), not from what the
-//!   record says of them. A console the record cut to its head and tail
+//!   or a speaker's line whose answers are not those its `claims` keeps of
+//!   it -- read from the lines themselves (`daemon/*.gz`), not from what
+//!   the record says of them. A line the record cut to its head and tail
 //!   holds its first answers and its last; claims `left-out` says were cut
-//!   to their bound hold a console's first answers, as many as were kept.
+//!   to their bound hold a line's first answers, as many as were kept.
+//! - **fails a speaker's line that is not whole**: octets of it that are
+//!   no record -- the record keeps whole records alone --, and an answer
+//!   its writer tore (`atomos_test_world::answer::torn`): the daemon and
+//!   `atomos test` write their lines whole, so that a torn answer there is
+//!   a defect of the writer, never the kernel's doing.
 //! - **fails a held answer that does not carry its evidence**: an `ok` line
 //!   without its kind, what was asked, its raw answer or its time, which
 //!   every speaker's held answer carries by construction (the daemon's
@@ -29,14 +38,17 @@
 //!   every run, not assumed. Every such line of a record is named and its
 //!   answer counted with the rest: the first five whole, those beyond by
 //!   their numbers alone.
-//! - **fails a record that keeps no answer where a console holds a test
-//!   daemon's summary** ([`SUMMARY`]): a daemon that reached its summary
-//!   answered its round, and a `claims` without any answer then says that
-//!   its answers were not read -- never a pass with nothing behind it. A
-//!   record whose `left-out` says its claims were cut to their bound is
-//!   held to what it kept.
+//! - **fails a record that keeps no answer where a daemon's line holds its
+//!   summary** ([`SUMMARY`]): a daemon that reached its summary answered its
+//!   round, and a `claims` without any answer then says that its answers
+//!   were not read -- never a pass with nothing behind it. A record whose
+//!   `left-out` says its claims were cut to their bound is held to what it
+//!   kept.
 //! - **fails a stage whose tests kept no record at all** where it ran any
 //!   acceptance test target.
+//! - **says each console with no daemon's line beside it**, a note each
+//!   and never a failure: a machine without a test daemon -- a firmware's,
+//!   a foreign image's -- answers nothing the claims read.
 //!
 //! A record set aside as a failed case's (`<test>.failed`) is the same
 //! test's: held to the same rule, its answers not counted again.
@@ -48,7 +60,7 @@ use std::process::ExitCode;
 
 use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 use atomos_output::Output;
-use atomos_test_world::answer::{Answer, PREFIX, Verdict};
+use atomos_test_world::answer::{Answer, Verdict, torn};
 
 /// The claims, in a test's record (atomos-testkit's
 /// `claims::CLAIMS`, held equal by a test).
@@ -61,21 +73,36 @@ pub const LEFT_OUT: &str = "left-out";
 /// A record's consoles.
 const CONSOLES: &str = "consoles";
 
+/// A record's speakers' own lines (atomos-testkit's
+/// `evidence::KEPT_DAEMON`, held equal by a test).
+pub const DAEMON: &str = "daemon";
+
+/// What a machine's console is named, alone or after its machine's name.
+const SERIAL_LOG: &str = "serial.log";
+
+/// What a machine's daemon's line is named beside it (atomos-testkit's
+/// `evidence::DAEMON_LOG`, held equal by a test).
+pub const DAEMON_LOG: &str = "testd.log";
+
+/// `atomos test`'s own console, a speaker's line of its own
+/// (atomos-testkit's `evidence::RUN_CONSOLE`, held equal by a test).
+pub const RUN_CONSOLE: &str = "atomos-test.serial.log";
+
 /// What a failed case's record set aside is named by, after its test's.
 const FAILED_ASIDE: &str = ".failed";
 
-/// How the line a record puts where it cut a console begins
-/// (atomos-testkit's `evidence::CONSOLE_CUT`, held equal by a test): what
-/// stands before it is the console's head, what after its tail.
+/// How the line a record puts where it cut a console or a speaker's line
+/// begins (atomos-testkit's `evidence::CONSOLE_CUT`, held equal by a test):
+/// what stands before it is the head, what after it the tail.
 pub const CONSOLE_CUT: &str = "[the record leaves out ";
 
-/// What a test daemon's summary of a round begins with, wherever a console
+/// What a test daemon's summary of a round begins with, wherever a line
 /// puts it (atomos-testkit's `claims::SUMMARY`, held equal by a test).
 pub const SUMMARY: &str = "TESTD summary ";
 
 /// The most held lines without their evidence a record's findings quote
 /// whole; those beyond are named by their numbers alone, so that a record
-/// whose every answer a console tore says a few lines, not hundreds.
+/// whose every answer lacks its evidence says a few lines, not hundreds.
 const QUOTED: usize = 5;
 
 /// What could not be read or judged.
@@ -103,6 +130,9 @@ pub struct Judged {
     pub counts: BTreeMap<String, [u64; 5]>,
     /// Each record that does not keep its answers, and why.
     pub unkept: Vec<String>,
+    /// Each console a record keeps with no daemon's line beside it: said,
+    /// never failed.
+    pub silent: Vec<String>,
 }
 
 /// `cargo xtask claims <verb> ...`.
@@ -119,6 +149,9 @@ pub fn main(arguments: &[String]) -> ExitCode {
     };
     match judged {
         Ok(judged) => {
+            for silent in &judged.silent {
+                output.note(silent);
+            }
             for unkept in &judged.unkept {
                 output.error(unkept);
             }
@@ -197,6 +230,12 @@ pub fn judged(records: &Path) -> Result<Judged, Error> {
             for why in record(&test, counts)? {
                 judged.unkept.push(format!("{name}: {why}"));
             }
+            for console in silent(&test)? {
+                judged.silent.push(format!(
+                    "{name}: {CONSOLES}/{console} has no daemon's line beside it; the claims \
+                     read no answer of its"
+                ));
+            }
         }
     }
     Ok(judged)
@@ -220,10 +259,10 @@ fn directories(directory: &Path) -> Result<Vec<PathBuf>, Error> {
     Ok(found)
 }
 
-/// The answers a kept console holds: its number, those before the line
-/// where the record cut it, and those after, where it did.
+/// The answers a kept speaker's line holds: its number, those before the
+/// record where the record cut it, and those after, where it did.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Console {
+struct Line {
     /// Its number in the record, as `claims` numbers it.
     number: usize,
     /// Its answers, or those of its head where it was cut.
@@ -232,22 +271,26 @@ struct Console {
     tail: Option<Vec<String>>,
     /// Whether it holds a test daemon's summary ([`SUMMARY`]).
     summary: bool,
+    /// Its first answer its writer tore, where it holds one.
+    torn: Option<String>,
+    /// Its first octets that are no record, where it holds any.
+    damaged: Option<String>,
 }
 
 /// The record at `test` counted into `counts`; why it does not keep its
 /// machines' answers, a finding each -- none where it does.
 fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<String>, Error> {
-    let consoles = in_consoles(test)?;
+    let lines = in_lines(test)?;
     let path = test.join(CLAIMS);
     let said = match std::fs::read_to_string(&path) {
         Ok(said) => said,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let answered: usize = consoles
+            let answered: usize = lines
                 .iter()
-                .map(|console| console.head.len() + console.tail.as_ref().map_or(0, Vec::len))
+                .map(|line| line.head.len() + line.tail.as_ref().map_or(0, Vec::len))
                 .sum();
             return Ok(vec![format!(
-                "the record keeps no {CLAIMS}, and its consoles hold {}",
+                "the record keeps no {CLAIMS}, and its speakers' lines hold {}",
                 counted(
                     u64::try_from(answered).unwrap_or(u64::MAX),
                     "answer",
@@ -258,6 +301,22 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<St
         Err(source) => return Err(unread(&path)(source)),
     };
     let mut found = Vec::new();
+    // A speaker's line that is not whole: a defect of its writer, or of the
+    // record's keeping, each named.
+    for line in &lines {
+        if let Some(damaged) = &line.damaged {
+            found.push(format!(
+                "{DAEMON}/{} is no line of whole records: {damaged}",
+                line.number
+            ));
+        }
+        if let Some(torn) = &line.torn {
+            found.push(format!(
+                "{DAEMON}/{} holds an answer its writer tore, a defect of the writer: {torn:?}",
+                line.number
+            ));
+        }
+    }
     // The number of each held line without its evidence: named, and its
     // answer counted and held to its console with the rest, rather than
     // ending the reading at the first.
@@ -311,16 +370,16 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<St
             .lines()
             .any(|line| line.starts_with(&format!("{CLAIMS}: ")))
     });
-    for console in &consoles {
+    for line in &lines {
         let of: Vec<&str> = kept
             .iter()
-            .filter(|(number, _)| *number == console.number)
+            .filter(|(number, _)| *number == line.number)
             .map(|(_, answer)| answer.as_str())
             .collect();
-        if let Some(apart) = apart(console, &of, cut) {
+        if let Some(apart) = apart(line, &of, cut) {
             found.push(format!(
-                "console {}'s answers are not those its {CLAIMS} keeps of it: {apart}",
-                console.number
+                "{DAEMON}/{}'s answers are not those its {CLAIMS} keeps of it: {apart}",
+                line.number
             ));
             break;
         }
@@ -330,10 +389,10 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<St
     // cut to their bound -- were not read from.
     if kept.is_empty()
         && !cut
-        && let Some(summed) = consoles.iter().find(|console| console.summary)
+        && let Some(summed) = lines.iter().find(|line| line.summary)
     {
         found.push(format!(
-            "console {} holds a test daemon's summary, and its {CLAIMS} keeps no answer: its \
+            "{DAEMON}/{} holds a test daemon's summary, and its {CLAIMS} keeps no answer: its \
              machines' answers were not read",
             summed.number
         ));
@@ -360,12 +419,12 @@ fn unproven(answer: &Answer) -> Option<String> {
     (!missing.is_empty()).then(|| missing.join(", "))
 }
 
-/// Where the answers `of` a record's `claims` keeps of `console` part from
-/// the console's own, where they do: each answer of an uncut console kept
-/// in its order, the head's first and the tail's last of a cut one; of
-/// claims `cut` to their bound, the console's first as many as were kept.
-fn apart(console: &Console, of: &[&str], cut: bool) -> Option<String> {
-    let head: Vec<&str> = console.head.iter().map(String::as_str).collect();
+/// Where the answers `of` a record's `claims` keeps of `line` part from
+/// the line's own, where they do: each answer of an uncut line kept in its
+/// order, the head's first and the tail's last of a cut one; of claims
+/// `cut` to their bound, the line's first as many as were kept.
+fn apart(line: &Line, of: &[&str], cut: bool) -> Option<String> {
+    let head: Vec<&str> = line.head.iter().map(String::as_str).collect();
     let first_apart = |ours: &[&str], theirs: &[&str]| {
         ours.iter()
             .zip(theirs)
@@ -381,8 +440,8 @@ fn apart(console: &Console, of: &[&str], cut: bool) -> Option<String> {
             )
         });
     }
-    let tail: Vec<&str> = console.tail.iter().flatten().map(String::as_str).collect();
-    if (console.tail.is_none() && head.len() != of.len()) || head.len() + tail.len() > of.len() {
+    let tail: Vec<&str> = line.tail.iter().flatten().map(String::as_str).collect();
+    if (line.tail.is_none() && head.len() != of.len()) || head.len() + tail.len() > of.len() {
         return Some(format!(
             "it holds {}, the claims {}",
             counted(
@@ -416,56 +475,92 @@ fn apart(console: &Console, of: &[&str], cut: bool) -> Option<String> {
     })
 }
 
-/// The answers each console the record at `test` keeps holds, each as its
-/// writer writes it, by the console's number.
-fn in_consoles(test: &Path) -> Result<Vec<Console>, Error> {
-    let consoles = test.join(CONSOLES);
-    let files: Vec<PathBuf> = match std::fs::read_dir(&consoles) {
+/// The files of the directory `directory` of a record, `<number>-<where>`,
+/// by the number -- the tenth after the ninth, not after the first --, as
+/// `claims` numbers them, each with where it stood in its workspace (`/`
+/// written `-`, `.gz` left off); none where it is not there.
+fn numbered(directory: &Path) -> Result<Vec<(usize, PathBuf, String)>, Error> {
+    let files: Vec<PathBuf> = match std::fs::read_dir(directory) {
         Ok(entries) => entries.flatten().map(|entry| entry.path()).collect(),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => return Err(unread(&consoles)(source)),
+        Err(source) => return Err(unread(directory)(source)),
     };
-    // `<number>-<where>.gz`: by the number, as `claims` numbers them -- the
-    // tenth after the ninth, not after the first.
-    let mut numbered: Vec<(usize, PathBuf)> = files
+    let mut numbered: Vec<(usize, PathBuf, String)> = files
         .into_iter()
         .filter_map(|file| {
             let name = file.file_name()?.to_str()?;
-            let number = name.split_once('-')?.0.parse().ok()?;
-            Some((number, file))
+            let (number, place) = name.split_once('-')?;
+            let place = place.trim_end_matches(".gz").to_owned();
+            Some((number.parse().ok()?, file, place))
         })
         .collect();
     numbered.sort();
+    Ok(numbered)
+}
+
+/// The answers each speaker's line the record at `test` keeps holds, each
+/// as its writer writes it, by the line's number.
+fn in_lines(test: &Path) -> Result<Vec<Line>, Error> {
     let mut found = Vec::new();
-    for (number, file) in numbered {
+    for (number, file, _) in numbered(&test.join(DAEMON))? {
         let packed = std::fs::read(&file).map_err(unread(&file))?;
         let unpacked = decode(Gzip, &packed, CONSOLE)
             .map_err(std::io::Error::from)
             .map_err(unread(&file))?;
-        let mut console = Console {
+        let reading = atomos_test_world::record::read(&unpacked);
+        let mut line = Line {
             number,
             head: Vec::new(),
             tail: None,
             summary: false,
+            torn: None,
+            damaged: reading
+                .damaged
+                .first()
+                .map(ToString::to_string)
+                .or_else(|| {
+                    (reading.pending > 0)
+                        .then(|| format!("its last {} octets, a record not whole", reading.pending))
+                }),
         };
-        for line in unpacked.split(|byte| *byte == b'\n') {
-            let line = String::from_utf8_lossy(line);
-            console.summary |= line.contains(SUMMARY);
-            if line.starts_with(CONSOLE_CUT) {
-                console.tail = Some(Vec::new());
-            } else if line.contains(PREFIX)
-                && let Some(answer) = Answer::read(&line)
-            {
-                console
-                    .tail
+        for said in reading.lines.iter().flat_map(|record| record.split('\n')) {
+            line.summary |= said.contains(SUMMARY);
+            if said.starts_with(CONSOLE_CUT) {
+                line.tail = Some(Vec::new());
+            } else if let Some(answer) = Answer::read(said) {
+                line.tail
                     .as_mut()
-                    .unwrap_or(&mut console.head)
+                    .unwrap_or(&mut line.head)
                     .push(answer.written());
+            } else if torn(said) && line.torn.is_none() {
+                line.torn = Some(said.to_owned());
             }
         }
-        found.push(console);
+        found.push(line);
     }
     Ok(found)
+}
+
+/// The consoles the record at `test` keeps with no speaker's line beside
+/// them in `daemon/`, each by its name there: a machine's console beside
+/// which no daemon's line was kept.
+fn silent(test: &Path) -> Result<Vec<String>, Error> {
+    let lines: Vec<String> = numbered(&test.join(DAEMON))?
+        .into_iter()
+        .map(|(_, _, place)| place)
+        .collect();
+    let mut silent = Vec::new();
+    for (number, _, at) in numbered(&test.join(CONSOLES))? {
+        let beside = if at.ends_with(RUN_CONSOLE) {
+            at.clone()
+        } else {
+            format!("{}{DAEMON_LOG}", at.trim_end_matches(SERIAL_LOG))
+        };
+        if !lines.contains(&beside) {
+            silent.push(format!("{number}-{at}.gz"));
+        }
+    }
+    Ok(silent)
 }
 
 /// The counts as the stage says them last: a row a kind, the answers of
@@ -505,9 +600,9 @@ pub fn table(judged: &Judged) -> String {
     out + "\n"
 }
 
-/// What a console a record keeps may unpack to, by the workspace's one
-/// bounded decoder (decision 0114): the test kit cuts a console to its
-/// head and its tail, 16 MiB in all, before it packs it
+/// What a speaker's line a record keeps may unpack to, by the workspace's
+/// one bounded decoder (decision 0114): the test kit cuts it to its head
+/// and its tail, 16 MiB in all, before it packs it
 /// (`atomos_testkit::evidence`); twice that leaves room for the cut's line,
 /// and a console past it is refused, not read.
 const CONSOLE: Bounds = Bounds {
@@ -533,30 +628,44 @@ mod tests {
 
     use atomos_archive_encoder::{Encoder, Encoding};
 
-    use super::{CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, SUMMARY, judged, main, ran_any, table};
+    use atomos_test_world::record::encoded;
+
+    use super::{
+        CLAIMS, CONSOLE_CUT, DAEMON, DAEMON_LOG, Judged, LEFT_OUT, RUN_CONSOLE, SUMMARY, judged,
+        main, ran_any, table,
+    };
 
     /// A held answer of `kind` about `id`.
     fn held(id: &str, kind: &str) -> String {
         format!("TESTD ok {id} [x:1]\t\ttook=1\tkind={kind}\tasked=q\traw=v\tat=7")
     }
 
+    /// `octets` written at `at`, gzip.
+    fn packed(at: &Path, octets: &[u8]) {
+        let mut gzip = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+        gzip.write_all(octets).expect("compressed");
+        std::fs::write(at, gzip.finish().expect("compressed")).expect("written");
+    }
+
+    /// Each line of `said` as a record of a daemon's line.
+    fn as_records(said: &str) -> Vec<u8> {
+        said.split_terminator('\n')
+            .flat_map(|line| encoded(line).expect("a line a record carries"))
+            .collect()
+    }
+
     /// A record of `test` under `records`, keeping `claims` -- none where
-    /// it is `None` -- and consoles holding `consoles`, gzip, numbered from
-    /// one.
-    fn record(records: &Path, test: &str, claims: Option<&str>, consoles: &[&str]) {
+    /// it is `None` -- and daemons' lines saying `lines`, each line of each
+    /// a record, gzip, numbered from one.
+    fn record(records: &Path, test: &str, claims: Option<&str>, lines: &[&str]) {
         let at = records.join("qemu-test").join(test);
-        std::fs::create_dir_all(at.join("consoles")).expect("made");
+        std::fs::create_dir_all(at.join(DAEMON)).expect("made");
         if let Some(claims) = claims {
             std::fs::write(at.join(CLAIMS), claims).expect("written");
         }
-        for (number, console) in consoles.iter().enumerate() {
-            let mut gzip = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
-            gzip.write_all(console.as_bytes()).expect("compressed");
-            std::fs::write(
-                at.join(format!("consoles/{}-serial.log.gz", number + 1)),
-                gzip.finish().expect("compressed"),
-            )
-            .expect("written");
+        for (number, said) in lines.iter().enumerate() {
+            let line = at.join(format!("{DAEMON}/{}-{DAEMON_LOG}.gz", number + 1));
+            packed(&line, &as_records(said));
         }
     }
 
@@ -576,6 +685,9 @@ mod tests {
         assert_eq!(LEFT_OUT, atomos_testkit::evidence::LEFT_OUT);
         assert_eq!(CONSOLE_CUT, atomos_testkit::evidence::CONSOLE_CUT);
         assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
+        assert_eq!(DAEMON, atomos_testkit::evidence::KEPT_DAEMON);
+        assert_eq!(DAEMON_LOG, atomos_testkit::evidence::DAEMON_LOG);
+        assert_eq!(RUN_CONSOLE, atomos_testkit::evidence::RUN_CONSOLE);
     }
 
     #[test]
@@ -631,9 +743,11 @@ mod tests {
 
     #[test]
     fn every_held_line_without_its_evidence_is_named_and_its_answer_counted() {
-        // Technique: example of a record whose console another writer tore
-        // -- three held lines a kernel's message cut, each losing another
-        // part of its evidence, between whole ones. Oracle: the module's
+        // Technique: example of a record whose daemon's line holds held
+        // answers without their evidence -- three, each lacking another part
+        // of it, one a kernel's message stands in, between whole ones -- as
+        // the console's tear left them before the claims were read from the
+        // daemon's own line. Oracle: the module's
         // rule: each such line named by its number and what it lacks, the
         // reading not ended at the first, every answer counted by its kind.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -773,7 +887,7 @@ mod tests {
         assert_eq!(
             came.unkept,
             [
-                "qemu-test/empty: console 2 holds a test daemon's summary, and its claims keeps \
+                "qemu-test/empty: daemon/2 holds a test daemon's summary, and its claims keeps \
                  no answer: its machines' answers were not read"
             ]
         );
@@ -804,7 +918,7 @@ mod tests {
             "one",
             Some(&format!("1\t{a}\n1\t{b}\n2\t{unkinded}\n")),
             &[
-                &format!("[ 1.0] {a}\r\n{b}\nWelcome\n"),
+                &format!("TESTD booted 0d5f6d32\n{a}\n{b}\nTESTD round 1\n"),
                 &format!("{unkinded}\n"),
             ],
         );
@@ -874,19 +988,19 @@ mod tests {
                 "qemu-test/garbled: line 1 of its claims is no answer: \
                  \"1\\tTESTD summary 1 answered\""
                     .to_owned(),
-                "qemu-test/long: console 1's answers are not those its claims keeps of it: it \
+                "qemu-test/long: daemon/1's answers are not those its claims keeps of it: it \
                  holds 1 answer, the claims 2 answers"
                     .to_owned(),
-                "qemu-test/lost.failed: console 1's answers are not those its claims keeps of \
+                "qemu-test/lost.failed: daemon/1's answers are not those its claims keeps of \
                  it: it holds 1 answer, the claims 0 answers"
                     .to_owned(),
-                "qemu-test/none: the record keeps no claims, and its consoles hold 1 answer"
+                "qemu-test/none: the record keeps no claims, and its speakers' lines hold 1 answer"
                     .to_owned(),
-                "qemu-test/short: console 1's answers are not those its claims keeps of it: it \
+                "qemu-test/short: daemon/1's answers are not those its claims keeps of it: it \
                  holds 2 answers, the claims 1 answer"
                     .to_owned(),
                 format!(
-                    "qemu-test/turned: console 1's answers are not those its claims keeps of it: \
+                    "qemu-test/turned: daemon/1's answers are not those its claims keeps of it: \
                      its answer 1 is {a:?}, the claims' {b:?}"
                 ),
             ]
@@ -942,12 +1056,12 @@ mod tests {
             came.unkept,
             [
                 format!(
-                    "qemu-test/console-cut-wrong: console 1's answers are not those its claims \
+                    "qemu-test/console-cut-wrong: daemon/1's answers are not those its claims \
                      keeps of it: its answer 1 from its end is {:?}, the claims' {:?}",
                     answers[3], answers[2]
                 ),
                 format!(
-                    "qemu-test/cut-wrong: console 1's answers are not those its claims keeps of \
+                    "qemu-test/cut-wrong: daemon/1's answers are not those its claims keeps of \
                      it: its answer 1 is {:?}, the claims' {:?}",
                     answers[0], answers[1]
                 ),
@@ -1004,7 +1118,8 @@ mod tests {
     fn what_cannot_be_read_is_said_with_its_path_and_why_and_fails_the_job() {
         // Technique: fault injection -- a file where the records are read
         // as a directory, a record whose consoles are a file, one whose
-        // claims are a directory, and a console that is no gzip. Oracle:
+        // claims are a directory, a daemon's line that is no gzip, and a
+        // record whose daemons' lines are a file. Oracle:
         // the module's errors: each names the path that could not be read
         // and the system's reason, and the job fails on it.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1051,14 +1166,174 @@ mod tests {
 
         let garbled = directory.path().join("no-gzip");
         record(&garbled, "t", Some(""), &[]);
-        let console = garbled.join("qemu-test/t/consoles/1-serial.log.gz");
-        std::fs::write(&console, "this console is no gzip\n").expect("written");
+        let line = garbled.join("qemu-test/t/daemon/1-testd.log.gz");
+        std::fs::write(&line, "this line is no gzip\n").expect("written");
         assert_eq!(
             said(&garbled),
             format!(
                 "{} could not be read: the gzip stream does not decode: invalid gzip header",
-                console.display()
+                line.display()
             )
+        );
+
+        let lines = directory.path().join("daemon-a-file");
+        let test = lines.join("qemu-test/t");
+        std::fs::create_dir_all(&test).expect("made");
+        std::fs::write(test.join(DAEMON), "").expect("written");
+        assert_eq!(
+            said(&lines),
+            format!(
+                "{} could not be read: Not a directory (os error 20)",
+                test.join(DAEMON).display()
+            )
+        );
+    }
+
+    #[test]
+    fn an_answer_torn_on_the_console_and_whole_on_the_daemon_s_line_is_read_whole() {
+        // Technique: example of the effect runs' tear (2026-12-28: about
+        // 150 answers in a whole look) -- the record's console holds the
+        // answer a kernel's message cut, its daemon's line the answer
+        // whole, and its claims the answer as the daemon wrote it. Oracle:
+        // the module's rule: the claims are read from the speakers' lines,
+        // never from a console -- the record keeps its answers, and its
+        // answer counts as held with its evidence.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let records = directory.path();
+        let a = held("a:1", "k");
+        let (before, after) = a.split_at(30);
+        record(
+            records,
+            "t",
+            Some(&format!("1\t{a}\n")),
+            &[&format!("{a}\n")],
+        );
+        let at = records.join("qemu-test/t");
+        std::fs::create_dir_all(at.join("consoles")).expect("made");
+        packed(
+            &at.join("consoles/1-serial.log.gz"),
+            format!("{before}[   86.204246] 32-bit emulation disabled\n{after}\n").as_bytes(),
+        );
+        let came = judged(records).expect("read");
+        assert!(came.unkept.is_empty(), "{:?}", came.unkept);
+        assert!(came.silent.is_empty(), "{:?}", came.silent);
+        assert_eq!(
+            came.counts.into_iter().collect::<Vec<_>>(),
+            [("k".to_owned(), [1, 0, 0, 0, 0])]
+        );
+    }
+
+    #[test]
+    fn a_speaker_s_line_that_is_not_whole_fails_its_record_as_a_defect() {
+        // Technique: fault injection of a writer's defect and of a record
+        // kept wrong -- a whole record whose answer is cut before its
+        // origin closes, a line whose octets begin with no record, and one
+        // whose last record is not whole -- each beside a whole one.
+        // Oracle: the module's rule: a speaker's line is written whole by
+        // its one writer and kept as whole records, so that each is a
+        // defect, named with its line, and fails the run.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let records = directory.path();
+        let a = held("a:1", "k");
+        let torn = "TESTD ok a:2 [x:1";
+        record(
+            records,
+            "torn",
+            Some(&format!("1\t{a}\n")),
+            &[&format!("{a}\n{torn}\n")],
+        );
+        record(records, "stray", Some(&format!("1\t{a}\n")), &[]);
+        let mut octets = b"noise".to_vec();
+        octets.extend_from_slice(&as_records(&format!("{a}\n")));
+        packed(
+            &records.join(format!("qemu-test/stray/{DAEMON}/1-{DAEMON_LOG}.gz")),
+            &octets,
+        );
+        record(records, "short", Some(&format!("1\t{a}\n")), &[]);
+        let mut octets = as_records(&format!("{a}\n"));
+        octets.extend_from_slice(&as_records(&format!("{a}\n"))[..9]);
+        packed(
+            &records.join(format!("qemu-test/short/{DAEMON}/1-{DAEMON_LOG}.gz")),
+            &octets,
+        );
+        let came = judged(records).expect("read");
+        assert_eq!(
+            came.unkept,
+            [
+                "qemu-test/short: daemon/1 is no line of whole records: its last 9 octets, a \
+                 record not whole"
+                    .to_owned(),
+                "qemu-test/stray: daemon/1 is no line of whole records: octets 0 to 5: octets \
+                 that begin no record"
+                    .to_owned(),
+                format!(
+                    "qemu-test/torn: daemon/1 holds an answer its writer tore, a defect of the \
+                     writer: {torn:?}"
+                ),
+            ]
+        );
+        assert_eq!(
+            main(&[
+                "counted".to_owned(),
+                records.display().to_string(),
+                "3".to_owned()
+            ]),
+            ExitCode::FAILURE
+        );
+    }
+
+    #[test]
+    fn a_console_with_no_daemon_s_line_beside_it_is_said_and_fails_nothing() {
+        // Technique: partition of a record's consoles -- one with its
+        // daemon's line beside it, one without (a firmware's machine), and
+        // `atomos test`'s own console, which is a line of its own. Oracle:
+        // the module's rule: the console without one is said, a note, and
+        // the record passes.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let records = directory.path();
+        let a = held("a:1", "k");
+        let run = "TESTD run ok uki:built [-]\t\tkind=uki\tasked=q\traw=v\tat=7";
+        record(
+            records,
+            "t",
+            Some(&format!("1\t{a}\n2\t{run}\n")),
+            &[&format!("{a}\n"), &format!("{run}\n")],
+        );
+        let at = records.join("qemu-test/t");
+        std::fs::rename(
+            at.join(format!("{DAEMON}/1-{DAEMON_LOG}.gz")),
+            at.join(format!("{DAEMON}/1-gw.{DAEMON_LOG}.gz")),
+        )
+        .expect("named");
+        std::fs::rename(
+            at.join(format!("{DAEMON}/2-{DAEMON_LOG}.gz")),
+            at.join(format!("{DAEMON}/2-{RUN_CONSOLE}.gz")),
+        )
+        .expect("named");
+        std::fs::create_dir_all(at.join("consoles")).expect("made");
+        for console in [
+            "1-gw.serial.log",
+            "2-fw-serial.log",
+            "3-atomos-test.serial.log",
+        ] {
+            packed(&at.join(format!("consoles/{console}.gz")), b"Welcome\n");
+        }
+        let came = judged(records).expect("read");
+        assert!(came.unkept.is_empty(), "{:?}", came.unkept);
+        assert_eq!(
+            came.silent,
+            [
+                "qemu-test/t: consoles/2-fw-serial.log.gz has no daemon's line beside it; the \
+                 claims read no answer of its"
+            ]
+        );
+        assert_eq!(
+            main(&[
+                "counted".to_owned(),
+                records.display().to_string(),
+                "1".to_owned()
+            ]),
+            ExitCode::SUCCESS
         );
     }
 

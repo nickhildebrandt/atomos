@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::hosted::{Fault, Hosted};
 use atomos_testkit::own_time::own_time;
@@ -208,6 +209,8 @@ fn a_fetcher_dropped_lets_go_of_what_nobody_else_asked_for() {
     drop(state);
     drop(leaving);
     let state = inner.lock();
+    // Ordering: Relaxed -- the store was made on this thread, under the state mutex
+    // taken again here; only the flag's own value is read.
     assert!(
         superseded.load(Ordering::Relaxed),
         "stopped at its next read"
@@ -335,6 +338,8 @@ fn what_a_transfer_comes_to_is_applied_to_its_own_cut_alone() {
             .is_none()
     );
     assert!(!state.files.contains_key(&wanted.sha256));
+    // Ordering: Relaxed -- the store was made on this thread, so program order
+    // suffices; only the flag's own value is read.
     assert!(superseded.load(Ordering::Relaxed));
 }
 
@@ -626,6 +631,41 @@ fn a_small_file_waits_for_a_connection_of_its_hosts_and_a_host_that_frees_none_i
     }
 }
 
+#[test]
+fn the_end_of_every_transfer_is_told_to_whoever_waits_for_it_and_one_in_flight_is_not() {
+    let scheduler = Scheduler::new(Settings::default());
+    let inner = &scheduler.inner;
+    assert!(
+        scheduler.transfers_ended_within(Duration::ZERO),
+        "none ever began"
+    );
+    {
+        let mut state = inner.lock();
+        inner.lane(&mut state.lanes, HOST).active = 1;
+        state.in_flight = 1;
+    }
+    // One in flight that does not end: the bound, the case's subject,
+    // passes and says so.
+    let waited = Instant::now();
+    assert!(!scheduler.transfers_ended_within(BUSY_PAUSE));
+    assert!(waited.elapsed() >= BUSY_PAUSE, "{:?}", waited.elapsed());
+    // Its end, as a small file's transfer gives its connection back,
+    // wakes the wait: made only while the wait waits, since the state
+    // is held from before the transfer's thread starts until the wait
+    // lets it go -- and long before the wait's own bound.
+    std::thread::scope(|scope| {
+        let state = inner.lock();
+        scope.spawn(|| inner.unslot(HOST, (Instant::now(), Some(Ending::Answered)), false));
+        let (ended, took) = own_time(|| inner.transfers_ended(state, Timeout::Start.duration()));
+        assert!(ended, "told of the end");
+        assert!(
+            took < Timeout::Answer.duration(),
+            "woken by its end: {took:?}"
+        );
+    });
+    assert_eq!(inner.lock().in_flight, 0);
+}
+
 /// What is logged on this thread while `run` runs, at every level --
 /// tracing's own lines among them, which no build shows but `-v`.
 fn traced(run: impl FnOnce()) -> Vec<String> {
@@ -853,32 +893,33 @@ fn a_transfer_of_a_cut_superseded_in_flight_stops_and_takes_its_partial_file_awa
         assert_eq!(entry.parts.len(), 4);
         entry.lock = Some(Arc::clone(&lock));
     }
+    let partial = files::partial(&wanted, 0);
     std::thread::scope(|scope| {
         let worker = scope.spawn(|| inner.work(&host));
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while hosted.accepted() == 0 {
-            assert!(Instant::now() < deadline, "its first range never asked");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the host's first connection is looked for each \
-                          millisecond; the event it should wait on instead: the host's accept, told \
-                          by atomos_testkit::hosted to a waiter"
-            )]
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        // In flight: its first byte written to its partial file, as
+        // the kernel tells of each write in the file's directory.
+        let writes = WatchFlags::CREATE | WatchFlags::MODIFY;
+        let streaming =
+            atomos_testkit::watched::until(directory.path(), writes, Timeout::Answer, || {
+                std::fs::metadata(&partial).is_ok_and(|metadata| metadata.len() > 0)
+            });
+        assert!(
+            streaming,
+            "its first range never arrived: {:?}",
+            hosted.heard()
+        );
         // Kept meanwhile, as far as this transfer knows by another.
         let identity = kept(directory.path(), &wanted, &content);
         let mut state = inner.lock();
         let entry = state.files.get_mut(&wanted.sha256).expect("asked");
+        // Ordering: Relaxed -- a stop flag the transfer only polls; the worker reads
+        // the status written next only under the state mutex, held here.
         entry.superseded.store(true, Ordering::Relaxed);
         entry.status = Status::Kept(identity);
         drop(state);
         worker.join().expect("the worker");
     });
-    assert!(
-        !files::partial(&wanted, 0).exists(),
-        "nothing left of the cut"
-    );
+    assert!(!partial.exists(), "nothing left of the cut");
     assert_eq!(std::fs::read(&wanted.into).expect("kept"), content);
     let state = inner.lock();
     assert!(state.writing.is_empty() && state.in_flight == 0);

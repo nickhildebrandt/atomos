@@ -334,6 +334,8 @@ struct Over<'a>(&'a AtomicBool);
 
 impl Drop for Over<'_> {
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the pulls' Acquire load: what was
+        // done beside them is seen once they see the flag.
         self.0.store(true, Ordering::Release);
     }
 }
@@ -349,10 +351,11 @@ fn pulled_meanwhile<T>(keeper: &mut Machine, meanwhile: impl FnOnce() -> T) -> (
     std::thread::scope(|scope| {
         let pulling = scope.spawn(|| {
             let mut refused = Vec::new();
+            // Ordering: Acquire -- pairs with `Over`'s Release store.
             while !over.load(Ordering::Acquire) {
-                let answer = keeper.asked_once(&claim, Timeout::Scenario.duration());
+                let answer = keeper.asked_once(&claim, Timeout::Scenario);
                 if !answer.starts_with("TESTD ok ") {
-                    refused.push(answer);
+                    refused.push(answer.to_string());
                 }
             }
             refused
@@ -370,8 +373,9 @@ fn pulled_meanwhile<T>(keeper: &mut Machine, meanwhile: impl FnOnce() -> T) -> (
 
 /// What `machine` said from `from` on -- a byte of what it said, before any
 /// of it is made plain -- once it had started `version` `starts` times and
-/// said its daemon's summary after the last: asserted, within a boot's
-/// time for each start and one more.
+/// said its daemon's summary after the last: asserted, within a scenario's
+/// time ([`Timeout::Scenario`], three boots' time: the starts a test asks
+/// for are two at most).
 fn started_times(machine: &Machine, from: usize, version: &str, starts: usize) -> String {
     let started = starting(version);
     let enough = |said: &str| {
@@ -382,7 +386,7 @@ fn started_times(machine: &Machine, from: usize, version: &str, starts: usize) -
     };
     let raw = machine.waiting_for(
         &format!("{version} started {starts} times to its daemon's summary"),
-        Timeout::Boot.duration() * u32::try_from(starts + 1).unwrap_or(u32::MAX),
+        Timeout::Scenario,
         |said| enough(&plain(since(said, from))),
     );
     let said = plain(since(&raw, from));
@@ -469,11 +473,9 @@ impl Site {
         // The hub's daemon reads what it is asked once it has said its first
         // round, which answers the pull's claim too: asked before, an answer
         // of that round's would be taken for the answer to the ask.
-        let round = keeper.waiting_for(
-            "its daemon's first round to end",
-            Timeout::Boot.duration(),
-            |said| plain(said).contains("TESTD summary"),
-        );
+        let round = keeper.waiting_for("its daemon's first round to end", Timeout::Boot, |said| {
+            plain(said).contains("TESTD summary")
+        });
         assert!(
             plain(&round).contains("TESTD summary"),
             "{KEEPER} did not end its daemon's first round:\n{}",
@@ -523,10 +525,7 @@ impl Site {
     /// of the newest snapshot of the witness's dataset afterwards.
     pub(crate) fn snapshotted(&mut self) -> String {
         let claim = format!("backup:snapshotted/{POOL}");
-        let answer = self
-            .files
-            .machine
-            .asked_once(&claim, Timeout::Scenario.duration());
+        let answer = self.files.machine.asked_once(&claim, Timeout::Scenario);
         assert!(answer.starts_with("TESTD ok "), "{answer}");
         self.newest()
     }
@@ -552,15 +551,15 @@ impl Site {
     /// is of another moment than its name; that name's moment, which the
     /// hub holds.
     pub(crate) fn replayed(&mut self) -> String {
-        let patience = Timeout::Scenario.duration();
+        let patience = Timeout::Scenario;
         let broke = self.files.machine.broke(MOMENT_CLAIM, patience);
-        assert_eq!(broke, format!("TESTD broke {MOMENT_CLAIM}"));
+        assert_eq!(broke.trim_end(), format!("TESTD broke {MOMENT_CLAIM}"));
         let machine = &mut self.files.machine;
         let (answer, refused) = pulled_meanwhile(&mut self.keeper, || {
             machine.asked_once(MOMENT_CLAIM, patience)
         });
         let mended = self.files.machine.mended(MOMENT_CLAIM, patience);
-        assert_eq!(mended, format!("TESTD mended {MOMENT_CLAIM}"));
+        assert_eq!(mended.trim_end(), format!("TESTD mended {MOMENT_CLAIM}"));
         self.kept("replayed", &meanwhile(&answer, &refused));
         assert!(
             answer.starts_with("TESTD failed ")
@@ -574,7 +573,7 @@ impl Site {
     pub(crate) fn pulled(&mut self) {
         let answer = self
             .keeper
-            .asked_once(&pulled_claim(FILES), Timeout::Scenario.duration());
+            .asked_once(&pulled_claim(FILES), Timeout::Scenario);
         assert!(answer.starts_with("TESTD ok "), "{answer}");
     }
 
@@ -672,7 +671,7 @@ impl Site {
     pub(crate) fn started_anew(&mut self, ordered: &Ordered, starts: usize) -> String {
         self.files
             .machine
-            .power_off(Timeout::Boot.duration())
+            .power_off(Timeout::Boot)
             .unwrap_or_else(|why| panic!("files did not stop: {why}"));
         self.runs += 1;
         let run = self.at.join(format!("files-{}", self.runs));

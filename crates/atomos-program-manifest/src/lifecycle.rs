@@ -58,13 +58,21 @@ pub enum Stopped {
     /// `SIGKILL`'s (`KillSignal=SIGKILL`): what a stop cuts short there, a
     /// power cut could, and its next run tidies -- never a stop that waits
     /// for the program's own end or systemd's limit, which held every halt
-    /// and shutdown during such a unit's run (measurement 0358).
+    /// and shutdown during such a unit's run (measurement 0358). A case of
+    /// root's whose program handles `SIGTERM`
+    /// ([`crate::Root::answers_its_stop`]) is the exception: the signal
+    /// reaches it there too, and stops it as it stops it anywhere.
     AsAnything,
     /// As OpenSSH's `ssh-agent` stops: `SIGTERM`, which it answers by taking
     /// its socket away and exiting with status 2 -- the end of a stop that was
     /// asked for, said as one (`SuccessExitStatus=2`), never a failure. Its
     /// handler lets `SIGTERM` reach it as the first of a PID namespace too.
     AsAnSshAgent,
+    /// At once, by `SIGKILL` (`KillSignal=SIGKILL`), wherever it runs: for a
+    /// waiter whose stop must count as no success, as an end by `SIGTERM`
+    /// would, since its success starts a unit (`OnSuccess=`, the target of
+    /// the clock synchronised's, decision 0207).
+    AtOnce,
     /// Within seconds: `SIGTERM`, and `SIGKILL` to what is left five seconds
     /// after (`TimeoutStopSec=5s`), not a minute and a half. For a program
     /// that is the first of a PID namespace of its own
@@ -76,12 +84,12 @@ pub enum Stopped {
 
 impl Stopped {
     /// Why `SIGTERM` reaches the program, which then ends the stop itself:
-    /// none where it is not sent, or ends the program by its default
-    /// action.
+    /// none where it is not sent ([`Self::AtOnce`]), or ends the program by
+    /// its default action.
     #[must_use]
     pub fn answered(self) -> Option<&'static str> {
         match self {
-            Self::AsAnything => None,
+            Self::AsAnything | Self::AtOnce => None,
             Self::AsAnSshAgent => {
                 Some("ssh-agent handles SIGTERM: it takes its socket away and exits with status 2")
             }

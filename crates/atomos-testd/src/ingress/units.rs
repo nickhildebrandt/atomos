@@ -713,8 +713,8 @@ pub(crate) mod tests {
         let port = held
             .0
             .as_ref()
-            .and_then(|socket| socket.local_addr().ok())
-            .map(|at| at.port())
+            .and_then(|socket| atomos_testkit::port::Port::of_datagrams(socket).ok())
+            .map(|at| at.number())
             .expect("its port");
         // A second bind on the port fails while it is held -- Kea's would.
         let why = Held::at("127.0.0.1", port).expect_err("held once");

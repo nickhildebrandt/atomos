@@ -229,7 +229,7 @@ upgrade tests, the newest real backup restored (Q-386).
 | Where | What | State |
 | --- | --- | --- |
 | The test world of one machine or a project, in QEMU, on its segments, with the prober | every claim and test; breakers; disturbances | built (router pairs, bonds, shared PPPoE not yet) |
-| **Machines of the test world alone** (M3.153, F3) | a client that runs people's own suites against the machines under test; each suite its own finished container image, run as a workload of the test world (M3.302; amended 2026-12-27, Q-709) | proposed |
+| **Machines of the test world alone** (M3.153, F3) | a client that runs people's own suites against the machines under test; each suite its own finished container image, run as a workload of the test world (M3.302; amended 2026-12-27, Q-709) | built in part (M3.153, 2026-12-24): the test world's machines and the compiled suites they run; a suite as its own finished image, M3.302 |
 | The local module's build sandbox (M3.156) | dropped (2026-12-24, after M5.34; 2026-12-27, Q-709: atomos never builds a person's software) | -- |
 | The plane's Jobs (M9.50) | the same `atomos test`, run by the Management Plane before a publication | decided |
 | A kept test world (M3.161) | the inner loop: changed tests asked again without a boot | proposed, after M3.67 and primitives' F4 (a) |
@@ -238,6 +238,26 @@ A command a person runs as a test may name its **`report`**, a file it
 writes in JUnit's XML, CTRF or TAP -- what the file is, never what its name
 ends in -- whose cases become sub-results `tests:<name>/<case>` of the
 record (§6). The readers are atomos's own, each total and with a fuzz target.
+
+As built (M3.153, the projecttests6 block): the machine's `target` takes
+the third value, `test_world` -- a virtual machine of the test's QEMU in
+every respect of its hardware, and never delivered: `publish`, `installer
+write` and `install` refuse it, and `validate` refuses what of the field
+would rest on it (a network it provides, backups it holds, the plane, a
+link, a recorded host key, an administrator's right). A project's test it
+asks (`by`) is its own test, of every kind its own file could ask. A
+command's `report` is read by the test daemon after the command, by
+`atomos-suite-report` (JUnit's XML on `atomos-xml`, CTRF on serde_json
+until atomos-json, TAP 14 by its grammar); each case is said on the answer
+line as `tests:<name>/<case>` and recorded as an entry of its own, a case
+the suite skipped `not_asked`, and a report that holds no case leaves its
+test `not_asked`, "the report holds no case" (the coordinator's ruling,
+2026-12-25). The client's image is held to the makeshift audit as every
+image is (CONTRIBUTING §3), so for now a suite runs there compiled -- a Go
+suite built with `go test -c`, a Rust test binary, handed as the test's
+file; pytest, Playwright and bats, which are interpreters' scripts, are
+refused when it is built. Whether an image nothing delivers may carry an
+interpreter is the owner's question (asked 2026-12-25).
 
 ### 6. One result record; everything else is written from it (M3.149)
 
@@ -545,16 +565,25 @@ roadmap row M0.268 carries it (the brief passingproof). Since then:
 - **A machine test keeps it, passed or failed**: atomos-testkit's record
   of each QEMU test keeps every answer its machines said, in the answer
   line's one form, as `claims` -- 2 MiB a test, 64 MiB a run's tests
-  together, read from each console redacted once as the record keeps it,
-  the run's room booked by what was kept and given back as a record is
+  together, read from the speakers' own lines -- each machine's test
+  daemon's line (`testd.log`) and `atomos test`'s own console --, each
+  record of them redacted alone and written again as the record keeps
+  them in `daemon/`, the run's room booked by what was kept and given back
+  as a record is
   replaced -- and the gate is to bring it home after a green run, without
   the consoles and captures (the coordinator's change of its gate,
   waiting as this is amended). The effect stage ends with the answers
   counted by kind and verdict, and fails a test whose record does not
-  keep, in their order, the answers its consoles show its machines said, a
-  held answer without its kind, what was asked, its raw answer or its
-  time, and a stage that ran targets whose tests kept no record at all
-  (`cargo xtask claims counted`).
+  keep, in their order, the answers its speakers' lines show its machines
+  said, a speaker's line that is not whole records or holds an answer its
+  writer tore, a held answer without its kind, what was asked, its raw
+  answer or its time, and a stage that ran targets whose tests kept no
+  record at all (`cargo xtask claims counted`). Since 2026-12-28 the
+  claims are read from the daemon's line and never from a console: on the
+  shared serial console the kernel's messages tore about 150 answers in
+  every whole look, and a check of them failed runs whose claims all held;
+  on the daemon's line, which has one writer, a torn answer is a defect of
+  that writer (the coordinator's ruling of 2026-12-28, roadmap M0.268).
 - **Every claim a machine test judges leaves one record**: `atomos test`
   says its own verdicts as answer lines of a speaker of its own (`TESTD
   run`), kept as `atomos-test.serial.log` with the consoles, and the

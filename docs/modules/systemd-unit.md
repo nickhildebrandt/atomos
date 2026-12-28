@@ -130,7 +130,7 @@ other units move to theirs by domain (roadmap M4.143).
 | `leaves_nothing` | Why a user of the moment that reaches ZFS, or may write a path beside its own directories, makes nothing that outlasts it: one line, written as `X-AtomosLeavesNothing=`, a key systemd reads past -- every key that starts `X-` is the unit's author's own (systemd.unit(5)) -- and the build's audit of the finished image reads. Refused from anybody else |
 | `restart` | `Never`, `Always`, `OnFailure`, `Backing(Backoff)` (started again only on the status that asks for it, after waits that double), or `Recovering(Recovery)`: after every failure, after waits that grow from `first` to `last` in `steps` (`RestartSec=`, `RestartSteps=`, `RestartMaxDelaySec=`), and with no start limit (`StartLimitIntervalSec=0`) -- for a daemon a passing fault must not leave stopped for good, a network's Kea and the ingress program's clients' teller. A span that is not one is refused |
 | `watchdog` | `WatchdogSec=`: how long a `Notify` service may go without saying it is alive before systemd takes it for hung and restarts it as `restart` says. Refused for any other kind, which says nothing to systemd |
-| `stopped` | How it is told to stop, a closed list: `AsAnything` (`SIGTERM`, which ends a program without a handler for it by its default action; where each command runs the first process of a PID namespace of its own, which the kernel gives no signal it has no handler for but `SIGKILL`, the same end by `KillSignal=SIGKILL` -- what a stop cuts short a power cut could, and its next run tidies -- never a stop that waits for the program's own end or systemd's limit, which held every halt and shutdown during such a unit's run: measurement 0358), `AsAnSshAgent` (`SIGTERM`, which `ssh-agent` answers with status 2 once its socket is gone: `SuccessExitStatus=2`, so a stop asked for is never a failure), or `WithinSeconds` (`TimeoutStopSec=5s`: `SIGTERM`, and `SIGKILL` to what is left five seconds after, for the first process of a PID namespace of its own that may handle `SIGTERM`, whose stop stands between a screen and the next start: a kiosk's program). Where each command runs the first process of a PID namespace of its own, the two stopped by `SIGTERM` say why it reaches their program (`X-AtomosStopAnswered=`), which the build's audit reads: it refuses every such unit of every image that is stopped neither by `SIGKILL` nor says so |
+| `stopped` | How it is told to stop, a closed list: `AsAnything` (`SIGTERM`, which ends a program without a handler for it by its default action; where each command runs the first process of a PID namespace of its own, which the kernel gives no signal it has no handler for but `SIGKILL`, the same end by `KillSignal=SIGKILL` -- what a stop cuts short a power cut could, and its next run tidies -- never a stop that waits for the program's own end or systemd's limit, which held every halt and shutdown during such a unit's run: measurement 0358; judged by what the program does, not by the namespace alone: a case of root's whose program handles `SIGTERM`, `Root::answers_its_stop` -- the power service's and the USB admission service's -- is stopped by `SIGTERM` there too, and says why, its own why before its way of stopping's), `AsAnSshAgent` (`SIGTERM`, which `ssh-agent` answers with status 2 once its socket is gone: `SuccessExitStatus=2`, so a stop asked for is never a failure), or `WithinSeconds` (`TimeoutStopSec=5s`: `SIGTERM`, and `SIGKILL` to what is left five seconds after, for the first process of a PID namespace of its own that may handle `SIGTERM`, whose stop stands between a screen and the next start: a kiosk's program). Where each command runs the first process of a PID namespace of its own, each unit stopped by `SIGTERM` says why it reaches its program (`X-AtomosStopAnswered=`), which the build's audit reads: it refuses every such unit of every image that is stopped neither by `SIGKILL` nor says so |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
 | `network` | `None` (a namespace of its own, and no socket at all), `Unix` (a namespace of its own, and the sockets bound to paths, which are reached across it), `Internet`, `Interfaces` (the machine's own namespace, whose interfaces a packet filter is attached to, and no socket at all: decision 0086), `Kernel` (the machine's namespace and netlink alone), `Link` (the machine's namespace, local sockets, IPv4's and packet sockets: a DHCP server, which answers a client with no address yet on the interface it asked on), `Ipv4` (the machine's namespace, local sockets and IPv4's, nothing of IPv6's, which every machine has off as a stack: a resolver), or `Local { networks, groups }` (the machine's namespace, local sockets and IP's, every address held by the kernel to the local networks and the multicast groups it is given: `IPAddressDeny=any` and `IPAddressAllow=` both -- the scan service, decision 0224. Each network a `Prefix` and each group a `Group` of `atomos_scand::found`, whose constructors make no prefix of nought bits, past its address's bits or with a bit set past it, and no group of an address that is not a multicast one -- a compile error in a constant. Refused with no network) |
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
@@ -298,6 +298,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-greeter-session-console.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-greeter-session.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-greeter.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-hotplug-open.service` | the machine's | hardening | when another unit or a program asks for it |  |
+| `atomos-hotplug.service` | the machine's | hardening | at every boot, `multi-user.target` | a USB device is held from the machine until admitted, from before anyone logs in |
 | `atomos-ingress-assessment.service` | the machine's | ingress | at every boot, `multi-user.target` | a network the program does not protect is said at every start, which a version on trial waits for |
 | `atomos-ingress-clients.service` | the machine's | ingress | when another unit or a program asks for it |  |
 | `atomos-ingress.service` | the machine's | ingress | at every boot, `multi-user.target` | the XDP program stands in front of the network stack from the start |
@@ -314,6 +316,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-lease-names.service` | the machine's | networks | with `unbound.service` | the resolver forgets every name it was told when it stops, and is told them again |
 | `atomos-node-health.service` | the machine's | health | at every boot, `multi-user.target` | a temperature, a fan or a memory controller past its limit is said as it happens, which nothing asks for |
 | `atomos-node-journal.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
+| `atomos-node-security.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
 | `atomos-pool-create-data.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is created at the first start, before its import, and never again |
 | `atomos-pool-create-system.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is created at the first start, before its import, and never again |
 | `atomos-pool-import-data.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is imported before its datasets are mounted |
@@ -344,8 +347,9 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-time-retain-journal.service` | the machine's | journal | by its timer |  |
 | `atomos-time-serve.service` | the machine's | time | at every boot, `multi-user.target`; by its socket | the clock is served to the networks from the start |
 | `atomos-time-steer.service` | the machine's | time | by its socket |  |
+| `atomos-time-synchronised.service` | the machine's | time | at every boot, `multi-user.target` | what waits for a synchronised clock is started when the time service says so |
 | `atomos-time-wait.service` | the machine's | time | at every boot, `multi-user.target` | time-sync.target is reached once the clock is set, which the boot's timers wait for |
-| `atomos-time.service` | the machine's | time | at every boot, `multi-user.target` | the clock is kept for as long as the machine runs |
+| `atomos-time.service` | the machine's | time | at every boot, `multi-user.target`; by its socket | the clock is kept for as long as the machine runs |
 | `atomos-trim-data.service` | the machine's | storage | by its timer |  |
 | `atomos-trim-system.service` | the machine's | storage | by its timer |  |
 | `atomos-update-brake-clock.service` | the machine's | updates | when another unit or a program asks for it |  |
@@ -362,6 +366,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-vault-opened.service` | the machine's | keyring | at every boot, `multi-user.target` | what needs a secret of the vault is held back at every start until the vault is open |
 | `atomos-wake.service` | the machine's | desktop | by its socket |  |
 | `atomos-zfs-arc.service` | the machine's | storage | at every boot, `local-fs.target` | the ARC is held to its share before any pool is read |
+| `atomos-zfs-hostid.service` | the machine's | storage | at every boot, `local-fs.target` | the machine's own host ID is written before its pools are created or imported |
 | `console-setup.service` | the machine's | keyboard | as its package's `[Install]` says, enabled by the image's preset | every console shows the machine's font and takes its keyboard's layout once the system is up |
 | `echo.service` | the machine's | services | at every boot, `multi-user.target` | a service the configuration declares runs from the start, as it declares |
 | `fstrim.timer` | the machine's | apt | as its package's `[Install]` says, enabled by the image's preset | the blocks freed on the data partition are told to its disk once a week |
@@ -375,6 +380,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `sshd-keygen.service` | the machine's | ssh | as its package's `[Install]` says, enabled by the image's preset | the machine's own host key is made at its first start, before the server starts |
 | `systemd-boot-check-no-failures.service` | the machine's | updates | as its package's `[Install]` says, enabled by the image's preset | a version on trial is marked good only after a start in which no unit failed (decision 0067) |
 | `systemd-pstore.service` | the machine's | systemd-unit | as its package's `[Install]` says, enabled by the image's preset | what a crash left in the firmware's store is kept, and the store emptied for the next |
+| `systemd-userdbd.socket` | the machine's | nss | as its package's `[Install]` says, enabled by the image's preset | who has an account is answered from the start of the services that ask it |
 | `unbound.service` | the machine's | networks | at every boot, `multi-user.target` | names are answered for this machine and its networks from the start |
 | `wpa_supplicant.service` | the machine's | drivers | as its package's `[Install]` says, enabled by the image's preset | a wireless network is joined through it, which NetworkManager asks for as it starts |
 | `zfs-zed.service` | the machine's | storage | as its package's `[Install]` says, enabled by the image's preset | it says in the journal what the pools go through, as ZFS finds it |
@@ -557,9 +563,12 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   set is still the grant, the baseline is whole, and **root opens no socket
   but a local one its case argues for** -- `install` refuses root with a
   network, netlink or a session, and with local sockets (`AF_UNIX`) for every
-  case but the four that answer or ask over one (`Root::local_sockets`): the
+  case but the four that answer or ask over one (`Root::sockets`): the
   keyring, its early half, the serial line's password agent and the power
-  service. The
+  service; and netlink
+  for every case but the USB admission service, which hears the kernel
+  announce its devices beside its local sockets, received only, in a network
+  namespace of its own (`AF_NETLINK AF_UNIX`, `PrivateNetwork=yes`). The
   updater's units open none: systemd starts the machine again as one
   succeeds, the boot loader's variables and the kernel's clock are read
   inside the sandbox, and a connection is handed in. systemd takes any process of root's that reaches
@@ -601,7 +610,14 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   would end a program with no handler outside a namespace, never by a
   `SIGTERM` the kernel drops, after which systemd waits for the program's
   own end or its limit, which held every halt and shutdown during such a run
-  (measurement 0358; the build's audit refuses it of every unit). **A stop
+  (measurement 0358; the build's audit refuses it of every unit). The one
+  exception is a case whose program handles `SIGTERM`
+  (`Root::answers_its_stop`, the power service's and the USB admission
+  service's, each of which reads it from a signal descriptor of its own):
+  it may keep running, the signal reaches
+  it, and its unit is stopped by `SIGTERM` and says why
+  (`X-AtomosStopAnswered=`), so that the stop is the program's own clean
+  end, never a kill systemd records as a failure. **A stop
   such a unit holds off is waited for only from systemd 258 on** (the
   coordinator's ruling of 2026-12-24 on zfsjoincover's held stop, its
   version corrected by the ruling of 2026-12-27 on the power red). Under
@@ -675,14 +691,31 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     decisions 0067, 0078, 0097, 0098): the slots' partitions, the ESP, the
     TPM and the firmware's variables are root's. Each runs to its end in a
     namespace of its own, with no socket of any family.
-  - `Root::Sizing` -- what sizes one of the kernel's tables by the
-    machine's memory at every start: the ARC's most ([storage](storage.md#the-arc),
-    decision 0054) and the connection table with the SYN proxy's thresholds
-    of it ([firewall](firewall.md), measurement 0097). OpenZFS's parameter
-    and the files of the image's that `systemd-sysctl` and the ruleset read
-    are root's, and none asks a capability of root, so the unit holds none
-    and may write those paths alone (`ReadWritePaths=`, beneath
-    `ProtectKernelTunables=yes`).
+  - `Root::KernelParameters` -- what gives the kernel at every start a
+    parameter only the running machine knows: the ARC's most, of its memory,
+    and the host ID, of its machine ID ([storage](storage.md#the-arc),
+    decision 0054), and the connection table with the SYN proxy's thresholds,
+    of its memory ([firewall](firewall.md), measurement 0097). OpenZFS's
+    module parameter, `/etc/hostid` and the files of the image's that
+    `systemd-sysctl` and the ruleset read are root's, and none asks a
+    capability of root, so the unit holds none and may write those paths
+    alone (`ReadWritePaths=`, beneath `ProtectKernelTunables=yes`).
+  - `Root::Peripherals` -- the USB admission service, `atomos-hotplug
+    serve` ([hardening](hardening.md#the-usb-admission-service), decision
+    0310): the kernel's switches of which USB device and interface gets a
+    driver are files of root's, which the kernel checks by owner and no
+    capability, so it holds no capability and no device and sees a `/dev`
+    of its own (`Root::holds_nothing`); it hears the kernel's announcements
+    on netlink and logind on the system bus, in a network namespace of its
+    own; it reads the kernel's module tables (`ProtectKernelModules=` is
+    lifted for it alone); it makes Landlock's three calls and no other
+    beyond the baseline's; and it keeps running as the first of a PID
+    namespace of its own, reading systemd's `SIGTERM` itself from a
+    signalfd, and its unit says why (`Root::answers_its_stop`).
+  - `Root::PeripheralsOpening` -- `atomos-hotplug open`, which opens every
+    USB gate where the admission service failed for good (`OnFailure=`):
+    the same switches, no capability, no device, no socket, Landlock's
+    calls; it runs to its end.
   - `Root::ConsoleHolder` -- the holder of a compositor's session's console
     (decision 0293, rule 2): the leader of a session of its own whose
     controlling terminal the console is, in root's name, which no process of
@@ -820,7 +853,8 @@ stopped by `SIGTERM` breaks it.
 | `the_hardening_baseline_is_there_whatever_the_caller_asked_for` | L1 | A plain service, one reaching the network, and one with a capability, a writable path and a named user all carry the baseline |
 | `nothing_a_caller_can_say_turns_a_baseline_directive_off` | L1 | Granting paths, capabilities and the network leaves `ProtectSystem=strict` in place |
 | `a_service_runs_as_a_user_of_its_own`, `a_named_account_is_rendered_for_a_service_that_owns_files` | L1 | `DynamicUser=yes` by default; `User=` and `Group=` when named, and never both |
-| `root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name`, `root_runs_only_what_runs_to_its_end` | L1 | A case of root's that runs in a namespace of its own (`Root::Storage`) writes `User=root` and `Group=root` with its reason above them and `PrivatePIDs=yes`, keeps its bounding set, the baseline and `RestrictAddressFamilies=none`; root with local sockets where its case gives no reason for them, the network or netlink refused; root of a kind that keeps running refused where its case does not share the machine's processes; `root`, `0` and `00` as a name refused; a user of the moment given no PID namespace. The cases that keep running among the machine's processes are the [keyring](keyring.md)'s, held by its tests |
+| `root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name`, `root_runs_only_what_runs_to_its_end` | L1 | A case of root's that runs in a namespace of its own (`Root::Storage`) writes `User=root` and `Group=root` with its reason above them and `PrivatePIDs=yes`, keeps its bounding set, the baseline and `RestrictAddressFamilies=none`; root with local sockets where its case gives no reason for them, the network, or netlink but the admission service's, refused; root of a kind that keeps running refused where its case does not share the machine's processes and does not handle its own stop; `root`, `0` and `00` as a name refused; a user of the moment given no PID namespace. The cases that keep running among the machine's processes are the [keyring](keyring.md)'s, held by its tests |
+| `the_admission_service_s_root_holds_nothing_hears_the_kernel_and_handles_its_stop`, `the_admission_opening_opens_no_socket_and_the_service_alone_sees_the_module_tables` | L1 | `Root::Peripherals` writes no capability, `PrivateDevices=yes`, `AF_NETLINK AF_UNIX` in a network namespace of its own, Landlock's three calls and a stop by `SIGTERM` it answers itself, its own why said (`X-AtomosStopAnswered=`) whether it is stopped as anything or within seconds; refused with a capability, a device, the machine's `/dev`, another family or the machine's network; `Root::PeripheralsOpening` opens no socket, and only the service sees the module tables |
 | `a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own` (engine, `tests/audit.rs`) | L1 | The audit's third rule: a unit of root's in `/etc/systemd/system` without `PrivatePIDs=yes` -- none, `no`, taken back by a later line or a drop-in, or written outside `[Service]` -- or with an empty declaration refused; every way systemd reads yes, the declaration, a drop-in that gives it, a user of the moment, an account and a package's unit let through |
 | `a_user_of_the_moment_says_why_it_leaves_nothing_behind` | L1 | A dynamic user that may write a path, or reaches ZFS, refused without `leaves_nothing` and let through with it, the unit saying `X-AtomosLeavesNothing=`; one that makes a dataset refused whatever it says; a declaration from a named account or root, or one that is not a line, refused |
 | `a_user_of_the_moment_that_may_leave_something_behind_is_refused`, `a_user_of_the_moment_that_leaves_nothing_behind_is_let_through`, `a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused`, `the_finished_image_is_asked_who_its_services_run_as` (engine, `tests/audit.rs`) | L1 | The audit of every unit: a path beside its own directories however it is said -- quoted, continued, bound -- and `/dev/zfs` by path or class refused, from a package's unit and through every kind of drop-in; its own directories, the declaration, a value taken back, a named account, `/etc` over a package's, and a masked unit let through. Root given the keyring's credential refused wherever `AF_UNIX` is left open, as systemd reads every way to say the list, and let through with none of it, or as another user |
@@ -849,7 +883,7 @@ stopped by `SIGTERM` breaks it.
 | `an_early_service_keeps_the_shutdown_s_default_dependencies_and_its_own_order` | L1 | An early unit says `DefaultDependencies=no`, `Conflicts=shutdown.target` and `shutdown.target` after its own `Before=` units, with and without them |
 | `what_runs_once_it_is_up_runs_in_order_after_its_program` | L1 | Each `ExecStartPost=` after `ExecStart=`, in the order given, and a word of one holding a NUL byte refused like any command's |
 | `each_way_of_stopping_says_what_its_program_needs_and_nothing_else` | L1 | For a user of the moment, in the machine's PID namespace, `AsAnything` writes nothing, `AsAnSshAgent` `SuccessExitStatus=2` alone |
-| `a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes` (`tests/systemd_runs.rs`) | L1 | Over the user (of the moment, an account in the machine's namespace or its own, root's of a case in its own or sharing the machine's) and the way of stopping: `PrivatePIDs=yes` and `KillSignal=SIGKILL` exactly where each command runs first of a namespace of its own and `AsAnything` stops it; `AsAnSshAgent` and `WithinSeconds` never `SIGKILL`, and say why `SIGTERM` reaches their program (`X-AtomosStopAnswered=`) exactly there |
+| `a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes` (`tests/systemd_runs.rs`) | L1 | Over the user (of the moment, an account in the machine's namespace or its own, root's of a case in its own -- whose program handles no `SIGTERM`, and the power service's, which does -- or sharing the machine's) and the way of stopping: `PrivatePIDs=yes` and `KillSignal=SIGKILL` exactly where each command runs first of a namespace of its own, `AsAnything` stops it and its program handles no `SIGTERM`; the power service's case, `AsAnSshAgent` and `WithinSeconds` never `SIGKILL`, and say why `SIGTERM` reaches their program (`X-AtomosStopAnswered=`) exactly there |
 | `a_unit_in_a_pid_namespace_of_its_own_is_stopped_by_a_signal_that_reaches_it`, `a_drop_in_has_the_last_word_on_how_a_unit_in_its_own_pid_namespace_is_stopped` (engine, `tests/audit.rs`) | L1 | The audit's rule of a stop: a unit with `PrivatePIDs=yes` stopped by `SIGTERM` -- unsaid, said, reset by an empty assignment, taken back by a later line, said outside `[Service]` -- or another signal, or with a bound alone or an empty declaration, refused with what to do; `SIGKILL` by each of its names, the declaration, the machine's namespace, a drop-in that takes the namespace back and one that says `SIGKILL` let through, one that resets the unit's `SIGKILL` refused; a package's unit refused by the audit of the whole tree |
 | `every_service_unit_systemd_knows_is_claimed_stopped_by_a_signal_that_reaches_it` (config, `tests/expectations/hardening.rs`) | L1 | The claim `hardening:stops_reach_their_services` against a `systemctl` that answers for each unit: its own namespace stopped by `SIGTERM` -- without a declaration, with an empty or a blank one -- named, once however often systemd lists it; `SIGKILL` loaded or installed alone, an instance, the machine's namespace and a declaration let through, a template never asked; its breaker writes such a unit and its mend takes it away |
 | `the_same_description_renders_the_same_bytes` | L1 | Determinism |

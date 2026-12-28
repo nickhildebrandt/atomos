@@ -521,6 +521,32 @@ fn check(check: &Check) -> Vec<String> {
     match check {
         Check::FileEquals { path, content } => two("file-equals", path, content),
         Check::FileContains { path, needle } => two("file-contains", path, needle),
+        Check::KeaServesNot { interface } => vec!["kea-serves-not".to_owned(), interface.clone()],
+        Check::TimeSourceAnswers { name } => vec!["time-source-answers".to_owned(), name.clone()],
+        Check::SshdReads { read } => std::iter::once("sshd-reads".to_owned())
+            .chain(
+                read.iter()
+                    .flat_map(|(keyword, value)| [keyword.clone(), value.clone()]),
+            )
+            .collect(),
+        Check::FullyNamed { name, domain } => {
+            let [kind, named] = name.words();
+            three("fully-named", kind, named, domain)
+        }
+        Check::UnitCapabilities { unit, held } => {
+            two("capabilities", unit, &format!("{held:016x}"))
+        }
+        Check::MemoryShare { of, least, most } => three(
+            "memory-share",
+            of.word(),
+            &least.to_string(),
+            &most.to_string(),
+        ),
+        Check::KernelSetting { name, value, held } => two(
+            &either(*held, "kernel-setting", "kernel-setting-not"),
+            name,
+            value,
+        ),
         Check::MemoryAvailable { bytes, at_least } => {
             two("memory-available", &bytes.to_string(), bound(*at_least))
         }
@@ -632,6 +658,7 @@ fn check(check: &Check) -> Vec<String> {
             Some(&takes.word().to_owned()),
             argv,
         ),
+        Check::CommandReports { argv, report } => listed("command-reports", Some(report), argv),
         Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
         Check::NothingDenied => vec!["nothing-denied".to_owned()],
         Check::PortReachableFrom { network, on, port } => {
@@ -716,6 +743,21 @@ fn check(check: &Check) -> Vec<String> {
             remaking,
         } => two("xdp-vlan-remade", interface, remaking),
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
+        Check::LinkHeld {
+            interface,
+            layer,
+            address,
+        } => three("link-held", interface, layer.word(), address.word()),
+        Check::RouteTaken {
+            destination,
+            interface,
+            gateway,
+        } => three(
+            "route-taken",
+            destination,
+            interface,
+            gateway.as_deref().unwrap_or("-"),
+        ),
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
         Check::MemoryPeak {
             unit,
