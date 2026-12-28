@@ -631,7 +631,6 @@ dependencies = [
  "atomos-error",
  "atomos-example-operation",
  "atomos-frametrace",
- "atomos-hardware",
  "atomos-intake",
  "atomos-json",
  "atomos-output",

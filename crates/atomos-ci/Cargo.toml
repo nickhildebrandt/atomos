@@ -64,12 +64,6 @@ atomos-example-operation = { workspace = true }
 # does, which `cargo xtask frametrace` gives its grammar. No crate of the
 # product, so that the driver still builds while the product does not.
 atomos-frametrace = { workspace = true }
-# What the machine has: its memory, which the jobs are planned within and
-# the admission's room is read by -- `/proc/meminfo`'s reader the core
-# technologies' rule of 2026-12-26 asks one of; a leaf of atomos-error,
-# hex, serde and thiserror, so that the driver still builds while the
-# product does not.
-atomos-hardware = { workspace = true }
 # The intake's one rule (roadmap M24.9), by which the release tier judges
 # the toolchain's pin against a new stable release: a leaf the product
 # decides by too.
