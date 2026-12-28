@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_mounts::Mount;
+use atomos_test_world::said::Full;
 
 use crate::answer::{PATIENCE, output_within};
 
@@ -338,8 +339,8 @@ fn until_full(out: &mut impl std::io::Write, limit: Duration) -> Result<u64, Str
     }
 }
 
-/// Every place filled in turn, each said as `TESTD full <place> <bytes>`, or with
-/// why after a tab, and `TESTD full done` after the last.
+/// Every place filled in turn, each said as the bytes it took or why not, and
+/// that every place was after the last ([`Full`]).
 #[expect(
     clippy::disallowed_methods,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -352,13 +353,23 @@ pub(crate) fn fill_each() {
 /// [`fill_each`], of `places`, by `programs`, said to `out`.
 fn each_filled(programs: Programs<'_>, places: &[Place], out: &mut impl std::io::Write) {
     for place in places {
-        let _ = match one_filled(programs, place) {
-            Ok(bytes) => writeln!(out, "TESTD full {} {bytes}", place.name),
-            Err(why) => writeln!(out, "TESTD full {}\t{why}", place.name),
-        };
+        let _ = writeln!(
+            out,
+            "{}",
+            told(place, one_filled(programs, place)).written()
+        );
     }
-    let _ = writeln!(out, "TESTD full done");
+    let _ = writeln!(out, "{}", Full::Done.written());
     let _ = out.flush();
+}
+
+/// What is said of `place`, filled: the bytes it took, or why not.
+fn told(place: &Place, filled: Result<u64, String>) -> Full {
+    let place = place.name.clone();
+    match filled {
+        Ok(bytes) => Full::Filled { place, bytes },
+        Err(why) => Full::Unfilled { place, why },
+    }
 }
 
 /// `place` filled through a dataset of the daemon's where it makes one:
@@ -379,7 +390,7 @@ mod tests {
 
     use super::{
         Place, Programs, each_filled, filled, freed_at_once, freed_with_removal, one_filled,
-        places, places_in, pools, through,
+        places, places_in, pools, through, told,
     };
     use crate::journal::tests::counting;
 
@@ -550,6 +561,11 @@ mod tests {
         assert!(lines[1].starts_with("TESTD full upper\t"), "{said}");
         assert!(lines[1].contains(".atomos-full"), "{said}");
         assert_eq!(lines[2], "TESTD full done");
+        // A place filled is said with the bytes it took.
+        assert_eq!(
+            told(&places[1], Ok(1_073_741_824)).written(),
+            "TESTD full upper 1073741824"
+        );
     }
 
     #[test]

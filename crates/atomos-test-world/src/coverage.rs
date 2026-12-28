@@ -26,15 +26,16 @@
 //! tracefile cannot afford as an answer to one claim can, where a path cut
 //! short would still read as a path.
 //!
-//! Each line stands anywhere on a line of a serial console, after what the
-//! journal put before it, and may end in the carriage return a console
-//! adds; it is read from the first `TESTD coverage ` on it. The daemon that
-//! writes it and `atomos test`, which reads it, hold it by this one
-//! definition (§5d rule 28).
+//! Each line is framed as a line of the daemon's is, `TESTD coverage` and
+//! the unit ([`crate::said::Coverage`]): it stands anywhere on a line of a
+//! serial console, after what the journal put before it, and may end in
+//! the carriage return a console adds. The daemon that writes it and
+//! `atomos test`, which reads it, hold it by this one definition (§5d rule
+//! 28).
 
 /// The word a coverage run asks a service's coverage by, on the daemon's
 /// line, and that begins each line of its answer after
-/// [`crate::answer::PREFIX`].
+/// [`crate::answer::PREFIX`] ([`crate::said::Coverage`]).
 pub const WORD: &str = "coverage";
 
 /// The state directory below which each service's runtime writes its
@@ -128,18 +129,12 @@ pub fn recorded(unit: &str, tracefile: &str) -> Vec<String> {
         .split_terminator('\n')
         .map(|line| {
             length.add(line);
-            format!(
-                "{}{WORD} {unit} {LINE}{}",
-                crate::answer::PREFIX,
-                crate::escape(line)
-            )
+            framed(unit, format!("{LINE}{}", crate::escape(line)))
         })
         .collect();
-    lines.push(format!(
-        "{}{WORD} {unit} {RECORDED}{} {}",
-        crate::answer::PREFIX,
-        length.lines,
-        length.bytes
+    lines.push(framed(
+        unit,
+        format!("{RECORDED}{} {}", length.lines, length.bytes),
     ));
     lines
 }
@@ -147,11 +142,16 @@ pub fn recorded(unit: &str, tracefile: &str) -> Vec<String> {
 /// The line that answers `unit` with no coverage, and `why`.
 #[must_use]
 pub fn unrecorded(unit: &str, why: &str) -> String {
-    format!(
-        "{}{WORD} {unit} {UNRECORDED}{}",
-        crate::answer::PREFIX,
-        crate::escape(why)
-    )
+    framed(unit, format!("{UNRECORDED}{}", crate::escape(why)))
+}
+
+/// The line of `unit`'s answer that says `line` of it.
+fn framed(unit: &str, line: String) -> String {
+    crate::said::Coverage {
+        unit: unit.to_owned(),
+        framed: line,
+    }
+    .written()
 }
 
 /// What a whole answer for one unit says.
@@ -205,9 +205,9 @@ impl Length {
 }
 
 /// One line of an answer, read.
-enum Said<'a> {
+enum Said {
     Line(String),
-    Recorded(&'a str),
+    Recorded(String),
     Unrecorded(String),
 }
 
@@ -227,7 +227,7 @@ pub fn read(console: &str, unit: &str) -> Option<Answered> {
                 tracefile.push('\n');
             }
             Some(Said::Recorded(count)) => {
-                return Some(match Length::said(count) {
+                return Some(match Length::said(&count) {
                     Some(said) if said == heard => Answered::Recorded(tracefile),
                     said => Answered::Garbled { said, heard },
                 });
@@ -240,16 +240,19 @@ pub fn read(console: &str, unit: &str) -> Option<Answered> {
 
 /// `line` of a console, read as a line of the answer for `unit`, where it
 /// is one.
-fn said<'a>(line: &'a str, unit: &str) -> Option<Said<'a>> {
-    let line = line.trim_end_matches('\r');
-    let begins = format!("{}{WORD} {unit} ", crate::answer::PREFIX);
-    let rest = &line[line.find(&begins)? + begins.len()..];
-    if let Some(text) = rest.strip_prefix(LINE) {
+fn said(line: &str, unit: &str) -> Option<Said> {
+    let crate::said::Coverage {
+        unit: framing,
+        framed,
+    } = crate::said::Coverage::read(line)?;
+    (framing == unit).then_some(())?;
+    if let Some(text) = framed.strip_prefix(LINE) {
         Some(Said::Line(crate::unescape(text)))
-    } else if let Some(count) = rest.strip_prefix(RECORDED) {
-        Some(Said::Recorded(count))
+    } else if let Some(count) = framed.strip_prefix(RECORDED) {
+        Some(Said::Recorded(count.to_owned()))
     } else {
-        rest.strip_prefix(UNRECORDED)
+        framed
+            .strip_prefix(UNRECORDED)
             .map(|why| Said::Unrecorded(crate::unescape(why)))
     }
 }

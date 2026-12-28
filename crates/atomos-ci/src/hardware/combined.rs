@@ -66,24 +66,11 @@ pub fn combined(earlier: &[Row], row: &Row) -> Option<Runs> {
     Some(runs)
 }
 
-/// The rows of a trend's `text`, a JSON line each.
-///
-/// # Errors
-///
-/// The number of the first line, from one, that is no row: a trend that
-/// does not read is said, never read in part.
-pub fn rows(text: &str) -> Result<Vec<Row>, usize> {
-    text.lines()
-        .enumerate()
-        .map(|(index, line)| atomos_json::from_str(line).map_err(|_| index + 1))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_statistics::Standing;
 
-    use super::{EVIDENCE_AGAINST_ABOVE, EVIDENCE_AGAINST_WITHIN, combined, evidence, rows};
+    use super::{EVIDENCE_AGAINST_ABOVE, EVIDENCE_AGAINST_WITHIN, combined, evidence};
     use crate::hardware::record::{Measure, Record, Row, Unit, Verdict};
 
     /// A row of `claim` on `image`, of `verdict`, keeping the evidence
@@ -156,10 +143,5 @@ mod tests {
         assert_eq!(runs.decided(), Some(Standing::Within));
         assert_eq!(combined(&earlier, &earlier[2]), None);
         assert_eq!(evidence(&earlier[2].record), None);
-        let text = format!("{}{}", earlier[0].line(), first.line());
-        assert_eq!(rows(&text), Ok(vec![earlier[0].clone(), first.clone()]));
-        assert_eq!(rows(""), Ok(Vec::new()));
-        let broken = format!("{}not a row\n{}", earlier[0].line(), first.line());
-        assert_eq!(rows(&broken), Err(2));
     }
 }

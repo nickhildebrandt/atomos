@@ -2143,7 +2143,7 @@ mod tests {
             // The breaking run's entries grow it again.
             let broken = subject.broken(
                 &crate::testing::report::every_broken(
-                    "TESTD broken held system:hostname/live [hostname:4]\tgiven back\n",
+                    "TESTD broken held system:hostname/live [hostname:4]\tgiven back\ttook=1\n",
                 ),
                 &std::collections::BTreeMap::new(),
                 CLAIMS,

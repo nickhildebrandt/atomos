@@ -115,6 +115,7 @@ use atomos_config::schema::firewall::{
 };
 use atomos_config::schema::networks::{Network, Role};
 use atomos_config::schema::units::Rate;
+use atomos_hardware::memory::{CONNECTION_SHARE, Share};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
@@ -430,12 +431,6 @@ const TABLE_SETTINGS: &str = "/etc/sysctl.d/80-atomos-connections.conf";
 /// ruleset would load it only later.
 const TABLE_MODULE: &str = "/etc/modules-load.d/atomos-conntrack.conf";
 
-/// Where the image carries the share of the memory the table may take, on a
-/// machine that carries other machines' connections: [`TABLE_UNIT`] works
-/// the size out of it and the memory at every start
-/// (`atomos_connection_table::SHARE` names it).
-pub const CONNECTION_SHARE: &str = "/etc/atomos/connection-share";
-
 /// Where the size such a machine's table has is written for
 /// `systemd-sysctl`: by the build for the least table, and again by
 /// [`TABLE_UNIT`] at every start for the table it sizes
@@ -474,22 +469,25 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
              net.netfilter.nf_conntrack_buckets = {CONNECTION_TABLE}"
         );
     } else {
-        let share: u8 = connections.parse().map_err(|_| Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step whose connection table is {connections:?}: neither fixed nor a share of \
-                 the memory in per cent"
-            ),
-        })?;
+        let share = connections
+            .parse::<u8>()
+            .ok()
+            .and_then(|share| Share::try_from(share).ok())
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a step whose connection table is {connections:?}: neither fixed nor a share \
+                     of the memory in per cent"
+                ),
+            })?;
         systemfile::install(
             build.image,
             &SystemFile {
                 path: CONNECTION_SHARE.to_owned(),
-                contents: format!(
-                    "# The share of the memory, in per cent, the connection table may take,\n\
-                     # which atomos-connection-table sizes it by at every start (measurement\n\
-                     # 0097).\n\
-                     {share}\n"
+                contents: share.written(
+                    "The share of the memory, in per cent, the connection table may take,\n\
+                     which atomos-connection-table sizes it by at every start (measurement\n\
+                     0097).",
                 ),
                 because: "this machine carries other machines' connections, and how much \
                           memory it has only the machine knows"

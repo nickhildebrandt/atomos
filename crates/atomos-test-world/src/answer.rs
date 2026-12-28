@@ -298,12 +298,7 @@ impl Answer {
     /// field that is no field, the answer is what came before it.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
-        let line = line.trim_end_matches('\r');
-        let rest = &line[line.find(PREFIX)? + PREFIX.len()..];
-        let (speaker, rest) = match rest.strip_prefix(PROBED) {
-            Some(rest) => (Speaker::Prober, rest),
-            None => (Speaker::Machine, rest),
-        };
+        let (speaker, rest) = spoken(line)?;
         let (word, rest) = rest.split_once(' ')?;
         let verdict = Verdict::named(word)?;
         let (id, rest) = rest.split_once(" [")?;
@@ -351,8 +346,30 @@ impl Answer {
     }
 }
 
-/// A whole number written in decimal digits alone, as `took` is.
-fn decimal(text: &str) -> Option<u64> {
+/// Who says `line` and what it says after their prefix: read from the
+/// first [`PREFIX`] on it -- what the kernel or the journal put before it
+/// is none of the line's -- the carriage returns a console ends it with
+/// taken off, and the prober where [`PROBED`] follows. Every kind of line
+/// the daemon says is read by this one rule ([`crate::said`]).
+pub(crate) fn spoken(line: &str) -> Option<(Speaker, &str)> {
+    following(line, Speaker::Prober.prefix())
+        .map(|rest| (Speaker::Prober, rest))
+        .or_else(|| following(line, PREFIX).map(|rest| (Speaker::Machine, rest)))
+}
+
+/// What `line` says after `prefix` -- [`PREFIX`] and what a kind of line
+/// says after it, such as `TESTD measured ` -- where the first [`PREFIX`]
+/// on it begins it, the carriage returns a console ends it with taken off.
+pub(crate) fn following<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
+    let line = line.trim_end_matches('\r');
+    line[line.find(PREFIX)?..].strip_prefix(prefix)
+}
+
+/// A whole number written in decimal digits alone -- none of the sign or
+/// the spaces Rust's own reading of a number takes -- where it is one in
+/// range of `T`: every count and time a line of the daemon's says, `took`
+/// among them.
+pub(crate) fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }

@@ -73,6 +73,11 @@ atomos-statistics = { workspace = true }
 # atomos-syscall, so that the driver builds while atomos-syscall does not
 # (decisions 0059 and 0200).
 atomos-syscall-process = { workspace = true }
+# What the machine under test says coming up took it, which `cargo xtask
+# bench` reads from its console by the one definition the test daemon
+# writes it by (roadmap M0.44, §5d rule 28): a crate that links leaves
+# alone, so that the driver still builds while the product does not.
+atomos-test-world = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
 # a refresh of the adopted code run under, by the one reader of the pin --

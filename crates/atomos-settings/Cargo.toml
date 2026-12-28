@@ -23,6 +23,9 @@ atomos-error = { workspace = true }
 # The network plan's entities, which the networks bound here become for the
 # atomos Network Manager's reconciler (roadmap M21.1).
 atomos-network-plan = { workspace = true }
+# The vault's rule of an entry's name, which the table of the profiles'
+# secrets holds each entry it names to (decision 0032).
+atomos-vault = { workspace = true }
 # The file read by the reader the image's configuration is read with, so
 # that two YAML files in one project are one dialect (decision 0126).
 atomos-yaml = { workspace = true }

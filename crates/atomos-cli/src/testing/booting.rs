@@ -9,13 +9,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Error, anyhow, bail};
-use atomos_config::expectations::wire::{NETWORKS, Network};
-use atomos_config::schema::networks::Addressing;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_secret::SecretBox;
 use atomos_test_image::fitting::{Aired, TestFitting, stands_in_for_setup};
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::networks::{Address, Internet, Network, Role};
 
 use super::building::{fitted_for_a_test, keeps_what_testd_links};
 use super::connections::Windows;
@@ -136,19 +135,13 @@ fn beside_worlds<'a>(own: &str, theirs: impl Iterator<Item = &'a str>) -> (Strin
 /// A line of `networks` that is no network, or one its form cannot write
 /// again.
 fn way_out(networks: &str, network: &str) -> Result<Option<String>, Error> {
-    let found = Network::all(networks)?.into_iter().find(|it| {
-        matches!(
-            it,
-            Network {
-                name,
-                role: "consumer",
-                address,
-                internet: "exposed" | "outbound",
-                ..
-            } if *name == network && address.parse() != Ok(Addressing::Pppoe)
-        )
+    let found = Network::read(networks)?.into_iter().find(|it| {
+        it.name == network
+            && it.role == Role::Consumer
+            && it.internet != Internet::None
+            && it.address != Address::Pppoe
     });
-    Ok(found.map(|it| NETWORKS.write(it.columns())).transpose()?)
+    Ok(found.map(|it| it.row()).transpose()?)
 }
 
 /// What a booted image's test is handed beside the machines: the providers
@@ -182,15 +175,15 @@ pub(super) fn member_of<'n>(
 ///
 /// A neighbour's networks file with a line that is no network, said with
 /// the neighbour's name and the line's number.
-pub(super) fn run_beside(neighbours: &[Neighbour]) -> Result<BTreeSet<&str>, Error> {
+pub(super) fn run_beside(neighbours: &[Neighbour]) -> Result<BTreeSet<String>, Error> {
     let mut run = BTreeSet::new();
     for neighbour in neighbours {
-        let networks = Network::all(&neighbour.carried.networks)
+        let networks = Network::read(&neighbour.carried.networks)
             .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
         run.extend(
             networks
                 .into_iter()
-                .filter(|it| it.role == "provider")
+                .filter(|it| it.role == Role::Provider)
                 .map(|it| it.name),
         );
     }
@@ -265,11 +258,15 @@ impl Boot<'_> {
                 .with_context(|| format!("starting the switch on {}", segment.name))?;
             if let Some(line) = world {
                 let _ = writeln!(besides.world_networks, "{line}");
-                let _ = writeln!(
-                    besides.world_wires,
-                    "{}\t{}\tuntagged",
-                    segment.name, segment.prober
-                );
+                besides
+                    .world_wires
+                    .push_str(&atomos_test_world::wires::written(&[
+                        atomos_test_world::wires::Wire {
+                            network: segment.name.clone(),
+                            card: segment.prober.clone(),
+                            tagged: false,
+                        },
+                    ])?);
                 besides.world_cards.push(Card {
                     address: address(&segment.prober)?,
                     slot: None,
@@ -902,8 +899,8 @@ fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running, Er
         "the prober",
         "standing on its wires",
         STANDING,
-        "TESTD probed ",
-        |said| said.contains("TESTD probing"),
+        Speaker::Prober,
+        report::standing,
     )?;
     Ok(running)
 }
@@ -983,10 +980,10 @@ pub(super) fn asked_by_both(
             display,
             "the summary of its answers",
             carried.answering(),
-            "TESTD ",
+            Speaker::Machine,
             |said| {
                 telling.heard(said);
-                report::summed_up(said, "TESTD ")
+                report::summed_up(said, Speaker::Machine)
             },
         )
     })?;
@@ -998,10 +995,10 @@ pub(super) fn asked_by_both(
                 "the prober",
                 "the summary of what it asked",
                 PROBING,
-                "TESTD probed ",
+                Speaker::Prober,
                 |said| {
                     telling.heard(said, &mut running);
-                    report::summed_up(said, "TESTD probed ")
+                    report::summed_up(said, Speaker::Prober)
                 },
             )
         })?,
@@ -1738,7 +1735,7 @@ mod tests {
             .to_owned();
         assert_eq!(
             super::run_beside(std::slice::from_ref(&neighbour)).expect("read"),
-            std::collections::BTreeSet::from(["lan"])
+            std::collections::BTreeSet::from(["lan".to_owned()])
         );
         neighbour.carried.networks.push_str("lte\tconsumer\tdhcp\n");
         let refused =

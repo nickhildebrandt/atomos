@@ -56,9 +56,9 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, BRAKE, BRAKE_KEEP_TIMER, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published,
-    QUORUM_ACCOUNT, RECEIVER, RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS,
-    SLOT_RULES, TRIAL_GENERATOR, TRIAL_WINDOW,
+    BRAKE, BRAKE_KEEP_TIMER, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published, QUORUM_ACCOUNT,
+    RECEIVER, RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SLOT_RULES,
+    TRIAL_GENERATOR, TRIAL_WINDOW,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -70,6 +70,8 @@ use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::facts::SLOT_LINKS;
+use atomos_update::administrators::{self, FILE as ADMINISTRATORS};
+use atomos_update::settings::{FILE as SETTINGS, Settings};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
@@ -196,8 +198,8 @@ impl Legacy for Updates {
         if let Some(published) = published {
             step = step
                 .declared("administrators", published.at)
-                .with("settings", settings(config, published))
-                .with("administrators", administrators(published))
+                .with("settings", told(config, published)?)
+                .with("administrators", listed(published)?)
                 .with("brake", published.brake.text())
                 .with("entries", published.entries.text())
                 .writes(Place::path(SETTINGS))
@@ -255,27 +257,33 @@ impl Legacy for Updates {
         };
         let recovery = step.inputs.get("recovery").map(|recovery| {
             (
-                RECOVERY,
+                RECOVERY.to_owned(),
                 recovery,
                 "the project's recovery key, the one signature that admits a second \
                  administrator and releases what the velocity brake blocks on its own",
             )
         });
+        // The updater's own places are said under the machine's root; the
+        // image's are absolute.
         let files = [
-            (SETTINGS, settings, "the project and the machine it is"),
             (
-                ADMINISTRATORS,
+                format!("/{SETTINGS}"),
+                settings,
+                "the project and the machine it is",
+            ),
+            (
+                format!("/{ADMINISTRATORS}"),
                 administrators,
                 "whose signature the machine takes an update under",
             ),
             (
-                BRAKE,
+                BRAKE.to_owned(),
                 brake,
                 "how many acts of each class one administrator and the project may make \
                  before the velocity brake blocks the next",
             ),
             (
-                ENTRIES,
+                ENTRIES.to_owned(),
                 entries,
                 "the entries that keep the workloads' data, each one a newer version no \
                  longer keeps a deletion the velocity brake counts",
@@ -298,7 +306,7 @@ impl Legacy for Updates {
             systemfile::install(
                 build.image,
                 &SystemFile {
-                    path: path.to_owned(),
+                    path,
                     contents: contents.clone(),
                     because: format!("updates: {because}"),
                 },
@@ -493,16 +501,37 @@ fn slot_rules() -> String {
 
 /// What the build tells `atomos-update` of the machine: its project and its
 /// name as the project names it, and on a server of a site's cluster its
-/// cluster, whose quorum its restarts are admitted by (roadmap M5.244).
-fn settings(config: &Config, published: &Published) -> String {
-    let cluster = config
-        .cluster
-        .as_ref()
-        .map_or_else(String::new, |cluster| format!("cluster {}\n", cluster.name));
-    format!(
-        "project {}\nmachine {}\n{cluster}",
-        published.project, config.name.value
-    )
+/// cluster, whose quorum its restarts are admitted by (roadmap M5.244) --
+/// written by the updater's own writer of its settings.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name the updater would not read back.
+fn told(config: &Config, published: &Published) -> Result<String, Error> {
+    Settings {
+        project: published.project.clone(),
+        machine: config.name.value.to_string(),
+        cluster: config.cluster.as_ref().map(|cluster| cluster.name.clone()),
+    }
+    .written()
+    .map_err(|unwritable| Error::Unsupported {
+        module: ID,
+        problem: atomos_error::said(&unwritable),
+    })
+}
+
+/// The administrators the project admits, as the image carries them: a
+/// line each, written by the updater's own writer of its list.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a list the updater would refuse, or read as
+/// other administrators: a name with a space in it among them.
+fn listed(published: &Published) -> Result<String, Error> {
+    administrators::written(&published.administrators).map_err(|unwritable| Error::Unsupported {
+        module: ID,
+        problem: atomos_error::said(&unwritable),
+    })
 }
 
 /// The keyring's table of the receiver's key: this module's part of the
@@ -518,20 +547,6 @@ fn give_the_key(image: &mut atomos_modulekit::rootfs::Rootfs, entry: &str) -> Re
     image
         .write(RECEIVER_TABLE, table.as_bytes(), 0o600)
         .map_err(|error| Error::tree(ID, "the table of the receiver's key", error))
-}
-
-/// The administrators the project admits, a line each: the name, the day
-/// the key was made, the day it expires and the key.
-fn administrators(published: &Published) -> String {
-    published
-        .administrators
-        .iter()
-        .fold(String::new(), |text, entry| {
-            text + &format!(
-                "{} {} {} {}\n",
-                entry.name, entry.created, entry.expires, entry.key
-            )
-        })
 }
 
 /// The link that makes `boot-complete.target` require `unit`, as

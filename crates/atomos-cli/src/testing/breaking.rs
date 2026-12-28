@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use anyhow::Error;
 use atomos_output::{Output, Summary};
-use atomos_test_world::answer::Speaker;
+use atomos_test_world::answer::{Answer, Speaker, Verdict};
+use atomos_test_world::said::{Act, Said};
 
 use super::booting::{refusals, starting_the_prober};
 use super::record::Listening;
@@ -68,8 +69,8 @@ pub(super) fn broken_by(
             display,
             "the summary of its answers",
             carried.answering(),
-            "TESTD ",
-            |said| report::summed_up(said, "TESTD "),
+            Speaker::Machine,
+            |said| report::summed_up(said, Speaker::Machine),
         )
     })?;
     let prober_said = match (probing, prober_running.as_mut()) {
@@ -79,8 +80,8 @@ pub(super) fn broken_by(
                 "the prober",
                 "the summary of what it asked",
                 PROBING,
-                "TESTD probed ",
-                |said| report::summed_up(said, "TESTD probed "),
+                Speaker::Prober,
+                |said| report::summed_up(said, Speaker::Prober),
             )
         })?,
         _ => String::new(),
@@ -124,11 +125,11 @@ pub(super) fn broken_by(
             display,
             "the summary of what it broke",
             BREAKING,
-            "TESTD broken ",
+            Speaker::Machine,
             |said| {
                 let since = said.get(from..).unwrap_or_default();
                 telling.heard(since);
-                report::summed_up(since, "TESTD broken ")
+                report::broken_summed_up(since)
             },
         )?;
         Ok::<_, anyhow::Error>(said.get(from..).unwrap_or_default().to_owned())
@@ -169,7 +170,7 @@ fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
     let mut found = Vec::new();
     let mut since: Vec<&str> = Vec::new();
     for line in said.lines() {
-        if !line.contains("TESTD ") {
+        if Said::read(line).is_none() {
             since.push(line);
             continue;
         }
@@ -193,7 +194,11 @@ fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
 ///
 /// The answer says the claim failed.
 fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
-    if denied.contains("TESTD failed ") {
+    let failed = denied
+        .lines()
+        .filter_map(Answer::read)
+        .any(|answer| answer.verdict == Verdict::Failed);
+    if failed {
         anyhow::bail!(
             "AppArmor refused something on {display} while its claims were broken and mended: {}",
             denied.trim_end()
@@ -239,8 +244,8 @@ fn standing_on_its_wires(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu:
         "the prober",
         "standing on its wires",
         STANDING,
-        "TESTD probed ",
-        |said| said.contains("TESTD probing"),
+        Speaker::Prober,
+        report::standing,
     )?;
     Ok(running)
 }
@@ -299,9 +304,9 @@ fn broken_from_a_network(
         return Ok(came);
     }
     let broke = image.told(&format!("break {id}"), BREAK, |line| {
-        report::done(line, "broke", id).is_some()
+        report::done(line, Act::Broke, id).is_some()
     })?;
-    if let Some(Err(why)) = report::done(&broke, "broke", id) {
+    if let Some(Err(why)) = report::done(&broke, Act::Broke, id) {
         // A breaker that would not run is wrong; a claim with none says why.
         return Ok(match why.strip_prefix(NOT_BROKEN) {
             Some(_) => Broken::Unmended(why),
@@ -310,9 +315,9 @@ fn broken_from_a_network(
     }
     let broken = asked_until(prober, id, WHILE_BROKEN, false)?;
     let mended = image.told(&format!("mend {id}"), ONE, |line| {
-        report::done(line, "mended", id).is_some()
+        report::done(line, Act::Mended, id).is_some()
     })?;
-    if let Some(Err(why)) = report::done(&mended, "mended", id) {
+    if let Some(Err(why)) = report::done(&mended, Act::Mended, id) {
         return Ok(Broken::Unmended(format!("it could not be mended: {why}")));
     }
     let again = asked_until(prober, id, ONCE_MENDED, true)?;
@@ -477,6 +482,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_output::{Output, Summary};
+    use atomos_test_world::said::{Act, Reply};
 
     use super::{
         CONSOLE_WHILE_BROKEN, beyond, broken_summary, horizons, none_refused, to_break,
@@ -546,14 +552,16 @@ mod tests {
         // activation -- each line between the outcome before and its own,
         // the daemon's left out.
         let said = "\
-[ 1.0] atomos-testd[9]: TESTD broken failed a:one [a:1]\tbroken
+[ 1.0] atomos-testd[9]: TESTD broken failed a:one [a:1]\tbroken\ttook=1
 [ 1.1] systemd[1]: Stopping wpa_supplicant.service - WPA supplicant...
 [ 1.2] atomos-testd[9]: TESTD ok a:one [a:1]
 [ 1.3] dbus-daemon[4]: [system] Activating via systemd: service name='fi.w1.wpa_supplicant1'
-[ 1.4] atomos-testd[9]: TESTD broken unmended b:two [b:2]\tit could not be broken
+[ 1.4] atomos-testd[9]: TESTD broken unmended b:two [b:2]\tit could not be broken\ttook=2
 [ 1.5] systemd[1]: Started atomos-broken.service.
-[ 1.6] atomos-testd[9]: TESTD broken held c:three [c:3]\tit held
-[ 1.7] atomos-testd[9]: TESTD broken none d:four [d:4]\tno breaker
+[ 1.5] atomos-testd[9]: TESTD network tracked 3 131072
+[ 1.5] atomos-testd[9]: TESTD measured units 0
+[ 1.6] atomos-testd[9]: TESTD broken held c:three [c:3]\tit held\ttook=3
+[ 1.7] atomos-testd[9]: TESTD broken none d:four [d:4]\tno breaker\ttook=0
 ";
         assert_eq!(
             while_broken(said),
@@ -575,7 +583,7 @@ mod tests {
         // The last lines alone, where there are more.
         let long: String = (0..=CONSOLE_WHILE_BROKEN)
             .map(|n| format!("line {n}\n"))
-            .chain(["TESTD broken unmended e:five [e:5]\twrong\n".to_owned()])
+            .chain(["TESTD broken unmended e:five [e:5]\twrong\ttook=5\n".to_owned()])
             .collect();
         let [(id, lines)] = &while_broken(&long)[..] else {
             panic!("one claim");
@@ -585,7 +593,7 @@ mod tests {
         assert_eq!(lines.first(), Some(&"line 1"));
         // A run where every breaker did as it should says nothing more.
         assert_eq!(
-            while_broken("[ 1.0] TESTD broken failed a:one [a:1]\tbroken\n"),
+            while_broken("[ 1.0] TESTD broken failed a:one [a:1]\tbroken\ttook=1\n"),
             []
         );
         // Said, and the console handed on whole.
@@ -628,21 +636,21 @@ mod tests {
         move |line| {
             let (word, id) = line.split_once(' ').expect("a word and a claim");
             let mut broken = broken.lock().expect("unpoisoned");
-            match (word, id) {
-                ("break", "c:none") => format!("TESTD broke {id}\tthe claim has no breaker"),
-                ("break", "d:wrong") => {
-                    format!("TESTD broke {id}\tit could not be broken: no such unit")
-                }
+            let not = |why: &str| Err(why.to_owned());
+            let (act, came) = match (word, id) {
+                ("break", "c:none") => (Act::Broke, not("the claim has no breaker")),
+                ("break", "d:wrong") => (Act::Broke, not("it could not be broken: no such unit")),
                 ("break", _) => {
                     broken.insert(id.to_owned());
-                    format!("TESTD broke {id}")
+                    (Act::Broke, Ok(()))
                 }
-                ("mend", "e:unmended") => format!("TESTD mended {id}\tthe unit would not start"),
+                ("mend", "e:unmended") => (Act::Mended, not("the unit would not start")),
                 _ => {
                     broken.remove(id);
-                    format!("TESTD mended {id}")
+                    (Act::Mended, Ok(()))
                 }
-            }
+            };
+            Reply::new(act, id, came).written()
         }
     }
 

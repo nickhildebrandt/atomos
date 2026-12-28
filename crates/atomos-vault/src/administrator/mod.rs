@@ -181,6 +181,11 @@ pub enum Error {
         written: String,
     },
 
+    /// A line that is not an administrator as [`Administrator::line`]
+    /// writes them: fewer than four words apart by spaces.
+    #[error("not a name, the day its key was made, the day it expires and the key")]
+    Line,
+
     /// A recovery code's key could not be derived.
     #[error("the recovery key's seed could not be derived")]
     Underived(#[from] atomos_cryptography::derive::Underived),
@@ -273,6 +278,42 @@ impl Administrator {
             self.name, self.key, self.created, self.expires
         )
         .into_bytes()
+    }
+
+    /// This administrator on a line: the name, the day the key was made,
+    /// the day it expires and the key as OpenSSH writes it, each after a
+    /// space -- the one way of writing an administrator on a line, which
+    /// the list of administrators an image carries and the declaration of
+    /// a version (decision 0097) both write, and [`Self::read_line`] reads.
+    #[must_use]
+    pub fn line(&self) -> String {
+        format!(
+            "{} {} {} {}",
+            self.name, self.created, self.expires, self.key
+        )
+    }
+
+    /// The administrator `line` says, as [`Self::line`] writes them: a
+    /// name, two days and the key, apart by a space, the key the rest of
+    /// the line.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Line`] for fewer than four words, [`Error::Day`] for a day
+    /// that is none, and [`Error::Key`] for what is no administrator's key.
+    pub fn read_line(line: &str) -> Result<Self, Error> {
+        let mut words = line.splitn(4, ' ');
+        let (Some(name), Some(created), Some(expires), Some(key)) =
+            (words.next(), words.next(), words.next(), words.next())
+        else {
+            return Err(Error::Line);
+        };
+        Ok(Self {
+            name: name.to_owned(),
+            created: created.parse()?,
+            expires: expires.parse()?,
+            key: PublicKey::read(key)?,
+        })
     }
 
     /// What an admission of this administrator to `appointment` is a
@@ -502,6 +543,82 @@ mod tests {
                 nick.key
             )
         );
+    }
+
+    /// Verifies: REQ-UPDATE-185. Technique: partition. Oracle:
+    /// specification -- an administrator written on a line is the name, the
+    /// two days and the key, a space apart, and reads back as themselves; a
+    /// comment OpenSSH writes after a key is not part of it.
+    #[test]
+    fn an_administrator_on_a_line_is_the_name_the_days_and_the_key() {
+        let key = PrivateKey::generate().expect("a key");
+        let nick = entry("nick", &key, "2026-12-12", "2027-12-12");
+        let line = nick.line();
+        assert_eq!(line, format!("nick 2026-12-12 2027-12-12 {}", nick.key));
+        assert_eq!(Administrator::read_line(&line).expect("read"), nick);
+        assert_eq!(
+            Administrator::read_line(&format!("{line} nick@laptop")).expect("read"),
+            nick
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-185. Technique: partition and boundary -- an
+    /// empty line, one byte, three words, a day left out, a day that is
+    /// none, a key that is none. Oracle: specification -- each refused by
+    /// what it lacks.
+    #[test]
+    fn a_line_that_is_no_administrator_is_refused_by_what_it_lacks() {
+        let key = PrivateKey::generate().expect("a key");
+        let public = key.public().expect("public");
+        for short in ["", "n", "nick 2026-12-12 2027-12-12"] {
+            assert!(
+                matches!(Administrator::read_line(short), Err(Error::Line)),
+                "{short:?}"
+            );
+        }
+        assert_eq!(
+            Error::Line.to_string(),
+            "not a name, the day its key was made, the day it expires and the key"
+        );
+        // A day left out: the key's kind is read as the day it expires.
+        assert!(matches!(
+            Administrator::read_line(&format!("nick 2026-12-12 {public}")),
+            Err(Error::Day { written }) if written == "ssh-ed25519"
+        ));
+        assert!(matches!(
+            Administrator::read_line(&format!("nick 2026-02-30 2027-12-12 {public}")),
+            Err(Error::Day { written }) if written == "2026-02-30"
+        ));
+        assert!(matches!(
+            Administrator::read_line("nick 2026-12-12 2027-12-12 ssh-rsa AAAA"),
+            Err(Error::Key { .. })
+        ));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-UPDATE-185. Technique: property (round trip).
+        /// Oracle: relation -- any administrator, a name without a space
+        /// and days of the calendar's years, written on a line reads back
+        /// as themselves.
+        #[test]
+        fn any_administrator_written_on_a_line_reads_back_as_themselves(
+            name in "[a-z][a-z0-9_.-]{0,31}",
+            created in 0i64..2_900_000,
+            days in 0i64..=366,
+        ) {
+            let key = PrivateKey::generate().expect("a key");
+            let administrator = Administrator {
+                name,
+                key: key.public().expect("public"),
+                created: super::Day::at(created * 86_400),
+                expires: super::Day::at((created + days) * 86_400),
+            };
+            proptest::prop_assert_eq!(
+                Administrator::read_line(&administrator.line()).ok(),
+                Some(administrator)
+            );
+        }
     }
 
     #[test]

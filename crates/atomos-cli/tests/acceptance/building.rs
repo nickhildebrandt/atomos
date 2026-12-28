@@ -821,8 +821,10 @@ pub(crate) fn on_what_it_needs(
     described: atomos_qemu::machine::Machine,
 ) -> atomos_qemu::machine::Machine {
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the build's record");
-    let needs = atomos_engine::manifest::requirements(&record)
-        .unwrap_or_else(|| panic!("a record that says what the image needs: {record}"));
+    let needs = atomos_engine::recorded::Head::read(&record)
+        .unwrap_or_else(|unread| panic!("a build's record, {}: {record}", unread.why))
+        .requirements()
+        .clone();
     let mut held = described;
     held.memory = held.memory.max(atomos_qemu::machine::mebibytes(
         needs.minimum.memory.div_ceil(1 << 20),
@@ -1026,8 +1028,11 @@ fn laid_around(
             .unwrap_or_else(|why| panic!("the {ending} beside {}: {why}", built.display()))
     };
     let record = String::from_utf8(read("manifest.json")).expect("a record in UTF-8");
-    let version = atomos_engine::manifest::version(&record)
-        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let version = atomos_engine::recorded::Head::read(&record)
+        .unwrap_or_else(|unread| panic!("a build's record, {}: {record}", unread.why))
+        .version()
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"))
+        .to_owned();
     let (image, verity, loader) = (
         read("root.raw"),
         read("root-verity.raw"),

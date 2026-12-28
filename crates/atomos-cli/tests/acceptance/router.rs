@@ -231,8 +231,10 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
     let again = loop {
         let said = router.said();
         let since = said.get(from..).unwrap_or_default();
-        if let Some(at) = since.find("TESTD summary ")
-            && since[at..].contains('\n')
+        if since
+            .split_inclusive('\n')
+            .filter(|line| line.ends_with('\n'))
+            .any(|line| atomos_test_world::said::Summary::read(line.trim_end()).is_some())
         {
             break plain(since);
         }

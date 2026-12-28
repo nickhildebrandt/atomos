@@ -54,7 +54,6 @@ pub mod keep;
 pub mod networkmanager;
 pub mod periods;
 pub mod sealed;
-pub mod secrets;
 pub mod watch;
 
 /// Says `text` to the journal at `priority`, through the process's

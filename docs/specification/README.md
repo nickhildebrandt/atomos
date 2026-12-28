@@ -1461,7 +1461,6 @@ at the rates that measurement assumes.
 | crates/atomos-keyring/src/periods.rs | major | Q-266; REQ-VAULT-147 | the renewal and watch periods, and the start's entry that says which; a wrong period renews late, said by the watch |
 | crates/atomos-keyring/src/device_vault.rs | critical | Q-128; [0033](../decisions/0033-the-runtime-vault.md); REQ-VAULT-51; REQ-VAULT-55; REQ-VAULT-56; REQ-VAULT-58; REQ-VAULT-59; REQ-VAULT-60; REQ-VAULT-62 | the device vault file on the first pool; a torn write loses the machine's own secrets |
 | crates/atomos-keyring/src/sealed.rs | critical | [0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) | the vault's passphrase as the TPM keeps it; a fault opens the vault on a machine whose state changed |
-| crates/atomos-keyring/src/secrets.rs | critical | [0032](../decisions/0032-networkmanager-asks-the-keyring.md); REQ-VAULT-129; REQ-VAULT-134 | which of NetworkManager's secrets are which vault entries; a misread hands a profile another's secret |
 | crates/atomos-keyring/src/watch.rs | major | Q-162; Q-202; REQ-VAULT-144; REQ-VAULT-145; REQ-VAULT-146; REQ-VAULT-151 | watches when the CA's root and intermediate end; a fault lets one expire unsaid, which fails connections visibly |
 | crates/atomos-kiosk-options/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | what a kiosk's configuration hands its compositor |
 | crates/atomos-kms/ | major | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md); M5.36 | the KMS v2 plugin's core; its modules are named one by one |
@@ -2046,6 +2045,7 @@ at the rates that measurement assumes.
 | crates/atomos-settings/src/lib.rs | major | Q-052 | the settings' types; a refused file is said at install time |
 | crates/atomos-settings/src/plan.rs | major | M21.1; Q-052 | the network plan derived from the bindings; the plan's reader refuses one that does not hold together |
 | crates/atomos-settings/src/profiles.rs | major | Q-052; Q-060 | the networks the bindings become; an error is a network down, said |
+| crates/atomos-settings/src/secrets.rs | critical | [0032](../decisions/0032-networkmanager-asks-the-keyring.md); REQ-VAULT-129; REQ-VAULT-134 | which of NetworkManager's secrets are which vault entries; a misread hands a profile another's secret |
 | crates/atomos-settings/src/text.rs | major | Q-054; [0126](../decisions/0126-atomos-yaml.md) | reads and writes the file through atomos-yaml; a refusal is visible, and boot counting falls back |
 | crates/atomos-settingsd/ | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md); M22.19 | the session's power daemon; a failure leaves brightness or suspend wrong, visibly |
 | crates/atomos-settingsd/src/backlight.rs | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | the panel's backlight with its floor; an error shows a wrong brightness |

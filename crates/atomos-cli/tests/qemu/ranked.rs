@@ -298,8 +298,11 @@ fn laid_out(at: &Path, pair: &Pair<'_>) -> PathBuf {
     let configuration = changed_in_its_project(at, SIGNED_CONFIGURATION, |fixture| fixture);
     built(at, &configuration.display().to_string(), false, None);
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
-    let version = atomos_engine::manifest::version(&record)
-        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let version = atomos_engine::recorded::Head::read(&record)
+        .unwrap_or_else(|unread| panic!("a build's record, {}: {record}", unread.why))
+        .version()
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"))
+        .to_owned();
     let tested = atomos_test_image::tested(
         &std::fs::read(output(at, "efi")).expect("the UKI"),
         &atomos_test_image::fitting::TestFitting::alone(

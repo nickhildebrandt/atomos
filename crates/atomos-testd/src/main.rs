@@ -100,7 +100,8 @@ mod written;
 
 use std::process::ExitCode;
 
-use atomos_test_world::answer::THE_ATTACK_ROUND;
+use atomos_test_world::answer::{Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::said::{self, Act, Reply};
 
 use self::fixtures::ask;
 use self::settling::Monotonic;
@@ -173,7 +174,11 @@ fn main() -> ExitCode {
     let Ok(contents) = std::fs::read_to_string(&path) else {
         // Not a failed claim: a machine with no claims on it is a machine
         // nobody asked anything about, and saying that clearly is the answer.
-        println!("TESTD nothing {path} could not be read");
+        let nothing = said::Nothing {
+            speaker: Speaker::Machine,
+            why: format!("{path} could not be read"),
+        };
+        println!("{}", nothing.written());
         return ExitCode::FAILURE;
     };
 
@@ -235,7 +240,7 @@ fn main() -> ExitCode {
     asked::serve(|command| match command {
         asked::Command::Round => {
             rounds += 1;
-            println!("TESTD round {rounds}");
+            println!("{}", begun(rounds));
             // A round on the line is no start: its attacks are not made
             // again.
             let _ = round(&claims, (&[], &failing, false), &Monotonic, ask, None, &say);
@@ -243,26 +248,27 @@ fn main() -> ExitCode {
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, &breakers, systemd::MACHINE);
         }
-        asked::Command::Break(id) => reply("broke", &id, one_by_one.broke(&claims, &id)),
-        asked::Command::Mend(id) => reply("mended", &id, one_by_one.mended(&id)),
+        asked::Command::Break(id) => reply(Act::Broke, &id, one_by_one.broke(&claims, &id)),
+        asked::Command::Mend(id) => reply(Act::Mended, &id, one_by_one.mended(&id)),
         // Started again cleanly, as an operator would: the daemon answers
         // on the way up as at the first boot. Said first, as nothing is
         // after.
         asked::Command::Reboot => {
-            println!("TESTD rebooting");
-            match answer::output_within(&["systemctl", "reboot"], REBOOTING) {
-                Ok(ran) if ran.worked => {}
-                Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
-                Err(why) => println!("TESTD rebooting failed\t{why}"),
+            println!("{}", said::Rebooting::Begun.written());
+            let ran = answer::output_within(&["systemctl", "reboot"], REBOOTING);
+            if let Some(failed) = reboot_failed(ran) {
+                println!("{failed}");
             }
         }
         // Whether the other voters keep the quorum without this one, once
         // another member that was stopped goes on, waited for whole
         // (decision 0148, amended 2026-12-26).
-        asked::Command::Quorum => reply("quorum", "whole", quorum::whole()),
+        asked::Command::Quorum => reply(Act::Quorum, "whole", quorum::whole()),
         // Its access points, on a machine that joins a WLAN: off the air,
         // and on it again.
-        asked::Command::Aired(on) => reply("air", if on { "on" } else { "off" }, radios::aired(on)),
+        asked::Command::Aired(on) => {
+            reply(Act::Air, if on { "on" } else { "off" }, radios::aired(on));
+        }
         // Each place it writes to full, and emptied again (Q-265).
         asked::Command::Full => full::fill_each(),
         // Which way out the world is reached by now (Q-272).
@@ -459,23 +465,15 @@ fn say(priority: atomos_journal::Priority, line: &str) {
     atomos_journal::say(priority, line);
 }
 
-/// What came of breaking or mending the claim `id`, answered on the
-/// daemon's line ([`said`]).
+/// What came of `act` on `subject` -- breaking or mending a claim, asking
+/// whether the quorum is kept, putting the access points on the air --
+/// answered on the daemon's line: done, or why nothing was ([`Reply`]).
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-fn reply(word: &str, id: &str, came: Result<(), String>) {
-    println!("{}", said(word, id, came));
-}
-
-/// What came of breaking or mending the claim `id`, as the daemon says it:
-/// `TESTD <word> <id>`, and after a tab why nothing was, where nothing was.
-fn said(word: &str, id: &str, came: Result<(), String>) -> String {
-    match came {
-        Ok(()) => format!("TESTD {word} {id}"),
-        Err(why) => format!("TESTD {word} {id}\t{why}"),
-    }
+fn reply(act: Act, subject: &str, came: Result<(), String>) {
+    println!("{}", Reply::new(act, subject, came).written());
 }
 
 /// Answer every claim, a line each and a summary -- asking again what the
@@ -500,7 +498,11 @@ fn round(
     say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
     for bad in unreadable {
-        say(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
+        let unreadable = said::Unreadable {
+            line: bad.line,
+            why: bad.why.clone(),
+        };
+        say(&unreadable.written());
     }
 
     // What a file says does not change while the machine settles; what the
@@ -600,16 +602,17 @@ fn round(
     };
     let failed = count("failed") + unreadable.len();
     let unjudged = count("unjudged");
-    let summary = format!(
-        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt, {unjudged} unjudged",
-        count("ok"),
-        count("elsewhere"),
-        count("unbuilt")
-    );
+    let summary = said::Summary::Machine {
+        answered: count("ok"),
+        failed,
+        elsewhere: count("elsewhere"),
+        unbuilt: count("unbuilt"),
+        unjudged,
+    };
     for line in measuring.map_or_default(measured::Measuring::said) {
         say(&line);
     }
-    say(&summary);
+    say(&summary.written());
     evidence::said("the round");
     // What was not judged is not passed: counted with what failed.
     (held, failed + unjudged)
@@ -641,8 +644,38 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
             let answer = ask(claim);
             println!("{}", told(claim, &answer, started.elapsed()));
         }
-        None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
+        None => println!("{}", unasked(id)),
     }
+}
+
+/// The line that begins the round `round` asked on the daemon's line.
+fn begun(round: u64) -> String {
+    said::Round {
+        speaker: Speaker::Machine,
+        round,
+    }
+    .written()
+}
+
+/// What the daemon says once `systemctl reboot` answered `ran`: nothing
+/// more where it handed the reboot to systemd, and why where it did not.
+fn reboot_failed(ran: Result<answer::Ran, String>) -> Option<String> {
+    let why = match ran {
+        Ok(ran) if ran.worked => return None,
+        Ok(ran) => ran.said.trim().to_owned(),
+        Err(why) => why,
+    };
+    Some(said::Rebooting::Failed(why).written())
+}
+
+/// What the daemon says of the claim `id` it was asked of, which is none of
+/// the machine's: failed, not asked.
+fn unasked(id: &str) -> String {
+    atomos_test_world::answer::Answer {
+        reason: "not asked: no such claim".to_owned(),
+        ..atomos_test_world::answer::Answer::new(Speaker::Machine, Verdict::Failed, id, "-")
+    }
+    .written()
 }
 
 /// One claim's answer, as the daemon says it, asking it having taken
@@ -1180,13 +1213,49 @@ mod tests {
 
     #[test]
     fn what_came_of_a_break_is_said_with_why_nothing_was() {
-        assert_eq!(super::said("broke", "dns:x", Ok(())), "TESTD broke dns:x");
         assert_eq!(
-            super::said("mended", "dns:x", Err("no such claim".to_owned())),
+            super::Reply::new(super::Act::Broke, "dns:x", Ok(())).written(),
+            "TESTD broke dns:x"
+        );
+        assert_eq!(
+            super::Reply::new(super::Act::Mended, "dns:x", Err("no such claim".to_owned()))
+                .written(),
             "TESTD mended dns:x\tno such claim"
         );
         // And answered so on the daemon's line, its standard output.
-        super::reply("broke", "dns:x", Ok(()));
+        super::reply(super::Act::Broke, "dns:x", Ok(()));
+        super::reply(super::Act::Mended, "dns:x", Err("no such claim".to_owned()));
+        // A claim of no such id is a failed answer of its own, from no
+        // line of the configuration.
+        assert_eq!(
+            super::unasked("dns:x"),
+            "TESTD failed dns:x [-]\tnot asked: no such claim"
+        );
+    }
+
+    /// Verifies: C-FORMATS-1. Technique: partition. Oracle: specification.
+    /// What `systemctl reboot` answers -- handed to systemd, refused with
+    /// what it said over two lines, not run -- as docs/boot/testd.md's
+    /// "Asked on its line" says it.
+    #[test]
+    fn a_round_on_the_line_and_a_reboot_that_failed_are_said_as_the_specification_says() {
+        assert_eq!(super::begun(2), "TESTD round 2");
+        let patience = atomos_testkit::timeout::Timeout::Start.duration();
+        assert_eq!(
+            super::reboot_failed(super::answer::output_within(&["true"], patience)),
+            None
+        );
+        assert_eq!(
+            super::reboot_failed(super::answer::output_within(
+                &["sh", "-c", "printf 'no bus\\nhere\\n' >&2; exit 1"],
+                patience
+            )),
+            Some("TESTD rebooting failed\tno bus\\nhere".to_owned())
+        );
+        assert_eq!(
+            super::reboot_failed(Err("not started".to_owned())),
+            Some("TESTD rebooting failed\tnot started".to_owned())
+        );
     }
 
     #[test]

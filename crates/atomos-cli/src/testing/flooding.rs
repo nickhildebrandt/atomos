@@ -16,6 +16,7 @@ use std::time::Duration;
 use anyhow::{Error, bail};
 use atomos_config::filtering::FLOOD_SHARE;
 use atomos_test_world::answer::{Answer, Speaker, Verdict};
+use atomos_test_world::said::{Connections, Tracked};
 
 /// What tells a daemon a line and waits, as long as it is patient, for the
 /// first line it says after that the third recognises -- that line, or why
@@ -46,18 +47,14 @@ pub(crate) fn flooded(claims: &str) -> Vec<String> {
 }
 
 /// How full the table was and how large, read from the daemon's `tracked`
-/// line -- or why it is none.
+/// line ([`Tracked`]) -- or why it is none.
 fn tracked(line: &str) -> Result<(u64, u64), Error> {
-    let said = line
-        .find("TESTD tracked ")
-        .map(|at| line[at + "TESTD tracked ".len()..].trim_end_matches('\r'))
-        .ok_or_else(|| anyhow::anyhow!("the machine said {line:?}, not how full its table is"))?;
-    match said.split_whitespace().collect::<Vec<_>>()[..] {
-        [count, most] => match (count.parse(), most.parse()) {
-            (Ok(count), Ok(most)) => Ok((count, most)),
-            _ => bail!("the machine said {said:?}, which is no count of its table"),
-        },
-        _ => bail!("the machine could not say how full its table is: {said}"),
+    match Tracked::read(line) {
+        Some(Tracked::Counted(Connections { count, most })) => Ok((count, most)),
+        Some(Tracked::Failed(why)) => {
+            bail!("the machine could not say how full its table is: {why}")
+        }
+        None => bail!("the machine said {line:?}, not how full its table is"),
     }
 }
 
@@ -105,7 +102,7 @@ pub(crate) fn counted(
 
 /// Whether `line` is the daemon's answer to `tracked`.
 fn said_tracked(line: &str) -> bool {
-    line.contains("TESTD tracked ")
+    Tracked::read(line).is_some()
 }
 
 /// Why a flood that took the table from `before` to `after` -- each its
@@ -131,7 +128,7 @@ mod tests {
 
     use anyhow::Error;
 
-    use super::{COUNTING, FLOODING, counted, flooded, overfilled, tracked};
+    use super::{COUNTING, FLOODING, counted, flooded, overfilled, said_tracked, tracked};
 
     /// A daemon that answers what it is told from a script, in order, and
     /// keeps what it was told.
@@ -270,17 +267,17 @@ mod tests {
 
     #[test]
     fn what_is_no_count_is_said_as_such() {
-        assert_eq!(tracked("TESTD tracked 1 2").ok(), Some((1, 2)));
-        for line in ["TESTD tracked many 2", "TESTD tracked 1 most"] {
+        assert_eq!(tracked("TESTD tracked 1 2\r").ok(), Some((1, 2)));
+        // A count that is none, and another line, are no answer to it.
+        for line in [
+            "TESTD tracked many 2",
+            "TESTD tracked 1 most",
+            "TESTD way 9.9.9.9 lte",
+        ] {
+            assert!(!said_tracked(line), "{line}");
             let said = atomos_error::said(tracked(line).expect_err("no count").as_ref());
-            assert!(said.contains("no count of its table"), "{said}");
+            assert!(said.contains("not how full"), "{said}");
         }
-        let said = atomos_error::said(
-            tracked("TESTD way 9.9.9.9 lte")
-                .expect_err("another line")
-                .as_ref(),
-        );
-        assert!(said.contains("not how full"), "{said}");
     }
 
     #[test]

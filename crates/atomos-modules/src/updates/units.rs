@@ -1437,6 +1437,27 @@ mod tests {
         );
     }
 
+    /// The updater's settings the build cannot write.
+    ///
+    /// Verifies: REQ-UPDATE-186. Technique: partition -- a cluster's name
+    /// with a space in it, which the updater would not read. Oracle:
+    /// specification -- the build refuses it with the updater's own
+    /// refusal, as this module's, and writes nothing.
+    #[test]
+    fn settings_the_updater_would_refuse_are_not_written() {
+        let mut config = clustered();
+        if let Some(cluster) = config.cluster.as_mut() {
+            cluster.name = "ber lin".to_owned();
+        }
+        let published = config.published.as_ref().expect("signed for");
+        let refused = crate::updates::told(&config, published).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "updates: the updater would refuse these settings: line 3 of the update's settings, \
+             \"cluster ber lin\", is not a name, a space and a value"
+        );
+    }
+
     /// A server of a site's cluster's restart into a version written.
     ///
     /// Requirement: roadmap M5.244 -- a member restarts into a new version
@@ -1454,8 +1475,8 @@ mod tests {
         // The program told the cluster, which it asks the administrator's
         // word on the quorum for, read by its own reader.
         let published = config.published.as_ref().expect("signed for");
-        let told = atomos_update::settings::read(&crate::updates::settings(&config, published))
-            .expect("read");
+        let told = crate::updates::told(&config, published).expect("written");
+        let told = atomos_update::settings::read(&told).expect("read");
         assert_eq!(told.cluster.as_deref(), Some("berlin"));
         let rootfs = written_of(&config);
         for slot in SLOTS {

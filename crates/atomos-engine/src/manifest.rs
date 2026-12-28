@@ -20,8 +20,6 @@ use std::io::Write;
 use atomos_cryptography::digest::Sha256;
 use atomos_debian::relation::{Operator, Relation};
 use atomos_debian::status;
-use atomos_modulekit::migration::Component;
-use atomos_modulekit::migration::vector::{Unreadable, Vector};
 use atomos_modulekit::packages::Built;
 use atomos_modulekit::rootfs::Rootfs;
 use serde::{Deserialize, Serialize};
@@ -570,8 +568,9 @@ pub struct LaidFile {
 
 /// The package tooling a finished image does without (Q-402, decision
 /// 0064): what was taken out, and what of it stayed because the image needs
-/// it.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+/// it. Read back as it is written, and in no other form (decision 0082).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Tooling {
     /// The packages taken out, by name. `packages` still names each: it is
     /// what dpkg installed, and the lock list a build from this record lays.
@@ -581,7 +580,8 @@ pub struct Tooling {
 }
 
 /// A package of the tooling that stayed in the image.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Kept {
     /// Its name.
     pub package: String,
@@ -733,96 +733,6 @@ pub(crate) fn needed(
             fixed: atomos_image::disk::BOOT_DISK,
         },
     )
-}
-
-/// The version the record `record` names (Q-325), as the names of a slot
-/// and of a UKI carry it: what `atomos install` and `atomos test` name the
-/// system they write into slot A with. Nothing where the text is no record,
-/// or names no version a slot's name can carry.
-#[must_use]
-pub fn version(record: &str) -> Option<String> {
-    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
-    let version = record["version"].as_str()?;
-    atomos_image::disk::version_of(&atomos_image::disk::version_name(version)).map(str::to_owned)
-}
-
-/// What the image of the record `record` declares of whom its machine trusts
-/// and how it brakes, as its build recorded it ([`Manifest::declaration`]).
-/// Nothing where the text is no record, or declares nothing.
-#[must_use]
-pub fn declaration(record: &str) -> Option<String> {
-    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
-    record["declaration"]
-        .as_str()
-        .filter(|declaration| !declaration.is_empty())
-        .map(str::to_owned)
-}
-
-/// The generation vector of the build the record `record` is of: the
-/// generation of each of `components` that its packages carry, each read by
-/// the component's carrier ([`Vector::carried`], roadmap M16.2) -- what
-/// `atomos publish` chains a machine's versions by (decision 0098) and the
-/// migrations' planner plans from. Nothing where the text is no record, or
-/// names no packages.
-///
-/// # Errors
-///
-/// The inner [`Unreadable`], where a carrier is installed at a version no
-/// generation can be read from.
-pub fn generations<'a>(
-    record: &str,
-    components: impl IntoIterator<Item = &'a Component>,
-) -> Option<Result<Vector, Unreadable>> {
-    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
-    let packages: std::collections::BTreeMap<&str, &str> = record["packages"]
-        .as_array()?
-        .iter()
-        .filter_map(|package| Some((package["name"].as_str()?, package["version"].as_str()?)))
-        .collect();
-    Some(Vector::carried(components, |name| {
-        packages.get(name).copied()
-    }))
-}
-
-/// The packages the image of the record `record` keeps, by name: every one
-/// installed but those the removal of its package tooling took out
-/// ([`Tooling::removed`]), which [`Manifest::packages`] still names.
-/// Nothing where the text is no record, or names no packages.
-#[must_use]
-pub fn kept(record: &str) -> Option<std::collections::BTreeSet<String>> {
-    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
-    let removed: Vec<&str> = record["tooling"]["removed"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(atomos_json::Value::as_str)
-        .collect();
-    let packages = record["packages"].as_array()?;
-    Some(
-        packages
-            .iter()
-            .filter_map(|package| package["name"].as_str())
-            .filter(|name| !removed.contains(name))
-            .map(str::to_owned)
-            .collect(),
-    )
-}
-
-/// What the image of the record `record` needs of a machine's hardware.
-/// Nothing where the text is no record, or carries no requirements.
-#[must_use]
-pub fn requirements(record: &str) -> Option<atomos_hardware::requirements::Requirements> {
-    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
-    atomos_json::from_value(record.get("requirements")?.clone()).ok()
-}
-
-/// The reasons the record `record` says the configuration acknowledged its
-/// hardware's findings with ([`Manifest::hardware_warnings`]). Nothing where
-/// the text is no record, or carries none.
-#[must_use]
-pub fn acknowledged(record: &str) -> Option<atomos_config::requirements::Acknowledged> {
-    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
-    atomos_json::from_value(record.get("hardware_warnings")?.clone()).ok()
 }
 
 /// Every package `dpkg` says is installed, by name, with its checksum as the
@@ -1117,7 +1027,7 @@ impl Finished {
 pub(crate) mod tests {
     use std::io::Write as _;
 
-    use super::{Finished, Hashing, TOGETHER, digest, digest_of, generations};
+    use super::{Finished, Hashing, TOGETHER, digest, digest_of};
 
     /// The record of a build of `gw`, a machine alone in its project, begun
     /// as a build begins it ([`super::Manifest::of`]) from a UKI and a
@@ -1434,58 +1344,6 @@ pub(crate) mod tests {
         assert_eq!(crate::moment::recorded(moment), "2026-12-09T01:30:59Z");
         // Q-325: the version is the same moment to the minute.
         assert_eq!(crate::moment::versioned(moment), "20261209T0130Z");
-        assert_eq!(
-            super::version(r#"{"version": "20261209T0130Z"}"#).as_deref(),
-            Some("20261209T0130Z")
-        );
-        for unversioned in [
-            "{}",
-            "not JSON",
-            r#"{"version": "a b"}"#,
-            r#"{"version": 1}"#,
-        ] {
-            assert_eq!(super::version(unversioned), None, "{unversioned}");
-        }
-        // The packages the image keeps: what dpkg installed but what the
-        // removal of the tooling took out, a record without tooling keeping
-        // all it names.
-        let kept =
-            |record: &str| super::kept(record).map(|kept| kept.into_iter().collect::<Vec<_>>());
-        assert_eq!(
-            kept(
-                r#"{"packages": [{"name": "dpkg"}, {"name": "libzstd1"}, {"version": "1"}],
-                    "tooling": {"removed": ["dpkg", 7]}}"#
-            ),
-            Some(vec!["libzstd1".to_owned()])
-        );
-        assert_eq!(
-            kept(r#"{"packages": [{"name": "dpkg"}]}"#),
-            Some(vec!["dpkg".to_owned()])
-        );
-        for unpackaged in ["{}", "not JSON", r#"{"packages": "dpkg"}"#] {
-            assert_eq!(kept(unpackaged), None, "{unpackaged}");
-        }
-        // What the image needs, and how a machine below it is told so: read
-        // back as written, nothing from a record without them.
-        let acknowledged = atomos_config::requirements::Acknowledged {
-            reasons: [("below-recommended-memory".to_owned(), "a lab".to_owned())].into(),
-        };
-        let requirements = atomos_hardware::requirements::Requirements::default();
-        let record = atomos_json::json!({
-            "requirements": requirements,
-            "hardware_warnings": acknowledged,
-        })
-        .to_string();
-        assert_eq!(super::requirements(&record), Some(requirements));
-        assert_eq!(super::acknowledged(&record), Some(acknowledged));
-        for without in [
-            "{}",
-            "not JSON",
-            r#"{"requirements": 1, "hardware_warnings": 1}"#,
-        ] {
-            assert_eq!(super::requirements(without), None, "{without}");
-            assert_eq!(super::acknowledged(without), None, "{without}");
-        }
     }
 
     #[test]
@@ -1560,12 +1418,13 @@ pub(crate) mod tests {
         // Written down, it is read back as every reader reads it.
         let written = begun.json();
         assert!(written.ends_with("}\n"), "{written}");
-        assert_eq!(super::requirements(&written), Some(needs));
-        assert_eq!(super::acknowledged(&written), Some(begun.hardware_warnings));
-        assert_eq!(super::version(&written).as_deref(), Some("20261209T0130Z"));
+        let read_back = crate::recorded::Head::read(&written).expect("a record");
+        assert_eq!(read_back.requirements(), &needs);
+        assert_eq!(read_back.acknowledged(), &begun.hardware_warnings);
+        assert_eq!(read_back.version(), Some("20261209T0130Z"));
         // A machine that takes no updates declares nothing.
         assert_eq!(begun.declaration, "");
-        assert_eq!(super::declaration(&written), None);
+        assert_eq!(read_back.declaration(), None);
         let finished = Finished::read(&written).expect("a record");
         assert_eq!(finished.sha256s(|format| format == "root"), [root.sha256]);
 
@@ -1610,8 +1469,8 @@ pub(crate) mod tests {
             Vec::new(),
         );
         assert_eq!(begun.declaration, lines);
-        assert_eq!(super::declaration(&begun.json()), Some(lines));
-        assert_eq!(super::declaration("no record"), None);
+        let read_back = crate::recorded::Head::read(&begun.json()).expect("a record");
+        assert_eq!(read_back.declaration(), Some(lines.as_str()));
     }
 
     #[test]
@@ -1638,68 +1497,5 @@ pub(crate) mod tests {
             digest_of(&mut large.as_slice()).expect("read"),
             digest(&large)
         );
-    }
-
-    /// A package of `name` at `version`, as the record of a build names it.
-    fn installed(name: &str, version: &str) -> super::Package {
-        super::Package {
-            name: name.to_owned(),
-            version: version.to_owned(),
-            architecture: "amd64".to_owned(),
-            sha256: None,
-            url: None,
-            built_from: None,
-            source: None,
-            built_using: Vec::new(),
-            static_built_using: Vec::new(),
-        }
-    }
-
-    /// Verifies: REQ-MIGRATIONS-55. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_record_s_generations_are_its_carried_components_at_their_packages_versions() {
-        use atomos_modulekit::migration::Component;
-        use atomos_modulekit::migration::names::{Generation, Name};
-        use atomos_modulekit::migration::rules::Compatibility;
-        use atomos_modulekit::migration::vector::{Carrier, Granularity, Vector};
-        let release =
-            Component::new(Name::new("release"), Compatibility::OWN).carried_by(Carrier::Package {
-                name: "base-files",
-                granularity: Granularity::Major,
-            });
-        let pools =
-            Component::new(Name::new("pools"), Compatibility::OWN).carried_by(Carrier::Package {
-                name: "atomos-openzfs",
-                granularity: Granularity::Minor,
-            });
-        let components = [release, pools];
-        // Partition: a record carrying both, one carrying one, one
-        // carrying a carrier at a version that says no generation, and a
-        // text that is no record.
-        let mut record = a_record();
-        record.packages = vec![
-            installed("atomos-openzfs", "1:2.4.5-1"),
-            installed("base-files", "13.8"),
-            installed("bash", "5.2.37-2"),
-        ];
-        assert_eq!(
-            generations(&record.json(), &components),
-            Some(Ok(Vector::new()
-                .with(Name::new("pools"), Generation::of(&[2, 4]))
-                .with(Name::new("release"), Generation::of(&[13]))))
-        );
-        record.packages = vec![installed("base-files", "14.1")];
-        assert_eq!(
-            generations(&record.json(), &components),
-            Some(Ok(
-                Vector::new().with(Name::new("release"), Generation::of(&[14]))
-            ))
-        );
-        record.packages = vec![installed("base-files", "unstable")];
-        assert!(matches!(
-            generations(&record.json(), &components),
-            Some(Err(unreadable)) if unreadable.version == "unstable"
-        ));
-        assert_eq!(generations("not a record", &components), None);
     }
 }

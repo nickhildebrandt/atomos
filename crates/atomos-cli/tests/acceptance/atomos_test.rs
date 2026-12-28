@@ -13,6 +13,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_provider_simulator::{Concentrator, Proof};
+use atomos_test_world::said::{Broken, BrokenSummary, Outcome, Summary};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
@@ -765,58 +766,61 @@ pub(crate) fn broke_as_it_should_on(
 ) {
     // What it said until its daemon's first summary: the boot, and every
     // claim asked once before anything was broken.
+    let mut through = 0;
     let holding = said
-        .find("TESTD summary ")
-        .and_then(|at| said[at..].find('\n').map(|end| &said[..at + end]))
+        .split_inclusive('\n')
+        .find_map(|line| {
+            through += line.len();
+            matches!(
+                Summary::read(line.trim_end_matches('\n')),
+                Some(Summary::Machine { .. })
+            )
+            .then(|| &said[..through])
+        })
         .unwrap_or_else(|| panic!("the daemon did not report before it broke:\n{}", tail(said)));
     every_claim_it_makes_about_itself(holding, not_built, 20);
     nothing_failed_to_start(holding);
     // Once each: the journal says on the console again what the daemon said.
     let lines: Vec<&str> = reported(said)
         .into_iter()
-        .filter(|line| line.starts_with("TESTD broken "))
+        .filter(|line| Broken::read(line).is_some() || BrokenSummary::read(line).is_some())
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect();
     assert!(
-        lines
-            .iter()
-            .any(|line| line.starts_with("TESTD broken summary ")),
+        lines.iter().any(|line| BrokenSummary::read(line).is_some()),
         "the breaking run did not end:\n{}",
         tail(said)
     );
     // For whoever runs it by hand, with --nocapture: what was broken how.
     println!("{}", lines.join("\n"));
-    let held_here = |line: &str| {
-        unbreakable
-            .iter()
-            .any(|(claim, _)| line.starts_with(&format!("TESTD broken held {claim} ")))
-    };
+    let broken: Vec<(&str, Broken)> = lines
+        .iter()
+        .filter_map(|line| Broken::read(line).map(|broken| (*line, broken)))
+        .collect();
+    let held = |claim: &str, broken: &Broken| broken.outcome == Outcome::Held && broken.id == claim;
     for (claim, why) in unbreakable {
         assert!(
-            lines
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD broken held {claim} "))),
+            broken.iter().any(|(_, broken)| held(claim, broken)),
             "{claim} is not unbreakable here, where {why}:\n{}",
             lines.join("\n")
         );
     }
-    let wrong: Vec<&&str> = lines
+    let wrong: Vec<&str> = broken
         .iter()
-        .filter(|line| {
-            (line.starts_with("TESTD broken held ") && !held_here(line))
-                || line.starts_with("TESTD broken unmended ")
+        .filter(|(_, broken)| match broken.outcome {
+            Outcome::Held => !unbreakable.iter().any(|(claim, _)| held(claim, broken)),
+            Outcome::Unmended => true,
+            Outcome::Failed | Outcome::None => false,
         })
+        .map(|(line, _)| *line)
         .collect();
-    let unbroken: Vec<&&str> = lines
+    let unbroken: Vec<&str> = broken
         .iter()
-        .filter(|line| {
-            // Why, after the tab, escaped as the daemon writes it.
-            line.starts_with("TESTD broken none ")
-                && line.split_once('\t').is_some_and(|(_, why)| {
-                    atomos_test_world::unescape(why).starts_with("no breaker for a ")
-                })
+        .filter(|(_, broken)| {
+            broken.outcome == Outcome::None && broken.why.starts_with("no breaker for a ")
         })
+        .map(|(line, _)| *line)
         .collect();
     assert!(
         wrong.is_empty(),
