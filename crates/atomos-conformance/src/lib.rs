@@ -115,6 +115,7 @@ mod said_tests;
 mod search;
 mod secrets;
 mod settings;
+mod shipped;
 pub mod specification;
 mod starters;
 pub mod surfaces;
@@ -445,7 +446,8 @@ pub enum Set {
     Docs,
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
     /// configuration, as the index holds them, the direction between the
-    /// crates, and who links a program's library.
+    /// crates, who links a program's library, and what a release ships
+    /// links.
     Deps,
 }
 
@@ -612,6 +614,7 @@ pub const RULES: &[Rule] = &[
     manifests::WORKSPACE_NAMES,
     direction::RULE,
     program_libraries::RULE,
+    shipped::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
     domains::DECLARED,
@@ -1038,6 +1041,7 @@ mod tests {
                 "C-WORKSPACE-1",
                 "C-CRATES-2",
                 "C-DEPS-3",
+                "C-CRATES-4",
                 "C-DEPS-2",
                 "C-MANIFEST-1",
                 "C-CRATES-3",
