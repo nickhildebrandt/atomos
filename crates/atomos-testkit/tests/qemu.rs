@@ -92,6 +92,12 @@ mod sandboxed;
 #[path = "qemu/blocked.rs"]
 mod blocked;
 
+// The control group hierarchy favouring dynamic modifications where the
+// desktop's line asks it, and not where the line leaves the word out
+// (rule R22.51): a seam of its own.
+#[path = "qemu/favoured.rs"]
+mod favoured;
+
 // A module only a soft dependency asks for, refused by the kernel, and the
 // same module as a driver's need (roadmap M15.71): a seam of its own.
 #[path = "qemu/soft_dependencies.rs"]
