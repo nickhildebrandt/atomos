@@ -135,6 +135,8 @@
 //! follows, no run of the input that is no word of the reader's -- judged
 //! by the one oracle of every reader's property tests and fuzz targets:
 //! [`withheld`].
+//! And whether two files hold the same bytes, a raw disk of twenty
+//! gigabytes compared a mebibyte at a time for what it holds: [`sparse`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -199,6 +201,7 @@ pub mod served;
 pub mod shallow;
 pub mod simulation;
 pub mod sockets;
+pub mod sparse;
 pub mod stepped;
 pub mod systemd;
 pub mod timed;
