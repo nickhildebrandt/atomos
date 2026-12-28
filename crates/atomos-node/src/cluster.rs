@@ -645,6 +645,15 @@ mod tests {
         root
     }
 
+    /// An image's root in `directory`, its text of what the machine holds
+    /// of its own saying nothing beyond the floor and the room.
+    fn owning_nothing(directory: &tempfile::TempDir) -> &Path {
+        let own = directory.path().join(atomos_init::layers::OWN_MEMORY_TEXT);
+        std::fs::create_dir_all(own.parent().expect("a directory")).expect("made");
+        std::fs::write(&own, "held 0\nabove 2147483648 0\nbefore 0 0 0\n").expect("written");
+        directory.path()
+    }
+
     fn entry() -> (Cluster, Vec<u8>) {
         let cluster = Cluster::made("office", SystemTime::now()).expect("made");
         let entry = cluster.entry().expose_secret().to_vec();
@@ -733,7 +742,7 @@ mod tests {
             joined: &written,
             reserved: &reserved,
             kernel: Path::new(KERNEL),
-            image: directory.path(),
+            image: owning_nothing(&directory),
             cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
@@ -1035,7 +1044,7 @@ mod tests {
             joined: &joined,
             reserved: &reserved,
             kernel: Path::new(KERNEL),
-            image: directory.path(),
+            image: owning_nothing(&directory),
             cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
@@ -1145,7 +1154,7 @@ mod tests {
             joined: &joined,
             reserved: &reserved,
             kernel: Path::new(KERNEL),
-            image: directory.path(),
+            image: owning_nothing(&directory),
             cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,

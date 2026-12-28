@@ -23,6 +23,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=exec
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-dyndns
 Restart=on-failure
 DynamicUser=yes
