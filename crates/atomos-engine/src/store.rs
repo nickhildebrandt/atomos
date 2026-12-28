@@ -1637,7 +1637,11 @@ fn of_length(length: Option<u64>, bytes: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cache, remembered_under, sealed};
+    use proptest::prelude::{any, prop};
+
+    use super::{
+        Cache, opened_test_image, remembered_under, sealed, sealed_test_image, test_image_name,
+    };
 
     #[test]
     fn a_remembered_time_past_what_the_clock_holds_is_a_miss() {
@@ -1811,5 +1815,94 @@ mod tests {
         assert_eq!(leases(), 1, "held by the fresh clone");
         drop(fresh);
         assert_eq!(leases(), 0, "given up with the last");
+    }
+
+    /// Technique: equivalence partitions -- an entry as sealed, under
+    /// another name, a byte of its hash or of its body changed, cut short,
+    /// and shorter than its hash. Oracle: specification -- the hash noted in
+    /// front of every entry, of the name it is kept under and its bytes
+    /// (Q-080).
+    #[test]
+    fn an_entry_opens_as_its_body_under_its_own_name_alone_and_whole() {
+        let kept = sealed_test_image("a-b.efi", b"fitted");
+        assert_eq!(kept.len(), super::NOTED + 6);
+        assert_eq!(opened_test_image("a-b.efi", &kept), Some(&b"fitted"[..]));
+        assert_eq!(opened_test_image("a-x.efi", &kept), None, "another name");
+        let changed = |at: usize| {
+            let mut changed = kept.clone();
+            changed[at] ^= 0x80;
+            opened_test_image("a-b.efi", &changed).map(<[u8]>::to_vec)
+        };
+        assert_eq!(changed(0), None, "its hash");
+        assert_eq!(changed(super::NOTED), None, "its body");
+        assert_eq!(
+            opened_test_image("a-b.efi", &kept[..kept.len() - 1]),
+            None,
+            "cut short"
+        );
+        assert_eq!(
+            opened_test_image("a-b.efi", &kept[..super::NOTED - 1]),
+            None,
+            "no whole hash"
+        );
+        let empty = sealed_test_image("a-b.efi", b"");
+        assert_eq!(opened_test_image("a-b.efi", &empty), Some(&b""[..]));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Technique: property-based, any name and body, one byte changed
+        /// anywhere, and every proper prefix. Oracle: specification -- an
+        /// entry opens as the body it sealed under its own name, and as
+        /// nothing once anything of it is other than it was.
+        #[test]
+        fn a_sealed_entry_opens_as_its_body_and_nothing_else_of_it_opens(
+            name in ".{0,16}",
+            body in prop::collection::vec(any::<u8>(), 0..256),
+            at in any::<prop::sample::Index>(),
+        ) {
+            let kept = sealed_test_image(&name, &body);
+            proptest::prop_assert_eq!(opened_test_image(&name, &kept), Some(body.as_slice()));
+            proptest::prop_assert_eq!(opened_test_image(&format!("{name}."), &kept), None);
+            let mut changed = kept.clone();
+            changed[at.index(kept.len())] ^= 1;
+            proptest::prop_assert_eq!(opened_test_image(&name, &changed), None);
+            for end in 0..kept.len() {
+                proptest::prop_assert_eq!(opened_test_image(&name, &kept[..end]), None);
+            }
+        }
+    }
+
+    /// The seeds of the fuzz target `open_store_entry`
+    /// (`fuzz/corpus/open_store_entry`), each in the target's layout -- a
+    /// byte saying how long the name is, the name, and the entry -- with
+    /// its entry sealed by the store's own seal ([`sealed_test_image`]),
+    /// held byte for byte to what it writes now: `ATOMOS_BLESS=1 cargo test
+    /// -p atomos-engine --lib store::tests::the_fuzz_target` writes them
+    /// again. A test image as it is kept under its name, an empty one, one
+    /// kept under another name and one cut short: the first two open as
+    /// their bodies, the others are refused.
+    #[test]
+    fn the_fuzz_target_s_seeds_are_sealed_by_the_store_s_own_seal() {
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fuzz/corpus/open_store_entry");
+        let name = test_image_name(&[7; 32], b"shipped", b"testd", (None, None));
+        let length = u8::try_from(name.len()).expect("a name one byte counts");
+        let body = b"MZ, a test image fitted for the test daemon";
+        let image = sealed_test_image(&name, body);
+        let empty = sealed_test_image(&name, b"");
+        let elsewhere = sealed_test_image("another.sealed", body);
+        let cut = &image[..image.len() - 1];
+        for (file, entry, opens) in [
+            ("seed-image", image.as_slice(), Some(&body[..])),
+            ("seed-empty", empty.as_slice(), Some(&b""[..])),
+            ("seed-elsewhere", elsewhere.as_slice(), None),
+            ("seed-cut", cut, None),
+        ] {
+            let seed = [&[length][..], name.as_bytes(), entry].concat();
+            atomos_testkit::golden::held(corpus.join(file), &seed);
+            assert_eq!(opened_test_image(&name, entry), opens, "{file}");
+        }
     }
 }
