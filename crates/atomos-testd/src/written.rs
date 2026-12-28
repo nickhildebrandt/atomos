@@ -92,7 +92,7 @@ fn answered(record: &Path, parts: &Path, declared: &[&str], unrecorded: Option<&
 
 /// The layer whose `upper` directory is `layer`, read and written to
 /// `record` -- a path a line, escaped as the test world's fields are
-/// ([`atomos_test_world::escape`]: a backslash, a tab, a line feed and a
+/// ([`atomos_tsv::escape`]: a backslash, a tab, a line feed and a
 /// carriage return), so that each is one line and no two paths are
 /// written alike, and after a tab, where `when` knows it, how far into the
 /// start it came into the layer ([`into_the_start`]).
@@ -100,7 +100,7 @@ fn record(record: &Path, layer: &Path, when: &dyn Fn(&str) -> Option<u64>) -> Re
     use std::fmt::Write as _;
     let mut written = String::new();
     for path in held(layer)? {
-        let line = atomos_test_world::escape(&path);
+        let line = atomos_tsv::escape(&path);
         let _ = match when(&path) {
             Some(seconds) => writeln!(written, "{line}\t{seconds}"),
             None => writeln!(written, "{line}"),
@@ -204,7 +204,10 @@ fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
             _ => (line, None),
         })
         .filter(|(escaped, _)| {
-            let path = atomos_test_world::unescape(escaped);
+            // A path whose escape does not read is none foreseen: said.
+            let Ok(path) = atomos_tsv::unescape(escaped) else {
+                return true;
+            };
             !at_or_below(&path, WRITTEN)
                 && !declared.iter().any(|place| at_or_below(&path, place))
                 && !parts.lines().any(|part| path == part)
@@ -336,6 +339,15 @@ mod tests {
             judged("/etc/back\\\\slash\n", &["/etc/back\\slash"], ""),
             Answer::Ok(_)
         ));
+        // A path whose escape is none of the one escape's four: no path
+        // foreseen, said as recorded -- never read as some other path that
+        // might be declared.
+        assert_eq!(
+            judged("/var/a\\qb\n", &["/var/a"], ""),
+            Answer::Failed(
+                "the start wrote 1 beside /var and its declared paths: /var/a\\qb".to_owned()
+            )
+        );
     }
 
     /// Requirement: STD-STRUCT-27 -- the record holds each path the layer
@@ -343,7 +355,7 @@ mod tests {
     /// backslash in a name each escaped as the test world's fields are.
     /// Technique: equivalence partitioning of the name -- a tab, a line
     /// break, a backslash before `t`, and a plain name beside them. Oracle:
-    /// `atomos_test_world::escape`, and the record read back unescaped.
+    /// `atomos_tsv::escape`, and the record read back unescaped.
     #[test]
     fn the_record_writes_every_name_on_one_line_and_no_two_alike() {
         let place = tempfile::tempdir().expect("a place");
@@ -359,7 +371,11 @@ mod tests {
             written,
             "/etc/hostid\\n1\n/etc/machine-id\\tx\n/etc/machine-id\\\\tx\n/etc/plain\n"
         );
-        let read: Vec<String> = written.lines().map(atomos_test_world::unescape).collect();
+        let read: Vec<String> = written
+            .lines()
+            .map(|line| atomos_tsv::unescape(line).map(std::borrow::Cow::into_owned))
+            .collect::<Result<_, _>>()
+            .expect("the one escape");
         assert_eq!(
             read,
             [

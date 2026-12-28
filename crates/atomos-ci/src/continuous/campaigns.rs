@@ -90,7 +90,7 @@ pub fn read(text: &str) -> Result<Vec<Campaign>, Misread> {
     let mut campaigns = Vec::new();
     for row in CAMPAIGNS_FORM.rows(text) {
         let row = row.map_err(|refused| Misread {
-            line: refused.line,
+            line: refused.line(),
             why: atomos_error::said(&refused.misfit),
         })?;
         let wrong = |why: &str| Misread {
