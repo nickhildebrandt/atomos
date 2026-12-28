@@ -2352,7 +2352,7 @@ can test.
 | `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, the columns every character takes, from a table generated from the Unicode Character Database, and the one word wrap; and a transcript of the documentation, its notation read once and rendered for readers as the terminal showed it |
 | `atomos-terminal-input` | The bytes a terminal sends a program, read once: keys in xterm's and the Linux console's sequences and in kitty's keyboard protocol, SGR mouse reports, bracketed paste, focus and the replies to a program's queries, a sequence cut by a read held until it is whole and a lone Escape decided at one deadline |
 | `atomos-text` | Text: shaping, fonts and outlines, segmentation, bidi, paragraph layout |
-| `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts and categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
+| `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts, the one table each is said and shown by, and the categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
 | `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
@@ -3942,7 +3942,9 @@ inherited from the workspace, each by the crate it is:
   properties, unicode-bidi -- whose Unicode its tests hold to the tree's
   one database (decision 0397), so that the components, the editor and the
   terminal reach one bidirectional algorithm and one version of Unicode.
-- `atomos-catalogue` depends on nothing of this project: the shape of an
+- `atomos-catalogue` depends on `atomos-gettext` alone of this project, a
+  leaf of nothing, whose one message type names each verdict's word,
+  heading and count (rule 28): the shape of an
   entry of the catalogue of findings and the one severity (decision 0154,
   roadmap M3.114), which `atomos-config` declares its entries in and
   `atomos-output` says every finding by, so that no diagnostic is said
@@ -4013,7 +4015,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-grafana` depends of this project on `atomos-cryptography`, whose
   framed SHA-256 a uid is taken from, `atomos-error`, whose text of every
   cause a file that is no JSON is refused with, and `atomos-jsonpath`, whose
-  Normalized Path names a node of a person's dashboard the check refuses, and
+  Normalized Path names a node of a person's dashboard the check refuses,
+  `atomos-catalogue`, whose verdicts' one table a panel of verdicts and a
+  companion are said by, and
   of the libraries on `hex`, `serde`, `serde_json` and `thiserror`. It does no input or
   output: the configuration hands it a workload's declaration and a file's
   bytes, and writes what it answers (roadmap M5.167).
@@ -8347,6 +8351,8 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | The files the build makes over the finished image for its programs to read -- by the image's seven cache builders (`sandbox::Cache`, one of them) and by atomos (the journal's catalogue) -- and the build's own store of what it fetched and made (`store::Cache`) | `image_caches` for the phase that makes the image's, and `Cache` qualified by its module: `sandbox::Cache`, `store::Cache` | `image_caches` for the build's store; a bare `Cache` where both modules are in reach |
 | A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23), of the one type `atomos_status::Deviation`; §11e's prose keeps his verb, "departs". How one of the network's objects differs from what the reconciler held is that object's `departure` (`atomos_network_manager::departure::Departure`), what differs and not a deviation, which `Departed::deviation` alone makes the machine's deviation (the coordinator's ruling of 2026-12-28) | `departure` for the machine's deviation, `drift` -- the network's records keep `drift` until 47-netreconciler |
 | Whoever supplies a piece of software, as CycloneDX, NTIA and CISA say it (decision 0281) | `supplier` | `maker` |
+| How a subject stands, judged: a step of the one scale of `atomos status`, the dashboards, Settings, the seat and the plane's messages ([decision 0302](docs/decisions/0302-what-a-machine-says-of-itself.md), §6b) | `verdict`, one of fine, notice, warning, unknown, fault (`atomos_catalogue::status::Verdict`), said by its one table, `Verdict::presentation`; a protocol's own levels stay its words, apart from the scale: UPower's `WarningLevel` of a battery, none, low, critical, action (`atomos_settingsd::power::Warning`), whose critical is UPower's critically low, where the battery's row says fault | `level` for it, and `state` but for its number, `Verdict::state()`, the metric's; the research's `ok`, `hint` and `critical` for its steps; "not assessable" as unknown's word (it is its heading) |
+| How much one finding puts at stake (Q-617) | `severity`, one of low, medium, high, critical (`atomos_catalogue::Severity`), labelled beside a verdict: "severity: high" | `impact` for it (an entry's own impact is what a severity is weighed from); `critical` for a verdict |
 | A Debian userland a person develops and runs foreign programs in ([decision 0298](docs/decisions/0298-development-environments.md)) | `environment` (development environment in prose); every other sense is qualified: environment variables, a test environment, a build environment | `container`, `toolbox`, `box`, `devenv` |
 | The atomos Desktop's top bar, activities overview, dock and window switcher (roadmap M22.262), and fish as atomos adopts it, `aosh` (D-20261223-0426, -0659-2) | `desktop shell` (in prose; its identifier `de.ts13.atomos.DesktopShell`, its crates named for it from the repository's move), `the atomos Shell` -- two things, two names | `the atomos shell` or `the atomos Desktop's shell` for the desktop's; its former identifiers `de.ts13.atomos.Shell` and `atomos_shell_v1` |
 
@@ -8425,6 +8431,10 @@ find a fault without re-running it with prints added, and a clear message when
 something does not work — implemented as solidly as the build itself, so that
 atomos is usable and what it did can be followed. A message that leaves its
 reader guessing is a defect, like a wrong result.
+
+**How something stands is said on one scale** (§6b, "One scale of how
+something stands"): a verdict is said by its one table, fine to fault, and
+a finding's severity, labelled, is never read as one.
 
 **Every refusal says what can be done** (learned from OpenZFS, whose
 commands name a remedy with their errors; archreview-r35). This widens the
@@ -8696,8 +8706,9 @@ warning does: a refusal is an entry of the same catalogue, of the kind
 ## §6b The command line speaks one way
 
 Four rules, set by the owner as fixed parts of this contract (2026-10-10),
-the fifth, how another's text is shown (archreview R26-9, 2026-12-24), and
-the written standard of the `atomos` command line that completes them
+the fifth, how another's text is shown (archreview R26-9, 2026-12-24), the
+sixth, one scale of how something stands (decision 0302, amended
+2026-12-27), and the written standard of the `atomos` command line that completes them
 (2026-12-13, 2026-12-16). They hold for **every** atomos tool and command —
 building an image, writing one to a disk, checking a settings file,
 installing a machine — not for one of them.
@@ -8878,6 +8889,58 @@ point;
 `atomos-terminal-text`'s tests hold every file to its recorded SHA-256, and the columns to glibc's table over every Unicode scalar
 value; `atomos-output`'s property test hands the display any bytes through
 every entry and finds nothing that acts.
+
+### One scale of how something stands
+
+**A verdict is said by its one table, never as a literal** ([decision
+0302](docs/decisions/0302-what-a-machine-says-of-itself.md), amended
+2026-12-27; the coordinator's ruling C9-b). How a subject stands is one of
+five verdicts, `atomos_catalogue::status::Verdict`: fine, notice, warning,
+unknown, fault, numbered 0 to 4 in that order as the metric
+`atomos_check_state` numbers them, so that the worst of several is their
+greatest and an unknown ranks above a warning. Every surface that judges
+-- `atomos status`, Settings, the generated Grafana dashboards, the seat,
+the plane's messages -- says a verdict from the one table beside the type,
+`Verdict::presentation`: its word on every panel and in every row, a line,
+a cell or a label; its heading as a page's headline alone -- a finding's
+page, Settings' top line, the home page -- ("Normal operation",
+"Recommendations", "Attention required", "Not assessable", "Fault: act
+now"; the coordinator, 2026-12-27 21:05); its count ("2 warnings");
+its colour, green, blue, amber, grey or red, drawn in the surface's own
+palette and never the only carrier; and its mark, the ASCII character a
+line of text begins with where no colour is shown. Each text is a message
+(atomos-gettext's `Message`, context `verdict`): in English on the command
+line, in the journal and in the plane's messages, translated where
+Settings and the seat speak the person's language. One column is still
+missing, the priority a finding of each verdict is said at in the journal:
+the priority's type is `atomos-journal`'s, which links `atomos-syscall`,
+and the catalogue, beneath `atomos-output`, reaches no system call
+(decision 0200); it becomes a column once a block of its own has moved the
+type into `atomos-error`, every user naming it there (§5d rule 11 refuses a
+re-export). A panel
+that shows verdicts by their numbers maps every step to its word and colour
+from the table.
+
+**A finding's severity is another scale, and labelled.** A severity
+(`atomos_catalogue::Severity`, Q-617: low, medium, high, critical) says
+what one finding puts at stake, not how a subject stands. "Critical" is a
+step of it alone; beside a verdict it is said labelled, "severity: high",
+never as a bare word a person could read as a verdict. A finding whose
+entry declares a severity and no verdict takes `Severity::verdict`'s:
+critical a fault, high a warning, medium and low a notice; an entry that
+declares its verdict at each bound, as every runtime entry does, keeps it.
+A threshold of the plane's delivery or of Do Not Disturb is written as
+verdicts (`>= warning`, `== fault`), never as severities.
+
+**Enforcement:** by construction: the table is one `match` over the
+type, so that a step without its row does not compile, and
+`Verdict::word` is its row's message; the dashboards' value mapping is
+made from `Verdict::ALL`, which its test holds to every state, 0 to 4;
+the tests of the table, of `atomos status`'s pages and of the generated
+panel of verdicts hold each to the table (REQ-STATUS-22); the surfaces
+still to come are each a requirement of their own, carried by the row
+that builds them (REQ-STATUS-24 to REQ-STATUS-27); a surface that writes
+a verdict's word, mark or colour of its own: review.
 
 ### One switch for detail
 
