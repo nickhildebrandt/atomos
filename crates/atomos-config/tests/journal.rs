@@ -72,11 +72,13 @@ fn kept_for(claim: &Expectation) -> &str {
 /// nothing by age itself, `atomos-time-retain-journal` is told the days,
 /// its timer runs, and its last run ended well (review 2's second finding:
 /// a unit that fails every hour, or holds what its days would remove, is
-/// no journal kept for its days).
+/// no journal kept for its days). The days are the first operand, after
+/// the options before the operands (`--optional` where the journal is on a
+/// pool).
 fn kept_for_days(days: u32) -> String {
     format!(
         "test \"$value\" = 0 && systemctl show -P ExecStart atomos-time-retain-journal.service \
-         | grep -qF 'argv[]=/usr/lib/atomos/atomos-time retain-journal {days} ' && systemctl \
+         | grep -qE 'argv\\[\\]=/usr/lib/atomos/atomos-time retain-journal (-[^ ]+ )*{days} ' && systemctl \
          is-active --quiet atomos-time-retain-journal.timer && test \"$(systemctl show -P Result \
          atomos-time-retain-journal.service)\" = success"
     )
@@ -436,7 +438,7 @@ fn read_by_whom_holds(script: &str, split: bool, leaks: bool) -> bool {
                 "{seen}; arguments=\"-- --directory=/var/log/journal --quiet --output=cat \
                  --identifier=atomos-claim\"; case \"$1\" in journal-says) [ \"$2 $3 $4\" = \
                  '--within 30 --line' ] || exit 2; line=$5; shift 5; [ \"$*\" = \"$arguments\" ] \
-                 || exit 2; seen | grep -qxF \"$line\";; read-journal) shift; [ \"-- $*\" = \
+                 || exit 2; seen | grep -qxF \"$line\";; read-journal) shift; [ \"$*\" = \
                  \"$arguments\" ] || exit 2; seen;; *) exit 2;; esac"
             ),
         ),

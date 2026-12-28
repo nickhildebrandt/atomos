@@ -541,4 +541,24 @@ mod tests {
         assert_eq!(super::waited(120), "/usr/lib/atomos/atomos-time wait 120");
         assert_eq!(super::waited(0), "/usr/lib/atomos/atomos-time wait 0");
     }
+
+    /// Verifies: REQ-ARG-17. Technique: boundary -- no seconds and the most
+    /// a claim waits. Oracle: specification (the words the wait writes;
+    /// atomos-time's own tests read the golden by its tree as its `wait`).
+    #[test]
+    fn the_wait_s_words_are_held_for_the_time_service_s_tree() {
+        let mut starts: Vec<Vec<String>> = Vec::new();
+        for seconds in [0, u32::MAX] {
+            let line = super::waited(seconds);
+            let words: Vec<&str> = line.split(' ').collect();
+            assert_eq!(words.first(), Some(&super::PROGRAM), "{line}");
+            starts.push(words[1..].iter().map(|word| (*word).to_owned()).collect());
+        }
+        atomos_testkit::command_line::held_starts(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+            atomos_programs::TIME.name,
+            "wait",
+            &starts,
+        );
+    }
 }
