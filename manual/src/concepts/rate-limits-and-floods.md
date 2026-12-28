@@ -34,6 +34,7 @@ firewall writes its rules from:
 | --- | --- | --- | --- |
 | DNS, the resolver | address, every packet | 200 a second, 100 at once | several times a browser opening a page of fifty hosts, two orders of magnitude below what a reflection attack needs |
 | DNS over TCP | address, every new connection | 200 a second, 100 at once | the resolver's own ceiling, counted by connection: a question over TCP is a handshake and several packets |
+| DNS over TLS | address, every new connection | 200 a second, 100 at once | the resolver's own ceiling, counted by connection: a client keeps one open and asks over it, and a new one costs the resolver a handshake |
 | DHCP | hardware address, every request | 60 a minute, 5 at once | a machine rebooting in a loop is still served, and nowhere near what exhausting a pool takes |
 | NTP, the clock | address, every packet | 60 a minute, 8 at once | sixty times a client's most eager poll, with the burst of a client starting up (iburst) |
 | NTS key exchange | address, every new connection | 30 a minute, 5 at once | a machine restarting its clock in a loop is still served; each exchange is a TLS handshake a flood pays for |

@@ -356,17 +356,29 @@ fn alternatives(tree: &mut Rootfs) -> Result<(), Error> {
 }
 
 /// The name of the directory the list `text` is laid out in: the digest of
-/// the list and of decision 0026's tables, which the accounts written
-/// beside its packages are made by ([`accounts`]) -- a changed table is a
-/// new directory, as a changed list is.
+/// the list, of decision 0026's tables, which the accounts written beside
+/// its packages are made by, and of atomos's own accounts written after
+/// them ([`accounts`]) -- a changed table is a new directory, as a changed
+/// list is.
 fn named(text: &str) -> String {
     let tables = [
         text,
         atomos_config::accounts::PASSWD,
         atomos_config::accounts::GROUP,
         atomos_config::accounts::PACKAGED,
+        &own_accounts(),
     ];
     hex::encode(&atomos_cryptography::digest::content(tables.concat().as_bytes())[..8])
+}
+
+/// The names of the accounts atomos makes for itself
+/// ([`atomos_config::accounts::ATOMOS`]), a line each: what [`accounts`]
+/// writes after the packages', and [`named`] names the directory by.
+fn own_accounts() -> String {
+    atomos_config::accounts::ATOMOS
+        .iter()
+        .map(|own| [own.name, "\n"].concat())
+        .collect()
 }
 
 /// The accounts and the groups the packages named `pinned` make, by
@@ -376,6 +388,10 @@ fn named(text: &str) -> String {
 /// ruleset names, among them. Their maintainer scripts would make them, and
 /// none runs here; so they are written beneath [`ACCOUNTS`] as lines of
 /// `/etc/passwd` and `/etc/group`, for the tests to add to the machine's.
+/// After them, every account atomos makes for itself
+/// ([`atomos_config::accounts::ATOMOS`]), each with a group of its own: the
+/// resolver front's, which the router's ruleset names by `meta skuid`,
+/// among them.
 ///
 /// Their ids are given as `adduser --system` gives a package's: each the
 /// first free from 100 on, past base-passwd's, an account's own group the
@@ -417,6 +433,16 @@ fn accounts(tree: &mut Rootfs, pinned: &[&str]) -> Result<(), Error> {
                 "{name}:x:{next}:{of}::/nonexistent:/usr/sbin/nologin\n"
             ));
         }
+    }
+    for name in atomos_config::accounts::ATOMOS.iter().map(|own| own.name) {
+        while taken.contains(&next) {
+            next += 1;
+        }
+        taken.insert(next);
+        group.push(format!("{name}:x:{next}:\n"));
+        passwd.push(format!(
+            "{name}:x:{next}:{next}::/nonexistent:/usr/sbin/nologin\n"
+        ));
     }
     for (file, lines) in [("passwd", passwd), ("group", group)] {
         tree.write(
@@ -872,6 +898,7 @@ pub(crate) mod tests {
             atomos_config::accounts::PASSWD.as_bytes(),
             atomos_config::accounts::GROUP.as_bytes(),
             atomos_config::accounts::PACKAGED.as_bytes(),
+            super::own_accounts().as_bytes(),
         ]
         .concat();
         assert_eq!(
@@ -881,12 +908,15 @@ pub(crate) mod tests {
             ))
         );
         // The test archive's packages make no account: the files are there,
-        // and empty.
+        // and hold atomos's own alone.
         for file in ["passwd", "group"] {
+            let written =
+                std::fs::read_to_string(laid.join(ACCOUNTS.trim_start_matches('/')).join(file))
+                    .expect("written");
             assert_eq!(
-                std::fs::read(laid.join(ACCOUNTS.trim_start_matches('/')).join(file))
-                    .expect("written"),
-                b""
+                written.lines().count(),
+                atomos_config::accounts::ATOMOS.len(),
+                "{written}"
             );
         }
         assert_eq!(
@@ -1212,8 +1242,10 @@ pub(crate) mod tests {
     /// Verifies: decision 0077, amended 2026-12-27 (the accounts the
     /// packages make). Technique: partition -- an account with a group of
     /// its own, an account without one, a group without an account, a
-    /// package that makes none, and a maker the list does not pin. Oracle: specification (decision 0026's
-    /// table, and the ids `adduser --system` gives).
+    /// package that makes none, a maker the list does not pin, and atomos's
+    /// own accounts after them. Oracle: specification (decision 0026's
+    /// table, `atomos_config::accounts::ATOMOS`, and the ids `adduser
+    /// --system` gives).
     #[test]
     fn the_accounts_the_pinned_packages_make_are_written_beside_them_with_ids_of_their_own() {
         let mut tree = Rootfs::new();
@@ -1234,14 +1266,39 @@ pub(crate) mod tests {
         // base-passwd's accounts nor its groups hold (`users` is 100):
         // openssh-client's group `_ssh`, which has no account, then
         // openssh-server's account `sshd`, which has no group.
-        assert_eq!(
-            read("passwd"),
-            format!(
+        let own = atomos_config::accounts::ATOMOS;
+        let (passwd, group) = (read("passwd"), read("group"));
+        assert!(
+            passwd.starts_with(&format!(
                 "sshd:x:102:{NOGROUP}::/nonexistent:/usr/sbin/nologin\n\
                  unbound:x:103:103::/nonexistent:/usr/sbin/nologin\n"
-            )
+            )),
+            "{passwd}"
         );
-        assert_eq!(read("group"), "_ssh:x:101:\nunbound:x:103:\n");
+        assert!(
+            group.starts_with("_ssh:x:101:\nunbound:x:103:\n"),
+            "{group}"
+        );
+        // Then atomos's own, each with a group of its own, from the next
+        // free id on: the resolver front's, which the router's ruleset
+        // names, among them.
+        assert_eq!(passwd.lines().count(), 2 + own.len(), "{passwd}");
+        assert_eq!(group.lines().count(), 2 + own.len(), "{group}");
+        let first = own.first().expect("atomos makes accounts").name;
+        assert!(
+            passwd.contains(&format!(
+                "\n{first}:x:104:104::/nonexistent:/usr/sbin/nologin\n"
+            )),
+            "{passwd}"
+        );
+        assert!(group.contains(&format!("\n{first}:x:104:\n")), "{group}");
+        assert!(
+            passwd.contains(&format!(
+                "\n{}:x:",
+                atomos_config::accounts::RESOLVER_FRONT.name
+            )),
+            "{passwd}"
+        );
         // The router's resolver account, by the name its ruleset says.
         assert!(read("passwd").contains(&format!(
             "\n{}:x:103:103:",
@@ -1253,11 +1310,22 @@ pub(crate) mod tests {
             Some(("nogroup", NOGROUP))
         );
 
-        // No package that makes one: both files, empty.
+        // No package that makes one: atomos's own alone, from 101 on.
         let mut none = Rootfs::new();
         accounts(&mut none, &["coreutils"]).expect("written");
-        assert_eq!(none.read(&format!("{ACCOUNTS}/passwd")), Some(&b""[..]));
-        assert_eq!(none.read(&format!("{ACCOUNTS}/group")), Some(&b""[..]));
+        let alone = String::from_utf8(
+            none.read(&format!("{ACCOUNTS}/passwd"))
+                .expect("written")
+                .to_vec(),
+        )
+        .expect("text");
+        assert_eq!(alone.lines().count(), own.len(), "{alone}");
+        assert!(
+            alone.starts_with(&format!(
+                "{first}:x:101:101::/nonexistent:/usr/sbin/nologin\n"
+            )),
+            "{alone}"
+        );
 
         // Where the tests add them from.
         assert_eq!(

@@ -5,15 +5,13 @@
       "name": "ber-ham",
       "link": "ber-ham",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     },
     {
       "name": "guests",
       "link": "guests",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     },
     {
       "name": "office",
@@ -21,15 +19,13 @@
       "addressing": "learnt",
       "way_out": {
         "place": null
-      },
-      "resolvers": []
+      }
     },
     {
       "name": "private",
       "link": "private",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     }
   ],
   "links": [

@@ -200,7 +200,7 @@ impl Off {
 
 /// `moment` as QEMU is told where a real-time clock starts, in UTC to the
 /// second: `2026-12-25T09:00:00`.
-fn as_the_clock_starts(moment: SystemTime) -> Moment {
+pub(crate) fn as_the_clock_starts(moment: SystemTime) -> Moment {
     let recorded = atomos_engine::moment::recorded(moment);
     recorded
         .strip_suffix('Z')
@@ -1268,7 +1268,7 @@ fn a_saved_time_s_world_is_dated_so_that_it_lies_after_the_image_s_date_and_neve
 
 /// The image's date of the build in `at`, as its record says it: the date
 /// of the archive's state it was built from (Q-277).
-fn the_image_s_date(at: &Path) -> SystemTime {
+pub(crate) fn the_image_s_date(at: &Path) -> SystemTime {
     let epoch = record_of(at)["archive"]["epoch"]
         .as_u64()
         .unwrap_or_else(|| panic!("the build in {} names no archive's date", at.display()));
@@ -2714,7 +2714,7 @@ fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec
 /// The time service's lines in what a machine said on its console, each
 /// after [`ON_THE_CONSOLE`]: the words alone, which are all a console
 /// carries of an entry.
-fn the_time_service_s(said: &str) -> String {
+pub(crate) fn the_time_service_s(said: &str) -> String {
     said.lines()
         .filter(|line| line.contains(ON_THE_CONSOLE))
         .collect::<Vec<_>>()
