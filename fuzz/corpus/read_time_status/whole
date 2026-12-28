@@ -3,5 +3,13 @@ synchronised yes
 offset -12
 uncertainty 40
 quorum 2
+stratum 2
+reference c0000201
+root-delay 12000000
+root-dispersion 3000000
+updated 1766400000123456789
+leap none
+trusted 1766399000000000007 42000000000
+jumped no
 source a.ptb.de ptb.de agreeing 1 2
 source b.time.nl time.nl unreached - - no answer

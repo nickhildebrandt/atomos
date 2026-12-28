@@ -183,7 +183,7 @@ impl Off {
 
 /// `moment` as QEMU is told where a real-time clock starts, in UTC to the
 /// second: `2026-12-25T09:00:00`.
-fn as_the_clock_starts(moment: SystemTime) -> Moment {
+pub(crate) fn as_the_clock_starts(moment: SystemTime) -> Moment {
     let recorded = atomos_engine::moment::recorded(moment);
     recorded
         .strip_suffix('Z')
