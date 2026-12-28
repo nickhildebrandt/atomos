@@ -696,12 +696,10 @@ impl Sandbox for Supplied<'_> {
     }
 
     /// As [`Supplied::run`]: the recipe's programs dated by the archive's
-    /// state where the grant gives them no moment of their own.
+    /// state where the grant gives them no moment of their own, and the
+    /// places they write held to the step's room (Q-308, roadmap M24.72).
     fn build(&self, recipe: &Recipe<'_>, grant: &Grant) -> Result<Rootfs, Refusal> {
-        match self.epoch() {
-            Some(epoch) => self.sandbox.build(recipe, &grant.dated(epoch)),
-            None => self.sandbox.build(recipe, grant),
-        }
+        self.lent(grant, |grant| self.sandbox.build(recipe, grant))
     }
 
     /// The sandbox's own, which holds the pool [`Supplied::fetch`] keeps

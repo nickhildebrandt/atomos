@@ -829,7 +829,7 @@ fn compiled(facility: &dyn Facility, named: &[String], pinned: &str) -> Result<R
 /// as this module gives it: the clang `atomos-ingress-definition`'s record
 /// names, by its package's name, told the recipe's options --
 /// the ones `atomos-ingress` pins with the sources -- over [`SOURCE`] in the
-/// build directory, into `COMPILED` in the output directory.
+/// source directory, into `COMPILED` in the destination directory.
 #[must_use]
 pub fn recipe() -> XdpIngress<'static> {
     XdpIngress {
@@ -1739,8 +1739,8 @@ mod tests {
         assert_eq!(
             words,
             format!(
-                "env -C /build {} -target bpf -mcpu=v3 -O2 -nostdinc -Wall -Wextra -Werror \
-                 -mllvm -no-stack-slot-sharing -c ingress.c -o /out/ingress.o",
+                "env -C /source {} -target bpf -mcpu=v3 -O2 -nostdinc -Wall -Wextra -Werror \
+                 -mllvm -no-stack-slot-sharing -c ingress.c -o /destination/ingress.o",
                 COMPILER.package
             )
         );

@@ -1438,6 +1438,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-mounts",
  "atomos-namespace",
  "atomos-oci",
  "atomos-peer",

@@ -141,7 +141,7 @@ fn a_recipe_ended_past_its_limit(sandbox: &Sandbox) {
             sources: &[],
             declared: &BTreeMap::new(),
         };
-        sandbox.build(&recipe, commands, &environment)
+        sandbox.build(&recipe, commands, (&environment, ROOM))
     };
     let bounds = |limit| {
         [Bound {
@@ -176,7 +176,7 @@ fn a_recipe_ended_past_its_limit(sandbox: &Sandbox) {
         None,
         |progress| {
             progress.began(0);
-            recipe_built_by(&shell("echo after > /out/after"))
+            recipe_built_by(&shell("echo after > /destination/after"))
         },
     );
     assert!(overran.is_none(), "within its limit");

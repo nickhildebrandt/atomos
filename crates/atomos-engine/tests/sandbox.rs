@@ -67,6 +67,16 @@ mod left;
 #[path = "sandbox/limits.rs"]
 mod limits;
 
+/// The machine a recipe's build sees: the same on every build machine, and
+/// described by the sandbox.
+#[path = "sandbox/hermetic.rs"]
+mod hermetic;
+
+/// A program action: confined, its limits laid, its environment fixed, a
+/// call past the sandbox answered as one the kernel lacks.
+#[path = "sandbox/action.rs"]
+mod action;
+
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
@@ -233,16 +243,48 @@ const TESTS: &[common::Named] = &[
         recipe::a_shipped_recipe_builds_by_its_own_commands,
     ),
     (
+        "a recipe's program sees the described machine, never the build machine: its kernel, \
+         processors, memory, account, places and environment",
+        hermetic::a_recipe_sees_the_description_s_machine,
+    ),
+    (
+        "a call past the floor kernel's table is answered as one the kernel does not have",
+        hermetic::a_call_past_the_floor_is_one_the_kernel_lacks,
+    ),
+    (
+        "every build of a sandbox, and of another, sees the one described machine",
+        hermetic::every_build_sees_the_one_described_machine,
+    ),
+    (
+        "a build finds its home empty, whatever the last left in it",
+        hermetic::a_build_finds_its_home_empty_whatever_the_last_left,
+    ),
+    (
+        "whatever environment a build gives, its programs see the fixed list over it, in one \
+         order",
+        hermetic::the_environment_is_fixed_in_one_order_whatever_the_build_gives,
+    ),
+    (
+        "a recipe's places are held to its step's room, one past the machine refused before \
+         anything is laid",
+        hermetic::a_recipe_is_held_to_its_step_s_room,
+    ),
+    (
+        "a program of a recipe's build reaches nothing of what answers for its machine, which \
+         still answers it",
+        hermetic::a_program_attaches_to_nothing_that_answers_for_it,
+    ),
+    (
         "the programs' network is a loopback that is up",
         a_loopback_that_is_up,
     ),
     (
         "every program runs confined, its limits laid and its environment fixed",
-        confined_limited_and_fixed,
+        action::confined_limited_and_fixed,
     ),
     (
         "a call that reaches past the sandbox is answered as one the kernel does not have",
-        answered_unsupported,
+        action::answered_unsupported,
     ),
     ("no device is made in the tree", no_device_made),
     (
@@ -552,7 +594,7 @@ const SHAPES: [Shape; 2] = [Shape::Packages, Shape::Recipe];
 
 /// What `script` makes in the sandbox of `shape`, as a tree: the package
 /// path's whole tree, or a recipe's output directory -- the script writing
-/// under `$OUT`, which is the root in the one and `/out` in the other, so
+/// under `$OUT`, which is the root in the one and `/destination` in the other, so
 /// that a path in the tree is the same path in either. A recipe's root is
 /// [`with_a_shell`]'s, read-only.
 fn produced_in(shape: Shape, work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
@@ -576,7 +618,7 @@ fn recipe_built(
 ) -> Result<Rootfs, sandbox::Error> {
     let root = with_a_shell();
     let mut variables = path_only();
-    variables.insert("OUT".to_owned(), "/out".to_owned());
+    variables.insert("OUT".to_owned(), "/destination".to_owned());
     let recipe = Recipe {
         root: &root,
         sources: &[Source {
@@ -585,7 +627,7 @@ fn recipe_built(
         }],
         declared,
     };
-    sandbox_in(work).build(&recipe, &shell(script), &variables)
+    sandbox_in(work).build(&recipe, &shell(script), (&variables, ROOM))
 }
 
 // --- the tests ---------------------------------------------------------
@@ -1247,8 +1289,8 @@ fn no_further_reach_in(shape: Shape, work: &Path) {
     // Every attempt's answer at once: one that is not refused as held does
     // not hide the next.
     assert!(unrefused.is_empty(), "{}", unrefused.join("\n"));
-    // CAP_SYS_ADMIN is bit 21, CAP_SYS_RESOURCE 24: out of the bounding set,
-    // and CAP_CHOWN, bit 0, in it.
+    // CAP_SYS_PTRACE is bit 19, CAP_SYS_ADMIN 21, CAP_SYS_RESOURCE 24: out
+    // of the bounding set, and CAP_CHOWN, bit 0, in it.
     let status =
         String::from_utf8_lossy(produced.read("/said/status").expect("written")).into_owned();
     let bounding = status
@@ -1256,7 +1298,7 @@ fn no_further_reach_in(shape: Shape, work: &Path) {
         .find_map(|line| line.strip_prefix("CapBnd:"))
         .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
         .unwrap_or_else(|| panic!("a bounding set: {status}"));
-    assert_eq!(bounding & (1 << 21 | 1 << 24), 0, "{status}");
+    assert_eq!(bounding & (1 << 19 | 1 << 21 | 1 << 24), 0, "{status}");
     assert_eq!(bounding & 1, 1, "{status}");
     assert!(status.contains("NoNewPrivs:\t1"), "{status}");
     // Nor does the process that starts the programs hold one of them: a
@@ -1270,7 +1312,7 @@ fn no_further_reach_in(shape: Shape, work: &Path) {
         .collect();
     assert_eq!(sets.len(), 3, "{starter}");
     for set in sets {
-        assert_eq!(set & (1 << 21 | 1 << 24), 0, "{starter}");
+        assert_eq!(set & (1 << 19 | 1 << 21 | 1 << 24), 0, "{starter}");
     }
     assert_eq!(
         produced.read("/said/started").expect("written"),
@@ -1303,13 +1345,15 @@ fn not_the_machine(work: &Path) {
 /// A program that asks the machine for its name is told the image's, not the
 /// build machine's: a maintainer script writes what it is told into the image.
 fn not_the_machine_s_name(work: &Path) {
-    for shape in SHAPES {
+    for (shape, named) in [
+        // The name in the image's /etc/hostname.
+        (Shape::Packages, &b"sandboxed\n"[..]),
+        // The machine a recipe's build sees: the same everywhere
+        // (roadmap M24.72), whatever its root says.
+        (Shape::Recipe, b"localhost\n"),
+    ] {
         let produced = produced_in(shape, work, "hostname > $OUT/seen").expect("it ran");
-        assert_eq!(
-            produced.read("/seen").expect("written"),
-            b"sandboxed\n",
-            "{shape:?}: the name in the image's /etc/hostname"
-        );
+        assert_eq!(produced.read("/seen").expect("written"), named, "{shape:?}");
     }
 }
 
@@ -1896,106 +1940,6 @@ fn a_loopback_that_is_up(work: &Path) {
     let beyond = produced.read("/addresses-beyond").expect("written");
     assert!(String::from_utf8_lossy(beyond).contains("unreachable"));
     assert_eq!(produced.read("/bus").expect("written"), b"none\n");
-}
-
-/// Verifies: REQ-PERM-187, REQ-PERM-189, REQ-PERM-191. Technique:
-/// partition. Oracle: proc(5)'s `status` and `limits` -- no new
-/// privileges, a filter, each limit soft and hard, or this machine's
-/// hard limit where it is lower -- and the environment fixed over the
-/// grant's `TZ`, which is gone.
-fn confined_limited_and_fixed(work: &Path) {
-    use atomos_syscall::process::{Resource, getrlimit};
-
-    let mut environment = path_only();
-    environment.insert("TZ".to_owned(), "Europe/Berlin".to_owned());
-    let produced = sandbox_in(work)
-        .ran(
-            with_a_shell(),
-            &shell(
-                "grep -E '^(NoNewPrivs|Seccomp):' /proc/self/status > /status
-                 cat /proc/self/limits > /limits
-                 env > /environment",
-            ),
-            &environment,
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let read =
-        |path: &str| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
-    let status = read("/status");
-    assert!(status.contains("NoNewPrivs:\t1"), "{status}");
-    // 2: a filter (SECCOMP_MODE_FILTER).
-    assert!(status.contains("Seccomp:\t2"), "{status}");
-    let limits = read("/limits");
-    let limit = |name: &str| -> Vec<String> {
-        limits
-            .lines()
-            .find(|line| line.starts_with(name))
-            .map_or_else(Vec::new, |line| {
-                line[name.len()..]
-                    .split_whitespace()
-                    .take(2)
-                    .map(str::to_owned)
-                    .collect()
-            })
-    };
-    for (name, resource, wanted) in [
-        ("Max data size", Resource::Data, 16 << 30),
-        ("Max file size", Resource::FileSize, 16 << 30),
-        ("Max processes", Resource::Processes, 8192),
-        ("Max core file size", Resource::Core, 0),
-    ] {
-        let hard = getrlimit(resource).expect("read").maximum;
-        let bound = hard.map_or(wanted, |hard| hard.min(wanted)).to_string();
-        assert_eq!(limit(name), [bound.clone(), bound], "{limits}");
-    }
-    let environment: BTreeSet<String> = read("/environment").lines().map(str::to_owned).collect();
-    for fixed in [
-        "TZ=UTC",
-        "LANG=C.UTF-8",
-        "LC_ALL=C.UTF-8",
-        "PATH=/usr/bin:/bin",
-    ] {
-        assert!(environment.contains(fixed), "{fixed}: {environment:?}");
-    }
-    assert!(!environment.contains("TZ=Europe/Berlin"), "{environment:?}");
-}
-
-/// Verifies: REQ-PERM-189. Technique: partition. Oracle: seccomp(2)'s
-/// `SECCOMP_RET_ERRNO`: `ENOSYS` for `io_uring_setup`, `keyctl` and `bpf`,
-/// socket(2)'s `EAFNOSUPPORT` for a packet socket and netlink(7)'s
-/// `EPROTONOSUPPORT` for an audit socket; each program ends with its error.
-fn answered_unsupported(work: &Path) {
-    use std::fmt::Write as _;
-
-    use atomos_testkit::machine_code::{UNSUPPORTED, calling};
-
-    // (the program, its call, the call's arguments, its answer)
-    let calls: [(&str, &str, [u32; 3], i32); 5] = [
-        ("io_uring_setup", "io_uring_setup", [0; 3], UNSUPPORTED),
-        ("keyctl", "keyctl", [0; 3], UNSUPPORTED),
-        ("bpf", "bpf", [0; 3], UNSUPPORTED),
-        ("packet", "socket", [17, 3, 0], 97),
-        ("audit", "socket", [16, 3, 9], 93),
-    ];
-    let mut image = with_a_shell();
-    let mut script = String::new();
-    for (name, call, arguments, _) in calls {
-        let call: atomos_syscall::seccomp::SystemCall = call.parse().expect("a call");
-        image
-            .put(
-                &format!("/usr/bin/{name}"),
-                Entry::file(calling(call.number(), arguments), 0o755),
-            )
-            .expect("written");
-        writeln!(script, "/usr/bin/{name}; echo $? > /{name}").expect("a string takes it");
-    }
-    let produced = sandbox_in(work)
-        .ran(image, &shell(&script), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    for (name, _, _, answer) in calls {
-        let said = produced.read(&format!("/{name}")).expect("written");
-        assert_eq!(said, format!("{answer}\n").as_bytes(), "{name}");
-    }
 }
 
 /// Verifies: REQ-PERM-188. Technique: fault-injection. Oracle:

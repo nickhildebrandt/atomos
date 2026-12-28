@@ -14,7 +14,7 @@
 //! ([`Free::holds`]), and a kernel
 //! whose tmpfs keeps extended attributes in the `user.` namespace, which
 //! overlayfs marks an upper layer with in a user namespace (`userxattr`):
-//! Linux 6.6 or newer ([`LINUX`]).
+//! Linux 6.6 or newer (`atomos_syscall::seccomp::FLOOR`).
 
 use std::ffi::CString;
 use std::fmt;
@@ -23,12 +23,6 @@ use std::path::Path;
 
 use atomos_config::schema::units::Size;
 use atomos_modulekit::room::Room;
-
-/// The oldest Linux whose tmpfs keeps `user.` extended attributes: 6.6
-/// (commit "shmem: add support for user extended attributes"). Before it,
-/// overlayfs cannot mark an upper layer on a tmpfs in a user namespace, and
-/// the sandbox cannot be laid.
-pub const LINUX: (u32, u32) = (6, 6);
 
 /// What the tmpfs holds at most besides the programs' files: its own root,
 /// the upper layer, overlayfs's work directory and what overlayfs makes
@@ -74,6 +68,28 @@ pub fn allowance(weight: crate::index::Weight, page: u64) -> (u64, u64) {
 #[must_use]
 pub fn grown(room: Room, weight: crate::index::Weight) -> Room {
     room.and(allowance(weight, page()))
+}
+
+/// A recipe's room grown by its sources (Q-308, roadmap M24.72), which the
+/// sandbox lays in the places before the programs run: each source of
+/// `sizes` its bytes in this machine's pages, and one file. The programs'
+/// room is given besides them, as besides what the sandbox lays.
+#[must_use]
+pub fn with_sources(room: Room, sizes: impl IntoIterator<Item = u64>) -> Room {
+    sourced(room, sizes, page())
+}
+
+/// [`with_sources`] in pages of `page` bytes.
+fn sourced(room: Room, sizes: impl IntoIterator<Item = u64>, page: u64) -> Room {
+    let (bytes, files) = sizes
+        .into_iter()
+        .fold((0_u64, 0_u64), |(bytes, files), size| {
+            (
+                bytes.saturating_add(size.div_ceil(page).saturating_mul(page)),
+                files.saturating_add(1),
+            )
+        });
+    room.and((bytes, files))
 }
 
 /// This machine's page, which a tmpfs counts its bytes in: as the kernel
@@ -532,7 +548,7 @@ mod tests {
 
     use super::{
         Crowded, Free, Given, Group, Held, LAYING, Machine, Own, Short, allowance, bounded, said,
-        written,
+        sourced, with_sources, written,
     };
 
     /// Verifies: Q-308. Technique: boundary (a byte each side). Oracle: specification.
@@ -772,6 +788,26 @@ mod tests {
             let refused = atomos_error::said(&Given::read(text).expect_err(text));
             assert!(refused.contains("which is none"), "{text:?}: {refused}");
         }
+    }
+
+    /// Verifies: REQ-BUILD-723. Technique: boundary (no source, sources of
+    /// a mebibyte's pages, and a byte past them). Oracle: tmpfs(5): a file
+    /// takes its bytes in whole pages, and one inode; a room is counted in
+    /// whole mebibytes.
+    /// A recipe's room grows by what its sources take of the places, so
+    /// that the programs' room is theirs.
+    #[test]
+    fn a_recipe_s_room_grows_by_its_sources_in_whole_pages() {
+        let room = Room::mebibytes(1, 8);
+        assert_eq!(sourced(room, [], 4096), room);
+        // 255 pages and one, filled to the last byte: a mebibyte.
+        let filled = sourced(room, [255 * 4096, 1], 4096);
+        assert_eq!((filled.bytes(), filled.files()), (2 << 20, 10));
+        // A byte past its page takes another, past the mebibyte.
+        let past = sourced(room, [255 * 4096 + 1, 1], 4096);
+        assert_eq!((past.bytes(), past.files()), (3 << 20, 10));
+        let here = with_sources(room, [1]);
+        assert_eq!((here.bytes(), here.files()), (2 << 20, 9));
     }
 
     /// statvfs(3)'s counts of a tmpfs of pages of `size`: its blocks and

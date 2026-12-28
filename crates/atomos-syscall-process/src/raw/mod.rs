@@ -408,6 +408,13 @@ mod tests {
         // compositor's frame records' profile (decision 0256's
         // amendment of 2026-12-25, roadmap M22.401).
         "sched_getcpu",
+        // the build sandbox's listener answering a call it did itself,
+        // once the notification is found still valid, and the sandbox's
+        // domain name set, which the `libc` crate declares for no Linux
+        // target (decision 0139 as amended 2026-12-26, roadmap M24.72).
+        "notify_answer",
+        "notify_id_valid",
+        "setdomainname",
     ];
 
     #[test]

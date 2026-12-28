@@ -1196,8 +1196,8 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
             "first: Built",
             "again: Kept, the same: true",
             "signed: Ok(true)",
-            "built by env -C /build clang-19 -target bpf -mcpu=v3 -O2 -nostdinc -Wall -Wextra \
-             -Werror -mllvm -no-stack-slot-sharing -c s.c -o /out/s.o under BuildFacility \
+            "built by env -C /source clang-19 -target bpf -mcpu=v3 -O2 -nostdinc -Wall -Wextra \
+             -Werror -mllvm -no-stack-slot-sharing -c s.c -o /destination/s.o under BuildFacility \
              dated Some(\"1796256000\")",
             "environment: None None true",
         ]

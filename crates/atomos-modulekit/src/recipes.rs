@@ -12,7 +12,7 @@
 //! against, the toolchain's place -- and the recipe runs the commands
 //! written here: OpenZFS and the XDP program as a build over a
 //! [`facility::Recipe`]'s root, read-only, their sources in
-//! [`BUILD_DIRECTORY`] and their answer what [`OUTPUT_DIRECTORY`] holds
+//! [`SOURCE_DIRECTORY`] and their answer what [`DESTINATION_DIRECTORY`] holds
 //! (roadmap M24.6); the image programs in an [`Environment`], a type the
 //! image is not (a granted file could still swap the two trees; review
 //! holds that). Each program a recipe runs,
@@ -37,7 +37,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::facility::{self, BUILD_DIRECTORY, Environment, Facility, OUTPUT_DIRECTORY};
+use crate::facility::{self, DESTINATION_DIRECTORY, Environment, Facility, SOURCE_DIRECTORY};
 use crate::packages::PATH;
 use crate::rootfs::Rootfs;
 use crate::sandbox::Refusal;
@@ -107,7 +107,7 @@ impl Recipe<'_> {
 
     /// Build it over `over`, in `facility`'s sandbox, under the build
     /// facility's grant ([`Facility`]'s build door): the answer is what
-    /// [`OUTPUT_DIRECTORY`] holds afterwards. OpenZFS's and the XDP
+    /// [`DESTINATION_DIRECTORY`] holds afterwards. OpenZFS's and the XDP
     /// program's `build` call it, so that the owner table grants each
     /// recipe to its module's files by a row of its own (§7a rule 17).
     ///
@@ -183,20 +183,20 @@ impl ImagePrograms<'_> {
 }
 
 /// OpenZFS from its release, as [`Recipe::OpenZfs`] builds it: unpacked
-/// in [`BUILD_DIRECTORY`], configured for one kernel's two header trees,
-/// compiled, its programs installed stripped into [`OUTPUT_DIRECTORY`], and
+/// in [`SOURCE_DIRECTORY`], configured for one kernel's two header trees,
+/// compiled, its programs installed stripped into [`DESTINATION_DIRECTORY`], and
 /// its kernel modules stripped of what they carry for a debugger and put
-/// beside them in [`OpenZfs::aside`] there. The build directory is the
+/// beside them in [`OpenZfs::aside`] there. The source directory is the
 /// sandbox's own and gone once the build is done, so only the results come
 /// back out of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OpenZfs<'a> {
-    /// The release's file in [`BUILD_DIRECTORY`], a gzip'd tar: one of the
+    /// The release's file in [`SOURCE_DIRECTORY`], a gzip'd tar: one of the
     /// recipe's sources.
     pub tarball: &'a str,
-    /// The directory the release unpacks to in [`BUILD_DIRECTORY`].
+    /// The directory the release unpacks to in [`SOURCE_DIRECTORY`].
     pub unpacked: &'a str,
-    /// The directory below [`OUTPUT_DIRECTORY`] the kernel modules are put
+    /// The directory below [`DESTINATION_DIRECTORY`] the kernel modules are put
     /// in.
     pub aside: &'a str,
     /// The kernel modules it builds, by their names: `spl`, `zfs`.
@@ -229,8 +229,8 @@ impl OpenZfs<'_> {
         for module in self.kernel_modules {
             name(module)?;
         }
-        let source = format!("{BUILD_DIRECTORY}/{}", self.unpacked);
-        let tarball = format!("{BUILD_DIRECTORY}/{}", self.tarball);
+        let source = format!("{SOURCE_DIRECTORY}/{}", self.unpacked);
+        let tarball = format!("{SOURCE_DIRECTORY}/{}", self.tarball);
         let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
         let mut configure = owned_words(&["env", "-C", &source, "./configure"]);
         configure.extend(owned_words(&[
@@ -267,7 +267,7 @@ impl OpenZfs<'_> {
             "-m",
             "0644",
             "-t",
-            &format!("{OUTPUT_DIRECTORY}/{}", self.aside),
+            &format!("{DESTINATION_DIRECTORY}/{}", self.aside),
         ]);
         put.extend(modules);
         Ok(vec![
@@ -277,7 +277,7 @@ impl OpenZfs<'_> {
                 "-xzf",
                 &tarball,
                 "-C",
-                BUILD_DIRECTORY,
+                SOURCE_DIRECTORY,
             ]),
             configure,
             owned_words(&["make", "-s", "-C", &source, &format!("-j{jobs}")]),
@@ -287,7 +287,7 @@ impl OpenZfs<'_> {
                 "-C",
                 &source,
                 "install-strip",
-                &format!("DESTDIR={OUTPUT_DIRECTORY}"),
+                &format!("DESTDIR={DESTINATION_DIRECTORY}"),
             ]),
             strip,
             put,
@@ -314,17 +314,17 @@ impl OpenZfs<'_> {
 }
 
 /// The XDP ingress program, as [`Recipe::XdpIngress`] compiles it: one
-/// compile, by clang, in [`BUILD_DIRECTORY`], where its sources are, so that
+/// compile, by clang, in [`SOURCE_DIRECTORY`], where its sources are, so that
 /// the object names its source by its name alone, whatever the directory
-/// is, into [`OUTPUT_DIRECTORY`].
+/// is, into [`DESTINATION_DIRECTORY`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct XdpIngress<'a> {
     /// The compiler, by the name Debian's package gives it: `clang-<n>`,
     /// and no other program.
     pub compiler: &'a str,
-    /// The source compiled, in [`BUILD_DIRECTORY`].
+    /// The source compiled, in [`SOURCE_DIRECTORY`].
     pub source: &'a str,
-    /// The object it writes, in [`OUTPUT_DIRECTORY`].
+    /// The object it writes, in [`DESTINATION_DIRECTORY`].
     pub object: &'a str,
 }
 
@@ -354,9 +354,9 @@ impl XdpIngress<'_> {
                 self.compiler
             )));
         }
-        let object = format!("{OUTPUT_DIRECTORY}/{}", self.object);
+        let object = format!("{DESTINATION_DIRECTORY}/{}", self.object);
         Ok(vec![
-            ["env", "-C", BUILD_DIRECTORY, self.compiler]
+            ["env", "-C", SOURCE_DIRECTORY, self.compiler]
                 .iter()
                 .chain(Self::OPTIONS)
                 .chain(&[self.source, "-o", object.as_str()])
@@ -765,14 +765,14 @@ mod tests {
                 "tar",
                 "--no-same-owner",
                 "-xzf",
-                "/build/zfs-2.4.5.tar.gz",
+                "/source/zfs-2.4.5.tar.gz",
                 "-C",
-                "/build"
+                "/source"
             ]
         );
         assert_eq!(
             run[1][..4],
-            ["env", "-C", "/build/zfs-2.4.5", "./configure"]
+            ["env", "-C", "/source/zfs-2.4.5", "./configure"]
         );
         for switch in [
             "--with-linux=/usr/src/linux-headers-7-common",
@@ -784,13 +784,13 @@ mod tests {
         }
         let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
         assert_eq!(run[2][4], format!("-j{jobs}"));
-        assert_eq!(run[3][4..], ["install-strip", "DESTDIR=/out"]);
+        assert_eq!(run[3][4..], ["install-strip", "DESTDIR=/destination"]);
         let modules = [
-            "/build/zfs-2.4.5/module/spl.ko",
-            "/build/zfs-2.4.5/module/zfs.ko",
+            "/source/zfs-2.4.5/module/spl.ko",
+            "/source/zfs-2.4.5/module/zfs.ko",
         ];
         assert_eq!(run[4][2..], modules);
-        assert_eq!(run[5][5], "/out/modules");
+        assert_eq!(run[5][5], "/destination/modules");
         assert_eq!(run[5][6..], modules);
         let variables = recipe.variables();
         assert_eq!(variables[SOURCE_DATE_EPOCH], "1796256000");
@@ -811,7 +811,7 @@ mod tests {
             [[
                 "env",
                 "-C",
-                "/build",
+                "/source",
                 "clang-19",
                 "-target",
                 "bpf",
@@ -826,7 +826,7 @@ mod tests {
                 "-c",
                 "ingress.c",
                 "-o",
-                "/out/ingress.o"
+                "/destination/ingress.o"
             ]]
         );
         assert_eq!(
@@ -1133,7 +1133,7 @@ mod tests {
                 ..xdp_ingress("clang-19")
             });
             if let Ok(compile) = ingress.commands() {
-                prop_assert_eq!(&compile[0][..4], ["env", "-C", "/build", "clang-19"]);
+                prop_assert_eq!(&compile[0][..4], ["env", "-C", "/source", "clang-19"]);
                 prop_assert!(!(unpacked.starts_with('-') || unpacked.contains('/')));
                 prop_assert!(!(module.starts_with('-') || module.contains('/')));
             }

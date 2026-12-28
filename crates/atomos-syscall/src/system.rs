@@ -49,6 +49,61 @@ pub fn sethostname(name: &[u8]) -> Result<(), Errno> {
     raw::system::sethostname(name)
 }
 
+/// `setdomainname(2)`: the UTS namespace's NIS domain name, which a new
+/// namespace takes from the one it was made in.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SYS_ADMIN` in the
+/// namespace's owner, [`Errno::INVAL`] for more than 64 bytes.
+pub fn setdomainname(name: &[u8]) -> Result<(), Errno> {
+    raw::system::setdomainname(name)
+}
+
+/// What `uname(2)` names: the kernel and the machine, each its bytes
+/// before their NUL.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Names {
+    /// The kernel's name, `Linux`.
+    pub system: Vec<u8>,
+    /// The UTS namespace's host name.
+    pub node: Vec<u8>,
+    /// The kernel's release.
+    pub release: Vec<u8>,
+    /// The kernel's version: its build's number, its options and its date.
+    pub version: Vec<u8>,
+    /// The machine's architecture.
+    pub machine: Vec<u8>,
+    /// The UTS namespace's NIS domain name.
+    pub domain: Vec<u8>,
+}
+
+/// `uname(2)`: the kernel's and the machine's names, as the kernel -- or,
+/// in the build sandbox, the description of the machine a build sees --
+/// answers them.
+///
+/// # Errors
+///
+/// What the kernel answered, which for a buffer of its own is nothing.
+pub fn uname() -> Result<Names, Errno> {
+    let names = raw::system::uname()?;
+    let field = |field: &[libc::c_char]| -> Vec<u8> {
+        field
+            .iter()
+            .take_while(|&&byte| byte != 0)
+            .map(|byte| u8::from_ne_bytes(byte.to_ne_bytes()))
+            .collect()
+    };
+    Ok(Names {
+        system: field(&names.sysname),
+        node: field(&names.nodename),
+        release: field(&names.release),
+        version: field(&names.version),
+        machine: field(&names.machine),
+        domain: field(&names.domainname),
+    })
+}
+
 /// `uname(2)`'s node name: the UTS namespace's host name, as
 /// [`sethostname`] set it, its bytes before their NUL.
 ///
@@ -56,29 +111,7 @@ pub fn sethostname(name: &[u8]) -> Result<(), Errno> {
 ///
 /// What the kernel answered, which for a buffer of its own is nothing.
 pub fn nodename() -> Result<Vec<u8>, Errno> {
-    let names = raw::system::uname()?;
-    Ok(names
-        .nodename
-        .iter()
-        .take_while(|&&byte| byte != 0)
-        .map(|byte| u8::from_ne_bytes(byte.to_ne_bytes()))
-        .collect())
-}
-
-/// `uname(2)`'s release: the kernel's, as `uname -r` says it --
-/// `6.12.41+deb13-amd64` -- its bytes before their NUL.
-///
-/// # Errors
-///
-/// What the kernel answered, which for a buffer of its own is nothing.
-pub fn kernel_release() -> Result<Vec<u8>, Errno> {
-    let names = raw::system::uname()?;
-    Ok(names
-        .release
-        .iter()
-        .take_while(|&&byte| byte != 0)
-        .map(|byte| u8::from_ne_bytes(byte.to_ne_bytes()))
-        .collect())
+    uname().map(|names| names.node)
 }
 
 /// The swap the machine has, in bytes, as `sysinfo(2)` counts it:
@@ -123,6 +156,29 @@ pub fn total_memory() -> Result<u64, Errno> {
 pub fn clock_synchronised() -> Result<bool, Errno> {
     let (state, _) = raw::system::adjtimex()?;
     Ok(state != libc::TIME_ERROR)
+}
+
+/// What `sysinfo(2)` writes for a machine of `memory` bytes, `free` of
+/// them free, with no swap, no load, no time up and `processes`
+/// processes: the bytes of the kernel's `struct sysinfo`, each field at
+/// the offset the C library's structure has it and its memory counted in
+/// bytes (`mem_unit` 1) -- for a seccomp listener that answers the call
+/// for a machine of its own.
+#[must_use]
+pub fn information_written(memory: u64, free: u64, processes: u16) -> Vec<u8> {
+    use std::mem::{offset_of, size_of};
+
+    let mut bytes = vec![0u8; size_of::<libc::sysinfo>()];
+    let mut put = |offset: usize, value: &[u8]| {
+        for (to, from) in bytes.iter_mut().skip(offset).zip(value) {
+            *to = *from;
+        }
+    };
+    put(offset_of!(libc::sysinfo, totalram), &memory.to_ne_bytes());
+    put(offset_of!(libc::sysinfo, freeram), &free.to_ne_bytes());
+    put(offset_of!(libc::sysinfo, procs), &processes.to_ne_bytes());
+    put(offset_of!(libc::sysinfo, mem_unit), &1u32.to_ne_bytes());
+    bytes
 }
 
 /// `finit_module(2)`: a kernel module loaded from an open file, with
@@ -248,6 +304,63 @@ mod tests {
         assert_eq!(clock.modes, 0);
     }
 
+    /// The domain name set in a UTS namespace of the caller's own is the
+    /// one the kernel keeps there; one too long, and one set where the
+    /// caller may not, are refused (oracle: setdomainname(2), and
+    /// `/proc/sys/kernel/domainname`, which shows the namespace's).
+    ///
+    /// Verifies: SC-18
+    #[test]
+    fn a_domain_name_is_set_in_a_namespace_of_its_own() {
+        // Out here, without CAP_SYS_ADMIN in the namespace's owner.
+        assert_eq!(super::setdomainname(b"atomos"), Err(Errno::PERM));
+        let status = forked(|| {
+            crate::thread::in_namespaces()
+                && atomos_syscall_process::thread::unshare(UnshareFlags::NEWUTS).is_ok()
+                && super::setdomainname(&[b'x'; 65]) == Err(Errno::INVAL)
+                && super::setdomainname(b"(none)") == Ok(())
+                && std::fs::read("/proc/sys/kernel/domainname").ok().as_deref()
+                    == Some(&b"(none)\n"[..])
+        });
+        assert_eq!(status, 0);
+    }
+
+    /// What a listener writes for `sysinfo` is the kernel's structure
+    /// (oracle: `include/uapi/linux/sysinfo.h` on x86-64: 112 bytes,
+    /// `totalram` at 32, `freeram` at 40, `procs` at 80, `mem_unit` at
+    /// 104), and nothing else of it set.
+    #[test]
+    fn what_sysinfo_writes_is_laid_as_the_kernel_lays_it() {
+        let written = super::information_written(32 << 30, 16 << 30, 1);
+        assert_eq!(written.len(), 112);
+        let mut wanted = vec![0u8; 112];
+        wanted[32..40].copy_from_slice(&(32u64 << 30).to_le_bytes());
+        wanted[40..48].copy_from_slice(&(16u64 << 30).to_le_bytes());
+        wanted[80..82].copy_from_slice(&1u16.to_le_bytes());
+        wanted[104..108].copy_from_slice(&1u32.to_le_bytes());
+        assert_eq!(written, wanted);
+    }
+
+    /// Every name `uname` gives is the kernel's own, as procfs shows it
+    /// (oracle: proc(5)'s `sys/kernel/` files, one line each).
+    ///
+    /// Verifies: SC-4
+    #[test]
+    fn the_names_are_the_kernel_s() {
+        let names = super::uname().expect("named");
+        let shown = |file: &str| {
+            let mut read = std::fs::read(format!("/proc/sys/kernel/{file}")).expect(file);
+            assert_eq!(read.pop(), Some(b'\n'));
+            read
+        };
+        assert_eq!(names.system, shown("ostype"));
+        assert_eq!(names.node, shown("hostname"));
+        assert_eq!(names.release, shown("osrelease"));
+        assert_eq!(names.version, shown("version"));
+        assert_eq!(names.domain, shown("domainname"));
+        assert_eq!(names.machine, b"x86_64");
+    }
+
     /// The `struct utsname` `uname` writes is the kernel's layout: six names of
     /// 65 bytes, the node name the second.
     ///
@@ -301,17 +414,6 @@ mod tests {
             .and_then(|number| number.trim().parse().ok())
             .expect("SwapTotal in kB");
         assert_eq!(super::total_swap(), Ok(kilobytes * 1024));
-    }
-
-    /// Verifies: Q-308. Technique: partition (this machine). Oracle: specification (proc(5), `/proc/sys/kernel/osrelease`, which `uname(2)` answers from).
-    /// The release, as the kernel's own file says it.
-    #[test]
-    fn the_kernel_s_release_is_what_procfs_says() {
-        let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").expect("osrelease");
-        assert_eq!(
-            super::kernel_release().expect("asked"),
-            release.trim_end().as_bytes()
-        );
     }
 
     #[test]

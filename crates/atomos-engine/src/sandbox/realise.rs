@@ -317,7 +317,7 @@ fn handed_back(kept: &Path, result: &std::fs::File) -> Result<(), Error> {
 }
 
 /// What could not be done at `path`, said as the sandbox says it.
-fn io_at(path: &Path) -> impl Fn(std::io::Error) -> Error + use<> {
+pub(super) fn io_at(path: &Path) -> impl Fn(std::io::Error) -> Error + use<> {
     let path = path.display().to_string();
     move |source| Error::Io {
         path: path.clone(),

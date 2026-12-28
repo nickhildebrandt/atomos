@@ -730,6 +730,7 @@ dependencies = [
  "atomos-json",
  "atomos-kernel-modules",
  "atomos-modulekit",
+ "atomos-mounts",
  "atomos-oci",
  "atomos-peer",
  "atomos-programs",
