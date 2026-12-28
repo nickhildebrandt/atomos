@@ -1047,6 +1047,9 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     if let Some(files) = limits.files {
         let _ = writeln!(out, "LimitNOFILE={files}");
     }
+    if let Some(locked) = &limits.locked {
+        let _ = writeln!(out, "LimitMEMLOCK={locked}");
+    }
     if limits.unswapped {
         let _ = writeln!(out, "{UNSWAPPED}");
     }

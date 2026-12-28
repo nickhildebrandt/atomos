@@ -45,10 +45,12 @@
 //! summary, it says what coming up took -- as it started and as every claim
 //! was answered, the moment and the processor time the machine had spent,
 //! and the memory each unit holds -- which the bench's image scenarios
-//! compare ([`measured`]). A breaker that sets a zone in a network's view of
-//! the resolver, gives it a name's address, and takes it away again, runs
-//! it as `view-local-zone`, `view-local-data` and `view-local-zone-remove`,
-//! and the claim that nothing leaves in the clear
+//! compare ([`measured`]); and, for a test of the way to sleep, which of the
+//! system's files are in memory and which grew since a snapshot, as
+//! `resident-pages` ([`resident_pages`]). A breaker that sets a zone in a
+//! network's view of the resolver, gives it a name's address, and takes it
+//! away again, runs it as `view-local-zone`, `view-local-data` and
+//! `view-local-zone-remove`, and the claim that nothing leaves in the clear
 //! has the resolver forget the servers it found out of reach and list its
 //! authority zones as `flush-infra` and `list-auth-zones` -- each over
 //! Unbound's control socket by atomos's own client ([`resolver`], decision
@@ -105,6 +107,7 @@ mod quorum;
 mod radios;
 mod read_cost;
 mod reloaded;
+mod resident_pages;
 mod resolver;
 mod said;
 mod scanners;
@@ -630,6 +633,9 @@ fn measuring(command: &str, rest: &[String]) -> Option<ExitCode> {
                 &mut std::io::stdout(),
             ),
         ),
+        // Which of the system's files are in memory, and which grew since a
+        // snapshot: what the way to sleep read (decision 0400).
+        Some("resident-pages") => resident_pages::resident_pages(rest),
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
@@ -1591,6 +1597,7 @@ mod tests {
             "xdp-stopped",
             "horizon",
             "read-cost",
+            "resident-pages",
             "serve-scanners",
             "ask-scanner",
             "weighed",
