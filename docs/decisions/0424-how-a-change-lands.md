@@ -1,6 +1,6 @@
 # 0424 -- How a change lands: one queue on the exact tree, checks where a change can fail them, a red's written course, revert first, and the system's own measure
 
-**Date:** 2026-12-27 · **Status:** accepted: the coordinator's, under the owner's
+**Date:** 2026-12-27 · **Status:** amended; accepted: the coordinator's, under the owner's
 D-20261227-1953-6 ("the test and landing system is wholly the coordinator's, with leave to
 question and change the owner's earlier decisions on it"), on the studies landingdata
 (measurement [0471](../measurements/0471-the-forensics-of-atomos-s-own-testing-and-landing.md)),
@@ -12,7 +12,10 @@ goes when the queue stands), [0259](0259-the-test-strategy-requirements-traced-d
 the honouring of the list, the daily coverage's place) · **Paragraphs:** CONTRIBUTING §7a,
 §10 · [`docs/ci.md`](../ci.md), the duty's runbook (01-landingduty) · roadmap
 [M0.539](../planning/roadmap.md) (landverdict: every run's events bound to its tree,
-`cargo xtask ci land-verdict`, the exit codes)
+`cargo xtask ci land-verdict`, the exit codes) · **Amended by:**
+[0427](0427-quality-assurance-and-integration-as-one-whole.md), 2026-12-28 (tier L
+gains the count gate's suite and the perturbation stage, its point 12; the
+laptop's tier H beside the six, its point 8)
 
 ## Context
 

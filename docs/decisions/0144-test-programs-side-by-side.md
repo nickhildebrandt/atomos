@@ -1,9 +1,14 @@
 # 0144 -- A test step's programs run side by side, and a stage's checks too
 
-**Date:** 2026-12-20 · **Status:** accepted (the builder's, under Q-334:
+**Date:** 2026-12-20 · **Status:** amended; accepted (the builder's, under Q-334:
 "the order of the tests and how they run in parallel are the builder's to
-improve at any time, without asking"; Q-546) · **Paragraphs:** §7, §10 ·
-[measurement 0133](../measurements/0133-where-stage-2-s-time-goes.md)
+improve at any time, without asking"; Q-546); **amended 2026-12-28** by
+decision 0427: a test that starts a process runs in a process of its own ·
+**Paragraphs:** §7, §10 ·
+[measurement 0133](../measurements/0133-where-stage-2-s-time-goes.md) ·
+**Amended by:**
+[0427](0427-quality-assurance-and-integration-as-one-whole.md),
+2026-12-28 (a test that starts a process runs in a process of its own)
 
 ## Context
 
@@ -192,6 +197,13 @@ seconds of one core, 177 s.
   binary of one compositor cannot be, and a `harness = false` target and a
   program's own threads would be another's to schedule. Recording cargo's
   own start keeps every program exactly as cargo starts it.
+  **Amended 2026-12-28** by [decision 0427](0427-quality-assurance-and-integration-as-one-whole.md), its
+  points 2 and 14: a test that starts a process runs alone, in a process of
+  its own, while its program's other tests run side by side as before --
+  these reasons do not apply to it, and one race class, a child inheriting
+  another test's descriptors across its fork, was mended one instance at a
+  time eight times in nine days. The block raceclasses1 builds it and
+  writes its form here.
 - **One `cargo test -p <crate>` per crate, side by side.** `-p` resolves the
   features of the crates named, not the workspace's: each would build its
   own variant of the dependencies, and two cargo commands in one target
