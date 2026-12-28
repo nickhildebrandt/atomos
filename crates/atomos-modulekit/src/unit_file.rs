@@ -70,9 +70,20 @@ pub fn assignments(text: &str, section: &str) -> Vec<(String, String)> {
     out
 }
 
+/// The value of the last assignment of `key` in the sections named
+/// `section` of `text`, as [`assignments`] reads them: none where nothing
+/// assigns it.
+#[must_use]
+pub fn last(text: &str, section: &str, key: &str) -> Option<String> {
+    assignments(text, section)
+        .into_iter()
+        .rev()
+        .find_map(|(assigned, value)| (assigned == key).then_some(value))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::assignments;
+    use super::{assignments, last};
 
     /// Verifies: REQ-BOOT-215. Technique: syntax. Oracle: systemd.syntax(7).
     #[test]
@@ -94,6 +105,16 @@ mod tests {
         assert_eq!(
             assignments(text, "Install"),
             [("WantedBy".to_owned(), "multi-user.target".to_owned())]
+        );
+        assert_eq!(
+            last(text, "Service", "StateDirectory").as_deref(),
+            Some("atomos-scand")
+        );
+        assert_eq!(last(text, "Unit", "StateDirectory"), None);
+        let twice = "[Service]\nStateDirectory=a\nStateDirectory=\n";
+        assert_eq!(
+            last(twice, "Service", "StateDirectory").as_deref(),
+            Some("")
         );
     }
 }
