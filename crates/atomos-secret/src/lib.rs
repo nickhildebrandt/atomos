@@ -7,8 +7,9 @@
 //! ([`Buffer`]) -- each in secret memory, wiped when it goes and never
 //! printed (decision 0074) --, secret bytes read in place up to a bound
 //! ([`Bounded`]), wiped as it grows and when it goes and never printed,
-//! and the one reader of a credential systemd hands a service
-//! ([`credential`]).
+//! and the one reader of a credential systemd hands a service and of a key
+//! of a fixed length ([`credential`]), opened through no link and judged by
+//! its open descriptor.
 //!
 //! **Secret memory** is memory the kernel itself does not map:
 //! `memfd_secret(2)`'s, which `atomos_syscall_process::memory` makes and
@@ -31,13 +32,15 @@
 //! `atomos_cryptography::secret::equal` -- and a `Debug` that says the type
 //! and nothing of the value.
 //!
-//! This crate is a leaf on `zeroize`, `thiserror` and atomos-syscall-process's
-//! secret memory -- on no OpenSSL -- so that every crate holds its secrets
-//! in the same type: PID 1's system calls, the login daemon and the polkit
-//! agent, which link no OpenSSL, as much as the vault. It is the one crate
-//! that depends on `zeroize` (`deny.toml`): no other can hold a secret in
-//! `Zeroizing`, so every secret is one of these types by construction, and
-//! a buffer is wiped in place through [`Zeroize`].
+//! This crate is a leaf on `zeroize`, `thiserror` and
+//! atomos-syscall-process -- its secret memory, and the `openat(2)` and
+//! its flags a credential is opened by -- on no OpenSSL, so that every
+//! crate holds its secrets in the same type: PID 1's system calls, the
+//! login daemon and the polkit agent, which link no OpenSSL, as much as the
+//! vault. It is the one crate that depends on `zeroize` (`deny.toml`): no
+//! other can hold a secret in `Zeroizing`, so every secret is one of these
+//! types by construction, and a buffer is wiped in place through
+//! [`Zeroize`].
 
 #![forbid(unsafe_code)]
 
