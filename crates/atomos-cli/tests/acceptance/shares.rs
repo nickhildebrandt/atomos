@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use atomos_config::requirements::{Counted, MEASURED, Measured, Peaks, THE_REST};
+use atomos_test_world::said::Memory;
 use atomos_testkit::qemu::{self, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -77,19 +78,23 @@ fn held_by_its_parts(machine: &mut Machine, name: &str) -> MemoryHeld {
     }
     let mut numbers = BTreeMap::new();
     for line in said.lines() {
-        let Some(held) = line.strip_prefix("TESTD memory ") else {
-            continue;
-        };
-        let words: Vec<&str> = held.split_whitespace().collect();
-        match words[..] {
-            ["done"] => {}
-            [kind, name, value] => {
-                let value = value
-                    .parse()
-                    .unwrap_or_else(|_| panic!("no number in {line:?}"));
-                numbers.insert((kind.to_owned(), name.to_owned()), value);
+        match Memory::read(line) {
+            Some(Memory::Held {
+                part,
+                name: of,
+                value,
+            }) => {
+                numbers.insert((part.word().to_owned(), of), value);
             }
-            _ => panic!("{name} could not say what it held: {line}\n{}", tail(&said)),
+            Some(Memory::Failed(why)) => {
+                panic!("{name} could not say what it held: {why}\n{}", tail(&said))
+            }
+            // A memory line that does not read -- broken into by another
+            // writer on the console -- would leave its part uncounted.
+            None if line.contains("TESTD memory ") => {
+                panic!("{name}'s line {line:?} does not read\n{}", tail(&said))
+            }
+            Some(Memory::Done) | None => {}
         }
     }
     // A unit that ended and was unloaded before the readout -- a oneshot
