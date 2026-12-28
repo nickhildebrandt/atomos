@@ -59,7 +59,7 @@ on 8 cores and the machine's memory
   28  coverage/legacy        1 core, 16 GiB, the tests' turn, builds in target/llvm-cov-target; the feature tier runs it
                              bash ci/legacy.sh coverage
   29  flakes/rounds          8 cores, the machine's memory, the tests' turn, builds in target; the feature tier runs it
-                             the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --quiet --collect --property=Delegate=yes -- cargo xtask job flakes/rounds
+                             the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- cargo xtask job flakes/rounds
 
 left out, not in the feature tier:
   mechanism              run in: release

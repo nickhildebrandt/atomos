@@ -1,6 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 #
+# Needs the network: it fetches serde-saphyr from crates.io, which no lock
+# file of the workspace names, so no registry made from them holds it.
+#
 # Records the former parser's reading of every YAML file of the repository
 # into readings.json beside this script, for the differential test
 # (tests/corpus.rs, §5d rule 32). The former parser is serde-saphyr 1.3.0,
@@ -22,9 +25,16 @@
 # refusal atomos-yaml gives instead, and carried over from the file this
 # script replaces.
 #
-# Run it from anywhere, on the tree as it is; with the registry's crates at
-# hand, cargo's own CARGO_NET_OFFLINE=true reads them without the network.
+# Run it from anywhere, on the tree as it is. Offline (CARGO_NET_OFFLINE)
+# it refuses at once, saying so, rather than when cargo finds no
+# serde-saphyr.
 set -eu
+case "${CARGO_NET_OFFLINE:-}" in
+true)
+    echo "make-fixtures.sh: needs the network: it fetches serde-saphyr from crates.io, which no lock file of the workspace names; run it without CARGO_NET_OFFLINE" >&2
+    exit 1
+    ;;
+esac
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(git -C "$here" rev-parse --show-toplevel)"
 work="$(mktemp -d)"

@@ -900,16 +900,20 @@ pub fn built(
 }
 
 /// The starved row's groups laid in the scope of process `own`, the job,
-/// in `hierarchy`, where one of `rows` starves; none otherwise.
+/// in `hierarchy`, where one of `rows` starves; none otherwise. The job's
+/// scope is held apart from a person's apps first, whatever the rows: the
+/// test programs run where the job runs ([`groups::apart`]).
 ///
 /// # Errors
 ///
-/// What laying them met ([`groups::Starving::laid`]).
+/// [`groups::Error::AmongApps`] where the job runs among the apps, and
+/// what laying the groups met ([`groups::Starving::laid`]).
 fn starving(
     rows: &[usize],
     hierarchy: &crate::control_groups::Hierarchy,
     own: u32,
 ) -> Result<Option<groups::Starving>, groups::Error> {
+    groups::apart(hierarchy, own)?;
     if rows.iter().any(|row| conditions::ROWS[row - 1].starved) {
         groups::Starving::laid(hierarchy, own).map(Some)
     } else {
@@ -1351,6 +1355,7 @@ mod tests {
     use atomos_conformance::quarantine::{Captured, Entry, signature};
 
     use super::bound::{Bound, Listed};
+    use super::groups;
     use super::rounds::{self, Failure, Pressure, Unit};
     use super::{
         CHANGE_BUDGET, CHANGE_ROUNDS, Error, KEPT, RELEASE_BUDGET, Scope, Setting, Weekly, asked,
@@ -2185,19 +2190,46 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-657. Technique: partition over the rows asked.
-    /// Oracle: specification -- the starved row's groups are laid only
-    /// where a row asked starves, and a job outside a delegated scope is
-    /// refused then.
+    /// Verifies: REQ-CI-657. Technique: partition over the rows asked and
+    /// where the job runs. Oracle: specification -- the starved row's
+    /// groups are laid only where a row asked starves, and a job outside a
+    /// delegated scope is refused then; a job among a person's apps is
+    /// refused whatever the rows.
     #[test]
     fn the_groups_are_laid_only_where_a_row_starves() {
-        let root = tempfile::tempdir().expect("a directory");
-        let nowhere = Hierarchy {
-            mount: root.path().join("none"),
-            processes: root.path().join("none"),
+        let manager = "user.slice/user-1000.slice/user@1000.service";
+        let placed = |slice: &str| {
+            let root = tempfile::tempdir().expect("a directory");
+            let hierarchy = Hierarchy {
+                mount: root.path().join("cgroup"),
+                processes: root.path().join("proc"),
+            };
+            let group = format!("{manager}/{slice}/run-p41-i42.scope");
+            std::fs::create_dir_all(hierarchy.mount.join(&group)).expect("made");
+            std::fs::write(
+                hierarchy.mount.join(&group).join("cgroup.controllers"),
+                "memory pids\n",
+            )
+            .expect("written");
+            std::fs::create_dir_all(hierarchy.processes.join("41")).expect("made");
+            std::fs::write(
+                hierarchy.processes.join("41/cgroup"),
+                format!("0::/{group}\n"),
+            )
+            .expect("written");
+            (root, hierarchy)
         };
-        assert_eq!(starving(&[1, 2, 6], &nowhere, 41).ok(), Some(None));
-        assert!(starving(&[1, 7], &nowhere, 41).is_err());
+        let (_kept, run) = placed("atomos.slice/atomos-l.slice");
+        assert_eq!(starving(&[1, 2, 6], &run, 41).ok(), Some(None));
+        assert!(matches!(
+            starving(&[1, 7], &run, 41),
+            Err(groups::Error::Undelegated { .. })
+        ));
+        let (_kept, apps) = placed("app.slice");
+        assert!(matches!(
+            starving(&[1, 2, 6], &apps, 41),
+            Err(groups::Error::AmongApps { .. })
+        ));
     }
 
     /// Verifies: REQ-CI-655. Technique: decision table over what the work
