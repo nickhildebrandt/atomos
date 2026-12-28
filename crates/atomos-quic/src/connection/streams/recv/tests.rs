@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/streams/recv.rs, under
-// the MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/streams/recv.rs`; its test renamed
+//! for what it verifies.
+//!
 //! The tests of a stream's receiving half: the flow-control credit it grants
 //! once the application stopped it, and the frames that break its limits or
 //! contradict its final size.

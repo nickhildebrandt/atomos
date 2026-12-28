@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/streams/send.rs, under
-// the MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records:
-// the sources a write took its data from are gone, and the tests hold the
-// write itself.
 
+//! Follows `quinn-proto`: `src/connection/streams/send.rs`; the tests of the
+//! chunk sources replaced by tests of the write itself.
+//!
 //! The tests of a stream's send half: a write takes its bytes in order up to
 //! any limit and the stream's own, and a stream finishes once.
 

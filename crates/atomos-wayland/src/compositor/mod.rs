@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; restructured for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/compositor/cache.rs`,
+//! `src/wayland/compositor/handlers.rs`, `src/wayland/compositor/mod.rs`,
+//! `src/wayland/compositor/transaction.rs`, `src/wayland/compositor/tree.rs`;
+//! restructured for atomos.
+//!
 //! The core of the protocol: `wl_compositor`, `wl_surface`, `wl_region`,
 //! `wl_subcompositor` and `wl_subsurface`.
 //!

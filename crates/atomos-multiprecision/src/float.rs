@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//
-// From rug 1.28.1 (src/float/big.rs),
-// by Trevor Spiteri, under the LGPL-3.0-or-later, conveyed under the
-// GPL-3.0-or-later as section 7 of the GPL lets; the notice is in this
-// crate's ATTRIBUTION.md; changed for atomos as decision 0131 records.
 
+//! Follows `rug`: `src/float/arith.rs`, `src/float/big.rs`; each operation
+//! names the precision of its result, and an operand of a primitive is exact,
+//! as decision 0131 records.
+//!
 //! Binary floating-point numbers of any precision, MPFR's `mpfr_t`.
 //!
 //! A float has a precision of its own, in bits, and every operation says

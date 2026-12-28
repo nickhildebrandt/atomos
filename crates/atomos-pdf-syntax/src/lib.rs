@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/lib.rs`; changed by atomos as the
+//! crate's `ATTRIBUTION.md` says file by file.
+//!
 //! The syntax of PDF (ISO 32000-2 clause 7), the lowest layer of atomos's
 //! PDF engine (decision 0254), adopted from hayro-syntax and
-//! hayro-postscript at upstream commit abc33a272 (ATTRIBUTION.md).
+//! hayro-postscript (ATTRIBUTION.md).
 //!
 //! - [`document`]: a file opened -- its cross-reference data, its pages,
 //!   its version.

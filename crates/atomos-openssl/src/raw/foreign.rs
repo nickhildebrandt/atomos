@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After foreign-types 0.3.2 and foreign-types-shared 0.1.1 by Steven Fackler
-// (the traits and the macro that declares a pair of types), and rust-openssl
-// 0.10.83's `foreign_type_and_impl_send_sync!` and
-// `generic_foreign_type_and_impl_send_sync!` (src/macros.rs), under the
-// Apache License 2.0; the notices are in this crate's ATTRIBUTION.md.
 
+//! Follows `openssl`: `src/macros.rs`; `foreign-types`: `src/lib.rs`;
+//! `foreign-types-shared`: `src/lib.rs`; `foreign_type_ref_and_impl_send_sync!`
+//! for a type only borrowed.
+//!
 //! An OpenSSL object as two Rust types: the owner, which frees it when it is
 //! dropped, and the borrowed form, a reference to it that the owner
 //! dereferences to.

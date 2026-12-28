@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The queue of a surface's content updates, as `wl_surface.commit` has
 //! defined it since wayland 1.23, and the two constraints that hold an
 //! update in it: fifo-v1's barrier and commit-timing-v1's target time.

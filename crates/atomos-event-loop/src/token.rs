@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From calloop 0.14.5's `token` and the token types of its `sys` and
-// `loop_logic` by Elinor Berger and the calloop contributors, under the MIT
-// licence (ATTRIBUTION.md); the number laid out on 64 bits on every target,
-// and the exhaustion an error rather than a panic, are atomos's own.
 
+//! Follows `calloop`: `src/loop_logic.rs`, `src/sys.rs`, `src/token.rs`; the
+//! number laid out on 64 bits on every target, and the exhaustion an error
+//! rather than a panic.
+//!
 //! The numbers an event comes back with: which source, which time the place
 //! it holds was given out, and which of its descriptors and timers.
 

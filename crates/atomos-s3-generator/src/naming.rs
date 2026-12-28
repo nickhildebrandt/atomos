@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `codegen/src/v1/dto.rs`; a variant named in upper camel case
+//! by a conversion of its own, without `heck`.
+//!
 //! Names in Rust: a model's name as a type's or a variant's, and as an
-//! identifier. Follows s3s's `codegen/src/v1/rust.rs` and its use of
-//! `heck`, whose one conversion the generator needs is written here.
+//! identifier. s3s's `dto.rs` names a type by the shape's name
+//! (`to_type_name`) and an enumeration's variant in shouty snake case with
+//! `heck`; here the one conversion the generator needs, to upper camel
+//! case, is written by hand.
 
 use proc_macro2::{Ident, Span};
 

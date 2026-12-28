@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The descriptors a client has the compositor keep, counted in the
 //! display's one ledger against one bound, [`crate::quota::DESCRIPTORS`]
 //! (desktop-quality ST-7, rules R22.33).

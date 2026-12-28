@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `libtest-mimic`: `src/printer.rs`; changed for atomos, names
+//! unpadded and colours by `atomos-output`'s look.
+//!
 //! What a run says on standard output, in libtest's words, so that a person
 //! and the CI's one reader of test logs (`atomos-ci`'s `verdict::log`) read
 //! a target of this harness as one of libtest's: `running N tests`, a line

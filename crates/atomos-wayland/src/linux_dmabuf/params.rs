@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `zwp_linux_buffer_params_v1`: the planes a client adds one by one, and
 //! the buffer it asks to be made of them, checked as the protocol has it.
 

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/streams/mod.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/streams/mod.rs`; tracing, the chunk
+//! sources and `Written` gone, the stream errors named for what did not
+//! happen.
+//!
 //! A connection's streams as the application sees them (RFC 9000 sections
 //! 2 and 3): opening and accepting them, writing to and reading from them,
 //! stopping and resetting them, and the events that tell of them.

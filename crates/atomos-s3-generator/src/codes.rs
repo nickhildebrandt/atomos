@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `codegen/src/v1/error.rs`; the codes read from AWS's
+//! documented table alone.
+//!
 //! S3's error codes: read from AWS's documented table, as s3s keeps it
 //! (`data/s3_error_codes.json`, with the codes S3 answers but does not
 //! document in `data/s3_extra_error_codes.json`), and generated as one
 //! enumeration with each code's word and HTTP status.
 //!
-//! Follows s3s's `codegen/src/v1/error.rs`, which reads the codes from the
-//! model's documentation of `Error.Code` and fills them up from the table.
-//! Here the table alone is read: it is AWS's current list, where the
+//! s3s's generator reads the codes from the model's documentation of
+//! `Error.Code` and fills them up from the table. Here the table alone is
+//! read: it is AWS's current list, where the
 //! model's prose is older and HTML. Kept as s3s keeps them: the table's
 //! groups of S3 itself and of its tagging, never those of the operations
 //! atomos refuses (replication, `SelectObjectContent`); no code that is no
