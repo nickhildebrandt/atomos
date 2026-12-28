@@ -10,6 +10,10 @@ description = "The archive formats atomos reads itself: tar -- ustar, pax and GN
 
 [package.metadata.atomos]
 domain = "foundation"
+# The features only the fuzz targets may turn on: no build root of the
+# main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
+# holds over what cargo resolves.
+fuzzing-only = ["harness"]
 
 [package.metadata.atomos.origin]
 kind = "adopted"
@@ -66,8 +70,8 @@ tempfile = { workspace = true }
 
 [features]
 # The RAR decoders' ways in for the fuzz targets (`rar::harness`), past the
-# headers' CRCs that a whole archive puts before them: no program enables
-# it.
+# headers' CRCs that a whole archive puts before them: `fuzzing-only` above
+# (C-CRYPTO-3).
 harness = []
 
 [lints]
