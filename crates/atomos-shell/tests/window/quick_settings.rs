@@ -25,7 +25,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::session::{Ending, Services};
+use atomos_desktop_testkit::session::{Answer, Ending, Services};
 use atomos_desktop_testkit::wait::waited;
 use atomos_desktop_vocabulary::acts;
 use atomos_journal::message::shell::SHELL_BUS_NOT_REACHED;
@@ -52,7 +52,7 @@ use crate::panel::panel;
 use crate::{descendants, drained, looks, registered, said, state, test, texts, until_undrained};
 
 pub(crate) fn quick_settings_tests() -> Vec<Test> {
-    vec![
+    let mut tests = vec![
         test(
             "quick_settings::the_menu_shows_what_its_owners_say",
             the_menu_shows_what_its_owners_say,
@@ -97,18 +97,9 @@ pub(crate) fn quick_settings_tests() -> Vec<Test> {
             "quick_settings::do_not_disturb_follows_the_shell_s_name",
             do_not_disturb_follows_the_shell_s_name,
         ),
-        test(
-            "quick_settings::the_power_menu_offers_what_its_owners_offer",
-            the_power_menu_offers_what_its_owners_offer,
-        ),
-        test(
-            "quick_settings::an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why",
-            an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why,
-        ),
-        test(
-            "quick_settings::a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_questions",
-            a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_questions,
-        ),
+    ];
+    tests.extend(power_menu_tests());
+    tests.extend([
         test(
             "quick_settings::the_menu_by_keyboard_alone",
             the_menu_by_keyboard_alone,
@@ -132,6 +123,45 @@ pub(crate) fn quick_settings_tests() -> Vec<Test> {
         test(
             "quick_settings::a_toggle_is_shown_where_its_service_is_laid_and_alone_keeps_its_column",
             a_toggle_is_shown_where_its_service_is_laid_and_alone_keeps_its_column,
+        ),
+    ]);
+    tests
+}
+
+/// The power menu's tests, in the order they run among the quick settings'.
+fn power_menu_tests() -> Vec<Test> {
+    vec![
+        test(
+            "quick_settings::the_power_menu_offers_what_its_owners_offer",
+            the_power_menu_offers_what_its_owners_offer,
+        ),
+        test(
+            "quick_settings::an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why",
+            an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why,
+        ),
+        test(
+            "quick_settings::a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_questions",
+            a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_questions,
+        ),
+        test(
+            "quick_settings::an_end_held_off_by_an_app_s_work_names_the_app_under_its_entry",
+            an_end_held_off_by_an_app_s_work_names_the_app_under_its_entry,
+        ),
+        test(
+            "quick_settings::an_end_refused_when_chosen_shows_why_under_its_entry",
+            an_end_refused_when_chosen_shows_why_under_its_entry,
+        ),
+        test(
+            "quick_settings::the_closed_menu_follows_what_holds_the_end",
+            the_closed_menu_follows_what_holds_the_end,
+        ),
+        test(
+            "quick_settings::an_end_refused_for_a_hold_the_shell_missed_shows_the_hold",
+            an_end_refused_for_a_hold_the_shell_missed_shows_the_hold,
+        ),
+        test(
+            "quick_settings::an_end_refused_by_a_session_manager_that_says_no_hold_shows_the_refusal",
+            an_end_refused_by_a_session_manager_that_says_no_hold_shows_the_refusal,
         ),
     ]
 }
@@ -914,16 +944,7 @@ fn the_menu_shows_what_its_owners_say() {
     });
     let offered: Vec<String> = texts(&power_menu(&shown));
     let acts = [acts::SUSPEND, acts::RESTART, acts::POWER_OFF, acts::LOG_OUT];
-    assert_eq!(
-        offered,
-        [
-            "Power Off",
-            "_Suspend",
-            "_Restart",
-            "_Power Off",
-            "_Log Out"
-        ]
-    );
+    assert_eq!(offered, ALL_OFFERED);
     for (shown, act) in offered.iter().skip(1).zip(acts) {
         assert_eq!(shown, act.command.identifier);
     }
@@ -1700,12 +1721,15 @@ fn the_power_menu_offers_what_its_owners_offer() {
     for action in [SUSPEND, RESTART, POWER_OFF, LOG_OUT] {
         activated(&menu, action);
     }
+    // Log Out in gnome-session's `no confirmation` mode: the person is
+    // asked only where an app's work holds the end off (the owner,
+    // 2026-12-27 15:26, D-20261227-1526-19).
     until_undrained("every action asked", || {
-        asked_to_end(&owners.session, before).contains(&"Logout(uint32 0,)".to_owned())
+        asked_to_end(&owners.session, before).contains(&"Logout(uint32 1,)".to_owned())
     });
     assert_eq!(
         ended(&owners.session, before),
-        ["Suspend()", "Reboot()", "Shutdown()", "Logout(uint32 0,)"],
+        ["Suspend()", "Reboot()", "Shutdown()", "Logout(uint32 1,)"],
         "{:?}",
         owners.session.asked_to_end()
     );
@@ -1735,8 +1759,8 @@ fn the_power_menu_offers_what_its_owners_offer() {
     assert!(!model.can_log_out() && !model.can_restart() && !model.can_power_off());
     assert!(!model.can_suspend() && !model.suspend_shown());
     assert!(!model.power_menu_shown());
-    // A session manager blocked by a busy app offers the end still: it
-    // asks the person.
+    // An action gnome-session calls blocked (1) is offered still, as
+    // gnome-shell offers it.
     owners.session.end(Ending::Served {
         suspend: 0,
         reboot: 1,
@@ -1750,7 +1774,7 @@ fn the_power_menu_offers_what_its_owners_offer() {
     // Missed, the wait says every call the stand-in received, in order,
     // and what the menu offered as it ended.
     if let Err(missed) = waited(Timeout::Answer, || {
-        ended(&owners.session, blocked) == ["Logout(uint32 0,)"]
+        ended(&owners.session, blocked) == ["Logout(uint32 1,)"]
     }) {
         panic!(
             "Log Out asked {}: the session manager was asked {:?}, the {blocked} first before \
@@ -1770,13 +1794,7 @@ fn the_power_menu_offers_what_its_owners_offer() {
 
 /// The power menu's texts with every entry offered: its title, then the
 /// desktop's four session acts' commands.
-const ALL_OFFERED: [&str; 5] = [
-    "Power Off",
-    "_Suspend",
-    "_Restart",
-    "_Power Off",
-    "_Log Out",
-];
+const ALL_OFFERED: [&str; 5] = ["Power", "_Suspend", "_Restart", "_Power Off", "_Log Out"];
 
 /// The button of `menu`'s power menu whose name is `name`.
 fn power_entry(menu: &QuickSettingsMenu, name: &str) -> gtk::Button {
@@ -1825,7 +1843,7 @@ fn an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why(
     assert_eq!(
         texts(&power_menu(&menu)),
         [
-            "Power Off",
+            "Power",
             "_Suspend",
             "Not allowed on this computer",
             "_Restart",
@@ -1889,16 +1907,16 @@ fn an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why(
         ended(&owners.session, answered) == ["Suspend()"]
     });
     // Refused between its answer and the choice -- logind's word on the
-    // suspend itself, passed on --: said, and nothing else changes until
-    // the menu asks again.
+    // suspend itself, passed on --: said where it was asked, under the
+    // entry, which is offered still until the menu asks again.
     owners.session.end(Ending::Refused);
     let offered = owners.session.asked_to_end().len();
     model.act(atomos_shell_model::quick_settings::Action::Suspend);
     until_undrained("suspended and refused", || {
         ended(&owners.session, offered) == ["Suspend()"]
+            && model.suspend_hindrance() == "Not allowed on this computer"
     });
-    drained();
-    assert!(model.can_suspend() && model.suspend_hindrance().is_empty());
+    assert!(model.can_suspend());
     window.destroy();
     drop(owners);
 }
@@ -1941,7 +1959,7 @@ fn a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_question
     });
     assert_eq!(
         texts(&power_menu(&menu)),
-        ["Power Off", "_Suspend", "The computer did not answer"]
+        ["Power", "_Suspend", "The computer did not answer"]
     );
     assert_eq!(
         menu.power_entries(),
@@ -1951,6 +1969,336 @@ fn a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_question
     window.destroy();
     drop((owners, former));
 }
+
+/// An inhibition the testkit's session manager holds, asked as GTK asks
+/// it, and given back as it is dropped -- a failed test's too, so that no
+/// later test finds the session's end held.
+pub(crate) struct Held(u32);
+
+impl Held {
+    /// The inhibition of `application`, saying `why` and holding `flags`
+    /// off.
+    pub(crate) fn by(application: &str, why: &str, flags: u32) -> Self {
+        let reply = bus()
+            .call_sync(
+                Some(SESSION_MANAGER),
+                SESSION_MANAGER_PATH,
+                SESSION_MANAGER,
+                "Inhibit",
+                Some(&(application, 0_u32, why, flags).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                -1,
+                gio::Cancellable::NONE,
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        Self(reply.get::<(u32,)>().map_or(0, |(cookie,)| cookie))
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        // Given back as GTK gives it back; a session manager gone holds
+        // nothing to give back.
+        let _given = bus().call_sync(
+            Some(SESSION_MANAGER),
+            SESSION_MANAGER_PATH,
+            SESSION_MANAGER,
+            "Uninhibit",
+            Some(&(self.0,).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        );
+    }
+}
+
+/// What the power menu says under an end that Files's running work holds
+/// off: the app by its entry's name, its own reason, and what to do next.
+const FILES_HOLD: &str = "Files: Operations are running\nFinish its work, or close it first.";
+
+fn an_end_held_off_by_an_app_s_work_names_the_app_under_its_entry() {
+    // Requirement: the owner, 2026-12-27 15:26 (D-20261227-1526-19): an end
+    // with nothing held comes at once, one an app's work holds off is
+    // asked -- and no dialog asks yet, so it is not offered; the entry
+    // says why, the apps by the names the dock shows (the brief's Do 1 and
+    // Do 3). Technique: state transition -- nothing held, an app's running
+    // work held, a second app's, a hold of the sleep alone, each let go.
+    // Oracle: the session manager's InhibitedActions and inhibitors, as
+    // GNOME Shell's end-session dialog reads them; the desktop entries'
+    // names; the menu's golden.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    registered();
+    let (window, menu) = quick_settings_window(&model, &state);
+    pressed(&menu, Item::System);
+    until_undrained("the power menu revealed", || {
+        power_menu(&menu).is_child_revealed()
+    });
+    assert!(model.can_log_out() && model.log_out_hindrance().is_empty());
+    let files = Held::by("test.atomos.Files", "Operations are running", 1 | 4);
+    until_undrained("Files's work read", || {
+        model.log_out_hindrance() == FILES_HOLD
+    });
+    assert!(!model.can_restart() && !model.can_power_off() && !model.can_log_out());
+    assert!(model.can_suspend(), "suspending is no end of the session");
+    assert_eq!(model.restart_hindrance(), FILES_HOLD);
+    assert_eq!(model.power_off_hindrance(), FILES_HOLD);
+    assert!(model.log_out_shown() && model.restart_shown() && model.power_off_shown());
+    let line = "Files: Operations are running Finish its work, or close it first.";
+    assert_eq!(
+        menu.power_entries(),
+        format!(
+            "Suspend offered, Restart greyed ({line}), Power Off greyed \
+             ({line}), Log Out greyed ({line})"
+        )
+    );
+    looks(&window, "quick-settings-power-held");
+    // Chosen all the same, nothing is asked.
+    let before = owners.session.asked_to_end().len();
+    for action in [
+        atomos_shell_model::quick_settings::Action::Restart,
+        atomos_shell_model::quick_settings::Action::PowerOff,
+        atomos_shell_model::quick_settings::Action::LogOut,
+    ] {
+        model.act(action);
+    }
+    drained();
+    assert_eq!(ended(&owners.session, before), Vec::<String>::new());
+    // A second app, of no desktop entry: named by its identifier, the next
+    // step said of both. A hold of the sleep alone holds no end.
+    let gone = Held::by("test.atomos.Gone", "There are unsaved documents", 1);
+    let music = Held::by("test.atomos.Music", "Playing", 4 | 8);
+    until_undrained("both apps read", || {
+        model.log_out_hindrance()
+            == "Files: Operations are running\ntest.atomos.Gone: There are unsaved \
+                documents\nFinish their work, or close them first."
+    });
+    // Files done: the other holds the end still.
+    drop(files);
+    until_undrained("Files let go", || {
+        model.log_out_hindrance()
+            == "test.atomos.Gone: There are unsaved documents\nFinish its work, or close it first."
+    });
+    // Nothing of the end held: offered again, the reason gone.
+    drop(gone);
+    until_undrained("the end offered again", || {
+        model.can_log_out() && model.can_restart() && model.can_power_off()
+    });
+    assert!(model.log_out_hindrance().is_empty() && model.restart_hindrance().is_empty());
+    assert_eq!(
+        menu.power_entries(),
+        "Suspend offered, Restart offered, Power Off offered, Log Out \
+         offered"
+    );
+    model.act(atomos_shell_model::quick_settings::Action::LogOut);
+    until_undrained("logged out", || {
+        ended(&owners.session, before) == ["Logout(uint32 1,)"]
+    });
+    drop(music);
+    // The session manager gone, nothing of what it held is known; come
+    // back holding an app's work, it is read as it comes.
+    let held = Held::by("test.atomos.Files", "Operations are running", 1);
+    owners
+        .session
+        .leave()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until_undrained("the session manager gone", || {
+        !model.log_out_shown() && model.log_out_hindrance().is_empty()
+    });
+    owners
+        .session
+        .come_back()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until_undrained("the hold read as it came", || {
+        model.log_out_hindrance() == FILES_HOLD
+    });
+    drop(held);
+    until_undrained("let go", || model.can_log_out());
+    window.destroy();
+    drop(owners);
+}
+
+fn the_closed_menu_follows_what_holds_the_end() {
+    // Requirement: the entries follow a hold and its end while the quick
+    // settings are closed, and the journal's line of them says what they
+    // show, not whether the closed popover is: as on the image, where
+    // logind answers none of the questions without an authority
+    // (01-authority). Technique: state transition -- opened, held, closed,
+    // let go. Oracle: the session manager's InhibitedActions; the desktop's
+    // QEMU claim `a_desktop_app_s_unsaved_work_holds_the_session_s_end`,
+    // which read every entry hidden here while the popover was closed.
+    let owners = laptop();
+    owners.session.end(Ending::Refused);
+    let (state, _) = state();
+    let model = state.quick_settings();
+    quick_settings::own_shell_name(&bus());
+    model.follow(&bus());
+    until_undrained("the questions refused", || {
+        model.suspend_hindrance() == "Not allowed on this computer"
+            && model.power_off_hindrance() == "Not allowed on this computer"
+            && model.can_log_out()
+    });
+    let (panel, _, _) = panel(&state);
+    let menu = quick_settings_opened(&panel);
+    let held = Held::by("test.atomos.Files", "Operations are running", 1);
+    until_undrained("held", || !model.can_log_out());
+    panel.quick_settings_button().popdown();
+    drained();
+    drop(held);
+    until_undrained("let go", || model.can_log_out());
+    drained();
+    assert_eq!(
+        menu.power_entries(),
+        "Suspend greyed (Not allowed on this computer), Restart greyed (Not allowed \
+         on this computer), Power Off greyed (Not allowed on this computer), Log \
+         Out offered"
+    );
+    panel.destroy();
+    drop(owners);
+}
+
+fn an_end_refused_when_chosen_shows_why_under_its_entry() {
+    // Requirement: a refused end is said where it was asked (the brief's
+    // Do 3). Technique: state transition -- offered, chosen and refused,
+    // chosen again and taken. Oracle: logind's refusal of an act its
+    // authority does not grant, passed on by the session manager under
+    // logind's own name (AccessDenied).
+    let owners = laptop();
+    owners.session.end(Ending::Ungranted);
+    let (state, _) = state();
+    let model = followed(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    let before = owners.session.asked_to_end().len();
+    model.act(atomos_shell_model::quick_settings::Action::PowerOff);
+    model.act(atomos_shell_model::quick_settings::Action::LogOut);
+    until_undrained("both refused", || {
+        model.power_off_hindrance() == "Not allowed on this computer"
+            && model.log_out_hindrance() == "Not allowed on this computer"
+    });
+    assert_eq!(
+        ended(&owners.session, before),
+        ["Shutdown()", "Logout(uint32 1,)"]
+    );
+    // Offered still: the person may choose it again.
+    assert!(model.can_power_off() && model.can_log_out() && model.can_restart());
+    assert_eq!(model.restart_hindrance(), "");
+    assert_eq!(
+        menu.power_entries(),
+        "Suspend offered, Restart offered, Power Off offered (Not allowed on \
+         this computer), Log Out offered (Not allowed on this computer)"
+    );
+    // Chosen again where it is granted: the reason goes as it is chosen.
+    owners.session.end(Ending::Served {
+        suspend: 3,
+        reboot: 3,
+        shutdown: 3,
+    });
+    model.act(atomos_shell_model::quick_settings::Action::PowerOff);
+    assert_eq!(model.power_off_hindrance(), "");
+    until_undrained("powered off", || {
+        ended(&owners.session, before) == ["Shutdown()", "Logout(uint32 1,)", "Shutdown()"]
+    });
+    drained();
+    assert_eq!(model.power_off_hindrance(), "");
+    assert_eq!(model.log_out_hindrance(), "Not allowed on this computer");
+    window.destroy();
+    drop(owners);
+}
+
+fn an_end_refused_for_a_hold_the_shell_missed_shows_the_hold() {
+    // Requirement: a refused end is said where it was asked, in what
+    // refused it (the brief's Do 3): the session manager refuses an end
+    // that apps' work holds off with its general error, which alone reads
+    // "The computer did not answer". Technique: error guessing -- a hold
+    // the shell never heard of, as one made before it listened, then the
+    // end chosen. Oracle: the session manager's InhibitedActions and
+    // inhibitors, read again on the refusal.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    owners.session.answer(Answer::Unannounced);
+    let files = Held::by("test.atomos.Files", "Operations are running", 1);
+    drained();
+    assert!(model.can_log_out(), "the hold unheard");
+    let before = owners.session.asked_to_end().len();
+    model.act(atomos_shell_model::quick_settings::Action::LogOut);
+    until_undrained("the hold said", || model.log_out_hindrance() == FILES_HOLD);
+    assert_eq!(ended(&owners.session, before), ["Logout(uint32 1,)"]);
+    let line = "Files: Operations are running Finish its work, or close it first.";
+    assert_eq!(
+        menu.power_entries(),
+        format!(
+            "Suspend offered, Restart greyed ({line}), Power Off greyed \
+             ({line}), Log Out greyed ({line})"
+        )
+    );
+    // Let go, the end is offered again, no refusal kept.
+    drop(files);
+    until_undrained("let go", || {
+        model.can_log_out() && model.log_out_hindrance().is_empty()
+    });
+    window.destroy();
+    drop(owners);
+}
+
+fn an_end_refused_by_a_session_manager_that_says_no_hold_shows_the_refusal() {
+    // Requirement: a refused end is said where it was asked (the brief's
+    // Do 3), and no hold is made up where none can be read. Technique:
+    // error guessing -- a session manager that serves the session's end
+    // but says nothing of what holds it off, and refuses the end. Oracle:
+    // the D-Bus Specification's errors for a property and a method an
+    // object does not serve, and the refusal's own word.
+    let owners = laptop();
+    owners
+        .session
+        .leave()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let unsaying = Owner::served(
+        SESSION_MANAGER,
+        SESSION_MANAGER_PATH,
+        (UNSAYING_SESSION_MANAGER_XML, SESSION_MANAGER),
+        |_, _, method, _| match method {
+            "Logout" => Err("org.gnome.SessionManager.GeneralError"),
+            _ => Ok(Some((3_u32,).to_variant())),
+        },
+        |_| 0_u32.to_variant(),
+        |_, _, _| false,
+    );
+    let (state, _) = state();
+    let model = state.quick_settings();
+    quick_settings::own_shell_name(&bus());
+    model.follow(&bus());
+    until_undrained("the session's end offered", || model.can_log_out());
+    model.act(atomos_shell_model::quick_settings::Action::LogOut);
+    until_undrained("the refusal said", || {
+        model.log_out_hindrance() == "The computer did not answer"
+    });
+    assert!(model.can_log_out(), "offered still, to be chosen again");
+    drop((owners, unsaying));
+}
+
+/// A session manager that serves the session's end and nothing of what
+/// holds it off: no `InhibitedActions`, no `GetInhibitors`.
+const UNSAYING_SESSION_MANAGER_XML: &str = r#"<node>
+  <interface name="org.gnome.SessionManager">
+    <method name="CanSuspend">
+      <arg type="u" direction="out"/>
+    </method>
+    <method name="CanReboot">
+      <arg type="u" direction="out"/>
+    </method>
+    <method name="CanShutdown">
+      <arg type="u" direction="out"/>
+    </method>
+    <method name="Logout">
+      <arg type="u" direction="in"/>
+    </method>
+  </interface>
+</node>"#;
 
 /// gnome-session's `org.gnome.SessionManager` before main: each question
 /// whether an action may be taken answered with a boolean.
