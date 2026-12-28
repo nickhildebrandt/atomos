@@ -6,11 +6,12 @@
 //! it: `/proc/<pid>/stat`. The one reader of it -- the CI's bench's share
 //! of the machine, the `budgets` stage's wait for a quiet machine and
 //! `atomos test`'s processors to spare for the worlds it boots beside each
-//! other (roadmap M0.491) read the same fields the same way -- of the
-//! standard library alone, moved unchanged from the CI's driver into the
-//! crate both the driver and the product link, beside the reader of a
-//! process's other fields ([`crate::proc_pid`]) and the machine's own
-//! account, `/proc/stat`, read by [`crate::processor_ticks`].
+//! other (roadmap M0.491) read the same fields the same way -- moved from
+//! the CI's driver into the crate both the driver and the product link. A
+//! process's fields are read through the reader of a `stat` line every
+//! program shares ([`crate::proc_pid::stat_number`], which
+//! [`crate::accounting`] reads through too); the machine's own account,
+//! `/proc/stat`, is read by [`crate::processor_ticks`].
 //!
 //! The counts are ticks of `USER_HZ`; what a tick is in seconds is the
 //! caller's. A sum past `u64` is no account the kernel writes, and reads as
@@ -38,21 +39,12 @@ pub fn process(stat: &str) -> Option<Process> {
     let opened = stat.find('(')?;
     let closed = stat.rfind(')')?;
     let name = stat.get(opened + 1..closed)?.to_owned();
-    // After the name the state is the 3rd field, so `utime` is the 12th word.
-    let ticks: Vec<u64> = stat
-        .get(closed + 1..)?
-        .split_whitespace()
-        .skip(11)
-        .take(4)
-        .map(|word| word.parse().ok())
-        .collect::<Option<_>>()?;
-    let [user, system, children_user, children_system] = ticks[..] else {
-        return None;
-    };
+    // The four fields, as the one reader of a `stat` line reads them.
+    let ticks = |field| crate::proc_pid::stat_number(stat, field);
     Some(Process {
         name,
-        own: user.checked_add(system)?,
-        children: children_user.checked_add(children_system)?,
+        own: ticks(14)?.checked_add(ticks(15)?)?,
+        children: ticks(16)?.checked_add(ticks(17)?)?,
     })
 }
 

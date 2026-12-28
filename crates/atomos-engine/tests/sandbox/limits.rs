@@ -92,10 +92,10 @@ fn a_script_ended_past_its_limit(sandbox: &Sandbox) {
          /var/lib/dpkg/info/demo.postinst configure"
     ));
     let mut image = with_a_shell();
-    let bounds = [Bound {
-        what: "step \"Install demo\" (module demo)".to_owned(),
-        limit: PASSED,
-    }];
+    let bounds = [Bound::clock(
+        "step \"Install demo\" (module demo)".to_owned(),
+        PASSED,
+    )];
     // A build that fetches nothing: its fetcher's waits are none.
     let waits = atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)).waits();
     let started = std::time::Instant::now();
@@ -149,10 +149,10 @@ fn a_recipe_ended_past_its_limit(sandbox: &Sandbox) {
         sandbox.build(&recipe, commands, (&environment, ROOM))
     };
     let bounds = |limit| {
-        [Bound {
-            what: "step \"Build demo\" (module demo)".to_owned(),
+        [Bound::clock(
+            "step \"Build demo\" (module demo)".to_owned(),
             limit,
-        }]
+        )]
     };
     // A build that fetches nothing: its fetcher's waits are none.
     let waits = atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)).waits();

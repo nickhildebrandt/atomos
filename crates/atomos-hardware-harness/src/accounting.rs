@@ -135,13 +135,11 @@ pub struct Stat {
 /// `text`, a `/proc/<pid>/stat` line, read: none where it does not read as
 /// the kernel writes one. The program's name, in parentheses, may hold
 /// spaces and parentheses itself, so the fields are counted from the last
-/// `)`.
+/// `) ` ([`atomos_syscall_process::proc_pid::stat_field`]).
 #[must_use]
 pub fn stat(text: &str) -> Option<Stat> {
-    let (_, after) = text.rsplit_once(')')?;
-    let fields: Vec<&str> = after.split_whitespace().collect();
-    // Field 3 of proc(5), the state, is the first after the name.
-    let field = |number: usize| -> Option<u64> { fields.get(number - 3)?.parse().ok() };
+    // Counted as proc(5) counts them, by the shared reader of a `stat`.
+    let field = |number: usize| atomos_syscall_process::proc_pid::stat_number(text, number);
     Some(Stat {
         flags: field(9)?,
         ticks: field(14)?.saturating_add(field(15)?),

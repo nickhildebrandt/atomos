@@ -26,7 +26,9 @@
 
 use std::time::{Duration, Instant};
 
-use crate::run::{ceiling, waited_for_a_processor};
+use atomos_syscall_process::accounting::Scheduled;
+
+use crate::run::ceiling;
 
 /// What `work` returned, and its own time on the calling thread: the
 /// clock's span less what the thread waited for a processor meanwhile.
@@ -117,11 +119,7 @@ fn reached(bound: Duration, took: Duration, own: Duration) -> bool {
 
 /// What the calling thread has waited for a processor since it began.
 pub(crate) fn queued() -> Duration {
-    counted(
-        std::fs::read_to_string("/proc/thread-self/schedstat")
-            .ok()
-            .as_deref(),
-    )
+    counted(Scheduled::calling_thread())
 }
 
 /// What each thread of the process has waited for a processor so far, by
@@ -136,7 +134,10 @@ type Threads = Vec<(u32, Duration)>;
 /// Where the kernel lists no threads of the process, or keeps no
 /// `schedstat` for the thread that reads them (see [`own_time`]).
 fn threads_queued() -> Threads {
-    let threads = queued_by_thread("/proc/self/task");
+    let threads: Threads = Scheduled::own_threads()
+        .into_iter()
+        .map(|(id, counts)| (id, counts.waited))
+        .collect();
     assert!(
         !threads.is_empty(),
         "the kernel says nothing of what the threads of this process waited for a processor \
@@ -152,30 +153,15 @@ fn threads_queued() -> Threads {
 /// so that a bound held to the process's own time by it loosens on a
 /// loaded machine by one thread's waits, not by all of theirs. A thread
 /// that ended takes its waits with it; a process that is not there, or of
-/// whose threads the kernel says nothing, has waited nothing.
+/// whose threads the kernel says nothing, has waited nothing. Read through
+/// the one reader of the threads' counts ([`Scheduled::threads_of`]).
 #[must_use]
 pub fn longest_queued_of(pid: u32) -> Duration {
-    queued_by_thread(&format!("/proc/{pid}/task"))
-        .into_iter()
-        .map(|(_, waited)| waited)
+    Scheduled::threads_of(pid)
+        .into_values()
+        .map(|counts| counts.waited)
         .max()
         .unwrap_or_default()
-}
-
-/// [`Threads`] of the process whose threads the directory `tasks` lists, as
-/// `/proc` does: a thread that ends while it is read, or whose wait is not
-/// said, is left out.
-fn queued_by_thread(tasks: &str) -> Threads {
-    std::fs::read_dir(tasks)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter_map(|task| {
-            let id = task.file_name().to_str()?.parse().ok()?;
-            let schedstat = std::fs::read_to_string(task.path().join("schedstat")).ok()?;
-            Some((id, waited_for_a_processor(&schedstat)?))
-        })
-        .collect()
 }
 
 /// What the threads of `after` waited for a processor since `before`: a
@@ -194,8 +180,8 @@ fn waited_since(before: &[(u32, Duration)], after: &[(u32, Duration)]) -> Durati
 }
 
 /// The run queue's wait a thread's `schedstat` says, where it was read.
-fn counted(schedstat: Option<&str>) -> Duration {
-    let waited = schedstat.and_then(waited_for_a_processor);
+fn counted(counts: Option<Scheduled>) -> Duration {
+    let waited = counts.map(|counts| counts.waited);
     waited.expect(
         "the kernel says nothing of what this thread waited for a processor \
          (/proc/thread-self/schedstat): its own time cannot be counted",
@@ -213,8 +199,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        Within, counted, longest_queued_of, own, own_time, queued, reached, threads_queued,
-        waited_since,
+        Scheduled, Within, counted, longest_queued_of, own, own_time, queued, reached,
+        threads_queued, waited_since,
     };
     use crate::run::ceiling;
 
@@ -246,7 +232,7 @@ mod tests {
     #[should_panic(expected = "its own time cannot be counted")]
     fn a_thread_whose_wait_the_kernel_does_not_say_is_refused() {
         // A kernel without CONFIG_SCHED_INFO: no file, or none readable.
-        assert_eq!(counted(Some("1 2 3\n")).as_nanos(), 2);
+        assert_eq!(counted(Scheduled::said("1 2 3\n")).as_nanos(), 2);
         let _ = counted(None);
     }
 

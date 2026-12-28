@@ -61,6 +61,7 @@ use std::time::Duration;
 
 use atomos_journal::message::compositor::COMPOSITOR_DMABUF_SERVED;
 use atomos_qemu::machine::Display;
+use atomos_testkit::contention::percent;
 use atomos_testkit::qemu::{ClaimsTold, Machine, PoweredOn, Said, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -2725,7 +2726,7 @@ fn said_across(said: &str, all: &[&Boot]) {
         .filter(|boot| {
             boot.met
                 .processors
-                .is_some_and(|processors| processors.ten < QUIET_PRESSURE)
+                .is_some_and(|processors| percent(processors.avg10) < QUIET_PRESSURE)
         })
         .collect();
     let quietly = format!(

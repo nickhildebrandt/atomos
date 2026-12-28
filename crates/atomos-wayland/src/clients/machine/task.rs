@@ -8,23 +8,18 @@
 
 use std::time::Duration;
 
-use super::{Error, count};
+use atomos_syscall_process::{accounting, proc_pid};
+
+use super::Error;
 
 /// The file, as an error names it.
 const FILE: &str = "/proc/<pid>/task/<tid>/stat";
-
-/// The fields before the state, the third: the thread's number and its
-/// name in parentheses.
-const BEFORE_STATE: usize = 2;
 
 /// The field of the time in the kernel, `stime`, counted from one.
 const SYSTEM: usize = 15;
 
 /// The field of the processor, counted from one.
 const PROCESSOR: usize = 39;
-
-/// The milliseconds of one clock tick of the file, `USER_HZ`.
-const TICK_MILLISECONDS: u64 = 10;
 
 /// What a thread's `stat` says of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,28 +40,17 @@ pub struct Thread {
 /// fields after it are counted from its last closing parenthesis.
 pub fn read(written: &[u8]) -> Result<Thread, Error> {
     let malformed = |why| Error::Malformed { file: FILE, why };
-    let after_name = written
-        .iter()
-        .rposition(|byte| *byte == b')')
-        .and_then(|at| written.get(at + 1..))
-        .ok_or_else(|| malformed("the thread's name is not closed"))?;
-    let fields: Vec<&[u8]> = after_name
-        .split(u8::is_ascii_whitespace)
-        .filter(|field| !field.is_empty())
-        .take(PROCESSOR - BEFORE_STATE)
-        .collect();
-    let field = |number: usize| {
-        fields
-            .get(number - BEFORE_STATE - 1)
-            .copied()
-            .and_then(count)
-    };
-    let system = field(SYSTEM).ok_or_else(|| malformed("it has no time in the kernel"))?;
-    let processor = field(PROCESSOR)
+    let written = String::from_utf8_lossy(written);
+    if !written.contains(')') {
+        return Err(malformed("the thread's name is not closed"));
+    }
+    let system = proc_pid::stat_number(&written, SYSTEM)
+        .ok_or_else(|| malformed("it has no time in the kernel"))?;
+    let processor = proc_pid::stat_number(&written, PROCESSOR)
         .and_then(|processor| usize::try_from(processor).ok())
         .ok_or_else(|| malformed("it has no processor's number"))?;
     Ok(Thread {
-        system: Duration::from_millis(system.saturating_mul(TICK_MILLISECONDS)),
+        system: accounting::TICK.saturating_mul(u32::try_from(system).unwrap_or(u32::MAX)),
         processor,
     })
 }
