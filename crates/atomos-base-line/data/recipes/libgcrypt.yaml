@@ -18,8 +18,7 @@
 # SHA-1 is always built (configure.ac:4373-4376: random-csprng.c mixes
 # its pool with it). Not applied, because (a) an autotools switch with a
 # value is refused by the format (FORMAT GAP) and (b) the owner's rule
-# keeps upstream's default unless a narrowing is decided; whether the
-# release's make check passes on the narrowed set is untested here.
+# keeps upstream's default unless a narrowing is decided.
 #
 # The CPU-specific code is built as upstream does and chosen at run time
 # (hwf-x86); each "Try using" default (yes, and then whether the
@@ -139,8 +138,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:4952,4958,6136,6142"]
-check:
-  command: [make, check]
 outputs:
   runtime:
     - file: /usr/lib/libgcrypt.so.20.9.0

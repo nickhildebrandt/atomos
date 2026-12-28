@@ -23,15 +23,6 @@
 # install-static, which `install` adds (:342-357): that is how the release
 # leaves out libzstd.a -- by target, as no variable does. The x86-64
 # Huffman decoder's assembly is built (ZSTD_NO_ASM ?= 0, lib/libzstd.mk:53).
-#
-# The check is the release's `make check` (Makefile:88-91), made in tests/
-# with the build's compiler and variables (a check by targets in a
-# directory of its own): tests/Makefile reads lib/libzstd.mk (:33), so the
-# ZSTD_LIB_* and ZSTD_LEGACY_SUPPORT the library is built with decide what
-# it compiles too. It builds the zstd program in programs/ from the
-# library's sources for playTests.sh, without its large-data tests
-# (tests/Makefile:326-330,364-366); it is never installed, and it leaves
-# lib/'s library as the build made it.
 name: zstd
 version: 1.6.0
 tag: v1.6.0
@@ -111,10 +102,6 @@ profile:
   release:
     flags: [-O3]
     verified_in: ["lib/libzstd.mk:29", "lib/libzstd.mk:90-102"]
-check:
-  directory: tests
-  targets: [check]
-  verified_in: ["Makefile:18,88-91", "tests/Makefile:326-330"]
 outputs:
   runtime:
     - file: /usr/lib/libzstd.so.1.6.0
