@@ -184,6 +184,8 @@ at the rates that measurement assumes.
 | crates/atomos-accounts/src/group.rs | critical | REQ-PERM-239 | it implements critical requirements |
 | crates/atomos-accounts/src/lib.rs | major | [0290](../decisions/0290-one-reader-of-the-account-databases.md) | a module of a crate with critical code, at its crate's level |
 | crates/atomos-accounts/src/passwd.rs | major | [0290](../decisions/0290-one-reader-of-the-account-databases.md) | a module of a crate with critical code, at its crate's level |
+| crates/atomos-accounts/src/sssd.rs | major | REQ-BUILD-736; REQ-BUILD-737 | SSSD's NSS questions and answers for a directory account's range; a misread answer fails a build, visibly, never maps another's ids |
+| crates/atomos-accounts/src/subid.rs | major | REQ-BUILD-736; REQ-BUILD-737 | subuid(5), subgid(5) and nsswitch's `subid:` read as newuidmap reads them; a misread line fails a build, visibly |
 | crates/atomos-accounts/src/sysusers.rs | major | [0290](../decisions/0290-one-reader-of-the-account-databases.md) | a module of a crate with critical code, at its crate's level |
 | crates/atomos-activation/ | major | [0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md) | an app reached by D-Bus activation; a fault leaves an app unstarted, visibly |
 | crates/atomos-archive-decoder/ | major | M4.80; M4.171; REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | every decoder of a compressed stream, each held to a bound of what it yields and of the memory it takes |

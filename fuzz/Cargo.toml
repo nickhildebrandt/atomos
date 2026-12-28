@@ -3384,3 +3384,11 @@ path = "targets/read_eapol_pdu.rs"
 [[bin]]
 name = "drive_port_authenticator"
 path = "targets/drive_port_authenticator.rs"
+
+[[bin]]
+name = "read_subordinate_ids"
+path = "targets/read_subordinate_ids.rs"
+
+[[bin]]
+name = "read_sssd_reply"
+path = "targets/read_sssd_reply.rs"

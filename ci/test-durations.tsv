@@ -97,6 +97,7 @@ crates/atomos-engine/src/mirror/race.rs	Duration::from_secs(1)	how long a kept m
 crates/atomos-engine/src/openpgp/mod.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-engine/src/progress.rs	Duration::from_secs(30)	a limit handed to the code under test
 crates/atomos-engine/src/sandbox/tests.rs	Duration::from_millis(1200)	how long the recipe's build took, said in the log line under test
+crates/atomos-engine/src/sandbox/subordinate.rs	Duration::from_millis(100)	a deadline handed to the code under test, and the claim that it was waited out
 crates/atomos-engine/src/variables.rs	Duration::from_millis(200)	a limit handed to the code under test
 crates/atomos-engine/src/variables.rs	Duration::from_millis(300)	a limit handed to the code under test
 crates/atomos-engine/src/variables.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	a limit handed to the code under test, and the claim that a command past its own is stopped within it
