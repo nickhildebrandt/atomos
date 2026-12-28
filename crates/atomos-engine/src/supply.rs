@@ -991,6 +991,7 @@ mod tests {
             lock: crate::lock::Lock::default(),
             image: "gw01".to_owned(),
             mode: crate::lock::Mode::Kept,
+            current: None,
         };
         let locked = super::Asking::of((None, Some(&lock)), true, &mirrors);
         assert_ne!(locked, asking());
@@ -1057,6 +1058,7 @@ mod tests {
                 lock: crate::lock::Lock::default(),
                 image: image.to_owned(),
                 mode: crate::lock::Mode::Kept,
+                current: None,
             };
             let tree = atomos_modulekit::rootfs::Rootfs::new();
             let left = crate::lock::held(

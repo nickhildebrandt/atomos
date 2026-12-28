@@ -136,6 +136,15 @@ impl fmt::Display for VaultRef {
     }
 }
 
+/// The canonical form writes the reference, `vault:<entry>`, never the text
+/// read where it stood: the check step has accepted it by then, and a value
+/// typed in its place is not carried further.
+impl serde::Serialize for VaultRef {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
 impl<'de> Deserialize<'de> for VaultRef {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where

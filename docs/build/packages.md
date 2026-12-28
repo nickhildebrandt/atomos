@@ -113,17 +113,50 @@ atomos, a line a fact, in one order, so that a change to it is a diff of
 the lines that changed:
 
 ```text
+configuration <image> <sha256> <moment>
+keys <image> <sha256> <moment>
+vault <image> <sha256> <moment>
+atomos <commit> <moment>
 archive <the archive's state, as the record names it>
-release debian/dists/trixie/InRelease <its Date>
+release debian/dists/trixie/InRelease <its Date> <moment>
 index main/binary-amd64/Packages <sha256> <size>
 index main/binary-hurd-amd64/Packages absent
-release debian-security/dists/trixie-security/InRelease <its Date>
+release debian-security/dists/trixie-security/InRelease <its Date> <moment>
 index ...
-download <name> <address> <sha256> <size> <image>...
+download <name> <address> <sha256> <size> <moment> <image>...
 package <name> <version> <architecture> <sha256> <size> <path> <image>...
 account <image> <name> <id>
 ```
 
+- **Each image's configuration** by the SHA-256 of what the image is built
+  from: its machine as it is assembled -- its own file, the project's blocks
+  it is on, each variable's value where it reads it ([decision
+  0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md))
+  and a peer's data that reaches it, a tunnel's key or a neighbour's address
+  -- in its one written form (`Config::canonical_form`: every field as
+  serde's derive gives it, in CBOR's deterministic encoding, RFC 8949 section
+  4.2.1, as atomos writes its own evidence; nothing of where a value is
+  written, nothing the build binds from the keys), so that a line of another machine's file, or one it does not
+  read, moves nothing of it; each file beside it its steps read; the restore
+  orders beside its keys; and what it declares of whom its machine trusts and
+  how it brakes (M9.76). No key material: the keys and the vault are inputs of
+  their own. A build by default takes the configuration as it is and locks it;
+  `--locked` refuses one the lock list does not hold, before anything is
+  fetched, naming both digests and how to lock it (roadmap M9.78).
+- **Each image's signing keys** by the SHA-256 of their public halves: the
+  Secure Boot db certificate, the PCR policy key's public half, the public
+  half of each pair of key material the image carries, and the SSH host
+  authority and certificate bound into it. **Its vault**, where it carries
+  one, by the SHA-256 of the encrypted file, which is sealed anew only when
+  a secret in it changed. Nothing secret is digested, so nothing secret can
+  be guessed from the lock list; a secret rotated moves the vault's moment,
+  and with it the version. `atomos lock update --keys` takes the keys
+  `atomos build --keys` does, so that a build with the same `--keys` is
+  taken `--locked`; each is held as the configuration is.
+- **atomos** by the commit it was built from, as `atomos --version` says it,
+  or `unknown` where it knows none ([decision
+  0068](../decisions/0068-every-program-names-its-commit.md)): another commit
+  is another input, held as the configuration is.
 - **The archive's state** is the one the record names (Q-328): each index
   by hash and size, and the date of the image's own suite. A release file's
   date is kept but is no part of the state for the other suites -- the
@@ -151,29 +184,87 @@ account <image> <name> <id>
   nothing, by the name the module gives it, with the images whose steps
   download it ([below](#a-download-pinned-in-the-lock-list)).
 
-`read` takes a lock list only as atomos writes it: a line out of its order,
-a state its release files do not make, or a byte of somebody's own is
-refused naming the line, so that a lock list changed by hand is never
-built from by mistake -- and so is one an earlier atomos wrote in another
-form, by `atomos lock update` too: nothing before 1.0 is translated
-([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)). Moved
-away, the list is written anew by `atomos lock update`. The
-fuzz target `read_lock` feeds it.
+**Each input has a moment, and an image's version is the newest moment of
+its inputs** ([Q-325](../QUESTIONS.md), amended 2026-12-27; roadmap M9.78):
+its configuration's, keys', vault's and atomos's, each release file's of the
+archive's state and each download's its steps take, `20261209t0130z` in digits and small letters, which
+the build writes into the image's `os-release` and so into its signed UKI
+(M9.76). A moment moves only with what its input is, by one rule
+(`Lock::advanced`): an input the lock list held before as it is keeps its
+moment -- a suite Debian signed again naming every index as before is the
+same input, whatever its new `Date` says, and so the same version -- and one
+that changed, or is new, takes the later of its own moment and the first
+second of the minute after the newest moment the lock list held before.
 
-**Every build of a machine takes it.** The archive is asked as it is now, and where its state is the lock list's,
+An input's own moment is where it says when it was made: a release file's
+`Date`, and atomos's commit time, to the second, as `ATOMOS_COMMIT_DATE`
+carries it (D-20261224-1426, [decision
+0068](../decisions/0068-every-program-names-its-commit.md)). A
+configuration, keys, a vault, a download and an atomos that knows no commit
+say no such thing, and take the newest moment of those that do
+(`Lock::dated`). **No moment is read from a clock** (D-20261223-0641-3): the
+same inputs built on the same lock list are the same lock list, the same
+version and the same bytes, on any machine and on any day.
+
+| What changed, alone | Its moment | The version |
+|---|---|---|
+| Nothing; or a suite signed again, naming every index as before | kept | kept |
+| An index of a suite -- a security update | the later of the suite's `Date` and the minute after the newest held | later |
+| The configuration: a file, a variable's value, a file its steps read, a restore order, its declaration | the minute after the newest held | later |
+| The keys' public halves | the minute after the newest held | later |
+| The vault, sealed anew by a secret changed | the minute after the newest held | later |
+| atomos's commit | the later of its commit's time and the minute after the newest held | later |
+| A download's file | the minute after the newest held | later |
+
+So a firewall rule mended, an administrator added, a secret rotated or an
+atomos with a fix gives every image it changes a later version at once,
+whatever Debian signs; a security update Debian signed before the newest
+input the lock list held still moves the version on, rather than hiding
+under that input's later moment; an image whose inputs are as they were
+keeps its version; and no input changed moves one back. Two changes made
+apart on one lock list -- on two branches of a project -- are each given the
+same minute: `atomos publish` refuses the second image of that version,
+naming the input that differs, and the second is built again on the lock
+list the first left. The version is a function of the lock list alone:
+equal lock lists are equal versions, and the build's record names every
+input with its moment (`inputs`, [the record](manifest.md)).
+
+**The version is not the build's epoch, nor when it was built.** The epoch,
+`SOURCE_DATE_EPOCH` for every program a step runs, is the date of the
+release's own suite's release file, which the archive's state holds
+([Q-277](../QUESTIONS.md)) -- the base's date (D-20261224-1426): a
+configuration changed alone keeps it, so every step it does not change comes
+from the cache. When an image was built is its record's `built`, which nothing
+of the image carries. Once atomos builds on its own base index rather than on
+Debian's suites (stage B5, D-20261224-1426), the base is an input like a
+release file today -- one line, by what it names, with its date as its own
+moment -- and the rule above does not change.
+
+`read` takes a lock list only as atomos writes it: a line out of its order, an
+input without its moment, a state its release files do not make, or a byte of
+somebody's own is refused naming the line, so that a lock list changed by hand
+is never built from by mistake -- and so is one an earlier atomos wrote in
+another form, by `atomos lock update` too: nothing before 1.0 is translated
+([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)). Moved
+away, the list is written anew by `atomos lock update`. The fuzz target
+`read_lock` feeds it.
+
+**Every build of a machine takes it.** The configuration, keys, vault and
+atomos are locked as they are now, each changed one at its moment (above).
+The archive is asked as it is now, and where its state is the lock list's,
 everything comes from the archive; where the archive moved on, the release
 files, the indexes and each package come from the mirror first and from
-snapshot.debian.org at the lock list's state after it -- each still
-verified as in section 1 -- and the build says
+snapshot.debian.org at the lock list's state after it -- each still verified
+as in section 1 -- and the build says
 [`lock-behind-archive`](../warnings/lock-behind-archive.md). A state
 published a moment ago may not be at snapshot.debian.org yet -- its files
 are served when an import is done, all at once (measured: sixteen minutes
 after one began). The build waits (`snapshot::Patience`) only where
-snapshot.debian.org's own state shows an import due or under way: no
-import since a release file signed less than six hours ago, its import
-period (`snapshot::IMPORT_PERIOD`); or a 404 or 410 for a file of a
-release file's directory from the newest import it lists of that archive,
-begun less than six hours ago, which serves not even that release file
+snapshot.debian.org's own state shows an import due or under way: no import
+since a release file signed less than six hours ago, its import period
+(`snapshot::IMPORT_PERIOD`); or a 404 or 410 for a file of a release file's
+directory from the newest import it lists of that archive, begun less than
+six hours ago, which serves not even that release file
 (`Snapshot::pending`). Otherwise -- an import listed after it, its release
 file served, or an import begun a whole period ago and serving nothing --
 the file is lacking, not late, and the build is refused at once with that
@@ -196,14 +287,20 @@ Two modes:
   beyond it: a step that asks for a file the lock list does not pin for the
   image is refused before it is fetched, and so is an image that holds
   anything else or less. A project with no lock list is refused before
-  anything is read. The same holds for a [download](#a-download-pinned-in-the-lock-list).
+  anything is read, and so is a configuration, keys, a vault or an atomos
+  it does not hold, before anything is fetched. The same holds for a
+  [download](#a-download-pinned-in-the-lock-list).
 
 **`atomos lock update` raises it** within the one release this atomos
 builds on, never to the next: every machine of the project is built
 against the archive as it is now, the first setting the state every other
 is built on, into the cache rather than beside the project. It says which
-packages were upgraded, added, removed or moved between images, and
-whether any change came from the security archive; it writes the file and
+images' configuration, keys or vault changed, whether atomos is of another
+commit or none is held now, which
+suites moved, which packages were upgraded, added, removed or moved between
+images, and whether any change came from the security archive -- each
+changed input at its moment by the rule above, taken from the file as it was
+before; it writes the file and
 exits 0 when anything changed, and exits 3, writing nothing, when nothing
 did. A daily job (stage 2 of the decision: checked daily, rebuilt and
 rolled out only when something is new) builds and rolls out on 0 alone,

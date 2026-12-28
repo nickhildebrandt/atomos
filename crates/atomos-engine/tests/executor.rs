@@ -567,12 +567,14 @@ fn a_declared_download_is_taken_as_the_lock_pins_it_and_refused_unpinned() {
         lock: Lock::default().downloading(pins),
         image: common::NAME.to_owned(),
         mode: Locked::Held,
+        current: None,
     };
     let pinned = download::resolved(
         &plan,
         Some(&lock(vec![atomos_engine::lock::Download {
             name: "test-face".to_owned(),
             pin: pin.clone(),
+            moment: 0,
             images: [common::NAME.to_owned()].into(),
         }])),
         &fetching,
@@ -619,10 +621,12 @@ fn a_reviewed_download_is_taken_only_as_reviewed_and_an_unreviewed_one_as_locked
             lock: Lock::default().downloading(vec![atomos_engine::lock::Download {
                 name: "test-face".to_owned(),
                 pin: pin.clone(),
+                moment: 0,
                 images: [common::NAME.to_owned()].into(),
             }]),
             image: common::NAME.to_owned(),
             mode,
+            current: None,
         };
         for (reviewed, taken) in [
             (Reviewed::Sha256(digest(&pin.sha256)), Ok(pin.clone())),
@@ -1035,10 +1039,12 @@ fn a_module_declares_from_the_lock_list_and_the_project_files_it_reads() {
         lock: Lock::of(Vec::new(), vec![zfs]).downloading(vec![atomos_engine::lock::Download {
             name: "geo".to_owned(),
             pin: geo.clone(),
+            moment: 0,
             images: [common::NAME.to_owned()].into(),
         }]),
         image: common::NAME.to_owned(),
         mode: Locked::Held,
+        current: None,
     };
     let config = common::config("");
     let generated = atomos_modulekit::material::Generated::unknown();

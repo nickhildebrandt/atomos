@@ -309,7 +309,7 @@ pub struct VolumeMount {
 /// and the field that name it: what the machines that hold the workload's
 /// Secret carry in their vaults, and what the build makes where the
 /// workload's `generated` names it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Named {
     /// The entry.
     pub entry: String,

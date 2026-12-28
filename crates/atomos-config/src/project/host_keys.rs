@@ -83,7 +83,10 @@ impl Described for HostKey {
 /// What a machine of the project is told of the project's SSH host
 /// authority: never in a file, made as it is assembled, and its
 /// authorities and certificate bound by the build from the project's keys.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Its canonical form ([`crate::schema::Config::canonical_form`]) holds
+/// neither the lines the project writes a key at nor what the build binds,
+/// which the lock list holds as the image's keys.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SshHosts {
     /// The host patterns the authority is trusted for, `known_hosts`' first
     /// field: every name below the project's domain where it has one, and
@@ -100,26 +103,33 @@ pub struct SshHosts {
     /// devices share an image a certificate of one would be in.
     pub principals: Vec<String>,
     /// The host key the project recorded for this machine.
+    #[serde(serialize_with = "crate::canonical::said_if")]
     pub recorded: Option<PublicKey>,
     /// The line of the project file `host_keys` names this machine at,
     /// where it does: what a claim of its certificate points at.
+    #[serde(skip)]
     pub recorded_at: Option<u64>,
     /// Every key the project revoked.
+    #[serde(serialize_with = "crate::canonical::each_said")]
     pub revoked: Vec<PublicKey>,
     /// The line of the project file `revoked_host_keys` starts at, where
     /// it revokes any.
+    #[serde(skip)]
     pub revoked_at: Option<u64>,
     /// The authority's public half, bound by the build where the project's
     /// vault holds an authority.
+    #[serde(skip)]
     pub authority: Option<PublicKey>,
     /// The public half of the authority the last rotation replaced, bound
     /// while the rotation's transition lasts: trusted beside the authority,
     /// so that a machine not built again since still shows a certificate
     /// its peers take.
+    #[serde(skip)]
     pub previous_authority: Option<PublicKey>,
     /// This machine's certificate, `ssh-ed25519-cert-v01@openssh.com
     /// <base64>`, bound by the build where it issued one for the recorded
     /// key.
+    #[serde(skip)]
     pub certificate: Option<String>,
 }
 

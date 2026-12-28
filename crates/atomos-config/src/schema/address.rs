@@ -50,6 +50,15 @@ impl<'de> Deserialize<'de> for Url {
     }
 }
 
+/// As the configuration writes it, whole ([`Written::as_written`]): the
+/// one written form of a machine's configuration takes every byte of it
+/// ([`crate::canonical`]), which no refusal shows.
+impl serde::Serialize for Url {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.0.as_written())
+    }
+}
+
 impl fmt::Display for Url {
     /// As a refusal shows it ([`Written`]).
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

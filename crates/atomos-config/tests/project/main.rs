@@ -10,6 +10,7 @@ mod common;
 
 mod addresses;
 mod apart;
+mod canonical;
 mod classes;
 mod cluster;
 mod dns;

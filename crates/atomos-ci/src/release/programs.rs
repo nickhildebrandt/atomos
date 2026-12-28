@@ -1475,7 +1475,10 @@ mod tests {
     fn a_build_states_the_revision_and_writes_the_machine_s_paths_as_neutral_ones() {
         let stated = vec![
             ("ATOMOS_COMMIT".to_owned(), "ab-dirty".to_owned()),
-            ("ATOMOS_COMMIT_DATE".to_owned(), "2026-12-24".to_owned()),
+            (
+                "ATOMOS_COMMIT_DATE".to_owned(),
+                "2026-12-24T08:15:42Z".to_owned(),
+            ),
         ];
         let remaps = Remaps {
             checkout: PathBuf::from("/home/a \"b\"/atomos"),
@@ -1495,7 +1498,7 @@ mod tests {
                 "--config",
                 "env.ATOMOS_COMMIT=\"ab-dirty\"",
                 "--config",
-                "env.ATOMOS_COMMIT_DATE=\"2026-12-24\""
+                "env.ATOMOS_COMMIT_DATE=\"2026-12-24T08:15:42Z\""
             ]
         );
         let written = configured(&stated, Some(&remaps));

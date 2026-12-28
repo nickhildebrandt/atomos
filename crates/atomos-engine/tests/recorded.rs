@@ -28,6 +28,8 @@ fn record_of(asked: &Asked, packages: Vec<Package>) -> Recorded {
         commit: None,
         toolchain: None,
         configuration: "gw".to_owned(),
+        version: "20261209t0000z".to_owned(),
+        inputs: Vec::new(),
         archive: Archive::of(asked),
         variables: Vec::new(),
         steps: Vec::new(),

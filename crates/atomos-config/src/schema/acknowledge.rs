@@ -20,7 +20,7 @@ use serde::Deserialize;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// One finding acknowledged.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Acknowledgement {
     /// The finding's identifier, as its page is named.
@@ -57,11 +57,12 @@ pub struct Acknowledgement {
 /// A supplier's signed statement that proposes an acknowledgement -- "not
 /// affected", say -- which a person confirms (the owner, 2026-12-22 20:27):
 /// it proposes only while it is younger than [`Proposal::VALID_DAYS`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Proposal {
     /// Who signed it: the supplier, as its key names it.
     pub signer: String,
     /// The day it was signed.
+    #[serde(serialize_with = "crate::canonical::said")]
     pub signed: Day,
 }
 

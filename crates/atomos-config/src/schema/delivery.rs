@@ -24,7 +24,7 @@ pub const SETUP_TARGET: &str = "atomos-setup.target";
 /// How this system reaches the machine it runs on: the one machine type
 /// atomos supports, an x86-64 PC booting by UEFI from its disks (Q-405,
 /// decision 0063), delivered by the installer or as a virtual machine's disk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Target {
     /// Installed to a local disk by the installer, which makes its pools
     /// there.

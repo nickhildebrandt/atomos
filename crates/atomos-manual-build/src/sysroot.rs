@@ -396,6 +396,7 @@ pub(crate) fn lay(
             at: Some(workspace.join(LOCK)),
             image: image(component),
             mode: Mode::Held,
+            current: None,
         };
         let built = built(&locking, component, with)?;
         said(component, &built.made, output);
@@ -452,6 +453,7 @@ pub(crate) fn pin(
             at: Some(workspace.join(LOCK)),
             image: image(component),
             mode: Mode::Kept,
+            current: None,
         };
         let built = built(&locking, component, with)?;
         said(component, &built.made, output);

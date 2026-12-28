@@ -66,7 +66,8 @@ pub const SUPPLICANT_UNIT: &str = "wpa_supplicant.service";
 /// Ordered as the categories are declared here rather than as a file happens to
 /// list them: the build sorts by this, so two configurations naming the same
 /// categories in different orders are the same build (§13).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Hardware {
     /// An AMD or ATI graphics card: `amdgpu`, its firmware, and the Mesa stack.
     AmdGraphics,

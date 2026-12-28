@@ -323,7 +323,7 @@ pub fn served_name(config: &super::Config, network: &super::networks::Network) -
 
 /// Where the clock comes from: the servers the project's machines keep time
 /// from, each over NTS (Q-150).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Time {
     /// The servers to keep time from: names or IPv4 addresses, one at
