@@ -32,7 +32,9 @@
 //! cryptography is `atomos-cryptography`'s, which this crate does not
 //! reach (CONTRIBUTING §4, §5) -- so the digest is carried, unchecked, as
 //! an [`UncheckedBlake2sp`], and such an entry's data is held to its size
-//! alone (the owner's question Q-658).
+//! alone: the owner decided so (D-20261224-1353-2, answering Q-658: "the
+//! rare BLAKE2sp checksum is not supported; such archives open, and atomos
+//! says their content could not be checked").
 //!
 //! **Progress.** The progress point of a reader confined with a
 //! no-progress deadline (roadmap M12.26, the sandboxed reader of block
