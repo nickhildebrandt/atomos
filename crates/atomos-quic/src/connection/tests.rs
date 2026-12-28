@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/mod.rs, under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md.
 
+//! Follows `quinn-proto`: `src/connection/mod.rs`; its tests renamed for what
+//! each verifies.
+//!
 //! The tests of a connection's own state and of what a peer and the network
 //! may do to it: the idle timeout the two ends' transport parameters
 //! negotiate (RFC 9000 section 10.1); a peer's frames and packets that break

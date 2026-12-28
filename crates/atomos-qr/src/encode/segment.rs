@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From qrcodegen 1.8.0's `QrSegment`, `QrSegmentMode` and `BitBuffer` by
-// Project Nayuki, under the MIT licence, whose notice is in this crate's
-// ATTRIBUTION.md: the modes' bits and the choice of the one mode a payload
-// fits are theirs. A character outside a mode's set refused rather than a
-// panic, the structured append header, and the ECI designator taken from a
-// character set rather than any number are atomos's own.
 
+//! Follows `qrcodegen`: `src/lib.rs`; a character outside a mode's set refused
+//! rather than a panic, the structured append header, and the ECI designator
+//! taken from a character set rather than any number are atomos's own.
+//!
 //! The segments of a symbol's data written (ISO/IEC 18004:2015 sections
 //! 7.4 and 8): each a four-bit mode indicator, a character count whose
 //! length the mode and the version decide, and its characters -- the same

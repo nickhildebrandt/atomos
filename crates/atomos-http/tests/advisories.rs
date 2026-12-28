@@ -1352,8 +1352,8 @@ fn a_length_that_is_no_number_of_digits_alone_is_refused() {
     }
 }
 
-/// ureq-proto 0.6.4, archreview-r80 R80-2 (fixed upstream in 0.7.0 by its
-/// PR #44, no advisory): its reader of a response's head expected a field
+/// ureq-proto 0.6.4 (fixed upstream in 0.7.0 by
+/// ureq-proto pull request 44, no advisory): its reader of a response's head expected a field
 /// name to fit in the reader's own table and aborted the reading process
 /// on one of 65,536 bytes -- a remote abort of any client that read a
 /// server's answer. Class: a field past the reader's limits taken for a

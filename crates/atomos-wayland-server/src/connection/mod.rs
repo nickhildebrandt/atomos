@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-backend 0.3.17's `rs/socket.rs` by Elinor Berger and the
-// wayland-rs contributors, under the MIT licence (ATTRIBUTION.md); its
-// bounds, its counted descriptors and its calls through atomos-syscall are
-// atomos's own.
 
+//! Follows `wayland-backend`: `src/rs/socket.rs`; its bounds, its counted
+//! descriptors and its calls through atomos-syscall are atomos's own.
+//!
 //! One client's connection: its socket, the bytes and descriptors read from
 //! it and not yet taken by a request, and the events written for it and not
 //! yet sent.

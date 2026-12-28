@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A group's `memory.stat`: what the kernel charges to the group and those
 //! beneath it, a line `<key> <bytes>` for each kind (a flat-keyed file).
 //! Read here for what of it the kernel can take back at once: the pages

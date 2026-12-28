@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's `fs::stat` family by Dan Gohman and the
-// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/fs/types.rs`, `src/fs/abs.rs`,
+//! `src/fs/at.rs`, `src/fs/fd.rs`, `src/fs/statx.rs`; each structure holds only
+//! the fields atomos reads.
+//!
 //! What a file and the file system it is on say of themselves: stat(2),
 //! statfs(2), statvfs(3).
 

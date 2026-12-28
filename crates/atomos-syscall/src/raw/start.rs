@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What the process was handed at its start, recorded before `main`
 //! (SC-21): each descriptor a variable of the environment names by its
 //! number, systemd's (`sd_listen_fds(3)`) and those [`COUNTED`] counts,

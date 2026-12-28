@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `vm::state` by Armin Ronacher, under the Apache
-// License 2.0 (ATTRIBUTION.md); changed for atomos: no blocks, macros,
-// temporaries or loaded templates.
 
+//! Follows `minijinja`: `minijinja/src/vm/state.rs`; changed: no blocks,
+//! macros, temporaries or loaded templates.
+//!
 //! A render's state as a filter, a test or an object sees it: the names in
 //! scope, how a value is escaped, and the fuel, with the ways to spend it.
 

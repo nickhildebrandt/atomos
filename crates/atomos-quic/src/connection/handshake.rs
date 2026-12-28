@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/mod.rs, the handshake and the
-// keys), under the MIT licence or the Apache License 2.0; its notice is in
-// this crate's ATTRIBUTION.md. Adopted and changed for atomos as decision
-// 0382 records: keys the provider could not make end the connection with
-// INTERNAL_ERROR (REQ-QUIC-8), never a panic.
 
+//! Follows `quinn-proto`: `src/connection/mod.rs`; the handshake and its keys
+//! split out, a key the provider could not make ending the connection with
+//! `INTERNAL_ERROR`.
+//!
 //! The cryptographic handshake and the keys of a connection: the CRYPTO
 //! stream read and written at each encryption level, the keys of the next
 //! level taken up and those of the last dropped, the peer's transport

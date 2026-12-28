@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `quinn-proto`: `src/token.rs`; its tests of the Retry token,
+//! renamed for what each verifies.
+//!
 //! The Retry token sealed and opened, and the reset token's MAC and its
 //! comparison.
 

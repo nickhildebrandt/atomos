@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// `page_size` follows rustix 1.1.6's `param` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md), moved here
-// from atomos-syscall; the secret memory is atomos's own.
 
+//! atomos's own.
+//!
 //! A process's own memory: the size of its pages ([`page_size`]), and
 //! secret memory -- memory the kernel itself does not map, `memfd_secret(2)`'s
 //! (Linux 5.14; on by default from 6.5) -- the one place in atomos where

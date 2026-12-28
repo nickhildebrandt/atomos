@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's crate root at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the document's context in every read, the store's font programs, the
-// substitution by script and style and the shared, thread-safe fonts are
-// atomos's own.
 
+//! Follows `hayro-font`: `hayro-font/src/lib.rs`; the document's context in
+//! every read, the store's font programs, the substitution by script and style
+//! and the shared, thread-safe fonts are atomos's own.
+//!
+//! No product crate depends on this crate yet: `ci/dependency-direction.tsv`
+//! admits it by its row "The PDF engine's fonts, adopted from hayro (decision
+//! 0254)", `atomos-testd` links it to judge whether a desktop's fonts give
+//! every script a face, and the PDF interpreter of roadmap M22.192 is the code
+//! that will call it.
+//!
 //! The fonts of PDF (ISO 32000-2 clause 9), the font layer of atomos's
-//! PDF engine (decision 0254), adopted from hayro-font and hayro-cmap at
-//! upstream commit abc33a272 (ATTRIBUTION.md).
+//! PDF engine (decision 0254), adopted from hayro-font and hayro-cmap
+//! (ATTRIBUTION.md).
 //!
 //! A page's text names a font dictionary and shows strings of bytes. The
 //! font layer turns the two into glyphs: it reads each string's

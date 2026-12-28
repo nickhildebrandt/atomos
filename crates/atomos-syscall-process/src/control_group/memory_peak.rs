@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A group's `memory.peak`: the most memory charged to the group and those
 //! beneath it at once since it was made, in bytes -- what its processes
 //! allocated and the page cache their files were read and written

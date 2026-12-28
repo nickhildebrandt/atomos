@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter` (its image filters and `ImageDecodeParams`)
-// at upstream commit abc33a272 by Laurenz Stampfl and the hayro authors,
-// under Apache-2.0 OR MIT (ATTRIBUTION.md); the codec of the syntax's
-// interface, made for one image and the size it is drawn at, and the fuel
-// of a decode are atomos's own.
 
+//! atomos's own.
+//!
 //! The image filters of PDF (ISO 32000-2 sections 7.4.6 to 7.4.9) on
 //! atomos's codecs: the one implementation of the syntax's
-//! [`ImageCodec`] (decision 0254).
+//! [`ImageCodec`] (decision 0254). It is adopted ahead of its product
+//! callers: fuzz targets alone link it until roadmap M22.402 is done (its
+//! row of `ci/dependency-direction.tsv`), and the PDF interpreter, roadmap
+//! M22.192, is the code that will call it.
 //!
 //! - `DCTDecode`: JPEG, by atomos's one JPEG decoder, `atomos-jpeg`
 //!   (C-FORMATS-1), its Adobe `APP14` marker and `/ColorTransform` read,

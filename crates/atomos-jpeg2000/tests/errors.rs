@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/errors.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the names as sentences, the errors as values of one
-// enum and the trace lines are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/errors.rs`; the names as
+//! sentences, the errors as values of one enum and the trace lines are atomos's
+//! own.
+//!
 //! Streams no decode can go past, each with the error it names: too few
 //! quantisation exponents, an empty component mapping, a reduction below
 //! a tile's levels and a codestream box whose COD is broken. Upstream's

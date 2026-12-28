@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The link attestation's pre-filter: what an answering end's transport
 //! reads of a datagram before the endpoint does, so that everyone without
 //! the project's contact key gets nothing back -- no Version Negotiation,

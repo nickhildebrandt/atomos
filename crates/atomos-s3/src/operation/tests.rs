@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The router, the codes and the enumerations held to S3's documentation:
 //! each operation's request syntax in the Amazon S3 API Reference, its
 //! error table, and the model's words.

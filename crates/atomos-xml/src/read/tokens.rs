@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quick-xml 0.43.0's reader -- `src/reader/mod.rs`, `state.rs` and
-// `slice_reader.rs`, and the parsers of a tag and a processing
-// instruction, `src/parser/element.rs` and `pi.rs` -- by Johann Tuffe and
-// the quick-xml contributors, under the MIT licence (ATTRIBUTION.md);
-// each production read whole, the attributes read with their tag, and the
-// names of the open elements kept as slices of the text, are atomos's own.
 
+//! Follows `quick-xml`: `src/events/attributes.rs`, `src/parser/element.rs`,
+//! `src/parser/pi.rs`, `src/reader/mod.rs`, `src/reader/slice_reader.rs`,
+//! `src/reader/state.rs`; each production read whole, the attributes read with
+//! their tag, and the names of the open elements kept as slices of the text,
+//! are atomos's own.
+//!
 //! The tokeniser: a document's text cut into its constructs in order -- a
 //! start tag with its attributes as written, an end tag held to the
 //! element it closes, a run of text, a reference, a CDATA section, a

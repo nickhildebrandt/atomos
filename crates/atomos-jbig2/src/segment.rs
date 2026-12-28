@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `segment.rs`, and `parse_segments_sequential` of its
-// `file.rs`, at upstream commit abc33a272 by Laurenz Stampfl and the hayro
-// authors, under Apache-2.0 OR MIT (ATTRIBUTION.md); the lists held to the
-// budget, the fuel of each segment and the lenient reading as the only one
-// are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/segment.rs`,
+//! `hayro-jbig2/src/file.rs`; the lists held to the budget, the fuel of each
+//! segment and the lenient reading as the only one are atomos's own.
+//!
 //! Segments (T.88 section 7.2): a header -- number, type, the segments
 //! it refers to, its page -- and its data.
 

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-server 0.31.14's `display.rs` and wayland-backend 0.3.17's
-// `rs/server_impl/common_poll.rs` by Elinor Berger and the wayland-rs
-// contributors, under the MIT licence (ATTRIBUTION.md); the dispatch of one
-// client at a time and the clean-up of its own are atomos's own.
 
+//! Follows `wayland-backend`: `src/rs/server_impl/common_poll.rs`,
+//! `src/types/server.rs`; `wayland-server`: `src/display.rs`; the dispatch of
+//! one client at a time and the clean-up of its own are atomos's own, and
+//! `InitError` is named `Unmade`.
+//!
 //! A display: the server's side of every client's connection, and the
 //! dispatch of their requests.
 //!

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A control group's memory stalls: the kernel's pressure stall
 //! information (`Documentation/accounting/psi.rst`), its `memory.pressure`,
 //! of which the line `some` -- the time at least one of the group's tasks

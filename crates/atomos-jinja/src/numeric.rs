@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Every conversion between an integer and a float the engine makes.
 //!
 //! Rust has no `From` between the two, and an `as` cast between them is lossy

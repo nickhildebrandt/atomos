@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A pax extended header's records read (POSIX.1-2001, `pax`'s "pax
 //! Extended Header"): each `<length> <keyword>=<value>\n`, its length
 //! counting the whole record, its own digits included.

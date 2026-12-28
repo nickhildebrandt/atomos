@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A reference compositor and a wire driver, for the fuzz targets that
 //! drive each protocol of this crate from a client's side (§7: every parser
 //! boundary). Compiled only with the `harness` feature; no program has it.

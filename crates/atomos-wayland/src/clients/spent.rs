@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The processor time one client's dispatches used over the last
 //! [`crate::quota::DISPATCH_WINDOW`]: what bounds a client that writes in
 //! bursts, each short of the deadline of one dispatch

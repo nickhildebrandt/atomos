@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: rustix has no Landlock (decision 0139).
 
+//! atomos's own.
+//!
+//! rustix has no Landlock (decision 0139).
+//!
 //! Landlock, landlock(7): a domain of access rights the calling thread
 //! confines itself to, inherited by every thread and process it starts
 //! after, and never left.

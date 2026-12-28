@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From ureq-proto 0.7.2's `body` and `ext` by Martin Algesten, under the MIT
-// licence, whose notice is in this crate's ATTRIBUTION.md: which method and
-// status allow a content is theirs; every ambiguous framing refused is
-// atomos's own.
 
+//! Follows `ureq-proto`: `src/body.rs`, `src/ext.rs`, `src/error.rs`; every
+//! ambiguous framing refused is atomos's own.
+//!
 //! How a message's content is delimited (RFC 9112 section 6.3), read as
 //! strictly as one message must read the same to every party: one
 //! `Content-Length` of one number, or one `Transfer-Encoding` of

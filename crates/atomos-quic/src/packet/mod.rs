@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/packet.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Adopted
-// and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/packet.rs`; lengths computed checked,
+//! `ProtectedInitialHeader`'s `token_pos` gone, `PacketDecodeError` named
+//! `Undecoded`.
+//!
 //! QUIC's packets (RFC 9000 section 17): the reader of a header as far as
 //! it can be read before its protection comes off ([`PartialDecode`],
 //! [`ProtectedHeader`]), the header whole once it has ([`Header`]), the

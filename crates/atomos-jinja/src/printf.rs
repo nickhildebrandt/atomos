@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Python's printf-style formatting, which the `format` filter is.
 //!
 //! Jinja2's filter is `value % args`: the format string and the arguments as

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `filters` by Armin Ronacher, under the Apache License
-// 2.0 (ATTRIBUTION.md); changed for atomos: Jinja2's filters with Python's
-// answers, those Q-127 added among them.
 
+//! Follows `minijinja`: `minijinja/src/filters.rs`; changed: Jinja2's filters
+//! with Python's answers, those Q-127 added among them.
+//!
 //! The built-in filters: Jinja2's, written `value|name(arguments)`.
 //!
 //! Each is a function the environment holds under its name

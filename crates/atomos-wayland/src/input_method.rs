@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `zwp_input_method_manager_v2`, `zwp_input_method_v2`,
 //! `zwp_input_method_keyboard_grab_v2` and `zwp_input_popup_surface_v2`:
 //! the input method's side of text input (decision 0222) -- the program

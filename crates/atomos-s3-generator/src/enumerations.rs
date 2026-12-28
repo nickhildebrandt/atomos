@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `codegen/src/v1/dto.rs`; a word the model does not name
+//! refused.
+//!
 //! The enumerations of the model the operations served reach -- through
 //! their inputs and outputs, every structure, list and map below them --
 //! each generated with the word every value is written with, and read
 //! back from it, a word the model does not name refused.
 //!
-//! Follows s3s's `codegen/src/v1/dto.rs` (`collect_rust_types`, and the
-//! enumerations it writes as `StringEnum`s). s3s keeps a word the model
-//! does not name as a value of its own, so that a newer client's is passed
-//! on; atomos refuses it, so that a value no code of atomos's knows is
-//! never stored or acted on as if it were one.
+//! s3s's `collect_rust_types` writes the enumerations as string
+//! enumerations, and keeps a word the model does not name as a value of
+//! its own, so that a newer client's is passed on; atomos refuses it, so
+//! that a value no code of atomos's knows is never stored or acted on as
+//! if it were one.
 
 use std::collections::BTreeSet;
 

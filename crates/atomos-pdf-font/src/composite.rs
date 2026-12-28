@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/cid.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// codes read by the CMap's code space, the glyph list between ToUnicode and
-// the collection's UCS-2 CMap, the S22PDF reading of Chinese simple fonts,
-// the choice of a substitute by the collection's script, the diagnostics
-// and the ordered maps in place of FxHash maps are atomos's own.
 
+//! Follows `hayro-font`: `hayro-font/src/cid.rs`; codes read by the `CMap`'s
+//! code space, the glyph list between `ToUnicode` and the collection's UCS-2
+//! `CMap`, the `S22PDF` reading of Chinese simple fonts, the choice of a
+//! substitute by the collection's script, the diagnostics and the ordered maps
+//! in place of `FxHash` maps are atomos's own.
+//!
 //! Composite fonts (ISO 32000-2 section 9.7): a Type 0 font, its `CMap`
 //! and its one CIDFont.
 //!
@@ -15,9 +14,10 @@
 //! the CIDFont a CID to a glyph: through `/CIDToGIDMap` for a TrueType
 //! program, by the program's own charset for a CID-keyed CFF program --
 //! inversely through a `/CIDToGIDMap` where one is given, as Acrobat does
-//! (pdf.js PR 15563) --, and as the glyph number for any other. Widths come
-//! from `/W` and `/DW`, and in vertical writing from `/W2` and `/DW2`
-//! (section 9.7.4.3).
+//! (pdf.js pull request 15563
+//! (<https://github.com/mozilla/pdf.js/pull/15563>)) --, and as the glyph
+//! number for any other. Widths come from `/W` and `/DW`, and in vertical
+//! writing from `/W2` and `/DW2` (section 9.7.4.3).
 //!
 //! A CIDFont a document does not embed is drawn from a face of the
 //! machine's fonts for its collection's script -- Adobe-Japan1 Japanese,
@@ -228,7 +228,8 @@ impl CompositeFont {
             ProgramKind::Cff if self.program.is_cid_keyed() => match &*self.cid_to_gid {
                 CidToGidMap::Identity => self.program.glyph_by_cid(cid).unwrap_or(GlyphId::NOTDEF),
                 // Acrobat applies a `/CIDToGIDMap` to a CFF program
-                // inversely (pdf.js PR 15563).
+                // inversely (pdf.js pull request 15563
+                // (<https://github.com/mozilla/pdf.js/pull/15563>)).
                 CidToGidMap::Mapped { inverse, .. } => {
                     GlyphId::new(inverse_cid(inverse, cid).unwrap_or(cid))
                 }
@@ -769,9 +770,10 @@ fn read_encoding(
 }
 
 /// `ToUnicode`'s text for `code`: by `bfchar`/`bfrange`, else -- some
-/// maps use `cidrange` (pdf.js issue 9367) -- the CID it gives, read as
-/// a Unicode value; none for U+0000, which some files map codes to
-/// wrongly, as a simple font's.
+/// maps use `cidrange` (pdf.js issue 9367
+/// (<https://github.com/mozilla/pdf.js/issues/9367>)) -- the CID it gives,
+/// read as a Unicode value; none for U+0000, which some files map codes
+/// to wrongly, as a simple font's.
 fn lookup_unicode(map: &CMap, code: u32) -> Option<BfString> {
     map.lookup_bf_string(code)
         .or_else(|| {
@@ -802,9 +804,11 @@ mod tests {
 
     /// Verifies: REQ-PDF-35, REQ-PDF-46. Technique: partition. Oracle:
     /// specification (ISO 32000-2 Table 115: two bytes a CID, an odd last
-    /// byte none; pdf.js PR 15563: a CID-keyed CFF program reads the map
-    /// inversely, the last CID a glyph number is given winning; the map's
-    /// size is its glyph numbers, its inverse and itself).
+    /// byte none; pdf.js pull request 15563
+    /// (<https://github.com/mozilla/pdf.js/pull/15563>): a CID-keyed CFF
+    /// program reads the map inversely, the last CID a glyph number is
+    /// given winning; the map's size is its glyph numbers, its inverse and
+    /// itself).
     #[test]
     fn a_cid_to_gid_map_s_inverse_keeps_the_last_cid_of_each_glyph_number() {
         let data = [0, 5, 0, 7, 0, 5, 0, 1, 9];

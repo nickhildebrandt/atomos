@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `atomos_clipboard_history_v1`: the clipboard history's keeping of what
 //! was copied after the program that copied it has closed
 //! (D-20261224-1413-13, roadmap M22.161), without the compositor holding

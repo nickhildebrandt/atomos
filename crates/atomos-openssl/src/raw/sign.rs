@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/sign.rs`; the nonce type and ML-DSA's context string
+//! set on `Signer` and `Verifier`.
+//!
 //! Signatures and MACs: a [`Signer`] signs data with a private key, or
 //! computes its MAC with an HMAC key, and a [`Verifier`] checks a signature
 //! with the public key (`EVP_DigestSign*`, `EVP_DigestVerify*`). Each sets
@@ -12,8 +11,8 @@
 //! FIPS 204's context string (`EVP_PKEY_CTX_set_params`).
 //!
 //! A signature is written only into a buffer at least as long as OpenSSL
-//! asks for: upstream's fix of 2026-12-18 (commit `9c5f077`) for MAC keys,
-//! whose providers do not all bound their writes by the length given.
+//! asks for: openssl pull request 2740's fix for MAC keys, whose providers
+//! do not all bound their writes by the length given.
 //!
 //! # Examples
 //!
@@ -866,10 +865,10 @@ mod tests {
     fn an_rsa_pkcs1_signature_verifies_and_rsa_padding_is_refused_for_ec() {
         let key = PKey::generate_rsa(2048).expect("a key");
         let mut signer = Signer::new(MessageDigest::sha256(), &key).expect("a signer");
-        signer.set_rsa_padding(Padding::PKCS1).expect("PKCS #1");
+        signer.set_rsa_padding(Padding::PKCS1).expect("PKCS 1");
         let signature = signer.sign_oneshot_to_vec(b"data").expect("signed");
         let mut verifier = Verifier::new(MessageDigest::sha256(), &key).expect("a verifier");
-        verifier.set_rsa_padding(Padding::PKCS1).expect("PKCS #1");
+        verifier.set_rsa_padding(Padding::PKCS1).expect("PKCS 1");
         assert!(
             verifier
                 .verify_oneshot(&signature, b"data")
@@ -963,12 +962,12 @@ mod tests {
         assert!(!judged(sha384(), MessageDigest::sha256(), 48, b"a list"));
         assert!(!judged(MessageDigest::sha512(), sha384(), 48, b"a list"));
         let mut pkcs1 = Verifier::new(sha384(), &key).expect("a verifier");
-        pkcs1.set_rsa_padding(Padding::PKCS1).expect("PKCS #1");
+        pkcs1.set_rsa_padding(Padding::PKCS1).expect("PKCS 1");
         assert!(
             !pkcs1
                 .verify_oneshot(&signature, b"a list")
                 .expect("checked"),
-            "a PSS signature is no PKCS #1 v1.5 signature"
+            "a PSS signature is no PKCS 1 v1.5 signature"
         );
 
         let key = p256();
@@ -1023,7 +1022,7 @@ mod tests {
 
     // The short buffers below are prefixes of longer ones, so that a write
     // past the end of the output slice shows in the bytes after it instead
-    // of corrupting memory (upstream's commit 9c5f077).
+    // of corrupting memory (openssl pull request 2740).
 
     /// Checks that a signer `new_signer` makes refuses buffers of no, one
     /// and one byte too few, writes nothing past them, and still signs

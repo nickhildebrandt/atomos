@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::rect` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the arithmetic that cannot overflow is atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/rect.rs`; the arithmetic
+//! that cannot overflow is atomos's own.
+//!
 //! A rectangle of a grid: tiles, sub-bands, precincts and code-blocks,
 //! from its left and top edges to (not including) its right and bottom.
 

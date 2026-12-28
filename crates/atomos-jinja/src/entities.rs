@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The character references HTML names, as Python's `html` module holds them:
 //! what `html.unescape` -- and with it `striptags` -- reads `&amp;`,
 //! `&#x2014;` and `&notit;` as.

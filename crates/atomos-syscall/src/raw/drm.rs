@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI headers `drm/drm.h` and
-// `drm/drm_mode.h` (Linux 6.12), in place of the drm crate (decision 0157).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI headers `drm/drm.h` and `drm/drm_mode.h`
+//! (Linux 6.12), in place of the drm crate (decision 0157).
+//!
 //! Kernel mode setting's requests, made through a DRM device's card node:
 //! the structures the kernel's UAPI declares them with, laid out as its
 //! headers lay them out, and one call each.

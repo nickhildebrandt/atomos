@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `net::send_recv::msg` by Dan Gohman
-// and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md); its control data held as bytes and read by safe code is
-// atomos's own (decision 0125).
 
+//! Follows `rustix`: `src/backend/libc/net/send_recv.rs`,
+//! `src/net/send_recv/msg.rs`; its control data held as bytes and read by safe
+//! code is atomos's own (decision 0125).
+//!
 //! A message sent and received with descriptors beside it: `sendmsg(2)` and
 //! `recvmsg(2)`, and the `SCM_RIGHTS` of unix(7) -- how a process hands an
 //! open file to another over a Unix socket.

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's libc backend (`backend/libc/time`) by Dan
-// Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/time/syscalls.rs`; `clock_adjtime` is
+//! atomos's own.
+//!
 //! The clocks and the timers on a descriptor.
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-server 0.31.14's `global.rs` by Elinor Berger and the
-// wayland-rs contributors, under the MIT licence (ATTRIBUTION.md); its
-// `unsafe impl Send` and `Sync`, and its panic where a bind made no object,
-// are gone: a bind answers with the receipt of the object taken.
 
+//! Follows `wayland-server`: `src/global.rs`; its `unsafe impl Send` and
+//! `Sync`, and its panic where a bind made no object, are gone: a bind answers
+//! with the receipt of the object taken.
+//!
 //! How a global is bound: the [`GlobalDispatch`] of each interface and
 //! data, through which the compositor makes or refuses the object a client
 //! binds -- as a request's new object is made or refused, and answered by

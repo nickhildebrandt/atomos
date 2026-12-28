@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `pdf` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the context, the page index and the refusal of encryption are atomos's
-// own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/pdf.rs`; the context, the page
+//! index and the refusal of encryption are atomos's own.
+//!
 //! A document: its cross-reference data, its pages and its version.
 
 use crate::context::Context;

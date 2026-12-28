@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A JPEG's header read, and its samples decoded by `zune-jpeg` within a
 //! budget.
 //!

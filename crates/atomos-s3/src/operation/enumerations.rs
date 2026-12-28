@@ -5,6 +5,8 @@
 // atomos-s3-generator's ATTRIBUTION.md. Never edited by hand:
 // ci/generated.tsv names the command that writes it.
 
+//! atomos's own.
+//!
 //! The 30 enumerations of AWS's Smithy model of S3 the operations served reach, each
 //! value with the word S3 writes it with; a word the model does not name is refused
 //! ([`super::Unknown`]).

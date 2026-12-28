@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/packets.rs` at upstream commit abc33a272
-// by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the names as sentences and the trace lines are
-// atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/packets.rs`; the names as
+//! sentences and the trace lines are atomos's own.
+//!
 //! Packets, each stream against upstream's reference picture: the five
 //! progression orders, SOP and EPH markers, layers, packet headers in
 //! PPM and PPT markers, progression order changes in the main and tile

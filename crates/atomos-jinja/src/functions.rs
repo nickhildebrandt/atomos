@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `functions` by Armin Ronacher, under the Apache
-// License 2.0 (ATTRIBUTION.md); changed for atomos: Jinja2's `cycler` and
-// `joiner` added, `debug()` gone.
 
+//! Follows `minijinja`: `minijinja/src/functions.rs`; changed: Jinja2's
+//! `cycler` and `joiner` added, `debug()` gone.
+//!
 //! The built-in functions -- `range`, `dict` and `namespace` -- and how
 //! a Rust function becomes something a template can call.
 //!

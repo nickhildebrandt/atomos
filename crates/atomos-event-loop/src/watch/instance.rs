@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The one inotify instance of a thread, shared by every file watch on it.
 //!
 //! The kernel lets a user hold `/proc/sys/fs/inotify/max_user_instances`

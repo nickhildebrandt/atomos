@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The QUIC handshake through OpenSSL's interface for third-party stacks,
 //! between two of its sessions, with no packets: each side's bytes handed
 //! to the other in the order they were written, as a QUIC stack hands them

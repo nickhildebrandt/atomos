@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `crates/s3s/src/dto/range.rs`, `crates/s3s/src/http/de.rs`;
+//! one reader where upstream has a strict and a lenient one.
+//!
 //! A request's `Range` header as S3 serves it, and the `Content-Range` an
-//! answer to it carries. Follows s3s 0.17.0's `src/dto/range.rs`, with the
-//! reading of s3s `main` (81dccd0) that `src/http/de.rs` uses for a GET:
-//! the range unit read without regard to case, a list's empty elements
-//! passed over, and a position too large for 64 bits read as the largest.
+//! answer to it carries, read as s3s's lenient reading that
+//! `src/http/de.rs` uses for a GET reads it: the range unit read without
+//! regard to case, a list's empty elements passed over, and a position too
+//! large for 64 bits read as the largest.
 //!
 //! RFC 9110 section 14.2 lets a server ignore a `Range` it cannot or will
 //! not serve, and S3 does: it serves one range of bytes, and answers any
@@ -15,7 +18,7 @@
 //! ([`Range::resolve`]), either to the bytes served or to the `416` S3
 //! answers with `InvalidRange` ([`Unsatisfiable`]).
 //!
-//! What changed against upstream: one reader where upstream had a strict
+//! What changed against upstream: one reader where upstream has a strict
 //! and a lenient one, the strict one used by nothing a request reaches; a
 //! first position past 64 bits read as the largest, so that it is
 //! unsatisfiable and answered `416` as S3 answers it, never refused; and an

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/number.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/number.rs`; changed for atomos, without the
+//! arbitrary-precision form.
+//!
 //! A JSON number: a non-negative integer, a negative one, or a finite float.
 
 use std::fmt::{self, Debug, Display};

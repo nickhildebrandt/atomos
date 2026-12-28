@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The format table: every format and modifier the compositor imports, in
 //! the file `zwp_linux_dmabuf_feedback_v1.format_table` hands its clients.
 

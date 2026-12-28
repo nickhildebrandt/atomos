@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::idwt` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// its scalar path alone (the SIMD paths are not taken), the buffers held
-// of the budget, the work spent per level and the slicing that cannot
-// panic are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/idwt.rs`; its scalar path
+//! alone (the SIMD paths are not taken), the buffers held of the budget, the
+//! work spent per level and the slicing that cannot panic are atomos's own.
+//!
 //! The inverse discrete wavelet transformation of T.800 Annex F: level by
 //! level from the LL band up, each a horizontal pass that interleaves the
 //! low and high bands of each row and lifts them (F.3.8), then a vertical

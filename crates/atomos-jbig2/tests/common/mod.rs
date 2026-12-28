@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/main.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the reference pictures read by the png crate, the
-// budget, the packed page unpacked and the segments written by hand are
-// atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/main.rs`; the reference pictures
+//! read by the png crate, the budget, the packed page unpacked and the segments
+//! written by hand are atomos's own.
+//!
 //! What the crate's integration tests share: the streams and reference
 //! pictures of `fixtures/`, the comparison of a decoded page with its
 //! reference, and a writer of segments for the streams a test states

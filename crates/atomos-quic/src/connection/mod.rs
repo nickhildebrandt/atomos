@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/mod.rs), under the MIT licence or
-// the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// Adopted and changed for atomos as decision 0382 records: split along its
-// seams into the transmission, reception, recovery, handshake and migration
-// of its child modules.
 
+//! Follows `quinn-proto`: `src/connection/mod.rs`; split along its seams into
+//! the transmission, reception, recovery, handshake and migration of its child
+//! modules, without 0-RTT, qlog, tracing or the deprecated
+//! `initiate_key_update`, `ConnectionError` named `Lost`.
+//!
 //! One QUIC connection's state and the calls it is driven by: what the
 //! application asks of it, the events it hands back, its timers and the
 //! states RFC 9000 section 10 has it pass through. How packets are written,

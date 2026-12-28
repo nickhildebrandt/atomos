@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! QUIC's use of OpenSSL (RFC 9001): the TLS 1.3 handshake of a QUIC
 //! connection through OpenSSL 3.5's interface for third-party QUIC stacks
 //! (`SSL_set_quic_tls_cbs`), and the one-block mask of QUIC's header

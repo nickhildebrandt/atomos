@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/composite.rs` at upstream commit abc33a272
-// by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the grouping by partition and the streams written by
-// hand are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/composite.rs`; the grouping by
+//! partition and the streams written by hand are atomos's own.
+//!
 //! How regions go onto their page (T.88 sections 6.2.5.7 and 7.4.8.5):
 //! the five combination operators for every kind of region, the page's
 //! and a region's default pixel, regions past the page's edges, and the

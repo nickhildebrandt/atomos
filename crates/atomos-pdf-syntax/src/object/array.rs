@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::array` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the nesting bound of the document's limits, the work
-// its walk spends and the unchecked slicing replaced are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/array.rs`; the nesting
+//! bound of the document's limits, the work its walk spends and the unchecked
+//! slicing replaced are atomos's own.
+//!
 //! Arrays (ISO 32000-2 section 7.3.6).
 //!
 //! An array is a sequence of objects of any kinds, between `[` and `]`,

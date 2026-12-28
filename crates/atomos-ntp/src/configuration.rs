@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/config.rs by the ntpd-rs contributors
-// (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/config.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! What the caller tells the library: who each source is -- its own
 //! identity, and the operator whose server it is, by which agreement is
 //! counted (decision 0207) -- how often it is asked, and how many

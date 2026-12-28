@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/quantization.rs` and `tests/roi.rs` at
-// upstream commit abc33a272 by Laurenz Stampfl and the hayro authors,
-// under Apache-2.0 OR MIT (ATTRIBUTION.md); the names as sentences and
-// the trace lines are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/quantization.rs`,
+//! `hayro-jpeg2000/tests/roi.rs`; the names as sentences and the trace lines
+//! are atomos's own.
+//!
 //! Quantisation (T.800 Annex E) and the region of interest (Annex H),
 //! each stream against upstream's reference picture within the
 //! tolerance upstream states for its lossy coding.

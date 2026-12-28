@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s-chunked`: `crates/s3s-chunked/src/sign.rs`; the chain moved on
+//! only by a signature that held, compared in constant time.
+//!
 //! The chain of a signed `aws-chunked` body's signatures: each chunk's
 //! signature is made over the one before it, the first over the
 //! request's own, and the trailer's over the last chunk's (AWS's
 //! "Signature calculations for the Authorization header: transferring
 //! payload in multiple chunks", and "... including trailing headers").
-//! Follows s3s 0.17.0's `src/stream/aws_chunked_stream.rs` (its signing
-//! context), rewritten after main 81dccd0's `s3s-chunked/src/sign.rs`:
-//! a signature compared in constant time, the chain moved on only by a
-//! signature that held.
 
 use atomos_cryptography::digest;
 

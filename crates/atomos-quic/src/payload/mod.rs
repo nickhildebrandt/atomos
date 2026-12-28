@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A packet's payload read as the frames it holds (RFC 9000 section 12.4),
 //! with the reader every connection reads its packets with: the entry a
 //! fuzz target feeds a peer's frames through, since the frames themselves

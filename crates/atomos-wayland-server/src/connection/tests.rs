@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `wayland-backend`: `src/rs/socket.rs`; its round trip of a message
+//! written anew against this crate's interface, the rest atomos's own.
+//!
 //! One connection: what it reads, and what it sends -- the descriptors no
 //! more at once than a peer reads, the bytes in order.
 
 #![cfg(test)]
 
+use std::ffi::CString;
 use std::fs::File;
 use std::io::Write as _;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 
-use atomos_syscall::net::{RecvFlags, recvmsg};
-use wayland_backend::protocol::{Argument, ArgumentType, Message};
+use atomos_syscall::fs::fstat;
+use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
+use wayland_backend::protocol::{AllowNull, Argument, ArgumentType, Message};
 
 use super::{Backlogged, Connection, Filled, SEND_DESCRIPTORS};
 use crate::ClientId;
@@ -128,4 +133,139 @@ fn a_flush_to_a_peer_gone_fails_and_keeps_what_it_did_not_send() {
     assert!(connection.flush().is_err());
     assert_eq!(connection.unsent(), 12);
     assert!(connection.as_fd().try_clone_to_owned().is_ok());
+}
+
+/// A request a test sends: its object, its opcode, its arguments, and
+/// the types its interface reads them by.
+struct Sent<'a> {
+    sender_id: u32,
+    opcode: u16,
+    args: Vec<Argument<u32, BorrowedFd<'a>>>,
+    signature: &'static [ArgumentType],
+}
+
+/// Five requests that carry every kind of argument between them: two
+/// descriptors in one, `null` and `zero`, one in another, `full`, and a
+/// string whose length is a multiple of four (wayland-backend 0.3.17's
+/// `src/rs/socket.rs` tests' messages).
+fn requests_of_every_kind<'a>(
+    null: BorrowedFd<'a>,
+    zero: BorrowedFd<'a>,
+    full: BorrowedFd<'a>,
+) -> [Sent<'a>; 5] {
+    let text = |said: &str| Argument::Str(Some(Box::new(CString::new(said).expect("no NUL"))));
+    [
+        Sent {
+            sender_id: 42,
+            opcode: 7,
+            args: vec![
+                Argument::Uint(3),
+                Argument::Fixed(-89),
+                text("I like trains!"),
+                Argument::Array(Box::new(vec![1, 2, 3, 4, 5, 6, 7, 8, 9])),
+                Argument::Object(88),
+                Argument::NewId(56),
+                Argument::Int(-25),
+            ],
+            signature: &[
+                ArgumentType::Uint,
+                ArgumentType::Fixed,
+                ArgumentType::Str(AllowNull::No),
+                ArgumentType::Array,
+                ArgumentType::Object(AllowNull::No),
+                ArgumentType::NewId,
+                ArgumentType::Int,
+            ],
+        },
+        Sent {
+            sender_id: 42,
+            opcode: 0,
+            args: vec![Argument::Int(42), text("I like trains")],
+            signature: &[ArgumentType::Int, ArgumentType::Str(AllowNull::No)],
+        },
+        Sent {
+            sender_id: 42,
+            opcode: 1,
+            args: vec![Argument::Fd(zero), Argument::Fd(null)],
+            signature: &[ArgumentType::Fd, ArgumentType::Fd],
+        },
+        Sent {
+            sender_id: 42,
+            opcode: 2,
+            args: vec![Argument::Uint(3), Argument::Fd(full)],
+            signature: &[ArgumentType::Uint, ArgumentType::Fd],
+        },
+        Sent {
+            sender_id: 2,
+            opcode: 0,
+            args: vec![Argument::Uint(18), text("wl_shell"), Argument::Uint(1)],
+            signature: &[
+                ArgumentType::Uint,
+                ArgumentType::Str(AllowNull::No),
+                ArgumentType::Uint,
+            ],
+        },
+    ]
+}
+
+/// Verifies: R22.32. Technique: example. Oracle: wayland-backend 0.3.17's
+/// `src/rs/socket.rs` tests `write_read_cycle`, `write_read_cycle_fd`,
+/// `write_read_cycle_multiple` and `parse_with_string_len_multiple_of_4`:
+/// requests sent at once, every kind of argument among them and a string
+/// whose length is a multiple of four, are read back in order, each
+/// descriptor the very file sent beside its own request.
+#[test]
+fn requests_sent_at_once_are_read_back_in_order_each_descriptor_beside_its_own() {
+    let (mut connection, peer) = pair();
+    let ledger = Descriptors::new();
+    let null = File::open("/dev/null").expect("a descriptor");
+    let zero = File::open("/dev/zero").expect("a descriptor");
+    let full = File::open("/dev/full").expect("a descriptor");
+    let sent = requests_of_every_kind(null.as_fd(), zero.as_fd(), full.as_fd());
+    let mut bytes = Vec::new();
+    let mut descriptors = Vec::new();
+    for request in &sent {
+        let message = Message {
+            sender_id: request.sender_id,
+            opcode: request.opcode,
+            args: request.args.iter().cloned().collect(),
+        };
+        wire::write(&message, &mut bytes, &mut descriptors).expect("written");
+    }
+    let borrowed: Vec<BorrowedFd<'_>> = descriptors.iter().map(AsFd::as_fd).collect();
+    let length = sendmsg(&peer, &bytes, &borrowed, SendFlags::NOSIGNAL).expect("sent");
+    assert_eq!(length, bytes.len());
+    assert_eq!(connection.fill(&ledger, &CLIENT), Filled::Read);
+    assert_eq!(connection.queued_descriptors(), 3);
+    let file_of = |file: BorrowedFd<'_>| {
+        let status = fstat(file).expect("a status");
+        (status.st_dev, status.st_ino)
+    };
+    for request in &sent {
+        let Framing::Whole(header) = wire::frame(connection.held()) else {
+            panic!(
+                "the request of {} and {} is whole",
+                request.sender_id, request.opcode
+            );
+        };
+        assert_eq!(
+            (header.sender, header.opcode),
+            (request.sender_id, request.opcode)
+        );
+        let read = connection
+            .read(header.length, request.signature)
+            .expect("read back");
+        assert_eq!(read.len(), request.args.len());
+        for (read, sent) in read.iter().zip(&request.args) {
+            if let (Argument::Fd(kept), Argument::Fd(file)) = (read, sent) {
+                assert_eq!(file_of(kept.get().as_fd()), file_of(*file));
+            } else {
+                // Said alike: the vocabulary compares no arguments of
+                // two kinds of descriptor.
+                assert_eq!(format!("{read:?}"), format!("{sent:?}"));
+            }
+        }
+    }
+    assert_eq!(connection.held(), [0_u8; 0]);
+    assert_eq!(connection.queued_descriptors(), 0);
 }

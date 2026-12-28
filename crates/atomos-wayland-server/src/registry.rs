@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-backend 0.3.17's `rs/server_impl/registry.rs` by Elinor
-// Berger and the wayland-rs contributors, under the MIT licence
-// (ATTRIBUTION.md); the globals held whatever the state's type, and the
-// bind judged as libwayland's `registry_bind` judges it, are atomos's own.
 
+//! Follows `wayland-backend`: `src/rs/server_impl/registry.rs`,
+//! `src/types/server.rs`; the globals held whatever the state's type, and the
+//! bind judged as libwayland's `registry_bind` judges it, are atomos's own.
+//!
 //! The globals of a display, and the `wl_registry` objects that are told of
 //! them.
 //!

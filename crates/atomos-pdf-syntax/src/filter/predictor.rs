@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::predictor` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the reading of the parameters, the PNG row filters
-// written from the PNG specification in place of the png crate's, and the
-// work in place are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/predictor.rs`; the reading
+//! of the parameters, the PNG row filters written from the PNG specification in
+//! place of the png crate's, and the work in place are atomos's own.
+//!
 //! The predictors of `LZWDecode`, `FlateDecode` and `BrotliDecode` (ISO
 //! 32000-2 section 7.4.4.4), undone in place on the decoded bytes.
 //!

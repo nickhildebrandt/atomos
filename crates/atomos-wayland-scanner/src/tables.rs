@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What a protocol's tables say, as data: the oracle the generated tables
 //! are held to, apart from the generator.
 //!

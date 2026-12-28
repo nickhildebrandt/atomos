@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `arithmetic_decoder.rs` at upstream commit abc33a272
-// by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the positions as `usize` and the code base's names are
-// atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/arithmetic_decoder.rs`; the
+//! positions as `usize` and the code base's names are atomos's own.
+//!
 //! The MQ arithmetic decoder of T.88 Annex E.
 //!
 //! The registers follow Annex E.3's software conventions, widened: the

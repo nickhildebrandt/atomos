@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/mtud.rs, under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Changed for atomos as decision 0382 records: every test
-// names what it verifies, and the peer's maximum learnt during a search,
-// which upstream held to a panic of debug builds, restarts the search.
 
+//! Follows `quinn-proto`: `src/connection/mtud.rs`; each test renamed for what
+//! it verifies, and the peer's maximum learnt during a search restarting the
+//! search where upstream's test held a panic of debug builds.
+//!
 //! The tests of path MTU discovery: the binary search's probes and their
 //! retries, its bounds under the configuration and the peer's maximum, its
 //! repetition after the interval, and the black hole detector's judgement

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Parameters and challenges, as a field's value carries them (RFC 9110
 //! sections 5.6.4 to 5.6.6, 8.3.1 and 11): a quoted string read and
 //! written, the parameters that follow a `;` -- a media type's, read with

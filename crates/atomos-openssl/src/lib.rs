@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/lib.rs`; the root that re-exports `raw`'s modules.
+//!
 //! OpenSSL 3.5, the LTS series, behind a safe interface: rust-openssl adopted
-//! (the owner's decision of 2026-12-22).
+//! (decision 0261).
 //!
 //! The crate is rust-openssl's `openssl` crate taken in, its paths kept --
 //! [`x509::X509`], [`pkey::PKey`], [`ssl::SslConnector`],

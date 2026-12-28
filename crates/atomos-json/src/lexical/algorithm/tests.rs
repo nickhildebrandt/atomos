@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `serde_json`: `tests/lexical/algorithm.rs`; changed for atomos, its
+//! tests named for what they hold.
+//!
 //! The fast path, exact where both the mantissa and the power of ten are,
 //! and the moderate path, which says when its rounding is not certain.
-//! Ported from `serde_json` 1.0.157's `tests/lexical/algorithm.rs`.
 
 use crate::lexical::algorithm::{fast_path, moderate_path};
 use crate::lexical::num::Float;

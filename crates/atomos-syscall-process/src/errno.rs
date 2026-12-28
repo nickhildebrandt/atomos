@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The type follows rustix 1.1.6's `io::Errno` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/io/errno.rs`, `src/io/errno.rs`; only
+//! the numbers atomos tells apart.
+//!
 //! The error number a call failed with, errno(3).
 
 use std::io;

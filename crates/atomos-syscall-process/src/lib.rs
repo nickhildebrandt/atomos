@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6 by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0, as this crate's
-// ATTRIBUTION.md records; the code is atomos's own, as decision 0125
-// records.
 
+//! atomos's own.
+//!
+//! Its interface follows rustix's, adopted with atomos-syscall's (decision
+//! 0125): ATTRIBUTION.md lists the rustix files each of its modules follows.
+//!
 //! A process's own system calls, beneath atomos-syscall: the error number a
 //! call fails with, the signals a process notes and sends, the process
 //! groups and children it ends and waits for, the orphans it reaps, the

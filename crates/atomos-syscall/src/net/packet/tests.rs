@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The tests of the packet socket's options: the fanout's value, the
 //! statistics and the tag read from their structures. Each option asked
 //! of the kernel in a network of the test's own, as packet(7) says it

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! CFF programs the tests write themselves, laid out as Adobe's Technical
-//! Note #5176 (the Compact Font Format) lays out a font set of one font,
-//! its glyphs Type 2 charstrings (Technical Note #5177).
+//! Note 5176 (the Compact Font Format) lays out a font set of one font,
+//! its glyphs Type 2 charstrings (Technical Note 5177).
 //!
 //! As in [`super::sfnt`], every glyph, `.notdef` too, is the closed
 //! rectangle of [`super::sfnt::rectangle`] for its glyph number, a thousand units to
@@ -26,7 +26,7 @@ use super::sfnt::rectangle_edges;
 const ADVANCE: i32 = 500;
 
 /// The first string identifier of the program's own strings: those
-/// below are the standard strings (Technical Note #5176, Appendix A).
+/// below are the standard strings (Technical Note 5176, Appendix A).
 const FIRST_CUSTOM_STRING: usize = 391;
 
 /// How a program's glyphs are known.
@@ -45,7 +45,7 @@ pub(crate) struct Program {
     name: &'static str,
     keying: Keying,
     /// A glyph drawn by `seac` -- an accent over a base, both of the
-    /// standard encoding (Technical Note #5177, appendix C) -- in place of
+    /// standard encoding (Technical Note 5177, appendix C) -- in place of
     /// its rectangle: the glyph, the base's code and the accent's.
     accented: Option<(usize, u8, u8)>,
 }
@@ -292,7 +292,7 @@ pub(crate) fn charstring(glyph: u32) -> Vec<u8> {
 
 /// The Type 2 charstring of a glyph drawn by `seac`: its width, the
 /// accent's offset (none across, 100 up), the base's and the accent's
-/// standard codes, `endchar` (Technical Note #5177, appendix C).
+/// standard codes, `endchar` (Technical Note 5177, appendix C).
 fn seac(base: u8, accent: u8) -> Vec<u8> {
     let mut charstring = Vec::new();
     for operand in [ADVANCE, 0, 100, i32::from(base), i32::from(accent)] {
@@ -310,7 +310,7 @@ pub(crate) fn type1_program(name: &str, names: &[&str], codes: &[u8]) -> Vec<u8>
 }
 
 /// The form a [`Type1`] program is laid out in (Adobe Type 1 Font Format,
-/// version 1.1, chapter 7; Adobe Technical Note #5040, section 3.3).
+/// version 1.1, chapter 7; Adobe Technical Note 5040, section 3.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Type1Form {
     /// As a document embeds it (ISO 32000-2 section 9.9): the clear text,
@@ -657,7 +657,7 @@ fn encrypted(plain: &[u8], key: u16) -> Vec<u8> {
 }
 
 /// An integer operand of a DICT or a charstring in its shortest form of
-/// one, two or three bytes (Technical Note #5176, Table 3); a Type 1
+/// one, two or three bytes (Technical Note 5176, Table 3); a Type 1
 /// charstring's of one or two bytes are the same (section 6.2).
 fn number(value: i32) -> Vec<u8> {
     match value {
@@ -692,7 +692,7 @@ fn offset(value: usize) -> Vec<u8> {
 }
 
 /// An INDEX of `items`: its count, the size of its offsets, the offsets
-/// from 1 and the items (Technical Note #5176, section 5).
+/// from 1 and the items (Technical Note 5176, section 5).
 fn index(items: &[Vec<u8>]) -> Vec<u8> {
     let mut bytes = u16::try_from(items.len()).unwrap().to_be_bytes().to_vec();
     if items.is_empty() {

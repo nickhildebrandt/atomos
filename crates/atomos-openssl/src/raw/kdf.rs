@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/kdf.rs`; HKDF's extraction and TLS 1.3's labels for
+//! QUIC, and Argon2id's lanes on the threads the caller chooses.
+//!
 //! Key derivation functions of OpenSSL 3's providers (`EVP_KDF`): HKDF
 //! (RFC 5869), which stretches a secret into keys, its extraction alone
 //! and its expansion alone (HPKE's labelled steps, RFC 9180 section 4),

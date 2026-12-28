@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The protocol's handling follows Smithay (commit c1328901) by Victor
-// Berger, Victoria Brekenfeld and the Smithay contributors, under the MIT
-// licence, whose notice is in this crate's ATTRIBUTION.md; how a pool is
-// read is atomos's own, as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/shm/handlers.rs`, `src/wayland/shm/mod.rs`;
+//! how a pool is read is atomos's own.
+//!
 //! `wl_shm`: buffers in memory a client shares by a file descriptor.
 //!
 //! **A pool is read, never mapped** (desktop-quality US-6, rules R22.42).

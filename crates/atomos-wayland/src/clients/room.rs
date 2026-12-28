@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Room on a client's connection: whether what is sent it now is taken
 //! without waiting, and a descriptor that is readable while a connection
 //! awaited has room.

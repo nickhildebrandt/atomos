@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What the machine took of the dispatching thread's processor time: the
 //! part of a thread's clock that no client's requests used, and that no
 //! client is charged for.

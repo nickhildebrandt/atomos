@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The tests of the configurations: the bounds an endpoint's are held to,
 //! what each shows of itself and keeps to itself, and each setting a link's
 //! service configures the transport by, held by the connection it shapes.
