@@ -200,27 +200,45 @@ pub const ADMISSION_STANDING: &str = "/run/atomos-update-admission/standing";
 pub const REJOIN_STANDING: &str = "/run/atomos-update-rejoin/standing";
 
 /// k3s's client of its etcd, which [`ADMISSION`], [`RENEWAL`] and [`REJOIN`]
-/// are handed as their credentials -- each its name among them and the
-/// file systemd reads it from (`atomos_update::quorum::ETCD_FILES`): the
-/// cluster's authority every member's certificate is taken by, the
-/// client's certificate and its key, under k3s's data
-/// ([`crate::project::K3S_TLS`]). systemd reads them, as root, into each
-/// unit's own credentials, in memory: the units run as [`QUORUM_ACCOUNT`],
-/// and read no other file of k3s's.
+/// are handed as their credentials -- each its name among them
+/// (`atomos_update::quorum::ETCD_FILES`), atomos's own by its prefix, and
+/// the file k3s keeps it in (`atomos_etcd::client::K3S`): the cluster's
+/// authority every member's certificate is taken by, the client's
+/// certificate and its key, under k3s's data ([`crate::project::K3S_TLS`]).
+/// Each unit loads them from k3s's file by its path
+/// (`LoadCredential=<name>:<file>`), never by a name alone, which systemd
+/// would look up first in what the machine was handed at its start
+/// (decision 0337); systemd reads them as root into each unit's own
+/// credentials, in memory: the units run as [`QUORUM_ACCOUNT`], and read
+/// no other file of k3s's. Beside each stands its default,
+/// [`atomos_secret::credential::NOT_GIVEN`] (`SetCredential=`), which systemd
+/// hands where k3s has not made the file: the unit starts, and the program
+/// says which file k3s has not made, rather than systemd failing the unit
+/// before it ran (`243/CREDENTIALS`, systemd.exec(5)).
 pub const ETCD_CREDENTIALS: [(&str, &str); 3] = [
     (
-        "etcd-server-ca.crt",
+        "atomos.etcd-server-ca.crt",
         "/var/lib/rancher/k3s/server/tls/etcd/server-ca.crt",
     ),
     (
-        "etcd-client.crt",
+        "atomos.etcd-client.crt",
         "/var/lib/rancher/k3s/server/tls/etcd/client.crt",
     ),
     (
-        "etcd-client.key",
+        "atomos.etcd-client.key",
         "/var/lib/rancher/k3s/server/tls/etcd/client.key",
     ),
 ];
+
+/// The unit the claim `updates:quorum_uncredentialed` reads what the
+/// units that ask the cluster's etcd are handed in: a copy of [`RENEWAL`]
+/// under `/run/systemd/system`, its command the test daemon's
+/// `read-credentials`. On a test image alone -- the test daemon is laid
+/// by the test image's layer, after the build -- and for the length of the
+/// check alone: no image the build makes carries it, which the build's
+/// audit holds (its sixth rule refuses a service whose program the image
+/// does not have).
+pub const CREDENTIALS_ASKED: &str = "atomos-asked-quorum-credentials.service";
 
 /// The socket an administrator's `atomos publish` reaches the machine on
 /// over the interface `interface` (decision 0098, roadmap M9.61): bound to
