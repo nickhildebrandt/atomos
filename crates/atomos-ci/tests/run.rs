@@ -22,7 +22,6 @@ use atomos_ci::run::{Done, Outcome, Ran, Setting, execute};
 use atomos_output::Output;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
-use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 /// The stages, each one of `ci/legacy.sh`'s: told to keep a case, any
@@ -37,6 +36,10 @@ use atomos_testkit::timeout::Timeout;
 /// ends first is never a race of the machine's load -- or, told to wait,
 /// says its process's ID through the named pipe its environment names,
 /// with `.started`, and waits for the file its environment names;
+/// `affected`, told a test program, says that program's test `closes`
+/// failed, as cargo and libtest write it, and fails -- lines the run
+/// relays through its display, which every test here keeps ([`held`]), so
+/// that they never stand in this test program's own job's log as its red;
 /// every other passes. A hang and a linger end by themselves once the test
 /// that asked for them has failed: a driver that ends neither fails its
 /// test at the test's own bound and leaves nothing running.
@@ -103,7 +106,7 @@ fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
 }
 
 /// The run of `stages` on 2 cores, told `environment`, each job held to the
-/// deadline of a stage never measured.
+/// deadline of a stage never measured, what it says kept.
 fn ran(
     root: &Path,
     run: &Path,
@@ -119,12 +122,20 @@ fn ran(
         keep_going,
         &|job| deadline::of_job(job.stage, "commit", &[], &deadline::Work::default()),
         &Arc::new(AtomicI32::new(0)),
+        &Output::kept(false).0,
     )
 }
 
 /// The run of `stages` on 2 cores, told `environment`, each job held to the
 /// deadline `deadline` draws for it, asked to end once `interrupted` holds
-/// a signal.
+/// a signal, showing what it does through `output`: a display that keeps,
+/// so that what the stages say -- a fixture's failure among it -- reaches
+/// the test and never this test program's own standard streams, which a
+/// CI job's log holds whole and its verdict reads (archreview-r69 R69-7).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a run's setting, each part of it a test's to vary"
+)]
 fn held(
     root: &Path,
     run: &Path,
@@ -133,6 +144,7 @@ fn held(
     keep_going: bool,
     deadline: &dyn Fn(&Job) -> Deadline,
     interrupted: &Arc<AtomicI32>,
+    output: &Output,
 ) -> std::io::Result<Ran> {
     let mut plan = plan::plan(
         &Asked {
@@ -156,7 +168,6 @@ fn held(
     plan.jobs
         .retain(|job| matches!(job.work, plan::Work::Legacy { .. }));
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
-    let output = Output::new(false);
     execute(
         &plan,
         &Setting {
@@ -167,7 +178,7 @@ fn held(
             directory: run,
             environment,
             jobserver: &jobserver,
-            output: &output,
+            output,
             interrupted,
             keep_going,
             deadline,
@@ -231,10 +242,6 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
     );
 }
 
-/// What the child of [`the_route_shows_each_job_as_it_ended`] is started
-/// with: it runs the plan, its route said on its standard error.
-const ROUTE: &str = "ATOMOS_CI_TEST_ROUTE";
-
 /// Verifies: REQ-CI-68. Technique: state-transition. Oracle: specification.
 /// Two jobs of one run to their ends, one failed and one passed, the run
 /// kept going. Decision 0200, in the route's form where nothing is drawn:
@@ -242,34 +249,22 @@ const ROUTE: &str = "ATOMOS_CI_TEST_ROUTE";
 /// place, its name and "failed after".
 #[test]
 fn the_route_shows_each_job_as_it_ended() {
-    if std::env::var_os(ROUTE).is_some() {
-        let (directory, root, run) = fixture();
-        let done = ran(
-            &root,
-            &run,
-            &[Stage::Contract, Stage::Outstanding],
-            &failing(directory.path(), false),
-            true,
-        )
-        .expect("ran")
-        .done;
-        assert_eq!(outcomes(&done), ["failed", "passed"]);
-        return;
-    }
-    // The run in a child of this test's own, whose standard error is
-    // the route's.
-    let said = Run::new(std::env::current_exe().expect("this test"))
-        .args([
-            "--exact",
-            "the_route_shows_each_job_as_it_ended",
-            "--test-threads=1",
-        ])
-        .env(ROUTE, "1")
-        .timeout(Timeout::Start)
-        .output()
-        .expect("the child ran");
-    let route = String::from_utf8_lossy(&said.stderr);
-    assert!(said.status.success(), "{route}");
+    let (directory, root, run) = fixture();
+    let (output, kept) = Output::kept(false);
+    let done = held(
+        &root,
+        &run,
+        &[Stage::Contract, Stage::Outstanding],
+        &failing(directory.path(), false),
+        true,
+        &|job| deadline::of_job(job.stage, "commit", &[], &deadline::Work::default()),
+        &Arc::new(AtomicI32::new(0)),
+        &output,
+    )
+    .expect("ran")
+    .done;
+    assert_eq!(outcomes(&done), ["failed", "passed"]);
+    let route = kept.status();
     let step = |name: &str| {
         route
             .lines()
@@ -500,6 +495,7 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         false,
         &rule,
         &Arc::new(AtomicI32::new(0)),
+        &Output::kept(false).0,
     )
     .expect("ran")
     .done;
@@ -615,6 +611,7 @@ fn affected_judged(
         false,
         &deadline,
         &signal,
+        &Output::kept(false).0,
     )
     .expect("ran")
     .done;
@@ -817,4 +814,114 @@ fn a_run_that_keeps_going_ends_with_every_failure_it_met() {
             .count(),
         2
     );
+}
+
+/// What [`a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass`]
+/// starts its child with: the run of a failing fixture, in the child, its
+/// display's kept text written to the file this names.
+const KEEPING: &str = "ATOMOS_CI_TEST_KEEPING";
+
+/// The verdict a test job's judging reaches over `log`, the job's log
+/// whole, as `cargo xtask verdict` reaches it (`verdict::judged`): no row
+/// of a quarantine, no base, nothing recorded to run again.
+fn verdict_over(log: &str) -> atomos_ci::verdict::Verdict {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let path = directory.path().join("affected-legacy.log");
+    std::fs::write(&path, log).expect("written");
+    atomos_ci::verdict::judged(&atomos_ci::verdict::Judging {
+        log: &path,
+        run: directory.path(),
+        root: directory.path(),
+        today: atomos_ci::verdict::today(),
+        stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        until: Instant::now(),
+        entries: Vec::new(),
+        job: "affected/legacy",
+        base: None,
+    })
+}
+
+/// Verifies: REQ-CI-6115, REQ-CI-653. Technique: scenario -- the fixture's
+/// `affected` stage failing its test `closes`, run in a child of the test's
+/// own as a job's test program runs, its standard streams read as the
+/// job's log holds them. Oracle: archreview-r69 R69-7, by the verdict's own
+/// reading of a log (`verdict::judged`): the fixture's red stands in what
+/// the test kept, where the verdict reads the failed test `closes` of the
+/// fixture's program; and the job's log of the test that ran it holds the
+/// test's pass alone -- the verdict over it names no failed test, no failed
+/// program and no finding.
+#[test]
+fn a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass() {
+    const NAME: &str = "a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass";
+    if let Some(into) = std::env::var_os(KEEPING) {
+        let (directory, root, run) = fixture();
+        let (output, kept) = Output::kept(false);
+        let told = [(
+            "ATOMOS_FIXTURE_TESTS".to_owned(),
+            directory.path().join("window-01").display().to_string(),
+        )];
+        let done = held(
+            &root,
+            &run,
+            &[Stage::Affected],
+            &told,
+            false,
+            &|_: &Job| Deadline {
+                within: Timeout::Start.duration(),
+                basis: Basis::Floor,
+            },
+            &Arc::new(AtomicI32::new(0)),
+            &output,
+        )
+        .expect("ran")
+        .done;
+        assert_eq!(outcomes(&done), ["failed"]);
+        std::fs::write(into, kept.status()).expect("written");
+        return;
+    }
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let into = directory.path().join("kept");
+    let program = std::env::current_exe().expect("this test");
+    let said = atomos_testkit::run::test_output(NAME, KEEPING, &into, Timeout::Start)
+        .expect("the child ran");
+    // The job's log of this test program, as the runner writes it: the
+    // program named, then what it said on both its streams.
+    let log = format!(
+        "     Running {}\n{}{}",
+        program.display(),
+        String::from_utf8_lossy(&said.stdout),
+        String::from_utf8_lossy(&said.stderr)
+    );
+    assert!(said.status.success(), "{log}");
+    let kept = std::fs::read_to_string(&into).expect("the child kept what was said");
+    // The fixture's red, the test's to read.
+    assert!(kept.contains("test closes ... FAILED\n"), "{kept}");
+    let fixture = verdict_over(&kept);
+    let failed: Vec<(Option<String>, String, Option<String>)> = fixture
+        .failed()
+        .into_iter()
+        .map(|failed| (failed.krate, failed.program, failed.test))
+        .collect();
+    assert_eq!(failed.len(), 1, "{kept}");
+    assert!(failed[0].1.ends_with("/window-01"), "{failed:?}");
+    assert_eq!(failed[0].2.as_deref(), Some("closes"), "{failed:?}");
+    // The job's log: this test passed, and nothing failed.
+    let read = atomos_ci::verdict::log::read(&log);
+    assert!(
+        read.tests
+            .iter()
+            .any(|test| test.name == NAME && test.came == atomos_ci::verdict::log::Came::Passed),
+        "{log}"
+    );
+    assert!(
+        read.tests
+            .iter()
+            .all(|test| test.came == atomos_ci::verdict::log::Came::Passed),
+        "{log}"
+    );
+    assert!(read.failed.is_empty(), "{log}");
+    assert!(read.findings.is_empty(), "{log}");
+    let job = verdict_over(&log);
+    assert!(job.failed().is_empty(), "{log}");
+    assert!(!job.found, "{log}");
 }

@@ -796,7 +796,7 @@ mod tests {
     /// and the same programs, but the renamed crate's.
     #[test]
     fn a_workspace_and_its_move_build_the_same() {
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let root = tempfile::tempdir().expect("a directory");
         written(root.path(), WORKSPACE);
         let scratch = tempfile::tempdir().expect("a directory");
@@ -825,7 +825,7 @@ mod tests {
     /// the comparison.
     #[test]
     fn what_cannot_be_mapped_or_built_fails_the_comparison() {
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let undeclared = tempfile::tempdir().expect("a directory");
         written(
             undeclared.path(),
