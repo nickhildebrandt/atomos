@@ -38,8 +38,7 @@ type Use (application: string, grant: Grant, accuracy: Accuracy)
 # each time the position the application may know moves by `distance`
 # metres or more, at most once in `interval` seconds, until the caller
 # ends the connection. A level above what the grant allows is given what
-# it allows. No reply comes while no lookup has found a position yet; where
-# none ever can, the call is answered NoSource.
+# it allows. No reply comes while no lookup has found a position yet.
 method Watch(
   application: string,
   grant: Grant,
@@ -55,9 +54,3 @@ method Uses() -> (uses: []Use)
 # The service serves as many sessions, or watchers of its uses, as it
 # holds.
 error TooMany ()
-
-# Nothing can ever measure where the machine is: the project chose no
-# service to look positions up with, and where the project says the machine
-# stands is no measurement. A session is answered so at once, never held;
-# the portal tells the application its position is not available.
-error NoSource ()
