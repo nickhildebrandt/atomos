@@ -60,6 +60,7 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-ingress assess 1:lab=early
 Restart=no
@@ -121,6 +122,7 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-ingress load
 ExecStopPost=/usr/lib/atomos/atomos-ingress unload
@@ -201,6 +203,7 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-ingress attach 1:lab=early
 ExecStopPost=/usr/lib/atomos/atomos-ingress detach 1:lab=early

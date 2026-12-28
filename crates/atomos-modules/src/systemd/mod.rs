@@ -661,12 +661,17 @@ fn commands(out: &mut String, service: &Service) {
     }
 }
 
-/// The slice `service` runs in ([`Slice`]): its layer's, the account's
-/// own beside the person's session, or the account's session slice.
+/// The slice `service` runs in ([`Slice`]): its layer's, with the weight
+/// the kernel kills its layer's processes by where its program says none of
+/// its own ([`Layer::oom_score_adjust`]); the account's own beside the
+/// person's session; or the account's session slice.
 fn its_slice(out: &mut String, service: &Service) {
     match service.program.slice {
         Slice::Layer => {
             let _ = writeln!(out, "Slice={}", service.layer.slice());
+            if service.program.oom_score_adjust.is_none() {
+                let _ = writeln!(out, "OOMScoreAdjust={}", service.layer.oom_score_adjust());
+            }
         }
         Slice::Account(uid) => {
             let _ = writeln!(out, "Slice=user-{uid}.slice");
