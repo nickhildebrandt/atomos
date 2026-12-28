@@ -11,15 +11,15 @@
 //! (`atomos_init::layers`), writing no unit's text of its own.
 
 use atomos_config::layers::{
-    BASE, BASE_CPU, BASE_MEMORY_TEXT, MANAGER, MANAGER_CPU, WORKLOAD, WORKLOAD_CPU,
-    WORKLOAD_MEMORY_TEXT,
+    BASE, BASE_CPU, BASE_MEMORY_TEXT, MANAGER, MANAGER_CPU, OWN_MEMORY_TEXT, WORKLOAD,
+    WORKLOAD_CPU, WORKLOAD_MEMORY_TEXT,
 };
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_unit_file::written::{Part, Unit};
 
 use super::{Carried, DIRECTORY};
-use crate::systemfile::SystemFile;
+use crate::systemfile::{self, SystemFile};
 
 /// The base's slice: its floor is laid over it at every start.
 fn base() -> Unit {
@@ -90,10 +90,12 @@ const WORKLOAD_MEMORY: Carried<'static> = Carried {
     path: WORKLOAD_MEMORY_TEXT,
     because: &[
         "Laid over the workload's slice by atomos-init at this start, its",
-        "numbers this machine's: its memory less the base's floor and the room",
-        "kept, stopped there and throttled a twentieth below it, and an eighth",
-        "of it swapped at the most, and as many tasks as processes of a fork",
-        "bomb half of its throttle holds (decision 0152).",
+        "numbers this machine's: its memory less the greater of what the",
+        "base's floor, the room and the other slices keep and what the machine",
+        "holds of its own, and less its swap, stopped there and throttled a",
+        "twentieth below it, and an eighth of it swapped at the most, and as",
+        "many tasks as processes of a fork bomb half of its throttle holds",
+        "(decision 0152).",
     ],
     success_restarts: false,
     failure_restarts: false,
@@ -102,9 +104,9 @@ const WORKLOAD_MEMORY: Carried<'static> = Carried {
 };
 
 /// Where each of the two slices is written, the service manager's drop-in,
-/// and the text of each slice's drop-in.
+/// the text of each slice's drop-in, and what the machine holds of its own.
 #[must_use]
-pub fn paths() -> [String; 5] {
+pub fn paths() -> [String; 6] {
     let [base, workload] = [BASE, WORKLOAD].map(|slice| format!("{DIRECTORY}/{slice}"));
     [
         base,
@@ -112,17 +114,21 @@ pub fn paths() -> [String; 5] {
         format!("{DIRECTORY}/{MANAGER}.d/50-atomos-cpu.conf"),
         BASE_MEMORY_TEXT.to_owned(),
         WORKLOAD_MEMORY_TEXT.to_owned(),
+        OWN_MEMORY_TEXT.to_owned(),
     ]
 }
 
-/// Write the two slices into `rootfs`, the service manager's drop-in, and
-/// the text of the drop-ins `atomos-init` lays over the slices.
+/// Write the two slices into `rootfs`, the service manager's drop-in, the
+/// text of the drop-ins `atomos-init` lays over the slices, and `own`, what
+/// the machine holds of its own as the image carries it
+/// (`atomos_layer_memory::Own::text`), which `atomos-init` reckons the
+/// workload's bound by.
 ///
 /// # Errors
 ///
 /// Where any could not be written, or its text could not say it as it
 /// is.
-pub fn install(rootfs: &mut Rootfs) -> Result<(), Error> {
+pub fn install(rootfs: &mut Rootfs, own: &str) -> Result<(), Error> {
     let [base_path, workload_path, manager_path, ..] = paths();
     for (path, unit, because) in [
         (
@@ -153,7 +159,18 @@ pub fn install(rootfs: &mut Rootfs) -> Result<(), Error> {
     }
     // Through the one writer of a drop-in atomos-init lays over a unit.
     super::carried(rootfs, &BASE_MEMORY)?;
-    super::carried(rootfs, &WORKLOAD_MEMORY)
+    super::carried(rootfs, &WORKLOAD_MEMORY)?;
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: OWN_MEMORY_TEXT.to_owned(),
+            contents: own.to_owned(),
+            because: "what this image's own services, its system and its kernel hold of a \
+                      machine's memory while it runs, by which atomos-init bounds the \
+                      workload (decision 0152 §5; measurements 0240 and 0458)"
+                .to_owned(),
+        },
+    )
 }
 
 #[cfg(test)]
