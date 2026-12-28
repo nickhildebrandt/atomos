@@ -15,6 +15,8 @@ Before=atomos-early-key.service shutdown.target
 Type=notify
 Slice=base-storage.slice
 StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-keyring early hypervisor
 Restart=no
 SuccessExitStatus=69
@@ -77,6 +79,8 @@ After=dbus.service systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vaul
 Type=notify
 Slice=base-trust.slice
 StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-keyring hypervisor /var/lib/atomos-keyring/vault
 Restart=no
 TimeoutStartSec=infinity
@@ -147,6 +151,8 @@ After=atomos-keyring.service
 [Service]
 Type=oneshot
 Slice=base-trust.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-keyring opened
 Restart=no
