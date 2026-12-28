@@ -47,6 +47,8 @@ pub(crate) fn lexed<'a>(
     bytes: &'a [u8],
     rule: &'static str,
 ) -> Result<(&'a str, TokenStream), Finding> {
+    #[cfg(test)]
+    held_to_its_word(rule);
     let unread = |why: String| Finding {
         path: path.to_owned(),
         line: 0,
@@ -132,6 +134,75 @@ thread_local! {
 #[cfg(test)]
 pub(crate) fn readings() -> std::collections::BTreeMap<(String, &'static str), usize> {
     READINGS.with(|readings| std::mem::take(&mut *readings.borrow_mut()))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// What the rule a run of the rules runs on this thread says it reads
+    /// ([`crate::Rule::reads`]), while it runs ([`Running`]).
+    static RUNNING: std::cell::Cell<Option<crate::Reads>> = const { std::cell::Cell::new(None) };
+}
+
+/// While it lives, the rule a run of the rules runs on this thread says
+/// it reads Rust or none ([`held_to_its_word`]); what was said before is
+/// said again when it drops, however the rule ended.
+#[cfg(test)]
+pub(crate) struct Running {
+    /// What was said before it.
+    before: Option<crate::Reads>,
+}
+
+#[cfg(test)]
+impl Running {
+    /// The rule now running says it reads `reads`.
+    pub(crate) fn rule(reads: crate::Reads) -> Self {
+        Self {
+            before: RUNNING.with(|running| running.replace(Some(reads))),
+        }
+    }
+}
+
+#[cfg(test)]
+impl Drop for Running {
+    fn drop(&mut self) {
+        RUNNING.with(|running| running.set(self.before));
+    }
+}
+
+/// Fails a reading of a file's tokens or syntax tree ([`lexed`],
+/// [`read`], [`from_tokens`]), read anew or kept from an earlier reading,
+/// where a rule that says it reads no Rust ([`crate::Reads::Text`]) asks
+/// it: the rule a run of the rules is running ([`Running`]), whatever id
+/// the reading is for -- a shared helper reads under an id of its own --
+/// or, outside a run, as a rule's own tests call it, the rule whose id
+/// `rule` is. The conformance crate's tests hold each rule to its word so
+/// in every test that reaches its reading, not over its cases alone; an id
+/// of no rule (a test's own) is held to nothing outside a run.
+#[cfg(test)]
+fn held_to_its_word(rule: &'static str) {
+    let running = RUNNING.with(std::cell::Cell::get);
+    let said = crate::RULES
+        .iter()
+        .find(|each| each.id == rule)
+        .map(|each| each.reads);
+    assert!(
+        running != Some(crate::Reads::Text) && said != Some(crate::Reads::Text),
+        "a file's tokens or syntax tree read for {rule} while a rule that says it reads no \
+         Rust asks it (the rule running: {running:?}; {rule}: {said:?})"
+    );
+}
+
+/// Another thread's `readings` counted as this thread's: a run on several
+/// threads ([`crate::check_costed`]) hands its threads' counts to the
+/// thread that started it, so that a test reads one run's readings whole.
+#[cfg(test)]
+pub(crate) fn count(readings: std::collections::BTreeMap<(String, &'static str), usize>) {
+    READINGS.with(|counted| {
+        let mut counted = counted.borrow_mut();
+        for (read, times) in readings {
+            *counted.entry(read).or_default() += times;
+        }
+    });
 }
 
 /// `run`, every file a rule of it lexes or parses read once, however many
@@ -240,6 +311,8 @@ pub(crate) fn from_tokens<T: 'static>(
     rule: &'static str,
     derive: impl FnOnce(TokenStream) -> Result<T, String>,
 ) -> Result<Rc<T>, Finding> {
+    #[cfg(test)]
+    held_to_its_word(rule);
     let key = (TypeId::of::<T>(), path.to_owned());
     let kept = FROM_TOKENS.with(|kept| {
         kept.borrow()
@@ -367,6 +440,8 @@ pub(crate) fn parsed<'t>(
 /// past what a rule reads -- so a rule fails closed rather than pass what
 /// it could not read.
 pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<Rc<syn::File>, Finding> {
+    #[cfg(test)]
+    held_to_its_word(rule);
     remembered(&PARSED, path, bytes, || {
         syntax_tree(path, bytes).map(Rc::new)
     })
@@ -793,8 +868,8 @@ mod tests {
     use std::rc::Rc;
 
     use super::{
-        DEEPEST, Ending, LONGEST, derived, from_tokens, holds, is_production, is_rust, is_test,
-        lexed, memoised, read, required_features,
+        DEEPEST, Ending, LONGEST, Running, derived, from_tokens, holds, is_production, is_rust,
+        is_test, lexed, memoised, read, required_features,
     };
     use crate::{Scope, Set, Tree, check, of, owners};
 
@@ -845,6 +920,52 @@ mod tests {
         ] {
             assert_eq!(holds(text, word), held, "{text:?} {word:?}");
         }
+    }
+
+    /// Verifies: REQ-CI-42 (the stage1clock block). Technique: partition
+    /// over the three readings -- tokens, tokens derived, a syntax tree --
+    /// the id they are for -- a rule's that says it reads Rust, one's that
+    /// says it reads none, an id of no rule -- and the rule running, where
+    /// one runs; outside a run and within one, where the file is kept.
+    /// Oracle: each rule's own word ([`crate::Rule::reads`]) -- the
+    /// conformance crate's tests fail a reading for a rule that says it
+    /// reads no Rust, or while one runs, and pass the others.
+    #[test]
+    fn a_rule_that_says_it_reads_no_rust_fails_where_it_reads_some() {
+        let said = |reads: crate::Reads| {
+            crate::RULES
+                .iter()
+                .find(|rule| rule.reads == reads)
+                .map_or("", |rule| rule.id)
+        };
+        let (rust, text) = (said(crate::Reads::Rust), said(crate::Reads::Text));
+        let file = b"fn f() {}\n";
+        let readings = |rule: &'static str| -> [bool; 3] {
+            [
+                std::panic::catch_unwind(|| lexed("a.rs", file, rule).is_ok()),
+                std::panic::catch_unwind(|| from_tokens("a.rs", file, rule, |_| Ok(())).is_ok()),
+                std::panic::catch_unwind(|| read("a.rs", file, rule).is_ok()),
+            ]
+            .map(|read| read.unwrap_or(false))
+        };
+        let running = |reads: crate::Reads, rule: &'static str| {
+            let _running = Running::rule(reads);
+            readings(rule)
+        };
+        assert_eq!(readings(rust), [true; 3]);
+        assert_eq!(readings("\u{a7}0"), [true; 3]);
+        assert_eq!(readings(text), [false; 3]);
+        assert_eq!(running(crate::Reads::Rust, "\u{a7}0"), [true; 3]);
+        assert_eq!(running(crate::Reads::Text, "\u{a7}0"), [false; 3]);
+        assert_eq!(running(crate::Reads::Text, rust), [false; 3]);
+        // Said again as before once the rule has run.
+        assert_eq!(readings("\u{a7}0"), [true; 3]);
+        // Kept from the reading a rule that reads Rust asked: held all the same.
+        memoised(&Tree::new(), Ending::Freed, || {
+            assert_eq!(readings(rust), [true; 3]);
+            assert_eq!(readings(text), [false; 3]);
+            assert_eq!(running(crate::Reads::Text, "\u{a7}0"), [false; 3]);
+        });
     }
 
     /// Verifies: REQ-CI-42. Technique: state transition (outside a run, in

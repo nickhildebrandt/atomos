@@ -25,7 +25,7 @@ use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 use super::{PLACES, Source, every_file};
 use crate::syntax::is_punct;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 pub(super) const ID: &str = "C-FORM-4";
@@ -63,6 +63,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

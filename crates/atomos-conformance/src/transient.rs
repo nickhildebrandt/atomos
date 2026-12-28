@@ -32,7 +32,7 @@ use syn::ext::IdentExt as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_rust, is_test};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279), of §3.
 const ID: &str = "C-PROCESS-3";
@@ -246,6 +246,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[THE_SHELL],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

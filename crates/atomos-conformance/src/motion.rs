@@ -30,7 +30,7 @@
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_test, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-MOTION-1";
@@ -261,6 +261,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

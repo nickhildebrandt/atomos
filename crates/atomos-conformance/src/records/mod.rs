@@ -42,7 +42,7 @@ mod numbered;
 mod questions;
 mod references;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 pub(crate) use decisions::{in_force, out_of_force};
 
@@ -200,6 +200,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {

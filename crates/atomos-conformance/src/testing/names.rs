@@ -21,7 +21,7 @@ use super::{function_at, sources};
 use crate::syntax::{is_test_function_attribute, place, unraw};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, streams};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 const ID: &str = "C-TESTCODE-1";
@@ -43,6 +43,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: &[CRATES],
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

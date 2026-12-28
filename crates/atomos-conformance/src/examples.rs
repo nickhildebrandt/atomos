@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::lists::listed;
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph the rule holds.
 const PARAGRAPH: &str = "\u{a7}5d rule 5's example";
@@ -55,6 +55,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &["crates/", DEBTS],
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

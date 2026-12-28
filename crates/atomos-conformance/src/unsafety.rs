@@ -44,7 +44,7 @@ use std::collections::BTreeMap;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-UNSAFE-1";
@@ -185,6 +185,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Unsafe,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

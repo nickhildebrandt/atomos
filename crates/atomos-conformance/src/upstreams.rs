@@ -50,7 +50,7 @@ use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 use crate::manifests;
 use crate::syntax::{self, is_punct};
 use crate::unsafety::streams;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ADOPTED-1";
@@ -338,6 +338,7 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
     // A row no Rust names any longer is a finding of the tree as a whole.
     reach: Reach::Tree,
     places: &[ROOT, "crates/", FUZZ, "fuzz/targets/"],
+    reads: Reads::Rust,
     check: matched,
     breakers: &[
         Case {

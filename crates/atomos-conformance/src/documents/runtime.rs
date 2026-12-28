@@ -41,7 +41,7 @@ use syn::visit::Visit;
 use crate::secrets::is_tests;
 use crate::syntax;
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The file of the runtime entries.
 pub(super) const ENTRIES: &str = "crates/atomos-catalogue/src/runtime/entries.rs";
@@ -502,6 +502,7 @@ pub(super) const RAISED: Rule = Rule {
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["crates/"],
+    reads: Reads::Rust,
     check: check_raised,
     breakers: &[
         Case {
@@ -770,6 +771,7 @@ pub(super) const CHECKS: Rule = Rule {
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["crates/"],
+    reads: Reads::Rust,
     check: check_checks,
     breakers: &[
         Case {

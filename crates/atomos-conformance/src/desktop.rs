@@ -32,7 +32,7 @@
 //!   a `crates/<app>/data/*.gschema.xml` -- holds a key of its window's
 //!   size ([`SIZE_KEYS`]), GNOME's names for them.
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax, workspace};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, syntax, workspace};
 
 /// The id of [`CONFORMANCE_RULE`] (decision 0279).
 const CONFORMANCE: &str = "R15.3";
@@ -461,6 +461,7 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &["Cargo.toml", "crates/"],
+    reads: Reads::Text,
     check: conformance,
     breakers: &[
         Case {
@@ -580,6 +581,7 @@ pub(crate) const INSTALLED_RULE: Rule = Rule {
     // A program's finding rests on its manifest's dependencies as well.
     reach: Reach::Tree,
     places: &["Cargo.toml", "crates/"],
+    reads: Reads::Rust,
     check: installed,
     breakers: &[Case {
         name: "a program on GTK installing it second; one on libadwaita whose binary of \
@@ -650,6 +652,7 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &["crates/", PORTS],
+    reads: Reads::Text,
     check: shipped,
     breakers: &[
         Case {
@@ -740,6 +743,7 @@ pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &["crates/"],
+    reads: Reads::Text,
     check: window_state,
     breakers: &[Case {
         name: "an app's schema keeping its window's width, height and maximised state",

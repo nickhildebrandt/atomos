@@ -10785,6 +10785,28 @@ own time -- the clock's over its jobs, and their processor time together
 -- which a time measured around it, a build VM's gate counting its sync,
 is not.
 
+**The lint set on two threads** (roadmap M0.576). What a thread reads is
+its own -- proc-macro2's tokens and syn's syntax trees stay on the thread
+that made them -- so a file lexed on two threads is lexed twice, which
+costs the processor more than the rules that read it (measurement 0220,
+"The rules on several threads"). Every rule says whether it reads Rust
+(`atomos_conformance::Rule::reads`): its tokens or the syntax trees parsed
+from them, or none of either -- a rule that reads no Rust reads its files,
+Rust's too, as text. The conformance crate's own tests hold each rule to
+its word: a reading of a file's tokens or syntax tree under the id of a
+rule that says it reads none, or while a run of the rules runs one, fails
+whichever test reaches it; the registry test runs each rule over its cases
+and a tree of the Rust files and lists those rules read; and a run of
+those tests on several threads fails where a thread but the first lexes
+or parses. A run on several threads runs every rule that reads Rust on
+the first thread, each file lexed and parsed once, and the rules that
+read their files as text on whichever thread is free; no file is lexed or
+parsed twice. The lint set's job runs on two threads and is allotted a
+core for each (`atomos_ci::plan::rules_threads`); beside them, on the
+job's own thread, the change is read from Git's objects and judged by the
+rules over a change. A run finds the same, in the same order, on any
+number of threads, which a property over generated Rust holds.
+
 **How a run goes.** The driver reads the stages a run asks, in order, and
 expands each into jobs; a job names what it needs of the machine -- cores,
 memory, whether it runs test programs -- and why it runs. The machine is

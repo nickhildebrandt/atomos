@@ -47,7 +47,7 @@ use atomos_tsv::list::{self, Misread};
 use syn::visit::Visit;
 
 use crate::day::Day;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, syntax};
 
 /// One list of debts: the rule that holds it, the list, the mark, and the
 /// kind of code its marks belong in.
@@ -624,6 +624,7 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &["ci/pauses.tsv", "crates/"],
     set: Set::Lint,
+    reads: Reads::Rust,
     check: check_pauses,
     breakers: &[
         Case {
@@ -924,6 +925,7 @@ pub(crate) const POLLS_RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &["ci/polls.tsv", "crates/"],
     set: Set::Lint,
+    reads: Reads::Rust,
     check: check_polls,
     breakers: &[
         Case {
