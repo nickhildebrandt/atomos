@@ -1514,6 +1514,7 @@ dependencies = [
  "atomos-plugin-registries",
  "atomos-png",
  "atomos-polkit-agent-model",
+ "atomos-pool-members",
  "atomos-pooler",
  "atomos-pools-model",
  "atomos-port-access",
@@ -1886,6 +1887,7 @@ dependencies = [
  "atomos-init",
  "atomos-mounts",
  "atomos-output",
+ "atomos-pool-members",
  "atomos-pools-model",
  "atomos-quantity-notation",
  "atomos-settings",
@@ -2930,6 +2932,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pool-members"
+version = "0.1.0"
+dependencies = [
+ "atomos-hardware",
+ "atomos-init",
+ "atomos-mounts",
+ "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-pooler"
 version = "0.1.0"
 dependencies = [
@@ -2947,9 +2960,8 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-hardware",
- "atomos-init",
  "atomos-journal",
- "atomos-mounts",
+ "atomos-pool-members",
  "atomos-quantity-notation",
  "atomos-syscall",
  "atomos-syscall-process",

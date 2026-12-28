@@ -849,7 +849,7 @@ fn a_pool_of_the_right_name_and_another_identity_or_a_changed_wrap_gets_no_key()
     // members, so it is taken for a copy of one -- the create refuses to
     // take the pool while it is there, the import depends on it, and no
     // key is given or loaded.
-    let members = Path::new(atomos_pools_model::members::FILE)
+    let members = Path::new(atomos_pool_members::members::FILE)
         .strip_prefix("/efi")
         .expect("on the ESP")
         .display()
