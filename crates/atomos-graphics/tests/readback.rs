@@ -12,6 +12,7 @@ use std::time::Duration;
 use atomos_graphics::{
     Colour, Error, Finished, Offscreen, Readbacks, Rect, Renderer, Size, Ticket,
 };
+use atomos_statistics::{Level, Sample};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
@@ -280,36 +281,27 @@ fn the_renderer_says_its_version_and_reads_back_from_es_3() {
     assert!(Readbacks::new(&renderer).is_ok());
 }
 
-/// The `share` of `samples`, sorted: the median at a half, the 95th
-/// percentile at 0.95.
-fn percentile(samples: &[Duration], share: f64) -> Duration {
-    let mut sorted = samples.to_vec();
-    sorted.sort_unstable();
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "an index into a few hundred samples"
-    )]
-    let at = ((sorted.len() - 1) as f64 * share).round() as usize;
-    sorted[at]
-}
-
 /// The distribution of `samples` of `what`, measured on `renderer`, as a
-/// line of the measurement's.
+/// line of the measurement's: each percentile by the one definition of a
+/// quantile ([`Sample::quantile`], Hyndman and Fan's eighth), to the
+/// microsecond.
 fn said(what: &str, samples: &[Duration], renderer: &str) -> String {
-    let at = |share| percentile(samples, share).as_micros();
+    let microseconds: Vec<f64> = samples
+        .iter()
+        .map(|sample| sample.as_secs_f64() * 1e6)
+        .collect();
+    let sample = Sample::new(&microseconds).expect("a sample or more");
     format!(
-        "MEASURED {what}, microseconds: min {}, p5 {}, p25 {}, median {}, p75 {}, p95 {}, p99 {}, max {} ({} samples; {renderer})",
-        at(0.0),
-        at(0.05),
-        at(0.25),
-        at(0.5),
-        at(0.75),
-        at(0.95),
-        at(0.99),
-        at(1.0),
-        samples.len(),
+        "MEASURED {what}, microseconds: min {:.0}, p5 {:.0}, p25 {:.0}, median {:.0}, p75 {:.0}, p95 {:.0}, p99 {:.0}, max {:.0} ({} samples; {renderer})",
+        sample.least(),
+        sample.quantile(Level::percent::<5>()),
+        sample.quantile(Level::percent::<25>()),
+        sample.median(),
+        sample.quantile(Level::percent::<75>()),
+        sample.quantile(Level::percent::<95>()),
+        sample.quantile(Level::percent::<99>()),
+        sample.most(),
+        sample.count(),
     )
 }
 

@@ -57,6 +57,27 @@
 //! as a run that cannot decide is stopped at its most samples, and says
 //! it did not.
 //!
+//! **Runs held to a bound** (CONTRIBUTING §5d rule 45) are judged by the
+//! same judgement at their median ([`BudgetSequence::median_of_runs`]):
+//! after each run, at [`RUNS_CONFIDENCE`], so that each wrong decision has
+//! a probability of at most half a per cent however many runs are looked
+//! at -- the sign test it replaced, a fixed-count 99 % interval of the
+//! median looked at from fifteen runs on, erred at the bound itself in
+//! 1.5 % of comparisons a side (measurement 0482). Every run on one side
+//! decides at [`FEWEST_RUNS`]; with one on the other side, at fifteen at
+//! the latest, with two at nineteen; runs that reach [`MOST_RUNS`]
+//! undecided are judged by their median, and say that they were not
+//! decided.
+//!
+//! **A fixed set of runs** judged once -- an absolute budget's tail, a
+//! budget's median of a set count of rounds -- is judged by the same
+//! sequence over the set at its statistic ([`BudgetSequence::of_set`]),
+//! at no run more: where it decided the set's point, the gate says so
+//! ([`DECIDED`]); where it did not, or where the statistic is none it can
+//! decide -- the least, a mean -- the gate says [`JUDGED_BY_ITS_POINT`],
+//! and never calls the set a pass without those words (the coordinator's
+//! ruling of 2026-12-28, decision 0343 as amended).
+//!
 //! **What it assumes.** The error of a decision is bounded wherever every
 //! sample, given those before it, is no more likely on the decision's side
 //! than the hypothesis it rejects allows: for `above`, no sample more
@@ -322,6 +343,30 @@ impl Standing {
     }
 }
 
+/// The confidence runs held to a bound are judged at (CONTRIBUTING §5d rule
+/// 45): each wrong decision at most half a per cent, however many runs are
+/// looked at.
+pub const RUNS_CONFIDENCE: Level = Level::percent::<99>();
+
+/// The most runs held to a bound are taken (§5d rule 45): where their
+/// median is undecided by then, it judges them by its point, undecided.
+pub const MOST_RUNS: usize = 45;
+
+/// The fewest runs that decide a median at [`RUNS_CONFIDENCE`], every one
+/// of them on one side of the bound: the mixture's evidence is then
+/// `(1/6) sum (2 a)^n` over its alternatives `a`, 106.8 at nine runs and
+/// 200.1 at ten, past the threshold of 200 (`2 / (1 - 0.99)`). A most
+/// below it can only end undecided.
+pub const FEWEST_RUNS: usize = 10;
+
+/// What a gate says of a fixed set of runs whose confidence sequence
+/// decided its point ([`BudgetSequence::said`]).
+pub const DECIDED: &str = "decided by its 99 % confidence sequence";
+
+/// What a gate says of a fixed set of runs judged by its point alone:
+/// the sequence did not decide it, or cannot -- the least, a mean.
+pub const JUDGED_BY_ITS_POINT: &str = "undecided, judged by its point";
+
 /// A quantile judged against a budget as its samples come: decided the
 /// first time its confidence sequence lies wholly on one side.
 #[derive(Debug, Clone, PartialEq)]
@@ -355,6 +400,86 @@ impl BudgetSequence {
     #[must_use]
     pub fn of_integer(level: Level, budget: i64, confidence: Level) -> Self {
         Self::starting(level, crate::sample::nearest(budget), confidence)
+    }
+
+    /// The judgement of runs' median against `bound` at
+    /// [`RUNS_CONFIDENCE`] (CONTRIBUTING §5d rule 45), before any run. A
+    /// floor -- a share of speed held at least -- is judged as its
+    /// negation, each run's value negated with it: the median of negated
+    /// values is the negated median.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::OutOfRange`] where `bound` is not finite.
+    pub fn median_of_runs(bound: f64) -> Result<Self, Refused> {
+        Self::new(Level::MEDIAN, bound, RUNS_CONFIDENCE)
+    }
+
+    /// [`BudgetSequence::median_of_runs`] against a bound that is a whole
+    /// number -- KiB, nanoseconds -- held as [`crate::Sample::of_integers`]
+    /// holds it.
+    #[must_use]
+    pub fn median_of_integer_runs(bound: i64) -> Self {
+        Self::of_integer(Level::MEDIAN, bound, RUNS_CONFIDENCE)
+    }
+
+    /// The judgement of a fixed set of runs, `values` in the order they
+    /// were taken, of their quantile at `level` against `bound` at
+    /// [`RUNS_CONFIDENCE`]: the sequence a run would have seen, stopped at
+    /// the set's count.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::OutOfRange`] where `bound` is not finite;
+    /// [`Refused::NotFinite`] where a value is not, its index with it.
+    pub fn of_set(level: Level, bound: f64, values: &[f64]) -> Result<Self, Refused> {
+        let mut judged = Self::new(level, bound, RUNS_CONFIDENCE)?;
+        for value in values {
+            judged.observe(*value)?;
+        }
+        Ok(judged)
+    }
+
+    /// [`BudgetSequence::of_set`] of whole numbers -- nanoseconds -- held
+    /// as [`crate::Sample::of_integers`] holds them.
+    #[must_use]
+    pub fn of_integer_set(level: Level, bound: i64, values: &[i64]) -> Self {
+        let mut judged = Self::of_integer(level, bound, RUNS_CONFIDENCE);
+        for value in values {
+            judged.observe_integer(*value);
+        }
+        judged
+    }
+
+    /// Whether the sequence decided what the samples' point says: a
+    /// decision on the point's side of the budget. A decision the later
+    /// samples' point left behind decides nothing a gate reads by its
+    /// point.
+    #[must_use]
+    pub fn decides_its_point(&self) -> bool {
+        match (self.decided, self.sequence.point()) {
+            (Some((standing, _)), Some(point)) => standing.holds() == (point <= self.budget),
+            _ => false,
+        }
+    }
+
+    /// What a gate that reads the point says of how it was judged:
+    /// [`DECIDED`] where the sequence decided it, else
+    /// [`JUDGED_BY_ITS_POINT`].
+    #[must_use]
+    pub fn said(&self) -> &'static str {
+        if self.decides_its_point() {
+            DECIDED
+        } else {
+            JUDGED_BY_ITS_POINT
+        }
+    }
+
+    /// Whether a sample more is wanted, of at most `most`: not once the
+    /// judgement is decided, nor once it has `most`.
+    #[must_use]
+    pub fn wants_more(&self, most: usize) -> bool {
+        self.decided.is_none() && self.sequence.count() < most
     }
 
     /// The judgement against `budget`, which is finite.
@@ -491,7 +616,10 @@ impl BudgetSequence {
 mod tests {
     use proptest::prelude::{prop, prop_assert, proptest};
 
-    use super::{BudgetSequence, DISTANCES, QuantileSequence, Side, Standing, first};
+    use super::{
+        BudgetSequence, DECIDED, DISTANCES, FEWEST_RUNS, JUDGED_BY_ITS_POINT, MOST_RUNS,
+        QuantileSequence, RUNS_CONFIDENCE, Side, Standing, first,
+    };
     use crate::{Level, Refused};
 
     /// The level `value`.
@@ -752,6 +880,146 @@ mod tests {
         beyond.observe_integer(20);
         beyond.observe_integer(20);
         assert_eq!(beyond.sequence().lower_rounded(), Some(20));
+    }
+
+    /// Verifies: REQ-CI-619, REQ-CI-632. Technique: boundary and
+    /// partition -- nine and ten runs within at the median, forty at a
+    /// 95th percentile all within, far too few to decide it, a decision
+    /// the later runs' point left behind, a value and a bound not finite.
+    /// Oracle: specification -- a fixed set of runs judged once says
+    /// whether the sequence decided its point (the coordinator's ruling of
+    /// 2026-12-28, decision 0343 as amended); nine and ten as worked by
+    /// hand at [`FEWEST_RUNS`].
+    #[test]
+    fn a_fixed_set_says_whether_its_sequence_decided_its_point() {
+        let median = level(0.5);
+        let nine = BudgetSequence::of_integer_set(median, 100, &[90; 9]);
+        assert_eq!(nine.standing(), Some(Standing::WithinNarrowly));
+        assert!(!nine.decides_its_point());
+        assert_eq!(nine.said(), JUDGED_BY_ITS_POINT);
+        let ten = BudgetSequence::of_integer_set(median, 100, &[90; 10]);
+        assert_eq!(ten.standing(), Some(Standing::Within));
+        assert_eq!(ten.said(), DECIDED);
+        let above = BudgetSequence::of_set(median, 100.0, &[120.0; 10]).expect("a judgement");
+        assert_eq!(
+            (above.standing(), above.said()),
+            (Some(Standing::Above), DECIDED)
+        );
+        // Forty runs all within are far too few to decide a 95th
+        // percentile at 99 %.
+        let tail = BudgetSequence::of_integer_set(level(0.95), 100, &[90; 40]);
+        assert_eq!(
+            (tail.standing(), tail.said()),
+            (Some(Standing::WithinNarrowly), JUDGED_BY_ITS_POINT)
+        );
+        // Decided within at the tenth; thirty runs above after it move the
+        // point above the bound: the decision stands, but decides nothing
+        // the point says.
+        let mut left: Vec<i64> = vec![90; 10];
+        left.extend([120; 30]);
+        let left = BudgetSequence::of_integer_set(median, 100, &left);
+        assert_eq!(left.standing(), Some(Standing::Within));
+        assert!(left.sequence().point().is_some_and(|point| point > 100.0));
+        assert_eq!(left.said(), JUDGED_BY_ITS_POINT);
+        // Nothing seen: no point, nothing decided.
+        assert_eq!(
+            BudgetSequence::of_integer_set(median, 100, &[]).said(),
+            JUDGED_BY_ITS_POINT
+        );
+        assert_eq!(
+            BudgetSequence::of_set(median, 1.0, &[0.5, f64::NAN]),
+            Err(Refused::NotFinite { index: 1 })
+        );
+        assert_eq!(
+            BudgetSequence::of_set(median, f64::INFINITY, &[0.5]),
+            Err(Refused::OutOfRange)
+        );
+    }
+
+    /// Verifies: REQ-CI-619, REQ-CI-632. Technique: boundary (nine runs
+    /// and ten on one side of the bound; one run and two on the other; the
+    /// most runs, undecided). Oracle: the mixture at the median worked by
+    /// hand -- `(1/6) sum (2 a)^n`, its six `2 a` = `2 / (1 + e^-d)` for
+    /// the distances `d` from 1/8 to 4: 106.8 at nine runs, 200.1 at ten,
+    /// against the threshold of 200 that 99 % sets (`2 / 0.01`) -- and the
+    /// mixture written out where runs lie beyond: one of fifteen and two of
+    /// nineteen pass it, one of fourteen and two of eighteen do not.
+    #[test]
+    fn runs_held_to_a_bound_are_decided_where_the_mixture_worked_by_hand_passes() {
+        let twice = [
+            1.062_418_7,
+            1.124_353_0,
+            1.244_918_7,
+            1.462_117_2,
+            1.761_594_2,
+            1.964_027_6,
+        ];
+        let by_hand = |runs: i32| twice.iter().map(|a: &f64| a.powi(runs)).sum::<f64>() / 6.0;
+        assert!((by_hand(9) - 106.75).abs() < 0.01, "{}", by_hand(9));
+        assert!((by_hand(10) - 200.08).abs() < 0.01, "{}", by_hand(10));
+        assert!((mixture(0.5, true, 10, 10) - by_hand(10)).abs() < 1e-4);
+        for (beyond, at) in [(1, 15), (2, 19)] {
+            assert!(
+                mixture(0.5, true, at - beyond, at) >= 200.0,
+                "{beyond} of {at}"
+            );
+            assert!(
+                mixture(0.5, true, at - 1 - beyond, at - 1) < 200.0,
+                "{beyond}"
+            );
+        }
+        assert_eq!(FEWEST_RUNS, 10);
+        assert_eq!(RUNS_CONFIDENCE.get(), 0.99);
+        // Every run within the bound: decided within at the tenth, and no
+        // run more is wanted.
+        let mut within = BudgetSequence::median_of_integer_runs(100);
+        for _ in 0..FEWEST_RUNS {
+            assert!(within.wants_more(MOST_RUNS));
+            assert_eq!(within.decided_at(), None);
+            within.observe_integer(90);
+        }
+        assert_eq!(
+            (within.standing(), within.decided_at()),
+            (Some(Standing::Within), Some(FEWEST_RUNS))
+        );
+        assert!(!within.wants_more(MOST_RUNS));
+        // Every run beyond it, the mirror: above at the tenth.
+        let mut beyond = BudgetSequence::median_of_runs(-90.0).expect("a judgement");
+        for _ in 0..FEWEST_RUNS {
+            beyond.observe(-60.0).expect("finite");
+        }
+        assert_eq!(
+            (beyond.standing(), beyond.decided_at()),
+            (Some(Standing::Above), Some(FEWEST_RUNS))
+        );
+        // Runs beyond it first, then within: one of fifteen, two of
+        // nineteen.
+        for (wrong, at) in [(1, 15), (2, 19)] {
+            let mut judged = BudgetSequence::median_of_integer_runs(100);
+            for run in 0..at {
+                judged.observe_integer(if run < wrong { 120 } else { 90 });
+            }
+            assert_eq!(judged.decided_at(), Some(at), "{wrong}");
+            assert_eq!(judged.standing(), Some(Standing::Within));
+        }
+        // Runs that alternate about the bound reach the most undecided and
+        // are judged by their median, 80 of 23 at 80 and 22 at 120.
+        let mut apart = BudgetSequence::median_of_integer_runs(100);
+        let mut run = 0;
+        while apart.wants_more(MOST_RUNS) {
+            apart.observe_integer(if run % 2 == 0 { 80 } else { 120 });
+            run += 1;
+        }
+        assert_eq!(apart.sequence().count(), MOST_RUNS);
+        assert_eq!(apart.decided_at(), None);
+        assert_eq!(apart.standing(), Some(Standing::WithinNarrowly));
+        assert_eq!(apart.sequence().point(), Some(80.0));
+        assert!(!apart.wants_more(MOST_RUNS));
+        assert!(apart.wants_more(MOST_RUNS + 1));
+        assert_eq!(
+            BudgetSequence::median_of_runs(f64::NAN),
+            Err(Refused::OutOfRange)
+        );
     }
 
     /// Verifies: REQ-CI-632. Technique: partition. Oracle: specification
