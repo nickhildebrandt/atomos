@@ -3448,6 +3448,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-patterns"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "regex-automata",
+ "regex-syntax",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-pdf-font"
 version = "0.1.0"
 dependencies = [
