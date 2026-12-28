@@ -1587,9 +1587,8 @@ fn the_command_line_reads_as_its_usage_says() {
 /// A planted `atomos` that a project needs an operator for: its
 /// administrator made and its vault entries generated as asked,
 /// `atomos validate` saying the refusals of the round's file,
-/// `refused.<n>`, a build of the desks refused for their socket, and
-/// every other command run only as the administrator, its passphrase
-/// on its standard input.
+/// `refused.<n>`, and every other command run only as the administrator,
+/// its passphrase on its standard input.
 const OPERATED: &str = r#"case "$verb" in
   admin|vault) printf '%s\n' "$ATOMOS_ADMIN_KEY" >> keys.log; exit 0 ;;
   validate)
@@ -1597,7 +1596,6 @@ const OPERATED: &str = r#"case "$verb" in
     [ -s "refused.$n" ] || exit 0
     cat "refused.$n" >&2; exit 1 ;;
 esac
-case "$(tail -n 1 asked.log)" in "build desk.atomos.yaml "*) echo 'error: ./desk.atomos.yaml:9:14: the network staff is bound to no socket, and this image is stateless' >&2; exit 1 ;; esac
 [ -n "$ATOMOS_ADMIN_KEY" ] || exit 8
 read -r passphrase && [ ${#passphrase} = 39 ] || exit 9"#;
 
@@ -1653,7 +1651,13 @@ fn the_studio_is_operated_as_atomos_asks_and_measured_as_its_administrator() {
     assert!(file("verdicts.tsv").contains("studio-warm\tfirst\tcpu\t"));
     let copy = root.path().join("into/candidate/projects/studio");
     let read = |name: &str| std::fs::read_to_string(copy.join(name)).expect("read");
-    assert!(read("desk.atomos.yaml").contains("socket: pci-0000:00:03.0\n"));
+    // The desks bind their network themselves, once.
+    assert_eq!(
+        read("desk.atomos.yaml")
+            .matches("socket: pci-0000:00:03.0\n")
+            .count(),
+        1
+    );
     assert!(
         read("router.atomos.yaml")
             .contains("updates: { reachable_from: [staff, servers, remote] }")
