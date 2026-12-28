@@ -38,7 +38,7 @@ use atomos_config::warnings::{self, Said, Warning};
 use atomos_output::{Output, Summary};
 use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taken, Taking};
-use atomos_scan::finding::{Affected, Maintenance, Status, Vulnerability};
+use atomos_scan::finding::{Affected, Maintenance, Rating, Status, Vulnerability};
 use atomos_scan::level::{self, Weighing};
 use atomos_scan::report::{self, Image, Report};
 use atomos_scan::scanning::{self, Scanned};
@@ -380,13 +380,14 @@ fn table(image: &Image, weighing: Weighing) -> Summary {
     summary.row([
         "Found".to_owned(),
         format!(
-            "{} critical, {} high, {} medium, {} low, {} negligible, {} unknown",
+            "{} critical, {} high, {} medium, {} low, {} negligible, {} {}",
             counts.critical,
             counts.high,
             counts.medium,
             counts.low,
             counts.negligible,
-            counts.unknown
+            counts.unknown,
+            Rating::Unknown
         ),
     ]);
     if !image.vulnerabilities.is_empty() {
@@ -485,7 +486,7 @@ fn row(vulnerability: &Vulnerability, weighing: Weighing) -> [String; 8] {
     [
         levelled.level.word().to_owned(),
         levelled.severity.word().to_owned(),
-        vulnerability.rating.word().to_owned(),
+        vulnerability.rating.to_string(),
         vulnerability.id.clone(),
         vulnerability.package.name.clone(),
         vulnerability
@@ -525,7 +526,7 @@ fn maintained(advised: &Maintenance) -> [String; 5] {
         format!("{} {}", advised.package.name, advised.package.version),
         advised
             .rating
-            .map_or_else(|| "-".to_owned(), |rating| rating.word().to_owned()),
+            .map_or_else(|| "-".to_owned(), |rating| rating.to_string()),
         advised
             .fixed
             .clone()

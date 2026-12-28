@@ -33,7 +33,7 @@ use crate::injection::{self, Blanks, Device, Drive, Hardware, Pointing, Recordin
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Record, Verdict};
+use crate::record::Record;
 
 /// A drive that keeps every trace it records.
 #[derive(Debug)]
@@ -182,13 +182,10 @@ fn put(
             archive.put(format!("{at}/latencies-{index}.ns"), lines.into_bytes());
         }
     }
-    let verdict = match record.verdict {
-        Verdict::Held | Verdict::Recorded => "held",
-        other => other.word(),
-    };
     evidence.push(format!(
-        "{} {verdict}, {} traces kept",
+        "{} {}, {} traces kept",
         record.claim,
+        record.verdict.told(),
         traces.len()
     ));
     traces.len()
@@ -411,8 +408,8 @@ mod tests {
         assert_eq!(
             captured.evidence[2..],
             [
-                "overview unmet, 0 traces kept",
-                "window-switcher unmet, 0 traces kept"
+                "overview not applicable, 0 traces kept",
+                "window-switcher not applicable, 0 traces kept"
             ]
         );
         assert_eq!(

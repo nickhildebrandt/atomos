@@ -78,6 +78,20 @@ pub struct Mapping {
     pub journal_priority: u8,
 }
 
+/// The rating as a person reads it: its word, and `not rated` where
+/// nobody has rated it yet -- never `unknown`, which a machine's status
+/// says of what could not be read (decision 0302), a sense of its own
+/// beside it on one console. The formats keep their own words: `unknown`
+/// in the scan's JSON, SARIF's, OCSF's and CycloneDX's in [`Mapping`].
+impl std::fmt::Display for Rating {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Unknown => "not rated",
+            rated => rated.word(),
+        })
+    }
+}
+
 impl Rating {
     /// The word a report writes it with.
     #[must_use]
@@ -1474,6 +1488,21 @@ pub(crate) mod tests {
         ] {
             assert_eq!(rating.word(), word);
             assert_eq!(atomos_json::to_value(rating).expect("JSON"), word);
+            // A person reads the same word, but where nobody has rated it.
+            let said = if rating == Rating::Unknown {
+                "not rated"
+            } else {
+                word
+            };
+            assert_eq!(rating.to_string(), said);
+            // Never a word of a machine's verdicts, which share a console
+            // with it: one word, one sense (CLI-046).
+            assert!(
+                atomos_catalogue::status::Verdict::ALL
+                    .iter()
+                    .all(|verdict| verdict.word() != said),
+                "{said}"
+            );
         }
         for (status, word) in [
             (Status::Fixable, "fixable"),

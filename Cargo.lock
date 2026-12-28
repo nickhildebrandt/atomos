@@ -2059,6 +2059,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-namespace",
  "atomos-node",
+ "atomos-output",
  "atomos-peer",
  "atomos-programs",
  "atomos-secret",
