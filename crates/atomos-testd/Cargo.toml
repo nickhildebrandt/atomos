@@ -81,6 +81,9 @@ atomos-etcd = { workspace = true }
 # library looks for them (`translated`, roadmap M12.36): GNU gettext's
 # leaf, as the configuration names the locale's lookup order by it.
 atomos-gettext = { workspace = true }
+# A pressure trigger waited on as the node's collector waits on it, through
+# the one event loop (`pressed`, roadmap M7.93).
+atomos-event-loop = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
