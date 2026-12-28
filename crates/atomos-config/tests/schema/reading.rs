@@ -205,6 +205,19 @@ fn a_validation_error_says_what_to_do() {
     }
 }
 
+/// An unknown key is refused at its table's field and its name, as the
+/// configuration's own sentence names it: atomos-yaml withholds the key
+/// and keeps it for that sentence alone (CONTRIBUTING rule 48).
+#[test]
+fn an_unknown_key_is_refused_at_its_table_s_field_and_its_name() {
+    let field = |source: &str| match alone(source).expect_err("rejected") {
+        Error::Parse { field, .. } => field.into_string(),
+        other => panic!("refused otherwise: {}", atomos_error::said(&other)),
+    };
+    assert_eq!(field("keyboard: de\nkeybord: de\n"), "keybord");
+    assert_eq!(field("keyboard: de\ndns:\n  upstrem: []\n"), "dns.upstrem");
+}
+
 #[test]
 fn a_parse_error_names_the_file() {
     let error = project::image("somewhere/gw.atomos.yaml", "colour: blue\n").expect_err("rejected");

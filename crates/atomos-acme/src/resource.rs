@@ -432,12 +432,20 @@ pub(crate) mod instant {
         }
     }
 
-    /// An instant RFC 3339 writes.
+    /// An instant RFC 3339 writes; another text refused by its kind,
+    /// never by what it says, which jiff's own refusal quotes (C-SECRET-1).
     pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Option<Timestamp>, D::Error> {
         Option::<String>::deserialize(deserializer)?
-            .map(|text| text.parse().map_err(serde::de::Error::custom))
+            .map(|text| {
+                text.parse().map_err(|_| {
+                    serde::de::Error::invalid_value(
+                        serde::de::Unexpected::Str(&text),
+                        &"an instant RFC 3339 writes",
+                    )
+                })
+            })
             .transpose()
     }
 }
