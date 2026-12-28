@@ -805,6 +805,13 @@ disallowed-types = [
     # enginesigning review's finding 5, its second review's finding 5, and the
     # review of its third interdiff's finding 2).
     { path = "atomos_cryptography::key::PrivateKey", reason = "a private key is made, read or held by a signer, a key command or the cryptography's own code, never by the build engine's signing, which asks the signer beside the build (decision 0056 as amended 2026-12-30, roadmap M15.155)", allow-invalid = true },
+    # A loom model is explored whole (decision 0435): by `loom::model` alone,
+    # whose bounds the loom job holds to none by taking loom's variables out of
+    # its environment. A Builder would let a model bound itself, and a bound on
+    # permutations or time ends an exploration as a pass; the loom job's
+    # clippy, the one that compiles `cfg(loom)`, refuses it, and no place may
+    # lift it.
+    { path = "loom::model::Builder", reason = "a loom model is explored whole by loom::model, its bounds the loom job's: a Builder could end it early as a pass (decision 0435)", allow-invalid = true },
 ]
 
 disallowed-macros = [

@@ -1161,6 +1161,35 @@ fn the_tier_after_landing_is_test_s_switch() {
     }
 }
 
+// Requirement: REQ-CI-6142 -- the driver's own program runs the job of the
+// loom models. Technique: the one partition that needs no build, a
+// repository without a workspace. Oracle: the job's own failure, naming
+// the crates whose models it builds.
+#[test]
+fn the_driver_s_own_program_runs_the_loom_models_job() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let log = std::fs::File::create(directory.path().join("log")).expect("made");
+    let within = super::Within {
+        tier: Tier::Feature,
+        strict: false,
+        run: directory.path().join("run"),
+        history: directory.path().join("history"),
+        driver: directory.path().join("driver"),
+        base: None,
+        cores: None,
+        record: None,
+    };
+    let outcome = super::ran(&plan::Work::Loom, directory.path(), log, &within);
+    assert!(
+        matches!(&outcome, (Outcome::Failed(why), None)
+        if why.starts_with(&format!(
+            "the loom models of {} did not pass clippy: cargo ended with status 101",
+            plan::LOOM_CRATES.join(", ")
+        ))),
+        "{outcome:?}"
+    );
+}
+
 /// `words` read by `cargo xtask`'s tree, in an environment that sets
 /// nothing: the invocation, or the refusal.
 fn reading(words: &[&str]) -> Result<atomos_arguments::Invocation, atomos_arguments::Error> {
