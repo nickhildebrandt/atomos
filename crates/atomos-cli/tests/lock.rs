@@ -168,6 +168,7 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
             "atomos-setup",
             "atomos-power",
             "atomos-node-health",
+            "atomos-layers-generator",
         ],
     );
     let (code, said) = exited_and_said(
