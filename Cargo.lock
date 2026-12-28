@@ -4673,6 +4673,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-journal",
+ "atomos-netlink",
  "atomos-ntp",
  "atomos-peer",
  "atomos-publicsuffix",
@@ -4790,6 +4791,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-error",
  "atomos-etcd",
  "atomos-hardware",
@@ -4799,6 +4801,7 @@ dependencies = [
  "atomos-json",
  "atomos-ledger",
  "atomos-metrics",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
