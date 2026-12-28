@@ -99,9 +99,10 @@ atomos-intake = { workspace = true }
 # The names a stand-in owns on a test's bus, each built from atomos's
 # namespace or a standard's, as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }
-# The kernel's socket diagnostics asked over netlink: each request framed
-# and its answer read by the one netlink layer, `inet_diag`'s messages
-# written and read there too (decision 0312 §4).
+# The kernel's socket diagnostics asked over netlink, and the two requests
+# that make a network of a test's own, the loopback up and an address on
+# it: each request written and framed, and its answer read, by the one
+# netlink layer (decision 0312).
 atomos-netlink = { workspace = true }
 # A QEMU test's phases written by the one writer of a timeline, in the one
 # form `atomos` writes its own in (the evidence module, roadmap M15.49).
@@ -175,11 +176,6 @@ hex = { workspace = true }
 # The feeds published current at a moment, each dated as its publisher
 # writes a date: RFC 3339, NVD's in its own zone, and HTTP's.
 jiff = { workspace = true }
-# The two requests that make a network of a test's own -- the loopback up,
-# an address on it -- in the kernel's route netlink messages, by the crates
-# the atomos Network Manager writes its own with (decision 0121).
-netlink-packet-core = { workspace = true }
-netlink-packet-route = { workspace = true }
 # The strategy a property test draws a float in a range by, an integer
 # scaled onto it (the floats module, §5d rule 34); the configuration every
 # property test runs by, its failing cases kept beside the test (the

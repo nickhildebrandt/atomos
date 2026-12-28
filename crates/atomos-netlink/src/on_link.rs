@@ -227,17 +227,32 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use atomos_ip_address::{Prefix, number};
-    use netlink_packet_route::RouteNetlinkMessage;
-    use netlink_packet_route::link::{
-        LinkAttribute, LinkFlags, LinkMessage, State as OperationalState,
-    };
     use proptest::prelude::{Strategy, any, prop_assert, prop_assert_eq, proptest};
 
     use super::{OnLink, Zoned, prefixes};
+    use crate::attributes::Writer;
     use crate::route::{
-        KernelKind, KernelLink, KernelRoute, LOCAL_TABLE, Medium, Observed, UNICAST, route,
-        route_message,
+        KernelKind, KernelLink, KernelRoute, LOCAL_TABLE, LinkMessage, Medium, Observed,
+        OperationalState, RouteMessage, RouteNetlinkMessage, UNICAST, link_attribute, link_flags,
+        route,
     };
+
+    /// `route`'s message, as the one writer writes it.
+    fn route_message(route: &KernelRoute) -> RouteMessage {
+        crate::route::route_message(route).expect("written")
+    }
+
+    /// The link of `index` named `name`, up.
+    fn named(index: u32, name: &str) -> LinkMessage {
+        let mut writer = Writer::new();
+        writer.string(link_attribute::NAME, name);
+        LinkMessage {
+            index,
+            flags: link_flags::UP,
+            attributes: writer.bytes().expect("written").into_vec(),
+            ..LinkMessage::default()
+        }
+    }
 
     /// The links of the on-link tests, by index, each named `link` and its
     /// index: the loopback (1), a wire (2), a radio (3), a bridge (4), a
@@ -600,15 +615,12 @@ mod tests {
     /// back; a link gone takes its networks with it.
     #[test]
     fn a_prefix_removed_or_added_leaves_or_joins_the_set() {
-        let mut card = LinkMessage::default();
-        card.header.index = 2;
-        card.header.flags = LinkFlags::Up;
-        card.attributes = vec![LinkAttribute::IfName("eth0".to_owned())];
-        let mut radio = card.clone();
-        radio.header.index = 3;
-        radio.attributes = vec![LinkAttribute::IfName("wlan0".to_owned())];
-        let mut down = radio.clone();
-        down.header.flags = LinkFlags::empty();
+        let card = named(2, "eth0");
+        let radio = named(3, "wlan0");
+        let down = LinkMessage {
+            flags: 0,
+            ..radio.clone()
+        };
         let new = |route: KernelRoute| RouteNetlinkMessage::NewRoute(route_message(&route));
         let lan = to("192.0.2.0/24", 2, None, 0);
         let six = to("2001:db8::/64", 2, None, 0);
@@ -645,12 +657,12 @@ mod tests {
             "back"
         );
         assert_eq!(
-            follow(&[RouteNetlinkMessage::DelRoute(route_message(&lan))]),
+            follow(&[RouteNetlinkMessage::DeleteRoute(route_message(&lan))]),
             said(&["198.51.100.0/24", "2001:db8::/64"]),
             "removed"
         );
         assert_eq!(
-            follow(&[RouteNetlinkMessage::DelLink(card)]),
+            follow(&[RouteNetlinkMessage::DeleteLink(card)]),
             said(&["198.51.100.0/24"]),
             "its link gone"
         );
