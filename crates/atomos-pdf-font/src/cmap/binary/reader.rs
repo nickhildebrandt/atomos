@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-cmap's `bcmap/reader.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the checked positions, which never pass the data's
-// end and never wrap, are atomos's own.
 
+//! Follows `hayro-cmap`: `hayro-cmap/src/bcmap/reader.rs`; the checked
+//! positions, which never pass the data's end and never wrap, are atomos's own.
+//!
 //! A reader of the binary `CMap` form's bytes and bits: big-endian
 //! integers of one to four bytes, runs of bytes, and single bits from the
 //! most significant down, for the Huffman codes.

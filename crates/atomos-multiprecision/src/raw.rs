@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//
-// From gmp-mpfr-sys 1.6.8 (src/gmp.rs, src/mpfr.rs, src/mpc.rs: the
-// structures and the declarations) and rug 1.28.1 (src/ext/xmpz.rs,
-// xmpq.rs, xmpfr.rs, xmpc.rs: which function each operation calls),
-// by Trevor Spiteri, under the LGPL-3.0-or-later, conveyed under the
-// GPL-3.0-or-later as section 7 of the GPL lets; the notice is in this
-// crate's ATTRIBUTION.md; changed for atomos as decision 0131 records.
 
+//! Follows `gmp-mpfr-sys`: `src/gmp.rs`, `src/mpc.rs`, `src/mpfr.rs`; `rug`:
+//! `src/ext/xmpc.rs`, `src/ext/xmpfr.rs`, `src/ext/xmpq.rs`, `src/ext/xmpz.rs`;
+//! the preconditions and their tests are atomos's own, as decision 0131
+//! records.
+//!
 //! The foreign calls into GNU GMP, MPFR and MPC, Debian's, and the only
 //! module of this crate that may say `unsafe`: an exception CONTRIBUTING
 //! §3 grants (decision 0131).

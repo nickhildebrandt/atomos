@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/huffman.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the grouping by partition is atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/huffman.rs`; the grouping by
+//! partition is atomos's own.
+//!
 //! Huffman coded symbol dictionaries and text regions (T.88 Annex B):
 //! the standard tables, the custom tables of a tables segment, the run
 //! codes of symbol IDs, and refinement with its own tables.

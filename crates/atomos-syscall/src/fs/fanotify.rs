@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! fanotify(7): what happens to the files of a file system, told through a
 //! descriptor -- by the handle of the file, or of the directory a name is
 //! in and the name.

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/datagrams.rs, under the
-// MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Changed for atomos as decision 0382 records: every test
-// names what it verifies.
 
+//! Follows `quinn-proto`: `src/connection/datagrams.rs`; each test renamed for
+//! what it verifies.
+//!
 //! The tests of the datagram buffers: room made for a new datagram by
 //! dropping the oldest, each datagram's own size counted, no overflow at the
 //! largest sizes, and the datagrams that no longer fit dropped; and of an

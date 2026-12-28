@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `serde_json`: `tests/lexical/exponent.rs`; changed for atomos in
+//! names and format.
+//!
 //! The exponent's arithmetic, which saturates where it would overflow.
-//! Ported from `serde_json` 1.0.157's `tests/lexical/exponent.rs`.
 
 use crate::lexical::exponent::{mantissa_exponent, scientific_exponent};
 

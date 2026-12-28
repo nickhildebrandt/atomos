@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::ccitt` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); every parameter of Table 11 read, the rows kept
-// packed and the fuel of the decode are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/ccitt.rs`; every parameter
+//! of Table 11 read, the rows kept packed and the fuel of the decode are
+//! atomos's own.
+//!
 //! `CCITTFaxDecode` (ISO 32000-2 section 7.4.6): Group 3 and Group 4 fax
 //! pictures, by `atomos-ccitt`, under every parameter of Table 11.
 //!

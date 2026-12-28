@@ -23,10 +23,10 @@ use super::{
 /// cannot join; the encrypted; and each archive libarchive added with the
 /// fix of a defect 3.7.4 still has -- `rar3_lowdist_reset` (RAR 3's
 /// low-distance repeat), `rar5_zip_in_rar` (taken for the ZIP inside it
-/// before issue #2249), `rar5_main_block_extra_bytes` and
+/// before libarchive issue 2249), `rar5_main_block_extra_bytes` and
 /// `_skip_block_extra_bytes` (a block's bytes left unread, the entry lost),
 /// `rar5_redir_varint_2byte` (a target of two-byte length read as a phantom
-/// record), `rar5_unsupported_exfld` (issue #2711), and 3.8.12's
+/// record), `rar5_unsupported_exfld` (libarchive issue 2711), and 3.8.12's
 /// `solid_window_*` (a solid dictionary that grows or shrinks).
 const BSDTAR_READS: &[&str] = &[
     "test_read_format_rar.rar",

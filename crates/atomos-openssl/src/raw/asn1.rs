@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/asn1.rs`; a time held to the years 0 to 9999.
+//!
 //! The ASN.1 values a certificate is made of, as OpenSSL holds them: a
 //! time, a string, an integer, an octet string and an object identifier.
 //!
