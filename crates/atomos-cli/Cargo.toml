@@ -362,7 +362,8 @@ atomos-report-oracles = { workspace = true }
 atomos-signer = { workspace = true }
 # The statistics a measurement of the desktop is said in (decision 0343):
 # its time from the kernel's start to the compositor serving, with each
-# percentile's confidence sequence (measurement 0208).
+# percentile's confidence sequence (measurement 0208); and every other
+# median and percentile its tests say, by the one definition.
 atomos-statistics = { workspace = true }
 # The synthetic heavy user project, planned by atomos itself (decision
 # 0279 section 4).

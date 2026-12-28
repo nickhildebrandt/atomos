@@ -318,6 +318,9 @@ atomos-recipe = { workspace = true }
 # name: written again in the module and held equal to the feed's interface
 # here, so that the build links nothing of the feed's (decision 0205).
 atomos-search-feed-interface = { workspace = true }
+# The one definition of a median the measured layings of an environment
+# are said in (decision 0343).
+atomos-statistics = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }

@@ -5735,16 +5735,25 @@ again to write it (`atomos_syscall_process::file::openat2`,
     budget is, so that what decides the budget decides its breaker, and
     never by a few runs: the archive reader's listing done twice, half its
     speed, read within the share at the median of three paired runs in
-    five of 160 runs on loaded machines, at fifteen in none of 226. A
-    share of such runs is decided by a sign test of their median: from
-    fifteen runs on, each look's 99 % interval of the median, a run more
-    while it holds the floor, up to forty-five, whose median decides. Of
-    up to 31 looks, the chance that an interval decides wrongly is above
-    one look's 1 in 200 a side and below the looks' sum, 9 % a side; a
-    share at the floor itself mostly runs to forty-five, whose median
-    decides it as a coin would. The procedure's evidence is measured: 50
-    of 50 runs passed on a loaded machine, every breaker beyond
-    (measurement 0195's appendix of 2026-12-24). The counts a share
+    five of 160 runs on loaded machines, at fifteen in none of 226. Runs
+    held to a bound -- a share of such runs, an app's memory over its
+    starts -- are judged by one rule (amended 2026-12-28, decision 0343):
+    decision 0343's sequence at their median
+    (`atomos_statistics::BudgetSequence::median_of_runs`). After each run
+    its 99 % confidence sequence decides once it lies wholly on one side
+    of the bound, each wrongly in at most half a per cent of comparisons a
+    side however many runs are looked at, ten runs on one side the fewest
+    that decide; a judgement still undecided at forty-five runs
+    (`MOST_RUNS`) is judged by its median and said undecided, never as
+    proven. No gate that takes runs until they decide judges them by a
+    rule of its own. A gate that judges a fixed set of runs reads its
+    statistic by the one definition of a quantile
+    (`atomos_statistics::Sample`) and runs the same sequence over the set
+    at that statistic; where the sequence did not decide, or cannot -- the
+    least, a mean --, the gate says "undecided, judged by its point", and
+    never calls the set a pass without that word (measurement 0482: the
+    sign test this replaced, a fixed-count interval looked at up to 31
+    times, erred in 1.5 % a side at the bound). The counts a share
     compares are taken on one processor: one count reads its floor or
     1.6 to 1.85 times it on a loaded machine, and counts taken on
     different processors meet different episodes of the load (measurement
