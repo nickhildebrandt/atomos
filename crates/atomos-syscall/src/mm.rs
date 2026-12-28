@@ -85,7 +85,7 @@
 //! use atomos_syscall::fs::{self, MemfdFlags, SealFlags};
 //! use atomos_syscall::mm::Mapping;
 //!
-//! let file = fs::memfd_create("table", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)?;
+//! let file = fs::memfd_create("table", MemfdFlags::ALLOW_SEALING)?;
 //! let mut written = std::fs::File::from(file);
 //! written.write_all(b"formats")?;
 //! fs::fcntl_add_seals(&written, SealFlags::WRITE | SealFlags::SHRINK)?;
@@ -418,8 +418,7 @@ mod tests {
     /// A memory file of the name `name`, holding `bytes`, sealed with
     /// `seals`.
     fn sealed(name: &str, bytes: &[u8], seals: SealFlags) -> std::fs::File {
-        let file = fs::memfd_create(name, MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
-            .expect("a memory file");
+        let file = fs::memfd_create(name, MemfdFlags::ALLOW_SEALING).expect("a memory file");
         let mut file = std::fs::File::from(file);
         file.write_all(bytes).expect("its bytes");
         fs::fcntl_add_seals(&file, seals).expect("its seals");
