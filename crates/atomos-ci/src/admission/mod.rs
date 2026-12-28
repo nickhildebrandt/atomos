@@ -1016,16 +1016,16 @@ mod tests {
     /// ten gibibytes where none.
     #[test]
     fn a_test_needs_the_most_of_its_last_five_measured_runs_in_its_tier() {
-        let history = "1\tfeature\tc\t900\tok\ta\n\
-                       2\tfeature\tc\t100\tok\ta\n\
-                       3\tfeature\tc\t200\tfailed\ta\n\
-                       4\tfeature\tc\t300\tok\ta\n\
-                       5\tfeature\tc\t-\tok\ta\n\
-                       6\tfeature\tc\t1.5\tok\ta\n\
-                       7\tfeature\tc\t250\tok\ta\n\
-                       8\tfeature\tc\t260\tok\ta\n\
-                       9\trelease\tc\t5000\tok\ta\n\
-                       10\tfeature\tc\t700\tok\tb\n";
+        let history = "1\tfeature\tc\t900\tok\ta\t-\t-\t-\t-\n\
+                       2\tfeature\tc\t100\tok\ta\t-\t-\t-\t-\n\
+                       3\tfeature\tc\t200\tfailed\ta\t-\t-\t-\t-\n\
+                       4\tfeature\tc\t300\tok\ta\t-\t-\t-\t-\n\
+                       5\tfeature\tc\t-\tok\ta\t-\t-\t-\t-\n\
+                       6\tfeature\tc\t1.5\tok\ta\t-\t-\t-\t-\n\
+                       7\tfeature\tc\t250\tok\ta\t-\t-\t-\t-\n\
+                       8\tfeature\tc\t260\tok\ta\t-\t-\t-\t-\n\
+                       9\trelease\tc\t5000\tok\ta\t-\t-\t-\t-\n\
+                       10\tfeature\tc\t700\tok\tb\t-\t-\t-\t-\n";
         let rows = fields(history.as_bytes());
         assert_eq!(needs(&rows, "feature", "a"), 300, "900 is six runs back");
         assert_eq!(needs(&rows, "release", "a"), 5000);
