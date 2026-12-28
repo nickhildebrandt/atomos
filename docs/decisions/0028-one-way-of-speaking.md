@@ -151,3 +151,18 @@ terminal wraps under itself rather than ending in `…`. What is still cut is
 what is drawn in place and drawn again: a running step's name and what it is
 doing now, on the lines under the route -- the step's own line, once it ends,
 says its name whole.
+
+**2026-12-28** (block outcomewords, for the coordinator's intake; clarity
+round 6, O12). A step ends in one of four ways, each with its word, from
+`atomos-output`'s one vocabulary (`StepOutcome`): done -- the check mark
+and its time; cached; failed -- `failed after` its time, the route stopping
+there; and, new, **no answer** -- `no answer after` its time, in the colour
+of a warning, for a step that asked another and got nothing it could use
+while the command goes on without it and says so in its answer
+(`Route::ask`). "Failed" and the colour of a failure stand only where the
+command fails: `atomos dns why`'s ask of a machine that does not answer
+drew `failed after 8.1 s` in red over a run that answered and exited 0.
+The timeline and the build record keep their own words, `ran`, `cached`,
+`unanswered`, `failed`, mapped from the same type. A check's outcome line
+says its word beside its mark wherever the mark alone does not name it
+(docs/cli/standard.md, "Outcomes", CLI-045 to CLI-048).

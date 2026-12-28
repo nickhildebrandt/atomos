@@ -40,9 +40,11 @@ pub mod envelope;
 mod kept;
 mod log;
 mod look;
+mod outcome;
 mod route;
 mod summary;
 pub mod timeline;
+pub mod vocabulary;
 
 use std::io::{IsTerminal as _, Write as _};
 use std::path::Path;
@@ -55,22 +57,9 @@ use timeline::Timed;
 
 pub use kept::Kept;
 pub use look::{Look, duration, size, span};
-pub use route::{Ended, Route, Timing};
+pub use outcome::{Concluded, Ended, Outcome, StepOutcome};
+pub use route::{Route, Timing};
 pub use summary::Summary;
-
-/// How one thing a command checked came out ([`Output::outcome`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
-    /// It holds.
-    Held,
-    /// It does not.
-    Failed,
-    /// It is about what is not built yet.
-    Unbuilt,
-    /// Neither held nor failed, and why is said: a measurement whose own
-    /// conditions did not hold, so it proves nothing either way.
-    Unchecked,
-}
 
 /// How far an outcome is in from the edge: under the name of the step that
 /// asked it, past the step's mark and place.
@@ -362,18 +351,24 @@ impl Output {
     }
 
     /// One thing a command checked, said as soon as it is known -- a test's
-    /// claim as its answer arrives: its mark, what it is, and why where it did
-    /// not hold. Above whatever is drawn, under the step that asked it; on a
-    /// terminal wrapped where the terminal ends, its later lines under its
-    /// first, and never cut (decision 0028, 2026-12-13).
+    /// claim as its answer arrives: its mark, what it is, its outcome's word
+    /// where the mark alone does not name it -- every outcome but held and
+    /// failed: `not asked`, `held while broken` -- and why. Above whatever
+    /// is drawn, under the step that asked it; on a terminal wrapped where
+    /// the terminal ends, its later lines under its first, and never cut
+    /// (decision 0028, 2026-12-13).
     pub fn outcome(&self, outcome: Outcome, what: &str, why: &str) {
-        let (what, why) = (escaped(what), escaped(why));
+        let why = match outcome {
+            Outcome::Held | Outcome::Failed => why.to_owned(),
+            named if why.is_empty() => named.to_string(),
+            named => format!("{named}: {why}"),
+        };
+        let (what, why) = (escaped(what), escaped(&why));
         let look = self.shared.look;
         let mark = match outcome {
-            Outcome::Held => look.good(look::CHECK),
-            Outcome::Failed => look.bad(look::CROSS),
-            Outcome::Unbuilt => look.dim("-"),
-            Outcome::Unchecked => look.dim("?"),
+            Outcome::Held => look.good(outcome.mark()),
+            failing if failing.fails() => look.bad(failing.mark()),
+            other => look.dim(other.mark()),
         };
         let plain = if why.is_empty() {
             what.clone()
@@ -384,9 +379,12 @@ impl Output {
         // claim's own bytes, line by line, before the rest. Each line is the
         // text from where it stands in it -- a break takes whatever spaces it
         // falls on -- so the claim ends in it where the claim ends in the text.
-        let colour = |rest: &str| match outcome {
-            Outcome::Failed => look.bad(rest),
-            Outcome::Held | Outcome::Unbuilt | Outcome::Unchecked => look.dim(rest),
+        let colour = |rest: &str| {
+            if outcome.fails() {
+                look.bad(rest)
+            } else {
+                look.dim(rest)
+            }
         };
         let indent = OUTCOME_INDENT + 2;
         let mut read = 0;
@@ -1205,14 +1203,49 @@ mod tests {
         let (output, kept) = Output::kept(false);
         output.outcome(Outcome::Held, "ssh:reachable/private", "");
         output.outcome(Outcome::Failed, "dns:reaches/9.9.9.9", "nothing matched");
-        output.outcome(Outcome::Unbuilt, "vault:sealed", "the installer seals it");
-        output.outcome(Outcome::Unchecked, "drag: invalid", "too few frames");
+        output.outcome(Outcome::NotBuilt, "vault:sealed", "the installer seals it");
+        output.outcome(Outcome::Invalid, "drag", "too few frames");
         assert_eq!(
             said(&kept),
             "     \u{2713} ssh:reachable/private\n     \u{2717} dns:reaches/9.9.9.9: nothing \
-             matched\n     - vault:sealed: the installer seals it\n     ? drag: invalid: too few \
-             frames\n"
+             matched\n     - vault:sealed: not built: the installer seals it\n     ? drag: \
+             invalid: too few frames\n"
         );
+    }
+
+    /// Requirement: every outcome is drawn with its own mark and, where the
+    /// mark alone does not name it, its word, in the colour of a failure
+    /// exactly where it fails the run -- a held claim green, what has no
+    /// verdict or nothing to judge dim. Technique:
+    /// exhaustive over the vocabulary. Oracle: `Outcome::mark` and
+    /// `Outcome::fails`, the standard's table.
+    #[test]
+    fn every_outcome_is_drawn_with_its_mark_and_the_colour_of_its_weight() {
+        let look = crate::Look::new(true);
+        for outcome in Outcome::ALL {
+            let kept = Kept::new();
+            let output = Output::with(false, false, true, &crate::Sink::Kept(kept.clone()));
+            output.outcome(outcome, "a:claim", "why");
+            let mark = match outcome {
+                Outcome::Held => look.good(outcome.mark()),
+                _ if outcome.fails() => look.bad(outcome.mark()),
+                _ => look.dim(outcome.mark()),
+            };
+            let text = match outcome {
+                Outcome::Held | Outcome::Failed => ": why".to_owned(),
+                named => format!(": {named}: why"),
+            };
+            let why = if outcome.fails() {
+                look.bad(&text)
+            } else {
+                look.dim(&text)
+            };
+            assert_eq!(
+                said(&kept),
+                format!("     {mark} a:claim{why}\n"),
+                "{outcome:?}"
+            );
+        }
     }
 
     #[test]

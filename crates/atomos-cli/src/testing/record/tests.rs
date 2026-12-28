@@ -536,31 +536,38 @@ mod outcomes {
 
     /// Requirement: a claim that did not hold before its breaker ran is no
     /// verdict of the breaker's, and fails the test (the manual's "How a
-    /// machine is tested"). Technique: example of the breaking run's one
-    /// remaining outcome. Oracle: the outcome and reason the record keeps.
+    /// machine is tested"). Technique: example of the breaking run's two
+    /// remaining outcomes. Oracle: the outcome and reason the record keeps.
     #[test]
     fn a_claim_that_did_not_hold_before_its_break_fails() {
-        let run = kept_run();
-        let unheld = Broken::Unheld("it was open before anything was broken".to_owned());
-        let said = report::broken_line(
-            "ssh:reachable/uplink",
-            "ssh.reachable_from:20",
-            &unheld,
-            NO_TIME,
-        ) + "\n";
-        let entries =
-            subject(run.path()).broken(&report::every_broken(&said), &BTreeMap::new(), CLAIMS);
-        assert_eq!(
-            entries
-                .iter()
-                .map(|entry| (entry.id.as_str(), entry.outcome, entry.reason.as_str()))
-                .collect::<Vec<_>>(),
-            [(
+        // Failed, or not judged, before anything was broken: the record's
+        // schema has no word of its own for the second, and both fail.
+        for unheld in [
+            Broken::Unheld("it was open before anything was broken".to_owned()),
+            Broken::Unjudged("it was open before anything was broken".to_owned()),
+        ] {
+            let run = kept_run();
+            let said = report::broken_line(
                 "ssh:reachable/uplink",
-                Outcome::Failed,
-                "it was open before anything was broken"
-            )]
-        );
+                "ssh.reachable_from:20",
+                &unheld,
+                NO_TIME,
+            ) + "\n";
+            let entries =
+                subject(run.path()).broken(&report::every_broken(&said), &BTreeMap::new(), CLAIMS);
+            assert_eq!(
+                entries
+                    .iter()
+                    .map(|entry| (entry.id.as_str(), entry.outcome, entry.reason.as_str()))
+                    .collect::<Vec<_>>(),
+                [(
+                    "ssh:reachable/uplink",
+                    Outcome::Failed,
+                    "it was open before anything was broken"
+                )],
+                "{unheld:?}"
+            );
+        }
     }
 
     #[test]
@@ -1024,16 +1031,30 @@ mod outcomes {
     #[test]
     fn each_outcome_has_its_word_and_every_format_s_status_named_explicitly() {
         // Decision 0277 §6, word for word.
+        // And the word a person reads it as, by the one map onto
+        // atomos-output's vocabulary (docs/cli/standard.md, CLI-045).
+        use atomos_output::Outcome as Told;
         let table = [
-            (Outcome::Held, "held", "passed"),
-            (Outcome::Failed, "failed", "failed"),
-            (Outcome::NotAsked, "not_asked", "skipped"),
-            (Outcome::NotBuilt, "not_built", "skipped"),
-            (Outcome::HeldWhileBroken, "held_while_broken", "failed"),
-            (Outcome::NotBreakable, "not_breakable", "other"),
+            (Outcome::Held, "held", "passed", Told::Held),
+            (Outcome::Failed, "failed", "failed", Told::Failed),
+            (Outcome::NotAsked, "not_asked", "skipped", Told::NotAsked),
+            (Outcome::NotBuilt, "not_built", "skipped", Told::NotBuilt),
+            (
+                Outcome::HeldWhileBroken,
+                "held_while_broken",
+                "failed",
+                Told::HeldWhileBroken,
+            ),
+            (
+                Outcome::NotBreakable,
+                "not_breakable",
+                "other",
+                Told::NotBreakable,
+            ),
         ];
         assert_eq!(table.map(|(outcome, ..)| outcome), Outcome::ALL);
-        for (outcome, word, status) in table {
+        for (outcome, word, status, told) in table {
+            assert_eq!(outcome.told(), told, "{word}");
             assert_eq!(outcome.word(), word);
             assert_eq!(outcome.status(), status, "{word}");
             assert_eq!(

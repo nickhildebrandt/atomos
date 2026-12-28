@@ -63,6 +63,32 @@ impl Verdict {
         }
     }
 
+    /// What it means, in one sentence: the definition the command-line
+    /// standard's table of words says beside the outcomes of checks
+    /// (docs/cli/standard.md, "Outcomes"), a scale of its own.
+    #[must_use]
+    pub const fn meaning(self) -> &'static str {
+        match self {
+            Self::Fine => "As wanted: within every expectation.",
+            Self::Notice => {
+                "Worth knowing, no risk now: an update staged for the next start, a \
+                 recommendation."
+            }
+            Self::Warning => {
+                "A risk or a degradation, to be acted on within days: redundancy lost, a backup \
+                 late, a certificate expiring."
+            }
+            Self::Unknown => {
+                "Not assessable: the source could not be read, or what was read is older than its \
+                 bound."
+            }
+            Self::Fault => {
+                "What should hold does not: a service lost, data at risk, integrity broken; to be \
+                 acted on now."
+            }
+        }
+    }
+
     /// Its value of the metric `atomos_check_state`, 0 to 4.
     #[must_use]
     pub fn state(self) -> u8 {
@@ -228,6 +254,39 @@ mod tests {
         }
         assert_eq!(Verdict::ALL.into_iter().max(), Some(Verdict::Fault));
         assert!(Verdict::Unknown > Verdict::Warning);
+    }
+
+    /// Verifies: REQ-STATUS-1. Technique: exhaustive. Oracle: specification.
+    ///
+    /// Each verdict says what it means in one sentence of its own, as
+    /// decision 0302 defines it: a fault is what should hold and does not,
+    /// to be acted on now; an unknown is a source that could not be read or
+    /// is older than its bound; a warning is acted on within days, a notice
+    /// on nothing; a fine is within every expectation.
+    #[test]
+    fn each_verdict_says_what_it_means_as_the_decision_defines_it() {
+        let held = [
+            (Verdict::Fine, ["within every expectation"].as_slice()),
+            (Verdict::Notice, &["no risk now"]),
+            (Verdict::Warning, &["within days", "redundancy lost"]),
+            (
+                Verdict::Unknown,
+                &["could not be read", "older than its bound"],
+            ),
+            (Verdict::Fault, &["should hold does not", "acted on now"]),
+        ];
+        assert_eq!(held.map(|(verdict, _)| verdict), Verdict::ALL);
+        for (verdict, terms) in held {
+            let meaning = verdict.meaning();
+            assert!(meaning.ends_with('.'), "{meaning}");
+            for term in terms {
+                assert!(meaning.contains(term), "{verdict:?}: {meaning}");
+            }
+        }
+        let mut meanings = Verdict::ALL.map(Verdict::meaning).to_vec();
+        meanings.sort_unstable();
+        meanings.dedup();
+        assert_eq!(meanings.len(), Verdict::ALL.len());
     }
 
     /// Verifies: REQ-STATUS-1. Technique: partition. Oracle: specification.
