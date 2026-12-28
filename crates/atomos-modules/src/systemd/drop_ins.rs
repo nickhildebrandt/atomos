@@ -679,6 +679,13 @@ pub struct Changed<'a> {
     /// the package's own: a reload of nftables' ruleset, which empties the
     /// firewall's sets, has them filled again.
     pub reloaded: &'a [&'a [&'a str]],
+    /// The directory under `/var/log` systemd gives the service in place of
+    /// the package's (`LogsDirectory=`, its list emptied first) and its
+    /// mode (`LogsDirectoryMode=`, which the emptied list takes back to
+    /// systemd's `0755`): its name, one word, never a path -- a dataset's
+    /// mountpoint, which systemd mounts first and gives the unit's group.
+    /// `None` keeps the package's.
+    pub logs: Option<(&'a str, u32)>,
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -753,6 +760,7 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
             environment: &[],
             groups: &[],
             reloaded: &[],
+            logs: None,
         },
     )
 }
@@ -811,6 +819,12 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         return Some(format!(
             "the group {group:?} is not a group's name: a lower-case letter or `_` first, then \
              lower-case letters, digits, `_` and `-`"
+        ));
+    }
+    if let Some((logs, _)) = changed.logs.filter(|(logs, _)| !group_name(logs)) {
+        return Some(format!(
+            "the directory of its logs {logs:?} is not one name under /var/log: a lower-case \
+             letter or `_` first, then lower-case letters, digits, `_` and `-`"
         ));
     }
     unloadable(changed.credentials.iter().copied())
@@ -1107,33 +1121,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     for line in changed.because {
         let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
     }
-    if changed.description.is_some()
-        || !changed.requires.is_empty()
-        || !changed.after.is_empty()
-        || !changed.bound_to.is_empty()
-        || !changed.wants.is_empty()
-        || !changed.part_of.is_empty()
-    {
-        out.push_str("[Unit]\n");
-        if let Some(description) = changed.description {
-            let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
-        }
-        if !changed.requires.is_empty() {
-            let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
-        }
-        if !changed.bound_to.is_empty() {
-            let _ = writeln!(out, "BindsTo={}", changed.bound_to.join(" "));
-        }
-        if !changed.part_of.is_empty() {
-            let _ = writeln!(out, "PartOf={}", changed.part_of.join(" "));
-        }
-        if !changed.wants.is_empty() {
-            let _ = writeln!(out, "Wants={}", changed.wants.join(" "));
-        }
-        if !changed.after.is_empty() {
-            let _ = writeln!(out, "After={}", changed.after.join(" "));
-        }
-    }
+    unit_section(&mut out, changed);
     if changed.slice.is_some()
         || !changed.start.is_empty()
         || !changed.start_before.is_empty()
@@ -1142,6 +1130,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.environment.is_empty()
         || !changed.groups.is_empty()
         || !changed.reloaded.is_empty()
+        || changed.logs.is_some()
     {
         out.push_str("[Service]\n");
         if let Some(layer) = changed.slice {
@@ -1169,6 +1158,13 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         for reloaded in changed.reloaded {
             let _ = writeln!(out, "ExecReload={}", command(reloaded));
         }
+        if let Some((logs, mode)) = changed.logs {
+            let _ = write!(
+                out,
+                "LogsDirectory=\nLogsDirectory={logs}\nLogsDirectoryMode={:04o}\n",
+                mode & 0o7777
+            );
+        }
         if !changed.start_before.is_empty()
             || !changed.then.is_empty()
             || !changed.reloaded.is_empty()
@@ -1187,6 +1183,38 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
             because: format!("what this image changes of {}", changed.unit),
         },
     )
+}
+
+/// The `[Unit]` section of `changed`'s drop-in, where it changes
+/// anything of it, added to `out`.
+fn unit_section(out: &mut String, changed: &Changed<'_>) {
+    if changed.description.is_some()
+        || !changed.requires.is_empty()
+        || !changed.after.is_empty()
+        || !changed.bound_to.is_empty()
+        || !changed.wants.is_empty()
+        || !changed.part_of.is_empty()
+    {
+        out.push_str("[Unit]\n");
+        if let Some(description) = changed.description {
+            let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+        }
+        if !changed.requires.is_empty() {
+            let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
+        }
+        if !changed.bound_to.is_empty() {
+            let _ = writeln!(out, "BindsTo={}", changed.bound_to.join(" "));
+        }
+        if !changed.part_of.is_empty() {
+            let _ = writeln!(out, "PartOf={}", changed.part_of.join(" "));
+        }
+        if !changed.wants.is_empty() {
+            let _ = writeln!(out, "Wants={}", changed.wants.join(" "));
+        }
+        if !changed.after.is_empty() {
+            let _ = writeln!(out, "After={}", changed.after.join(" "));
+        }
+    }
 }
 
 /// What everything in a slice, a scope or a service may hold of the

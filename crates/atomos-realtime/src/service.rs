@@ -53,6 +53,7 @@ use atomos_dbus::specified::{
 };
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_CALLS_LIMITED, REALTIME_GRANTED,
     REALTIME_REFUSED, REALTIME_UNGUARDED,
@@ -640,7 +641,6 @@ fn judged(
             return Err((ACCESS_DENIED, why));
         }
     };
-    let user = uid.to_string();
     match kept.rate.admit(uid, Instant::now()) {
         Admission::Admitted => {}
         admission => {
@@ -656,7 +656,7 @@ fn judged(
                         &REALTIME_CALLS_LIMITED,
                         &format!("refused realtime scheduling until the window ends: {why}"),
                     )
-                    .with(&[(USER, user.as_str())]),
+                    .with(&[Field::new(USER, &uid)]),
                 );
             }
             return Err((ACCESS_DENIED, why));
@@ -670,7 +670,7 @@ fn judged(
                 &REALTIME_REFUSED,
                 &format!("refused user {uid}: {why}"),
             )
-            .with(&[(USER, user.as_str())]),
+            .with(&[Field::new(USER, &uid)]),
         );
         return Err((ACCESS_DENIED, why.to_owned()));
     }
@@ -681,7 +681,7 @@ fn judged(
                 &REALTIME_REFUSED,
                 &format!("refused realtime scheduling to user {uid}: {why}"),
             )
-            .with(&[(USER, user.as_str())]),
+            .with(&[Field::new(USER, &uid)]),
         );
     })?;
     realtime(settings, kept, uid, &pidfd, request, journal)
@@ -698,21 +698,19 @@ fn realtime(
     journal: &Shared<'_>,
 ) -> Result<Vec<Value>, Refused> {
     let process = process_of(pidfd);
-    let named = process.as_ref().ok().map(u32::to_string);
+    let named = process.as_ref().ok().copied();
     let decided = process.and_then(|process| {
         decide(settings, kept, pidfd, process, uid, request).map(|asker| (process, asker))
     });
-    let (user, thread, priority) = (
-        uid.to_string(),
-        request.thread.to_string(),
-        request.priority.to_string(),
-    );
     // The process where the bus's descriptor names one.
-    let mut fields = vec![(USER, user.as_str()), (THREAD, thread.as_str())];
-    fields.extend(named.as_deref().map(|process| (PROCESS, process)));
+    let mut fields = vec![Field::new(USER, &uid), Field::new(THREAD, &request.thread)];
+    fields.extend(named.map(|process| Field::new(PROCESS, &process)));
     match decided {
         Ok((process, asker)) => {
-            fields.extend([(PRIORITY, priority.as_str()), (ASKER, asker.word())]);
+            fields.extend([
+                Field::new(PRIORITY, &request.priority),
+                Field::new(ASKER, &Technical(asker.word())),
+            ]);
             journal.locked().record(
                 &Entry::new(
                     Priority::Info,

@@ -44,6 +44,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::random;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::field::{Field, Personal};
 use atomos_journal::message::secret_service::{
     APP, SECRET_SERVICE_PORTAL_REFUSED, SECRET_SERVICE_PORTAL_SECRET_HANDED,
     SECRET_SERVICE_PORTAL_SECRET_MADE, SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED,
@@ -158,7 +159,7 @@ pub fn retrieve(
         outcome.said.push(Audit::new(
             &SECRET_SERVICE_PORTAL_SECRET_MADE,
             format!("made the Secret portal's secret of {app}"),
-            vec![(APP, app.clone())],
+            vec![Field::new(APP, &Personal(&app))],
         ));
         secret.expose_secret().to_vec()
     };
@@ -182,7 +183,7 @@ pub fn hand_out(retrieved: Retrieved, outcome: &mut Outcome) -> Vec<Value> {
             outcome.said.push(Audit::new(
                 &SECRET_SERVICE_PORTAL_SECRET_HANDED,
                 format!("handed {app} its secret through the Secret portal"),
-                vec![(APP, app)],
+                vec![Field::new(APP, &Personal(&app))],
             ));
             ANSWERED
         }
@@ -193,7 +194,7 @@ pub fn hand_out(retrieved: Retrieved, outcome: &mut Outcome) -> Vec<Value> {
                     "{app}'s secret could not be written into its descriptor: {}",
                     atomos_error::said(&error)
                 ),
-                vec![(APP, app)],
+                vec![Field::new(APP, &Personal(&app))],
             ));
             FAILED
         }

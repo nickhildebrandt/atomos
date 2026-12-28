@@ -857,7 +857,7 @@ fn a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket() {
     println!("ended: {}", code == ExitCode::FAILURE);
     for entry in journal.said().entries {
         let name = entry.message.map_or("-", |message| message.name);
-        println!("<{}>[{name}]", entry.priority.level());
+        println!("{}[{name}]", entry.priority.word());
     }
 }
 
@@ -892,7 +892,7 @@ fn what_systemd_hands_this_process_is_taken_and_judged() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(said.contains("handed: 1\nended: true\n"), "{said}");
-    assert!(said.contains("<3>[time-service-not-started]\n"), "{said}");
+    assert!(said.contains("err[time-service-not-started]\n"), "{said}");
 }
 
 /// Verifies: REQ-TIME-175. Technique: partition. Oracle: specification.
