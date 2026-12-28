@@ -241,7 +241,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
         } => recorded(
             &results,
             &Campaign {
-                ended_at: Second::containing(Timestamp::now()),
+                ended_at: Second::now(),
                 revision,
                 target,
                 ended,
@@ -370,6 +370,7 @@ mod tests {
         read_command, recorded, revision,
     };
     use crate::continuous::campaigns::{self, Campaign, Ended};
+    use crate::continuous::tables::Second;
     use crate::process::Program;
 
     /// A list of the host's tools every machine has: `/dev/null`.
@@ -527,6 +528,40 @@ esac
                 Err(Misused::Words(refused.to_owned()))
             );
         }
+    }
+
+    /// Verifies: REQ-CI-6082. Technique: scenario. Oracle: relation (the
+    /// clock read before and after). `record` appends the campaign it is
+    /// told of, ended at the second the clock is in as the CI reads it
+    /// ([`Second::now`]), no earlier than the second before and no later
+    /// than the one after.
+    #[test]
+    fn a_campaign_recorded_ends_at_the_second_the_clock_is_in() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let results = directory.path().to_string_lossy().into_owned();
+        let arguments = ["record", &results, "edit", "73472ece", "completed"].map(str::to_owned);
+        let before = Second::now();
+        let exit = super::main(&arguments);
+        let after = Second::now();
+        assert_eq!(format!("{exit:?}"), format!("{:?}", ExitCode::SUCCESS));
+        let text = std::fs::read_to_string(directory.path().join("fuzzing.tsv")).expect("written");
+        let [campaign] = campaigns::read(&text)
+            .expect("read")
+            .try_into()
+            .expect("one");
+        assert!(
+            before <= campaign.ended_at && campaign.ended_at <= after,
+            "{}",
+            campaign.ended_at
+        );
+        assert_eq!(
+            (
+                campaign.target.as_str(),
+                campaign.revision.as_str(),
+                campaign.ended
+            ),
+            ("edit", "73472ece", Ended::Completed)
+        );
     }
 
     /// Specification of the record: each campaign appended as its own
