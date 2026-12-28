@@ -176,8 +176,11 @@ pub(super) enum Settled {
 }
 
 /// FL-15's object of the frame `detail` settled as `settled`, its fields
-/// in their order, each one written, `null` where unknown.
-pub(super) fn line(detail: &Detail, settled: Settled) -> String {
+/// in their order, each one written, `null` where unknown; `alone`, the
+/// leads to their latches of the pointer's moves committed alone on its
+/// output since its line before after they were left to a frame, `null`
+/// where there were none.
+pub(super) fn line(detail: &Detail, settled: Settled, alone: &[i64]) -> String {
     let (drawn, presented, missed) = match settled {
         Settled::Shown {
             drawn,
@@ -211,11 +214,24 @@ pub(super) fn line(detail: &Detail, settled: Settled) -> String {
             )
         },
     );
+    let alone = if alone.is_empty() {
+        "null".to_owned()
+    } else {
+        format!(
+            "[{}]",
+            alone
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        )
+    };
     format!(
         "{{\"output\":{},\"frame\":{},\"target_sequence\":null,\"target_us\":{},\
          \"deadline_us\":{},\"dispatch_us\":{},\"lateness_us\":{},\"cpu_us\":{},\
          \"gpu_us\":null,\"submit_us\":{},\"drawn_us\":{},\"presented\":{presented},\
-         \"missed\":{},\"planes\":null,\"rejected\":null,\"profile\":{profile}}}",
+         \"missed\":{},\"planes\":null,\"rejected\":null,\"profile\":{profile},\
+         \"pointer_alone_us\":{alone}}}",
         detail.output,
         detail.count,
         or_null(detail.target_us),
@@ -297,13 +313,14 @@ pub(super) mod tests {
             missed: true,
         };
         assert_eq!(
-            line(&aimed, shown),
+            line(&aimed, shown, &[]),
             "{\"output\":0,\"frame\":3,\"target_sequence\":null,\"target_us\":66668,\
              \"deadline_us\":66001,\"dispatch_us\":50001,\"lateness_us\":40,\"cpu_us\":2100,\
              \"gpu_us\":null,\"submit_us\":52101,\"drawn_us\":60000,\"presented\":\
              {\"sequence\":4000000001,\"time_us\":66668,\"vsync\":true,\"zero_copy\":false},\
              \"missed\":true,\"planes\":null,\"rejected\":null,\"profile\":{\"cpu\":9,\
-             \"run_us\":1800,\"render_us\":1200,\"cpu_khz\":400000,\"gpu_mhz\":1250}}"
+             \"run_us\":1800,\"render_us\":1200,\"cpu_khz\":400000,\"gpu_mhz\":1250},\
+             \"pointer_alone_us\":null}"
         );
         // A frame that showed a client's buffer as it is says so (M22.70).
         let scanned = Settled::Shown {
@@ -314,7 +331,7 @@ pub(super) mod tests {
             missed: false,
         };
         assert!(
-            line(&aimed, scanned).contains("\"vsync\":true,\"zero_copy\":true}"),
+            line(&aimed, scanned, &[]).contains("\"vsync\":true,\"zero_copy\":true}"),
             "the record of a scanned-out frame"
         );
         // A profile's clocks and processor that nothing said are null.
@@ -325,12 +342,13 @@ pub(super) mod tests {
             cpu_khz: None,
             gpu_mhz: None,
         });
-        let unshown = line(&aimed, Settled::Unreported(drawn_of(aimed)));
+        let unshown = line(&aimed, Settled::Unreported(drawn_of(aimed)), &[]);
         assert!(
             unshown.ends_with(
                 "\"submit_us\":52101,\"drawn_us\":null,\"presented\":null,\"missed\":null,\
                  \"planes\":null,\"rejected\":null,\"profile\":{\"cpu\":null,\"run_us\":null,\
-                 \"render_us\":1200,\"cpu_khz\":null,\"gpu_mhz\":null}}"
+                 \"render_us\":1200,\"cpu_khz\":null,\"gpu_mhz\":null},\
+                 \"pointer_alone_us\":null}"
             ),
             "{unshown}"
         );
@@ -338,11 +356,19 @@ pub(super) mod tests {
         unchanged.target_us = None;
         unchanged.deadline_us = None;
         assert_eq!(
-            line(&unchanged, Settled::Unchanged),
+            line(&unchanged, Settled::Unchanged, &[]),
             "{\"output\":0,\"frame\":4,\"target_sequence\":null,\"target_us\":null,\
              \"deadline_us\":null,\"dispatch_us\":66668,\"lateness_us\":40,\"cpu_us\":0,\
              \"gpu_us\":null,\"submit_us\":null,\"drawn_us\":null,\"presented\":null,\
-             \"missed\":null,\"planes\":null,\"rejected\":null,\"profile\":null}"
+             \"missed\":null,\"planes\":null,\"rejected\":null,\"profile\":null,\
+             \"pointer_alone_us\":null}"
+        );
+        // The pointer's moves committed alone since the output's line
+        // before, after they were left to a frame: their leads, in order
+        // (decision 0289, amended 2026-12-28).
+        assert!(
+            line(&unchanged, Settled::Unchanged, &[1_210, 1_650])
+                .ends_with("\"profile\":null,\"pointer_alone_us\":[1210,1650]}")
         );
     }
 

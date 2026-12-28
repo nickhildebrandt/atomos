@@ -969,6 +969,7 @@ fn record(frame: u64, index: u32, time_us: i64) -> Record {
             cpu_khz: Some(2_400_000),
             gpu_mhz: None,
         }),
+        pointer_alone_us: None,
     }
 }
 

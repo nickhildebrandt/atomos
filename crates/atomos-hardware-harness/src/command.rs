@@ -83,6 +83,8 @@ pub enum Claim {
     Drawing,
     /// The overview opens at the display rate.
     Overview,
+    /// The overview opens at the display rate while the pointer moves.
+    OverviewPointer,
     /// The window switcher's popup fades out at the display rate.
     WindowSwitcher,
     /// The desktop slides to the next workspace by a key at the display
@@ -186,7 +188,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 49] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -200,6 +202,7 @@ impl Claim {
         Self::PointerMotions,
         Self::Drawing,
         Self::Overview,
+        Self::OverviewPointer,
         Self::WindowSwitcher,
         Self::WorkspaceSwitch,
         Self::WorkspaceSwipe,
@@ -254,6 +257,7 @@ impl Claim {
             Self::PointerMotions => crate::claims::pointer_motions::CLAIM,
             Self::Drawing => crate::claims::drawing::CLAIM,
             Self::Overview => "overview",
+            Self::OverviewPointer => "overview-pointer",
             Self::WindowSwitcher => "window-switcher",
             Self::WorkspaceSwitch => crate::claims::animation::Animation::WorkspaceSwitch.word(),
             Self::WorkspaceSwipe => crate::claims::animation::Animation::WorkspaceSwipe.word(),
@@ -358,6 +362,7 @@ impl Claim {
             Self::PointerMotions => &["motions-played"],
             Self::Drawing => &["frames-drawn"],
             Self::Overview
+            | Self::OverviewPointer
             | Self::WindowSwitcher
             | Self::WorkspaceSwitch
             | Self::WorkspaceSwipe

@@ -1247,6 +1247,41 @@ fn the_estimate_rises_at_once_and_falls_slowly() {
     );
 }
 
+/// Verifies: M22.721. Technique: a clock that never measured, then
+/// frames of one steady duration on a head with a blank. Oracle:
+/// Clutter's estimate, whose
+/// parts are the frames' own duration, the blank and the margin: the
+/// duration alone is what was measured, and a frame dispatched by the
+/// estimate is ready that long after its dispatch, a margin before the
+/// latch of the blank it is for -- the time the cursor plane leaves a
+/// move to it by (decision 0289, block cursorcarry) --, where its
+/// dispatch and the whole estimate come to the presentation itself,
+/// after the latch.
+#[test]
+fn a_frame_dispatched_by_the_estimate_is_ready_by_its_duration_before_its_latch() {
+    let vblank = 500;
+    let mut clock = FrameClock::new(SIXTY, vblank);
+    assert_eq!(clock.max_update_duration_us(), None, "nothing measured");
+    clock.schedule_update(0);
+    for _ in 0..30 {
+        let shown = run_frame(&mut clock, 0, 800).1;
+        clock.schedule_update(shown);
+    }
+    assert_eq!(clock.max_update_duration_us(), Some(800));
+    let ready = clock.ready_time().expect("a frame scheduled");
+    let estimate = clock.max_update_time_estimate_us().expect("measured");
+    let presentation = clock
+        .dispatch(ready)
+        .and_then(|target| target.presentation_time_us)
+        .expect("a frame for a blank");
+    assert_eq!(ready + estimate, presentation, "the whole estimate");
+    assert_eq!(
+        ready + 800,
+        presentation - vblank - MARGIN_CONSTANT_US,
+        "its duration alone: a margin before the latch"
+    );
+}
+
 #[test]
 fn the_margin_decays_only_after_a_second() {
     let mut clock = FrameClock::new(SIXTY, 0);
