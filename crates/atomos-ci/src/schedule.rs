@@ -127,6 +127,11 @@ pub enum Work {
     /// its locks pin, read for newer releases, each a dated work item
     /// ([`crate::watch`]): the items said, and every source not read.
     Watch,
+    /// Every absolute budget of the checkout the job runs in found judged
+    /// in the last run of stage 3's `budgets` step, by the record the step
+    /// keeps in the machine's history ([`crate::budgets::record`]): what
+    /// it finds said.
+    Judged,
 }
 
 /// A scheduled job of the CI.
@@ -153,7 +158,7 @@ impl Job {
     #[must_use]
     pub fn command(&self) -> String {
         match self.work {
-            Work::Refresh(_) | Work::Looks | Work::Watch => {
+            Work::Refresh(_) | Work::Looks | Work::Watch | Work::Judged => {
                 format!("cargo xtask schedule run {}", self.name)
             }
             Work::Stage(stage) => format!("cargo xtask ci {stage}"),
@@ -200,6 +205,20 @@ pub const COVERAGE: Job = Job {
     work: Work::Stage("coverage"),
     schedule: Schedule::Every { hours: 24 },
     needs: "`cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install",
+    place: Place::ReleaseVm,
+};
+
+/// Every absolute budget found judged where it fails (roadmap M0.503): a
+/// shared machine never fails one over its limit, so a day without a run
+/// of stage 3's `budgets` step, or a budget no run has judged, would leave
+/// the budgets unjudged unseen.
+pub const BUDGETS_JUDGED: Job = Job {
+    name: "budgets-judged",
+    title: "Budgets judged",
+    does: "finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read",
+    work: Work::Judged,
+    schedule: Schedule::Every { hours: 24 },
+    needs: "the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install",
     place: Place::ReleaseVm,
 };
 
@@ -277,10 +296,11 @@ pub const RELEASE_SIGNATURE: Job = Job {
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 9] = [
+pub const JOBS: [Job; 10] = [
     FUZZING,
     MUTATION,
     COVERAGE,
+    BUDGETS_JUDGED,
     ADVISORY_SNAPSHOT,
     TOOLCHAIN_SNAPSHOT,
     TECHNOLOGY_CHOICES,
@@ -557,6 +577,15 @@ pub enum Failed {
         /// How many.
         count: usize,
     },
+    /// Absolute budgets are not found judged in the last run of stage 3's
+    /// `budgets` step.
+    #[error(
+        "{count} finding(s) of the absolute budgets' record, each said above: every absolute budget is judged on the release machine by stage 3's budgets step, at least once a day (roadmap M0.503)"
+    )]
+    Unjudged {
+        /// How many.
+        count: usize,
+    },
     /// A step of the release lane, which runs by its own units.
     #[error("{job} runs by its own units on {place}, not by cargo xtask schedule run")]
     Elsewhere {
@@ -703,7 +732,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         }
         ["check", name] => match job(name)?.work {
             Work::Refresh(kind) => Ok(Command::Check(kind)),
-            Work::Stage(_) | Work::Lane(_) | Work::Looks | Work::Watch => {
+            Work::Stage(_) | Work::Lane(_) | Work::Looks | Work::Watch | Work::Judged => {
                 Err(Misused::NoSnapshot((*name).to_owned()))
             }
         },
@@ -836,6 +865,31 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
         }),
         Work::Looks => looks(Path::new("."), crate::rules::today(), output),
         Work::Watch => watched(Path::new("."), places.home.as_deref(), output),
+        Work::Judged => budgets_judged(
+            crate::budgets::record::daily(Path::new("."), std::time::SystemTime::now()),
+            output,
+        ),
+    }
+}
+
+/// What the daily check of the absolute budgets' record `found`
+/// ([`crate::budgets::record::daily`]), said: the last run, or each red;
+/// failed where there is one.
+fn budgets_judged(
+    found: Result<crate::budgets::record::Last, Vec<crate::budgets::record::Unfound>>,
+    output: &Output,
+) -> Result<(), Failed> {
+    match found {
+        Ok(last) => {
+            output.note(&last.said());
+            Ok(())
+        }
+        Err(reds) => {
+            for red in &reds {
+                output.note(&atomos_error::said(red));
+            }
+            Err(Failed::Unjudged { count: reds.len() })
+        }
     }
 }
 
@@ -1543,6 +1597,66 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-6141. Technique: specification walk of the job's
+    /// definition -- its command, its row of the table, its place and
+    /// schedule -- and partition of what its check finds (the last run, two
+    /// reds, a checkout of no table). Oracle: specification -- the release
+    /// VM's daily job, installed by no gate machine, saying the last run
+    /// or failing with each red said.
+    #[test]
+    fn the_budgets_judged_job_is_the_release_vm_s_daily_check_and_fails_on_each_red() {
+        use crate::budgets::record::{Last, Unfound};
+        let job = &super::BUDGETS_JUDGED;
+        assert_eq!(job.command(), "cargo xtask schedule run budgets-judged");
+        assert_eq!(
+            read(&["run".to_owned(), job.name.to_owned()]),
+            Ok(Command::Run(job, Given::Recorded))
+        );
+        assert_eq!(
+            read(&["check".to_owned(), job.name.to_owned()]),
+            Err(Misused::NoSnapshot(job.name.to_owned()))
+        );
+        assert!(table().contains(&format!(
+            "| {} | `{}`: finds every absolute budget",
+            job.title,
+            job.command()
+        )));
+        assert_eq!(
+            (job.place, job.schedule),
+            (Place::ReleaseVm, Schedule::Every { hours: 24 })
+        );
+        assert!(
+            installed(Path::new("/l"), Path::new("/u"))
+                .iter()
+                .all(|(path, _)| !path.to_string_lossy().contains(job.name))
+        );
+        let output = Output::new(false);
+        let last = Last {
+            ended: 1,
+            age: std::time::Duration::from_hours(1),
+            tree: "t".to_owned(),
+            judged: 4,
+        };
+        assert!(super::budgets_judged(Ok(last), &output).is_ok());
+        let reds = vec![
+            Unfound::Unplaced("no place".to_owned()),
+            Unfound::Unlisted("no table".to_owned()),
+        ];
+        let failed = super::budgets_judged(Err(reds), &output).expect_err("two reds");
+        assert_eq!(
+            atomos_error::said(&failed),
+            "2 finding(s) of the absolute budgets' record, each said above: every absolute \
+             budget is judged on the release machine by stage 3's budgets step, at least once a \
+             day (roadmap M0.503)"
+        );
+        // Run here, in the crate's directory, which holds no table.
+        let here = super::run(job, &Given::Recorded, &Places::default(), &output);
+        assert!(
+            matches!(here, Err(super::Failed::Unjudged { count: 1 })),
+            "{here:?}"
+        );
+    }
+
     /// Verifies: REQ-CI-650. Technique: equivalence partitioning over a
     /// checkout -- this workspace, one whose file differs, one that lacks
     /// a file. Oracle: specification -- the schedule's code compared file by
@@ -1774,6 +1888,9 @@ mod tests {
             // upstream-watch` on the router's VM): no installed program
             // reads a checkout with another line's watch.
             "crates/atomos-ci/src/watch",
+            // So does the check of the absolute budgets' record (`cargo
+            // xtask schedule run budgets-judged` on the release VM).
+            "crates/atomos-ci/src/budgets",
             "crates/atomos-conformance/src/lib.rs",
             "crates/atomos-conformance/src/manifests",
             "crates/atomos-conformance/src/origin/attribution",

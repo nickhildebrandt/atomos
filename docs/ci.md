@@ -579,6 +579,32 @@ test, and every such row names a test declared beside one. On the release
 machine the stage-3 loop runs it as it runs every stage, by its name,
 after the others.
 
+Each run of the stage keeps what became of every absolute budget it was to
+judge in the machine's history, `budgets-judged.tsv` beside its stages'
+times, through the driver's one writer and reader of a history
+(`atomos_ci::history`; the record and its check `atomos_ci::budgets::record`,
+roadmap M0.503): a row a budget, named by its scope and written `ok` -- its
+test run on the reserved machine and passed --, `failed` or `unjudged`,
+then the step's own row, `ok` or `failed`, every row of the run ending at
+the same second on the same tree. As it ends, the step reads the record
+back and finds each budget of the table judged within its bound in it; a
+pass the record does not bear out fails, so that no run passes whose
+record the daily check cannot read. The same check runs once a day on the
+release machine, the scheduled job `budgets-judged`: a shared machine
+never fails an absolute budget over its limit, so a day without a run of
+the step, or a budget added to the table that no run has judged yet,
+would go unseen. It is red, naming each, for a budget the last run did not
+judge within its bound -- failed, not run, or never reached by a run that
+failed first; a test with more than one budget counts by the worst of its
+rows, and the run must keep a row a budget --, a last run that ended more than a day before, no record,
+and a record that cannot be read, is of an older form, or ends more than
+an hour after the machine's clock (the hour a snapshot may be ahead). A
+stage 3 that skipped the step is found where a day passes without a run of
+it: one run within the day on an older tree passes, as the record says
+nothing of the trees stage 3 ran on without the step, until the release
+build refuses a tree the record holds no whole run of the step for
+(roadmap M0.589).
+
 ## The effect stage in parts
 
 The effect stage is the longest of a landing. It runs whole on one machine,
@@ -694,6 +720,7 @@ its time to the process that reaps it. Each job's is said in the run's
 summary beside the clock's and kept in `events.jsonl`; a stage's is its
 jobs' together, kept beside its time on the clock in its row of
 `stages.tsv`. Every row of every history the driver keeps -- the stages',
+the `budgets` stage's record of what it judged (`budgets-judged.tsv`),
 and those of acceptance tests and test steps the shell script times,
 which it keeps through `cargo xtask keep` -- has one form: ten fields,
 which the file's first line names, its header, `# columns:` and `when`,
@@ -2107,6 +2134,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Fuzzing | `cargo xtask ci fuzz`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
 | Mutation | `cargo xtask ci mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the router's VM |
 | Whole coverage | `cargo xtask ci coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
+| Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
@@ -2127,6 +2155,15 @@ are lowered by the coordinator, who writes the list from its measure
 checkout, the steps before the run and the report are the coordinator's
 to install: `cargo xtask schedule install` writes the gate machines' jobs
 alone.
+
+The daily `budgets-judged` job runs on the release VM as the coverage job
+does, in a checkout of `develop` of its own brought to the newest `develop`
+before each run, so that a budget that landed is red there until a run of
+stage 3's `budgets` step has judged it; it reads the history the stage-3
+runs keep on that machine -- `$XDG_STATE_HOME/atomos-ci/<machine>/`, or
+the directory their `ATOMOS_CI_HISTORY` names, which its unit then names
+too. Its unit, the checkout and the report of a red run are the
+coordinator's to install, as the coverage job's are.
 
 The release lane's steps (decision 0115) are jobs of the same definition,
 so that the table says them with the rest. They run by units of their own

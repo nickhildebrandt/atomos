@@ -304,7 +304,7 @@ pub fn spent(done: &[Done]) -> Option<Duration> {
 /// run that failed fails whatever its times say.
 #[must_use]
 pub fn again(timed: &[Timed], done: &[Done], tree: &str) -> Vec<Stage> {
-    if tree == judge::UNKNOWN_TREE
+    if tree == crate::history::UNSAID
         || tree.is_empty()
         || !done.iter().all(|done| done.outcome.succeeded())
     {
@@ -443,7 +443,7 @@ pub fn kept_stages(
         history::append(
             &stages,
             &Row {
-                when: since_the_epoch(stage.ended),
+                when: history::when(stage.ended),
                 tier: tier.to_owned(),
                 tree: tree.to_owned(),
                 seconds: stage.wall.as_secs_f64(),
@@ -478,7 +478,7 @@ pub fn kept_whole(
         history::append(
             &stages,
             &Row {
-                when: since_the_epoch(SystemTime::now()),
+                when: history::when(SystemTime::now()),
                 tier: tier.to_owned(),
                 tree: tree.to_owned(),
                 seconds: took.as_secs_f64(),
@@ -688,13 +688,6 @@ pub fn stage_one(kept: &[(String, Vec<Row>)], since: u64) -> Option<Figures> {
         })
         .collect();
     Some(Figures { all, bands })
-}
-
-/// `at` in whole seconds since the epoch, as the history writes it.
-fn since_the_epoch(at: SystemTime) -> String {
-    at.duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
-        .to_string()
 }
 
 /// The run's own time, as its summary says it: what it `took` of the
@@ -1409,6 +1402,12 @@ mod tests {
         // No tree known, or a run that failed: nothing run again.
         assert_eq!(again(&first, &slow, "-"), Vec::<Stage>::new());
         assert_eq!(again(&first, &slow, ""), Vec::<Stage>::new());
+        // The tree a job is handed where the driver named none, as the
+        // budgets' record and the recipes' times write it, is no tree's.
+        assert_eq!(
+            again(&first, &slow, &crate::inputs::handed(None)),
+            Vec::<Stage>::new()
+        );
         let mut failed = slow.clone();
         failed[1].outcome = Outcome::Failed("it ended with status 1".to_owned());
         assert_eq!(again(&first, &failed, "t"), Vec::<Stage>::new());

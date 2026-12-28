@@ -1299,3 +1299,84 @@ fn a_program_that_cannot_be_started_or_a_place_that_cannot_be_written_is_said() 
         said.all
     );
 }
+
+/// Verifies: REQ-CI-6141. Technique: scenarios -- the job run in a
+/// checkout whose table names one absolute budget, its history where the
+/// environment names it: holding no record, then a run the step's writer
+/// kept that judged the budget, then a later run that did not run it.
+/// Oracle: specification -- the exit code and what the job says.
+#[test]
+fn the_budgets_judged_job_finds_each_budget_in_the_record_the_step_keeps() {
+    use atomos_ci::budgets::record::{FILE, Judged, Judgement, Run, kept};
+    use atomos_conformance::budgets::{ABSOLUTE, COLUMNS, Tested};
+    let home = Home::new();
+    let checkout = home.path("checkout");
+    std::fs::create_dir_all(checkout.join("ci")).expect("made");
+    let scope = "test:atomos-a/test/speed/the_work_keeps_its_budget";
+    std::fs::write(
+        checkout.join(atomos_ci::budgets::LIST),
+        format!(
+            "# The budgets.\n# kind: data\n# columns:\t{}\nwork\tthe work's processor time\t\
+             processor-seconds\t{scope}\tcpu-gate\t<= 0.01\tthe runs alone on their core\t\
+             {ABSOLUTE}\t0427\tSTD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\t\
+             ten ms\n",
+            COLUMNS.join("\t")
+        ),
+    )
+    .expect("written");
+    let history = home.path("history");
+    let within = [
+        ("FIXTURE_IN", checkout.to_str().expect("a UTF-8 path")),
+        ("ATOMOS_CI_HISTORY", history.to_str().expect("a UTF-8 path")),
+    ];
+    let said = home.run(&["schedule", "run", "budgets-judged"], &within, &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains("holds no run of the budgets step"),
+        "{}",
+        said.all
+    );
+    let record = history.join(FILE);
+    // Each run of the step ends at a second of its own, the later now.
+    let second = std::time::Duration::from_secs(1);
+    let now = std::time::SystemTime::now();
+    let ran = |judged: Judged, ended: std::time::SystemTime| {
+        let budgets = [Judgement {
+            judged,
+            ..Judgement::unjudged(&Tested::written(scope).expect("a budget's test"))
+        }];
+        let run = Run {
+            ended,
+            tier: "release",
+            tree: "t",
+            took: second,
+            passed: judged == Judged::Kept,
+            budgets: &budgets,
+        };
+        kept(&record, &run).expect("kept");
+    };
+    ran(Judged::Kept, now - second);
+    let said = home.run(&["schedule", "run", "budgets-judged"], &within, &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "every absolute budget of ci/budgets.tsv judged within its bound in the last run of \
+             the budgets step, 0 h ago"
+        ),
+        "{}",
+        said.all
+    );
+    // A later run that did not run it: only the last run counts.
+    ran(Judged::Unjudged, now);
+    let said = home.run(&["schedule", "run", "budgets-judged"], &within, &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    for line in [
+        &format!(
+            "{scope} was not judged within its bound in the last run of the budgets step: the \
+             run did not run its test"
+        )[..],
+        "1 finding(s) of the absolute budgets' record, each said above",
+    ] {
+        assert!(said.all.contains(line), "{line}: {}", said.all);
+    }
+}
