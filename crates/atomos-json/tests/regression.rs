@@ -59,28 +59,35 @@ fn a_bad_byte_at_a_string_s_start_is_refused_at_itself() {
     refused_as_no_unicode_at(&[b'"', 159, 146, 150, b'"'], 2);
 }
 
-/// A key that is no boolean, read as one, is refused naming the whole key
-/// (`serde_json` issue 1364).
+/// A key that is no boolean, read as one, is refused at the key's end as
+/// text, where `serde_json` names the whole key (`serde_json` issue 1364):
+/// the key read is said by its kind alone (C-SECRET-1).
 #[test]
-fn a_boolean_key_refused_is_named_whole() {
+fn a_boolean_key_refused_is_said_by_its_kind_at_its_end() {
     let text = r#"{"yes": 1}"#;
     let refused = from_str::<HashMap<bool, i32>>(text).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "invalid type: string \"yes\", expected a boolean at line 1 column 6"
+        "invalid type: text, expected a boolean at line 1 column 6"
     );
     let original = serde_json::from_str::<HashMap<bool, i32>>(text).unwrap_err();
-    assert_eq!(refused.to_string(), original.to_string());
+    assert_eq!(
+        (refused.line(), refused.column()),
+        (original.line(), original.column())
+    );
 }
 
-/// A key of several bytes a character, refused as a boolean, is named
-/// whole, its characters intact (`serde_json` issue 1364).
+/// A key of several bytes a character, refused as a boolean, is placed by
+/// its characters, and its characters are not said
+/// (`serde_json` issue 1364).
 #[test]
-fn a_boolean_key_of_wide_characters_refused_is_named_whole() {
+fn a_boolean_key_of_wide_characters_refused_is_placed_by_its_characters() {
     let refused = from_str::<HashMap<bool, i32>>("{\"\u{e9}x\": 1}").unwrap_err();
-    let message = refused.to_string();
-    assert!(message.contains("\"\u{e9}x\""), "{message:?}");
-    assert!(format!("{refused:?}").contains("\u{e9}x"));
+    assert_eq!(
+        refused.to_string(),
+        "invalid type: text, expected a boolean at line 1 column 5"
+    );
+    assert!(!format!("{refused:?}").contains("\u{e9}x"), "{refused:?}");
 }
 
 /// A key `"true"` read as a boolean is `true` (`serde_json` issue 1364).

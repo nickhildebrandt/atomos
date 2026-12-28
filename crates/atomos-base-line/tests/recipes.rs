@@ -1784,7 +1784,7 @@ fn a_bare_tag_is_bootstrapped_within_the_release() {
     ));
     let refused = read("libffi", &text).expect_err("a builddir field of none");
     assert_eq!(
-        refused_at(&refused, "unknown field `in`"),
+        refused_at(&refused, "unknown field"),
         line_of(&text, "      in: build")
     );
 }
