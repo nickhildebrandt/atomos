@@ -533,6 +533,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-cargo-workspace"
+version = "0.1.0"
+dependencies = [
+ "atomos-cargo",
+ "atomos-error",
+ "atomos-json",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "atomos-catalogue"
 version = "0.1.0"
 dependencies = [
@@ -572,6 +586,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-cargo",
+ "atomos-cargo-workspace",
  "atomos-conformance",
  "atomos-crc",
  "atomos-debian",
@@ -617,7 +632,7 @@ dependencies = [
  "atomos-bluetooth",
  "atomos-brake",
  "atomos-cache",
- "atomos-cargo",
+ "atomos-cargo-workspace",
  "atomos-catalogue",
  "atomos-code-coverage",
  "atomos-compositor-interface",
@@ -1003,6 +1018,7 @@ name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
+ "atomos-cargo-workspace",
  "atomos-error",
  "atomos-journal",
  "atomos-roadmap",
@@ -1520,6 +1536,7 @@ name = "atomos-epoch"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
+ "atomos-cargo-workspace",
  "atomos-cryptography",
  "atomos-error",
  "atomos-graph",
@@ -3404,7 +3421,7 @@ dependencies = [
 name = "atomos-programs"
 version = "0.1.0"
 dependencies = [
- "atomos-cargo",
+ "atomos-cargo-workspace",
  "atomos-error",
  "atomos-namespace",
  "atomos-testkit",

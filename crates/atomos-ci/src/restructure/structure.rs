@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use atomos_cargo::manifest::PLACE;
+use atomos_cargo_workspace::manifest::PLACE;
 
 use super::map::Map;
 use super::text::Rewriter;

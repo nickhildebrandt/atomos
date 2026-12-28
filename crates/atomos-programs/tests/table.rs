@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_cargo::manifest::{self, Fact, Manifest};
+use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 use atomos_programs::{
     Datum, PROGRAMS, Role, Set, TESTED_TOOLS, beside, closure, desktop, every_image, program,
     tested_tool,
@@ -344,7 +344,7 @@ fn held_to_its_set(package: &str, declared: Declared) -> Result<Declared, String
 /// or the first refusal.
 fn derived(root: &Path) -> Result<Derived, String> {
     let workspace = read(&root.join("Cargo.toml"));
-    let members = atomos_cargo::members::found(root, &workspace)
+    let members = atomos_cargo_workspace::members::found(root, &workspace)
         .map_err(|why| format!("the members: {}", atomos_error::said(&why)))?;
     let mut programs = BTreeMap::new();
     let mut tools = BTreeMap::new();

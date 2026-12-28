@@ -9,14 +9,14 @@
 //! A crate is the workspace's when the workspace's manifest gives it a
 //! `path` in `[workspace.dependencies]`; any other crate comes from a
 //! registry, pinned by the lock, and is taken into an epoch by its version,
-//! source and checksum ([`atomos_cargo::lock::Package::pinned`]).
+//! source and checksum ([`atomos_cargo_workspace::lock::Package::pinned`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atomos_cargo::Unread;
-use atomos_cargo::lock::Lock;
-use atomos_cargo::manifest::Manifest;
+use atomos_cargo_workspace::lock::Lock;
+use atomos_cargo_workspace::manifest::Manifest;
 use atomos_graph::{Builder, Direction, Graph, Relation, Strength};
 
 use crate::{Error, built};
@@ -29,7 +29,7 @@ pub struct Workspace {
     /// The workspace's manifest.
     manifest: Manifest,
     /// The directories of the workspace's members, as Cargo finds them
-    /// from its manifest ([`atomos_cargo::members`]).
+    /// from its manifest ([`atomos_cargo_workspace::members`]).
     members: Vec<PathBuf>,
     /// The lock.
     lock: Lock,
@@ -72,15 +72,18 @@ impl Workspace {
         let manifest_path = root.join("Cargo.toml");
         let lock_path = root.join("Cargo.lock");
         let manifest = manifest_of(&manifest_path)?;
-        let lock = atomos_cargo::lock::read(&text_of(&lock_path)?).map_err(|why| Error::Cargo {
-            path: lock_path.clone(),
-            why,
+        let lock = atomos_cargo_workspace::lock::read(&text_of(&lock_path)?).map_err(|why| {
+            Error::Cargo {
+                path: lock_path.clone(),
+                why,
+            }
         })?;
-        let members =
-            atomos_cargo::members::found(root, &manifest).map_err(|why| Error::Members {
+        let members = atomos_cargo_workspace::members::found(root, &manifest).map_err(|why| {
+            Error::Members {
                 path: manifest_path.clone(),
                 why,
-            })?;
+            }
+        })?;
         let mut watched = vec![manifest_path, lock_path];
         watched.extend(
             members
@@ -231,7 +234,7 @@ fn text_of(path: &Path) -> Result<String, Error> {
 
 /// What a manifest of the workspace says of the crates a build links.
 fn manifest_of(path: &Path) -> Result<Manifest, Error> {
-    atomos_cargo::manifest::read(&text_of(path)?).map_err(|why| Error::Cargo {
+    atomos_cargo_workspace::manifest::read(&text_of(path)?).map_err(|why| Error::Cargo {
         path: path.to_path_buf(),
         why,
     })
