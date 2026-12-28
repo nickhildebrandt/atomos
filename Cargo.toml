@@ -50,6 +50,8 @@ members = [
     "crates/atomos-base-line",
     "crates/atomos-recipe-runner",
     "crates/atomos-release-index",
+    "crates/atomos-release-record",
+    "crates/atomos-release-signer",
     "crates/atomos-yaml",
     "crates/atomos-yaml-edit",
     "crates/atomos-test-world",
@@ -720,6 +722,7 @@ atomos-elf = { path = "crates/atomos-elf", version = "0.1.0" }
 atomos-recipe = { path = "crates/atomos-recipe", version = "0.1.0" }
 atomos-base-line = { path = "crates/atomos-base-line", version = "0.1.0" }
 atomos-recipe-runner = { path = "crates/atomos-recipe-runner", version = "0.1.0" }
+atomos-release-record = { path = "crates/atomos-release-record", version = "0.1.0" }
 atomos-release-index = { path = "crates/atomos-release-index", version = "0.1.0" }
 atomos-register = { path = "crates/atomos-register", version = "0.1.0" }
 atomos-network-manager = { path = "crates/atomos-network-manager", version = "0.1.0" }

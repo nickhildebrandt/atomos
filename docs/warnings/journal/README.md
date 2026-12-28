@@ -513,6 +513,15 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`reflector-loop-failed`](#reflector-loop-failed) | `atomos-reflect` | The reflector's loop failed |
 | [`reflector-cards-changed`](#reflector-cards-changed) | `atomos-reflect` | A network's card changed, and the reflector starts again |
 | [`reflector-counts`](#reflector-counts) | `atomos-reflect` | What the reflector heard and sent |
+| [`release-signer-key-unopened`](#release-signer-key-unopened) | `atomos-release-signer` | The release signer could not open the release key |
+| [`release-signer-nothing-asked`](#release-signer-nothing-asked) | `atomos-release-signer` | The release signer found no request to sign |
+| [`release-signer-signed`](#release-signer-signed) | `atomos-release-signer` | The release signer signed a release |
+| [`release-signer-request-refused`](#release-signer-request-refused) | `atomos-release-signer` | The release signer refused a request |
+| [`release-signer-unanswered`](#release-signer-unanswered) | `atomos-release-signer` | The release signer could not answer a request |
+| [`release-signer-public-half-unsaid`](#release-signer-public-half-unsaid) | `atomos-release-signer` | The release signer could not say the release key's public half |
+| [`release-signer-answer-verified`](#release-signer-answer-verified) | `atomos-release-signer` | The release signer verified an answer |
+| [`release-signer-answer-rejected`](#release-signer-answer-rejected) | `atomos-release-signer` | The release signer rejected an answer |
+| [`release-signer-public-half-unread`](#release-signer-public-half-unread) | `atomos-release-signer` | The release signer could not read the public half it verifies with |
 | [`search-started-wrongly`](#search-started-wrongly) | `atomos-search` | The search service was started wrongly |
 | [`search-not-serving`](#search-not-serving) | `atomos-search` | The search service ended for a failure |
 | [`search-serving`](#search-serving) | `atomos-search` | The search service serves the person's home |
@@ -6940,6 +6949,114 @@ Once a minute where anything was counted, and as it ends, the reflector says wha
 ### What to do
 
 Nothing. Many over a budget mean a client floods its network; many not sent, a card that refuses to send; many not read, a socket that holds errors on reading.
+
+## release-signer-key-unopened
+
+**The release signer could not open the release key.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f181ad2eb58544afba17b07f21c8e906`
+
+### What it says
+
+The release signer was asked to sign, and the release key could not be opened: the program did not run as its unit, which loads the key as its credential for it alone, or the key file breaks the key's rule -- not a regular file of root's that no other account may open, or not a key of the form. Nothing was signed, and the request stays in the exchange directory. The entry says which, with every cause under it.
+
+### What to do
+
+Start the signer by its unit, atomos-release-sign.service, and hold the key file to its rule as docs/releases.md says; then move the request in again.
+
+## release-signer-nothing-asked
+
+**The release signer found no request to sign.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6e90e169f6384c1c912641d6a84d14eb`
+
+### What it says
+
+The release signer was started and its exchange directory held no request the owner had moved in whole: nothing was signed or answered.
+
+### What to do
+
+Carry the request the publishing builder wrote into the exchange directory, moved in whole as docs/releases.md says.
+
+## release-signer-signed
+
+**The release signer signed a release.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d5c476fcf80444ff89caa1d95349978b`
+
+### What it says
+
+The release signer took the request, checked the release's statement against its commit and its list of sums, wrote CHECKS.txt and signed the list and the checks with the release key. The entry names the commit. Every use of the release key is said this way.
+
+### What to do
+
+Carry the answer back to the publishing builder, which verifies it and lays the release out.
+
+## release-signer-request-refused
+
+**The release signer refused a request.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=08e51d6abe4643cba27aede1d33ee023`
+
+### What it says
+
+The release signer took a request and refused it unsigned: it is of no kind the signer signs, it names no commit, its statement does not attest the commit and the list it carries, a file of it is out of its form, or the key did not sign it. The refusal is the answer the owner carries back; the entry says why.
+
+### What to do
+
+Read the cause. A request the publishing builder wrote is refused only where it was changed on its way: carry a new request from the builder.
+
+## release-signer-unanswered
+
+**The release signer could not answer a request.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=923087f9a79842848a04f8f54addde7c`
+
+### What it says
+
+The release signer could not read the request, or write or hand over its answer, in its exchange directory: a file could not be read, written, moved or removed. The request is taken up again at its next start; the entry names the file and why.
+
+### What to do
+
+Read the cause: the exchange directory belongs to the group atomos-release, and a request carried in is made writable to the group, as docs/releases.md says.
+
+## release-signer-public-half-unsaid
+
+**The release signer could not say the release key's public half.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2ad75cb8ab344cec91765f792b7445db`
+
+### What it says
+
+The release signer was asked for the release key's public half, for the repository's docs/release-key.pem, and could not say it: the key could not be opened as its unit opens it, or its public half could not be written out. The entry says why.
+
+### What to do
+
+Run it with the key's credential as the signer's unit has it, as docs/releases.md says, with room on its standard output.
+
+## release-signer-answer-verified
+
+**The release signer verified an answer.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5049acefa93f422f841c2bdd47d5f875`
+
+### What it says
+
+An answer the owner carried back signs the release asked about with the release key: both signatures verify with its public half, and every file is the one the build holds. The entry names the commit and the key's fingerprint.
+
+### What to do
+
+Nothing: the lane lays the release out.
+
+## release-signer-answer-rejected
+
+**The release signer rejected an answer.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5f913578f6004914bd3a23b93c05091f`
+
+### What it says
+
+An answer the owner carried back does not sign the release asked about with the release key: a signature does not verify with its public half, it answers another commit, or a file of it is not the build's. Nothing is laid out; the entry says why.
+
+### What to do
+
+Remove the answer, and carry the request to the signing computer again.
+
+## release-signer-public-half-unread
+
+**The release signer could not read the public half it verifies with.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=df9a5bfd927a4197bc502ee4c6be9dae`
+
+### What it says
+
+An answer was to be verified, and the release key's public half, the repository's docs/release-key.pem, could not be read or is no public half of a composite key: nothing was checked, and the answer is kept, no verdict on it.
+
+### What to do
+
+Restore docs/release-key.pem from the repository at the commit released, and run the lane again.
 
 ## search-started-wrongly
 

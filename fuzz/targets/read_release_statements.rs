@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the release's signer and its lane read (decision 0115 as amended
-//! on 2026-12-24, D-20261224-0010), the first byte choosing: a build's list
+//! on 2026-12-24, D-20261224-0010; atomos-release-record and
+//! `cargo xtask release`), the first byte choosing: a build's list
 //! of sums, two of them compared -- the input's halves -- a build's
 //! statement, the epoch generator's file the precondition reads, the
 //! command line of `cargo xtask release`, a word a line, and the one
@@ -22,13 +23,12 @@
 //!
 //! Checksums: none.
 
-use atomos_ci::release::checks::{CHECKS, published, statement_name};
 use atomos_ci::release::compare::compare;
 use atomos_ci::release::held::rooted;
-use atomos_ci::release::provenance::{Side, Source, Statement, Unattested, released};
 use atomos_ci::release::read_command;
-use atomos_ci::release::sign::SUMS;
-use atomos_ci::release::sums::{Digest, Sums, valid_name};
+use atomos_release_record::checks::{CHECKS, published, statement_name};
+use atomos_release_record::provenance::{Side, Source, Statement, Unattested, released};
+use atomos_release_record::sums::{Digest, SUMS, Sums, valid_name};
 
 /// The list the release's statement is checked against.
 const LISTED: &[u8] =
