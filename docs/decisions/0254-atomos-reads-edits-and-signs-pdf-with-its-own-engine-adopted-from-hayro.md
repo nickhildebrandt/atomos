@@ -1,6 +1,6 @@
 # 0254 -- atomos reads, edits and signs PDF with an engine of its own in safe Rust, its reader adopted from hayro, its pages drawn on the CPU in a confined helper
 
-**Date:** 2026-12-22 · **Status:** amended; accepted -- the owner by voice on 2026-12-22 (~05:00, Q-555: an engine of atomos's own, entirely in Rust, no Poppler, no `unsafe` for it; ~05:10, the editing he wants; ~23:50, hayro taken over and improved in everything; ~23:55, Q12 and the signatures; just after midnight, Q1), the coordinator for Q2-Q11 and Q13-Q15 within that, and on 2026-12-23 for the briefs' architecture review: helper threads as decision 0247 has them (one model), the standard 14 from the adopted Foxit faces, one feature set of zune-jpeg for the workspace; the owner by voice on 2026-12-23 06:40 (D-20261223-0640, Q16): documents with a password open, old ciphers included, for decryption alone, and PDF's own key derivations are a named, bounded exception; the coordinator on 2026-12-23 for the old ciphers' one home (archreview-r32 R32-8, §4). · **Open:** Q12's reach (whether removing content -- redaction, deleting a page -- falls under "no editing of a document's own content"), on which M22.209 waits. · **Research:** `research/pdf-engine.md` and its five strands (block pdfengine, 2026-12-22), and the briefs' architecture review (block pdfbriefs, 2026-12-22) · **Paragraphs:** §3, §4, §5, §5d rule 4, §6a, §7, §7a, §11 · **Rows:** M22.187 to M22.212, M22.226 · **Supersedes:** nothing on develop. The Document Viewer's draft records of the pdf1 lane (its reader through poppler-glib, and the binding `atomos-poppler`) never landed; the viewer's confinement record (0221, as rewritten in that lane) lands with M22.197 and names this engine as its reader. · **Amends:** [0139](0139-the-desktop-s-helpers-confine-themselves.md) by the renderer helper's threads, made after it confines itself, by `clone` with a thread's flags alone, as the decode helper makes its own (§4 below); CONTRIBUTING §4 and [0074](0074-the-cryptography-crate.md) by one standing exception for PDF signatures (§7), written by M22.207; the image editor's research rows E5, E9 and E10; roadmap M22.26, M22.51, M22.25, M22.115, M22.120, M14.1 (dated notes). · **Builds on:** [0247](0247-the-decode-helper.md), whose amendment of 0139 the renderer helper's threads follow · **Amended by:** [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md), 2026-12-26: the kit's canvas a component of `atomos-components`; [0421](0421-one-picture-library-of-atomos-s-own.md), 2026-12-27: `zune-jpeg` and `moxcms` adopted, zlib-rs the one inflater
+**Date:** 2026-12-22 · **Status:** amended; accepted -- the owner by voice on 2026-12-22 (~05:00, Q-555: an engine of atomos's own, entirely in Rust, no Poppler, no `unsafe` for it; ~05:10, the editing he wants; ~23:50, hayro taken over and improved in everything; ~23:55, Q12 and the signatures; just after midnight, Q1), the coordinator for Q2-Q11 and Q13-Q15 within that, and on 2026-12-23 for the briefs' architecture review: helper threads as decision 0247 has them (one model), the standard 14 from the adopted Foxit faces, one feature set of zune-jpeg for the workspace; the owner by voice on 2026-12-23 06:40 (D-20261223-0640, Q16): documents with a password open, old ciphers included, for decryption alone, and PDF's own key derivations are a named, bounded exception; the coordinator on 2026-12-23 for the old ciphers' one home (archreview-r32 R32-8, §4). · **Open:** Q12's reach (whether removing content -- redaction, deleting a page -- falls under "no editing of a document's own content"), on which M22.209 waits. · **Research:** `research/pdf-engine.md` and its five strands (block pdfengine, 2026-12-22), and the briefs' architecture review (block pdfbriefs, 2026-12-22) · **Paragraphs:** §3, §4, §5, §5d rule 4, §6a, §7, §7a, §11 · **Rows:** M22.187 to M22.212, M22.226 · **Supersedes:** nothing on develop. The Document Viewer's draft records of the pdf1 lane (its reader through poppler-glib, and the binding `atomos-poppler`) never landed; the viewer's confinement record (0221, as rewritten in that lane) lands with M22.197 and names this engine as its reader. · **Amends:** [0139](0139-the-desktop-s-helpers-confine-themselves.md) by the renderer helper's threads, made after it confines itself, by `clone` with a thread's flags alone, as the decode helper makes its own (§4 below); CONTRIBUTING §4 and [0074](0074-the-cryptography-crate.md) by one standing exception for PDF signatures (§7), written by M22.207; the image editor's research rows E5, E9 and E10; roadmap M22.26, M22.51, M22.25, M22.115, M22.120, M14.1 (dated notes). · **Builds on:** [0247](0247-the-decode-helper.md), whose amendment of 0139 the renderer helper's threads follow · **Amended by:** [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md), 2026-12-26: the kit's canvas a component of `atomos-components`; [0421](0421-one-picture-library-of-atomos-s-own.md), 2026-12-27: `zune-jpeg` and `moxcms` adopted, zlib-rs the one inflater; [0423](0423-pdf-pages-and-the-desktop-drawn-by-the-graphics-card-printing-by-the-processor.md), 2026-12-27: pages drawn by the graphics card, printing by the processor, vello_cpu and kurbo leave, §8's proof widened
 
 > **Amended 2026-12-26** by
 > [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
@@ -35,6 +35,61 @@
 > (`atomos-png`'s, the one, for predictors 10 to 15) and colour paths the
 > engine calls stay without `unsafe` of atomos's own (Q-555), every
 > adopted crate forbidding it (decision 0421 point 5).
+
+> **Amended 2026-12-27** by
+> [0423](0423-pdf-pages-and-the-desktop-drawn-by-the-graphics-card-printing-by-the-processor.md)
+> (the owner, 2026-12-27 19:53, 20:12, about 21:00 and 21:02:
+> D-20261227-1953-4, D-20261227-2012-2, D-20261227-2100, D-20261227-2102).
+> Each change below keeps the reason this record gave.
+>
+> - **The title's "its pages drawn on the CPU in a confined helper", and
+>   §4's first sentences.** The helper stays as §4 has it -- one per
+>   document, confined, no device, its threads, its Landlock and its
+>   ciphers -- and still parses and interprets; it no longer draws. It
+>   encodes each request's tiles into tile programs, which the drawing
+>   worker draws on the graphics card for the screen (0423 points 2 and 4)
+>   and the print drawer on the processor for paper (point 6). The reason
+>   §4 gave, "the document's geometry and images never reach a GPU
+>   driver", is answered otherwise: they reach it as bounded data of fixed
+>   programs, in a process that holds nothing else and reads nothing but
+>   tile programs, the helper that parses still holding no device. "The
+>   same pixels on every machine" holds for paper, the same raster bytes
+>   on every machine of one version; on the screen, within the bound the
+>   tile programs' specification states.
+> - **The 2026-12-26 amendment's open reading (F2)** is decided: the
+>   processor computes geometry and decodes data, and outside printing no
+>   value of a drawn pixel (0423 point 1).
+> - **§2's `atomos-paint` row**, "the display list and its CPU rasteriser on
+>   vello_cpu": `atomos-paint` is the documents' display list and its
+>   encoder into tile programs; its rasteriser and its pool go with block
+>   01-geometryadopt, which changes the row of CONTRIBUTING §5 and
+>   docs/specification/paint.md with the code.
+> - **The Dependencies paragraphs of `vello_cpu`** (of `atomos-paint`)
+>   **and of `kurbo`** (of `atomos-pdf-font`), and the list's "vello_cpu and
+>   vello_common, kurbo, peniko (rasteriser)": both leave (D-20261227-2012-2);
+>   what atomos needs of kurbo is adopted into `atomos-geometry` (0423
+>   point 5), and kurbo, vello_cpu, vello_common and peniko are banned. The
+>   paragraphs stay as the reasons they were taken until 01-geometryadopt
+>   removes the crates and dates each.
+> - **The Consequences' "printing draws pages with this engine"**: the
+>   print service sends every printer raster, never PDF; the document
+>   helper interprets each sheet side with purpose print, and the print
+>   drawer draws its tile programs on the processor with
+>   `atomos-tile-raster` (0423 point 6). One interpreter serves screen and
+>   paper, as §3's "screen, print, export ... run the same code" asked.
+> - **The refused alternative "A GPU rasteriser"** ("attacker-shaped
+>   geometry before the GPU driver, for no measured need"): taken. The
+>   geometry reaches the driver bounded, in the drawing worker alone; and
+>   the need is measured: drawing with hayro as published on vello_cpu,
+>   the per-pixel phase is 22 to 61 % of the processor time summed over
+>   the corpora, and grows with the pixel count (measurement
+>   [0472](../measurements/0472-where-the-pdf-engine-spends-the-processor-s-time-per-page.md)).
+> - **§8's proof** is widened to the owner's bar of 21:02 by 0423 point 8:
+>   the consensus of at least three engines (PDFium, MuPDF, Poppler;
+>   Ghostscript for printing), every differing page judged and none waived
+>   in bulk, the PDF 2.0, PDF/A and PDF/X suites as corpora, both executors
+>   held to each other, and printing proved end to end. §8's figures stay
+>   as its floor.
 
 > **Amended 2026-12-30** (88dd0eafff9 and its rows; open-reds row 88):
 > `brotli-decompressor` is built without any feature, `std` left out, as
