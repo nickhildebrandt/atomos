@@ -532,17 +532,65 @@ fn a_resource_is_identified_by_an_object_it_claims_in_its_kind_s_namespace() {
     }
 }
 
-/// Verifies: REQ-RESOURCE-13. Technique: syntax. Oracle: specification
-/// (the term's grammar, written out by hand).
+/// Verifies: REQ-RESOURCE-13, REQ-RESOURCE-14. Technique: partition, every
+/// kind. Oracle: the known answer -- each text as the writer before serde
+/// wrote it of the same value (termserde, on 0e1ce673f80): a value's term,
+/// field by field, and so every key made of it. A field moved or a word
+/// changed shows here though the text still reads back as itself.
 #[test]
 fn a_resource_s_text_is_its_kind_s_word_and_its_fields_in_order() {
     let cases = [
-        (ResourceKind::Sysctl, "(sysctl net.ipv4.ip_forward 1)"),
-        (ResourceKind::KernelModule, "(kmod usb_storage block)"),
-        (ResourceKind::Group, "(group render allocated)"),
         (
             ResourceKind::File,
             "(file /etc/motd (lines (\"kea runs as \" (uid kea))) 0644 (owner kea adm) no)",
+        ),
+        (
+            ResourceKind::Directory,
+            "(directory /srv/data 0750 (owner root root) yes)",
+        ),
+        (
+            ResourceKind::Link,
+            "(link /etc/localtime /usr/share/zoneinfo/UTC yes)",
+        ),
+        (
+            ResourceKind::Unit,
+            "(unit x.service ((Service ((ExecStart (\"-/usr/bin/x --y\")) (User (kea)))) \
+             (Unit ((After (network.target))))))",
+        ),
+        (
+            ResourceKind::DropIn,
+            "(drop-in nftables.service atomos ((Service ((Environment (A=1)) \
+             (NoNewPrivileges (yes))))))",
+        ),
+        (
+            ResourceKind::Enablement,
+            "(enablement x.service (wanted-by multi-user.target))",
+        ),
+        (
+            ResourceKind::Account,
+            "(account kea system (fixed 100) (video) /usr/sbin/nologin (/var/lib/kea))",
+        ),
+        (ResourceKind::Group, "(group render allocated)"),
+        (ResourceKind::Sysctl, "(sysctl net.ipv4.ip_forward 1)"),
+        (ResourceKind::KernelModule, "(kmod usb_storage block)"),
+        (ResourceKind::Cmdline, "(cmdline console (ttyS0,115200n8))"),
+        (
+            ResourceKind::Tmpfiles,
+            "(tmpfiles /var/lib/x 0700 (owner kea kea))",
+        ),
+        (ResourceKind::Opening, "(opening sshd.service tcp/22 (lan))"),
+        (
+            ResourceKind::Credential,
+            "(credential kea-dhcp4.service tsig kea-tsig)",
+        ),
+        (ResourceKind::BootCritical, "(boot-critical x.service)"),
+        (
+            ResourceKind::Owns,
+            "(owns accounts (/etc/group /etc/passwd) (map))",
+        ),
+        (
+            ResourceKind::Edit,
+            "(edit /usr/lib/os-release key-value NAME atomos)",
         ),
         (
             ResourceKind::Download,
@@ -555,9 +603,25 @@ fn a_resource_s_text_is_its_kind_s_word_and_its_fields_in_order() {
              (grants () (certs/ca.pem) no (60) ()) ((path /etc/ca-certificates.conf)))",
         ),
     ];
+    assert_eq!(cases.map(|(kind, _)| kind), ResourceKind::EVERY);
     for (kind, text) in cases {
-        assert_eq!(example(kind).0.canonical(), text);
+        let (resource, ..) = example(kind);
+        assert_eq!(resource.canonical(), text, "{}", kind.word());
+        assert_eq!(Resource::read(text), Ok(resource), "{}", kind.word());
     }
+}
+
+/// Verifies: REQ-RESOURCE-13, REQ-RESOURCE-14. Technique: syntax. Oracle:
+/// the known answer -- the text the writer before serde wrote of the same
+/// provenance (termserde, on 0e1ce673f80): its frames, outermost first.
+#[test]
+fn a_provenance_s_text_is_its_frames_outermost_first() {
+    let frame = |module: &str, instance: &str| Frame {
+        module: valid_name(module),
+        instance: valid_name(instance),
+    };
+    let provenance = Provenance::new(frame("site", "main")).through(frame("web-server", "public"));
+    assert_eq!(provenance.canonical(), "(site/main web-server/public)");
 }
 
 /// Verifies: REQ-RESOURCE-1. Technique: metamorphic -- two spellings of
@@ -1235,32 +1299,27 @@ fn a_text_that_is_no_catalogue_is_refused_naming_its_line() {
         (
             format!("{head}(sysctl a 1)\t()\n"),
             3,
-            "it names no module instance",
+            "\"()\" is no provenance: it names no module instance",
         ),
         (
             format!("{head}(sysctl a 1)\t(x)\n"),
             3,
-            "it is not module/instance",
+            "\"x\" is no frame: it is not module/instance",
         ),
         (
             format!("{head}(sysctl a 1)\t(a/b) \n"),
             3,
-            "something follows the term",
+            "\"(a/b) \" is no term: something follows the term",
         ),
         (
             format!("{head}(sysctl net/ipv4/x 1)\t(a/b)\n"),
             3,
-            "it is not the resource's one spelling",
+            "(sysctl net/ipv4/x 1) is not the resource's one spelling",
         ),
         (
             format!("{head}(sysctl a)\t(a/b)\n"),
             3,
-            "it has too few fields",
-        ),
-        (
-            format!("{head}(script a)\t(a/b)\n"),
-            3,
-            "it names no kind of resource",
+            "(sysctl a) has too few fields",
         ),
         (
             two(line, line),
@@ -1279,12 +1338,18 @@ fn a_text_that_is_no_catalogue_is_refused_naming_its_line() {
         ),
     ];
     for (text, at, why) in cases {
-        assert_eq!(
-            Catalogue::read(&text),
-            Err(NoCatalogue { line: at, why }),
-            "{text:?}"
-        );
+        let refused = Catalogue::read(&text).map_err(|error| (error.line, error.why));
+        assert_eq!(refused, Err((at, why.to_owned())), "{text:?}");
     }
+    // A kind no word of the closed set names: the words are its kinds'.
+    let words = ResourceKind::EVERY.map(ResourceKind::word).join(", ");
+    assert_eq!(
+        Catalogue::read(&format!("{head}(script a)\t(a/b)\n")),
+        Err(NoCatalogue {
+            line: 3,
+            why: format!("script is none of the words {words}")
+        })
+    );
     assert_eq!(
         Catalogue::read("").map_err(|error| error.to_string()),
         Err("line 1 of the catalogue cannot be read: it is not \"atomos-catalogue\"".to_owned())
@@ -1515,7 +1580,10 @@ fn objects() -> BoxedStrategy<Object> {
 fn drawn_resources() -> BoxedStrategy<Resource> {
     let contents = prop_oneof![
         prop::collection::vec(values(), 0..=2).prop_map(Content::Lines),
-        (prop::sample::select(Format::EVERY.to_vec()), structured())
+        (
+            prop::sample::select(vec![Format::Json, Format::KeyValue]),
+            structured()
+        )
             .prop_map(|(format, value)| Content::Structured { format, value }),
         (prop::collection::vec(line_texts(), 0..=2), structured())
             .prop_map(|(source, values)| Content::Template { source, values }),
@@ -1570,7 +1638,7 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
             .prop_map(|(unit, start)| Resource::Enablement(Enablement { unit, start })),
         (
             names(),
-            prop::sample::select(Class::EVERY.to_vec()),
+            prop::sample::select(vec![Class::System, Class::Person]),
             identifiers(),
             prop::collection::btree_set(names(), 0..=2),
             paths(),
@@ -1639,7 +1707,7 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
             })),
         (
             paths(),
-            prop::sample::select(Format::EVERY.to_vec()),
+            prop::sample::select(vec![Format::Json, Format::KeyValue]),
             names(),
             line_texts()
         )
@@ -2000,7 +2068,10 @@ fn a_structured_value_as_deep_as_it_may_be_reads_back_and_a_deeper_one_is_refuse
     let deeper = format!("(owns firewall () (map (k {inner})))");
     assert_eq!(
         Resource::read(&deeper).map_err(|error| error.why),
-        Err("its lists and maps nest deeper than 20")
+        Err(
+            "\"21 levels\" is no structured value: its lists and maps nest deeper than 20"
+                .to_owned()
+        )
     );
 }
 

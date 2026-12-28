@@ -24,6 +24,11 @@
 //! - [`Namespace`] and [`Role`]: the one table of namespaces of keys.
 //! - [`Object`]: every owned object in one spelling, with its aggregates
 //!   and the locked core's mark.
+//! - The validated texts, the paths, a D-Bus name on its bus, a drop-in's
+//!   target, an aggregate, an object, a port and a socket key in serde's
+//!   data model, the workspace's one interface of serialisation (decision
+//!   0007): each written as its text and read by its own reader, so that
+//!   any format refuses what the reader refuses.
 //!
 //! # Example
 //!
@@ -48,6 +53,7 @@ mod namespace;
 mod number;
 mod object;
 mod path;
+mod serial;
 mod socket;
 
 pub use name::{
