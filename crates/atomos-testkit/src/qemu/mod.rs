@@ -53,7 +53,7 @@ use workspaces::{WORKSPACES, workspace_in};
 pub use claims::{ClaimsTold, PoweredOn, Watched};
 pub use refusals::{FITTING, Refused, refused_nothing};
 pub use unheard::{Cut, Unheard};
-pub use workspaces::{TAKEN_AWAY_BY, Workspace};
+pub use workspaces::{TAKEN_AWAY_BY, Workspace, workspace_holding};
 
 /// Why a machine could not be stopped as it was asked: by its power button
 /// ([`Machine::power_off`]), or by QEMU's `quit` ([`Machine::quit`]).
