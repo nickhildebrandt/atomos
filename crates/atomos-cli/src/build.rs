@@ -2027,6 +2027,9 @@ mod tests {
                 ),
                 (
                     atomos_programs::NODE_HEALTH.name,
+                    std::path::Path::new("/bin/true"),
+                ),
+                (
                     atomos_programs::LAYERS_GENERATOR.name,
                     std::path::Path::new("/bin/true"),
                 ),
