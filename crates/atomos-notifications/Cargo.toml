@@ -39,6 +39,9 @@ name = "program"
 # The app a notification's sender is, told by its ID's one type (decision
 # 0239).
 atomos-app-id = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The session bus, through atomos's own client: the daemon links no GLib
 # (decision 0150).
 atomos-dbus = { workspace = true }
@@ -58,6 +61,10 @@ atomos-journal = { workspace = true }
 # Its names asked of the bus -- the specification's, GLib's and its own,
 # built from atomos's namespace -- each by construction (decision 0319).
 atomos-namespace = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The app a notification's sender runs as, read from the unit its process
 # runs in by its pidfd -- the one reader of an app's name (decisions 0216,
 # 0227 and 0274).
