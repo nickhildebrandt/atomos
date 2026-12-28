@@ -180,7 +180,17 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   the claim's shell started no program for 194 seconds, the units ran to
 ///   their `RuntimeMaxSec=`, and PID 1 then killed 45,890 processes one by
 ///   one, a line on the serial console each, for 228 seconds, the claim's
-///   answer and the run's summary past the harness's wait). Each unit's own
+///   answer and the run's summary past the harness's wait); and before the
+///   release, each unit is held to stand in the workload's slice, as systemd
+///   placed it -- an attack above the base is the workload's to bound, and
+///   one systemd placed elsewhere (a drop-in naming another slice) fails at
+///   once, before it takes anything, rather than after the longest wait for
+///   a bound its slice never meets (the flagship's breaking run of
+///   2026-12-26: the attackers placed in the base ran up to 37.6 s each
+///   before their claims said so; roadmap M0.549), and then admitted by the
+///   claim's own `admitted`, given the unit's name -- the prelude's admits
+///   every unit; a claim that holds its attacker to more than its slice
+///   defines its own, which fails before anything is released. Each unit's own
 ///   end is the kernel's too: killed by `SIGKILL` at once and never by a
 ///   `SIGKILL` sent later to what is left (`KillSignal=SIGKILL`,
 ///   `SendSIGKILL=no`) -- systemd logs one line for each process its last
@@ -193,15 +203,24 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   the journal, where a run that failed is read back.
 ///
 /// One line: the daemon says a failed claim's command on one, and what it
-/// printed after it.
-pub(super) fn prelude() -> String {
-    format!(
-        "{PRELUDE_BEGINS}{}; {PRELUDE_JUDGES}{}{}{}{PRELUDE_ENDS}",
-        on_every_end("cleanup", "exit 124", "TERM"),
-        attack_words(),
-        gone_words(),
-        freezing()
-    )
+/// printed after it. Made once a process, as its words are the same for
+/// every claim of every machine: `validate` derives a project's claims many
+/// times over, and made again for each claim -- and the claim's line then
+/// grown to hold it, copied whole once more -- it cost `atomos validate` of
+/// the reference project about 5.8 million instructions more once `attack`
+/// grew by a few hundred bytes (callgrind, 2026-12-29; ci/budgets.tsv,
+/// validate-instructions-reference).
+pub(super) fn prelude() -> &'static str {
+    static PRELUDE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        format!(
+            "{PRELUDE_BEGINS}{}; {PRELUDE_JUDGES}{}{}{}{PRELUDE_ENDS}",
+            on_every_end("cleanup", "exit 124", "TERM"),
+            attack_words(),
+            gone_words(),
+            freezing()
+        )
+    });
+    &PRELUDE
 }
 
 /// [`prelude`]'s words up to `attack`.
@@ -295,15 +314,18 @@ const PRELUDE_JUDGES: &str = "running() { find \"$base\" -name '*.service' -type
 /// flagship's breaking run of 2026-12-27).
 fn attack_words() -> String {
     format!(
-        "attack() {{ ending \"$2\"; rm -f /tmp/atomos-attack-* /dev/shm/atomos-attack-*; local \
-         release=/run/atomos-attack-release.$$; rm -f \
+        "admitted() {{ :; }}; attack() {{ ending \"$2\"; rm -f /tmp/atomos-attack-* \
+         /dev/shm/atomos-attack-*; local placed release=/run/atomos-attack-release.$$; rm -f \
          \"$release\"; mkfifo -m 600 \"$release\" && exec {{released}}<>\"$release\" || fail \"the \
          attack's release could not be set: no FIFO at $release\"; for i in $(seq 1 \"$1\"); do \
          systemd-run --quiet --slice=workload.slice --unit=\"atomos-attack-$i\" \
          --expand-environment=no -p RuntimeMaxSec=\"$(($2 + {ENDING}))\" -p KillSignal=SIGKILL -p \
          SendSIGKILL=no $PROPERTIES bash -c \"read -r _ < $release; $3\" || fail \"the attack's \
-         unit $i did not start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; \
-         done; }}; "
+         unit $i did not start\"; placed=$(systemctl show -P Slice \"atomos-attack-$i\"); [ \
+         \"$placed\" = {WORKLOAD} ] || fail \"the attack's unit $i stands in \
+         ${{placed:-no slice}}, not in the workload's: what it takes is not the workload's to \
+         bound\"; admitted \"atomos-attack-$i\"; done; for i in $(seq 1 \"$1\"); do echo go \
+         >&\"$released\"; done; }}; "
     )
 }
 
@@ -536,7 +558,7 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
         seconds.to_string(),
         "bash".to_owned(),
         "-c".to_owned(),
-        format!("{}{script}", prelude()),
+        [prelude(), script].concat(),
     ]
 }
 

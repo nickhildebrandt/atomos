@@ -467,6 +467,86 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
     );
 }
 
+/// Verifies: REQ-TEST-876. Technique: partition. Oracle: systemd.exec(5)'s
+/// `LimitNOFILE=`, the hard limit `systemctl show` says, and
+/// systemd-system.conf(5)'s `DefaultLimitNOFILE=`.
+#[test]
+fn an_attacker_of_the_files_whose_limit_is_not_a_service_s_fails_before_it_is_released() {
+    // The flagship's breaking run of 2026-12-26: the breaker of
+    // exhaustion:file_descriptors lifts the attacker's limit, and the claim
+    // said so 21.3 s on, once the attacker had opened past what a service
+    // may; read after the release, 8.4 s on 2026-12-28. The unit's limit is
+    // read as soon as it started and before it is released (the
+    // coordinator's ruling of 2026-12-26 holds it to a service's), and a
+    // limit other than the one systemd gives every service fails the claim
+    // then, nothing released. Partitions: the default; lifted to infinity;
+    // lifted to the kernel's `nr_open`. The prelude's own `attack` and the
+    // claim's own `admitted`, with `systemd-run` and `systemctl` stood in by
+    // programs that record the start and say the unit's slice and limit.
+    let script = attack_script("exhaustion:file_descriptors");
+    let attack = between(&script, "attack() {", "gone() {");
+    let admitted = between(&script, "admitted() { limit=", "attack 1 ");
+    for (limit, held, said) in [
+        ("524288", true, "released: go\n"),
+        (
+            "infinity",
+            false,
+            "the attacker may open infinity files, not the 524288 a service may\n",
+        ),
+        (
+            "1048576",
+            false,
+            "the attacker may open 1048576 files, not the 524288 a service may\n",
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        atomos_testkit::executable::write(
+            at.join("systemd-run"),
+            format!("#!/bin/sh\necho \"$3\" >> '{}/started'\n", at.display()),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!(
+                "#!/bin/sh\ncase \"$*\" in\n\
+                 'show -P Slice atomos-attack-1') echo workload.slice ;;\n\
+                 'show -P LimitNOFILE atomos-attack-1') echo {limit} ;;\n\
+                 *) exit 2 ;;\nesac\n"
+            ),
+            0o755,
+        );
+        let attack = attack
+            .replace("/tmp/", "/scratch/")
+            .replace("/dev/shm/", "/scratch/")
+            .replace("/run/", "/scratch/")
+            .replace("/scratch/", &format!("{}/", at.display()));
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "set -u; PATH='{}':\"$PATH\"; PROPERTIES=; fail() {{ echo \"$*\"; exit 1; }}; \
+                     ending() {{ :; }}; most=524288; {attack}{admitted}attack 1 30 ':'; read -r -t 1 \
+                     -u \"$released\" first; echo \"released: $first\"",
+                    at.display()
+                ),
+            ])
+            .output()
+            .expect("bash runs");
+        assert_eq!(
+            (
+                ran.status.success(),
+                String::from_utf8_lossy(&ran.stdout).as_ref()
+            ),
+            (held, said),
+            "{limit}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        let units = std::fs::read_to_string(at.join("started")).expect("the unit started");
+        assert_eq!(units, "--unit=atomos-attack-1\n", "{limit}");
+    }
+}
+
 #[test]
 fn an_attack_is_ended_at_its_bound_by_its_group_whatever_the_claim_does() {
     // QA's effect of 2026-12-26 on build17: exhaustion:fork_bomb's shell
@@ -539,6 +619,102 @@ fn an_attack_is_ended_at_its_bound_by_its_group_whatever_the_claim_does() {
                 .count(),
             0,
             "{partition}: the FIFO is taken away once open"
+        );
+    }
+}
+
+/// Verifies: REQ-TEST-876. Technique: partition. Oracle:
+/// systemd.resource-control(5)'s `Slice=`, which `systemctl show -P Slice`
+/// says of a unit as systemd placed it.
+#[test]
+fn an_attack_s_unit_placed_outside_the_workload_fails_its_claim_before_it_is_released() {
+    // The flagship's breaking run of 2026-12-26: the breaker of the memory
+    // bomb, the files' filler and the fork bomb places their units in the
+    // base, and each claim ran until its attacker stood still for the wait's
+    // twenty seconds -- up to 37.6 s -- before it said so. A broken ask ends
+    // as soon as the break shows: an attack's unit that systemd placed
+    // outside the workload's slice fails the claim before any unit is
+    // released to attack, and units placed in it are released together.
+    // Partitions: every unit in the workload; the second elsewhere; the first
+    // in no slice. The prelude's own `attack`, `systemd-run` and `systemctl`
+    // stood in by programs that record the starts and say each unit's slice
+    // from a file of the test's.
+    let script = attack_script("exhaustion:memory_bomb");
+    let attack = between(&script, "attack() {", "gone() {");
+    for (partition, slices, (held, started), said) in [
+        (
+            "every unit in the workload",
+            ["workload.slice", "workload.slice"],
+            (true, 2),
+            "released: go go\n",
+        ),
+        (
+            "the second elsewhere",
+            ["workload.slice", "base-agent.slice"],
+            (false, 2),
+            "the attack's unit 2 stands in base-agent.slice, not in the workload's: what it \
+             takes is not the workload's to bound\n",
+        ),
+        (
+            "the first in no slice",
+            ["", "workload.slice"],
+            (false, 1),
+            "the attack's unit 1 stands in no slice, not in the workload's: what it takes is \
+             not the workload's to bound\n",
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        for (unit, slice) in slices.iter().enumerate() {
+            std::fs::write(at.join(format!("slice-{}", unit + 1)), format!("{slice}\n"))
+                .expect("a unit's slice");
+        }
+        atomos_testkit::executable::write(
+            at.join("systemd-run"),
+            format!("#!/bin/sh\necho \"$3\" >> '{}/started'\n", at.display()),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!(
+                "#!/bin/sh\n[ \"$1 $2 $3\" = 'show -P Slice' ] || exit 2\n\
+                 cat '{}/slice-'\"${{4#atomos-attack-}}\"\n",
+                at.display()
+            ),
+            0o755,
+        );
+        // The scratch directory is under /tmp itself: its places are
+        // written in last, so that none is written in twice.
+        let attack = attack
+            .replace("/tmp/", "/scratch/")
+            .replace("/dev/shm/", "/scratch/")
+            .replace("/run/", "/scratch/")
+            .replace("/scratch/", &format!("{}/", at.display()));
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "set -u; PATH='{}':\"$PATH\"; PROPERTIES=; fail() {{ echo \"$*\"; exit 1; }}; \
+                     ending() {{ :; }}; {attack}attack 2 30 ':'; read -r -t 1 -u \"$released\" \
+                     first; read -r -t 1 -u \"$released\" second; echo \"released: $first \
+                     $second\"",
+                    at.display()
+                ),
+            ])
+            .output()
+            .expect("bash runs");
+        let printed = String::from_utf8_lossy(&ran.stdout);
+        assert_eq!(
+            (ran.status.success(), printed.as_ref()),
+            (held, said),
+            "{partition}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        let units = std::fs::read_to_string(at.join("started")).expect("the units started");
+        assert_eq!(
+            units.lines().collect::<Vec<_>>(),
+            ["--unit=atomos-attack-1", "--unit=atomos-attack-2"][..started],
+            "{partition}"
         );
     }
 }
@@ -659,32 +835,29 @@ fn the_effect_s_router_meets_the_tasks_and_the_files_own_bounds_before_its_memor
     assert!(SERVICE_FILES * OPEN_FILE_COST > kiosk.high);
 }
 
+/// Verifies: REQ-TEST-876. Technique: partition. Oracle: cgroup v2's
+/// `pids.max`, `max` where unbounded.
 #[test]
-fn the_thread_bomb_held_back_by_memory_first_still_holds_its_slice_to_a_bound_of_tasks() {
+fn the_thread_bomb_names_the_bound_it_met_and_finds_its_slice_unbounded_before_it_begins() {
     // The coordinator's ruling of 2026-12-26: the claim's line names which
     // bound was met, and its breaker, the slice's bound of tasks lifted,
     // still turns it red on a machine whose memory holds the threads back
-    // first. Technique: the claim's own words after its wait, on a stood-in
-    // cgroup. Oracle: cgroup v2's `pids.max`, `max` where unbounded.
+    // first. The lifted bound is found before a thread is held, on every
+    // machine, not after the attacker stood still for the wait's twenty
+    // seconds (12.2 s in the flagship's breaking run of 2026-12-26).
+    // Partitions: the bound met by the slice's tasks, by its memory; the
+    // slice bounded, unbounded before the attack. The claim's own words
+    // before its attack and after its wait, on a stood-in cgroup.
     let script = attack_script("exhaustion:thread_bomb");
     let met_by = between(
         &script,
         "if slice_refused; then",
         "noted \"the bound was met",
     );
-    for (refused, pids_max, said) in [
-        ("1", "6000", "met: its tasks, the slice's pids.max"),
-        (
-            "0",
-            "6000",
-            "met: its memory, which held the threads back before its tasks did",
-        ),
-        (
-            "0",
-            "max",
-            "the workload's tasks are not bounded: its pids.max is max",
-        ),
-    ] {
+    // What the claim runs between setting its units' properties and its
+    // wait's words.
+    let bounded = between(&script, "PROPERTIES='-p TasksMax=infinity'; ", "queued() {");
+    let run = |pids_max: &str, words: &str| {
         let directory = tempfile::tempdir().expect("a directory");
         std::fs::write(directory.path().join("pids.max"), format!("{pids_max}\n"))
             .expect("a file of the stand-in");
@@ -692,14 +865,39 @@ fn the_thread_bomb_held_back_by_memory_first_still_holds_its_slice_to_a_bound_of
             .args([
                 "-c",
                 &format!(
-                    "set -u; work='{}'; fail() {{ echo \"$*\"; exit 1; }}; \
-                     slice_refused() {{ [ {refused} = 1 ]; }}; {met_by}echo \"met: $met_by\"",
+                    "set -u; work='{}'; fail() {{ echo \"$*\"; exit 1; }}; {words}",
                     directory.path().display()
                 ),
             ])
             .output()
             .expect("bash runs");
-        let printed = String::from_utf8_lossy(&ran.stdout);
-        assert!(printed.contains(said), "{refused} {pids_max}: {printed}");
+        (
+            ran.status.success(),
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+        )
+    };
+    for (refused, said) in [
+        ("1", "met: its tasks, the slice's pids.max"),
+        (
+            "0",
+            "met: its memory, which held the threads back before its tasks did",
+        ),
+    ] {
+        let (_, printed) = run(
+            "6000",
+            &format!("slice_refused() {{ [ {refused} = 1 ]; }}; {met_by}echo \"met: $met_by\""),
+        );
+        assert_eq!(printed, format!("{said}\n"), "{refused}");
+    }
+    for (pids_max, held, said) in [
+        ("6000", true, "begun\n"),
+        (
+            "max",
+            false,
+            "the workload's tasks are not bounded: its pids.max is max\n",
+        ),
+    ] {
+        let (ran, printed) = run(pids_max, &format!("{bounded}echo begun"));
+        assert_eq!((ran, printed.as_str()), (held, said), "{pids_max}");
     }
 }
