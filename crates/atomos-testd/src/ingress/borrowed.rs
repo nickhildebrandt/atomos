@@ -30,7 +30,7 @@ use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
 
 use super::frames::{discovery, sent_from};
 use super::{CLIENT, DROP, Kernel, PASS, made_up_by, word};
-use crate::settling::Clock;
+use atomos_monotonic::Clock;
 
 /// How often the owner asks after a flood: ten times a second.
 const ASKED_EVERY: Duration = Duration::from_millis(100);
@@ -288,7 +288,7 @@ pub(super) mod tests {
     use crate::ingress::frames::discovery;
     use crate::ingress::stopped::Stopped;
     use crate::ingress::{CLIENT, DROP, Kernel, PASS, Ran};
-    use crate::settling::Clock;
+    use atomos_monotonic::Clock;
 
     /// The verdicts a budget of `burst` at once and one every `interval`
     /// gives frames run at `offsets` from the first, by the generic cell
