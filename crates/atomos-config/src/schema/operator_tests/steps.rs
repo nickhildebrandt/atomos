@@ -33,7 +33,8 @@ use crate::schema::at;
 use crate::schema::units::{Duration, Program, Size};
 
 /// The disturbances a step does once, by the words `atomos test
-/// --leave-out` names them by (docs/cli.md, "Disturbing it"): each the act
+/// --leave-out` names them by (the manual's "How a machine is tested", "Disturbing the
+/// machine"): each the act
 /// the run does to every machine, and the rounds after it.
 pub const DISTURBANCES: [&str; 13] = [
     "time", "delay", "loss", "cables", "provider", "air", "uplink", "dhcp", "dns", "disk",

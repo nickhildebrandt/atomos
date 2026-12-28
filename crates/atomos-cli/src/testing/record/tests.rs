@@ -391,7 +391,8 @@ mod outcomes {
         // its own, its evidence what the world it was asked in kept.
         // Technique: example-based, a failed step answered by the
         // machine in its test's world. Oracle: the run's layout,
-        // `steps/<name>/` (docs/cli.md, "A test's steps").
+        // `steps/<name>/` (the manual's "How a machine is tested",
+        // "A test's steps").
         let run = kept_run();
         let world = run.path().join("steps").join("seeded");
         std::fs::create_dir_all(&world).expect("made");

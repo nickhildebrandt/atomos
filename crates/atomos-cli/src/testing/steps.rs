@@ -971,7 +971,7 @@ mod tests {
     }
 
     /// Requirement decision 0277 §3 and F2 (b): state transition, a disturbance whose own round
-    /// asked every claim again. Oracle: docs/cli.md's disturbances.
+    /// asked every claim again. Oracle: the disturbances of the manual's "How a machine is tested".
     #[test]
     fn a_disturbance_that_came_back_whole_in_its_own_round_is_settled_without_another() {
         let act = Step::Act("tests:t/1".to_owned(), Act::Disturb("dhcp".to_owned()));
@@ -1404,7 +1404,7 @@ mod tests {
 
     /// Requirement decision 0277 §3: partition -- a word of none, a
     /// disturbance with nothing to do, one done that came back whole and one
-    /// that did not. Oracle: docs/cli.md's disturbances.
+    /// that did not. Oracle: the disturbances of the manual's "How a machine is tested".
     #[test]
     fn a_disturbance_is_done_where_the_machine_depends_on_what_it_takes_away() {
         let leased = Depends {
@@ -1536,7 +1536,7 @@ mod tests {
 
     /// Requirement decision 0277 §3 (a test of steps broken by its last check): partition of
     /// how the breaking came out. Oracle: the breaking run's words
-    /// (docs/cli.md).
+    /// (the manual's "How a machine is tested").
     #[test]
     fn a_broken_last_check_is_said_of_the_test() {
         let of = "its last check, tests:t/2: gone".to_owned();
@@ -1939,7 +1939,7 @@ mod tests {
     /// Requirement decision 0277 §3 (a test of steps broken by its last
     /// check, in its own world) with Q-230: partition -- a test the run
     /// breaks, and one it leaves unbroken. Oracle: the breaking run's
-    /// outcomes (docs/cli.md).
+    /// outcomes (the manual's "How a machine is tested").
     #[test]
     fn a_test_that_held_is_broken_by_its_last_check_in_its_world_unless_left_unbroken() {
         let run = tempfile::tempdir().expect("a run");
