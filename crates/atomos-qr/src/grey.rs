@@ -15,10 +15,10 @@ use crate::Refused;
 pub const LONGEST_SIDE: usize = 1 << 15;
 
 /// The most pixels an image read may have: 2^25, an 8K frame of 7680 by
-/// 4320 within it. The reader holds about six bytes a pixel while it reads
-/// -- a label of 32 bits, the threshold's mark and the image -- so an
-/// image at the bound costs about 200 MiB, where the longest side alone
-/// would admit 2^30 pixels and some 6 GiB.
+/// 4320 within it. The reader holds about five bytes a pixel while it
+/// reads -- a label of 32 bits and the image -- so an image at the bound
+/// costs about 160 MiB, where the longest side alone would admit 2^30
+/// pixels and some 5 GiB.
 pub const MOST_PIXELS: usize = 1 << 25;
 
 /// An 8-bit luminance image, borrowed: `width` pixels a row, `height`
@@ -103,19 +103,17 @@ impl<'a> Grey<'a> {
         self.height
     }
 
-    /// The luminance of the pixel `x` from the left of row `y`; white
-    /// outside the image.
-    pub(crate) fn luminance(&self, x: usize, y: usize) -> u8 {
-        if x >= self.width {
-            return u8::MAX;
+    /// The luminances of row `y`, its `width` pixels from the left and not
+    /// the stride's bytes after them; none below the image.
+    pub(crate) fn row(&self, y: usize) -> &'a [u8] {
+        if y >= self.height {
+            return &[];
         }
-        // Within the image the place is at most `needed` less one, which
-        // `new` held the pixels to.
+        // Within the image the row ends at most at `needed`, which `new`
+        // held the pixels to.
         y.checked_mul(self.stride)
-            .and_then(|start| start.checked_add(x))
-            .and_then(|place| self.pixels.get(place))
-            .copied()
-            .unwrap_or(u8::MAX)
+            .and_then(|start| self.pixels.get(start..start.checked_add(self.width)?))
+            .unwrap_or_default()
     }
 }
 
@@ -235,25 +233,25 @@ mod tests {
 
     /// Verifies: REQ-QR-2. Technique: boundary, partition. Oracle: specification.
     #[test]
-    fn a_pixel_is_read_at_its_row_and_stride() {
+    fn a_row_is_read_at_its_stride_without_the_padding_after_it() {
         let pixels = [1, 2, 3, 99, 4, 5, 6];
         let image = Grey::new(3, 2, 4, &pixels).expect("two rows of three at a stride of four");
         assert_eq!((image.width(), image.height()), (3, 2));
-        assert_eq!(image.luminance(0, 0), 1);
-        assert_eq!(image.luminance(2, 1), 6);
+        assert_eq!(image.row(0), [1, 2, 3], "the stride's padding is no pixel");
+        assert_eq!(image.row(1), [4, 5, 6]);
     }
 
     /// Verifies: REQ-QR-2. Technique: boundary, partition. Oracle: specification.
     #[test]
-    fn a_place_outside_the_image_reads_as_white() {
-        let pixels = [1, 2, 3, 99, 4, 5, 6];
+    fn a_row_below_the_image_has_no_pixels() {
+        // Bytes enough for a third row: they are past the image all the same.
+        let pixels = [1, 2, 3, 99, 4, 5, 6, 99, 7, 8, 9];
         let image = Grey::new(3, 2, 4, &pixels).expect("two rows of three at a stride of four");
         assert_eq!(
-            image.luminance(3, 0),
-            u8::MAX,
-            "the stride's padding is no pixel"
+            image.row(2),
+            [0_u8; 0],
+            "the bytes past the last row are not read"
         );
-        assert_eq!(image.luminance(0, 2), u8::MAX);
-        assert_eq!(image.luminance(0, usize::MAX), u8::MAX);
+        assert_eq!(image.row(usize::MAX), [0_u8; 0]);
     }
 }

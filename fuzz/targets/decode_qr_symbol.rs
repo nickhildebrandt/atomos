@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-QR-1, REQ-QR-3, REQ-QR-5, REQ-QR-6, REQ-QR-7, REQ-QR-9. Technique: fuzz, property. Oracle: relation, specification.
+//! Verifies: REQ-QR-1, REQ-QR-3, REQ-QR-4, REQ-QR-5, REQ-QR-6, REQ-QR-7, REQ-QR-9. Technique: fuzz, property. Oracle: relation, specification.
 //!
 //! A QR symbol's data, written by `atomos-qr`'s one encoder (decision 0333)
 //! and read back by its reader (decision 0265), so that the fuzzer reaches
@@ -21,9 +21,35 @@
 //!   and not taken from the reader (`standard`), to a payload's runs and
 //!   part or a refusal, and the reader's verdict on the symbol drawn must
 //!   be that one: the same runs, bytes and part, or the same refusal.
-//!   With up to the capacity of its blocks' codewords corrupted -- in all,
-//!   so that no block holds more -- it reads the same, and says the
-//!   codewords it corrected.
+//!   A copy of it is then damaged and read again, three ways the second
+//!   byte's high bits and the bytes after the third choose:
+//!   - up to twice the capacity of its blocks' codewords corrupted, in
+//!     all (the third byte);
+//!   - with the second byte's bit 5, the format information flipped by a
+//!     mask of 15 bits in both its copies and the version information by
+//!     one of 18 in both of its (section 7.9, 7.10), the next five bytes;
+//!   - with its bit 6, seen through a homography -- turned by any angle,
+//!     at two to six pixels a module at its centre, tilted toward the
+//!     viewer about both axes by up to a fifth --, the next four bytes, the
+//!     frame held within 1024 pixels a side.
+//!
+//!   The damaged copy reads no other payload than the clean one at the
+//!   drawn format: the same payload and part, saying at least the
+//!   codewords damaged corrected, or a refusal. Where the damage is within
+//!   what the symbol corrects -- its codewords at most its capacity, at
+//!   most three bits of each information flipped (BCH's three), drawn
+//!   upright -- it reads at the drawn format, or is refused as the clean
+//!   one is; past it, a format flipped by four bits or more may read as the
+//!   format it lands nearest, whose payload is another symbol's (a
+//!   version's blocks at a higher level are codewords at a lower one where
+//!   their shapes agree, as 6-H's are 6-M's), which is not held. Past
+//!   the capacity a block may also land within the correction of another
+//!   codeword, which a correct reader reads as that one: the chance no
+//!   code removes, at most the sum over i up to t of C(n, i) 255^i in
+//!   256^(n - k) -- below one in a billion for every block of the
+//!   standard, table 9's misdecode protection codewords lowering the
+//!   smallest --, so a failure here past the capacity is first checked for
+//!   it.
 //!
 //! Where the standard leaves a choice, the target's reading decides as the
 //! reader's specification (REQ-QR-5, REQ-QR-6) does:
@@ -68,7 +94,9 @@
 //!
 //! Checksums: the Reed-Solomon code of each block's codewords, by which the
 //! reader corrects them before it reads the data, and the BCH codes of the
-//! format and the version information, recomputed by `protected`.
+//! format and the version information, recomputed by `protected`; the
+//! damaged copy's codewords and information are then changed past them on
+//! purpose, as the run asks.
 
 use atomos_qr::{
     CharacterSet, Code, Error, ErrorCorrectionLevel, Grey, Mode, Part, Run, Segment, Symbol,
@@ -83,32 +111,254 @@ const LEVELS: [ErrorCorrectionLevel; 4] = [
     ErrorCorrectionLevel::High,
 ];
 
-/// Pixels a module the symbol is drawn at, and its quiet zone in modules.
+/// Pixels a module the symbol is drawn at upright, and its quiet zone in
+/// modules.
 const MODULE: usize = 2;
 const QUIET_ZONE: usize = 4;
 
-/// The image of `symbol`, upright, `MODULE` pixels a module, inside its
-/// quiet zone: its side and its pixels.
-fn image(symbol: &Symbol) -> (usize, Vec<u8>) {
-    let modules = symbol.side() + 2 * QUIET_ZONE;
-    let side = modules * MODULE;
-    let mut pixels = vec![230_u8; side * side];
-    for (place, pixel) in pixels.iter_mut().enumerate() {
-        let (row, column) = (place / side / MODULE, place % side / MODULE);
-        let inside = (QUIET_ZONE..QUIET_ZONE + symbol.side()).contains(&row)
-            && (QUIET_ZONE..QUIET_ZONE + symbol.side()).contains(&column);
-        if inside && symbol.is_dark(row - QUIET_ZONE, column - QUIET_ZONE) {
-            *pixel = 20;
-        }
-    }
-    (side, pixels)
+/// The luminances of a light and a dark module.
+const LIGHT: u8 = 230;
+const DARK: u8 = 20;
+
+/// The second byte's bit that asks the format and the version information
+/// flipped, by the five bytes after the third.
+const FLIPPED: u8 = 0b0010_0000;
+
+/// The second byte's bit that asks the symbol seen through a homography,
+/// by the four bytes after the third and the flips.
+const IN_PERSPECTIVE: u8 = 0b0100_0000;
+
+/// The most a symbol seen in perspective is tilted: the homography's
+/// denominator from 0.8 to 1.2 at the quiet zone's edge, each axis alike.
+const MOST_TILT: f64 = 0.2;
+
+/// The longest side of a frame a symbol is seen in, in pixels, with the
+/// pixel of light ground around it: the scale is lowered below the one
+/// drawn where the frame would be larger, a pixel short of it, so that the
+/// extent recomputed at that scale, rounded up by a last bit, stays inside.
+const MOST_SIDE: f64 = 1024.0;
+
+/// The bits of the format information flipped in both its copies, and of
+/// the version information in both of its.
+#[derive(Debug, Clone, Copy, Default)]
+struct Flips {
+    /// Of the 15 bits of the format information, bit 0 its last.
+    format: u16,
+    /// Of the 18 bits of the version information, bit 0 its last.
+    version: u32,
 }
 
-/// Every code read from `symbol`'s image.
-fn read_back(symbol: &Symbol) -> Vec<Result<Code, Error>> {
-    let (side, pixels) = image(symbol);
-    let Ok(frame) = Grey::new(side, side, side, &pixels) else {
-        panic!("a symbol's image of {side} pixels a side is refused");
+impl Flips {
+    /// The masks of five bytes: the format's 15 bits from the first two,
+    /// least significant first, the version's 18 from the other three.
+    fn of([first, second, third, fourth, fifth]: [u8; 5]) -> Self {
+        Self {
+            format: u16::from_le_bytes([first, second]) & 0x7FFF,
+            version: u32::from_le_bytes([third, fourth, fifth, 0]) & 0x3_FFFF,
+        }
+    }
+
+    /// Whether the symbol of `version` still reads: at most three bits of
+    /// each information flipped, as BCH(15,5) and BCH(18,6) correct, the
+    /// version's not there below version 7.
+    fn correctable(self, version: u8) -> bool {
+        self.format.count_ones() <= 3 && (version < 7 || self.version.count_ones() <= 3)
+    }
+
+    /// The modules, row and column, flipped in a symbol of `version`, by
+    /// section 7.9.1's and 7.10's places: each format bit's two, each
+    /// version bit's two from version 7 on.
+    fn places(self, version: u8, side: usize) -> Vec<(usize, usize)> {
+        let mut places = Vec::new();
+        for bit in (0..15).filter(|bit| self.format >> bit & 1 == 1) {
+            places.push(match bit {
+                0..=5 => (bit, 8),
+                6 => (7, 8),
+                7 => (8, 8),
+                8 => (8, 7),
+                _ => (8, 14 - bit),
+            });
+            places.push(if bit < 8 {
+                (8, side - 1 - bit)
+            } else {
+                (side - 15 + bit, 8)
+            });
+        }
+        if version >= 7 {
+            for bit in (0..18).filter(|bit| self.version >> bit & 1 == 1) {
+                let (near, far) = (bit / 3, side - 11 + bit % 3);
+                places.push((near, far));
+                places.push((far, near));
+            }
+        }
+        places
+    }
+}
+
+/// How the damaged copy is seen: turned by `angle`, at `scale` pixels a
+/// module, tilted toward the viewer by `tilt` about each axis.
+#[derive(Debug, Clone, Copy)]
+struct View {
+    /// Radians, clockwise in the image.
+    angle: f64,
+    /// Pixels a module where the symbol is not tilted, from 2 to 6.
+    scale: f64,
+    /// The homography's denominator's slope along the columns and the
+    /// rows, at most [`MOST_TILT`] at the quiet zone's edge.
+    tilt: (f64, f64),
+}
+
+impl View {
+    /// The view of four bytes: the angle a 256th of a turn each, the
+    /// scale from 2 to 6, each tilt from `-MOST_TILT` to `MOST_TILT`.
+    fn of([angle, scale, across, down]: [u8; 4]) -> Self {
+        let tilt = |byte: u8| (f64::from(byte) - 127.5) / 127.5 * MOST_TILT;
+        Self {
+            angle: f64::from(angle) * std::f64::consts::TAU / 256.0,
+            scale: 2.0 + 4.0 * f64::from(scale) / 255.0,
+            tilt: (tilt(across), tilt(down)),
+        }
+    }
+}
+
+/// The modules of a symbol as drawn: its own, those at the flipped
+/// places reversed, read once each before the drawing samples them.
+#[derive(Debug, Clone)]
+struct Modules {
+    /// Modules a side, without the quiet zone.
+    side: usize,
+    /// Whether each module is dark, row after row.
+    dark: Vec<bool>,
+}
+
+impl Modules {
+    /// The modules of `symbol`, those at `flipped` reversed.
+    fn of(symbol: &Symbol, flipped: &[(usize, usize)]) -> Self {
+        let side = symbol.side();
+        let mut dark: Vec<bool> = (0..side * side)
+            .map(|place| symbol.is_dark(place / side, place % side))
+            .collect();
+        for (row, column) in flipped {
+            if let Some(module) = dark.get_mut(row * side + column) {
+                *module = !*module;
+            }
+        }
+        Self { side, dark }
+    }
+
+    /// Modules a side with the quiet zone.
+    fn with_quiet_zone(&self) -> usize {
+        self.side + 2 * QUIET_ZONE
+    }
+
+    /// Whether the module at `row` and `column` of the grid with its quiet
+    /// zone is dark.
+    fn dark(&self, row: usize, column: usize) -> bool {
+        let (Some(row), Some(column)) =
+            (row.checked_sub(QUIET_ZONE), column.checked_sub(QUIET_ZONE))
+        else {
+            return false;
+        };
+        row < self.side
+            && column < self.side
+            && self.dark.get(row * self.side + column) == Some(&true)
+    }
+}
+
+/// The image of `modules`, upright at `MODULE` pixels a module inside its
+/// quiet zone: its width, height and pixels.
+fn image(modules: &Modules) -> (usize, usize, Vec<u8>) {
+    let side = modules.with_quiet_zone() * MODULE;
+    let pixels = (0..side * side)
+        .map(|place| {
+            if modules.dark(place / side / MODULE, place % side / MODULE) {
+                DARK
+            } else {
+                LIGHT
+            }
+        })
+        .collect();
+    (side, side, pixels)
+}
+
+/// The image of `modules` seen as `view` has it on a light ground: each
+/// pixel the mean of four samples, each sample's module found through the
+/// homography's inverse. Its width, height and pixels.
+fn seen(modules: &Modules, view: View) -> (usize, usize, Vec<u8>) {
+    let half = modules.with_quiet_zone() as f64 / 2.0;
+    let (sine, cosine) = view.angle.sin_cos();
+    let (across, down) = view.tilt;
+    // A module's place from the grid's centre, (u, v), at `x = X / W`,
+    // `y = Y / W`: X = s (u cos - v sin), Y = s (u sin + v cos),
+    // W = 1 + across u / half + down v / half.
+    let forward = |scale: f64, (u, v): (f64, f64)| {
+        let w = 1.0 + across * u / half + down * v / half;
+        (
+            scale * (u * cosine - v * sine) / w,
+            scale * (u * sine + v * cosine) / w,
+        )
+    };
+    let corners = [(-half, -half), (half, -half), (half, half), (-half, half)];
+    let extent = |scale: f64| {
+        let seen = corners.map(|corner| forward(scale, corner));
+        let low = seen.iter().fold((f64::MAX, f64::MAX), |low, (x, y)| {
+            (low.0.min(*x), low.1.min(*y))
+        });
+        let high = seen.iter().fold((f64::MIN, f64::MIN), |high, (x, y)| {
+            (high.0.max(*x), high.1.max(*y))
+        });
+        (low, high)
+    };
+    let ((low_x, low_y), (high_x, high_y)) = extent(1.0);
+    let scale = view
+        .scale
+        .min((MOST_SIDE - 3.0) / (high_x - low_x).max(high_y - low_y));
+    let ((low_x, low_y), (high_x, high_y)) = extent(scale);
+    let (width, height) = (
+        (high_x - low_x).ceil() as usize + 2,
+        (high_y - low_y).ceil() as usize + 2,
+    );
+    let (left, top) = (low_x - 1.0, low_y - 1.0);
+    // The module under the image's point (x, y): the linear system
+    // `X = x W`, `Y = y W` in u and v, solved by Cramer's rule.
+    let module = |x: f64, y: f64| {
+        let (a, b) = (x + left, y + top);
+        let (p, q) = (
+            scale * cosine - a * across / half,
+            -scale * sine - a * down / half,
+        );
+        let (r, t) = (
+            scale * sine - b * across / half,
+            scale * cosine - b * down / half,
+        );
+        let determinant = p * t - q * r;
+        if determinant.abs() < 1e-9 {
+            return None;
+        }
+        let (u, v) = ((a * t - q * b) / determinant, (p * b - a * r) / determinant);
+        let (column, row) = ((u + half).floor(), (v + half).floor());
+        (column >= 0.0 && row >= 0.0).then_some((row as usize, column as usize))
+    };
+    let pixels = (0..width * height)
+        .map(|place| {
+            let (x, y) = ((place % width) as f64, (place / width) as f64);
+            let darks = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)]
+                .into_iter()
+                .filter(|(dx, dy)| {
+                    module(x + dx, y + dy).is_some_and(|(row, column)| modules.dark(row, column))
+                })
+                .count();
+            let darkening = u16::from(LIGHT - DARK) * u16::try_from(darks).unwrap_or(4) / 4;
+            LIGHT - u8::try_from(darkening).unwrap_or(LIGHT - DARK)
+        })
+        .collect();
+    (width, height, pixels)
+}
+
+/// Every code read from an image of `width` by `height` pixels.
+fn read_back((width, height, pixels): (usize, usize, Vec<u8>)) -> Vec<Result<Code, Error>> {
+    let Ok(frame) = Grey::new(width, height, width, &pixels) else {
+        panic!("a symbol's image of {width} by {height} pixels is refused");
     };
     read(&frame)
 }
@@ -481,39 +731,82 @@ fn hold_to_the_standard(
     }
 }
 
-/// The read of the corrupted symbol held to the clean one's, `damaged`
-/// its codewords in error: the same payload and part, at least the
-/// codewords damaged said corrected, or the same refusal.
+/// What a run did to the copy of the symbol it reads a second time.
+#[derive(Debug, Clone, Copy)]
+struct Damage {
+    /// The codewords in error.
+    codewords: usize,
+    /// Whether the damage is within what the symbol corrects: its
+    /// codewords at most its blocks' capacity, at most three bits of its
+    /// format and of its version information flipped, drawn upright.
+    correctable: bool,
+}
+
+/// The read of the damaged copy held to the clean one's, the symbol drawn
+/// at `version`, `level` and `mask`: at the drawn format, the same payload
+/// and part, at least the codewords damaged said corrected, or a refusal;
+/// within what the symbol corrects, the drawn format and nothing less
+/// than the clean read.
 fn hold_the_damaged_copy(
     clean: &[Result<Code, Error>],
-    corrupted: &[Result<Code, Error>],
-    version: u8,
-    damaged: usize,
+    damaged: &[Result<Code, Error>],
+    (version, level, mask): (u8, ErrorCorrectionLevel, u8),
+    damage: Damage,
 ) {
+    let at_the_drawn_format =
+        |code: &&Code| is_drawn(code, version) && (code.level, code.mask) == (level, mask);
+    if damage.correctable {
+        for code in damaged
+            .iter()
+            .flatten()
+            .filter(|code| is_drawn(code, version))
+        {
+            assert_eq!(
+                (code.level, code.mask),
+                (level, mask),
+                "a format within its correction reads as drawn: {code:?}"
+            );
+        }
+    }
     if let Some(clean_code) = drawn(clean, version) {
-        if let Some(code) = drawn(corrupted, version) {
-            assert_eq!(clean_code.payload, code.payload, "the same payload");
-            assert_eq!(clean_code.part, code.part, "the same part");
-            // At least the codewords damaged: the corrupted image's other
-            // modules may move which region of a module's size the
-            // alignment search takes first, and a grid so set may sample
-            // a module more amiss.
-            if clean_code.corrected_codewords == 0 {
-                assert!(
-                    code.corrected_codewords >= damaged,
-                    "{} codewords corrected of {damaged} damaged",
-                    code.corrected_codewords
-                );
+        let mut read = damaged
+            .iter()
+            .flatten()
+            .filter(at_the_drawn_format)
+            .peekable();
+        if read.peek().is_some() {
+            for code in read {
+                assert_eq!(clean_code.payload, code.payload, "the same payload");
+                assert_eq!(clean_code.part, code.part, "the same part");
+                // At least the codewords damaged: the damaged image's
+                // other modules may move which region of a module's size
+                // the alignment search takes first, and a grid so set may
+                // sample a module more amiss.
+                if clean_code.corrected_codewords == 0 {
+                    assert!(
+                        code.corrected_codewords >= damage.codewords,
+                        "{} codewords corrected of {} damaged",
+                        code.corrected_codewords,
+                        damage.codewords
+                    );
+                }
             }
             return;
         }
-        // Sampled amiss already, the symbol may be beyond its correction
-        // once corrupted; beside a false group, what a read found other
-        // than the symbol is no evidence of it.
-        if clean_code.corrected_codewords > 0 || clean.len() != 1 || corrupted.len() != 1 {
+        // Past its correction, or sampled amiss already, the symbol may be
+        // refused once damaged; beside a false group, what a read found
+        // other than the symbol is no evidence of it.
+        if !damage.correctable
+            || clean_code.corrected_codewords > 0
+            || clean.len() != 1
+            || damaged.len() != 1
+        {
             return;
         }
-        panic!("read clean as {clean_code:?}, corrupted in {damaged} codewords as {corrupted:?}");
+        panic!(
+            "read clean as {clean_code:?}, damaged in {} codewords as {damaged:?}",
+            damage.codewords
+        );
     }
     let [Err(refusal)] = clean else {
         return;
@@ -521,29 +814,42 @@ fn hold_the_damaged_copy(
     if !refuses_data(refusal) {
         return;
     }
-    if let Some(code) = drawn(corrupted, version) {
-        panic!("refused clean as {refusal:?}, read corrupted as {code:?}");
+    if let Some(code) = damaged.iter().flatten().find(at_the_drawn_format) {
+        panic!("refused clean as {refusal:?}, read damaged as {code:?}");
     }
-    if let [Err(corrupted_refusal)] = corrupted {
+    if damage.correctable
+        && let [Err(damaged_refusal)] = damaged
+    {
         assert!(
-            corrupted_refusal == refusal || *corrupted_refusal == Error::Uncorrectable,
-            "the same refusal: {refusal:?}, {corrupted_refusal:?}"
+            damaged_refusal == refusal || *damaged_refusal == Error::Uncorrectable,
+            "the same refusal: {refusal:?}, {damaged_refusal:?}"
         );
     }
 }
 
+/// The bytes `N` at the front of `bytes` where `asked`, and the rest; `None`
+/// where `bytes` is shorter.
+fn taken<const N: usize>(bytes: &[u8], asked: bool) -> Option<(Option<[u8; N]>, &[u8])> {
+    if !asked {
+        return Some((None, bytes));
+    }
+    let (front, rest) = bytes.split_first_chunk::<N>()?;
+    Some((Some(*front), rest))
+}
+
 /// One run.
 fn exercise(input: &[u8]) {
-    let [first, second, corrupt, data @ ..] = input else {
+    let [first, second, corrupt, rest @ ..] = input else {
         return;
     };
     let level = LEVELS[usize::from(second & 0b11)];
     let mask = (second >> 2) & 0b111;
     if first & 0x80 != 0 {
+        let data = rest;
         let Ok(symbol) = encode(&[Segment::bytes(data)], level, None) else {
             return;
         };
-        let codes = read_back(&symbol);
+        let codes = read_back(image(&Modules::of(&symbol, &[])));
         // As below: more finder-like patterns than the reader takes.
         if codes.is_empty() {
             return;
@@ -562,6 +868,13 @@ fn exercise(input: &[u8]) {
         );
         return;
     }
+    let Some((flips, rest)) = taken::<5>(rest, second & FLIPPED != 0) else {
+        return;
+    };
+    let Some((view, data)) = taken::<4>(rest, second & IN_PERSPECTIVE != 0) else {
+        return;
+    };
+    let (flips, view) = (flips.map(Flips::of).unwrap_or_default(), view.map(View::of));
     let version = (first & 0x3F) % 40 + 1;
     let (Some(count), Some(capacity)) = (
         atomos_qr::data_codewords(version, level),
@@ -576,14 +889,15 @@ fn exercise(input: &[u8]) {
         .take(count)
         .collect();
     let (all, clean) = protected(version, level, mask, &codewords);
-    let read_clean = read_back(&clean);
+    let read_clean = read_back(image(&Modules::of(&clean, &[])));
     hold_to_the_standard(
         &read_clean,
         (version, level, mask),
         &standard(&codewords, version),
     );
-    // Corrupt up to the capacity: places and values from the input's end.
-    let errors = usize::from(*corrupt) % (capacity + 1);
+    // Corrupt up to twice the capacity: places and values from the input's
+    // end.
+    let errors = usize::from(*corrupt) % (2 * capacity + 1);
     let mut corrupted = all.clone();
     for index in 0..errors {
         let draw = data
@@ -603,7 +917,23 @@ fn exercise(input: &[u8]) {
     let Ok(damaged_symbol) = atomos_qr::placed(version, level, mask, &corrupted) else {
         panic!("the corrupted codewords are not placed");
     };
-    hold_the_damaged_copy(&read_clean, &read_back(&damaged_symbol), version, damaged);
+    let modules = Modules::of(
+        &damaged_symbol,
+        &flips.places(version, damaged_symbol.side()),
+    );
+    let damaged_image = match view {
+        Some(view) => seen(&modules, view),
+        None => image(&modules),
+    };
+    hold_the_damaged_copy(
+        &read_clean,
+        &read_back(damaged_image),
+        (version, level, mask),
+        Damage {
+            codewords: damaged,
+            correctable: damaged <= capacity && flips.correctable(version) && view.is_none(),
+        },
+    );
 }
 
 /// The symbol of the data codewords `codewords`, and the codewords with
