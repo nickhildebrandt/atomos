@@ -1145,6 +1145,7 @@ dependencies = [
  "atomos-instance-channel",
  "atomos-instance-listener",
  "atomos-intake",
+ "atomos-intrusion-protocols",
  "atomos-ip-address",
  "atomos-ipp",
  "atomos-jbig2",
@@ -1532,6 +1533,19 @@ dependencies = [
  "atomos-json",
  "jiff",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-intrusion-protocols"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-budget",
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-http",
+ "hex",
  "thiserror",
 ]
 
