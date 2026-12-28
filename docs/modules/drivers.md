@@ -244,16 +244,16 @@ What it holds to:
   radio takes: `CAP_NET_ADMIN` and `CAP_NET_RAW`, netlink, a packet socket
   for the key exchange, an internet socket for the interface's ioctl, local
   sockets for the bus and its control sockets, and `/dev/rfkill`. That
-  scores 2.5, under a ceiling of 2.8, and the running machine is asked
+  scores 2.5 as measured; the running machine is held at the ceiling its drop-in says (`X-AtomosExposure=`, [derived](systemd-unit.md#the-exposure-each-unit-says)) and asked
   (`hardening:confined/wpa_supplicant.service`,
   [measurement 0064](../measurements/0064-a-radio-of-its-own.md)).
 - **And as a user of its own**, `atomos-wpa-supplicant` ([decision
   0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md), point 9):
-  an account with no home, no shell and no password; a second drop-in,
-  written through the [unit module](systemd-unit.md)'s `run_as`, that names
-  the user and hands it the two capabilities the hardening keeps
-  (`AmbientCapabilities=`), its group staying Debian's `netdev`, in which its
-  control sockets are made.
+  an account with no home, no shell and no password; the hardening drop-in,
+  written through the [unit module](systemd-unit.md)'s `harden`, names the
+  user and hands it the two capabilities it keeps (`AmbientCapabilities=`),
+  so that the ceiling derived from the drop-in counts the user; its group
+  stays Debian's `netdev`, in which its control sockets are made.
 - **And called by what drives the radio alone** (decision 0243, point 9,
   amended 2026-12-23): the bus's policy for `fi.w1.wpa_supplicant1` is
   atomos's, whole, in one file,
@@ -284,7 +284,7 @@ What it holds to:
   kernel-cipher sockets (`AF_ALG`: AES-CMAC for private addresses and signed
   writes), `/dev/rfkill`, `/dev/uhid` for a keyboard's or a mouse's reports
   and `/dev/uinput` for a headset's buttons, and its state directory. That
-  scores 2.2 as root, under a ceiling of 2.5, asked of the running machine
+  scored 2.2 as root; it is held at the ceiling its drop-in says (`X-AtomosExposure=`, [derived](systemd-unit.md#the-exposure-each-unit-says)), asked of the running machine
   (`hardening:confined/bluetooth.service`) -- measured but not asked
   running, since it starts only with a controller; the acceptance test gives
   it two virtual ones and asks it there
@@ -292,9 +292,8 @@ What it holds to:
 - **And as a user of its own**, `atomos-bluetoothd` (roadmap M22.104), as
   ChromeOS runs BlueZ: an account with no home, no shell and no password,
   owner of BlueZ's bonds (`/var/lib/bluetooth`, [decision
-  0094](../decisions/0094-one-state-model.md)); the second drop-in of
-  `run_as`, naming the user and handing it the two capabilities the
-  hardening keeps; a bus policy, `/etc/dbus-1/system.d/atomos-bluetoothd.conf`,
+  0094](../decisions/0094-one-state-model.md)); the hardening drop-in naming
+  the user and handing it the two capabilities it keeps; a bus policy, `/etc/dbus-1/system.d/atomos-bluetoothd.conf`,
   granting that user BlueZ's name and the calls bluez 5.82 makes of what
   registered with it on an atomos machine, and nothing more (roadmap
   M4.179): the pairing agent, PipeWire's media endpoints and headset

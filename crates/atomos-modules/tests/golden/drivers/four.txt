@@ -104,18 +104,15 @@ RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK AF_PACKET
 CapabilityBoundingSet=
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+User=atomos-wpa-supplicant
+AmbientCapabilities=
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
 ReadWritePaths=
 DeviceAllow=
 DeviceAllow=/dev/rfkill rw
 RuntimeDirectory=wpa_supplicant
 RuntimeDirectoryPreserve=yes
-== /etc/systemd/system/wpa_supplicant.service.d/91-atomos-user.conf  file, 0644, 0:0
-# Written by atomos: wpa_supplicant.service runs as atomos-wpa-supplicant, with the capabilities its hardening keeps.
-# Changes here are replaced on the next build; change the configuration instead.
-[Service]
-User=atomos-wpa-supplicant
-AmbientCapabilities=
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+X-AtomosExposure=2.2
 == /etc/udev/rules.d/90-atomos-alsa-init.rules  file, 0644, 0:0
 # Written by atomos: each sound card set to its initial state as it appears, by alsactl init, in place of alsa-utils' rule (M4.165).
 # Changes here are replaced on the next build; change the configuration instead.

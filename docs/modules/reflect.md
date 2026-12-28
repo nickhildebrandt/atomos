@@ -123,8 +123,9 @@ source port.
   searches and senders.
 - **Watched** (`WatchdogSec=1min`) and started again after every failure, two
   seconds after the first, waits growing to a minute, and never given up on.
-- `systemd-analyze security` scores each unit 1.4; each is held under 1.7
-  (`hardening:confined/atomos-reflect@mdns.service`,
+- `systemd-analyze security` scores each unit 1.4; each is held under the
+  ceiling its unit says (`X-AtomosExposure=`,
+  `hardening:confined/atomos-reflect@mdns.service`,
   `hardening:confined/atomos-reflect@ssdp.service`).
 
 ## Cut to atomos
@@ -164,7 +165,6 @@ the port the sender is on prevents that, not the reflector.
 | Nothing is written, and no reflector port opened, with one provided network or two with no route between them | Nothing where nothing is reflected |
 | The firewall opens 5353 and 1900 on both networks of a pair, and the search port on the announcer alone | The listener is never searched |
 | A step with no table is refused | Nothing the planner does not produce |
-| `systemd_analyze_scores_the_reflector_s_units_under_their_ceilings` (oracle) | Both units under 1.7 |
 
 **The derivation** (`crates/atomos-config/tests/reflection.rs`): a pair exactly
 for each route between two provided, wired, internet-less networks, one way;

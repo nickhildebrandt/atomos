@@ -154,6 +154,7 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
         AddressFamily::Packet,
     ],
     capabilities: &[Capability::ManageNetwork, Capability::RawSocket],
+    user: systemd::DaemonUser::Account(SUPPLICANT_ACCOUNT),
     writes: &[],
     runtime: Some("wpa_supplicant"),
     state: None,
@@ -297,6 +298,7 @@ pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
         AddressFamily::Alg,
     ],
     capabilities: &[Capability::ManageNetwork, Capability::BindPrivilegedPort],
+    user: systemd::DaemonUser::Account(BLUETOOTH_ACCOUNT),
     writes: &[],
     runtime: None,
     state: Some("bluetooth"),
@@ -653,14 +655,13 @@ fn wireless(build: &mut Build<'_>, country: &str) -> Result<(), Error> {
         "a wireless network is joined through it, which NetworkManager asks for as it starts",
     )?;
     systemd::harden(build.image, &SUPPLICANT)?;
-    // Its own user, given the name on the bus and the two capabilities its
-    // hardening keeps; its group stays Debian's `netdev`, its control
-    // sockets'.
+    // Its own user, which its hardening runs it as with the two capabilities
+    // it keeps, given the name on the bus; its group stays Debian's
+    // `netdev`, its control sockets'.
     account::install(
         build.image,
         &Account::service(&atomos_config::accounts::SUPPLICANT),
     )?;
-    systemd::run_as(build.image, &SUPPLICANT, SUPPLICANT_ACCOUNT)?;
     systemfile::install_value(
         build.image,
         &SystemFile {
@@ -710,15 +711,15 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
         "a Bluetooth controller found starts it, so that its devices can be paired and used",
     )?;
     systemd::harden(build.image, &BLUEZ)?;
-    // Its own user (roadmap M22.104), as ChromeOS runs BlueZ: given the
-    // two capabilities its hardening keeps, BlueZ's name on the bus, and
+    // Its own user (roadmap M22.104), as ChromeOS runs BlueZ, which its
+    // hardening runs it as with the two capabilities it keeps: given
+    // BlueZ's name on the bus, and
     // the devices it opens. Its state directory is its user's as systemd
     // starts it, and kept so on the pool (decision 0094).
     account::install(
         build.image,
         &Account::service(&atomos_config::accounts::BLUETOOTH),
     )?;
-    systemd::run_as(build.image, &BLUEZ, BLUETOOTH_ACCOUNT)?;
     systemfile::install_value(
         build.image,
         &SystemFile {

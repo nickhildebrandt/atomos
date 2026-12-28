@@ -29,8 +29,8 @@ pub const ENGINE_UNIT: &str = "atomos-network-manager-engine";
 
 /// What a breaker gives an engine's unit: the reconciler's capability to
 /// read a link's frames, `CAP_NET_RAW`, ambient and in its bounding set --
-/// an exposure over [`super::ENGINE_EXPOSURE`], as the build's oracle of
-/// the template measures (REQ-PERM-267).
+/// an exposure over the ceiling the template says, which the unit builder
+/// derived from its walls (REQ-PERM-267).
 const GIVEN_RAW_SOCKETS: &str =
     "AmbientCapabilities=CAP_NET_RAW\nCapabilityBoundingSet=CAP_NET_RAW\n";
 
@@ -58,14 +58,7 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
         level: Level::Three,
         origin: Origin::declared("networks.name", first.name.defined.line()),
         // An instance as each connection's is, read from the template.
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "systemd-analyze".to_owned(),
-                "security".to_owned(),
-                format!("--threshold={}", super::ENGINE_EXPOSURE),
-                format!("{ENGINE_UNIT}@0.service"),
-            ],
-        },
+        check: super::hardening::under_its_ceiling(&format!("{ENGINE_UNIT}@0.service")),
     }];
     for network in networks {
         let link = network.name.value.as_str();

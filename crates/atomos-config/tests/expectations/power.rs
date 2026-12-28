@@ -4,7 +4,7 @@
 //! (decision 0202, roadmap M12.104), and claimed alike on each.
 
 use atomos_config::expectations::{
-    Breaker, Check, Expectation, Level, Origin, POWER_EXPOSURE, POWER_SOCKET, POWER_UNIT,
+    Breaker, Check, Expectation, Level, Origin, POWER_SOCKET, POWER_UNIT, under_its_ceiling,
 };
 
 use super::common::claims::{claims, claims_on};
@@ -86,14 +86,7 @@ fn every_image_claims_the_same_power_service_held_under_its_ceiling_and_running(
         let confined = claim(image, claims, &format!("hardening:confined/{POWER_UNIT}"));
         assert_eq!(
             confined.check,
-            Check::CommandSucceeds {
-                argv: vec![
-                    "systemd-analyze".to_owned(),
-                    "security".to_owned(),
-                    format!("--threshold={POWER_EXPOSURE}"),
-                    POWER_UNIT.to_owned(),
-                ],
-            },
+            under_its_ceiling(POWER_UNIT),
             "{image}: the one ceiling"
         );
         claim(image, claims, &format!("hardening:running/{POWER_UNIT}"));

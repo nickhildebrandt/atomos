@@ -117,8 +117,8 @@ the kernel, and the firewall lets out what the machine starts.
   systemd makes up for it, no capability, the file system read-only, no
   privilege to gain, the pseudo devices and no other. `systemd-analyze
   security` scores it 1.7 watching the interface and 1.6 asking
-  `address_from`; it is held under 2.0
-  (`hardening:confined/atomos-dyndns.service`).
+  `address_from`; it is held under the ceiling its unit says
+  (`X-AtomosExposure=`, `hardening:confined/atomos-dyndns.service`).
 - **The secret on no disk.** systemd asks the keyring for it as the unit
   starts, into the unit's own credential directory, in memory; the keyring gives
   it to that unit alone, by the table.
@@ -178,7 +178,6 @@ they ended with, when the minute is over ([measurement
 | The keyring's table gives the unit the block's entry and nothing else, root's alone | The one secret, to the one unit |
 | `libssl3t64` and `ca-certificates` come with every block | The program is linked against the one, and checks every server it asks over TLS -- HTTPS, and DNS over TLS -- against the other |
 | A machine that keeps no domain has none of it; a step that says nowhere the address comes from, or a protocol the program does not speak, is refused | Nothing without the block, and nothing the planner does not produce |
-| `systemd_analyze_scores_the_unit_under_its_ceiling` (oracle) | Both shapes of the unit under 2.0 |
 | The record's breaker waits for the line the program says once it kept the other address, and has it learn the address from the loopback whatever it learnt it from | A breaker that waited for words the program never says would never be done, and one that did not wait would have the record asked before it was broken |
 
 **The provider the prober stands for** (`crates/atomos-testd/tests/provider.rs`,

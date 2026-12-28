@@ -8,6 +8,7 @@
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_modules::systemd::exposure::said;
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{Directories, Exception, Kind, ProgramManifest, Root, User};
 
@@ -29,16 +30,22 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
         "the baseline's set and one call more, in that order: {unit}"
     );
     assert!(unit.contains("Excepted from the baseline"), "{unit}");
-    let baseline = directives(&unit_of(&Service::declared(plain())));
-    for (directive, value) in &baseline {
+    let plain_unit = unit_of(&Service::declared(plain()));
+    for (directive, value) in &directives(&plain_unit) {
         if matches!(
             directive.as_str(),
-            "MemoryDenyWriteExecute" | "ProcSubset" | "RestrictNamespaces" | "SystemCallFilter"
+            "MemoryDenyWriteExecute"
+                | "ProcSubset"
+                | "RestrictNamespaces"
+                | "SystemCallFilter"
+                | "X-AtomosExposure"
         ) {
             continue;
         }
         assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
     }
+    // What it lifts, its ceiling says.
+    assert!(said(&unit) > said(&plain_unit), "{unit}");
 }
 
 /// Verifies: REQ-SEC-235. Technique: exhaustive. Oracle: specification.
@@ -140,10 +147,16 @@ fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_m
         unit.contains("has RestrictRealtime lifted, because setting another user's thread's"),
         "{unit}"
     );
-    let mut baseline = directives(&unit_of(&Service::declared(plain())));
+    let plain_unit = unit_of(&Service::declared(plain()));
+    let mut baseline = directives(&plain_unit);
     baseline.remove("RestrictRealtime");
     baseline.remove("ProtectProc");
+    let mut rendered = rendered;
+    rendered.remove("X-AtomosExposure");
+    baseline.remove("X-AtomosExposure");
     assert_eq!(rendered, baseline);
+    // What it lifts, its ceiling says.
+    assert!(said(&unit) > said(&plain_unit), "{unit}");
 }
 
 /// Requirement: a unit that makes the places of its account's home as that

@@ -131,16 +131,6 @@ const A_32_BIT_PROGRAM: &str = "\\177\\105\\114\\106\\001\\001\\001\\000\\000\\0
 \\000\\000\\000\\000\\000\\200\\004\\010\\000\\200\\004\\010\\135\\000\\000\\000\\135\\000\\000\\000\
 \\005\\000\\000\\000\\000\\020\\000\\000\\270\\001\\000\\000\\000\\061\\333\\315\\200";
 
-/// The most `systemd-analyze security` may score the resolver at, in tenths:
-/// what atomos's own unit of Unbound has to keep it under (Q-091). Debian's
-/// unit, which atomos does not ship, scores 9.4, root with everything root
-/// has; atomos's 1.7 -- its own account from its first instruction, binding
-/// port 53 and nothing more (measured with systemd 257, 2026-12-23,
-/// measurement 0225). 1.9 leaves the room a systemd update moving a weight
-/// needs, and none for the same unit started as root (2.0) or granted what
-/// becoming its own account took before (2.1).
-pub const RESOLVER_EXPOSURE: u32 = 19;
-
 /// Where [`RESOLVER_UNIT`] is written: the one unit of Unbound's in an
 /// image (Q-091, the owner, 2026-12-23 07:20).
 #[must_use]
@@ -164,218 +154,19 @@ pub const RESOLVER_NOT_UNPACKED: [&str; 5] = [
     "/etc/insserv.conf.d/unbound",
 ];
 
-/// The ceiling for the DHCP server of a network, Kea, in tenths: Debian's
-/// unit, which starts it as its own user and confines nothing else, scores
-/// 9.1; atomos's unit of each network's Kea, under the baseline, 1.9 -- its
-/// own user still, with port 67 and the raw socket a client without an
-/// address is answered on (Q-091). 2.2 leaves the room a systemd update
-/// moving a weight needs.
-pub const DHCP_EXPOSURE: u32 = 22;
-
 /// The service that tells the resolver the names of the leases, where a
 /// network this machine serves has a pool: the name its unit is written
 /// under, by the `kea` module.
 pub const NAMING: &str = "atomos-lease-names";
-
-/// The ceiling for `atomos-lease-names`, the service that tells the resolver
-/// the names of the leases, in tenths: a unit of atomos's own, written
-/// through the unit module and so under its baseline, as a user systemd makes
-/// up for it on local sockets alone, in Kea's group and Unbound's, scoring
-/// 1.0. 1.3 leaves the room a systemd update moving a weight needs, as the
-/// other ceilings do.
-pub const NAMING_EXPOSURE: u32 = 13;
-
-/// The ceiling for the network backend, [`BACKEND_UNIT`]: Debian's unit
-/// scores 7.8, the drop-in brings it to 3.1 (Q-091).
-pub const BACKEND_EXPOSURE: u32 = 35;
-
-/// The ceiling for the keyring, `atomos-keyring`, in tenths: a unit of
-/// atomos's own, written confined from the start, scoring 0.9 -- root, as
-/// NetworkManager's secret agent has to be, and on local sockets alone. 1.2
-/// leaves the room a systemd update moving a weight needs, as the other
-/// ceilings do.
-pub const KEYRING_EXPOSURE: u32 = 12;
-
-/// The ceiling for `atomos-dyndns`, in tenths: a unit of atomos's own,
-/// written through the unit module and so under its baseline, scoring 1.7 --
-/// a user systemd makes up for it, the internet, and netlink where it watches
-/// the exposed network's interface; 1.6 without. 2.0 leaves the room a
-/// systemd update moving a weight needs, as the other ceilings do.
-pub const DYNDNS_EXPOSURE: u32 = 20;
-
-/// The ceiling for `atomos-node-journal`, the shipper of the machine's
-/// journal to the project's telemetry receiver (roadmap M7.5), in tenths: a
-/// unit of atomos's own, written through the unit module and so under its
-/// baseline, scoring 1.7 -- its own account, in the journal's group, the
-/// internet, its state directory alone (systemd 257, `systemd-analyze
-/// security --offline`, 2026-12-20, the journal in memory and on a pool
-/// alike). 2.0 leaves the room a systemd update moving a weight needs, as
-/// the other ceilings do.
-pub const TELEMETRY_EXPOSURE: u32 = 20;
-
-/// The ceiling for `atomos-k3s-authorities`, which lays the cluster's
-/// authorities down for k3s on a member of a site's cluster (decision
-/// 0148), in tenths: a oneshot of atomos's own, written through the unit
-/// module and so under its baseline, scoring 1.1 -- root, as the
-/// authorities are root's alone, with no network and no capability (the
-/// effect's rehearsal on QEMU, systemd 257, 2026-12-24). 1.4 leaves the
-/// room a systemd update moving a weight needs, as the other ceilings do.
-pub const K3S_AUTHORITIES_EXPOSURE: u32 = 14;
-
-/// The ceiling for `atomos-node-metrics`, the shipper of the machine's
-/// metrics (roadmap M7.2), in tenths: a unit of atomos's own, written
-/// through the unit module and so under its baseline -- the journal
-/// shipper's account, the internet, its state directory, and the
-/// providers' sockets in `/run/systemd/report` -- scoring 1.6 (systemd
-/// 257, `systemd-analyze security --offline`, 2026-12-23), held where the
-/// journal shipper is, whose confinement it shares but for the journal's
-/// group: 2.0 leaves the room a systemd update moving a weight needs.
-pub const TELEMETRY_METRICS_EXPOSURE: u32 = 20;
-
-/// The ceiling for each provider of metrics' service, an instance a
-/// connection to its socket (roadmap M7.2), in tenths: a unit of atomos's
-/// own, written through the unit module and so under its baseline -- its
-/// declared account, no network, no address family, of `/run` what it reads
-/// alone -- scoring 1.1 for the brake's, which runs as root (systemd 257,
-/// `systemd-analyze security --offline`, 2026-12-23, the instance
-/// `atomos-brake-metrics@0.service`; the sets', as the feeds' account, 0.8).
-/// 1.5 leaves the room a systemd update
-/// moving a weight needs, as the other ceilings do.
-pub const TELEMETRY_PROVIDER_EXPOSURE: u32 = 15;
-
-/// The ceiling for `atomos-node-isolation`, the observer of the networks
-/// kept apart that a machine is a client of (roadmap M5.74), in tenths: a
-/// unit of atomos's own, written through the unit module and so under its
-/// baseline, scoring 1.2 -- a user systemd makes up for it, the machine's
-/// network namespace, netlink and local sockets alone, no address of IP's,
-/// no capability (systemd 257, `systemd-analyze security --offline`,
-/// 2026-12-25). 1.5 leaves the room a systemd update moving a weight needs,
-/// as the other ceilings do.
-pub const ISOLATION_EXPOSURE: u32 = 15;
-
-/// The ceiling for `atomos-feeds`, the fetcher of the DNS threat feeds
-/// (decision 0089), in tenths: a unit of atomos's own, written through the
-/// unit module and so under its baseline, scoring 1.6 -- its own account,
-/// the internet, its state directory alone. 1.9 leaves the room a systemd
-/// update moving a weight needs, as the other ceilings do.
-pub const THREATS_EXPOSURE: u32 = 19;
-
-/// The ceiling for `atomos-feeds-load`, which has the resolver read a feed's
-/// zone again, in tenths: a unit of atomos's own, written through the unit
-/// module and so under its baseline, scoring 1.0 -- a user systemd makes up
-/// for it, in Unbound's group, on local sockets alone. 1.3 leaves the room a
-/// systemd update moving a weight needs, as the lease names' does from the
-/// same score.
-pub const THREATS_LOADER_EXPOSURE: u32 = 13;
-
-/// The ceiling for `atomos-feeds-sets`, which fills the firewall's sets
-/// from the lists kept and the image's floor and forgets the connections
-/// they cover (decision 0092), in tenths: a unit of atomos's own, written
-/// through the unit module and so under its baseline, scoring 1.7 -- an
-/// account of its own, whose runtime directory outlasts a run, with netlink
-/// alone in the machine's network namespace and the one capability that
-/// changes the firewall and its connection tracker (systemd 257,
-/// 2026-12-15). 2.0 leaves the room a systemd update moving a weight needs,
-/// as the other ceilings do.
-pub const THREATS_SETS_EXPOSURE: u32 = 20;
-
-/// The ceiling for `atomos-ingress.service`, which loads the XDP program
-/// and pins it (decision 0086), in tenths: a oneshot of atomos's own,
-/// written through the unit module and so under its baseline, scoring 1.2
-/// -- the account that owns the pins, `CAP_BPF` and `CAP_NET_ADMIN`, a
-/// network namespace of its own, and the `bpf` call (systemd 257,
-/// `systemd-analyze security --offline`, 2026-12-16). 1.5 leaves the room
-/// a systemd update moving a weight needs, as the other ceilings do.
-pub const INGRESS_EXPOSURE: u32 = 15;
-
-/// The ceiling for `atomos-ingress@<network>.service`, which attaches the
-/// program for a network, and for `atomos-ingress-card@<network>-<number>.service`,
-/// which judges a bond's networks on its card: as the loader's, in the
-/// machine's network namespace with no address family, scoring 1.6; 1.9
-/// the ceiling. The two are confined alike, every directive
-/// `systemd-analyze security` weighs the same (the unit module's
-/// `privileged` shape, `crates/atomos-modules/src/ingress.rs`).
-pub const INGRESS_ATTACH_EXPOSURE: u32 = 19;
-
-/// The ceiling for `atomos-ingress-clients.service`, which tells the
-/// program the clients that hold a lease: a user of the moment with no
-/// capability and no network, and the `bpf` call, scoring 1.0; 1.3 the
-/// ceiling.
-pub const INGRESS_CLIENTS_EXPOSURE: u32 = 13;
-
-/// The ceiling for `atomos-reflect@mdns.service`, the reflector of
-/// multicast DNS (roadmap M5.68), in tenths: a unit of atomos's own,
-/// written through the unit module and so under its baseline, scoring 1.4
-/// -- a user of the moment with no capability and no device, local sockets
-/// and IPv4's alone in the machine's network namespace (systemd 257,
-/// `systemd-analyze security --offline`, 2026-12-22). 1.7 leaves the room a
-/// systemd update moving a weight needs, as the other ceilings do.
-pub const REFLECT_MDNS_EXPOSURE: u32 = 17;
-
-/// The ceiling for `atomos-reflect@ssdp.service`, the reflector of SSDP: the
-/// same unit for another protocol, scoring 1.4 as well; 1.7 the ceiling.
-pub const REFLECT_SSDP_EXPOSURE: u32 = 17;
-
-/// The ceiling for the time service's steerer, `atomos-time-steer.service`
-/// (decision 0207): `CAP_SYS_TIME` alone, no network, its socket and the
-/// time service's file all it reaches, scoring 1.3 (`systemd-analyze
-/// security --offline`, 2026-12-22); 1.6 leaves the room a systemd update
-/// moving a weight needs, as the other ceilings do.
-pub const TIME_STEERER_EXPOSURE: u32 = 16;
-
-/// The ceiling for its synchronising process, `atomos-time.service`: an
-/// account of its own with no capability at all, the internet its one
-/// reach, scoring 1.7 -- 2.0 on a virtual machine, where it reads the
-/// hypervisor's clock, a device (measured as the steerer); 2.3 the ceiling.
-pub const TIME_SYNCHRONISER_EXPOSURE: u32 = 23;
-
-/// The ceiling for its waiter, `atomos-time-wait.service`: what provides
-/// `time-sync.target`, with no capability and no network, reading the
-/// kernel's state of the clock alone, scoring 1.0 (measured as the
-/// steerer); 1.3 the ceiling.
-pub const TIME_WAITER_EXPOSURE: u32 = 13;
-
-/// The ceiling for its server, `atomos-time-serve.service` (roadmap
-/// M5.155): an account of its own with no capability at all and no network
-/// of its own -- its sockets systemd's, handed to it -- scoring 0.7 on a
-/// real machine and a virtual one alike (systemd 257, `systemd-analyze
-/// security --offline`, 2026-12-22). 1.0 leaves the room a systemd update
-/// moving a weight needs, as the other ceilings do.
-pub const TIME_SERVER_EXPOSURE: u32 = 10;
-
-/// The ceiling for the journal's retention, `atomos-time-retain-journal.service`
-/// (decision 0295), on every machine: root, as journald's directories are
-/// root's, with no capability and no network, those directories all it
-/// writes, scoring 1.2 (systemd 257, `systemd-analyze security --offline`,
-/// 2026-12-23); 1.5 leaves the room a systemd update moving a weight needs,
-/// as the other ceilings do.
-pub const TIME_RETENTION_EXPOSURE: u32 = 15;
 
 /// The unit of the journal's retention (decision 0295).
 fn retention_unit() -> String {
     format!("{}.service", crate::schema::journal::RETENTION)
 }
 
-/// The ceiling for the radio's supplicant, `wpa_supplicant`, in tenths: Debian's
-/// unit scores 9.6, root with everything root has; the drop-in brings it to
-/// 2.5 -- root still then, with the two network capabilities driving a radio
-/// needs (measurement 0064) -- and it runs as a user of its own since
-/// (decision 0243), which only lowers the score. 2.8 leaves the room a
-/// systemd update moving a weight needs.
-pub const SUPPLICANT_EXPOSURE: u32 = 28;
-
 /// The unit of the grant of realtime scheduling (decision 0253), which the
 /// desktop module lays on every machine with a desktop session.
 pub const REALTIME_UNIT: &str = "atomos-realtime.service";
-
-/// The ceiling for [`REALTIME_UNIT`], in tenths: a unit of atomos's own,
-/// written through the unit module and so under its baseline, scoring 1.2
-/// -- its own account with `CAP_SYS_NICE` alone, no network, local sockets
-/// alone, and `RestrictRealtime=` and `ProtectProc=` lifted, as setting
-/// another user's thread's policy needs (systemd 257,
-/// `systemd-analyze security --offline`, 2026-12-23). 1.5 leaves the room
-/// a systemd update moving a weight needs, as the other ceilings do.
-pub const REALTIME_EXPOSURE: u32 = 15;
 
 /// The unit that finds what a desktop machine draws with before each start
 /// of its person's session (the coordinator's ruling of 2026-12-24), which
@@ -384,158 +175,38 @@ pub const REALTIME_EXPOSURE: u32 = 15;
 /// the card, and exits.
 pub const DRAWING_UNIT: &str = "atomos-drawing.service";
 
-/// The ceiling for [`DRAWING_UNIT`], in tenths: a unit of atomos's own,
-/// written through the unit module and so under its baseline, scoring 1.3
-/// -- its own account in the render group, no capability, the first
-/// GPU's render node its one device, netlink for udev's word that a card
-/// came and a local socket to tell systemd it is ready its two kinds of
-/// socket, and the host's network namespace, where udev says it (systemd
-/// 257, `systemd-analyze security --offline`, 2026-12-24; 1.3 again with
-/// the local socket, 2026-12-25). 1.6 leaves the room a systemd update
-/// moving a weight needs, as the other ceilings do.
-pub const DRAWING_EXPOSURE: u32 = 16;
-
 /// The login screen's compositor's unit (roadmap M22.366, Q-652), which
 /// the desktop module lays wherever a desktop opens a session: installed,
 /// started by the wiring's boot to the login screen.
 pub const GREETER_SESSION_UNIT: &str = "atomos-greeter-session.service";
 
-/// The ceiling for [`GREETER_SESSION_UNIT`], in tenths: a unit of atomos's
-/// own, written through the unit module and so under its baseline, scoring
-/// 1.1 -- the compositor as the login screen's account in a session of the
-/// greeter class, no capability, the devices logind hands it, netlink for
-/// udev and local sockets alone, as the person's session's unit scores
-/// (systemd 257, `systemd-analyze security --offline`, 2026-12-25). 1.4
-/// leaves the room a systemd update moving a weight needs, as the other
-/// ceilings do.
-pub const GREETER_SESSION_EXPOSURE: u32 = 14;
-
 /// The login screen's unit (roadmap M22.366, Q-652), which the desktop
 /// module lays beside its compositor's.
 pub const GREETER_UNIT: &str = "atomos-greeter.service";
-
-/// The ceiling for [`GREETER_UNIT`], in tenths: a unit of atomos's own,
-/// written through the unit module and so under its baseline, scoring 0.8
-/// -- the greeter as its own account, no capability, the GPU's render node
-/// its one device, local sockets alone and no network of its own (systemd
-/// 257, `systemd-analyze security --offline`, 2026-12-25). 1.1 leaves the
-/// room a systemd update moving a weight needs, as the other ceilings do.
-pub const GREETER_EXPOSURE: u32 = 11;
 
 /// The clipboard history's unit (D-20261224-1413-13, roadmap M22.161),
 /// which the desktop module lays in the person's session beside the
 /// shell's parts.
 pub const CLIPBOARD_HISTORY_UNIT: &str = "atomos-clipboard-history.service";
 
-/// The ceiling for [`CLIPBOARD_HISTORY_UNIT`], in tenths: a unit of
-/// atomos's own, written through the unit module and so under its
-/// baseline, scoring 0.8 -- the person's own account, no capability, no
-/// device, local sockets alone and no network, its memory kept out of
-/// swap and no core written (systemd 257, `systemd-analyze security
-/// --offline`, 2026-12-26, atomos-build8). 1.1 leaves the room a systemd
-/// update moving a weight needs, as the other ceilings do.
-pub const CLIPBOARD_HISTORY_EXPOSURE: u32 = 11;
-
 /// The power service's unit (decision 0202), which the sleep module lays
 /// on every machine, whatever its image (Q-631, roadmap M12.104), and which
 /// starts at boot.
 pub const POWER_UNIT: &str = "atomos-power.service";
-
-/// The ceiling for [`POWER_UNIT`], in tenths: a unit of atomos's own,
-/// written through the unit module and so under its baseline, scoring
-/// 1.0 -- root without a capability in a PID namespace of its own, no
-/// device, local sockets and netlink alone, of `/sys` the processors' knobs
-/// and the platform profile writable (systemd 257,
-/// `systemd-analyze security --offline`, 2026-12-24, atomos-build13). 1.3
-/// leaves the room a systemd update moving a weight needs, as the other
-/// ceilings do.
-pub const POWER_EXPOSURE: u32 = 13;
-/// The ceiling for a link's engine of the atomos Network Manager, an
-/// instance of `atomos-network-manager-engine@.service` (roadmap M21.6),
-/// in tenths, derived from its directives rather than measured with room:
-/// a user of the moment with no capability, no network and no address
-/// family, `@privileged` and `@resources` refused, leaves open only what
-/// the unit module's baseline leaves every unit -- the host's root
-/// directory (0.1), the other users (0.2) and the clock's device to read
-/// (0.1) --, 0.4 in `systemd-analyze security --offline`'s weights
-/// (systemd 257, 2026-12-25), which is what it scores. No room above it:
-/// either capability its reconciler holds puts it over -- `CAP_NET_RAW`
-/// at 0.5, `CAP_NET_ADMIN` at 0.6 --, and a systemd that weighs anew is
-/// derived anew.
-pub const ENGINE_EXPOSURE: u32 = 4;
-
-/// The ceiling for the unit that makes the places of a desktop person's
-/// home their session sees ([`crate::schema::desktop::places_unit`]), in
-/// tenths: a unit of atomos's own, written through the unit module and so
-/// under its baseline but for its named case, `ProtectHome=` narrowed to
-/// `tmpfs` with its account's own home bound in over it, scoring 0.8 --
-/// the person's account, no capability, no socket, no device (systemd 257,
-/// `systemd-analyze security --offline`, 2026-12-26, atomos-build5; its
-/// oracle in the
-/// modules' `tests/desktop.rs`). 1.2 leaves the room a systemd update
-/// moving a weight needs, as the other ceilings do.
-pub const PLACES_EXPOSURE: u32 = 12;
-
-/// The ceiling for Bluetooth's daemon, `bluetoothd`, in tenths: Debian's
-/// unit scores 6.0 -- root, its capabilities bound to the two it keeps
-/// here, every address family, device and system call open; the drop-in
-/// brings it to 2.2 as root, with `CAP_NET_ADMIN` and
-/// `CAP_NET_BIND_SERVICE`, local, Bluetooth and kernel-cipher sockets, and
-/// `/dev/rfkill`, `/dev/uhid` and `/dev/uinput` (measurement 0161), and
-/// its own user (roadmap M22.104) to 2.0. 2.5 leaves the room a systemd
-/// update moving a weight needs.
-pub const BLUETOOTH_EXPOSURE: u32 = 25;
 
 /// The unit of a desktop's session manager (decision 0209), which the
 /// desktop module lays for the person its session opens for, run as them in
 /// their account's slice.
 pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 
-/// The ceiling for [`SESSION_MANAGER_UNIT`], in tenths: a unit of atomos's
-/// own, written through the unit module and so under its baseline, scoring
-/// 0.8 -- the person's account, no capability, local sockets alone, nothing
-/// of the baseline lifted (systemd 257, `systemd-analyze security
-/// --offline`, 2026-12-24). 1.0 leaves the room a systemd update moving a
-/// weight needs, as the other ceilings do.
-pub const SESSION_MANAGER_EXPOSURE: u32 = 10;
-
-/// The ceiling for the disks' watcher, `smartd`, in tenths: Debian's unit
-/// scores 9.4, root with everything root has; the drop-in brings it to 2.2 --
-/// root still, with the two capabilities asking a disk takes and the disks to
-/// read (V5). 2.5 leaves the room a systemd update moving a weight needs.
-pub const SMART_EXPOSURE: u32 = 25;
-
-/// The ceiling for ZFS's event daemon, `zed`, in tenths (decision 0054):
-/// OpenZFS's unit scores 9.4, root with everything root has; the drop-in
-/// brings it to 2.0 -- root still, with what reading the pools' events
-/// takes, `/dev/zfs` and the disks, and netlink, over which udev says that a
-/// disk came or went. 2.5 leaves the room a systemd update moving a weight
-/// needs.
-pub const ZED_EXPOSURE: u32 = 25;
-
-/// The ceiling for the units that size what the kernel holds for the
-/// machine's memory at every start, `atomos-zfs-arc.service` and
-/// `atomos-connection-table.service`, in tenths: units of atomos's own,
-/// written through the unit module and so under its baseline -- root, for
-/// files root owns (`Root::Sizing`), holding no capability, no address
-/// family and no network, writing one or two named files alone -- scoring
-/// 1.1 each (systemd 257, `systemd-analyze security --offline`,
-/// 2026-12-23). 1.4 leaves the room a systemd update moving a weight needs,
-/// as the other ceilings do.
-pub const SIZING_EXPOSURE: u32 = 14;
-
-/// The ceiling for the scan service, `atomos-scand` (decision 0224), in
-/// tenths: a unit of atomos's own, written through the unit module and so
-/// under its baseline, scoring 1.4 -- its own account, no capability and no
-/// device, the local networks alone over IP and netlink, in the machine's
-/// network namespace (systemd 257, `systemd-analyze security --offline`,
-/// 2026-12-23). 1.7 leaves the room a systemd update moving a weight needs,
-/// as the other ceilings do, within SC-18's 2.0.
-pub const SCAN_EXPOSURE: u32 = 17;
-
-// SC-18 holds the scan service at 2.0 at most: a ceiling above it would let
-// a unit through that the requirement refuses.
-const _: () = assert!(SCAN_EXPOSURE <= 20);
+/// The key a unit atomos writes, or a drop-in it lays over a package's
+/// unit, says its exposure ceiling under, as `systemd-analyze security`
+/// prints a score -- `X-AtomosExposure=1.2`: the score the unit's walls
+/// earn, derived by the unit builder from what it writes and never kept by
+/// hand (the architecture review's round 4, F-B4). A key systemd reads past,
+/// as every key that starts `X-` (systemd.unit(5)); the running machine reads
+/// it (`hardening:exposure/every_unit_held`, `hardening:confined/<unit>`).
+pub const CEILING: &str = "X-AtomosExposure";
 
 /// The name of the drop-in that confines a package's unit, beside the
 /// unit, for a daemon of the machine's or a person's alike: after the unit
@@ -1143,222 +814,25 @@ pub struct Debt {
     pub until: &'static str,
 }
 
-/// The units held by no exposure ceiling yet, each a debt row ([`Debt`]).
-///
-/// What ends them all is one piece of work: the unit builder derives each
-/// unit's ceiling from its typed grants and writes it into the unit
-/// (`X-AtomosExposure=`; the architecture review's round 4, F-B4, briefed as
-/// `unitexposure`), and `hardening:exposure/every_unit_held` reads it there. Until then a
-/// ceiling is a constant of this file, and a unit without one is a row
-/// here, never a silent pass.
-pub const UNHELD: &[Debt] = &[
-    Debt {
-        unit: "atomos-pool-*.service",
-        reason: "the storage module's units that make, import, reserve room on and open a pool: \
-             root with the ZFS device, under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-scrub-*.service",
-        reason: "the storage module's monthly scrub of a pool: under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-trim-*.service",
-        reason: "the storage module's trim of a pool: under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-device-errors-*.service",
-        reason: "the storage module's watcher of a pool's device errors: under the baseline, never \
-             measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-early-key.service",
-        reason: "the storage module's unit that loads a pool's early key into its early \
-             datasets, or makes them with it: root, under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-ssh-host-key-*.service",
-        reason: "the ssh module's host key agent and the units that open, seal and lay out its key \
-             (measured 0.8 for the agent by the review, never written)",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-backup-*.service",
-        reason: "the backup module's endpoint, delegation and thinning units: under the baseline, \
-             never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: "atomos-restore-*.service",
-        reason: "the backup module's units that fetch a dataset back from its hub, check it and release \
-             it: under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: "atomos-ingress-assessment.service",
-        reason: "the ingress module's assessment of the XDP program (measured 1.4 by the review, \
-             never written)",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: "atomos-node-health.service",
-        reason: "the health module's watch of the sensors and the memory's errors: under the \
-             baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-ptp-kvm.service",
-        reason: "the time module's hypervisor clock: under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-desktop.service",
-        reason: "the desktop module's session of a desktop: its person's session, under the \
-             baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: atomos_programs::SHELL_UNITS,
-        reason: "the desktop module's parts of the desktop shell, one unit each in a person's \
-             session (D-20261222-2030): under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: "atomos-wake.service",
-        reason: "the desktop module's alarm service, which holds CAP_WAKE_ALARM (measured 1.1 by \
-             the review, never written)",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: "atomos-*-console.service",
-        reason: "the holder of a compositor's session's console, a desktop's or a kiosk's \
-             (decision 0293, rule 2): root with no capability and no socket, under the baseline; \
-             measured 1.1 offline by the block consolekept, never written",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: "atomos-kiosk.service",
-        reason: "the kiosk module's session: under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: "atomos-kiosk-program.service",
-        reason: "the kiosk module's program, started in the kiosk's session: under the baseline, never \
-             measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: "atomos-early-unlock.service",
-        reason: "written by the engine as raw text, with a copy of the baseline of its own (the \
-             review's F-B5), never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-vault-*.service",
-        reason: "the vault's units at boot that lay out its directory, mark it, open it with the TPM and \
-             seal it again: root, under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-ask-password-serial.service",
-        reason: "the vault's passphrase asked on the serial console at boot: under the baseline, never \
-             measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: "atomos-consoles.service",
-        reason: "the desktop module's consoles on the screen, as root, where emergency or rescue mode \
-             starts or the desktop's session failed for good: under the baseline, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
-        unit: "atomos-update-*.service",
-        reason: "the updater's units, written by the engine as raw text with a copy of the \
-             baseline of their own (the review's F-B5; measured 0.8 for the receiver and 1.1 for a \
-             writer), never written",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-    Debt {
-        unit: "atomos-setup*.service",
-        reason: "atomos Setup's install program and the start after it (roadmap M8.29): written \
-             through the unit module under its baseline, root's with no capability and no socket, \
-             run in atomos Setup alone, never measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-01-15",
-    },
-];
-
-/// What settles every row of [`UNHELD`]: each ceiling derived by the unit
-/// builder from the unit's own grants, never kept by hand.
-const UNMEASURED: &str = "the architecture review's round 4, finding F-B4 (2026-12-22): each \
-     unit's ceiling derived by the unit builder from its grants and written into the unit";
-
-/// How a service unit's exposure is held on a machine
-/// ([`holding`]).
+/// How a service unit's exposure is held on a machine ([`holding`]):
+/// every way but a grant's and a package's own is the ceiling the unit
+/// itself says ([`CEILING`]), which the unit builder derived from its walls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnitHolding {
-    /// Under a ceiling, in tenths, which its own claim holds it to
-    /// (`hardening:confined/<unit>`, `services:confined/<name>`).
-    Ceiling(u32),
+    /// Under the ceiling its unit says, by a claim of its own, beside the
+    /// claim that it runs (`hardening:confined/<unit>`,
+    /// `services:confined/<name>`).
+    Claimed,
+    /// Under the ceiling its unit says, by the claim that holds every unit
+    /// of the machine (`hardening:exposure/every_unit_held`), which fails
+    /// one that says none.
+    Written,
     /// Run as its package ships it, for the reason [`AS_SHIPPED`] gives
     /// (Q-091).
     AsShipped(&'static str),
     /// Excepted from the baseline whole by a grant of CONTRIBUTING §15
     /// ([`Excepted`]).
     Excepted(Excepted),
-    /// A debt row of [`UNHELD`].
-    Unheld(&'static Debt),
-    /// By nothing: the claim fails.
-    Nothing,
 }
 
 /// A unit whose confinement a grant of CONTRIBUTING §15 lifts whole, so
@@ -1411,29 +885,29 @@ impl Excepted {
     }
 }
 
-/// Every unit a machine of `config` holds under an exposure ceiling, with
-/// the ceiling, in tenths: the daemons atomos confines (the confined units) and
-/// the services the configuration declares (`services:confined/<name>`).
+/// Every unit a machine of `config` holds under the ceiling it says by a
+/// claim of its own: the daemons atomos confines (`hardening:confined/<unit>`) and the
+/// services the configuration declares (`services:confined/<name>`).
 #[must_use]
-pub fn ceilings(config: &Config) -> Vec<(String, u32)> {
+pub fn claimed(config: &Config) -> Vec<String> {
     let mut out = confined(config);
     out.extend(
         config
             .services
             .iter()
-            .map(|service| (service.unit(), super::services::SERVICE_EXPOSURE)),
+            .map(crate::schema::services::Service::unit),
     );
     out
 }
 
-/// How `unit` is held on a machine of `config`: by its ceiling, by a
-/// grant that lifts its baseline whole, as its package ships it, by a debt
-/// row -- each in that order, as the running machine asks
-/// (`hardening:exposure/every_unit_held`) -- or by nothing.
+/// How `unit` is held on a machine of `config`: by its own claim, by a
+/// grant that lifts its baseline whole, as its package ships it -- each in
+/// that order, as the running machine asks
+/// (`hardening:exposure/every_unit_held`) -- or by the ceiling it says.
 #[must_use]
 pub fn holding(config: &Config, unit: &str) -> UnitHolding {
-    if let Some((_, ceiling)) = ceilings(config).into_iter().find(|(held, _)| held == unit) {
-        return UnitHolding::Ceiling(ceiling);
+    if claimed(config).iter().any(|held| held == unit) {
+        return UnitHolding::Claimed;
     }
     if let Some(case) = Excepted::on(config)
         .into_iter()
@@ -1441,21 +915,15 @@ pub fn holding(config: &Config, unit: &str) -> UnitHolding {
     {
         return UnitHolding::Excepted(case);
     }
-    if let Some((_, why)) = AS_SHIPPED
+    AS_SHIPPED
         .iter()
         .find(|(pattern, _)| pattern_matches(pattern, unit))
-    {
-        return UnitHolding::AsShipped(why);
-    }
-    UNHELD
-        .iter()
-        .find(|row| pattern_matches(row.unit, unit))
-        .map_or(UnitHolding::Nothing, UnitHolding::Unheld)
+        .map_or(UnitHolding::Written, |(_, why)| UnitHolding::AsShipped(why))
 }
 
 /// Whether `unit` is matched by `pattern`, a `case` pattern whose one
 /// special character is `*`, any run of characters -- the patterns of
-/// [`AS_SHIPPED`] and [`UNHELD`], which the running machine reads as
+/// [`AS_SHIPPED`] and [`UNPROFILED`], which the running machine reads as
 /// `sh` does.
 #[must_use]
 pub fn pattern_matches(pattern: &str, unit: &str) -> bool {
@@ -1477,10 +945,10 @@ pub fn pattern_matches(pattern: &str, unit: &str) -> bool {
     rest.len() >= last.len() && rest.ends_with(last)
 }
 
-/// Every service unit of the machine held under its exposure ceiling, run as
-/// its package ships it for a reason written down, or a debt row: asked of
-/// systemd on the running machine, and every unit that is none of them
-/// named in the answer with its score, as every debt row's unit is.
+/// Every service unit of the machine held under the exposure ceiling it
+/// says, or run as its package ships it for a reason written down: asked
+/// of systemd on the running machine, and every unit that is neither, or
+/// scores above the ceiling it says, named in the answer with its score.
 ///
 /// Which units: every service `systemctl` lists as running -- a daemon,
 /// whoever's unit it is -- and every unit atomos wrote, under
@@ -1491,11 +959,13 @@ pub fn pattern_matches(pattern: &str, unit: &str) -> bool {
 /// is a unit of the test's own, which a test image adds in the test's slice
 /// (`atomos_test_world::TEST_SLICE`) and a shipped image never carries: the
 /// daemon that asks the claims and runs their breakers, as root, and the
-/// access points it stands for. A unit a grant of CONTRIBUTING §15 lifts
-/// the baseline of whole ([`Excepted`]) is not scored, which would measure
-/// the grant: it is held to running from the file atomos wrote under
-/// `/etc/systemd/system`, no link, with no drop-in beside it -- the unit the
-/// grant was given for, and nothing laid over it.
+/// access points it stands for. Nor one held by a claim of its own
+/// ([`claimed`]), which asks the same of it beside whether it runs. A unit
+/// a grant of CONTRIBUTING §15 lifts the baseline of whole ([`Excepted`])
+/// is not scored, which would measure the grant: it is held to running
+/// from the file atomos wrote under `/etc/systemd/system`, no link, with no
+/// drop-in beside it -- the unit the grant was given for, and nothing laid
+/// over it.
 ///
 /// What the score counts: `systemd-analyze security`'s exposure, from 0.0
 /// to 10.0, the weighted sum of about eighty settings of the unit that
@@ -1504,42 +974,34 @@ pub fn pattern_matches(pattern: &str, unit: &str) -> bool {
 /// use, what of the file system it sees -- as systemd 257 weighs them. It
 /// measures the confinement systemd lays around the process, not the
 /// program: `sshd`'s own separation of privileges and an `AppArmor` profile
-/// count for nothing in it. The score itself is held per unit, by the
-/// unit's own claim against its ceiling; this claim holds that no unit is
-/// left without one.
+/// count for nothing in it. The ceiling is what the unit says under
+/// [`CEILING`], in its own file or the drop-in atomos laid over a
+/// package's: the score its walls earned as the build wrote them, derived
+/// by the unit builder -- so that a wall gone on the machine, a drop-in laid
+/// over it, is a score above it.
 ///
 /// A machine whose units systemd cannot list, or cannot say the slice of,
 /// fails it: what could not be asked was not seen to be held.
 ///
 /// Verifies: STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e). Class P: every
-/// unit of the machine, read from systemd, classified -- under a ceiling,
-/// whose bound the unit's own claim holds, run as shipped for a reason, or
-/// a debt row -- and none left over.
+/// unit of the machine, read from systemd, classified -- held by a claim of
+/// its own, under the ceiling it says, or run as shipped for a reason -- and
+/// none left over.
 fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
-    let held = ceilings(config)
-        .into_iter()
-        .map(|(unit, _)| unit)
-        .collect::<Vec<_>>()
-        .join(" ");
+    let held = claimed(config).join(" ");
     let shipped = AS_SHIPPED
         .iter()
         .map(|(pattern, _)| *pattern)
         .collect::<Vec<_>>()
         .join("|");
-    // One arm for each debt row: no row, no arm, and a `case` of none.
-    let debt = UNHELD.iter().fold(String::new(), |mut arms, row| {
-        arms.push_str("\x20 ");
-        arms.push_str(row.unit);
-        arms.push_str(") debt=\"$debt $unit=$score\"; continue ;;\n");
-        arms
-    });
     let excepted = Excepted::on(config)
         .into_iter()
         .map(Excepted::unit)
         .collect::<Vec<_>>()
         .join(" ");
     let script = format!(
-        "held=' {held} '\n\
+        "{TENTHS_OF}\n\
+         held=' {held} '\n\
          excepted=' {excepted} '\n\
          listed=$(systemctl list-units --type=service --state=running --no-legend --plain) \
          || exit 2\n\
@@ -1566,22 +1028,23 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
          scores=''\n\
          [ -z \"$asked\" ] || scores=$(systemd-analyze security --no-pager $asked 2>&1 \
          | sed -n 's/.*Overall exposure level for \\(.*\\): \\([0-9][0-9.]*\\) .*/\\1=\\2/p')\n\
-         unheld=''; debt=''\n\
+         unheld=''; over=''\n\
          for unit in $asked; do\n\
          \x20 score=unscored\n\
          \x20 for pair in $scores; do\n\
          \x20   [ \"${{pair%=*}}\" = \"$unit\" ] && score=${{pair##*=}}\n\
          \x20 done\n\
-         \x20 case \"$unit\" in\n\
-         {debt}\
-         \x20 esac\n\
-         \x20 unheld=\"$unheld $unit=$score\"\n\
+         \x20 ceiling=$(systemctl cat -- \"$unit\" 2>/dev/null | sed -n 's/^{CEILING}=//p' \
+         | tail -n 1)\n\
+         \x20 if [ -z \"$ceiling\" ]; then unheld=\"$unheld $unit=$score\"; continue; fi\n\
+         \x20 [ \"$score\" != unscored ] && [ \"$(tenths \"$score\")\" -le \
+         \"$(tenths \"$ceiling\")\" ] || over=\"$over $unit=$score/$ceiling\"\n\
          done\n\
          test -z \"$unheld\" || echo \"held by no exposure ceiling and named nowhere:$unheld\"\n\
+         test -z \"$over\" || echo \"scored above the ceiling its unit says, score/ceiling:$over\"\n\
          test -z \"$altered\" || echo \"excepted from the baseline by a grant of CONTRIBUTING \
          §15, but not run from the file atomos wrote alone:$altered\"\n\
-         test -z \"$debt\" || echo \"held by no ceiling yet, each a debt row of UNHELD:$debt\"\n\
-         test -z \"$unheld\" && test -z \"$altered\"\n",
+         test -z \"$unheld\" && test -z \"$over\" && test -z \"$altered\"\n",
         test_slice = atomos_test_world::TEST_SLICE,
     );
     out.push(Expectation {
@@ -1603,6 +1066,13 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
         },
     });
 }
+
+/// A function of `sh` that writes a score or a ceiling as
+/// `systemd-analyze security` prints it, `1.2`, in the tenths its
+/// `--threshold=` takes, `12`: the point gone, and a leading zero with it,
+/// which `sh`'s arithmetic would read as octal -- `0.8` is `8`.
+pub(super) const TENTHS_OF: &str =
+    "tenths() { printf '%s\\n' \"$1\" | sed 's/\\.//; s/^0*\\(.\\)/\\1/'; }";
 
 /// Where atomos writes the units of its own, and nothing else may write:
 /// the directory [`every_unit_held`] reads each unit of, as `$0`.
@@ -1633,13 +1103,13 @@ const fn unprofiled(unit: &'static str) -> Debt {
 /// The debt rows of `hardening:apparmor/every_process_profiled`, one for
 /// each unit a server image runs whose processes `AppArmor` does not
 /// confine yet: every unit seen running on the flagship (2026-12-22),
-/// every daemon under a ceiling of any configuration, the units of
-/// [`UNHELD`] but the desktop's and the kiosk's, systemd's that the
-/// claims' own questions start over the bus, and systemd's password agents,
-/// its `.path` units start wherever a passphrase is asked (the wall's and
-/// the console's; the serial line's is [`UNHELD`]'s
-/// `atomos-ask-password-serial.service`). A unit that is none of them fails
-/// the claim, named; this crate's tests hold every unit [`holding`] knows to
+/// every daemon a claim of its own holds under its ceiling in any
+/// configuration, atomos's units of a server image's storage, backup, SSH,
+/// time, health, vault, updates and Setup, systemd's that the claims' own
+/// questions start over the bus, and systemd's password agents, its
+/// `.path` units start wherever a passphrase is asked (the wall's and the
+/// console's; the serial line's is `atomos-ask-password-serial.service`).
+/// A unit that is none of them fails the claim, named; this crate's tests hold every unit [`holding`] knows to
 /// a row here.
 pub const UNPROFILED: &[Debt] = &[
     unprofiled(KEYRING),
@@ -2001,16 +1471,16 @@ fn confinement(config: &Config) -> Vec<Expectation> {
 
 /// What is claimed of each of `units`, a unit and its ceiling, as
 /// [`confinement`] has it.
-fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
+fn confinement_of(units: Vec<String>) -> Vec<Expectation> {
     let mut out = Vec::new();
-    for (unit, ceiling) in units {
+    for unit in units {
         let unit = unit.as_str();
         out.push(Expectation {
             breaker: dropped_in(unit, Section::Service, UNCONFINED),
             id: format!("hardening:confined/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: confined_under(unit, ceiling),
+            check: under_its_ceiling(unit),
         });
         // smartd runs on real hardware alone, which its own claim knows, and
         // bluetoothd only once a controller has appeared, which a machine
@@ -2116,13 +1586,22 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
     })
 }
 
-/// That `unit` is held under `ceiling`.
-fn confined_under(unit: &str, ceiling: u32) -> Check {
+/// That `unit` is held under the ceiling it says ([`CEILING`]): its own
+/// file's, or that of the drop-in atomos laid over a package's, as systemd
+/// reads them (`systemctl cat`), and `systemd-analyze security`'s score of
+/// it on the running machine no higher. A unit that says none fails it.
+#[must_use]
+pub fn under_its_ceiling(unit: &str) -> Check {
     Check::CommandSucceeds {
         argv: vec![
-            "systemd-analyze".to_owned(),
-            "security".to_owned(),
-            format!("--threshold={ceiling}"),
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "{TENTHS_OF}\n\
+                 ceiling=$(systemctl cat -- \"$0\" | sed -n 's/^{CEILING}=//p' | tail -n 1)\n\
+                 [ -n \"$ceiling\" ] || {{ echo \"$0 says no exposure ceiling\"; exit 1; }}\n\
+                 exec systemd-analyze security --no-pager --threshold=\"$(tenths \"$ceiling\")\" \"$0\"\n"
+            ),
             unit.to_owned(),
         ],
     }
@@ -2178,18 +1657,18 @@ fn once(unit: &str) -> bool {
 /// retention by the clock it set (decision 0295), everywhere; its wait where
 /// anything can set the clock, no unit elsewhere; its server where the
 /// machine serves time.
-fn timekeeping(config: &Config) -> Vec<(String, u32)> {
+fn timekeeping(config: &Config) -> Vec<String> {
     use crate::schema::time::{SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT};
     let mut units = vec![
-        (STEERER_UNIT.to_owned(), TIME_STEERER_EXPOSURE),
-        (SYNCHRONISER_UNIT.to_owned(), TIME_SYNCHRONISER_EXPOSURE),
-        (retention_unit(), TIME_RETENTION_EXPOSURE),
+        STEERER_UNIT.to_owned(),
+        SYNCHRONISER_UNIT.to_owned(),
+        retention_unit(),
     ];
     if crate::schema::time::settable(config) {
-        units.push((WAITER_UNIT.to_owned(), TIME_WAITER_EXPOSURE));
+        units.push(WAITER_UNIT.to_owned());
     }
     if crate::schema::time::serves(config) {
-        units.push((SERVER_UNIT.to_owned(), TIME_SERVER_EXPOSURE));
+        units.push(SERVER_UNIT.to_owned());
     }
     units
 }
@@ -2199,29 +1678,28 @@ fn timekeeping(config: &Config) -> Vec<(String, u32)> {
 /// loads it, each network's that attaches it, each card's of a bond that
 /// judges the bond's networks on it, and the one that tells it the clients
 /// that hold a lease, where DHCP is limited.
-fn ingress(config: &Config) -> Vec<(String, u32)> {
+fn ingress(config: &Config) -> Vec<String> {
     let attachments = crate::ingress::attachments(config);
     let mut held = Vec::new();
     if !attachments.is_empty() {
-        held.push((units::UNIT.to_owned(), INGRESS_EXPOSURE));
-        held.extend(attachments.iter().map(|attachment| {
-            (
-                units::instance(&attachment.interface),
-                INGRESS_ATTACH_EXPOSURE,
-            )
-        }));
+        held.push(units::UNIT.to_owned());
+        held.extend(
+            attachments
+                .iter()
+                .map(|attachment| units::instance(&attachment.interface)),
+        );
         held.extend(
             crate::ingress::cards(config)
                 .iter()
                 .filter_map(|socket| units::card_name(&attachments, socket))
-                .map(|name| (units::card_instance(&name), INGRESS_ATTACH_EXPOSURE)),
+                .map(|name| units::card_instance(&name)),
         );
     }
     if attachments
         .iter()
         .any(|attachment| attachment.protections.contains(&Protection::Dhcp))
     {
-        held.push((units::CLIENTS.to_owned(), INGRESS_CLIENTS_EXPOSURE));
+        held.push(units::CLIENTS.to_owned());
     }
     held
 }
@@ -2231,88 +1709,74 @@ fn ingress(config: &Config) -> Vec<(String, u32)> {
 /// the time service's units ([`timekeeping`]) --, the disks' watch and the
 /// power service on every machine too, the network backend where there are
 /// networks, the resolver where one is served.
-fn confined(config: &Config) -> Vec<(String, u32)> {
+fn confined(config: &Config) -> Vec<String> {
     let mut daemons = timekeeping(config);
-    daemons.push((super::health::UNIT.to_owned(), SMART_EXPOSURE));
+    daemons.push(super::health::UNIT.to_owned());
     // The power service, on every machine as the sleep module lays it
     // (Q-631, roadmap M12.104).
-    daemons.push((POWER_UNIT.to_owned(), POWER_EXPOSURE));
+    daemons.push(POWER_UNIT.to_owned());
     // The keyring runs where it opens the vault at boot.
     if config.vault_opened_at_boot().is_some() {
-        daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));
+        daemons.push(KEYRING.to_owned());
     }
     // And the fetcher of the threat feeds, where it fetches any; the
     // resolver's loader, where the resolver asks the internet (decision
     // 0089); and the firewall's, where its sets are filled (decision 0092).
     if crate::threats::fetched(config).is_some() {
-        daemons.push((ONCE[0].to_owned(), THREATS_EXPOSURE));
+        daemons.push(ONCE[0].to_owned());
         if crate::threats::of(config).is_some() {
-            daemons.push((ONCE[1].to_owned(), THREATS_LOADER_EXPOSURE));
+            daemons.push(ONCE[1].to_owned());
         }
     }
     if crate::threats::fills_sets(config) {
-        daemons.push((ONCE[2].to_owned(), THREATS_SETS_EXPOSURE));
+        daemons.push(ONCE[2].to_owned());
     }
     daemons.extend(ingress(config));
     // And the reflector's two instances, where anything is reflected (roadmap M5.68).
     if !crate::reflection::pairs(config).is_empty() {
-        daemons.push((
-            crate::reflection::MDNS_UNIT.to_owned(),
-            REFLECT_MDNS_EXPOSURE,
-        ));
-        daemons.push((
-            crate::reflection::SSDP_UNIT.to_owned(),
-            REFLECT_SSDP_EXPOSURE,
-        ));
+        daemons.push(crate::reflection::MDNS_UNIT.to_owned());
+        daemons.push(crate::reflection::SSDP_UNIT.to_owned());
     }
     // And the program that keeps the domain, where one is kept.
     if config.keeps_its_domain() {
-        daemons.push((crate::schema::dyndns::UNIT.to_owned(), DYNDNS_EXPOSURE));
+        daemons.push(crate::schema::dyndns::UNIT.to_owned());
     }
     daemons.extend(shipping(config));
     // And the observer of the networks kept apart it is a client of,
     // where there is one (roadmap M5.74).
     if !config.observed_apart().is_empty() {
-        daemons.push((
-            crate::schema::networks::OBSERVER_UNIT.to_owned(),
-            ISOLATION_EXPOSURE,
-        ));
+        daemons.push(crate::schema::networks::OBSERVER_UNIT.to_owned());
     }
     // And the grant of realtime scheduling and the session manager of the
     // person the session opens for, wherever a desktop opens a person's
     // session, as the desktop module lays them there.
     if let Some(desktop) = &config.desktop {
-        daemons.push((REALTIME_UNIT.to_owned(), REALTIME_EXPOSURE));
-        daemons.push((DRAWING_UNIT.to_owned(), DRAWING_EXPOSURE));
-        daemons.push((SESSION_MANAGER_UNIT.to_owned(), SESSION_MANAGER_EXPOSURE));
+        daemons.push(REALTIME_UNIT.to_owned());
+        daemons.push(DRAWING_UNIT.to_owned());
+        daemons.push(SESSION_MANAGER_UNIT.to_owned());
         // And the login screen and its compositor, laid there and started
         // by the boot to the login screen (M22.366).
-        daemons.push((GREETER_SESSION_UNIT.to_owned(), GREETER_SESSION_EXPOSURE));
-        daemons.push((GREETER_UNIT.to_owned(), GREETER_EXPOSURE));
+        daemons.push(GREETER_SESSION_UNIT.to_owned());
+        daemons.push(GREETER_UNIT.to_owned());
         // And the clipboard history, a unit of the person's session.
-        daemons.push((
-            CLIPBOARD_HISTORY_UNIT.to_owned(),
-            CLIPBOARD_HISTORY_EXPOSURE,
-        ));
+        daemons.push(CLIPBOARD_HISTORY_UNIT.to_owned());
         // And each desktop person's unit that makes the places of their
         // home the session sees, as the storage module lays it.
-        daemons.extend(desktop.value.users.iter().map(|person| {
-            (
-                crate::schema::desktop::places_unit(&person.value),
-                PLACES_EXPOSURE,
-            )
-        }));
+        daemons.extend(
+            desktop
+                .value
+                .users
+                .iter()
+                .map(|person| crate::schema::desktop::places_unit(&person.value)),
+        );
     }
     // And the unit that lays the cluster's authorities down, on a member
     // of a site's cluster; k3s's own is held by its grant ([`Excepted`]).
     if config.cluster.is_some() {
-        daemons.push((
-            crate::project::AUTHORITIES_UNIT.to_owned(),
-            K3S_AUTHORITIES_EXPOSURE,
-        ));
+        daemons.push(crate::project::AUTHORITIES_UNIT.to_owned());
     }
     if !config.networks.is_empty() {
-        daemons.push((BACKEND_UNIT.to_owned(), BACKEND_EXPOSURE));
+        daemons.push(BACKEND_UNIT.to_owned());
     }
     daemons.extend(radios(config));
     // The resolver, wherever the machine runs one: for the networks it
@@ -2321,7 +1785,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         config.resolution(),
         crate::schema::dns::Resolution::Local(_)
     ) {
-        daemons.push((RESOLVER_UNIT.to_owned(), RESOLVER_EXPOSURE));
+        daemons.push(RESOLVER_UNIT.to_owned());
     }
     // And the DHCP server of each network it serves with a pool, one Kea
     // each (decision 0086).
@@ -2332,14 +1796,14 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         .map(|network| network.name.value.as_str())
         .collect();
     for network in &pooled {
-        daemons.push((super::kea_unit(network), DHCP_EXPOSURE));
+        daemons.push(super::kea_unit(network));
     }
     if !pooled.is_empty() {
-        daemons.push((format!("{NAMING}.service"), NAMING_EXPOSURE));
+        daemons.push(format!("{NAMING}.service"));
     }
     // And ZFS's event daemon, where there is a pool (decision 0054).
     if config.is_persistent() {
-        daemons.push((crate::schema::storage::ZED.to_owned(), ZED_EXPOSURE));
+        daemons.push(crate::schema::storage::ZED.to_owned());
     }
     daemons.extend(sizing(config));
     // And the scan service, where the machine runs it (decision 0224).
@@ -2349,42 +1813,36 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
 
 /// The scan service's unit and its ceiling, where the machine `runs` it
 /// ([`crate::schema::desktop::scans`]).
-fn scan_service(runs: bool) -> Option<(String, u32)> {
-    runs.then(|| (SCAND_UNIT.to_owned(), SCAN_EXPOSURE))
+fn scan_service(runs: bool) -> Option<String> {
+    runs.then(|| SCAND_UNIT.to_owned())
 }
 
 /// The daemons of the radios `config` declares, each with its ceiling: the
 /// supplicant, which a Wi-Fi radio brings and Debian starts on every boot, a
 /// WLAN to join or not, and Bluetooth's daemon, which starts when a
 /// controller appears.
-fn radios(config: &Config) -> Vec<(String, u32)> {
+fn radios(config: &Config) -> Vec<String> {
     use crate::schema::hardware::Hardware;
 
     let declared = |radio: Hardware| config.hardware.iter().any(|driver| driver.value == radio);
     let mut daemons = Vec::new();
     if declared(Hardware::Wifi) {
-        daemons.push((SUPPLICANT_UNIT.to_owned(), SUPPLICANT_EXPOSURE));
+        daemons.push(SUPPLICANT_UNIT.to_owned());
     }
     if declared(Hardware::Bluetooth) {
-        daemons.push((BLUETOOTH.to_owned(), BLUETOOTH_EXPOSURE));
+        daemons.push(BLUETOOTH.to_owned());
     }
     daemons
 }
 
 /// The shipper of the journal, where it is shipped, and of the metrics of
 /// atomos's own programs, where one reports them, each with its ceiling.
-fn shipping(config: &Config) -> Vec<(String, u32)> {
+fn shipping(config: &Config) -> Vec<String> {
     let mut daemons = Vec::new();
     if config.ships_its_journal() {
-        daemons.push((
-            crate::schema::telemetry::UNIT.to_owned(),
-            TELEMETRY_EXPOSURE,
-        ));
+        daemons.push(crate::schema::telemetry::UNIT.to_owned());
         if !crate::schema::telemetry::providers(config).is_empty() {
-            daemons.push((
-                crate::schema::telemetry::METRICS_UNIT.to_owned(),
-                TELEMETRY_METRICS_EXPOSURE,
-            ));
+            daemons.push(crate::schema::telemetry::METRICS_UNIT.to_owned());
         }
     }
     daemons
@@ -2394,23 +1852,20 @@ fn shipping(config: &Config) -> Vec<(String, u32)> {
 /// every start, each with its ceiling: the ARC's most where there is a pool
 /// (decision 0054), the connection table where the machine carries other
 /// machines' connections (measurement 0097).
-fn sizing(config: &Config) -> Vec<(String, u32)> {
+fn sizing(config: &Config) -> Vec<String> {
     let mut units = Vec::new();
     if config.is_persistent() {
-        units.push((crate::schema::storage::ARC_UNIT.to_owned(), SIZING_EXPOSURE));
+        units.push(crate::schema::storage::ARC_UNIT.to_owned());
     }
     if crate::filtering::connection_share(config).is_some() {
-        units.push((
-            crate::schema::firewall::TABLE_UNIT.to_owned(),
-            SIZING_EXPOSURE,
-        ));
+        units.push(crate::schema::firewall::TABLE_UNIT.to_owned());
     }
     units
 }
 
 /// The claims of one kernel setting: what the running kernel says of it,
 /// each broken by another value and mended by its own.
-fn claimed(setting: KernelSetting, origin: &Origin) -> Vec<Expectation> {
+fn setting_claimed(setting: KernelSetting, origin: &Origin) -> Vec<Expectation> {
     let held = |facet: &str, key: &str, value: &str| Expectation {
         breaker: set(key, value),
         id: format!("hardening:{facet}"),
@@ -2452,7 +1907,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let standing = Origin::defaulted("hardening");
     let mut out: Vec<Expectation> = ALWAYS
         .iter()
-        .flat_map(|&setting| claimed(setting, &standing))
+        .flat_map(|&setting| setting_claimed(setting, &standing))
         .collect();
 
     // Not settings either: the periodic jobs a machine built rather than
@@ -2586,7 +2041,7 @@ const MODULE_BLACKLIST: &str = "/sys/module/kernel/parameters/module_blacklist";
 /// network (decision 0148), said of its site's block.
 fn forwarding(config: &Config, out: &mut Vec<Expectation>) {
     let router = config.first_provided_network();
-    out.extend(claimed(
+    out.extend(setting_claimed(
         super::kernel_settings::forwarding(config.forwards()),
         &match (&config.cluster, router) {
             (Some(cluster), None) => {

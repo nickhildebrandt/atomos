@@ -260,38 +260,6 @@ fn power_units_laid_out() -> tempfile::TempDir {
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_power_service_s_unit_under_its_ceiling() {
-    // Technique: an independent oracle -- systemd's own scoring of the unit
-    // as the build writes it. Oracle: the ceiling the booted machine is
-    // held to (`hardening:confined/atomos-power.service`).
-    use atomos_config::expectations::{POWER_EXPOSURE, POWER_UNIT};
-    let temporary = power_units_laid_out();
-    let out = atomos_testkit::run::Run::new("systemd-analyze")
-        .args([
-            "security".to_owned(),
-            "--offline=true".to_owned(),
-            format!("--root={}", temporary.path().display()),
-            format!("--threshold={POWER_EXPOSURE}"),
-            POWER_UNIT.to_owned(),
-        ])
-        .env("LANG", "C")
-        .timeout(atomos_testkit::timeout::Timeout::Start)
-        .output()
-        .expect("systemd-analyze runs");
-    let said = String::from_utf8_lossy(&out.stdout);
-    let score = said
-        .lines()
-        .find(|line| line.contains("Overall exposure level"))
-        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-    assert!(
-        out.status.success(),
-        "{POWER_UNIT} over {POWER_EXPOSURE}: {score}\n{said}"
-    );
-    eprintln!("{POWER_UNIT}: {score}");
-}
-
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_the_power_service_s_units() {
     // Technique: an independent oracle -- systemd's own verifier of the
     // two units as the build writes them, the socket's service found
