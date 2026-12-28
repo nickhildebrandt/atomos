@@ -103,6 +103,10 @@ cargo xtask build synthetic  exits 0 1 3
     one of --scale
     one of --into
 
+cargo xtask build tablets  exits 0 1 3
+    --release-archive=FILE (path)
+    one of --release-archive
+
 cargo xtask build unicode  exits 0 1 3
     --files=DIRECTORY (path)
     one of --files
