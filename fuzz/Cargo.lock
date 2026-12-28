@@ -758,9 +758,10 @@ dependencies = [
 name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-budget",
  "atomos-gettext",
- "flate2",
- "hex",
+ "atomos-pdf-syntax",
+ "atomos-pdf-write",
  "png",
  "thiserror",
  "zune-jpeg",
@@ -1232,6 +1233,7 @@ dependencies = [
  "atomos-pdf-interpret",
  "atomos-pdf-lab",
  "atomos-pdf-syntax",
+ "atomos-pdf-write",
  "atomos-peer",
  "atomos-permissions",
  "atomos-pgwire",
@@ -2309,6 +2311,21 @@ dependencies = [
  "brotli-decompressor",
  "flate2",
  "memchr",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-pdf-write"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-encoder",
+ "atomos-budget",
+ "atomos-colour",
+ "atomos-cryptography",
+ "atomos-pdf-syntax",
+ "atomos-syscall-process",
+ "atomos-xml",
+ "hex",
  "thiserror",
 ]
 

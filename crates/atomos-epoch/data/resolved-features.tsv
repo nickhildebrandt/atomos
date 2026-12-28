@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	8c5a2ef1eb500db6
+inputs	71a5438785200f65
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -210,6 +210,7 @@ workspace	atomos-pdf-image 0.1.0	-
 workspace	atomos-pdf-interpret 0.1.0	-
 workspace	atomos-pdf-lab 0.1.0	-
 workspace	atomos-pdf-syntax 0.1.0	-
+workspace	atomos-pdf-write 0.1.0	-
 workspace	atomos-peer 0.1.0	-
 workspace	atomos-permissions 0.1.0	-
 workspace	atomos-pgwire 0.1.0	-
@@ -850,6 +851,7 @@ workspace-tests	atomos-pdf-image 0.1.0	-
 workspace-tests	atomos-pdf-interpret 0.1.0	-
 workspace-tests	atomos-pdf-lab 0.1.0	-
 workspace-tests	atomos-pdf-syntax 0.1.0	-
+workspace-tests	atomos-pdf-write 0.1.0	-
 workspace-tests	atomos-peer 0.1.0	-
 workspace-tests	atomos-permissions 0.1.0	-
 workspace-tests	atomos-pgwire 0.1.0	-
