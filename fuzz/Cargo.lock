@@ -1575,6 +1575,7 @@ dependencies = [
  "atomos-error",
  "atomos-programs",
  "atomos-syscall",
+ "hex",
  "thiserror",
 ]
 

@@ -41,7 +41,7 @@ pub const FAILED: u8 = 1;
 #[must_use]
 pub fn ended(error: &dyn Sided) -> (Priority, u8) {
     match error.side() {
-        Side::Peer => (Priority::Debug, 0),
+        Side::Peer => (crate::DEBUG, 0),
         Side::Own => (Priority::Error, FAILED),
     }
 }
@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn what_a_peer_caused_ends_the_instance_with_success_said_at_debug() {
-        assert_eq!(ended(&Ended(Side::Peer)), (Priority::Debug, 0));
+        assert_eq!(ended(&Ended(Side::Peer)), (crate::DEBUG, 0));
     }
 
     #[test]

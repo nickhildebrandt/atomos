@@ -3,9 +3,18 @@
 //! Whom a session's frames are for (the diagnostics standard, decision
 //! 0256): every frame a head dispatches -- drawn, or found to change
 //! nothing on its screen -- attributed to what wanted it, and said once an
-//! interval as one entry at debug priority, the catalogue's
-//! `frames-attributed`, so that a desktop that draws with nobody at it
-//! names who draws and why, from its own journal (roadmap M22.426).
+//! interval as one debug line, `frames attributed to whom they are for`
+//! (decision 0352: its text a constant, what it counts in its fields), so
+//! that a desktop that draws with nobody at it names who draws and why,
+//! from its diagnostic record (roadmap M22.426). `ATOMOS_INTERVAL_US` is
+//! the interval's length, `ATOMOS_FRAMES_DRAWN` and
+//! `ATOMOS_FRAMES_UNCHANGED` the frames, each `ATOMOS_COMPOSITOR_` field the
+//! compositor's own frames of one cause, and each `ATOMOS_FRAME_SOURCE`
+//! one surface ([`Counted::word`]), personal detail: the surface, whether it
+//! was seen, its commits and its frames by cause and outcome, and last its
+//! client by who named it. No title and nothing a client shows is said; a
+//! desktop at rest says none. Where frames are drawn with nobody at the
+//! machine, the surface with the most frames is the one that draws.
 //!
 //! **What wants a frame.** A client's surface, by a commit that changed
 //! what it shows -- a buffer, its damage, its layout -- ([`Cause::Damage`]),
@@ -42,6 +51,7 @@ use std::fmt::Write as _;
 use std::hash::Hash;
 
 use atomos_journal::entry::FieldName;
+use atomos_journal::field::{Field, Personal};
 use atomos_wayland::naming::ClientName;
 
 /// How long an entry's interval runs from its first frame or commit:
@@ -258,21 +268,27 @@ impl Summary {
     }
 
     /// The entry's fields: the interval, the frames, the compositor's own
-    /// by cause, and a line for each surface ([`Counted::word`]).
+    /// by cause -- counts, technical -- and a line for each surface
+    /// ([`Counted::word`]), which names the client a person ran: personal
+    /// detail (decision 0352, the class by the field's name).
     #[must_use]
-    pub fn fields(&self) -> Vec<(FieldName, String)> {
+    pub fn fields(&self) -> Vec<Field> {
         let mut fields = vec![
-            (INTERVAL, self.interval_us.to_string()),
-            (DRAWN, self.drawn.to_string()),
-            (UNCHANGED, self.unchanged.to_string()),
+            Field::new(INTERVAL, &self.interval_us),
+            Field::new(DRAWN, &self.drawn),
+            Field::new(UNCHANGED, &self.unchanged),
         ];
         for cause in Cause::OWN {
-            fields.push((
+            fields.push(Field::new(
                 FieldName::derived(&COMPOSITOR, cause.word()),
-                self.own.get(&cause).copied().unwrap_or(0).to_string(),
+                &self.own.get(&cause).copied().unwrap_or(0),
             ));
         }
-        fields.extend(self.surfaces.iter().map(|counted| (SOURCE, counted.word())));
+        fields.extend(
+            self.surfaces
+                .iter()
+                .map(|counted| Field::new(SOURCE, &Personal(counted.word().as_str()))),
+        );
         fields
     }
 }
@@ -913,7 +929,7 @@ mod tests {
         let fields: Vec<(String, String)> = summary
             .fields()
             .into_iter()
-            .map(|(name, value)| (name.word().to_owned(), value))
+            .map(|field| (field.name().word().to_owned(), field.value().to_owned()))
             .collect();
         let expected = [
             ("ATOMOS_INTERVAL_US", "10000000"),
@@ -1015,8 +1031,8 @@ mod tests {
         let read: Vec<(String, Vec<u8>)> = summary
             .fields()
             .into_iter()
-            .filter(|(name, _)| name.word() == "ATOMOS_FRAME_SOURCE")
-            .map(|(_, line)| client_of(&line).expect("a client read back"))
+            .filter(|field| field.name().word() == "ATOMOS_FRAME_SOURCE")
+            .map(|field| client_of(field.value()).expect("a client read back"))
             .collect();
         let expected = [
             ("role", "panel".as_bytes()),
