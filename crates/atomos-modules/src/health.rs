@@ -75,12 +75,14 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Directories, Kind, Network, Preserved, ProgramManifest, Root,
+    AddressFamily, Capability, Directories, Kind, Network, Patience, Preserved, ProgramManifest,
+    Root,
 };
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Daemon, DaemonUser, Service, Stage};
 use crate::systemfile::{self, SystemFile};
+use crate::tries::{STOPPED, TRIED};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("health");
@@ -305,7 +307,8 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
 /// its own -- local sockets to tell the journal and systemd, and netlink,
 /// over which the kernel announces a monitor to every namespace of the
 /// first user namespace -- ready once it has read the machine, and started
-/// again where it hangs. Its last moment is kept in its runtime directory
+/// again where it hangs; a start that hangs is ended at each try's timeout
+/// and given up after its tries ([`TRIED`]). Its last moment is kept in its runtime directory
 /// over a restart, and gone when it stops, so that a restart says nothing
 /// again and a boot starts clean.
 fn hardware_watched(build: &mut Build<'_>) -> Result<(), Error> {
@@ -313,6 +316,8 @@ fn hardware_watched(build: &mut Build<'_>) -> Result<(), Error> {
     let service = Service::declared(ProgramManifest {
         kind: Kind::Notify,
         watchdog: Some(WATCH_ALIVE.to_owned()),
+        start_patience: Some(Patience::Tried(TRIED)),
+        stopped: STOPPED,
         netlink: true,
         directories: Directories {
             runtime: vec![program.name.to_owned()],
