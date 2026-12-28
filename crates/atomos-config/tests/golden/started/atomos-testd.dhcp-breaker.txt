@@ -1,0 +1,2 @@
+serve-dhcp	lan	10.0.0.1	10.0.0.2	24	/run/atomos-broken-dhcp.lease
+serve-dhcp	lan	10.0.0.254	10.0.0.1	24	/run/atomos-broken-dhcp.lease

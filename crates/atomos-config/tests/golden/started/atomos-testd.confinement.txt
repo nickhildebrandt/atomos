@@ -1,0 +1,4 @@
+confinement	landlock
+confinement	seccomp
+confinement	landlock
+confinement	seccomp
