@@ -473,6 +473,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: a lock is read whole (decision 0159). Technique:
         /// property, over any text and over
         /// locks of packages drawn by name and version. Oracle: the reader

@@ -514,6 +514,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-DEP-2, REQ-DEP-10. Technique: property, over any
         /// text. Oracle: the reading never panics, every statement names a
         /// line the text has, and the statements are in their lines' order.
