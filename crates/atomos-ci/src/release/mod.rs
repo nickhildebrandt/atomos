@@ -222,8 +222,7 @@ fn read_build(mut rest: &[String]) -> Result<Command, Misused> {
 }
 
 /// `cargo xtask release`, its words after `release`: its status.
-pub fn main(words: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(words: &[String], output: &Output) -> ExitCode {
     let command = match read_command(words) {
         Ok(command) => command,
         Err(error) => {
@@ -245,13 +244,13 @@ pub fn main(words: &[String]) -> ExitCode {
             builds,
         } => match root() {
             Ok(root) => built(
-                &output,
+                output,
                 &root,
                 (environment, tested_by.as_deref()),
                 &revision,
                 &builds,
             ),
-            Err(why) => failed(&output, &why),
+            Err(why) => failed(output, &why),
         },
         Command::Compare {
             evidence,
@@ -268,10 +267,7 @@ pub fn main(words: &[String]) -> ExitCode {
             Err((refusal, report)) => {
                 let report =
                     report.map_or_else(String::new, |report| format!("; {}", report.said()));
-                failed(
-                    &output,
-                    &format!("{}{report}", atomos_error::said(&refusal)),
-                )
+                failed(output, &format!("{}{report}", atomos_error::said(&refusal)))
             }
         },
         Command::Request {
@@ -280,17 +276,17 @@ pub fn main(words: &[String]) -> ExitCode {
             build,
             exchange,
         } => match root() {
-            Ok(root) => requested(&output, &root, keys, &revision, &build, &exchange),
-            Err(why) => failed(&output, &why),
+            Ok(root) => requested(output, &root, keys, &revision, &build, &exchange),
+            Err(why) => failed(output, &why),
         },
         Command::Programs(request) => match root() {
-            Ok(root) => built_programs(&output, &root, &request, &programs::stated),
-            Err(why) => failed(&output, &why),
+            Ok(root) => built_programs(output, &root, &request, &programs::stated),
+            Err(why) => failed(output, &why),
         },
         Command::Sign { exchange } => {
             let Some(credentials) = std::env::var_os("CREDENTIALS_DIRECTORY") else {
                 return failed(
-                    &output,
+                    output,
                     "no CREDENTIALS_DIRECTORY: the signer runs as its unit, which opens the release key from the TPM",
                 );
             };
@@ -303,8 +299,8 @@ pub fn main(words: &[String]) -> ExitCode {
                     output.note("signed");
                     ExitCode::SUCCESS
                 }
-                Ok(Answer::Refused(refusal)) => failed(&output, &atomos_error::said(&refusal)),
-                Err(error) => failed(&output, &atomos_error::said(&error)),
+                Ok(Answer::Refused(refusal)) => failed(output, &atomos_error::said(&refusal)),
+                Err(error) => failed(output, &atomos_error::said(&error)),
             }
         }
     }
@@ -606,7 +602,7 @@ mod tests {
                 },
             ))
         };
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         assert_eq!(
             built_programs(&output, &root, &request, &stated),
             ExitCode::from(143),
