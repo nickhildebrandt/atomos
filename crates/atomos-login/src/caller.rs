@@ -71,7 +71,6 @@ use crate::people::Account;
 /// The greeter's account, a service user of its own (CONTRIBUTING §12b).
 pub const GREETER_ACCOUNT: &str = "atomos-greeter";
 
-
 /// The user whose processes are answered as [`Caller::Root`]: root's.
 pub const ROOT: u32 = 0;
 

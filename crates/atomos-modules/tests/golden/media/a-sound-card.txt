@@ -48,7 +48,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
@@ -90,6 +90,7 @@ RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=char-alsa rw
 DeviceAllow=char-video4linux rw
+DeviceAllow=char-media rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -109,7 +110,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
@@ -155,6 +156,7 @@ RestrictAddressFamilies=AF_NETLINK AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=char-alsa rw
 DeviceAllow=char-video4linux rw
+DeviceAllow=char-media rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -174,7 +176,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
@@ -200,8 +202,7 @@ enable fstrim.timer
 enable nftables.service
 
 # The units the health module runs:
-enable atomos-memory-errors.timer
-enable atomos-sensors.service
+enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 

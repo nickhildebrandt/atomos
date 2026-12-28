@@ -161,7 +161,9 @@ pub struct SoundProgram {
 /// controller beside its video device.
 const SOUND_AND_CAMERAS: [Device; 2] = [
     atomos_config::schema::devices::Device::Audio.grant().admits,
-    atomos_config::schema::devices::Device::Camera.grant().admits,
+    atomos_config::schema::devices::Device::Camera
+        .grant()
+        .admits,
 ];
 
 /// The sound stack's programs, in their order of start.

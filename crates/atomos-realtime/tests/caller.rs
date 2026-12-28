@@ -223,7 +223,10 @@ fn the_sound_server_of_a_person_not_logged_in_is_refused() {
             &format!("STATE={state}\n"),
         );
         let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
-        assert!(matches!(refused, Refusal::Unseated { .. }), "{state}: {refused:?}");
+        assert!(
+            matches!(refused, Refusal::Unseated { .. }),
+            "{state}: {refused:?}"
+        );
     }
     let roots = rooted(directory.path(), &SOUND_SERVER.group(uid), SEATED);
     std::fs::remove_file(roots.users.join(uid.to_string())).expect("no record");

@@ -1226,7 +1226,10 @@ mod tests {
             SessionUnit::Person(unit::PIPEWIRE).group(1000),
             "/user.slice/user-1000.slice/user-1000-session.slice/pipewire@1000.service"
         );
-        assert_eq!(SessionUnit::Person(unit::PIPEWIRE).name(), "pipewire.service");
+        assert_eq!(
+            SessionUnit::Person(unit::PIPEWIRE).name(),
+            "pipewire.service"
+        );
         assert_eq!(SessionUnit::Own(SCREEN).name(), SCREEN);
     }
 
@@ -1276,7 +1279,10 @@ mod tests {
                 Some("active"),
                 &[&SessionUnit::Person(service).group(1000)],
             );
-            assert!(super::judged_process(1000, 42, &roots, &allowed).is_ok(), "{name}");
+            assert!(
+                super::judged_process(1000, 42, &roots, &allowed).is_ok(),
+                "{name}"
+            );
         }
     }
 
