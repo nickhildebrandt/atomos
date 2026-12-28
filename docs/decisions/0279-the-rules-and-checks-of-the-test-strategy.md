@@ -1,6 +1,7 @@
 # 0279 -- The rules and checks of the test strategy: every standard a hard check, one registry, check classes, budgets and expiring debt
 
-**Date:** 2026-12-22 · **Status:** accepted as part of [decision
+**Date:** 2026-12-22 · **Status:** amended 2026-12-28 by decision 0427
+(section 4's count gate); accepted as part of [decision
 0259](0259-the-test-strategy-requirements-traced-designed-judged.md)
 (coordinator, R8-4): 0259 is the parent record of verification, and this
 is its part on the rules and checks that hold the project's standards --
@@ -8,7 +9,10 @@ not a record beside it. Written from the standardsgate lane's design, as
 amended by the coordinator's bare-id decision of 2026-12-22 (14:30) and
 the rulings on standardsdebt's review (15:25). The owner's questions of
 [the last section](#the-owners-open-questions) stay open; what no open
-question touches is being built · **Extends:** roadmap M0.2 (the rule
+question touches is being built; **amended 2026-12-28** by decision 0427:
+§4's count gate counts instructions by callgrind and is the default
+performance gate before the landing, wall time measured on the one test
+laptop · **Extends:** roadmap M0.2 (the rule
 registry, round 16 principle 7), [0200](0200-the-ci-in-rust.md) (the CI
 in Rust: new checks in Rust only; read-only rules in stage 1, its Q1) ·
 **Relates:** [0059](0059-the-test-strategy.md) (the stages, as amended),
@@ -21,7 +25,10 @@ regression fails the CI), Q-339 (one written uniform structure), Q-338
 [measurement
 0182](../measurements/0182-the-tests-sampled-region-coverage-and-asan-on-stable.md)
 · **Paragraphs:** the preamble, §5d, §7a, §10, §15 · roadmap M0.2, M0.43,
-M0.44, M0.155, M3.79, M15.49
+M0.44, M0.155, M3.79, M15.49 · **Amended by:**
+[0427](0427-quality-assurance-and-integration-as-one-whole.md), 2026-12-28 (§4: the
+count gate by callgrind's instructions before the landing; wall time on
+the one test laptop)
 
 ## Context
 
@@ -269,6 +276,17 @@ projects as well, not just ours"):
     exponent before any one machine is slow enough to notice.
 - **Wall time** is held as an A/B regression in stage 3 and recorded as a
   measurement; its threshold is question 12.1.
+
+**Amended 2026-12-28** by [decision 0427](0427-quality-assurance-and-integration-as-one-whole.md), its
+points 1, 3, 10 (a) and 11: the count gate is the default performance gate
+before the landing, its instructions counted by callgrind -- exact on a
+shared build VM, where no hardware counter is and the clocks spread 4 to
+9 % under load -- per scenario of the budgets table, against the base's
+count of the same key; wall time is measured as a performance measurement
+on the one test laptop alone, as an A/B comparison and a trend: no wall
+time measured on a build VM, `atomos-build4` included, is a measurement of
+performance or a performance gate. The block countedsuite builds it and writes its form here
+and in §5d rule 45.
 
 ### 5. Exception lists expire; data lists do not
 
