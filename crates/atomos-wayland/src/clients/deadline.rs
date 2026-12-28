@@ -341,7 +341,7 @@ impl Deadline {
             accounted,
         };
         // Blocking: the thread sleeps in the alarm's read.
-        let alarm = time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC)
+        let alarm = time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::empty())
             .map_err(std::io::Error::from)?;
         let shared = Arc::new(Shared {
             slot: Mutex::default(),

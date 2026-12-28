@@ -7,9 +7,9 @@
 //! nowhere in the capture, and the attribute it is found by is there: the
 //! control that the capture saw the traffic. The store on disk does not
 //! hold it either; the journal says who read and kept it, told by the
-//! cgroup of its process; and `plain`, asked for on the bus, is refused. The
-//! service holds it in secret memory, none of its memory leaves it for a
-//! swap device or a core dump, and the machine offers no hibernation.
+//! cgroup of its process; and `plain`, asked for on the bus, is refused.
+//! The service holds it in secret memory, none of its memory leaves it for
+//! a swap device or a core dump, and the machine offers no hibernation.
 //!
 //! `secret-tool` is the test's oracle, laid on the test's machine alone
 //! ([`CLIENT`]): the desktop lays no command-line client of the secrets.
@@ -25,6 +25,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::alarms::{Desktop, a_desktop_with};
 use super::desktop::its_hardware;
+use crate::common::value_of;
 
 /// What the test adds to the desktop's configuration: libsecret's
 /// command-line client, which speaks the Secret Service API on the
@@ -37,7 +38,6 @@ const CLIENT: &str = "packages: [libsecret-tools]\n";
 pub(crate) fn a_desktop_with_a_client_of_its_secrets(at: &Path) -> Desktop {
     a_desktop_with(at, CLIENT, |network| its_hardware(at, network))
 }
-use crate::common::value_of;
 
 /// The secret: no other message of the machine carries it.
 const SECRET: &str = "qemu-secret-4f1c9a27d03b";

@@ -268,8 +268,8 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // `atomos_motion_manager_v1.run` names, by the same grep.
     // `atomos_keys_v1` (M22.488) adds 4 side files, with 6 of those fields
     // and 3 of those parameters: its key event's modifiers, consumed
-    // modifiers and handling. text_input at version 2 (block
-    // uitextinput2) adds the `action` and `preedit_hint` events'
-    // enumerations: 4 of those fields and 2 of those parameters.
+    // modifiers and handling. text_input at version 2 (block uitextinput2)
+    // adds the `action` and `preedit_hint` events' enumerations: 4 of those
+    // fields and 2 of those parameters.
     assert_eq!((files, typed), (122, 109));
 }

@@ -39,9 +39,8 @@
 //! 0331); and an app that hangs, said in the journal by the compositor and
 //! by the app's own watchdog (roadmap M7.81). And a person's earlier
 //! versions of their files, read from their home's snapshots and restored
-//! in Files (roadmap M22.23). And Chromium copying,
-//! cutting and dragging nothing out of a password field (decision 0303,
-//! item 7).
+//! in Files (roadmap M22.23). And Chromium copying, cutting and dragging
+//! nothing out of a password field (decision 0303, item 7).
 
 use std::path::Path;
 use std::time::Duration;

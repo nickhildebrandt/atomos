@@ -19,8 +19,6 @@ use std::time::Duration;
 
 use crate::entry::FieldName;
 
-use crate::entry::FieldName;
-
 /// One message of the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Message {

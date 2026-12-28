@@ -192,8 +192,9 @@
 
 use std::num::NonZeroU8;
 
-use atomos_composition::Need;use atomos_app_id::AppId;
+use atomos_app_id::AppId;
 use atomos_app_profile::AppProfile;
+use atomos_composition::Need;
 use atomos_config::error::Location;
 use atomos_config::layers::Layer;
 use atomos_config::memory::Shares;
@@ -674,7 +675,8 @@ impl Legacy for Desktop {
         // the bus's own compiler wherever a desktop is planned -- its text is
         // the module's own, of no input -- so that no plan passes that a
         // build would refuse (`bus::compiled_policy`).
-        crate::bus::compiled_policy(ID, REALTIME_POLICY, &realtime_policy())?;        let written = written(&programs)?;
+        crate::bus::compiled_policy(ID, REALTIME_POLICY, &realtime_policy())?;
+        let written = written(&programs)?;
         Ok(desktop
             .value
             .users
