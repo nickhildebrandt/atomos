@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr ""
 
-msgid "Square Root [Ctrl+R]"
-msgstr ""
-
 msgid "Square Root"
 msgstr ""
 
@@ -126,9 +123,6 @@ msgstr "फैक्टोरियल [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr ""
 
@@ -138,8 +132,8 @@ msgstr "यूलर की संख्या"
 msgid "Imaginary Unit"
 msgstr "काल्पनिक इकाई"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "गुणनखंडन करें [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -634,7 +628,7 @@ msgid "View"
 msgstr ""
 
 msgid "Calculate"
-msgstr ""
+msgstr "गणना करें (a)"
 
 msgid "_Keypad"
 msgstr ""
@@ -2015,7 +2009,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "_कीबोर्ड शॉर्टकट"
 
 msgid "_Help"
 msgstr "सहायता (_H)"
@@ -2067,7 +2061,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "रद्द (C)"
 
 msgid "Finished"
 msgstr ""
@@ -2132,7 +2126,7 @@ msgid "Basic"
 msgstr "बुनियादी"
 
 msgid "Scientific"
-msgstr ""
+msgstr "वैज्ञानिक (S)"
 
 msgid "Financial"
 msgstr "वित्तीय"
@@ -2244,24 +2238,24 @@ msgstr ""
 msgid "Defined Variables"
 msgstr "परिभाषित चर"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "नई खिड़की (N)"
+
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2325,14 +2319,6 @@ msgid "Keyboard Entry"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr ""
 
@@ -2352,19 +2338,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr ""
 

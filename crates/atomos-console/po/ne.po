@@ -452,16 +452,16 @@ msgid "Paste"
 msgstr "टाँस्नुहोस्"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "पाठ ठूलो पार्नुहोस्"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "संकुचित पाठ"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "साइज रिसेट गर्नुहोस्"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

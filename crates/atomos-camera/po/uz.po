@@ -34,7 +34,7 @@ msgid "Pictures"
 msgstr ""
 
 msgid "_Picture Format"
-msgstr ""
+msgstr "_Rasm formati"
 
 msgid "Picture _Quality"
 msgstr ""
@@ -255,7 +255,7 @@ msgid "The processor does the work: a heavy load that drains the battery faster"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klaviatura yorliqlari"
 
 msgid "translator-credits"
 msgstr "Baxrom Raxmatov"

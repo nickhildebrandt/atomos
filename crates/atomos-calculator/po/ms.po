@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr ""
 
-msgid "Square Root [Ctrl+R]"
-msgstr ""
-
 msgid "Square Root"
 msgstr ""
 
@@ -126,9 +123,6 @@ msgstr "Faktorial [!]"
 msgid "Factorial"
 msgstr "Faktorial"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr ""
 
@@ -138,8 +132,8 @@ msgstr "Nombor Euler"
 msgid "Imaginary Unit"
 msgstr ""
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Faktorkan [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -634,7 +628,7 @@ msgid "View"
 msgstr ""
 
 msgid "Calculate"
-msgstr ""
+msgstr "Kira"
 
 msgid "_Keypad"
 msgstr ""
@@ -1969,7 +1963,7 @@ msgid "zettabyte,zettabytes,ZB"
 msgstr "zettabait,zettabait,ZB"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Pintasan Papan Kekunci"
 
 msgid "translator-credits"
 msgstr ""
@@ -2067,7 +2061,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Batal"
 
 msgid "Finished"
 msgstr ""
@@ -2243,24 +2237,24 @@ msgstr ""
 msgid "Defined Variables"
 msgstr "Pembolehubah Ditakrifkan"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "Tetingkap Baharu"
+
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2324,14 +2318,6 @@ msgid "Keyboard Entry"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr ""
 
@@ -2351,19 +2337,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr ""
 

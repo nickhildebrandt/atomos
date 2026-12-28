@@ -708,11 +708,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "进程"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "搜索"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "刷新"
 
@@ -720,7 +720,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "依赖"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "属性"
 

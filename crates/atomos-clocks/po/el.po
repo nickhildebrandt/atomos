@@ -818,6 +818,12 @@ msgstr "Βραδύτερος"
 msgid "_Undo"
 msgstr "Α_ναίρεση"
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
@@ -950,33 +956,12 @@ msgid "Delete the Selected Items"
 msgstr "Διαγραφή των επιλεγμένων στοιχείων"
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Παγκόσμια ρολόγια"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Προσθήκη παγκόσμιου ρολογιού"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Ειδοποίηση"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Προσθήκη Ξυπνητιριού"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Χρονόμετρο"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Επαναφορά"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr "Νέο χρονόμετρο"
+msgid "Pause"
+msgstr "Παύση"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -985,10 +970,6 @@ msgstr "Αντίστροφη μέτρηση"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Παύση όλων"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Νέα αντίστροφη μέτρηση"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

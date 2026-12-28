@@ -50,10 +50,10 @@ msgid "_Redo"
 msgstr "_Atatsaukt"
 
 msgid "_View Options"
-msgstr ""
+msgstr "_Skata opcijas"
 
 msgid "_List View"
-msgstr ""
+msgstr "_Saraksta skats"
 
 msgid "_Grid View"
 msgstr ""
@@ -170,7 +170,7 @@ msgid "List View"
 msgstr "Saraksta skats"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tastatūras īsinājumtaustiņi"
 
 msgid "translator-credits"
 msgstr ""
@@ -312,7 +312,7 @@ msgstr[1] ""
 msgstr[2] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Atpakaļ"
 
 msgid "Search"
 msgstr "Meklēt"
@@ -506,8 +506,8 @@ msgstr[0] "Neatgriezeniski dzēst %'d atlasīto vienumu?"
 msgstr[1] "Neatgriezeniski dzēst %'d atlasītos vienumus?"
 msgstr[2] "Neatgriezeniski dzēst %'d atlasītos vienumus?"
 
-msgid "Permanently deleted items can not be restored"
-msgstr "Neatgriezeniski dzēstos vienumus nevar atjaunot"
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "_Delete"
 msgstr "_Dzēst"
@@ -518,8 +518,8 @@ msgstr "At_celt"
 msgid "Empty Trash?"
 msgstr "Iztukšot miskasti?"
 
-msgid "All items in the Trash will be permanently deleted"
-msgstr "Viss miskastes saturs tiks neatgriezeniski dzēsts"
+msgid "All items in the Trash will be permanently deleted."
+msgstr ""
 
 msgid "Emptying Trash"
 msgstr "Iztukšo miskasti"
@@ -648,93 +648,93 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Meklēt"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
-msgstr ""
+msgstr "Atvērt"
 
 msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Jauna mape"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
-msgstr ""
+msgstr "Izgriezt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
-msgstr ""
+msgstr "Kopēt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
-msgstr ""
+msgstr "Ielīmēt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
-msgstr ""
+msgstr "Pārdēvēt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "Atsaukt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
-msgstr ""
+msgstr "Atatsaukt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
-msgstr ""
+msgstr "Izmest miskastē"
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "Saraksta skats"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "Rādīt slēptās datnes"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
+msgstr "Atlasīt visu"
+
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Atpakaļ"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Uz priekšu"
+
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Mājas"
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
-
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -746,40 +746,40 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Meklēt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
-msgstr ""
+msgstr "Jauns logs"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Tab"
-msgstr ""
+msgstr "Atvērt jaunā cilnē"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Window"
-msgstr ""
+msgstr "Atvērt jaunā logā"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
-msgstr ""
+msgstr "Jauna cilne"
 
 msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -1023,7 +1023,7 @@ msgid "If true, files in new windows will be sorted in reverse order. I.e., if s
 msgstr "Ja iestatīts uz “true” (patiess), datnes jaunos logos tiks kārtotas pretējā secībā, t.i. tā vietā lai datnes tiktu kārtotas no “a” līdz “z”, tās tiks kārtotas no “z” un “a”."
 
 msgid "Show hidden files"
-msgstr ""
+msgstr "Rādīt slēptās datnes"
 
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
 msgstr ""

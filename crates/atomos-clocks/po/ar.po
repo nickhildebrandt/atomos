@@ -75,7 +75,7 @@ msgstr "الفرق"
 
 #. Translators: Tooltip for the + button
 msgid "Add World Clock"
-msgstr ""
+msgstr "أضف ساعة عالمية"
 
 msgid "Search cities"
 msgstr ""
@@ -94,10 +94,10 @@ msgid "Try a different search"
 msgstr ""
 
 msgid "_Stop"
-msgstr ""
+msgstr "_أوقف"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "_أغفِ"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -115,13 +115,13 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "_احذف"
 
 msgid "Stopwatch Menu"
 msgstr ""
 
 msgid "Lap"
-msgstr ""
+msgstr "شوط"
 
 msgid "Reset"
 msgstr "صفِّر"
@@ -218,7 +218,7 @@ msgid "New Timer"
 msgstr "مُؤقِّت جديد"
 
 msgid "_Start"
-msgstr ""
+msgstr "اب_دأ"
 
 msgid "Clocks"
 msgstr "الساعات"
@@ -245,7 +245,7 @@ msgid "Clock"
 msgstr "ساعة"
 
 msgid "Stopwatch"
-msgstr ""
+msgstr "ساعة الإيقاف"
 
 msgid "Alarm Ringing"
 msgstr "رنين المنبِّه"
@@ -548,7 +548,7 @@ msgid "Total"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "اختصارات لوحة المفاتيح"
 
 msgid "translator-credits"
 msgstr ""
@@ -648,7 +648,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "ألغِ"
 
 msgid "Finished"
 msgstr ""
@@ -725,7 +725,7 @@ msgid "Edit Timer"
 msgstr ""
 
 msgid "Timer"
-msgstr ""
+msgstr "المؤقِّت"
 
 msgid "Edit Alarm"
 msgstr "حرِّر المنبِّه"
@@ -793,6 +793,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -927,32 +933,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "الساعات العالمية"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "أضف ساعة عالمية"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "المنبِّهات"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "أضف منبِّهًا"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "ساعة الإيقاف"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "صفِّر"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "ألبِث"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -961,10 +947,6 @@ msgstr "المؤقِّت"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "ألبِث الكل"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "مؤقِّت جديد"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

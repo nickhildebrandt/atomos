@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr ""
 
-msgid "Square Root [Ctrl+R]"
-msgstr ""
-
 msgid "Square Root"
 msgstr ""
 
@@ -126,9 +123,6 @@ msgstr "Faldirað [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr ""
 
@@ -138,7 +132,7 @@ msgstr "Talið Eulers"
 msgid "Imaginary Unit"
 msgstr ""
 
-msgid "Factorize [Ctrl+F]"
+msgid "Factorize"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -634,7 +628,7 @@ msgid "View"
 msgstr ""
 
 msgid "Calculate"
-msgstr ""
+msgstr "Rokna"
 
 msgid "_Keypad"
 msgstr ""
@@ -2013,7 +2007,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "_Knappaborðssnarvegir"
 
 msgid "_Help"
 msgstr "_Hjálp"
@@ -2065,7 +2059,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Angra"
 
 msgid "Finished"
 msgstr ""
@@ -2129,7 +2123,7 @@ msgid "Basic"
 msgstr "Einfalt"
 
 msgid "Scientific"
-msgstr ""
+msgstr "Vísindarlig"
 
 msgid "Financial"
 msgstr "Fíggjarligt"
@@ -2241,24 +2235,24 @@ msgstr ""
 msgid "Defined Variables"
 msgstr "Skilmarkaðir brigdlar"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "Nýggjur gluggi"
+
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2322,14 +2316,6 @@ msgid "Keyboard Entry"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr ""
 
@@ -2349,19 +2335,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "Angra"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr ""
 

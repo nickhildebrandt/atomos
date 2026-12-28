@@ -22,6 +22,17 @@
           </object>
         </child>
         <child>
+          <!-- A common act in the catalogue's words, its mnemonic where
+               the menu needs it. -->
+          <object class="GtkButton">
+            <property name="label" translatable="yes">Mo_ve to Trash</property>
+            <property name="tooltip-text" translatable="yes">Move to Trash</property>
+            <accessibility>
+              <property name="label" translatable="yes">Move to Trash</property>
+            </accessibility>
+          </object>
+        </child>
+        <child>
           <object class="GtkLabel">
             <property name="label" translatable="yes">Loading…</property>
           </object>

@@ -76,7 +76,7 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Go back to previous panel" [named]
+                                    Label GtkLabel "Back" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Alt+Left" [named]
@@ -90,7 +90,7 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Cancel search" [named]
+                                    Label GtkLabel "Cancel Search" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Escape" [named]

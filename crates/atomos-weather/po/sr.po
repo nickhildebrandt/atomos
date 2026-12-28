@@ -656,6 +656,14 @@ msgstr "Време;прогноза;Weather;Forecast;vreme;prognoza;"
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr "Подаци о времену од MET Norway (Норвешки метеоролошки институт), под дозволом <a href=\"%s\">Creative Commons Attribution 4.0 International</a>."
 
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Освежи"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Претражи"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr "Услуга прогнозе није покренута, па се не може приказати ниједна прогноза"

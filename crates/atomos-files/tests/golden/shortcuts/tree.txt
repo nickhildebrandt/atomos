@@ -90,21 +90,21 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Restore Closed Tab" [named]
+                                    Label GtkLabel "Reopen Closed Tab" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+T" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Go to Previous Tab" [named]
+                                    Label GtkLabel "Previous Tab" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Page Up" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Go to Next Tab" [named]
+                                    Label GtkLabel "Next Tab" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Page Down" [named]
@@ -178,7 +178,7 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Create Folder" [named]
+                                    Label GtkLabel "New Folder" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+N" [named]
@@ -255,7 +255,7 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Refresh View" [named]
+                                    Label GtkLabel "Refresh" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "F5" [named]
@@ -263,7 +263,7 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Show/Hide Hidden Files" [named]
+                                    Label GtkLabel "Show Hidden Files" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+H" [named]
@@ -298,28 +298,28 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Go Back" [named]
+                                    Label GtkLabel "Back" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Alt+Left" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Go Forward" [named]
+                                    Label GtkLabel "Forward" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Alt+Right" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Go Up" [named]
+                                    Label GtkLabel "Up" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Alt+Up" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Go to Home Folder" [named]
+                                    Label GtkLabel "Home" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Alt+Home" [named]
@@ -354,7 +354,7 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Search Current Folder" [named]
+                                    Label GtkLabel "Search" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+F" [named]

@@ -716,11 +716,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Procese"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Caută"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Actualizează"
 
@@ -728,7 +728,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Dependențe"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Proprietăți"
 

@@ -428,16 +428,16 @@ msgid "Paste"
 msgstr "貼上"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "放大"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "縮小"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "重設縮放"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

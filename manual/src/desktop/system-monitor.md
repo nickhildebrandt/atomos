@@ -252,7 +252,7 @@ process.
 | Alt+2 | Shows Processes |
 | Alt+3 | Shows File Systems |
 | Ctrl+F | Searches the processes |
-| Ctrl+R | Reads the processes and the file systems again at once |
+| F5, Ctrl+R | Reads the processes and the file systems again at once |
 | Ctrl+T | Ends the selected process |
 | Ctrl+K | Force-stops the selected process |
 | Ctrl+S | Pauses the selected process |

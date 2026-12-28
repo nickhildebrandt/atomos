@@ -237,10 +237,10 @@ msgid "_Date &amp; Time"
 msgstr ""
 
 msgid "_Users"
-msgstr ""
+msgstr "Pengg_una"
 
 msgid "_About"
-msgstr ""
+msgstr "Perih_al"
 
 msgid "Software Information"
 msgstr ""
@@ -302,7 +302,7 @@ msgid "Output"
 msgstr "Output"
 
 msgid "_Output Device"
-msgstr ""
+msgstr "Peranti _Output"
 
 msgid "_Configuration"
 msgstr ""
@@ -311,13 +311,13 @@ msgid "O_utput Volume"
 msgstr ""
 
 msgid "_Balance"
-msgstr ""
+msgstr "Im_bangan"
 
 msgid "Fad_e"
-msgstr ""
+msgstr "R_esap"
 
 msgid "_Subwoofer"
-msgstr ""
+msgstr "_Subwufer"
 
 msgid "Balance"
 msgstr "Imbangan"
@@ -347,7 +347,7 @@ msgid "Input"
 msgstr "Input"
 
 msgid "_Input Device"
-msgstr ""
+msgstr "Peranti _Input"
 
 msgid "Con_figuration"
 msgstr ""
@@ -534,7 +534,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Pintasan Papan _Kekunci"
 
 msgid "_Help"
 msgstr "_Bantuan"
@@ -665,15 +665,19 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "Gelintar"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgid "Cancel Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Gelintar"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

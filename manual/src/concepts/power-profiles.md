@@ -7,7 +7,7 @@ type: explanation
 A processor and its firmware can trade speed against power, and Linux lets
 a program say which it wants. atomos says it with three **power profiles**,
 named as GNOME names them: **power-saver**, **balanced** and
-**performance**. A person chooses one in the quick settings, and a program
+**performance**. A person chooses one in the System menu, and a program
 may hold one while it works. On a low battery atomos holds power-saver by
 itself, and on an empty one it powers the machine off cleanly. This page
 explains what a profile changes, who decides which profile is in force,
@@ -66,8 +66,8 @@ second and then less and less often, up to once an hour.
 A profile is offered only where its row changes something, and only where
 balanced can undo everything it writes. A machine whose
 firmware has no performance choice and whose processor has no preference
-offers two profiles. A virtual machine offers none, and the quick settings
-then show none.
+offers two profiles. A virtual machine offers none, and the System menu
+then shows none.
 
 atomos never touches what risks data or belongs to the kernel: disk link
 power, USB autosuspend and PCIe link states are set once per image, from
@@ -189,7 +189,7 @@ The state says more than GNOME's quick settings do:
 
 Some parts are still to come:
 
-- the quick settings, the Settings page and the low-battery notification;
+- the System menu, the Settings page and the low-battery notification;
 - the portal through which sandboxed apps see power-saver;
 - the UPS's shutdown.
 

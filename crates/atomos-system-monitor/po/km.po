@@ -142,7 +142,7 @@ msgstr "ផ្គូផ្គង​អង្គ​ចងចាំ"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "_បើក​ឯកសារ"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "_ធនធាន"
 
 msgid "_Processes"
-msgstr ""
+msgstr "_ដំណើរការ"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "_ប្រព័ន្ធ​ឯកសារ"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -419,7 +419,7 @@ msgid "Quit"
 msgstr ""
 
 msgid "_Preferences"
-msgstr ""
+msgstr "_ចំណូលចិត្ត"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -474,7 +474,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "បោះបង់"
 
 msgid "Finished"
 msgstr ""
@@ -652,31 +652,31 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "ដំណើរការ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
-msgstr ""
+msgstr "ផ្ទុក​ឡើងវិញ"
 
 msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
-msgstr ""
+msgstr "លក្ខណសម្បត្តិ"
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "ការ​ផ្គូផ្គង​អង្គ​ចងចាំ"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "បើក​ឯកសារ"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

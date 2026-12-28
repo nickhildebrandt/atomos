@@ -715,11 +715,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Procesy"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Hledat"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Aktualizovat"
 
@@ -727,7 +727,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Závislosti"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Vlastnosti"
 

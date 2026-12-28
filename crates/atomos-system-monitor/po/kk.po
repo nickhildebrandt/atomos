@@ -693,11 +693,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Процестер"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Іздеу"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Жаңарту"
 
@@ -705,7 +705,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Тәуелділіктер"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Қасиеттер"
 

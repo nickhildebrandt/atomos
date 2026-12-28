@@ -107,7 +107,7 @@ msgid "_Close"
 msgstr "_Siere"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Scurtis di tastiere"
 
 msgid "translator-credits"
 msgstr "Fabio Tomat, 2023"
@@ -203,7 +203,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Anule"
 
 msgid "Finished"
 msgstr ""
@@ -398,16 +398,16 @@ msgid "Paste"
 msgstr "Tache"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Slargje il test"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Scurte il test"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Ripristine dimension"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"
@@ -474,7 +474,7 @@ msgid "The size of the terminal's text, as a factor of the font's, in steps of a
 msgstr ""
 
 msgid "Custom font"
-msgstr ""
+msgstr "Caratar personalizât"
 
 msgid "A Pango font description, family and size, used where use-system-font is off."
 msgstr ""
@@ -486,13 +486,13 @@ msgid "Whether the terminal uses the desktop's monospace font rather than custom
 msgstr ""
 
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "Scoriment indaûr ilimitât"
 
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
 msgstr ""
 
 msgid "Scrollback lines"
-msgstr ""
+msgstr "Riis pal scoriment indaûr"
 
 msgid "How many lines the terminal keeps above its screen."
 msgstr ""

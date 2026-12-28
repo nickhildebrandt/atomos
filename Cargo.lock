@@ -187,6 +187,7 @@ dependencies = [
  "atomos-archive-reader",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -453,6 +454,7 @@ dependencies = [
  "atomos-calculator-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -517,6 +519,7 @@ dependencies = [
  "atomos-camera-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
@@ -792,6 +795,7 @@ dependencies = [
  "atomos-clocks-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-gettext",
  "atomos-gstreamer",
@@ -1124,6 +1128,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -1275,6 +1280,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-dbus",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -1311,6 +1317,7 @@ dependencies = [
  "atomos-debian",
  "atomos-desktop-entry",
  "atomos-desktop-kit",
+ "atomos-desktop-vocabulary",
  "atomos-display-scale",
  "atomos-error",
  "atomos-gettext",
@@ -1330,6 +1337,15 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-desktop-vocabulary"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
@@ -1480,6 +1496,7 @@ dependencies = [
  "atomos-desktop-entry",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-document-scanner-model",
  "atomos-error",
  "atomos-gettext",
@@ -1798,6 +1815,7 @@ dependencies = [
  "atomos-activation",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-files-model",
  "atomos-files-thumbnailer",
@@ -4451,6 +4469,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -4537,6 +4556,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-gettext",
  "atomos-gstreamer",
@@ -4681,6 +4701,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -4722,6 +4743,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -5012,6 +5034,7 @@ dependencies = [
  "atomos-activation",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
@@ -5455,6 +5478,7 @@ dependencies = [
  "atomos-activation",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-desktop-vocabulary",
  "atomos-error",
  "atomos-forecasts-interface",
  "atomos-gettext",

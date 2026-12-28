@@ -83,10 +83,10 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Scan all Pages From Document Feeder" [named]
+                                    Label GtkLabel "Scan All Pages From Document Feeder" [named]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Ctrl+F" [named]
+                                      Label GtkLabel "Ctrl+2" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
@@ -153,17 +153,10 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Start new Document" [named]
+                                    Label GtkLabel "Save As" [named]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Ctrl+N" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Save Scanned Document" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+S" [named]
+                                      Label GtkLabel "Shift+Ctrl+S" [named]
                 Scrollbar GtkScrollbar
                   Generic GtkRange
                     None GtkGizmo

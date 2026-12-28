@@ -107,7 +107,7 @@ msgid "_Close"
 msgstr "_Clauder"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Vias breve de claviero"
 
 msgid "translator-credits"
 msgstr "Emilio Sepúlveda"
@@ -203,7 +203,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Cancellar"
 
 msgid "Finished"
 msgstr ""
@@ -394,16 +394,16 @@ msgid "Paste"
 msgstr "Collar"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Aggrandir le texto"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Diminuer le texto"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Reinitialisar dimension"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"
@@ -447,7 +447,7 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Fullscreen"
-msgstr ""
+msgstr "Schermo plen"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
@@ -470,7 +470,7 @@ msgid "The size of the terminal's text, as a factor of the font's, in steps of a
 msgstr ""
 
 msgid "Custom font"
-msgstr ""
+msgstr "Typo de litteras personalisate"
 
 msgid "A Pango font description, family and size, used where use-system-font is off."
 msgstr ""

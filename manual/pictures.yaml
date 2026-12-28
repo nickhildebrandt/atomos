@@ -38,8 +38,8 @@ pictures:
     caption: "Each part shows what its owner said: the battery's charge, the backlight's brightness, and whether Do Not Disturb and Keep Awake are on."
   - id: shell-power-menu
     source: crates/atomos-shell/tests/golden/quick-settings-power/window.png
-    alt: "The quick settings with the power menu open under the top row, headed Power Off: Suspend, Restart…, Power Off…, and Log Out… below a line."
-    caption: "The power menu opens in place, under its button's row; Restart…, Power Off… and Log Out… are offered only once the session's manager has answered."
+    alt: "The quick settings with the power menu open under the top row, headed Power Off: Suspend, Restart, Power Off, and Log Out below a line."
+    caption: "The power menu opens in place, under its button's row; Restart, Power Off and Log Out are offered only once the session's manager has answered."
   - id: shell-quick-settings-desktop
     source: crates/atomos-shell/tests/golden/quick-settings-desktop/window.png
     alt: "The quick settings on a desktop machine: the Settings button alone in the top row, no brightness slider, Do Not Disturb on, in blue, and Keep Awake off."
@@ -426,7 +426,7 @@ pictures:
     caption: "Rename turns the open row's name into a text field, ready to be typed over."
   - id: sound-recorder-deleted
     source: crates/atomos-sound-recorder/tests/golden/deleted/window.png
-    alt: "Interview and Recording 1 listed without Lecture, and a notification at the bottom saying \"Lecture\" deleted, with an Undo button and a close button."
+    alt: "Interview and Recording 1 listed without Lecture, and a notification at the bottom saying “Lecture” moved to trash, with an Undo button and a close button."
     caption: "Undo brings the recording back to its place; once the notification has gone, its file is moved to the trash."
   - id: sound-recorder-preferences-location
     source: crates/atomos-sound-recorder/tests/golden/preferences-location/window.png
@@ -550,7 +550,7 @@ pictures:
     caption: "Rename, or F2, renames the file selected in the list inside the archive itself."
   - id: archive-manager-delete
     source: crates/atomos-archive-manager/tests/golden/delete/window.png
-    alt: "The Delete dialog offers all files, the selected files, which is chosen, or files matching a pattern, with a red Delete button."
+    alt: "The Delete dialog says this cannot be undone and offers all files, the selected files (chosen) or files matching a pattern, with a red Delete button."
     caption: "Delete starts at the files selected, and can delete every file or those whose names match a pattern instead."
   - id: archive-manager-operations
     source: crates/atomos-archive-manager/tests/golden/operations/window.png

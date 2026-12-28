@@ -638,6 +638,14 @@ msgstr "ਮੌਸਮ;ਭਵਿੱਖਬਾਣੀ;"
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr "ਮੌਸਮ ਡਾਟਾ MET Norway (ਨਾਰਵੇਈ ਮੌਸਮ ਵਿਗਿਆਨ ਸੰਸਥਾ) ਤੋਂ, <a href=\"%s\">Creative Commons Attribution 4.0 International</a> ਲਸੰਸ ਹੇਠ ਲਸੰਸ ਕੀਤਾ।"
 
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "ਤਾਜ਼ਾ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "ਖੋਜ"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr "ਭਵਿੱਖਬਾਣੀ ਸੇਵਾ ਚੱਲ ਨਹੀਂ ਰਹੀ ਹੈ ਅਤੇ ਕੋਈ ਭਵਿੱਖਬਾਣੀ ਨਹੀਂ ਵੇਖਾਈ ਜਾ ਸਕਦੀ"

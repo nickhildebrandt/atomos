@@ -384,7 +384,7 @@ msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klávesové skratky"
 
 msgid "translator-credits"
 msgstr ""
@@ -485,7 +485,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Zrušiť"
 
 msgid "Finished"
 msgstr ""
@@ -675,11 +675,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Procesy"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Hľadať"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Obnoviť"
 
@@ -687,7 +687,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Závislosti"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "_Vlastnosti"
 

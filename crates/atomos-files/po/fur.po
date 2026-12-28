@@ -50,10 +50,10 @@ msgid "_Redo"
 msgstr "_Torne fâs"
 
 msgid "_View Options"
-msgstr ""
+msgstr "Opzions _viodude"
 
 msgid "_List View"
-msgstr ""
+msgstr "Viodude a _liste"
 
 msgid "_Grid View"
 msgstr ""
@@ -170,7 +170,7 @@ msgid "List View"
 msgstr "Viodude a liste"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Scurtis tastiere"
 
 msgid "translator-credits"
 msgstr ""
@@ -304,7 +304,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Indaûr"
 
 msgid "Search"
 msgstr "Cîr"
@@ -491,8 +491,8 @@ msgid_plural "Permanently Delete %'d Selected Items?"
 msgstr[0] "Eliminâ par simpri %'d element selezionât?"
 msgstr[1] "Eliminâ par simpri i %'d elements selezionâts?"
 
-msgid "Permanently deleted items can not be restored"
-msgstr "I elements eliminâts par simpri no si podaran recuperâ"
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "_Delete"
 msgstr "_Elimine"
@@ -503,8 +503,8 @@ msgstr "S_cancele"
 msgid "Empty Trash?"
 msgstr "Disvuedâ la scovacere?"
 
-msgid "All items in the Trash will be permanently deleted"
-msgstr "Ducj i elements te scovacere a vignaran eliminâts par simpri"
+msgid "All items in the Trash will be permanently deleted."
+msgstr ""
 
 msgid "Emptying Trash"
 msgstr "Disvuede la scovacere"
@@ -627,93 +627,93 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Cîr"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
-msgstr ""
+msgstr "Vierç"
 
 msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Gnove cartele"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
-msgstr ""
+msgstr "Taie"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
-msgstr ""
+msgstr "Copie"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
-msgstr ""
+msgstr "Tache"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
-msgstr ""
+msgstr "Cambie non"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "Anule"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
-msgstr ""
+msgstr "Torne fâs"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
-msgstr ""
+msgstr "Môf te Scovacere"
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "Viodude a liste"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "Mostre files platâts"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
+msgstr "Selezione dut"
+
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Indaûr"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Indenant"
+
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Cjase"
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
-
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -725,40 +725,40 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Cîr"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
-msgstr ""
+msgstr "Gnûf barcon"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Tab"
-msgstr ""
+msgstr "Vierç intune gnove schede"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Window"
-msgstr ""
+msgstr "Vierç intun gnûf barcon"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
-msgstr ""
+msgstr "Gnove Schede"
 
 msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -996,7 +996,7 @@ msgid "If true, files in new windows will be sorted in reverse order. I.e., if s
 msgstr "Se metût a VÊR, i files tai gnûfs barcons a vegnin metûts in ordin inviers. Par esempli, se si ordenin par non, invezit di ordenâju de “a” ae “z”, a vegnin metûts de “z” ae “a”; se metûts par dimension, invezit che in ordin a cressi a vignaran metûts in ordin a diminuî."
 
 msgid "Show hidden files"
-msgstr ""
+msgstr "Mostre files platâts"
 
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
 msgstr ""

@@ -706,11 +706,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Folyamatok"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Keresés"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Frissítés"
 
@@ -718,7 +718,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Függőségek"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Tulajdonságok"
 

@@ -50,10 +50,10 @@ msgid "_Redo"
 msgstr "_Zopakovať"
 
 msgid "_View Options"
-msgstr ""
+msgstr "_Voľby zobrazenia"
 
 msgid "_List View"
-msgstr ""
+msgstr "_Zobrazenie zoznamu"
 
 msgid "_Grid View"
 msgstr ""
@@ -170,7 +170,7 @@ msgid "List View"
 msgstr "Zobrazenie zoznamu"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klávesové skratky"
 
 msgid "translator-credits"
 msgstr ""
@@ -316,7 +316,7 @@ msgstr[1] ""
 msgstr[2] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Späť"
 
 msgid "Search"
 msgstr "Vyhľadať"
@@ -510,8 +510,8 @@ msgstr[0] "Ste si istý, že chcete trvale odstrániť %'d vybraných položiek?
 msgstr[1] "Ste si istý, že chcete trvale odstrániť %'d vybranú položku?"
 msgstr[2] "Ste si istý, že chcete trvale odstrániť %'d vybrané položky?"
 
-msgid "Permanently deleted items can not be restored"
-msgstr "Trvalo odstránené položky nie je možné obnoviť z koša"
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "_Delete"
 msgstr "O_dstrániť"
@@ -522,8 +522,8 @@ msgstr "_Zrušiť"
 msgid "Empty Trash?"
 msgstr "Vyprázdniť kôš?"
 
-msgid "All items in the Trash will be permanently deleted"
-msgstr "Všetky položky v koši budú trvale odstránené"
+msgid "All items in the Trash will be permanently deleted."
+msgstr ""
 
 msgid "Emptying Trash"
 msgstr "Vyprázdňuje sa kôš"
@@ -658,7 +658,7 @@ msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr "Okná a karty"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
 msgstr "Otvoriť"
 
@@ -666,35 +666,35 @@ msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr "Otvoriť kontextovú ponuku"
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr "Vytvoriť priečinok"
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Nový priečinok"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
 msgstr "Vystrihnúť"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopírovať"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Vložiť"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
 msgstr "Premenovať"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Vrátiť"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Zopakovať"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
 msgstr "Presunúť do koša"
 
@@ -706,39 +706,39 @@ msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr "Zobrazenie mriežky"
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
-msgstr "Obnoviť zobrazenie"
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr "Zobraziť/skryť skryté súbory"
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "Zobraziť skryté súbory"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr "Zobraziť/skryť postranný panel"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
 msgstr "Vybrať všetko"
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr "Prejsť späť"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Späť"
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr "Prejsť dopredu"
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Dopredu"
 
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr "Prejsť nahor"
+msgctxt "shortcut window"
+msgid "Up"
+msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr "Prejsť do domovského priečinku"
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Domov"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr "Zadať umiestnenie"
 
@@ -750,11 +750,11 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr "Lišta umiestnenia s domovským umiestnením"
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr "Prehľadať aktuálny priečinok"
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Vyhľadať"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
 msgstr "Nové okno"
 
@@ -766,7 +766,7 @@ msgctxt "shortcuts dialog"
 msgid "Open in New Window"
 msgstr "Otvoriť v novom okne"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nová karta"
 
@@ -774,17 +774,17 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
-msgstr "Obnoviť zavretú kartu"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
-msgstr "Prejsť na predchádzajúcu kartu"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
-msgstr "Prejsť na nasledujúcu kartu"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Open Tab"
@@ -1027,7 +1027,7 @@ msgid "If true, files in new windows will be sorted in reverse order. I.e., if s
 msgstr "Ak je voľba nastavená na hodnotu „true“, súbory v nových oknách budú zoradené opačne, takže pri zoradení podľa názvu budú od „z“ po „a“, pri zoradení podľa veľkosti budú triedené zostupne."
 
 msgid "Show hidden files"
-msgstr ""
+msgstr "Zobraziť skryté súbory"
 
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
 msgstr ""

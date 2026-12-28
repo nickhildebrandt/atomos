@@ -434,16 +434,16 @@ msgid "Paste"
 msgstr "Pegar"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Agrandir lo tèxt"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Reduire lo tèxt"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Reïnicializar la talha"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

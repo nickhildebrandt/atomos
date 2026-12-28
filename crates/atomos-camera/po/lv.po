@@ -35,7 +35,7 @@ msgid "Pictures"
 msgstr ""
 
 msgid "_Picture Format"
-msgstr ""
+msgstr "_Bildes formāts"
 
 msgid "Picture _Quality"
 msgstr ""
@@ -256,7 +256,7 @@ msgid "The processor does the work: a heavy load that drains the battery faster"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tastatūras īsinājumtaustiņi"
 
 msgid "translator-credits"
 msgstr "Aldis Tutins"

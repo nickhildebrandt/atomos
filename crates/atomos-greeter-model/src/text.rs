@@ -15,7 +15,7 @@
 use atomos_gettext::Message;
 
 /// The button below the list of people that asks for an account by name.
-pub const NOT_LISTED: Message = Message::new("Not listed?");
+pub const NOT_LISTED: Message = Message::new("Not Listed?");
 
 /// The entry's hint where the greeter asks for an account by name.
 pub(crate) const USERNAME: Message = Message::new("Username");

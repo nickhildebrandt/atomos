@@ -256,7 +256,7 @@ msgid "The processor does the work: a heavy load that drains the battery faster"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Ngā Pokatata Papapātuhi"
 
 msgid "translator-credits"
 msgstr ""

@@ -695,11 +695,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Süreçler"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Ara"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Yenile"
 
@@ -707,7 +707,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Bağımlılıklar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Özellikler"
 

@@ -818,6 +818,12 @@ msgstr "Långsammast"
 msgid "_Undo"
 msgstr "_Ångra"
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
@@ -950,33 +956,12 @@ msgid "Delete the Selected Items"
 msgstr "Ta bort de markerade objekten"
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Världsklockor"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Lägg till en världsklocka"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Alarm"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Lägg till ett alarm"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Stoppur"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Återställ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr "Nytt stoppur"
+msgid "Pause"
+msgstr "Paus"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -985,10 +970,6 @@ msgstr "Timer"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Pausa alla"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Ny timer"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

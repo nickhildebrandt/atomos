@@ -13,6 +13,7 @@
 
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::acts;
 use atomos_gettext::Message;
 use atomos_system_monitor_model::signal::{self, Action};
 use atomos_system_monitor_model::text::Text;
@@ -137,9 +138,9 @@ pub const SECTION_PROCESSES: Message = Message::in_context(SHORTCUTS, "Processes
 /// Its section of the views.
 pub const SECTION_VIEWS: Message = Message::in_context(SHORTCUTS, "Views");
 /// `win.search`.
-pub const SHORTCUT_SEARCH: Label = Label::in_context(SHORTCUTS, "Search");
+pub const SHORTCUT_SEARCH: Label = Label::name_of(acts::SEARCH);
 /// `win.refresh`.
-pub const SHORTCUT_REFRESH: Label = Label::in_context(SHORTCUTS, "Refresh");
+pub const SHORTCUT_REFRESH: Label = Label::name_of(acts::REFRESH);
 /// `win.send-signal::stop`.
 pub const SHORTCUT_STOP: Label = Label::in_context(SHORTCUTS, "Send Stop (Pause) Signal");
 /// `win.send-signal::continue`.
@@ -158,7 +159,7 @@ pub const SHORTCUT_FILE_SYSTEMS: Label = Label::in_context(SHORTCUTS, "Switch to
 /// `win.show-dependencies`.
 pub const SHORTCUT_DEPENDENCIES: Label = Label::in_context(SHORTCUTS, "Dependencies");
 /// `win.process-properties`.
-pub const SHORTCUT_PROPERTIES: Label = Label::in_context(SHORTCUTS, "Properties");
+pub const SHORTCUT_PROPERTIES: Label = Label::name_of(acts::PROPERTIES);
 /// `win.memory-maps`.
 pub const SHORTCUT_MEMORY_MAPS: Label = Label::in_context(SHORTCUTS, "Memory Maps");
 /// `win.open-files`.

@@ -432,16 +432,16 @@ msgid "Paste"
 msgstr "جایگذاری"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "بزرگ کردن متن"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "کوچک کردن متن"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "بازنشانی اندازه"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

@@ -107,7 +107,7 @@ msgid "_Close"
 msgstr "_Zatvori"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Prečaci tipkovnice"
 
 msgid "translator-credits"
 msgstr ""
@@ -205,7 +205,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Odustani"
 
 msgid "Finished"
 msgstr ""
@@ -404,16 +404,16 @@ msgid "Paste"
 msgstr "Zalijepi"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Uvećaj tekst"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Smanji tekst"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Izvorna veličina"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr ""
 
-msgid "Square Root [Ctrl+R]"
-msgstr ""
-
 msgid "Square Root"
 msgstr ""
 
@@ -126,9 +123,6 @@ msgstr "Faktoriāls [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pī [Ctrl+P]"
-
 msgid "Pi"
 msgstr ""
 
@@ -138,8 +132,8 @@ msgstr "Eilera skaitlis"
 msgid "Imaginary Unit"
 msgstr "Imagināra vienība"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Sadalīt reizinātājos [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -634,7 +628,7 @@ msgid "View"
 msgstr ""
 
 msgid "Calculate"
-msgstr ""
+msgstr "Aprēķināt"
 
 msgid "_Keypad"
 msgstr ""
@@ -2020,7 +2014,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "_Tastatūras īsinājumtaustiņi"
 
 msgid "_Help"
 msgstr "_Palīdzība"
@@ -2072,7 +2066,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Atcelt"
 
 msgid "Finished"
 msgstr ""
@@ -2141,7 +2135,7 @@ msgid "Basic"
 msgstr "Pamata"
 
 msgid "Scientific"
-msgstr ""
+msgstr "Zinātniskais"
 
 msgid "Financial"
 msgstr "Finanšu"
@@ -2254,24 +2248,24 @@ msgstr ""
 msgid "Defined Variables"
 msgstr "Definētie mainīgie"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "Jauns logs"
+
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2280,7 +2274,7 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Clear History"
-msgstr ""
+msgstr "Attīrīt vēsturi"
 
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
@@ -2335,14 +2329,6 @@ msgid "Keyboard Entry"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr ""
 
@@ -2362,19 +2348,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
-msgstr ""
+msgstr "Kopēt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
-msgstr ""
+msgstr "Ielīmēt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr ""
 

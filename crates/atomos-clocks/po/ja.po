@@ -812,6 +812,12 @@ msgstr "最遅"
 msgid "_Undo"
 msgstr "元に戻す(_U)"
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
@@ -939,33 +945,12 @@ msgid "Delete the Selected Items"
 msgstr "選択したアイテムを削除する"
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "世界時計"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "世界時計を追加する"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "アラーム"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "アラームを追加する"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "ストップウォッチ"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "リセットする"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr "新しいストップウォッチを作成する"
+msgid "Pause"
+msgstr "一時停止"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -974,10 +959,6 @@ msgstr "タイマー"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "すべて一時停止する"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "新しいタイマーを開始する"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

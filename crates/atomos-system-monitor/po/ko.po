@@ -699,11 +699,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "프로세스"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "검색"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "새로 고침"
 
@@ -711,7 +711,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "의존성"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "속성"
 

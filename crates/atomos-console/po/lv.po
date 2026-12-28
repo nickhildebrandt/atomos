@@ -107,7 +107,7 @@ msgid "_Close"
 msgstr "_Aizvērt"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tastatūras īsinājumtaustiņi"
 
 msgid "translator-credits"
 msgstr "Rūdolfs Mazurs"
@@ -203,7 +203,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Atcelt"
 
 msgid "Finished"
 msgstr ""
@@ -404,16 +404,16 @@ msgid "Paste"
 msgstr "Ielīmēt"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Palielināt tekstu"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Samazināt tekstu"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Atstatīt izmēru"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"
@@ -480,7 +480,7 @@ msgid "The size of the terminal's text, as a factor of the font's, in steps of a
 msgstr ""
 
 msgid "Custom font"
-msgstr ""
+msgstr "Pielāgots fonts"
 
 msgid "A Pango font description, family and size, used where use-system-font is off."
 msgstr ""
@@ -492,13 +492,13 @@ msgid "Whether the terminal uses the desktop's monospace font rather than custom
 msgstr ""
 
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "Neierobežota ritināšana"
 
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
 msgstr ""
 
 msgid "Scrollback lines"
-msgstr ""
+msgstr "Atritināšanas rindas"
 
 msgid "How many lines the terminal keeps above its screen."
 msgstr ""

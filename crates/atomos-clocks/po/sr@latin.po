@@ -75,7 +75,7 @@ msgstr "Razlika"
 
 #. Translators: Tooltip for the + button
 msgid "Add World Clock"
-msgstr ""
+msgstr "Dodaj svetski sat"
 
 msgid "Search cities"
 msgstr ""
@@ -94,10 +94,10 @@ msgid "Try a different search"
 msgstr ""
 
 msgid "_Stop"
-msgstr ""
+msgstr "Zau_stavi"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "_Dremaj"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -115,13 +115,13 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "_Obriši"
 
 msgid "Stopwatch Menu"
 msgstr ""
 
 msgid "Lap"
-msgstr ""
+msgstr "Krug"
 
 msgid "Reset"
 msgstr "Povrati"
@@ -218,7 +218,7 @@ msgid "New Timer"
 msgstr "Novi odbrojavač"
 
 msgid "_Start"
-msgstr ""
+msgstr "Po_četak"
 
 msgid "Clocks"
 msgstr "Satovi"
@@ -245,7 +245,7 @@ msgid "Clock"
 msgstr "Sat"
 
 msgid "Stopwatch"
-msgstr ""
+msgstr "Štoperica"
 
 msgid "Alarm Ringing"
 msgstr "Budilnik zvoni"
@@ -538,7 +538,7 @@ msgid "Total"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Prečice tastature"
 
 msgid "translator-credits"
 msgstr ""
@@ -637,7 +637,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Otkaži"
 
 msgid "Finished"
 msgstr ""
@@ -706,7 +706,7 @@ msgid "Edit Timer"
 msgstr ""
 
 msgid "Timer"
-msgstr ""
+msgstr "Odbrojavač"
 
 msgid "Edit Alarm"
 msgstr "Uredi budilnik"
@@ -772,6 +772,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -896,32 +902,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Svetski satovi"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Dodaj svetski sat"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Budilnik"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Dodaj budilnik"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Štoperica"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Povrati"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "Pauziraj"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -930,10 +916,6 @@ msgstr "Odbrojavač"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Pauziraj sve"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Novi odbrojavač"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

@@ -698,11 +698,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Proses"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Cari"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Segarkan"
 
@@ -710,7 +710,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Ketergantungan"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Properti"
 

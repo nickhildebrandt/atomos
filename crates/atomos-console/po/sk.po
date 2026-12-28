@@ -441,16 +441,16 @@ msgid "Paste"
 msgstr "Vloženie"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Zväčší text"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Zmenší text"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Obnoví veľkosť"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

@@ -10,7 +10,9 @@
 //! the keys the application gives it now, never a copy that can drift.
 //!
 //! An app's keys are one table of [`Shortcut`]s (the desktop's rulebook,
-//! R7.3) after the kit's [`common`] rows, the keys every app has: the
+//! R7.3) after the kit's [`common`] rows, the keys every app has, each key
+//! in the desktop vocabulary's type (`atomos_desktop_vocabulary::key`), a
+//! common act's row named and keyed as the vocabulary's act is: the
 //! accelerators are [`set`] from it, and the dialog's [`sections`] are made
 //! of it ([`table`]), so that neither can name a key the other does not,
 //! and no app words a common row its own way. A row's [`Scope`] says who
@@ -18,6 +20,7 @@
 //! app makes from the same table --, or the display and GTK themselves.
 
 use adw::prelude::*;
+use atomos_desktop_vocabulary::key::Key;
 use atomos_gettext::Message;
 
 use crate::label::Label;
@@ -47,9 +50,9 @@ pub struct Shortcut {
     /// `win.undo`, `win.mode::basic`. None for a key the display or a
     /// widget handles itself (`Escape`), which the dialog shows written out.
     pub action: Option<&'static str>,
-    /// The keys, in GTK's accelerator syntax, each shown by the dialog --
-    /// for a row the application does not bind as they are written here.
-    pub keys: &'static [&'static str],
+    /// The keys, each shown by the dialog -- for a row the application
+    /// does not bind as they are written here.
+    pub keys: &'static [Key],
     /// Who binds the keys.
     pub scope: Scope,
     /// The section of the shortcuts dialog, a message of the app's domain.
@@ -67,7 +70,7 @@ impl Shortcut {
         section: Message,
         title: Label,
         action: &'static str,
-        keys: &'static [&'static str],
+        keys: &'static [Key],
     ) -> Self {
         Self {
             action: Some(action),
@@ -87,7 +90,7 @@ impl Shortcut {
         title: Label,
         widget: &'static str,
         action: &'static str,
-        keys: &'static [&'static str],
+        keys: &'static [Key],
     ) -> Self {
         Self {
             action: Some(action),
@@ -102,7 +105,7 @@ impl Shortcut {
     /// window or a widget handles itself where it has the focus (`Escape`,
     /// `F10`), which the dialog shows as it is written ([`Scope::Built`]).
     #[must_use]
-    pub const fn focused(section: Message, title: Label, keys: &'static [&'static str]) -> Self {
+    pub const fn focused(section: Message, title: Label, keys: &'static [Key]) -> Self {
         Self {
             action: None,
             keys,
@@ -124,17 +127,17 @@ impl Shortcut {
 }
 
 /// The key of `app.shortcuts`, in every app (the GNOME HIG, "Keyboard").
-const SHORTCUTS_KEYS: &[&str] = &["<Control>question"];
+const SHORTCUTS_KEYS: &[Key] = &[Key::named("question").control()];
 
 /// The key of `app.preferences`, where the app has preferences.
-const PREFERENCES_KEYS: &[&str] = &["<Control>comma"];
+const PREFERENCES_KEYS: &[Key] = &[Key::named("comma").control()];
 
 /// The key that opens the primary menu, GTK's own.
-const MAIN_MENU_KEYS: &[&str] = &["F10"];
+const MAIN_MENU_KEYS: &[Key] = &[Key::named("F10")];
 
 /// The key of the command search, in every app of either keyboard
 /// ([`commands::KEY`]).
-const COMMANDS_KEYS: &[&str] = &[commands::KEY];
+const COMMANDS_KEYS: &[Key] = &[commands::KEY];
 
 /// The rows every app of `program`'s kind has, in the kit's words, in its
 /// section [`translation::SECTION_GENERAL`]: show the shortcuts, search the
@@ -199,9 +202,18 @@ pub fn table(program: &Program) -> Vec<Shortcut> {
 pub fn set(application: &impl IsA<gtk::Application>, table: &[Shortcut]) {
     for row in table {
         if let Some(action) = row.accelerated() {
-            application.set_accels_for_action(action, row.keys);
+            let keys = accelerators(row.keys);
+            let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+            application.set_accels_for_action(action, &keys);
         }
     }
+}
+
+/// `keys` in GTK's accelerator syntax, as GTK writes them back
+/// (`<Shift><Control>s`).
+#[must_use]
+pub fn accelerators(keys: &[Key]) -> Vec<String> {
+    keys.iter().map(ToString::to_string).collect()
 }
 
 /// The shortcuts dialog's sections of `table`, in the user's language from
@@ -214,7 +226,7 @@ pub fn sections(domain: &str, table: &[Shortcut]) -> Vec<Section> {
     for row in table {
         let keys = match row.accelerated() {
             Some(action) => Keys::Action(action.to_owned()),
-            None => Keys::Written(row.keys.iter().map(|&key| key.to_owned()).collect()),
+            None => Keys::Written(accelerators(row.keys)),
         };
         let item = Item {
             title: translation::message(domain, &row.title.message()),

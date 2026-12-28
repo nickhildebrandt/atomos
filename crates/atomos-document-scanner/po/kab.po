@@ -140,8 +140,8 @@ msgstr "Ḍumm (_S)"
 msgid "Main Menu"
 msgstr "Umuɣ agejdan"
 
-msgid "Export"
-msgstr "Sifeḍ"
+msgid "Save As"
+msgstr "Sekles am"
 
 msgid "Scanner"
 msgstr ""
@@ -281,7 +281,7 @@ msgid "Scan a page before saving the document."
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Inegzumen n unasiw (K)"
 
 msgid "translator-credits"
 msgstr ""
@@ -458,9 +458,6 @@ msgstr "Ḍumm asebter asuf"
 msgid "Scan Multiple Pages"
 msgstr "Ḍumm aṭas n isebtar"
 
-msgid "Save As"
-msgstr "Sekles am"
-
 msgid "_Save"
 msgstr "_Sekles"
 
@@ -482,8 +479,11 @@ msgstr ""
 msgid "Save current document?"
 msgstr "Sekles isemli amiran?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Ma yella ur teskelseḍ ara, isenfal ad ruḥen i lebda."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Sekles isemli send tuffɣa?"
@@ -498,7 +498,7 @@ msgstr "Afaylu s yisem “%s” yella yakan. Tebɣiḍ ad t-tsemselsiḍ?"
 msgid "_Replace"
 msgstr "Semselsi (_R)"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "Ffeɣ war asekles (_Q)"
 
 msgid "_Cancel"
@@ -536,16 +536,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Ales asmizwer n yisebtar"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Sdukkel idisan"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Sdukkel idisan (amettay)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Mutti iqerra n yisebtar iryuganen d akessar"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Mutti iqerra n yisebtar iyuganen d akessar"
 
 msgid "Reverse"
@@ -583,10 +583,10 @@ msgstr "Asefrek n yisemli"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "Ḍumm asebter asuf"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -618,12 +618,8 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr ""
+msgid "Save As"
+msgstr "Sekles am"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

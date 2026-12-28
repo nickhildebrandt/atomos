@@ -101,7 +101,7 @@ msgid "Save _As"
 msgstr "S_aglabāt kā"
 
 msgid "Close"
-msgstr ""
+msgstr "Aizvērt"
 
 msgid "Draft Changes Restored"
 msgstr "Melnraksta izmaiņas ir atjaunotas"
@@ -214,7 +214,7 @@ msgid "Open in File Manager"
 msgstr "Atvērt datņu pārvaldniekā"
 
 msgid "_Document Type"
-msgstr ""
+msgstr "_Dokumenta tips"
 
 msgid "Change Document Type"
 msgstr ""
@@ -306,17 +306,11 @@ msgstr ""
 msgid "Open a Document"
 msgstr ""
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr ""
-
 msgid "_New Window"
 msgstr "Jau_ns logs"
 
 msgid "New _Tab"
-msgstr ""
+msgstr "_Jauna cilne"
 
 msgid "_Discard Changes"
 msgstr ""
@@ -340,7 +334,7 @@ msgid "_Close"
 msgstr "_Aizvērt"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tastatūras īsinājumtaustiņi"
 
 msgid "translator-credits"
 msgstr "Rūdolfs Mazurs <rudolfs.mazurs@gmail.com>"
@@ -436,7 +430,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Atcelt"
 
 msgid "Finished"
 msgstr ""
@@ -527,6 +521,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Nesaglabāt izmaiņas dokumentā “%s”?"
@@ -547,9 +545,6 @@ msgstr "Neizdevās saglabāt dokumentu"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Datne: %s"
-
-msgid "Fullscreen"
-msgstr ""
 
 msgid "Highlight Anyway"
 msgstr ""
@@ -661,7 +656,7 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "Ir nesaglabāti dokumenti"
 
-msgid "This action cannot be undone"
+msgid "This cannot be undone."
 msgstr ""
 
 msgid "Today"
@@ -672,9 +667,6 @@ msgstr ""
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "Nesaglabātās izmaiņas tiks neatgriezeniski zaudētas."
 
 msgid "View and edit text files"
 msgstr "Skatīt un rediģēt testa datnes"
@@ -725,15 +717,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Pārlūkot, lai atvērtu dokumentu"
-
-msgctxt "shortcut window"
-msgid "Browse to open folder"
+msgid "Copy"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Kopēt visu uz starpliktuvi"
 
 msgctxt "shortcut window"
@@ -741,35 +729,31 @@ msgid "Copy and Paste"
 msgstr "Kopēt un ielīmēt"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Kopēt atlasīto tekstu starpliktuvē"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Izgriezt atlasīto tekstu starpliktuvē"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Samazināt skaitli pie kursora"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Dzēst no kursora līdz rindkopas beigām"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Dzēst no kursora līdz rindkopas sākumam"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Dzēst no kursora līdz vārda beigām"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Dzēst no kursora līdz vārda sākumam"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Dzēst aktīvo rindu"
 
 msgctxt "shortcut window"
@@ -781,7 +765,7 @@ msgid "Documents"
 msgstr "Dokumenti"
 
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -789,63 +773,59 @@ msgid "Editing"
 msgstr "Rediģēšana"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Atrast dokumentu pēc nosaukuma"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Meklēt/aizstāt"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Iet uz rindu"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Palielināt skaitli pie kursora"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Ievietot emocijzīmi dokumentā"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Pārvietot aktīvo vai atlasītās rindas uz leju"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Pārvietot aktīvo vai atlasītās rindas uz augšu"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Pārvietot dokumentu uz jaunu logu"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Pāriet uz dokumenta sākumu"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Pāriet uz dokumenta beigām"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Pārvietot uz nākamās rindkopas beigām"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Pārvietot uz nākamo cilni"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Pārvietot uz iepriekšējo cilni"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Pārvietot uz iepriekšējās rindkopas sākumu"
 
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -853,44 +833,60 @@ msgid "Movements"
 msgstr "Pārvietošanās"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Jauns dokuments"
+msgid "New Tab"
+msgstr "Jauna cilne"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Jauns logs"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Ielīmēt tekstu no starpliktuves"
+msgid "Open"
+msgstr "Atvērt"
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Print"
+msgstr "Drukāt"
+
+msgctxt "shortcut window"
+msgid "Properties"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Atcelt iepriekšējās komandas atsaukšanu"
+msgid "Redo"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Mainīt secību pēc nākamās cilnes"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Mainīt secību pirms iepriekšējās cilnes"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Atstatīt mērogu"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Atjaunot iepriekš atvērto cilni"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -901,48 +897,44 @@ msgid "Save As"
 msgstr "Saglabāt kā"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Meklēt un aizstāt dokumentā"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Meklēt dokumentā"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Atlasīt visu"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Atlasīt aktīvo rindu"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Atlases"
 
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Pārslēgt “pārrakstīt”"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Pārslēgt ievietošanas kursora redzamību"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Atsaukt un atcelt atsaukšanu"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Atsaukt iepriekšējo komandu"
 
 msgctxt "shortcut window"
 msgid "Windows"

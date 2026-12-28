@@ -642,6 +642,14 @@ msgstr "Καιρός;Πρόγνωση;Weather;Forecast;"
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr "Δεδομένα καιρού από το MET Norway (Νορβηγικό Μετεωρολογικό Ινστιτούτο), με την άδεια <a href=\"%s\">Creative Commons Αναφορά Δημιουργού 4.0 Διεθνές</a>."
 
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Ανανέωση"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Αναζήτηση"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr "Η υπηρεσία πρόγνωσης δεν εκτελείται και δεν μπορεί να εμφανιστεί καμία πρόγνωση"

@@ -86,6 +86,7 @@ Dialog AdwDialog [named]
                                     Label GtkLabel "Refresh" [named]
                                   Generic GtkBox
                                     Generic GtkBox
+                                      Label GtkLabel "F5" [named]
                                       Label GtkLabel "Ctrl+R" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox

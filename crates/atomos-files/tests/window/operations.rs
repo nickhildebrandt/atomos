@@ -310,10 +310,7 @@ fn clipboard() {
         question.heading().as_deref(),
         Some("Permanently Delete \u{201c}notes (Copy).txt\u{201d}?")
     );
-    assert_eq!(
-        question.body(),
-        "Permanently deleted items can not be restored"
-    );
+    assert_eq!(question.body(), "This cannot be undone.");
     answered(&window, "cancel");
     assert!(folder.join("notes (Copy).txt").is_file());
     assert!(enabled(&window, "win.undo"));
@@ -458,6 +455,18 @@ fn toast_button(window: &Window, label: &str) {
     drained();
 }
 
+/// Asks to empty the trash, and holds the question to its words: what
+/// goes, then the desktop's sentence of a final act.
+fn emptying_asked(window: &Window) {
+    act(window, "win.empty-trash", None);
+    let question = asked(window);
+    assert_eq!(question.heading().as_deref(), Some("Empty Trash?"));
+    assert_eq!(
+        question.body(),
+        "All items in the Trash will be permanently deleted. This cannot be undone."
+    );
+}
+
 /// One file and two to the trash, each said; the one taken back by the
 /// toast's Undo, the two restored from the Trash, and a trash undone and
 /// redone.
@@ -552,9 +561,7 @@ fn trash() {
     assert!(enabled(&window, "win.undo"));
     went(&window, Location::Trash);
     listing(&window, "docs", true);
-    act(&window, "win.empty-trash", None);
-    let question = asked(&window);
-    assert_eq!(question.heading().as_deref(), Some("Empty Trash?"));
+    emptying_asked(&window);
     answered(&window, "cancel");
     listing(&window, "docs", true);
     act(&window, "win.empty-trash", None);

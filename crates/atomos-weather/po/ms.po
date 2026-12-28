@@ -541,6 +541,14 @@ msgstr "Cuaca;Ramalan;"
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr ""
 
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Segar Semula"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr ""
+
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr ""
 

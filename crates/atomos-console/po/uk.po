@@ -446,16 +446,16 @@ msgid "Paste"
 msgstr "Вставити"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Збільшити текст"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Стиснути текст"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Відновити початковий розмір"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

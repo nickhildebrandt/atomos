@@ -720,11 +720,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Opravila"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
-msgstr "Iskanje"
+msgstr "Poišči"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Osveži"
 
@@ -732,7 +732,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Odvisnosti"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Lastnosti"
 

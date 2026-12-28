@@ -96,6 +96,11 @@ fn enabled(window: &Window) -> Vec<&'static str> {
 /// Starts a recording and waits for its first peaks.
 pub(crate) fn started(window: &Window) -> RecorderPage {
     act(window, "recorder.start", None);
+    recording(window)
+}
+
+/// Waits for the recording started to record, and for its first peaks.
+fn recording(window: &Window) -> RecorderPage {
     until("the recording starts", || {
         window.recorder().status() == Status::Recording
     });
@@ -126,7 +131,7 @@ pub(crate) fn finished(window: &Window) {
     });
 }
 
-/// Ctrl+R starts; the header bar hides and the recorder's page shows; Space
+/// Record, by its key R, starts; the header bar hides and the recorder's page shows; Space
 /// pauses, and the clock blinks, but not while the page is hidden; resumed
 /// and stopped, the recording is the list's first, its name being edited;
 /// typed and confirmed, the file is renamed, its extension kept.
@@ -137,7 +142,8 @@ fn paused_kept_named() {
     // The window's pages, found while no row has a stack of the name.
     let pages = part::<adw::ViewStack>(&window, "main_stack");
     assert_eq!(enabled(&window), ["start"]);
-    let page = started(&window);
+    assert!(window.record_pressed(), "R records");
+    let page = recording(&window);
     assert_eq!(window.page(), "recorder");
     assert!(!window.header_shown());
     assert_eq!(enabled(&window), ["pause", "stop", "cancel"]);
@@ -267,14 +273,14 @@ fn cancelled() {
     assert_eq!(names(&window), Vec::<String>::new());
     let made = places.recordings().join("Recording 1.opus");
     assert!(made.exists(), "kept until its toast goes");
-    undo_clicked(&window, "deleted");
+    undo_clicked(&window, "moved to trash");
     assert_eq!(names(&window), ["Recording 1"]);
     assert_eq!(window.page(), "recordings");
     started(&window);
     act(&window, "recorder.cancel", None);
     finished(&window);
     let second = places.recordings().join("Recording 2.opus");
-    super::toasted(&window, "deleted");
+    super::toasted(&window, "moved to trash");
     window.set_content(None::<&gtk::Widget>);
     until("the deletion is carried out", || !second.exists());
     assert!(made.exists(), "the undone one stays");
@@ -296,7 +302,7 @@ fn cancelled_unread() {
     finished(&window);
     // Kept for its deletion, which its toast carries out once it goes.
     assert!(places.recordings().join("Recording 1.opus").exists());
-    toasted(&window, "deleted");
+    toasted(&window, "moved to trash");
     window.load();
     // One batch of the listing reads both files: once the older one is
     // listed, the cancelled one was read as well.
@@ -362,6 +368,7 @@ fn without_a_microphone() {
     until("the microphones are read", || window.microphones().listed());
     assert_eq!(window.unavailable(), Some(Unavailable::NoMicrophone));
     assert_eq!(enabled(&window), Vec::<&str>::new());
+    assert!(!window.record_pressed(), "R records nothing either");
     let banner = part::<adw::Banner>(&window, "microphone_banner");
     let record = part::<gtk::Button>(&window, "record_button");
     let compact = part::<gtk::Button>(&window, "record_icon_button");

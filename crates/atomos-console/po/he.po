@@ -447,16 +447,16 @@ msgid "Paste"
 msgstr "הדבקה"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "הגדלת טקסט"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "הקטנת טקסט"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "איפוס גודל"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"
