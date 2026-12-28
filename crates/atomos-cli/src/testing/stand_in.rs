@@ -419,7 +419,7 @@ mod tests {
 
     /// Where the superblock of a Btrfs is, and where in it its UUID, its
     /// magic and its label are.
-    const SUPERBLOCK: usize = 0x1_0000;
+    const SUPERBLOCK: u64 = 0x1_0000;
     const FSID: usize = 0x20;
     /// The device's UUID: 66 bytes into the device item at 201.
     const DEVICE: usize = 201 + 66;
@@ -518,10 +518,15 @@ mod tests {
                 at.join("image.member-data-1.raw")
             ]
         );
+        // A disk's superblock alone, read: the disk is a quarter of a
+        // gibibyte, a hole but for what it holds.
         let superblock = |disk: &std::path::Path| {
-            let bytes = std::fs::read(disk).expect("the disk");
-            assert_eq!(bytes.len() as u64, SIZE);
-            bytes[SUPERBLOCK..SUPERBLOCK + 0x1000].to_vec()
+            let file = std::fs::File::open(disk).expect("the disk");
+            assert_eq!(file.metadata().expect("its size").len(), SIZE);
+            let mut bytes = vec![0; 0x1000];
+            std::os::unix::fs::FileExt::read_exact_at(&file, &mut bytes, SUPERBLOCK)
+                .expect("its superblock");
+            bytes
         };
         let labelled = superblock(&disks[0]);
         assert_eq!(&labelled[MAGIC..MAGIC + 8], b"_BHRfS_M");
@@ -638,16 +643,24 @@ mod tests {
             seen.push(bytes[..2048].to_vec());
         }
         assert_ne!(seen[0], seen[1], "two members, two disks");
+        // The first 2,048 bytes of a disk, alone, read again: the disk is
+        // sparse and large.
+        let front = |disk: &std::path::Path| {
+            let mut file = std::fs::File::open(disk).expect("the disk");
+            let mut bytes = [0; 2048];
+            std::io::Read::read_exact(&mut file, &mut bytes).expect("its front");
+            bytes
+        };
         // The same members are the same disks at every boot of a test; a
         // test of its own draws others -- none the same as another's, and
         // none anybody works out from the pool's name.
         let again = members(at, "files", &drawn[..1]).expect("again");
-        assert_eq!(std::fs::read(&again[0]).expect("read")[..2048], seen[0][..]);
+        assert_eq!(front(&again[0])[..], seen[0][..]);
         // A neighbour of the same pool's name, beside it in the run, is
         // given disks of its own (PF-1): neither machine writes the other's.
         let neighbours = members(at, "gw01", &drawn[..1]).expect("the neighbour's");
         assert_eq!(neighbours, [at.join("gw01.member-data-1.raw")]);
-        assert_eq!(std::fs::read(&again[0]).expect("read")[..2048], seen[0][..]);
+        assert_eq!(front(&again[0])[..], seen[0][..]);
         let other = super::drawn(&pools, &[]).expect("drawn");
         for (one, another) in drawn.iter().zip(&other) {
             assert_ne!(one.partition, another.partition);

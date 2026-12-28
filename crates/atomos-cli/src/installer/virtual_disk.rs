@@ -504,48 +504,6 @@ mod tests {
         )
     }
 
-    /// Whether the files at `one` and `other` hold the same bytes: the same
-    /// length, data where the other has data and holes where it has holes,
-    /// and the same bytes in each stretch of data -- read by its stretches,
-    /// so that a raw disk of twenty gigabytes is read for what it holds.
-    fn same_file(one: &Path, other: &Path) -> bool {
-        use std::os::unix::fs::FileExt as _;
-
-        use atomos_syscall::fs::{SeekFrom, seek};
-        let (one, other) = (
-            std::fs::File::open(one).expect("opened"),
-            std::fs::File::open(other).expect("opened"),
-        );
-        let length = one.metadata().expect("there").len();
-        if other.metadata().expect("there").len() != length {
-            return false;
-        }
-        let mut at = 0;
-        while at < length {
-            let data = seek(&one, SeekFrom::Data(at)).unwrap_or(length);
-            if seek(&other, SeekFrom::Data(at)).unwrap_or(length) != data || data == length {
-                return data == length && seek(&other, SeekFrom::Data(at)).is_err();
-            }
-            let hole = seek(&one, SeekFrom::Hole(data)).expect("a hole at the end");
-            if seek(&other, SeekFrom::Hole(data)).expect("a hole at the end") != hole {
-                return false;
-            }
-            let mut from = data;
-            while from < hole {
-                let take = usize::try_from((hole - from).min(1 << 20)).expect("a mebibyte");
-                let (mut mine, mut theirs) = (vec![0; take], vec![0; take]);
-                one.read_exact_at(&mut mine, from).expect("read");
-                other.read_exact_at(&mut theirs, from).expect("read");
-                if mine != theirs {
-                    return false;
-                }
-                from += take as u64;
-            }
-            at = hole;
-        }
-        true
-    }
-
     /// `result`'s error, said with its causes.
     fn refused(result: Result<(), anyhow::Error>) -> String {
         atomos_error::said(result.expect_err("refused").as_ref())
@@ -688,7 +646,7 @@ mod tests {
                 written(at, &into.join(&name), Some(sector), (true, None)).expect("written");
             }
             assert!(
-                same_file(&elsewhere.join(&name), &at.join(&name)),
+                atomos_testkit::sparse::same_bytes(&elsewhere.join(&name), &at.join(&name)),
                 "{name} written twice is two files"
             );
             let descriptor = format!("runner-{}.vmdk", sector.bytes());
@@ -698,18 +656,6 @@ mod tests {
                 "{descriptor} written twice is two descriptors"
             );
         }
-        // And the comparison sees a byte that differs, in a raw disk's data.
-        let changed = elsewhere.join("runner-512.img");
-        std::os::unix::fs::FileExt::write_all_at(
-            &std::fs::OpenOptions::new()
-                .write(true)
-                .open(&changed)
-                .expect("opened"),
-            b"X",
-            1 << 20,
-        )
-        .expect("written");
-        assert!(!same_file(&changed, &at.join("runner-512.img")));
     }
 
     #[test]

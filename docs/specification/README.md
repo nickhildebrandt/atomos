@@ -2261,6 +2261,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/shallow.rs | minor | CONTRIBUTING §5d | a short directory of a test's own |
 | crates/atomos-testkit/src/simulation.rs | critical | M0.139; REQ-SIMULATION-1; REQ-SIMULATION-2; REQ-SIMULATION-3; REQ-SIMULATION-4; REQ-SIMULATION-5; REQ-SIMULATION-6; REQ-SIMULATION-7 | the deterministic simulation the model checks run on; a schedule drawn or a failure reported wrongly lets a model check pass that should fail |
 | crates/atomos-testkit/src/sockets.rs | minor | CONTRIBUTING §7 | the sockets bound in the namespace |
+| crates/atomos-testkit/src/sparse.rs | minor | CONTRIBUTING §5d rule 28 | whether two files hold the same bytes, a sparse disk compared a mebibyte at a time for what it holds |
 | crates/atomos-testkit/src/stepped.rs | major | [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md); CONTRIBUTING §7 | journal files of two boots as the time service records their clocks, for the retention's tests; a fault fails those tests, visibly |
 | crates/atomos-testkit/src/systemd.rs | minor | CONTRIBUTING §7 | systemd-analyze verify of atomos's units |
 | crates/atomos-testkit/src/timed.rs | minor | CONTRIBUTING §7 | a bound on boot time and its report |

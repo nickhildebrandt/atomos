@@ -1047,7 +1047,7 @@ mod tests {
         )
         .expect("written");
         assert!(
-            std::fs::read(&tested).expect("read") == std::fs::read(&installed).expect("read"),
+            atomos_testkit::sparse::same_bytes(&tested, &installed),
             "the test's disk is not the installer's"
         );
     }
