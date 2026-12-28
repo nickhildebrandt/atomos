@@ -1025,6 +1025,18 @@ fn what_is_no_dashboard_or_reads_two_ways_is_refused() {
             .is_some_and(|said| said.starts_with("line 2, column ")),
         "{said:?}"
     );
+    // The place is said once, by the refusal's place; atomos-json's words
+    // follow without theirs (clarity-r23 C23-a).
+    let sentence = not_json.as_ref().map(ToString::to_string);
+    assert_eq!(
+        sentence.as_deref().map(|said| said.matches("line").count()),
+        Some(1),
+        "{sentence:?}"
+    );
+    assert_eq!(
+        sentence.as_deref(),
+        Some("at line 2, column 12: unreadable: it is no JSON")
+    );
     assert!(matches!(
         not_json.map(|error| (error.place, error.refusal)),
         Some((Place::Text { line: 2, .. }, Refusal::NotJson { .. }))
