@@ -924,7 +924,7 @@ mod tests {
     /// and per package. Technique: a tree as the kernel lays it out, laid
     /// from Linux's sources at a79543c10b (2026-12-25) -- no capture of a
     /// throttling machine is at hand: the test laptop is QA's, and the
-    /// build machines show neither file. Oracle: `intel_gt_sysfs_pm.c`'s
+    /// build hosts show neither file. Oracle: `intel_gt_sysfs_pm.c`'s
     /// `throttle_reason_*`, `therm_throt.c`'s counts, decision 0263's
     /// count once per core.
     #[test]

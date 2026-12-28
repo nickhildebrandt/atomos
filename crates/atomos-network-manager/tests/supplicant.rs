@@ -1705,7 +1705,7 @@ fn each_refusal_is_named_as_wpa_supplicant_names_it() {
         (
             "fi.w1.wpa_supplicant1.Interface.ScanError",
             Refusal::ScanRejected,
-            "the scan was rejected",
+            "the search for networks was rejected",
         ),
         (
             "org.example.Other",

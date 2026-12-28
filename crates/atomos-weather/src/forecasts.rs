@@ -40,7 +40,7 @@ pub const REPLY_LIMIT: usize = 1 << 20;
 /// `Held`, which a search waits for while a person types.
 ///
 /// `Held` may find the service stopped -- it ends after a minute idle --
-/// and wait for its start: measured on 2026-12-21 on the build machine
+/// and wait for its start: measured on 2026-12-21 on the build host
 /// under load (load average about 30), the release service answered `Held`
 /// 3 to 11 ms after the connection that started it under
 /// `systemd-socket-activate`, and a unit with the service's sandbox took

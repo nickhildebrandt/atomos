@@ -200,7 +200,7 @@ in a user namespace of subordinate ids.**
 | `debian:trixie-slim` as the base, as before | apt inside the image, a registry on the build path, and a base that is not pinned: what the tag means changes under every build |
 | Keep the emulation (0050) | The fragile layer the owner wants gone; it follows the kernel's semantics by hand and pays for every `stat` |
 | Translate maintainer scripts into declarations, dpkg as an oracle | atomos would answer for what every script means; Debian's next scripts are unknown, and a build must not break because Debian changed |
-| A throwaway build VM with real root | `/dev/kvm` on every build machine, a VM booted per build, an external program on the build path (§3). **Amended 2026-12-24** (recordsconform): reversed for people's project builds by Q-660 (W-1, W-3), roadmap M15.42-M15.47. **Amended 2026-12-30** (the owner's D-20261230-0015 and D-20261230-0055-4; [0056](0056-the-build-sandbox-a-central-facility.md) as amended 2026-12-30): the rejection stands again, for every build |
+| A throwaway build VM with real root | `/dev/kvm` on every build host, a VM booted per build, an external program on the build path (§3). **Amended 2026-12-24** (recordsconform): reversed for people's project builds by Q-660 (W-1, W-3), roadmap M15.42-M15.47. **Amended 2026-12-30** (the owner's D-20261230-0015 and D-20261230-0055-4; [0056](0056-the-build-sandbox-a-central-facility.md) as amended 2026-12-30): the rejection stands again, for every build |
 | A build service on a side channel, to leave `no_new_privs` | Escapes a safety control by another door; not built, as 0050 already held |
 | Ubuntu, or another distribution | The same scripts in the same format; no gain for this question (Q-374) |
 

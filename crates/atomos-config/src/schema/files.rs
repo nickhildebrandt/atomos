@@ -21,7 +21,7 @@
 //! **A source is a file of the project** (D-20261224-1424-2, Nick,
 //! 2026-12-24 14:24): relative to the configuration file, no `..` in it,
 //! and no link on its way leading out of the project -- never a file of the
-//! build machine, so that one project is one image wherever it is built. A
+//! build host, so that one project is one image wherever it is built. A
 //! secret file or a token is the vault's.
 //!
 //! ## A directory is copied only when it is asked for
@@ -53,7 +53,7 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 #[serde(deny_unknown_fields)]
 pub struct FileCopy {
     /// A file of the project, by its path from the configuration file --
-    /// never one of the build machine (D-20261224-1424-2).
+    /// never one of the build host (D-20261224-1424-2).
     pub from: Spanned<String>,
 
     /// Absolute destination path inside the image.
@@ -163,7 +163,7 @@ impl Described for FileCopy {
                     "from",
                     Kind::Fact,
                     Absence::Refused("what is copied; nothing else says it"),
-                    "Source path on the build machine, relative to the configuration file.",
+                    "Source path on the build host, relative to the configuration file.",
                 ),
                 Field::of(
                     to,
@@ -882,7 +882,7 @@ pub(crate) fn grants_nothing(
 
 /// A source is a file of the project, by its path from the configuration
 /// file (D-20261224-1424-2, Nick, 2026-12-24 14:24: a configuration takes
-/// no file from the build machine): relative, and no `..` in it. An
+/// no file from the build host): relative, and no `..` in it. An
 /// absolute path, and one that climbs out, would make the image depend on
 /// the machine it is built on -- the same project another image on another
 /// administrator's computer -- and a secret read that way would pass by the
@@ -897,7 +897,7 @@ pub(super) fn validate_source(
     let problem = if value.is_empty() {
         "no source path"
     } else if value.starts_with('/') {
-        "a source on the build machine, outside the project"
+        "a source on the build host, outside the project"
     } else if value.split('/').any(|part| part == "..") {
         "the source climbs out of the configuration's directory"
     } else {
