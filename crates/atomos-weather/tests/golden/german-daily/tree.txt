@@ -36,8 +36,8 @@ Window AtomosWeatherWindow [named]
                                 ListItem AtomosWeatherDayRow [named] [described]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Mon" [named]
-                                      Label GtkLabel "21. Dec" [named]
+                                      Label GtkLabel "Mo" [named]
+                                      Label GtkLabel "21. Dez" [named]
                                     Presentation GtkImage
                                     Label GtkLabel "2\u{b0}" [named]
                                     Presentation AtomosWeatherRangeBar
@@ -52,8 +52,8 @@ Window AtomosWeatherWindow [named]
                                 ListItem AtomosWeatherDayRow [named] [described]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Tue" [named]
-                                      Label GtkLabel "22. Dec" [named]
+                                      Label GtkLabel "Di" [named]
+                                      Label GtkLabel "22. Dez" [named]
                                     Presentation GtkImage
                                     Label GtkLabel "3\u{b0}" [named]
                                     Presentation AtomosWeatherRangeBar
@@ -68,8 +68,8 @@ Window AtomosWeatherWindow [named]
                                 ListItem AtomosWeatherDayRow [named] [described]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Wed" [named]
-                                      Label GtkLabel "23. Dec" [named]
+                                      Label GtkLabel "Mi" [named]
+                                      Label GtkLabel "23. Dez" [named]
                                     Presentation GtkImage
                                     Label GtkLabel "4\u{b0}" [named]
                                     Presentation AtomosWeatherRangeBar
@@ -84,8 +84,8 @@ Window AtomosWeatherWindow [named]
                                 ListItem AtomosWeatherDayRow [named] [described]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Thu" [named]
-                                      Label GtkLabel "24. Dec" [named]
+                                      Label GtkLabel "Do" [named]
+                                      Label GtkLabel "24. Dez" [named]
                                     Presentation GtkImage
                                     Label GtkLabel "3\u{b0}" [named]
                                     Presentation AtomosWeatherRangeBar
@@ -100,8 +100,8 @@ Window AtomosWeatherWindow [named]
                                 ListItem AtomosWeatherDayRow [named] [described]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Fri" [named]
-                                      Label GtkLabel "25. Dec" [named]
+                                      Label GtkLabel "Fr" [named]
+                                      Label GtkLabel "25. Dez" [named]
                                     Presentation GtkImage
                                     Label GtkLabel "3\u{b0}" [named]
                                     Presentation AtomosWeatherRangeBar
@@ -116,8 +116,8 @@ Window AtomosWeatherWindow [named]
                                 ListItem AtomosWeatherDayRow [named] [described]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Sat" [named]
-                                      Label GtkLabel "26. Dec" [named]
+                                      Label GtkLabel "Sa" [named]
+                                      Label GtkLabel "26. Dez" [named]
                                     Presentation GtkImage
                                     Label GtkLabel "1\u{b0}" [named]
                                     Presentation AtomosWeatherRangeBar
@@ -132,8 +132,8 @@ Window AtomosWeatherWindow [named]
                                 ListItem AtomosWeatherDayRow [named] [described]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Sun" [named]
-                                      Label GtkLabel "27. Dec" [named]
+                                      Label GtkLabel "So" [named]
+                                      Label GtkLabel "27. Dez" [named]
                                     Presentation GtkImage
                                     Label GtkLabel "1\u{b0}" [named]
                                     Presentation AtomosWeatherRangeBar
@@ -148,8 +148,8 @@ Window AtomosWeatherWindow [named]
                                 ListItem AtomosWeatherDayRow [named] [described]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Mon" [named]
-                                      Label GtkLabel "28. Dec" [named]
+                                      Label GtkLabel "Mo" [named]
+                                      Label GtkLabel "28. Dez" [named]
                                     Presentation GtkImage
                                     Label GtkLabel "0\u{b0}" [named]
                                     Presentation AtomosWeatherRangeBar
@@ -164,8 +164,8 @@ Window AtomosWeatherWindow [named]
                                 ListItem AtomosWeatherDayRow [named] [described]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Tue" [named]
-                                      Label GtkLabel "29. Dec" [named]
+                                      Label GtkLabel "Di" [named]
+                                      Label GtkLabel "29. Dez" [named]
                                     Presentation GtkImage
                                     Label GtkLabel "\u{2212}2\u{b0}" [named]
                                     Presentation AtomosWeatherRangeBar
@@ -180,8 +180,8 @@ Window AtomosWeatherWindow [named]
                                 ListItem AtomosWeatherDayRow [named] [described]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Wed" [named]
-                                      Label GtkLabel "30. Dec" [named]
+                                      Label GtkLabel "Mi" [named]
+                                      Label GtkLabel "30. Dez" [named]
                                     Presentation GtkImage
                                     Label GtkLabel "\u{2212}2\u{b0}" [named]
                                     Presentation AtomosWeatherRangeBar
@@ -236,12 +236,12 @@ Window AtomosWeatherWindow [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Sonnenaufgang" [named]
-                                        Label GtkLabel "09:18" [named]
+                                        Label GtkLabel "09\u{2236}18" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Sonnenuntergang" [named]
-                                        Label GtkLabel "15:11" [named]
+                                        Label GtkLabel "15\u{2236}11" [named]
                         Generic GtkBox
                           Label GtkLabel "Vor 5 Minuten aktualisiert." [named]
                           Label GtkLabel "Wetterdaten von MET Norway, lizenziert unter CC BY 4.0" [named]

@@ -2,8 +2,8 @@ exit: 1
 --- standard output
 --- standard error
 Validate ./box.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables                                              [..] s
-   [2/6] Check schema and coherence                                               failed after [..] s
+ ✓ [1/6] Read configuration and resolve variables                                              [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: pools.disks: `disks: 24` surviving 2 is laid out by the standard as RAIDZ2 vdevs of six to ten, in several top-level devices, which nothing creates yet: a pool is created today in one top-level device alone, which the standard is for one to three disks, four surviving two, five to eight, and eleven surviving three -- or any count written to survive none
  --> ./box.atomos.yaml:6:12
   |

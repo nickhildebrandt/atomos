@@ -169,10 +169,6 @@ msgstr "รู้สึกเหมือน %.0f°"
 msgid "Now"
 msgstr "ตอนนี้"
 
-#. Translators: this is a time format without date used for AM/PM
-msgid "%l∶%M %p"
-msgstr "%l∶%M %p"
-
 #. TRANSLATORS: this is the description shown in the overview search
 #. It's the current weather conditions followed by the temperature,
 #. like "Clear sky, 14 °C"

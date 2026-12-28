@@ -159,9 +159,14 @@ fn set_animations(on: bool) {
     }
 }
 
-/// A countdown's text.
+/// A countdown's text, as the desktop's one writer of a running face
+/// writes it: its hours from an hour on.
 fn countdown(hours: u32, minutes: u32, seconds: u32) -> String {
-    format!("{hours:02} \u{2236} {minutes:02} \u{2236} {seconds:02}")
+    if hours > 0 {
+        format!("{hours}\u{2236}{minutes:02}\u{2236}{seconds:02}")
+    } else {
+        format!("{minutes}\u{2236}{seconds:02}")
+    }
 }
 
 /// Without timers the page is the kit's empty state, whose button, as the

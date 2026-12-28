@@ -82,7 +82,9 @@ pub fn csv(laps: &[Lap]) -> String {
 
 /// A time as a person reads it in the table: hours, minutes of two digits,
 /// seconds of two digits, the mark and the tenth, cut, not rounded, as the
-/// stopwatch shows it.
+/// stopwatch counts it -- with ASCII colons, which a spreadsheet reads as a
+/// duration, where the stopwatch's face (`atomos_time_notation::duration`)
+/// writes the ratio sign, which none reads.
 fn clock(span: Duration, radix: char) -> String {
     let seconds = span.as_secs();
     format!(

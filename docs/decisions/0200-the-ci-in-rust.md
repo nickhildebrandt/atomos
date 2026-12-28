@@ -65,7 +65,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive-decoder`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-conformance`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-intake`, `atomos-json`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive-decoder`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-conformance`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-intake`, `atomos-json`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-time-notation`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to: the gzip of a kept run's consoles, which `cargo xtask claims` reads; one decoder for the whole tree, for which the driver pays its C libraries' build, about six seconds cold (amendment of 2026-12-28) | `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26); a manifest and the lock moved to `atomos-cargo-workspace` (amendment of 2026-12-28) | `atomos-crc`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest, the lock and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28) | `atomos-cargo`; `thiserror`, `toml` |
@@ -80,7 +80,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-compositor-interface`, `atomos-output`, `atomos-statistics`; `thiserror` |
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release | `jiff`, `thiserror` |
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
-| `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror`, `tracing`, `tracing-subscriber` |
+| `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-gettext`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`, `atomos-time-notation`; `serde`, `thiserror`, `tracing`, `tracing-subscriber` |
 | `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table | `atomos-namespace` |
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run | `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
@@ -97,6 +97,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-catalogue` | the shape of the catalogue of findings and the one severity ([decision 0154](0154-one-taxonomy-of-findings.md)), which `atomos-output` says every finding as an entry of | nothing |
 | `atomos-terminal-text` | text as a terminal shows it, escaped so that what others wrote cannot drive it, by which `atomos-output` writes | nothing |
 | `atomos-namespace` | the one namespace every name atomos coins is in (decision 0319), whose names the table of programs is spelled with | nothing |
+| `atomos-time-notation` | the one writer of times, dates and spans of time ([decision 0331](0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md), roadmap M22.352), by which `atomos-output` says how long a step took and the driver's watch and snapshot say an age, in the command line's English (amendment of 2026-12-28) | `atomos-gettext`; `jiff` |
+| `atomos-gettext` | the message catalogues read and a message translated, by which `atomos-time-notation` writes its words; the command line's English its translation without a catalogue (amendment of 2026-12-28) | `thiserror` |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
 the driver links three leaves beyond the table's first list --
@@ -123,6 +125,13 @@ reads a lock by `atomos-cargo-workspace`, and which only build scripts
 link; and `atomos-manual-build`, which `cargo xtask` starts as a program
 of its own and never links, so that the product it builds stays out of
 the driver.
+*Amended 2026-12-28 (roadmap M22.352, block clocklocale3):* two more
+leaves, `atomos-time-notation`, the desktop's and the command line's one
+writer of a span of time, and `atomos-gettext`, beneath it, which
+`atomos-output` and the driver link so that a step's time and an age are
+written once (decision 0331). Neither depends on a program of the product
+or on a crate of the workspace beyond the two of them; like `atomos-dns`,
+product crates depend on them, and the driver builds whenever they do.
 
 **The driver links nothing of the product**, so that a change of the
 product leaves it compiled: after any edit of the engine, stage 1 starts

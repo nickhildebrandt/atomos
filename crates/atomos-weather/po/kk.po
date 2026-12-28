@@ -169,10 +169,6 @@ msgstr "%.0f° сияқты сезіледі"
 msgid "Now"
 msgstr "Қазір"
 
-#. Translators: this is a time format without date used for AM/PM
-msgid "%l∶%M %p"
-msgstr "%H∶%M"
-
 #. TRANSLATORS: this is the description shown in the overview search
 #. It's the current weather conditions followed by the temperature,
 #. like "Clear sky, 14 °C"

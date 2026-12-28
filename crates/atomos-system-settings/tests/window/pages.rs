@@ -542,7 +542,7 @@ fn datetime() {
     assert!(
         texts(&page)
             .iter()
-            .any(|text| text == "21 December 2026, 09:30")
+            .any(|text| text == "December 21 2026, 09\u{2236}30")
     );
     drawn_and_named(&window, "datetime");
     toggles.set_active_name(Some("12h"));
@@ -550,8 +550,8 @@ fn datetime() {
     until("the format's change is shown", || {
         texts(&page)
             .iter()
-            // GLib pads the hour with a figure space.
-            .any(|text| text == "21 December 2026, \u{2007}9:30 AM")
+            // The hour of the 12-hour clock unpadded.
+            .any(|text| text == "December 21 2026, 9\u{2236}30 AM")
     });
     act(&window, "win.clock-format", Some(&"24h".to_variant()));
     until("the setting's change moves the toggle", || {
@@ -562,7 +562,7 @@ fn datetime() {
     until("the next minute is shown", || {
         texts(&page)
             .iter()
-            .any(|text| text == "21 December 2026, 09:31")
+            .any(|text| text == "December 21 2026, 09\u{2236}31")
     });
     NOW.store(MOMENT, Ordering::SeqCst);
     fresh_interface();

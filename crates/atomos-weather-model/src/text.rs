@@ -14,7 +14,8 @@
 //! meant (rules R9.5); and libgweather's places, where a place's name is
 //! looked up. A [`Text`] is a message with its domain, its count and the
 //! values that fill its `printf` placeholders, each a text itself; a
-//! literal; or a time of day, written as the desktop's clock is set. The
+//! literal; a time of day, written as the desktop's clock is set; or a
+//! day's date, written by a pattern in the desktop's words. The
 //! program looks every message up in its domain and fills it with
 //! [`Text::translated`]; [`Text`]'s `Display` fills the English original,
 //! which is what a test or a person without a catalogue reads.
@@ -34,7 +35,7 @@
 use std::fmt;
 
 use atomos_gettext::Message;
-use jiff::civil::Time;
+use jiff::civil::{Date, Time};
 
 /// A catalogue a message is looked up in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -46,6 +47,10 @@ pub enum Domain {
     /// libgweather's places, where a place's name is looked up
     /// (`atomos_places::DOMAIN`).
     Places,
+    /// The desktop's one writer of times, whose words and clock formats a
+    /// time of day is written in (`atomos_time_notation::DOMAIN`, roadmap
+    /// M22.352).
+    Notation,
 }
 
 impl Domain {
@@ -56,25 +61,35 @@ impl Domain {
             Self::Weather => "atomos-weather",
             Self::Libgweather => "libgweather-4.0",
             Self::Places => atomos_places::DOMAIN,
+            Self::Notation => atomos_time_notation::DOMAIN,
         }
     }
 }
 
 /// How the desktop writes a time of day: `org.gnome.desktop.interface`'s
 /// `clock-format`, which upstream read for its hourly labels
-/// (`src/app/hourlyForecast.ts:141-149`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// (`src/app/hourlyForecast.ts:141-149`); either is written by the
+/// desktop's one writer of times, in its own domain ([`Domain::Notation`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Clock {
-    /// `24h`: `%R`, which upstream does not translate.
+    /// `24h`.
     TwentyFourHour,
-    /// `12h`: upstream's translated format, [`TWELVE_HOUR_TIME`], whose
-    /// `%p` is the locale's period of the day, which the program reads.
-    TwelveHour {
-        /// The period before noon (`AM`).
-        am: String,
-        /// The period after noon (`PM`).
-        pm: String,
-    },
+    /// `12h`.
+    TwelveHour,
+}
+
+/// The messages of the desktop's one writer of times, looked up through a
+/// text's lookup in [`Domain::Notation`].
+struct Notation<'a>(&'a dyn Fn(Domain, &Message, Option<u64>) -> String);
+
+impl atomos_gettext::Translation for Notation<'_> {
+    fn text(&self, message: &Message) -> String {
+        (self.0)(Domain::Notation, message, None)
+    }
+
+    fn counted(&self, message: &Message, count: u64) -> String {
+        (self.0)(Domain::Notation, message, Some(count))
+    }
 }
 
 /// A text to show: a message with what fills it, a literal, or a time.
@@ -102,6 +117,15 @@ pub enum Text {
         time: Time,
         /// The clock's format.
         clock: Clock,
+    },
+    /// A day's date, written by a pattern of `g_date_time_format`'s
+    /// conversions -- itself a text, looked up but never filled, its `%`
+    /// the writer's -- in the words of the desktop's one writer of times.
+    Date {
+        /// The day.
+        date: Date,
+        /// The pattern it is written by, such as `%a`.
+        pattern: Box<Text>,
     },
 }
 
@@ -157,6 +181,26 @@ impl Text {
         Self::Literal(text.into())
     }
 
+    /// `date`'s weekday, abbreviated in the locale's words: upstream's `%a`
+    /// (`src/app/dailyForecast.ts:294`).
+    #[must_use]
+    pub fn weekday(date: Date) -> Self {
+        Self::Date {
+            date,
+            pattern: Box::new(Self::literal("%a")),
+        }
+    }
+
+    /// `date`'s day and month by the catalogue's [`DAY_AND_MONTH`], such as
+    /// `Dec 21` (`src/app/dailyForecast.ts:296-298`).
+    #[must_use]
+    pub fn day_and_month(date: Date) -> Self {
+        Self::Date {
+            date,
+            pattern: Box::new(Self::of(DAY_AND_MONTH)),
+        }
+    }
+
     /// The em dash of a value MET did not give.
     #[must_use]
     pub fn missing() -> Self {
@@ -166,9 +210,16 @@ impl Text {
     /// The text in the reader's language: `lookup` answers a message's
     /// translation in its domain for a count -- the plural form the count
     /// chooses -- and each value is translated the same way before the
-    /// desktop's one filler puts it in its placeholder.
+    /// desktop's one filler puts it in its placeholder; a time and a date
+    /// are written in `words`, the locale's words of the desktop's one
+    /// writer of times, which the caller reads once for every text (the
+    /// kit keeps them per thread), never once per label.
     #[must_use]
-    pub fn translated(&self, lookup: &dyn Fn(Domain, &Message, Option<u64>) -> String) -> String {
+    pub fn translated(
+        &self,
+        lookup: &dyn Fn(Domain, &Message, Option<u64>) -> String,
+        words: &atomos_time_notation::Words,
+    ) -> String {
         match self {
             Self::Literal(text) => text.clone(),
             Self::Message {
@@ -180,89 +231,47 @@ impl Text {
                 let template = lookup(*domain, message, *count);
                 let filling: Vec<String> = values
                     .iter()
-                    .map(|value| value.translated(lookup))
+                    .map(|value| value.translated(lookup, words))
                     .collect();
                 atomos_gettext::filled(&template, &filling)
             }
-            Self::Time { time, clock } => match clock {
-                Clock::TwentyFourHour => clock_time("%R", *time, "", ""),
-                Clock::TwelveHour { am, pm } => {
-                    let format = lookup(Domain::Weather, &TWELVE_HOUR_TIME, None);
-                    clock_time(&format, *time, am, pm)
-                }
-            },
+            Self::Time { time, clock } => atomos_time_notation::clock::written(
+                atomos_time_notation::clock::Format::time_of_day(*clock == Clock::TwelveHour),
+                jiff::civil::DateTime::from_parts(jiff::civil::Date::ZERO, *time),
+                &Notation(lookup),
+                words,
+            ),
+            Self::Date { date, pattern } => {
+                // A pattern's `%` are the writer's: a message of one is
+                // looked up, never filled.
+                let pattern = match pattern.as_ref() {
+                    Self::Message {
+                        domain,
+                        message,
+                        count,
+                        ..
+                    } => lookup(*domain, message, *count),
+                    other => other.translated(lookup, words),
+                };
+                atomos_time_notation::pattern::written(
+                    &pattern,
+                    date.to_datetime(Time::midnight()),
+                    words,
+                )
+            }
         }
     }
 }
 
 impl fmt::Display for Text {
-    /// The English original, filled as a translation is filled.
+    /// The English original, filled as a translation is filled, its times
+    /// and dates in the notation's English words.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .write_str(&self.translated(&|_, message, count| message.english(count).to_owned()))
+        formatter.write_str(&self.translated(
+            &|_, message, count| message.english(count).to_owned(),
+            &atomos_time_notation::Words::of(&atomos_gettext::English),
+        ))
     }
-}
-
-/// A time of day written by the conversions of GLib's
-/// `g_date_time_format` that a translation of [`TWELVE_HOUR_TIME`] uses:
-/// `%H`, `%I`, `%k`, `%l`, `%M`, `%p`, `%R` and `%%`, each with GLib's
-/// padding -- a zero for `%H`, `%I` and `%M`, a space for `%k` and `%l` --
-/// and its flags `-` (no padding) and `O` (the locale's alternative digits,
-/// which are its Western ones here). Any other conversion is left as
-/// written, so that a test sees it.
-fn clock_time(format: &str, time: Time, am: &str, pm: &str) -> String {
-    let hour = time.hour().unsigned_abs();
-    let minute = time.minute().unsigned_abs();
-    let twelve = match hour % 12 {
-        0 => 12,
-        other => other,
-    };
-    let mut written = String::with_capacity(format.len() + 8);
-    let mut rest = format.chars();
-    while let Some(character) = rest.next() {
-        if character != '%' {
-            written.push(character);
-            continue;
-        }
-        let mut flags = String::new();
-        let mut conversion = rest.next();
-        while let Some(flag @ ('-' | 'O' | '_' | '0')) = conversion {
-            flags.push(flag);
-            conversion = rest.next();
-        }
-        let unpadded = flags.contains('-');
-        let number = |value: u8, pad: char| {
-            if unpadded || value >= 10 {
-                value.to_string()
-            } else {
-                format!("{pad}{value}")
-            }
-        };
-        match conversion {
-            Some('H') => written.push_str(&number(hour, '0')),
-            Some('I') => written.push_str(&number(twelve, '0')),
-            Some('k') => written.push_str(&number(hour, ' ')),
-            Some('l') => written.push_str(&number(twelve, ' ')),
-            Some('M') => written.push_str(&number(minute, '0')),
-            Some('p') => written.push_str(if hour < 12 { am } else { pm }),
-            Some('R') => {
-                written.push_str(&number(hour, '0'));
-                written.push(':');
-                written.push_str(&number(minute, '0'));
-            }
-            Some('%') => written.push('%'),
-            Some(other) => {
-                written.push('%');
-                written.push_str(&flags);
-                written.push(other);
-            }
-            None => {
-                written.push('%');
-                written.push_str(&flags);
-            }
-        }
-    }
-    written
 }
 
 // The messages of GNOME Weather 50.0.
@@ -288,9 +297,6 @@ pub(crate) const UPDATED_MONTHS: Message =
 pub(crate) const FEELS_LIKE: Message = Message::new("Feels like %.0f\u{b0}");
 /// The first hour of the hourly view (`src/app/hourlyForecast.ts:139`).
 pub(crate) const NOW: Message = Message::new("Now");
-/// A time of day on a 12-hour clock, a format of GLib's
-/// `g_date_time_format` (`src/app/hourlyForecast.ts:146`).
-pub const TWELVE_HOUR_TIME: Message = Message::new("%l\u{2236}%M %p");
 /// The night's part of a day (`data/day-entry.ui:20`).
 pub(crate) const NIGHT: Message = Message::new("Night");
 /// The morning's part of a day (`data/day-entry.ui:33`).
@@ -305,8 +311,9 @@ pub(crate) const SUMMARY: Message = Message::new("%s, %s");
 /// A day's lowest and highest temperature, each written with its unit
 /// (`src/misc/util.ts:107`).
 pub(crate) const RANGE: Message = Message::new("%s / %s");
-/// A day's date, a format of GLib's `g_date_time_format`, which the
-/// program writes (`src/app/dailyForecast.ts:335`).
+/// A day's date, a pattern in `g_date_time_format`'s conversions, which
+/// [`Text::day_and_month`] writes by the desktop's one writer of times
+/// (`src/app/dailyForecast.ts:335`).
 pub const DAY_AND_MONTH: Message = Message::new("%b %e");
 
 // The messages of libgweather 4.4 (libgweather/gweather-info.c) that GNOME
@@ -521,11 +528,6 @@ const CATALOGUE: &[(Message, Origin, Option<&str>)] = &[
     (UPDATED_MONTHS, Origin::GnomeWeather, None),
     (FEELS_LIKE, Origin::GnomeWeather, None),
     (NOW, Origin::GnomeWeather, None),
-    (
-        TWELVE_HOUR_TIME,
-        Origin::GnomeWeather,
-        Some("Translators: this is a time format without date used for AM/PM"),
-    ),
     (NIGHT, Origin::GnomeWeather, None),
     (MORNING, Origin::GnomeWeather, None),
     (AFTERNOON, Origin::GnomeWeather, None),
@@ -801,14 +803,45 @@ pub fn note(message: &Message) -> Option<&'static str> {
 mod tests {
     use std::collections::HashSet;
 
-    use atomos_gettext::Message;
+    use atomos_gettext::{Message, Translation};
     use jiff::civil::time;
 
     use super::{
-        CATALOGUE, CLEAR_SKY, Clock, DEGREES_CELSIUS, Domain, MISSING, NOW, Origin, SLEET, SUMMARY,
-        TWELVE_HOUR_TIME, Text, UPDATED_MINUTES, borrowed, clock_time, messages, new_in_the_port,
-        note,
+        CATALOGUE, CLEAR_SKY, Clock, DEGREES_CELSIUS, Domain, MILLIMETRES, MISSING, NOW, Notation,
+        Origin, SLEET, SUMMARY, Text, UPDATED_MINUTES, borrowed, messages, new_in_the_port, note,
     };
+
+    /// `text` translated by `lookup`, its times and dates in the words
+    /// `lookup` says in the notation's domain, as a program reads them once.
+    fn in_words(text: &Text, lookup: &dyn Fn(Domain, &Message, Option<u64>) -> String) -> String {
+        text.translated(lookup, &atomos_time_notation::Words::of(&Notation(lookup)))
+    }
+
+    #[test]
+    fn times_and_dates_are_written_in_the_words_the_caller_read() {
+        // Requirement: a pass over many labels reads the locale's words
+        // once, the caller's, never once per label (review of block
+        // clocklocale2, finding 7). Technique: words read from one lookup,
+        // the texts translated by another that would say other words.
+        // Oracle: the words the caller handed in.
+        let read = |domain: Domain, message: &Message, _: Option<u64>| -> String {
+            match (domain, message.identifier) {
+                (Domain::Notation, "PM") => "nachm.".to_owned(),
+                (Domain::Notation, "Mon") => "Mo".to_owned(),
+                (_, other) => other.to_owned(),
+            }
+        };
+        let words = atomos_time_notation::Words::of(&Notation(&read));
+        let english =
+            |_: Domain, message: &Message, count: Option<u64>| message.english(count).to_owned();
+        let evening = Text::Time {
+            time: time(19, 5, 0, 0),
+            clock: Clock::TwelveHour,
+        };
+        assert_eq!(evening.translated(&english, &words), "7\u{2236}05 nachm.");
+        let monday = Text::weekday(jiff::civil::date(2026, 12, 21));
+        assert_eq!(monday.translated(&english, &words), "Mo");
+    }
 
     #[test]
     fn a_message_is_written_in_english_without_a_catalogue() {
@@ -837,7 +870,7 @@ mod tests {
                 (_, other) => other.to_owned(),
             }
         };
-        assert_eq!(text.translated(&lookup), "Klar; 14\u{a0}\u{b0}C");
+        assert_eq!(in_words(&text, &lookup), "Klar; 14\u{a0}\u{b0}C");
     }
 
     #[test]
@@ -845,71 +878,97 @@ mod tests {
         assert_eq!(Domain::Weather.word(), "atomos-weather");
         assert_eq!(Domain::Libgweather.word(), "libgweather-4.0");
         assert_eq!(Domain::Places.word(), "libgweather-4.0-locations");
+        assert_eq!(Domain::Notation.word(), "atomos-time-notation");
     }
 
     #[test]
     fn a_time_is_written_as_the_clock_is_set() {
         let evening = time(19, 5, 0, 0);
-        let twelve = Clock::TwelveHour {
-            am: "AM".to_owned(),
-            pm: "PM".to_owned(),
-        };
-        assert_eq!(
+        let written = |clock| {
             Text::Time {
                 time: evening,
-                clock: Clock::TwentyFourHour
+                clock,
             }
-            .to_string(),
-            "19:05"
-        );
+            .to_string()
+        };
+        assert_eq!(written(Clock::TwentyFourHour), "19\u{2236}05");
         assert_eq!(
-            Text::Time {
-                time: evening,
-                clock: twelve.clone()
-            }
-            .to_string(),
-            " 7\u{2236}05 PM",
-            "GLib pads %l with a space"
+            written(Clock::TwelveHour),
+            "7\u{2236}05 PM",
+            "the hour of twelve unpadded"
         );
-        let korean = |_: Domain, message: &Message, _: Option<u64>| -> String {
-            assert_eq!(*message, TWELVE_HOUR_TIME);
-            "%p %I:%M".to_owned()
+        // The format and the period words are the desktop's notation's,
+        // looked up in its domain: a locale that writes the period first.
+        let korean = |domain: Domain, message: &Message, _: Option<u64>| -> String {
+            assert_eq!(domain, Domain::Notation);
+            match (message.context, message.identifier) {
+                (_, "%l:%M %p") => "%p %l:%M".to_owned(),
+                (Some("GDateTime"), "AM") => "\u{c624}\u{c804}".to_owned(),
+                (_, other) => other.to_owned(),
+            }
         };
         assert_eq!(
-            Text::Time {
-                time: time(0, 30, 0, 0),
-                clock: twelve
-            }
-            .translated(&korean),
-            "AM 12:30"
+            in_words(
+                &Text::Time {
+                    time: time(0, 30, 0, 0),
+                    clock: Clock::TwelveHour
+                },
+                &korean
+            ),
+            "\u{c624}\u{c804} 12\u{2236}30"
         );
     }
 
     #[test]
-    fn every_conversion_a_translation_uses_is_written() {
-        let rows: [(&str, &str); 9] = [
-            ("%H.%M", "07.04"),
-            ("%k|%-l|%-H", " 7|7|7"),
-            ("%Ol\u{2236}%OM", " 7\u{2236}04"),
-            ("%R", "07:04"),
-            ("100%%", "100%"),
-            ("%q and %-q", "%q and %-q"),
-            ("a lone %", "a lone %"),
-            ("%I%p", "07am"),
-            ("%l", " 7"),
-        ];
-        for (format, expected) in rows {
-            assert_eq!(
-                clock_time(format, time(7, 4, 0, 0), "am", "pm"),
-                expected,
-                "{format}"
-            );
-        }
+    fn the_notation_s_lookup_asks_its_domain_with_the_count() {
+        // Requirement: the writer of times' messages are looked up in its
+        // domain, a plural with its count. Technique: both lookups, each
+        // asked recorded. Oracle: the domain and count each was asked in.
+        let asked = std::cell::RefCell::new(Vec::new());
+        let lookup = |domain: Domain, message: &Message, count: Option<u64>| -> String {
+            asked.borrow_mut().push((domain, count));
+            message.english(count).to_owned()
+        };
+        let notation = Notation(&lookup);
+        let minutes = Message::counted("%s minute", "%s minutes");
+        assert_eq!(notation.counted(&minutes, 2), "%s minutes");
+        assert_eq!(notation.text(&minutes), "%s minute");
         assert_eq!(
-            clock_time("%I %l %p", time(12, 0, 0, 0), "am", "pm"),
-            "12 12 pm"
+            asked.into_inner(),
+            [(Domain::Notation, Some(2)), (Domain::Notation, None)]
         );
-        assert_eq!(clock_time("%H", time(23, 0, 0, 0), "", ""), "23");
+    }
+
+    #[test]
+    fn a_day_is_written_in_the_notations_words_by_the_catalogues_pattern() {
+        let day = jiff::civil::date(2026, 12, 21);
+        assert_eq!(Text::weekday(day).to_string(), "Mon");
+        assert_eq!(
+            Text::day_and_month(jiff::civil::date(2026, 12, 5)).to_string(),
+            "Dec 5",
+            "the day's number unpadded, never GLib's space"
+        );
+        // The pattern is the app's catalogue's, the words the notation's.
+        let german = |domain: Domain, message: &Message, _: Option<u64>| -> String {
+            match (domain, message.context, message.identifier) {
+                (Domain::Weather, _, "%b %e") => "%e. %b".to_owned(),
+                (Domain::Notation, _, "Mon") => "Mo".to_owned(),
+                (Domain::Notation, _, "Dec") => "Dez".to_owned(),
+                (_, _, other) => other.to_owned(),
+            }
+        };
+        assert_eq!(in_words(&Text::weekday(day), &german), "Mo");
+        assert_eq!(in_words(&Text::day_and_month(day), &german), "21. Dez");
+        // A pattern's percent sign is the writer's to read, not the
+        // filler's.
+        let percent = |_: Domain, message: &Message, _: Option<u64>| -> String {
+            if message.identifier == "%b %e" {
+                "%e%%".to_owned()
+            } else {
+                message.identifier.to_owned()
+            }
+        };
+        assert_eq!(in_words(&Text::day_and_month(day), &percent), "21%");
     }
 
     #[test]
@@ -939,8 +998,8 @@ mod tests {
     #[test]
     fn a_note_is_the_translators_comment() {
         assert_eq!(
-            note(&TWELVE_HOUR_TIME),
-            Some("Translators: this is a time format without date used for AM/PM")
+            note(&MILLIMETRES),
+            Some("Translators: An amount of rain or snow; %s is a number of millimetres")
         );
         assert_eq!(note(&NOW), None, "upstream wrote none");
         assert_eq!(note(&Message::new("Not ours")), None);

@@ -8,23 +8,19 @@
 //! `%a` and `%A` of the first week of year 1 (`src/utils.vala:292-324`), the
 //! first weekday from `nl_langinfo` (`src/cutils.c:140-185`) and a number's
 //! radix through `printf("%.1f")`, which follows `LC_NUMERIC`. The engine
-//! knows no locale, so the program reads each from GLib once and gives them
-//! to it as [`Words`].
+//! knows no locale: the program hands it the desktop's calendar words, which
+//! the desktop's one writer of times says (`atomos_time_notation::Words`),
+//! and the first weekday and the radix the C library holds, as [`Words`].
 
+use atomos_gettext::English;
 use jiff::civil::Weekday;
 
-/// The words of the locale a clock is shown in. The arrays run from Monday
-/// to Sunday, as ISO 8601 numbers the days.
+/// The words of the locale a clock is shown in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Words {
-    /// The period before noon, `%p` of 01:00 (`AM`).
-    pub am: String,
-    /// The period after noon, `%p` of 13:00 (`PM`).
-    pub pm: String,
-    /// Each weekday's abbreviation, `%a` (`Mon`).
-    pub abbreviations: [String; 7],
-    /// Each weekday's name, `%A` (`Monday`).
-    pub names: [String; 7],
+    /// The periods, the weekdays' and the months' names, as the desktop's
+    /// one writer of times says them.
+    pub calendar: atomos_time_notation::Words,
     /// The day the locale's week starts on.
     pub first_weekday: Weekday,
     /// The character between a number's whole and its fraction.
@@ -36,20 +32,8 @@ impl Words {
     /// Sunday as the United States start it.
     #[must_use]
     pub fn english() -> Self {
-        let owned = |words: [&str; 7]| words.map(str::to_owned);
         Self {
-            am: "AM".to_owned(),
-            pm: "PM".to_owned(),
-            abbreviations: owned(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
-            names: owned([
-                "Monday",
-                "Tuesday",
-                "Wednesday",
-                "Thursday",
-                "Friday",
-                "Saturday",
-                "Sunday",
-            ]),
+            calendar: atomos_time_notation::Words::of(&English),
             first_weekday: Weekday::Sunday,
             radix: '.',
         }
@@ -65,9 +49,12 @@ mod tests {
     #[test]
     fn english_words_are_the_c_locale_s() {
         let words = Words::english();
-        assert_eq!((words.am.as_str(), words.pm.as_str()), ("AM", "PM"));
-        assert_eq!(words.abbreviations[0], "Mon");
-        assert_eq!(words.names[6], "Sunday");
+        assert_eq!(
+            (words.calendar.period(0), words.calendar.period(12)),
+            ("AM", "PM")
+        );
+        assert_eq!(words.calendar.weekday_abbreviation(Weekday::Monday), "Mon");
+        assert_eq!(words.calendar.weekday_name(Weekday::Sunday), "Sunday");
         assert_eq!(words.first_weekday, Weekday::Sunday);
         assert_eq!(words.radix, '.');
     }

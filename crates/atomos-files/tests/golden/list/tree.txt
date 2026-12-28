@@ -46,7 +46,7 @@ Window AtomosFilesWindow [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel ""
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "1 Mar 2024" [named]
+                                              Label GtkLabel "March 1 2024" [named]
                                           Row GtkColumnViewRowWidget
                                             GridCell GtkColumnViewCellWidget
                                               Generic GtkBox
@@ -57,7 +57,7 @@ Window AtomosFilesWindow [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel ""
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "1 Mar 2024" [named]
+                                              Label GtkLabel "March 1 2024" [named]
                                           Row GtkColumnViewRowWidget
                                             GridCell GtkColumnViewCellWidget
                                               Generic GtkBox
@@ -68,7 +68,7 @@ Window AtomosFilesWindow [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel "3 bytes" [named]
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "1 Mar 2024" [named]
+                                              Label GtkLabel "March 1 2024" [named]
                                           Row GtkColumnViewRowWidget
                                             GridCell GtkColumnViewCellWidget
                                               Generic GtkBox
@@ -79,7 +79,7 @@ Window AtomosFilesWindow [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel "386 bytes" [named]
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "1 Mar 2024" [named]
+                                              Label GtkLabel "March 1 2024" [named]
                                           Row GtkColumnViewRowWidget
                                             GridCell GtkColumnViewCellWidget
                                               Generic GtkBox
@@ -90,7 +90,7 @@ Window AtomosFilesWindow [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel "7 bytes" [named]
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "1 Mar 2024" [named]
+                                              Label GtkLabel "March 1 2024" [named]
                                           Row GtkColumnViewRowWidget
                                             GridCell GtkColumnViewCellWidget
                                               Generic GtkBox
@@ -101,7 +101,7 @@ Window AtomosFilesWindow [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel "41 bytes" [named]
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "1 Mar 2024" [named]
+                                              Label GtkLabel "March 1 2024" [named]
                                   TabPanel AdwViewStackPage
                                   TabPanel AdwViewStackPage
                     Group GtkRevealer

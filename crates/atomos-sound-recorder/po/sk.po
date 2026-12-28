@@ -102,8 +102,8 @@ msgstr "Premenuje"
 msgid "Delete"
 msgstr "Odstráni"
 
-msgid "Seek 10s Backward"
-msgstr "Prejde o 10s dozadu"
+msgid "Seek 10 s Backward"
+msgstr "Prejde o 10 s dozadu"
 
 msgid "Play"
 msgstr "Prehrá"
@@ -111,8 +111,8 @@ msgstr "Prehrá"
 msgid "Pause"
 msgstr "Pozastaví"
 
-msgid "Seek 10s Forward"
-msgstr "Prejde o 10s dopredu"
+msgid "Seek 10 s Forward"
+msgstr "Prejde o 10 s dopredu"
 
 msgid "Export"
 msgstr "Exportuje"
@@ -155,46 +155,6 @@ msgstr "Nenašli sa žiadne výsledky"
 # Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "Try a different search"
 msgstr "Skúste vyhľadať niečo iné"
-
-msgid "Yesterday"
-msgstr "Včera"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Pred %d dňami"
-msgstr[1] "Pred %d dňom"
-msgstr[2] "Pred %d dňami"
-
-msgid "Last week"
-msgstr "Posledný týždeň"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Pred %d týždňami"
-msgstr[1] "Pred %d týždňom"
-msgstr[2] "Pred %d týždňami"
-
-msgid "Last month"
-msgstr "Posledný mesiac"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Pred %d mesiacmi"
-msgstr[1] "Pred %d mesiacom"
-msgstr[2] "Pred %d mesiacmi"
-
-msgid "Last year"
-msgstr "Posledný rok"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Pred %d rokmi"
-msgstr[1] "Pred %d rokom"
-msgstr[2] "Pred %d rokmi"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

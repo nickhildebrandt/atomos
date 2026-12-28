@@ -4,8 +4,11 @@
 //! its template and written, and the MO file the C library looks a
 //! translation up in, written; a catalogue's plural rule read and
 //! evaluated as the C library does ([`plural`]); the apps' lists of
-//! messages not translated yet read ([`pending`]); and the one [`Message`]
-//! type the desktop's code names its messages by, the template's source.
+//! messages not translated yet read ([`pending`]); the one [`Message`]
+//! type the desktop's code names its messages by, the template's source;
+//! and the one lookup of a message, [`Translation`], a shared library --
+//! the writer of times, the writer of quantities -- is handed
+//! (coretech-r9, R9-1).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -52,6 +55,7 @@ pub mod pending;
 pub mod plural;
 mod pseudolocale;
 mod reading;
+mod translation;
 mod writing;
 
 pub use ellipsis::{ends_in_ellipsis, without_ellipsis};
@@ -59,6 +63,7 @@ pub use filling::filled;
 pub use message::Message;
 pub use pseudolocale::Pseudolocale;
 pub use reading::{Error, read};
+pub use translation::{English, Translation};
 
 /// The separator GNU gettext puts between a message's context and its
 /// identifier in an MO file's key (`EOT`).

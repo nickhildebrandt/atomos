@@ -15,9 +15,8 @@ use std::cmp::Ordering;
 
 use atomos_clocks_model::Timestamp;
 use atomos_clocks_model::moment::Moment;
-use atomos_clocks_model::stopwatch::{
-    EXTREMES_FROM, Kept, State, Stopwatch, extremes, face, lap_text,
-};
+use atomos_clocks_model::stopwatch::{EXTREMES_FROM, Kept, State, Stopwatch, extremes};
+use atomos_time_notation::duration::{Face, Precision, running};
 use proptest::prelude::*;
 
 use common::moments::boot;
@@ -29,10 +28,11 @@ fn a_lap_of_0_3_seconds_is_written_as_3_tenths() {
     stopwatch.start(boot(0));
     let lap = stopwatch.lap(boot(300));
     assert_eq!(
-        lap.map(|lap| lap_text(lap.duration)).as_deref(),
-        Some("00\u{200e} \u{2236} 00\u{200e} \u{2236} 00. 3")
+        lap.map(|lap| running(lap.duration, Precision::Tenths, '.'))
+            .as_deref(),
+        Some("0\u{2236}00.3")
     );
-    assert_eq!(face(boot(59_990)).tenths, 9);
+    assert_eq!(Face::of(boot(59_990)).tenths, 9);
 }
 
 /// A boot's identity.
@@ -179,9 +179,9 @@ proptest! {
 
     #[test]
     fn a_lap_s_text_is_cut_to_the_tenth(milliseconds: u64) {
-        let text = lap_text(boot(milliseconds));
+        let text = running(boot(milliseconds), Precision::Tenths, '.');
         let tenth = (milliseconds % 1_000) / 100;
-        let ending = format!(". {tenth}");
+        let ending = format!(".{tenth}");
         prop_assert!(text.ends_with(&ending));
     }
 }

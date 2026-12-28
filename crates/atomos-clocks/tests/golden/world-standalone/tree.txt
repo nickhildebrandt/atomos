@@ -12,14 +12,14 @@ Window AtomosClocksWindow [named]
                       Presentation GtkLabel "  "
                       Group GtkStack
                         TabPanel GtkStackPage
-                          Label GtkLabel "09\u{200e}\u{2236}41\u{200e}\u{2236}00" [named]
+                          Label GtkLabel "09\u{2236}41\u{2236}00" [named]
                         TabPanel GtkStackPage
                       Label GtkLabel ""
                     Generic GtkGrid
                       Label GtkLabel "Sunrise" [named]
                       Label GtkLabel "Sunset" [named]
-                      Label GtkLabel "06\u{200e}\u{2236}43" [named]
-                      Label GtkLabel "17\u{200e}\u{2236}53" [named]
+                      Label GtkLabel "06\u{2236}43" [named]
+                      Label GtkLabel "17\u{2236}53" [named]
                   Group GtkRevealer
                     Generic GtkWindowHandle
                       Generic GtkBox

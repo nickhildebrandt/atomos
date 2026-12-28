@@ -1,27 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A time as a clock shows it: `WallClock.format_time` of
-//! `src/utils.vala:174-193`, and the hour of the alarm's dialog in either
+//! A time as a clock shows it -- `WallClock.format_time` of
+//! `src/utils.vala:174-193` -- and the hour of the alarm's dialog in either
 //! format, `set_from_alarm` and `apply_to_alarm` of
 //! `src/alarm-setup-dialog.vala:218-229` and `:268-280`.
 //!
-//! Upstream asked `GDateTime.format` for `%H:%M` or `%I:%M %p` (with `:%S`
-//! where seconds are shown) and then replaced every `:` by a left-to-right
-//! mark and the ratio sign, so that the time reads left to right in every
-//! script, and in the 12-hour form every space by a thin space. The same is
-//! written here from the time's numbers and the locale's periods
-//! ([`Words`]).
+//! Upstream asked `GDateTime.format` for `%H:%M` or `%I:%M %p` of its own,
+//! the hour always padded and the period always last. The Clocks write the
+//! time of day as the top bar does, by the desktop's one formatter
+//! (`atomos_time_notation::clock`, architecture review r31, R31-10): its
+//! format the catalogue's, which writes the period where the language
+//! writes it, and a one-digit hour unpadded, so that 13:01 reads one way
+//! everywhere.
 
+use atomos_gettext::Translation;
+use atomos_time_notation::clock::{self, Format as Shown};
 use jiff::civil::Time;
 
 use crate::locale::Words;
-
-/// What a `:` of the time becomes: U+200E LEFT-TO-RIGHT MARK and U+2236
-/// RATIO.
-const SEPARATOR: &str = "\u{200e}\u{2236}";
-
-/// What a space of a 12-hour time becomes: U+2009 THIN SPACE.
-const THIN_SPACE: &str = "\u{2009}";
 
 /// The desktop's clock format, `org.gnome.desktop.interface`'s
 /// `clock-format`.
@@ -57,33 +53,23 @@ pub enum Period {
     Pm,
 }
 
-/// The time as upstream's clocks write it, in a format, with or without
-/// its seconds, in the locale's periods.
+/// The time as the desktop's clocks write it, in a format, with or without
+/// its seconds, its format and its words the locale's.
 #[must_use]
-pub fn written(time: Time, format: Format, seconds: bool, words: &Words) -> String {
-    let hour = u8::try_from(time.hour()).unwrap_or_default();
-    let second = if seconds {
-        format!(":{:02}", time.second())
-    } else {
-        String::new()
+pub fn written(
+    time: Time,
+    format: Format,
+    seconds: bool,
+    translation: &dyn Translation,
+    words: &Words,
+) -> String {
+    let shown = Shown {
+        seconds,
+        ..Shown::time_of_day(format == Format::Twelve)
     };
-    let mut text = match format {
-        Format::TwentyFour => format!("{hour:02}:{:02}{second}", time.minute()),
-        Format::Twelve => format!("{:02}:{:02}{second}", twelve_hour(hour).0, time.minute()),
-    };
-    if format == Format::Twelve {
-        let period = match twelve_hour(hour).1 {
-            Period::Am => &words.am,
-            Period::Pm => &words.pm,
-        };
-        text.push(' ');
-        text.push_str(period);
-    }
-    let text = text.replace(':', SEPARATOR);
-    match format {
-        Format::TwentyFour => text,
-        Format::Twelve => text.replace(' ', THIN_SPACE),
-    }
+    // The format writes no date: any day carries the time.
+    let at = jiff::civil::DateTime::from_parts(jiff::civil::Date::ZERO, time);
+    clock::written(shown, at, translation, &words.calendar)
 }
 
 /// An hour of the day on a 12-hour clock, as the alarm's dialog shows it:
@@ -111,34 +97,47 @@ pub fn twenty_four_hour(hour: u8, period: Period) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use atomos_gettext::English;
     use jiff::civil::time;
 
     use super::{Format, Period, twelve_hour, twenty_four_hour, written};
     use crate::locale::Words;
 
     #[test]
-    fn a_24_hour_time_is_written_with_ratio_signs() {
+    fn a_24_hour_time_is_written_as_the_top_bar_writes_it() {
         let words = Words::english();
         assert_eq!(
-            written(time(7, 5, 9, 0), Format::TwentyFour, false, &words),
-            "07\u{200e}\u{2236}05"
+            written(
+                time(7, 5, 9, 0),
+                Format::TwentyFour,
+                false,
+                &English,
+                &words
+            ),
+            "07\u{2236}05"
         );
         assert_eq!(
-            written(time(23, 59, 9, 0), Format::TwentyFour, true, &words),
-            "23\u{200e}\u{2236}59\u{200e}\u{2236}09"
+            written(
+                time(23, 59, 9, 0),
+                Format::TwentyFour,
+                true,
+                &English,
+                &words
+            ),
+            "23\u{2236}59\u{2236}09"
         );
     }
 
     #[test]
-    fn a_12_hour_time_has_a_thin_space_before_its_period() {
+    fn a_12_hour_time_has_an_unpadded_hour_and_the_locale_s_period() {
         let words = Words::english();
         assert_eq!(
-            written(time(0, 30, 0, 0), Format::Twelve, false, &words),
-            "12\u{200e}\u{2236}30\u{2009}AM"
+            written(time(0, 30, 0, 0), Format::Twelve, false, &English, &words),
+            "12\u{2236}30 AM"
         );
         assert_eq!(
-            written(time(13, 1, 2, 0), Format::Twelve, true, &words),
-            "01\u{200e}\u{2236}01\u{200e}\u{2236}02\u{2009}PM"
+            written(time(13, 1, 2, 0), Format::Twelve, true, &English, &words),
+            "1\u{2236}01\u{2236}02 PM"
         );
     }
 

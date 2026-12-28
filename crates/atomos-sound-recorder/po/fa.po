@@ -102,7 +102,7 @@ msgstr "تغییر نام"
 msgid "Delete"
 msgstr "حذف"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr "۱۰ث پس‌روی"
 
 msgid "Play"
@@ -111,7 +111,7 @@ msgstr "پخش"
 msgid "Pause"
 msgstr "مکث"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr "۱۰ث پیش‌روی"
 
 msgid "Export"
@@ -155,38 +155,6 @@ msgstr "هیچ نتیجه‌ای پیدا نشد"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
 msgstr "جست‌وجویی دیگر را بیازمایید"
-
-msgid "Yesterday"
-msgstr "دیروز"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%Id روز پیش"
-
-msgid "Last week"
-msgstr "هفته پیش"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%Id هفته پیش"
-
-msgid "Last month"
-msgstr "ماه پیش"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%Id ماه قبل"
-
-msgid "Last year"
-msgstr "پارسال"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%Id سال قبل"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

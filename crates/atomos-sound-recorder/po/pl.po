@@ -102,8 +102,8 @@ msgstr "Zmień nazwę"
 msgid "Delete"
 msgstr "Usuń"
 
-msgid "Seek 10s Backward"
-msgstr "Przewiń o 10 sekund do tyłu"
+msgid "Seek 10 s Backward"
+msgstr "Przewiń o 10 sekund do tyłu"
 
 msgid "Play"
 msgstr "Odtwórz"
@@ -111,8 +111,8 @@ msgstr "Odtwórz"
 msgid "Pause"
 msgstr "Wstrzymaj"
 
-msgid "Seek 10s Forward"
-msgstr "Przewiń o 10 sekund do przodu"
+msgid "Seek 10 s Forward"
+msgstr "Przewiń o 10 sekund do przodu"
 
 msgid "Export"
 msgstr "Wyeksportuj"
@@ -155,46 +155,6 @@ msgstr "Brak wyników"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
 msgstr "Proszę spróbować innych słów"
-
-msgid "Yesterday"
-msgstr "Wczoraj"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d dzień temu"
-msgstr[1] "%d dni temu"
-msgstr[2] "%d dni temu"
-
-msgid "Last week"
-msgstr "Ostatni tydzień"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d tydzień temu"
-msgstr[1] "%d tygodnie temu"
-msgstr[2] "%d tygodni temu"
-
-msgid "Last month"
-msgstr "Ostatni miesiąc"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d miesiąc temu"
-msgstr[1] "%d miesiące temu"
-msgstr[2] "%d miesięcy temu"
-
-msgid "Last year"
-msgstr "Ostatni rok"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d rok temu"
-msgstr[1] "%d lata temu"
-msgstr[2] "%d lat temu"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

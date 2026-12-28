@@ -5,8 +5,8 @@
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
-use atomos_shell_model::clock::Format;
 use atomos_system_clock::SystemClock;
+use atomos_time_notation::clock::Format;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use jiff::Timestamp;

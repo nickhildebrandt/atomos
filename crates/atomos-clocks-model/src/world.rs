@@ -10,6 +10,7 @@
 //! date is the local date's, the offset in words, and the light
 //! ([`atomos_places::sun`]).
 
+use atomos_gettext::Translation;
 use atomos_places::Place;
 use atomos_places::sun::{self, SunState};
 use jiff::Timestamp;
@@ -53,22 +54,22 @@ pub struct Reading {
 }
 
 /// A place's clock at `now`: `there` is the place's zone, read once by the
-/// program ([`Place::time_zone`]), `local` the local one, `radix` the
-/// locale's.
+/// program ([`Place::time_zone`]), `local` the local one, the words of its
+/// difference said by `translation`.
 #[must_use]
 pub fn read(
     place: &Place,
     there: &TimeZone,
     local: &TimeZone,
     now: Timestamp,
-    radix: char,
+    translation: &dyn Translation,
 ) -> Reading {
     let there_now = now.to_zoned_datetime(there.clone());
     let here_now = now.to_zoned_datetime(local.clone());
     Reading {
         time: there_now.time(),
         day: day_label(here_now.date(), there_now.date()),
-        difference: time_difference(offset(local, there, now), radix),
+        difference: time_difference(offset(local, there, now), translation),
         sun: sun::state(now, place.coordinates),
     }
 }
@@ -116,13 +117,13 @@ mod tests {
             .parse()
             .unwrap_or(Timestamp::UNIX_EPOCH);
         assert_eq!(difference(&local, &there, now), -12 * 3600);
-        let reading = read(&place, &there, &local, now, '.');
+        let reading = read(&place, &there, &local, now, &atomos_gettext::English);
         assert_eq!(reading.time, time(1, 0, 0, 0));
         assert_eq!(
             reading.day.map(|text| text.to_string()).as_deref(),
             Some("Tomorrow")
         );
-        assert_eq!(reading.difference.to_string(), "12 hours ahead");
+        assert_eq!(reading.difference.to_string(), "12\u{a0}h ahead");
         assert_eq!(reading.sun, SunState::Night);
     }
 }

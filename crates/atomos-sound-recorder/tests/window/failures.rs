@@ -21,7 +21,7 @@ use atomos_sound_recorder_model::peaks::{self, Origin};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use super::{
-    DAY, act, chmod, drained, file, fresh_settings, made, missing, names, places, provider,
+    DAY, HOUR, act, chmod, drained, file, fresh_settings, made, missing, names, places, provider,
     registered, row, said, scratch, three, toasted, tone, until, window,
 };
 
@@ -83,9 +83,9 @@ fn unplayable() {
     let broken = places.recordings().join("Broken.ogg");
     std::fs::write(&broken, b"OggS\0\x02no stream in here\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    super::aged(&broken, DAY * 5);
-    made(&places, ".Hidden", 5, DAY * 5);
-    let locked = made(&places, "Locked", 5, DAY * 6);
+    super::aged(&broken, DAY + HOUR);
+    made(&places, ".Hidden", 5, DAY + HOUR);
+    let locked = made(&places, "Locked", 5, DAY + HOUR * 2);
     chmod(&locked, 0o000);
     let window = listed(&places, super::TONE, 5);
     drained();

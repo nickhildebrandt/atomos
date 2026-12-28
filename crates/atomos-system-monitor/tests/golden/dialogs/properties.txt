@@ -41,7 +41,7 @@ Dialog AtomosSystemMonitorProcessProperties [named]
                                   Generic GtkBox
                                     Label GtkLabel "Started" [named]
                                   Generic GtkBox
-                                    Label GtkLabel "Mar 01 2025" [named]
+                                    Label GtkLabel "March 1 2025, 08\u{2236}02" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
@@ -78,7 +78,7 @@ Dialog AtomosSystemMonitorProcessProperties [named]
                                   Generic GtkBox
                                     Label GtkLabel "CPU Time" [named]
                                   Generic GtkBox
-                                    Label GtkLabel "0:01.20" [named]
+                                    Label GtkLabel "1.2\u{a0}s" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox

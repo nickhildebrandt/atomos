@@ -102,8 +102,8 @@ msgstr "Ganti nama"
 msgid "Delete"
 msgstr "Hapus"
 
-msgid "Seek 10s Backward"
-msgstr "Cari 10s Mundur"
+msgid "Seek 10 s Backward"
+msgstr "Cari 10 s Mundur"
 
 msgid "Play"
 msgstr "Putar"
@@ -111,8 +111,8 @@ msgstr "Putar"
 msgid "Pause"
 msgstr "Jeda"
 
-msgid "Seek 10s Forward"
-msgstr "Cari 10s Maju"
+msgid "Seek 10 s Forward"
+msgstr "Cari 10 s Maju"
 
 msgid "Export"
 msgstr "Ekspor"
@@ -155,38 +155,6 @@ msgstr "Tak Ada Hasil yang Ditemukan"
 # Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Try a different search"
 msgstr "Cobalah pencarian lain"
-
-msgid "Yesterday"
-msgstr "Kemarin"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d hari yang lalu"
-
-msgid "Last week"
-msgstr "Minggu lalu"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d minggu yang lalu"
-
-msgid "Last month"
-msgstr "Bulan lalu"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d bulan yang lalu"
-
-msgid "Last year"
-msgstr "Tahun lalu"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d tahun yang lalu"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

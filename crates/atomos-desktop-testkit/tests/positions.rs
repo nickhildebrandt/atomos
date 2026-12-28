@@ -466,4 +466,18 @@ fn an_app_unlisted() {
         corpus::unlisted_in(manifest, catalogued),
         vec!["atomos-maps".to_owned()]
     );
+    // Every library the images carry a domain of is listed as one, by the
+    // images' own list, and nothing beside it.
+    let manifest = format!(
+        "[workspace]\nmembers = [\n{}    \"crates/atomos-maps\",\n]\n",
+        atomos_programs::CATALOGUE_LIBRARIES
+            .iter()
+            .map(|library| format!("    \"crates/{library}\",\n"))
+            .collect::<Vec<_>>()
+            .concat()
+    );
+    assert_eq!(
+        corpus::unlisted_in(&manifest, |_| true),
+        vec!["atomos-maps".to_owned()]
+    );
 }

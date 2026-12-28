@@ -102,8 +102,8 @@ msgstr "Preimenuj"
 msgid "Delete"
 msgstr "Izbriši"
 
-msgid "Seek 10s Backward"
-msgstr "Išči 10 s nazaj"
+msgid "Seek 10 s Backward"
+msgstr "Išči 10 s nazaj"
 
 msgid "Play"
 msgstr "Predvajaj"
@@ -111,8 +111,8 @@ msgstr "Predvajaj"
 msgid "Pause"
 msgstr "Premor"
 
-msgid "Seek 10s Forward"
-msgstr "Išči 10 s naprej"
+msgid "Seek 10 s Forward"
+msgstr "Išči 10 s naprej"
 
 msgid "Export"
 msgstr "Izvozi"
@@ -155,50 +155,6 @@ msgstr "Ni najdenih zadetkov."
 # Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Try a different search"
 msgstr "Poskusite drugačno iskanje"
-
-msgid "Yesterday"
-msgstr "Včeraj"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Pred %d dnevi"
-msgstr[1] "Pred %d dnem"
-msgstr[2] "Pred %d dnevoma"
-msgstr[3] "Pred %d dnevi"
-
-msgid "Last week"
-msgstr "Prejšnji teden"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Pred %d tedni"
-msgstr[1] "Pred %d tednom"
-msgstr[2] "Pred %d tednoma"
-msgstr[3] "Pred %d tedni"
-
-msgid "Last month"
-msgstr "Prejšnji mesec"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Pred %d meseci"
-msgstr[1] "Pred %d mesecem"
-msgstr[2] "Pred %d mesecema"
-msgstr[3] "Pred %d meseci"
-
-msgid "Last year"
-msgstr "Lani"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Pred %d leti"
-msgstr[1] "Pred %d letom"
-msgstr[2] "Pred %d letoma"
-msgstr[3] "Pred %d leti"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

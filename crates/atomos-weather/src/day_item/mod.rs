@@ -16,7 +16,7 @@ mod imp;
 
 use atomos_weather_model::condition::Symbol;
 use atomos_weather_model::days::{Day, Week};
-use atomos_weather_model::text::{self, Text};
+use atomos_weather_model::text::Text;
 use atomos_weather_model::units::Units;
 use glib::subclass::prelude::*;
 
@@ -139,26 +139,13 @@ fn description(date: &str, symbol: Option<Symbol>, low: &str, high: &str) -> Str
     }
 }
 
-/// A day's weekday and date, as GLib writes them in the locale: `%a`, and
-/// upstream's translated `%b %e` (`src/app/dailyForecast.ts:294-298`).
+/// A day's weekday and date in the locale's words, written by the
+/// desktop's one writer of times: `%a`, and upstream's translated `%b %e`
+/// (`src/app/dailyForecast.ts:294-298`).
 fn labels(day: &Day) -> (String, String) {
-    let date = glib::DateTime::from_utc(
-        i32::from(day.date.year()),
-        i32::from(day.date.month()),
-        i32::from(day.date.day()),
-        12,
-        0,
-        0.0,
-    );
-    let written = |format: &str| {
-        date.as_ref()
-            .ok()
-            .and_then(|date| date.format(format).ok())
-            .map_or_default(|written| written.trim().to_owned())
-    };
     (
-        written("%a"),
-        written(&messages::text(&Text::of(text::DAY_AND_MONTH))),
+        messages::text(&Text::weekday(day.date)),
+        messages::text(&Text::day_and_month(day.date)),
     )
 }
 
@@ -190,6 +177,7 @@ mod tests {
         assert_eq!(item.morning_wind(), "\u{2014}");
         assert_eq!(item.afternoon_icon(), None);
         assert_eq!(item.weekday(), "Mon");
+        assert_eq!(item.date(), "Dec 21");
         assert!((item.high_fraction() - 1.0).abs() < 1e-9);
     }
 

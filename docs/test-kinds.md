@@ -336,3 +336,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-identity | yes | yes | yes | no -- it reads no serialized form: an act, a name and a published configuration are typed values its callers make, the names by the configuration's reader of names (fuzzed there); the management API's reader of a request is roadmap M9.17's |
 | atomos-quic | yes | yes | yes | yes |
 | atomos-mime | yes | yes | yes | yes |
+| atomos-time-notation | yes | yes | yes | no -- it reads nothing a person or a file hands it: its layouts are the tree's own catalogues, compiled at build, and a translator's slip in one is any text its pattern's property test writes within bounds |

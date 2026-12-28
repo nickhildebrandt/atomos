@@ -102,8 +102,8 @@ msgstr "Đổi tên"
 msgid "Delete"
 msgstr "Xóa"
 
-msgid "Seek 10s Backward"
-msgstr "Tua lại 10 giây"
+msgid "Seek 10 s Backward"
+msgstr "Tua lại 10 giây"
 
 msgid "Play"
 msgstr "Phát"
@@ -111,8 +111,8 @@ msgstr "Phát"
 msgid "Pause"
 msgstr "Tạm dừng"
 
-msgid "Seek 10s Forward"
-msgstr "Tua đi 10 giây"
+msgid "Seek 10 s Forward"
+msgstr "Tua đi 10 giây"
 
 msgid "Export"
 msgstr "Xuất ra"
@@ -155,38 +155,6 @@ msgstr "Không tìm thấy kết quả nào"
 # Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Try a different search"
 msgstr "Thử tìm kiếm khác"
-
-msgid "Yesterday"
-msgstr "Hôm qua"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d ngày trước"
-
-msgid "Last week"
-msgstr "Tuần trước"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d tuần trước"
-
-msgid "Last month"
-msgstr "Tháng trước"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d tháng trước"
-
-msgid "Last year"
-msgstr "Năm trước"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d năm trước"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

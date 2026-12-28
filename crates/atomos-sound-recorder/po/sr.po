@@ -102,8 +102,8 @@ msgstr "Преименуј"
 msgid "Delete"
 msgstr "Обриши"
 
-msgid "Seek 10s Backward"
-msgstr "Премотај уназад 10 сек."
+msgid "Seek 10 s Backward"
+msgstr "Премотај уназад 10 сек."
 
 msgid "Play"
 msgstr "Пусти"
@@ -111,8 +111,8 @@ msgstr "Пусти"
 msgid "Pause"
 msgstr "Застани"
 
-msgid "Seek 10s Forward"
-msgstr "Премотај унапред 10 сек."
+msgid "Seek 10 s Forward"
+msgstr "Премотај унапред 10 сек."
 
 msgid "Export"
 msgstr "Извези"
@@ -155,50 +155,6 @@ msgstr "Нису пронађени резултати"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
 msgstr "Пробајте другачију претрагу"
-
-msgid "Yesterday"
-msgstr "Јуче"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Пре %d дан"
-msgstr[1] "Пре %d дана"
-msgstr[2] "Пре %d дана"
-msgstr[3] "Пре %d дана"
-
-msgid "Last week"
-msgstr "Прошле недеље"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Пре %d недеље"
-msgstr[1] "Пре %d недеље"
-msgstr[2] "Пре %d недеља"
-msgstr[3] "Пре %d недеље"
-
-msgid "Last month"
-msgstr "Прошлог месеца"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Пре %d месеца"
-msgstr[1] "Пре %d месеца"
-msgstr[2] "Пре %d месеци"
-msgstr[3] "Пре %d месеца"
-
-msgid "Last year"
-msgstr "Прошле године"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Пре %d године"
-msgstr[1] "Пре %d године"
-msgstr[2] "Пре %d година"
-msgstr[3] "Пре %d године"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

@@ -80,6 +80,12 @@ const RADIXCHAR: c_int = 0x1_0000;
 /// `<langinfo.h>`'s `THOUSEP`: `LC_NUMERIC`'s `thousands_sep`.
 const THOUSEP: c_int = 0x1_0001;
 
+/// `<langinfo.h>`'s `_NL_CTYPE_OUTDIGIT0_MB`: `LC_CTYPE`'s `outdigit`, the
+/// digit nought a number is written in; the nine after it follow it in
+/// order (`_NL_CTYPE_OUTDIGIT1_MB` to `_NL_CTYPE_OUTDIGIT9_MB`), the 42nd
+/// to 51st items of `LC_CTYPE`, category 0.
+const OUTDIGIT0_MB: c_int = 0x29;
+
 /// `<langinfo.h>`'s `_NL_TIME_WEEK_1STDAY`: the date, `YYYYMMDD`, a week
 /// of `LC_TIME`'s counts from.
 const WEEK_1STDAY: c_int = 0x2_0066;
@@ -106,6 +112,8 @@ pub(crate) struct Langinfo {
     pub(crate) week_origin: u32,
     /// `_NL_TIME_FIRST_WEEKDAY`.
     pub(crate) first_weekday: u8,
+    /// `_NL_CTYPE_OUTDIGIT0_MB` to `_NL_CTYPE_OUTDIGIT9_MB`, nought first.
+    pub(crate) digits: [Vec<u8>; 10],
 }
 
 // SAFETY: TD-1, TD-2, the declarations are `<libintl.h>`'s: each function
@@ -204,6 +212,9 @@ pub(crate) fn langinfo(name: &CStr) -> Option<Langinfo> {
         thousands: object.text(THOUSEP),
         week_origin: object.word(WEEK_1STDAY),
         first_weekday: object.byte(FIRST_WEEKDAY),
+        digits: std::array::from_fn(|digit| {
+            object.text(OUTDIGIT0_MB + c_int::try_from(digit).unwrap_or_default())
+        }),
     })
 }
 
@@ -303,15 +314,15 @@ mod tests {
     }
 
     /// glibc's C locale, read from eight threads at once, each reading with
-    /// an object of its own: its radix, separator, week origin and first
-    /// weekday, each copied before the object is freed.
+    /// an object of its own: its radix, separator, week origin, first
+    /// weekday and output digits, each copied before the object is freed.
     ///
     /// Verifies: TD-4, TD-5, TD-6
     #[test]
     fn the_c_locale_says_the_conventions_glibc_gives_it() {
-        // glibc's built-in C locale (locale/C-numeric.c, C-time.c): a full
-        // stop, no separator, and the week of 1997-11-30, a Sunday, which
-        // starts on its first day. Asked from several threads at once
+        // glibc's built-in C locale (locale/C-numeric.c, C-time.c,
+        // C-ctype.c): a full stop, no separator, the week of 1997-11-30, a
+        // Sunday, which starts on its first day, and ASCII's digits. Asked from several threads at once
         // (TD-4: each reading's object is its own; TD-5: each answer copied
         // before its object is freed; TD-6: the word and the one byte).
         let threads: Vec<_> = (0..8)
@@ -329,6 +340,9 @@ mod tests {
                         thousands: Vec::new(),
                         week_origin: 19_971_130,
                         first_weekday: 1,
+                        digits: std::array::from_fn(|digit| {
+                            vec![b'0' + u8::try_from(digit).unwrap_or_default()]
+                        }),
                     })
                 );
             }

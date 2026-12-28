@@ -1404,17 +1404,17 @@ fn every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend() {
 }
 
 /// `said` with each step's time, which differs from run to run, as `[..]`:
-/// a line that ends with a number of seconds ends with `[..] s` after one
-/// space.
+/// a line that ends with a number of seconds, the one writer of a duration's
+/// no-break space before its unit, ends with `[..]\u{a0}s` after one space.
 fn seconds_elided(said: &str) -> String {
     said.lines()
         .map(|line| {
-            let Some(before) = line.strip_suffix(" s") else {
+            let Some(before) = line.strip_suffix("\u{a0}s") else {
                 return line.to_owned();
             };
             let (rest, last) = before.rsplit_once(' ').unwrap_or(("", before));
             if last.parse::<f64>().is_ok() {
-                format!("{} [..] s", rest.trim_end())
+                format!("{} [..]\u{a0}s", rest.trim_end())
             } else {
                 line.to_owned()
             }
@@ -2690,7 +2690,7 @@ fn the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it() {
 fn as_golden(at: &std::path::Path, out: &std::process::Output) -> String {
     let directory = at.display().to_string();
     let timed = |line: &str| -> String {
-        let Some(rest) = line.strip_suffix(" s") else {
+        let Some(rest) = line.strip_suffix("\u{a0}s") else {
             return line.to_owned();
         };
         match rest.rsplit_once(' ') {
@@ -2698,7 +2698,7 @@ fn as_golden(at: &std::path::Path, out: &std::process::Output) -> String {
                 if !seconds.is_empty()
                     && seconds.chars().all(|c| c.is_ascii_digit() || c == '.') =>
             {
-                format!("{before} [..] s")
+                format!("{before} [..]\u{a0}s")
             }
             _ => line.to_owned(),
         }

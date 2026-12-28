@@ -124,8 +124,8 @@ pub enum Shown {
     Message(Message),
     /// What PAM's modules said, in the language they said it in.
     Said(String),
-    /// The wait after failures, with the seconds left
-    /// ([`text::WAITING`], [`text::time_left`]).
+    /// The wait after failures, with the seconds left ([`text::WAITING`],
+    /// the span written by the desktop's one writer of a duration).
     Waiting(u64),
 }
 

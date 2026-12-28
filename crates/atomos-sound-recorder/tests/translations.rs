@@ -79,6 +79,30 @@ fn a_command_s_label_ends_in_no_ellipsis_in_any_language() {
     assert_eq!(catalogues().ellipsized_commands(), Vec::<String>::new());
 }
 
+/// The seek buttons' tooltips and accessible labels, data of the interface
+/// definition, name the step they move by as the desktop's one writer of
+/// spans writes it (roadmap M22.352): `10 s`, a no-break space before the
+/// second's symbol.
+#[test]
+fn the_seek_labels_name_their_step_as_the_writer_writes_it() {
+    let step = atomos_time_notation::duration::span(
+        std::time::Duration::from_nanos(atomos_sound_recorder_model::playback::STEP),
+        atomos_time_notation::duration::Precision::Seconds,
+        &atomos_gettext::English,
+        '.',
+    );
+    assert_eq!(step, "10\u{a0}s");
+    let row = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/data/ui/row.ui"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let written = step.replace('\u{a0}', "&#160;");
+    for label in [
+        format!(">Seek {written} Backward<"),
+        format!(">Seek {written} Forward<"),
+    ] {
+        assert_eq!(row.matches(&label).count(), 2, "{label}: tooltip and label");
+    }
+}
+
 /// The crate's `po/` directory, read against the template its sources make
 /// once, before any test reads it -- and under blessing written then.
 fn catalogues() -> &'static Catalogues {

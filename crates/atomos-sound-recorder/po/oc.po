@@ -102,8 +102,8 @@ msgstr "Renomenar"
 msgid "Delete"
 msgstr "Suprimir"
 
-msgid "Seek 10s Backward"
-msgstr "Anar 10s enrèire"
+msgid "Seek 10 s Backward"
+msgstr "Anar 10 s enrèire"
 
 msgid "Play"
 msgstr "Legir"
@@ -111,8 +111,8 @@ msgstr "Legir"
 msgid "Pause"
 msgstr "Pausa"
 
-msgid "Seek 10s Forward"
-msgstr "Anar 10s en avant"
+msgid "Seek 10 s Forward"
+msgstr "Anar 10 s en avant"
 
 msgid "Export"
 msgstr "Exportar"
@@ -155,42 +155,6 @@ msgstr "Cap de resultat pas trobat"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
 msgstr "Ensajatz una autra recèrca"
-
-msgid "Yesterday"
-msgstr "Ièr"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "I a %d jorn"
-msgstr[1] "I a %d jorns"
-
-msgid "Last week"
-msgstr "La setmana passada"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "I a %d setmana"
-msgstr[1] "I a %d setmanas"
-
-msgid "Last month"
-msgstr "Lo mes passat"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "I a %d mes"
-msgstr[1] "I a %d meses"
-
-msgid "Last year"
-msgstr "L'an passat"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "I a %d an"
-msgstr[1] "I a %d ans"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

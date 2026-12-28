@@ -1,17 +1,17 @@
-# WallClock.format_time of GNOME Clocks 51.0, src/utils.vala:174-193, in the C locale's English (AM, PM).
-# expected is strftime's text before upstream's replacements; the test replaces every ':' by U+200E U+2236, and in the 12-hour format every space by U+2009, as utils.vala:186-190 do.
-# line	hour	minute	second	format	seconds	expected
-180	0	0	0	24	no	00:00
-180	7	5	59	24	no	07:05
-180	23	59	59	24	no	23:59
-178	9	4	3	24	yes	09:04:03
-178	23	59	59	24	yes	23:59:59
-180	0	0	0	12	no	12:00 AM
-180	0	30	0	12	no	12:30 AM
-180	1	0	0	12	no	01:00 AM
-180	11	59	0	12	no	11:59 AM
-180	12	0	0	12	no	12:00 PM
-180	13	15	0	12	no	01:15 PM
-180	23	59	0	12	no	11:59 PM
-178	0	0	1	12	yes	12:00:01 AM
-178	19	7	30	12	yes	07:07:30 PM
+# The desktop's one formatter of the time of day (atomos_time_notation::clock), which the Clocks write their faces by as the top bar does (R31-10): gnome-desktop's formats of gnome-wall-clock.c in the C locale's English (AM, PM).
+# expected is strftime's text of the format with the hour of 12 unpadded (%-l), before the colons become U+2236 RATIO, which the test replaces.
+# format	hour	minute	second	clock	seconds	expected
+%R	0	0	0	24	no	00:00
+%R	7	5	59	24	no	07:05
+%R	23	59	59	24	no	23:59
+%R:%S	9	4	3	24	yes	09:04:03
+%R:%S	23	59	59	24	yes	23:59:59
+%l:%M %p	0	0	0	12	no	12:00 AM
+%l:%M %p	0	30	0	12	no	12:30 AM
+%l:%M %p	1	0	0	12	no	1:00 AM
+%l:%M %p	11	59	0	12	no	11:59 AM
+%l:%M %p	12	0	0	12	no	12:00 PM
+%l:%M %p	13	15	0	12	no	1:15 PM
+%l:%M %p	23	59	0	12	no	11:59 PM
+%l:%M:%S %p	0	0	1	12	yes	12:00:01 AM
+%l:%M:%S %p	19	7	30	12	yes	7:07:30 PM

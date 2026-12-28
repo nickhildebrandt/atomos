@@ -231,13 +231,12 @@ impl ComposeTable {
 }
 
 /// The locale the session's text is typed in, as the C library chooses
-/// the character type's: `LC_ALL`, else `LC_CTYPE`, else `LANG`, the
-/// first set and not empty; `C` where none is.
+/// the character type's, by the desktop's one resolver
+/// ([`atomos_textdomain::locale_of`]: `LC_ALL`, else `LC_CTYPE`, else
+/// `LANG`, the first set and not empty); `C` where none is.
 #[must_use]
 pub fn session_locale(variable: impl Fn(&str) -> Option<String>) -> String {
-    ["LC_ALL", "LC_CTYPE", "LANG"]
-        .into_iter()
-        .find_map(|name| variable(name).filter(|value| !value.is_empty()))
+    atomos_textdomain::locale_of(atomos_textdomain::Category::CharacterType, variable)
         .unwrap_or_else(|| String::from("C"))
 }
 

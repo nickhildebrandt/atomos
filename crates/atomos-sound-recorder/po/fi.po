@@ -102,8 +102,8 @@ msgstr "Nimeä uudelleen"
 msgid "Delete"
 msgstr "Poista"
 
-msgid "Seek 10s Backward"
-msgstr "Kelaa 10 s taakse"
+msgid "Seek 10 s Backward"
+msgstr "Kelaa 10 s taakse"
 
 msgid "Play"
 msgstr "Toista"
@@ -111,8 +111,8 @@ msgstr "Toista"
 msgid "Pause"
 msgstr "Tauko"
 
-msgid "Seek 10s Forward"
-msgstr "Kelaa 10 s eteen"
+msgid "Seek 10 s Forward"
+msgstr "Kelaa 10 s eteen"
 
 msgid "Export"
 msgstr "Vie"
@@ -155,42 +155,6 @@ msgstr "Tuloksia ei löytynyt"
 # Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Try a different search"
 msgstr "Kokeile eri hakuehtoja"
-
-msgid "Yesterday"
-msgstr "Eilen"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d päivä sitten"
-msgstr[1] "%d päivää sitten"
-
-msgid "Last week"
-msgstr "Viime viikolla"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d viikko sitten"
-msgstr[1] "%d viikkoa sitten"
-
-msgid "Last month"
-msgstr "Viime kuussa"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d kuukausi sitten"
-msgstr[1] "%d kuukautta sitten"
-
-msgid "Last year"
-msgstr "Viime vuonna"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d vuosi sitten"
-msgstr[1] "%d vuotta sitten"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

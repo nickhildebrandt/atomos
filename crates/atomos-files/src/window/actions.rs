@@ -412,12 +412,12 @@ pub(super) fn enabled(window: &Window) {
     if let Some(slot) = &slot {
         let banner = slot.version_banner();
         if let Some(present) = &version {
-            banner.set_title(&filled(
-                messages::AS_IT_WAS,
-                &[&crate::versions_dialog::day_and_time(
-                    present.moment.seconds(),
-                )],
-            ));
+            let kept = crate::format::kept(
+                present.moment.seconds(),
+                &present.moment.to_string(),
+                &window.clock(),
+            );
+            banner.set_title(&filled(messages::AS_IT_WAS, &[&kept]));
         }
         banner.set_revealed(in_version);
         slot.trash_banner().set_revealed(trash_holds);

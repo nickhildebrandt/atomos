@@ -86,6 +86,9 @@ atomos-test-harness = { workspace = true }
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The domain of the desktop's one writer of times, whose catalogue of a
+# test's language is laid beside the app's, as installed (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The one line a program says to `--version`, which an app's is held to
 # (decision 0068).
 atomos-version = { workspace = true }
@@ -118,6 +121,10 @@ atomos-png = { workspace = true }
 # test holds drawn at the window's top right in a language written either
 # way (D-20261223-0742).
 atomos-portal-interface = { workspace = true }
+# The libraries with a message domain of their own, by the one list every
+# image carries their catalogues by (roadmap M22.352), which the Pango
+# positions take as libraries, not as apps the corpus lacks.
+atomos-programs = { workspace = true }
 # A SHA-256 written as `sha256sum` writes it in the desktop image's
 # answers, by the one hex writer (decision 0053).
 hex = { workspace = true }

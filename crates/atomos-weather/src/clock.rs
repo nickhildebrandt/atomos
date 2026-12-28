@@ -11,7 +11,6 @@ use std::rc::Rc;
 
 use atomos_desktop_kit::settings;
 use atomos_weather_model::text;
-use gio::prelude::*;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
@@ -91,25 +90,15 @@ pub fn desktop_interface() -> Option<gio::Settings> {
 }
 
 /// The clock format `interface` names, as the engine writes a time in:
-/// the 24-hour clock without it, as GNOME's default is; the 12-hour clock
-/// with the locale's words for the two halves of the day, as GLib writes
-/// them (`%p`).
+/// the 24-hour clock without it, as GNOME's default is.
 #[must_use]
 pub fn format(interface: Option<&gio::Settings>) -> text::Clock {
-    match interface.map(|settings| settings.string(CLOCK_FORMAT)) {
-        Some(format) if format == "12h" => text::Clock::TwelveHour {
-            am: period(1),
-            pm: period(13),
-        },
-        _ => text::Clock::TwentyFourHour,
+    use gio::prelude::*;
+    if interface.is_some_and(|interface| interface.string(CLOCK_FORMAT) == "12h") {
+        text::Clock::TwelveHour
+    } else {
+        text::Clock::TwentyFourHour
     }
-}
-
-/// The locale's word for the half of the day `hour` is in.
-fn period(hour: i32) -> String {
-    glib::DateTime::from_utc(2000, 1, 1, hour, 0, 0.0)
-        .and_then(|time| time.format("%p"))
-        .map_or_default(|word| word.to_string())
 }
 
 #[cfg(test)]

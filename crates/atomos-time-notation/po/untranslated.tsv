@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The messages new in atomos that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
+# A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
+	%1$s (%2$s)	new in atomos: a moment a person keeps by both its names, local and the command line's (roadmap M22.352), where GNOME's apps name a version by its local time alone; translated by the next release
+	%s s	new in atomos: a span below a minute, by the one writer of a duration (roadmap M22.352), where GNOME's apps write each its own; translated by the next release
+	%d min	new in atomos: a span of whole minutes, by the one writer of a duration (roadmap M22.352), where GNOME's apps write each its own; translated by the next release
+	%1$d min %2$d s	new in atomos: a span of minutes and seconds, by the one writer of a duration (roadmap M22.352), where GNOME's apps write each its own; translated by the next release
+	%d h	new in atomos: a span of whole hours, by the one writer of a duration (roadmap M22.352), where GNOME's apps write each its own; translated by the next release
+	%1$d h %2$d min	new in atomos: a span of hours and minutes, by the one writer of a duration (roadmap M22.352), where GNOME's apps write each its own; translated by the next release
+	%d d	new in atomos: a span of whole days, by the one writer of a duration (roadmap M22.352), where GNOME's apps write each its own; translated by the next release
+	%1$d d %2$d h	new in atomos: a span of days and hours, by the one writer of a duration (roadmap M22.352), where GNOME's apps write each its own; translated by the next release

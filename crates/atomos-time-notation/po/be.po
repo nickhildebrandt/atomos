@@ -1,0 +1,501 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-time-notation\n"
+"Language: be\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+
+#. The period of a time on a 12-hour clock, as %p writes it.
+msgctxt "GDateTime"
+msgid "AM"
+msgstr "AM"
+
+#. The period of a time on a 12-hour clock, as %p writes it.
+msgctxt "GDateTime"
+msgid "PM"
+msgstr "PM"
+
+#. A weekday's name, as %A writes it.
+msgctxt "full weekday name"
+msgid "Monday"
+msgstr "панядзелак"
+
+#. A weekday's name, as %A writes it.
+msgctxt "full weekday name"
+msgid "Tuesday"
+msgstr "аўторак"
+
+#. A weekday's name, as %A writes it.
+msgctxt "full weekday name"
+msgid "Wednesday"
+msgstr "серада"
+
+#. A weekday's name, as %A writes it.
+msgctxt "full weekday name"
+msgid "Thursday"
+msgstr "чацвер"
+
+#. A weekday's name, as %A writes it.
+msgctxt "full weekday name"
+msgid "Friday"
+msgstr "пятніца"
+
+#. A weekday's name, as %A writes it.
+msgctxt "full weekday name"
+msgid "Saturday"
+msgstr "субота"
+
+#. A weekday's name, as %A writes it.
+msgctxt "full weekday name"
+msgid "Sunday"
+msgstr "нядзеля"
+
+#. A weekday's abbreviation, as %a writes it.
+msgctxt "abbreviated weekday name"
+msgid "Mon"
+msgstr "пн"
+
+#. A weekday's abbreviation, as %a writes it.
+msgctxt "abbreviated weekday name"
+msgid "Tue"
+msgstr "аў"
+
+#. A weekday's abbreviation, as %a writes it.
+msgctxt "abbreviated weekday name"
+msgid "Wed"
+msgstr "ср"
+
+#. A weekday's abbreviation, as %a writes it.
+msgctxt "abbreviated weekday name"
+msgid "Thu"
+msgstr "чц"
+
+#. A weekday's abbreviation, as %a writes it.
+msgctxt "abbreviated weekday name"
+msgid "Fri"
+msgstr "пт"
+
+#. A weekday's abbreviation, as %a writes it.
+msgctxt "abbreviated weekday name"
+msgid "Sat"
+msgstr "сб"
+
+#. A weekday's abbreviation, as %a writes it.
+msgctxt "abbreviated weekday name"
+msgid "Sun"
+msgstr "нд"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "January"
+msgstr "студзеня"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "February"
+msgstr "лютага"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "March"
+msgstr "сакавіка"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "April"
+msgstr "красавіка"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "May"
+msgstr "мая"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "June"
+msgstr "чэрвеня"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "July"
+msgstr "ліпеня"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "August"
+msgstr "жніўня"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "September"
+msgstr "верасня"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "October"
+msgstr "кастрычніка"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "November"
+msgstr "лістапада"
+
+#. A month's name where it stands with a day's number, as %B writes it: "5 March".
+msgctxt "full month name with day"
+msgid "December"
+msgstr "снежня"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Jan"
+msgstr "сту"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Feb"
+msgstr "лют"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Mar"
+msgstr "сак"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Apr"
+msgstr "кра"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "May"
+msgstr "мая"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Jun"
+msgstr "чэр"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Jul"
+msgstr "ліп"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Aug"
+msgstr "жні"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Sep"
+msgstr "вер"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Oct"
+msgstr "кас"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Nov"
+msgstr "ліс"
+
+#. A month's abbreviation where it stands with a day's number, as %b writes it: "5 Mar".
+msgctxt "abbreviated month name with day"
+msgid "Dec"
+msgstr "сне"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "January"
+msgstr "студзень"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "February"
+msgstr "люты"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "March"
+msgstr "сакавік"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "April"
+msgstr "красавік"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "May"
+msgstr "май"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "June"
+msgstr "чэрвень"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "July"
+msgstr "ліпень"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "August"
+msgstr "жнівень"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "September"
+msgstr "верасень"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "October"
+msgstr "кастрычнік"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "November"
+msgstr "лістапад"
+
+#. A month's name where it stands alone, as %OB writes it: "March 2024".
+msgctxt "full month name"
+msgid "December"
+msgstr "снежань"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Jan"
+msgstr "сту"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Feb"
+msgstr "лют"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Mar"
+msgstr "сак"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Apr"
+msgstr "кра"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "May"
+msgstr "май"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Jun"
+msgstr "чэр"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Jul"
+msgstr "ліп"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Aug"
+msgstr "жні"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Sep"
+msgstr "вер"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Oct"
+msgstr "кас"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Nov"
+msgstr "ліс"
+
+#. A month's abbreviation where it stands alone, as %Ob writes it.
+msgctxt "abbreviated month name"
+msgid "Dec"
+msgstr "сне"
+
+#. Translators: This is the time format with full date
+#. plus day used in 24-hour mode. Please keep the under-
+#. score to separate the date from the time.
+msgid "%a %b %-e_%R:%S"
+msgstr "%a, %-e %B_%R:%S"
+
+#. Translators: This is the time format with full date
+#. plus day used in 24-hour mode. Please keep the under-
+#. score to separate the date from the time.
+msgid "%a %b %-e_%R"
+msgstr "%a, %-e %B_%R"
+
+#. Translators: This is the time format with full date
+#. used in 24-hour mode. Please keep the underscore to
+#. separate the date from the time.
+msgid "%b %-e_%R:%S"
+msgstr "%-e %B_%R:%S"
+
+#. Translators: This is the time format with full date
+#. used in 24-hour mode. Please keep the underscore to
+#. separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%-e %B_%R"
+
+#. Translators: This is the time format with day used
+#. in 24-hour mode.
+msgid "%a %R:%S"
+msgstr "%a, %R:%S"
+
+#. Translators: This is the time format with day used
+#. in 24-hour mode.
+msgid "%a %R"
+msgstr "%a, %R"
+
+#. Translators: This is the time format without date used
+#. in 24-hour mode.
+msgid "%R:%S"
+msgstr "%R:%S"
+
+#. Translators: This is the time format without date used
+#. in 24-hour mode.
+msgid "%R"
+msgstr "%R"
+
+#. Translators: This is a time format with full date plus day used
+#. for AM/PM. Please keep the under-score to separate the date from
+#. the time.
+msgid "%a %b %-e_%l:%M:%S %p"
+msgstr "%a, %-e %B_%l:%M:%S %p"
+
+#. Translators: This is a time format with full date plus day used
+#. for AM/PM. Please keep the under-score to separate the date from
+#. the time.
+msgid "%a %b %-e_%l:%M %p"
+msgstr "%a, %-e %B_%l:%M %p"
+
+#. Translators: This is a time format with full date used
+#. for AM/PM. Please keep the underscore to separate the date
+#. from the time.
+msgid "%b %-e_%l:%M:%S %p"
+msgstr "%-e %B_%l:%M:%S %p"
+
+#. Translators: This is a time format with full date used
+#. for AM/PM. Please keep the underscore to separate the date
+#. from the time.
+msgid "%b %-e_%l:%M %p"
+msgstr "%-e %B_%l:%M %p"
+
+#. Translators: This is a time format with day used
+#. for AM/PM.
+msgid "%a %l:%M:%S %p"
+msgstr "%a, %l:%M:%S %p"
+
+#. Translators: This is a time format with day used
+#. for AM/PM.
+msgid "%a %l:%M %p"
+msgstr "%a, %l:%M %p"
+
+#. Translators: This is a time format without date used
+#. for AM/PM.
+msgid "%l:%M:%S %p"
+msgstr "%l:%M:%S %p"
+
+#. Translators: This is a time format without date used
+#. for AM/PM.
+msgid "%l:%M %p"
+msgstr "%l:%M %p"
+
+#. A moment of yesterday, where its time of day is not shown.
+msgid "Yesterday"
+msgstr "Учора"
+
+#. A moment of this year before the week, where its time of day is not shown: its month and day, "May 25".
+msgctxt "calendar heading"
+msgid "%B %-d"
+msgstr "%-d %B"
+
+#. A moment of another year, where its time of day is not shown: its month, day and year, "May 25 2012".
+msgid "%B %-d %Y"
+msgstr "%-d %B %Y"
+
+#. A moment of today: its time of day, "14:30" or "2:30 PM".
+msgid "%H∶%M"
+msgstr "%H∶%M"
+
+#. A moment of today: its time of day, "14:30" or "2:30 PM".
+msgid "%l∶%M %p"
+msgstr "%l∶%M %p"
+
+#. A moment of yesterday with its time of day: "Yesterday, 14:30".
+msgid "Yesterday, %H∶%M"
+msgstr "Учора, %H:%M"
+
+#. A moment of yesterday with its time of day: "Yesterday, 14:30".
+msgid "Yesterday, %l∶%M %p"
+msgstr "Учора, %l∶%M %p"
+
+#. A moment of the week before yesterday: its weekday and time of day, "Monday, 14:30".
+msgid "%A, %H∶%M"
+msgstr "%A, %H∶%M"
+
+#. A moment of the week before yesterday: its weekday and time of day, "Monday, 14:30".
+msgid "%A, %l∶%M %p"
+msgstr "%A, %-l∶%M %p"
+
+#. A moment of this year: its month, day and time of day, "May 25, 14:30".
+msgid "%B %-d, %H∶%M"
+msgstr "%-d %B, %H∶%M"
+
+#. A moment of this year: its month, day and time of day, "May 25, 14:30".
+msgid "%B %-d, %l∶%M %p"
+msgstr "%-d %B, %l∶%M %p"
+
+#. A moment of another year, or one a person keeps: its month, day, year and time of day, "May 25 2012, 14:30".
+msgid "%B %-d %Y, %H∶%M"
+msgstr "%-d %B %Y, %H∶%M"
+
+#. A moment of another year, or one a person keeps: its month, day, year and time of day, "May 25 2012, 14:30".
+msgid "%B %-d %Y, %l∶%M %p"
+msgstr "%-d %B %Y, %l∶%M %p"
+
+#. A moment a person keeps, a version of a file or a backup: %1$s is its date and time in local time, %2$s its name on the command line, "20261215T020000Z", which is never translated.
+msgid "%1$s (%2$s)"
+msgstr ""
+
+#. A span below a minute: %s is its number of seconds, written already, perhaps with a tenth. The unit is the SI symbol of the second; keep the no-break space before it.
+msgid "%s s"
+msgstr ""
+
+#. A span of whole minutes below an hour: %d is its number of minutes. The unit is the symbol of the minute; keep the no-break space before it.
+msgid "%d min"
+msgstr ""
+
+#. A span below an hour: %1$d is its minutes, %2$d its seconds, "3 min 7 s".
+msgid "%1$d min %2$d s"
+msgstr ""
+
+#. A span of whole hours: %d is its number of hours. The unit is the symbol of the hour; keep the no-break space before it.
+msgid "%d h"
+msgstr ""
+
+#. A span of an hour or more: %1$d is its hours, %2$d its minutes, "1 h 5 min".
+msgid "%1$d h %2$d min"
+msgstr ""
+
+#. A span of whole days: %d is its number of days. The unit is the symbol of the day; keep the no-break space before it.
+msgid "%d d"
+msgstr ""
+
+#. A span of a day or more: %1$d is its days, %2$d its hours, "3 d 4 h".
+msgid "%1$d d %2$d h"
+msgstr ""

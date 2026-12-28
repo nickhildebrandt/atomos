@@ -8,6 +8,7 @@
 mod common;
 
 use atomos_clocks_model::world::{day_label, offset, read};
+use atomos_gettext::English;
 use atomos_places::Table;
 use atomos_places::sun::SunState;
 use jiff::civil::{date, time};
@@ -26,7 +27,7 @@ fn reading(identifier: &str, local: &str, at: &str) -> atomos_clocks_model::worl
     let there = place
         .time_zone()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    read(place, &there, &zone(local), instant(at), '.')
+    read(place, &there, &zone(local), instant(at), &English)
 }
 
 #[test]
@@ -38,7 +39,7 @@ fn a_clock_across_the_date_line_is_a_day_ahead() {
         Some("Tomorrow"),
         "the first of January there, the last of December here"
     );
-    assert_eq!(auckland.difference.to_string(), "12 hours ahead");
+    assert_eq!(auckland.difference.to_string(), "12\u{a0}h ahead");
     assert_eq!(auckland.sun, SunState::Day);
 }
 
@@ -54,7 +55,7 @@ fn a_clock_west_of_here_may_be_a_day_behind() {
         honolulu.day.map(|text| text.to_string()).as_deref(),
         Some("Yesterday")
     );
-    assert_eq!(honolulu.difference.to_string(), "11 hours behind");
+    assert_eq!(honolulu.difference.to_string(), "11\u{a0}h behind");
 }
 
 #[test]

@@ -118,7 +118,13 @@ fn metas() {
     let metas = items::metas(&asked).unwrap_or_else(|error| panic!("{}", said(&error)));
     let format = clock().format();
     let written = |hour, minute| {
-        clock_face::written(time(hour, minute, 0, 0), format, false, &Words::english())
+        clock_face::written(
+            time(hour, minute, 0, 0),
+            format,
+            false,
+            &atomos_gettext::English,
+            &Words::english(),
+        )
     };
     assert_eq!(
         metas,
@@ -133,7 +139,7 @@ fn metas() {
                 id: HONOLULU.to_owned(),
                 name: "Honolulu, Hawaii".to_owned(),
                 description: Some(format!(
-                    "{} \u{2022} Yesterday \u{2022} 11 hours behind",
+                    "{} \u{2022} Yesterday \u{2022} 11\u{a0}h behind",
                     written(22, 41)
                 )),
                 icon: Some("globe-symbolic".to_owned()),

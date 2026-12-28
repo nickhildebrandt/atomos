@@ -852,18 +852,18 @@ fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
     };
     assert_eq!(
         super::bound_said((&measured[..1], &durations), (Some(&unmeasured), four)),
-        "at least 0.5 s: the steps one after another took 0.5 s, every one from the cache"
+        "at least 0.5\u{a0}s: the steps one after another took 0.5\u{a0}s, every one from the cache"
     );
     assert_eq!(
         super::bound_said((&measured, &durations), (Some(&unmeasured), four)),
-        "at least 3.0 s: the steps one after another took 2.5 s, their programs 12.0 s of \
-             the processor, 3.0 s on 4 processors; a step's programs held 3.0 GiB at most"
+        "at least 3.0\u{a0}s: the steps one after another took 2.5\u{a0}s, their programs 12.0\u{a0}s of \
+             the processor, 3.0\u{a0}s on 4 processors; a step's programs held 3.0 GiB at most"
     );
     let only_the_clock = [step("c", Some(Cost::default()))];
     let durations = [took("c", 1_000_000)];
     assert_eq!(
         super::bound_said((&only_the_clock, &durations), (Some(&unmeasured), four)),
-        "at least 1.0 s: the steps one after another took 1.0 s; their programs' processor \
+        "at least 1.0\u{a0}s: the steps one after another took 1.0\u{a0}s; their programs' processor \
              time is not known: the build's control group is not known; their memory is not \
              known: the build's control group is not known"
     );
@@ -875,7 +875,7 @@ fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
     };
     assert_eq!(
         super::bound_said((&only_the_clock, &durations), (Some(&memory_alone), four)),
-        "at least 1.0 s: the steps one after another took 1.0 s; their programs' processor \
+        "at least 1.0\u{a0}s: the steps one after another took 1.0\u{a0}s; their programs' processor \
              time is not known: a step that ran was not measured; their memory is not known: \
              the build's control group /own is not delegated to it"
     );

@@ -1,34 +1,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A time as a clock writes it, row by row against what upstream's
-//! `WallClock.format_time` (`src/utils.vala:174-193`) writes in the C
-//! locale (the rows in `tests/fixtures/clock_face/rows.tsv`, each with its
-//! upstream line), in a locale whose periods hold spaces and colons, and
-//! for every time of the day. Upstream has no tests; these are the port's.
+//! A time as a clock writes it, row by row against gnome-desktop's formats
+//! of the top bar (`gnome-wall-clock.c`) as strftime writes them in the C
+//! locale with the hour of 12 unpadded (the rows in
+//! `tests/fixtures/clock_face/rows.tsv`, each with its format): the Clocks
+//! write the time of day by the desktop's one formatter, as the top bar does
+//! (architecture review r31, R31-10); in a locale whose periods hold spaces
+//! and colons; and for every time of the day.
 
 mod common;
 
 use atomos_clocks_model::clock_face::{Format, Period, twelve_hour, twenty_four_hour, written};
 use atomos_clocks_model::locale::Words;
+use atomos_gettext::{English, Message, Translation};
 use jiff::civil::Time;
 use proptest::prelude::*;
 
 use common::fixtures::{number, rows};
 
-/// The rows of upstream's formats.
+/// The rows of gnome-desktop's formats.
 const CLOCK_FACE_ROWS: &str = include_str!("fixtures/clock_face/rows.tsv");
 
-/// strftime's text with upstream's replacements made.
-fn replaced(text: &str, format: Format) -> String {
-    let text = text.replace(':', "\u{200e}\u{2236}");
-    match format {
-        Format::TwentyFour => text,
-        Format::Twelve => text.replace(' ', "\u{2009}"),
+/// A locale whose periods hold a space, a full stop and a colon.
+struct Spaced;
+
+impl Translation for Spaced {
+    fn text(&self, message: &Message) -> String {
+        match (message.context, message.identifier) {
+            (Some("GDateTime"), "AM") => "a. m.".to_owned(),
+            (Some("GDateTime"), "PM") => "p:m".to_owned(),
+            (_, identifier) => identifier.to_owned(),
+        }
+    }
+
+    fn counted(&self, message: &Message, count: u64) -> String {
+        message.english(Some(count)).to_owned()
     }
 }
 
 #[test]
-fn every_row_is_written_as_upstream_writes_it() {
+fn every_row_is_written_as_the_top_bar_writes_it() {
     let words = Words::english();
     let rows = rows(CLOCK_FACE_ROWS, 7);
     assert_eq!(rows.len(), 14);
@@ -46,40 +57,68 @@ fn every_row_is_written_as_upstream_writes_it() {
             Format::TwentyFour
         };
         assert_eq!(
-            written(time, format, row[5] == "yes", &words),
-            replaced(row[6], format),
-            "line {line} (utils.vala:{})",
+            written(time, format, row[5] == "yes", &English, &words),
+            row[6].replace(':', "\u{2236}"),
+            "line {line} ({})",
             row[0]
         );
     }
 }
 
+/// R31-10: a time of the Clocks' face, on either clock the person chose,
+/// is the text the top bar's formatter writes -- the r31 case, 13:01, "1:01
+/// PM" on the 12-hour clock, among them.
 #[test]
-fn every_space_and_colon_of_a_period_is_replaced_as_upstream_replaces_it() {
-    let mut words = Words::english();
-    words.am = "a. m.".to_owned();
-    words.pm = "p:m".to_owned();
-    assert_eq!(
-        written(jiff::civil::time(9, 0, 0, 0), Format::Twelve, false, &words),
-        "09\u{200e}\u{2236}00\u{2009}a.\u{2009}m."
-    );
+fn the_face_writes_every_minute_as_the_top_bar_does_on_either_clock() {
+    let words = Words::english();
     assert_eq!(
         written(
-            jiff::civil::time(21, 0, 0, 0),
+            jiff::civil::time(13, 1, 0, 0),
             Format::Twelve,
             false,
+            &English,
             &words
         ),
-        "09\u{200e}\u{2236}00\u{2009}p\u{200e}\u{2236}m"
+        "1\u{2236}01 PM"
+    );
+    for hour in 0..24 {
+        for minute in [0, 1, 59] {
+            let time = jiff::civil::time(hour, minute, 0, 0);
+            for (format, twelve_hours) in [(Format::Twelve, true), (Format::TwentyFour, false)] {
+                let bar = atomos_time_notation::clock::written(
+                    atomos_time_notation::clock::Format::time_of_day(twelve_hours),
+                    jiff::civil::DateTime::from_parts(jiff::civil::Date::ZERO, time),
+                    &English,
+                    &words.calendar,
+                );
+                assert_eq!(
+                    written(time, format, false, &English, &words),
+                    bar,
+                    "{time} {format:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_period_s_words_are_written_as_the_locale_says_them() {
+    let words = Words {
+        calendar: atomos_time_notation::Words::of(&Spaced),
+        ..Words::english()
+    };
+    let at = |hour| jiff::civil::time(hour, 0, 0, 0);
+    assert_eq!(
+        written(at(9), Format::Twelve, false, &Spaced, &words),
+        "9\u{2236}00 a. m."
     );
     assert_eq!(
-        written(
-            jiff::civil::time(21, 0, 0, 0),
-            Format::TwentyFour,
-            false,
-            &words
-        ),
-        "21\u{200e}\u{2236}00",
+        written(at(21), Format::Twelve, false, &Spaced, &words),
+        "9\u{2236}00 p:m"
+    );
+    assert_eq!(
+        written(at(21), Format::TwentyFour, false, &Spaced, &words),
+        "21\u{2236}00",
         "the 24-hour format names no period"
     );
 }
@@ -107,11 +146,15 @@ proptest! {
         let time = jiff::civil::time(hour, minute, second, 0);
         let digits = if seconds { 6 } else { 4 };
         let separators = if seconds { 2 } else { 1 };
-        let twenty_four = written(time, Format::TwentyFour, seconds, &words);
-        prop_assert_eq!(twenty_four.chars().count(), digits + 2 * separators);
-        let twelve = written(time, Format::Twelve, seconds, &words);
-        let period = if hour < 12 { "\u{2009}AM" } else { "\u{2009}PM" };
+        let twenty_four = written(time, Format::TwentyFour, seconds, &English, &words);
+        prop_assert_eq!(twenty_four.chars().count(), digits + separators);
+        let twelve = written(time, Format::Twelve, seconds, &English, &words);
+        let period = if hour < 12 { " AM" } else { " PM" };
         prop_assert!(twelve.ends_with(period));
+        // The hour of 12 is unpadded: one digit below ten.
+        let hour_digits = twelve.chars().take_while(char::is_ascii_digit).count();
+        let twelve_hour_of = if hour % 12 == 0 { 12 } else { hour % 12 };
+        prop_assert_eq!(hour_digits, if twelve_hour_of < 10 { 1 } else { 2 });
         let (shown, period) = twelve_hour(u8::try_from(hour).unwrap_or_default());
         prop_assert!((1..=12).contains(&shown));
         prop_assert_eq!(i8::try_from(twenty_four_hour(shown, period)).ok(), Some(hour));

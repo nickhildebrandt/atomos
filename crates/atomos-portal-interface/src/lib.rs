@@ -6,11 +6,12 @@
 //! top right"; roadmap M22.317), and the way the session's language is
 //! written, which decides the side GTK lays a header bar's start at.
 //!
-//! A pure leaf (§5d rule 4): the portal says the controls through its
-//! Settings portal, `button-layout` and the `button-placement` derived from
-//! it, and a test of the desktop's harness draws a header bar by the same
-//! controls, so that both hold the one definition and neither links the
-//! other.
+//! A leaf but for the desktop's one resolver of a locale
+//! (`atomos-textdomain`, a leaf itself; §5d rule 4): the portal says the
+//! controls through its Settings portal, `button-layout` and the
+//! `button-placement` derived from it, and a test of the desktop's harness
+//! draws a header bar by the same controls, so that both hold the one
+//! definition and neither links the other.
 //!
 //! ```
 //! use atomos_portal_interface::{Direction, controls};
@@ -74,14 +75,13 @@ impl Direction {
     }
 
     /// The direction of the session's language as GTK 4 reads it from the
-    /// environment: the locale of `LC_ALL`, else of `LC_CTYPE`, else of
-    /// `LANG`, the first of them set and not empty (`setlocale`'s order
-    /// for the category Pango reads its language from).
+    /// environment: the locale of the category Pango reads its language
+    /// from, the character type's, by the desktop's one resolver
+    /// ([`atomos_textdomain::locale_of`]: `LC_ALL`, else `LC_CTYPE`, else
+    /// `LANG`, the first of them set and not empty, `setlocale`'s order).
     #[must_use]
     pub fn of_environment(variable: impl Fn(&str) -> Option<String>) -> Self {
-        ["LC_ALL", "LC_CTYPE", "LANG"]
-            .into_iter()
-            .find_map(|name| variable(name).filter(|value| !value.is_empty()))
+        atomos_textdomain::locale_of(atomos_textdomain::Category::CharacterType, variable)
             .map_or(Self::LeftToRight, |locale| Self::of_locale(&locale))
     }
 }

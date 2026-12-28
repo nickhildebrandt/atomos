@@ -25,7 +25,7 @@ Dialog AtomosFilesVersionsDialog
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel <time> [named]
-                                        Label GtkLabel "21 bytes \u{b7} 1 Mar 2024" [named]
+                                        Label GtkLabel "21 bytes \u{b7} March 1 2024" [named]
                                       Generic GtkBox
                                         Button GtkButton "Restore" [named]
                                           Label GtkLabel "Restore" [named]
@@ -42,7 +42,7 @@ Dialog AtomosFilesVersionsDialog
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel <time> [named]
-                                        Label GtkLabel "12 bytes \u{b7} 1 Mar 2024" [named]
+                                        Label GtkLabel "12 bytes \u{b7} March 1 2024" [named]
                                       Generic GtkBox
                                         Button GtkButton "Restore" [named]
                                           Label GtkLabel "Restore" [named]

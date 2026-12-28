@@ -102,7 +102,7 @@ msgstr "Endurnefna"
 msgid "Delete"
 msgstr "Eyða"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr "Leita 10sek afturábak"
 
 msgid "Play"
@@ -111,7 +111,7 @@ msgstr "Spila"
 msgid "Pause"
 msgstr "Hlé"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr "Leita 10sek áfram"
 
 msgid "Export"
@@ -155,42 +155,6 @@ msgstr "Engar niðurstöður fundust"
 # Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Try a different search"
 msgstr "Reyndu aðra leit"
-
-msgid "Yesterday"
-msgstr "Í gær"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "fyrir %d degi síðan"
-msgstr[1] "fyrir %d dögum síðan"
-
-msgid "Last week"
-msgstr "Í síðustu viku"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "fyrir %d viku síðan"
-msgstr[1] "fyrir %d vikum síðan"
-
-msgid "Last month"
-msgstr "Í síðasta mánuði"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "fyrir %d mánuði síðan"
-msgstr[1] "fyrir %d mánuðum síðan"
-
-msgid "Last year"
-msgstr "Á síðasta ári"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "fyrir %d ári síðan"
-msgstr[1] "fyrir %d árum síðan"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

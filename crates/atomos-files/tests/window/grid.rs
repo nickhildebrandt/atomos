@@ -304,7 +304,7 @@ fn cell_at_every_icon_size() {
         modified: None,
         hidden: false,
     };
-    let item = Item::new(&path, &entry, "text/plain", "");
+    let item = Item::new(&path, &entry, "text/plain", "", &super::clock());
     for size in [48, 64, 96, 168, 256] {
         let cell = GridCell::default();
         cell.set_icon_size(size);

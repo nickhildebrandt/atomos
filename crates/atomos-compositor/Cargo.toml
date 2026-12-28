@@ -110,6 +110,10 @@ atomos-syscall-process = { workspace = true }
 # The person's service manager asked what a caller's unit is, and to end
 # the graphical session, through the one client of systemd's manager.
 atomos-systemd-client = { workspace = true }
+# Which locale the session's characters are in, by the desktop's one
+# resolver of a category's locale (decision 0331): the compose table the
+# keys are composed by is that locale's.
+atomos-textdomain = { workspace = true }
 # The login daemon's connection as the session's leader, Varlink (decision
 # 0136): the protected dialog's connections received beside its events,
 # close-on-exec, and the session's presence told (roadmap M22.227).
@@ -158,6 +162,9 @@ atomos-desktop-kit = { workspace = true }
 # A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
 # rule 32), and a context menu's check (R23.18).
 atomos-desktop-testkit = { workspace = true }
+# The portal's direction of the session's language, asked beside the
+# composer's locale of the desktop's one resolver (decision 0331).
+atomos-portal-interface = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }

@@ -702,29 +702,75 @@ fn the_table_is_compiled_at_the_first_key_handed_to_it_and_not_before() {
     );
 }
 
+/// The environment of `set` alone: a variable absent is unset.
+fn environment(set: Vec<(&'static str, &'static str)>) -> impl Fn(&str) -> Option<String> {
+    move |name: &str| {
+        set.iter()
+            .find(|(held, _)| *held == name)
+            .map(|(_, value)| (*value).to_owned())
+    }
+}
+
+/// The character type's locale is asked of the desktop's one resolver by
+/// both of its users, the compositor's composer and the portal's direction
+/// of the session's language (decision 0331): in each of the 27
+/// environments of `LC_ALL`, `LC_CTYPE` and `LANG` unset, empty or set,
+/// each set apart from the others (and `LC_MESSAGES` set apart beside them,
+/// which is never the character type's), both answer what
+/// `atomos_textdomain::locale_of` answers, the compositor `C` and the
+/// portal left to right where it answers none. The polkit agent, the
+/// resolver's user for the messages, is held to the same table in its own
+/// tests: a program's library links into no other program's (§5d rule 4).
 #[test]
 fn the_session_s_locale_is_the_c_library_s_for_characters() {
-    let set = |pairs: &'static [(&str, &str)]| {
-        move |name: &str| {
-            pairs
-                .iter()
-                .find(|(held, _)| *held == name)
-                .map(|(_, value)| (*value).to_owned())
-        }
+    use atomos_portal_interface::Direction;
+    use atomos_textdomain::{Category, locale_of};
+    const STATES: [Option<&str>; 3] = [None, Some(""), Some("set")];
+    // Each set apart, and the two written either way apart from the third.
+    let named = |state: Option<&str>, value: &'static str| {
+        state.map(|state| if state.is_empty() { "" } else { value })
     };
-    assert_eq!(
-        session_locale(set(&[("LANG", "de_DE.UTF-8"), ("LC_CTYPE", "el_GR.UTF-8")])),
-        "el_GR.UTF-8"
-    );
-    assert_eq!(
-        session_locale(set(&[("LANG", "de_DE.UTF-8"), ("LC_ALL", "")])),
-        "de_DE.UTF-8"
-    );
-    assert_eq!(
-        session_locale(set(&[("LC_ALL", "pt_BR.UTF-8"), ("LANG", "de_DE.UTF-8")])),
-        "pt_BR.UTF-8"
-    );
-    assert_eq!(session_locale(set(&[])), "C");
+    for all in STATES {
+        for own in STATES {
+            for lang in STATES {
+                let set: Vec<(&'static str, &'static str)> = [
+                    ("LC_ALL", named(all, "ar_EG.UTF-8")),
+                    ("LC_CTYPE", named(own, "de_DE.UTF-8")),
+                    ("LANG", named(lang, "fa_IR.UTF-8")),
+                    ("LC_MESSAGES", Some("he_IL.UTF-8")),
+                ]
+                .into_iter()
+                .filter_map(|(name, value)| value.map(|value| (name, value)))
+                .collect();
+                let expected = [
+                    (all, "ar_EG.UTF-8"),
+                    (own, "de_DE.UTF-8"),
+                    (lang, "fa_IR.UTF-8"),
+                ]
+                .into_iter()
+                .find(|(state, _)| state.is_some_and(|state| !state.is_empty()))
+                .map(|(_, value)| value.to_owned());
+                let case = format!("LC_ALL {all:?}, LC_CTYPE {own:?}, LANG {lang:?}");
+                assert_eq!(
+                    locale_of(Category::CharacterType, environment(set.clone())),
+                    expected,
+                    "{case}"
+                );
+                assert_eq!(
+                    session_locale(environment(set.clone())),
+                    expected.clone().unwrap_or_else(|| "C".to_owned()),
+                    "{case}"
+                );
+                assert_eq!(
+                    Direction::of_environment(environment(set)),
+                    expected
+                        .as_deref()
+                        .map_or(Direction::LeftToRight, Direction::of_locale),
+                    "{case}"
+                );
+            }
+        }
+    }
 }
 
 /// One sequence of a compose file: its keysyms and what it gives.

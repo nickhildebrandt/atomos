@@ -102,8 +102,8 @@ msgstr "Redenumește"
 msgid "Delete"
 msgstr "Șterge"
 
-msgid "Seek 10s Backward"
-msgstr "Derulează 10s înapoi"
+msgid "Seek 10 s Backward"
+msgstr "Derulează 10 s înapoi"
 
 msgid "Play"
 msgstr "Redă"
@@ -111,8 +111,8 @@ msgstr "Redă"
 msgid "Pause"
 msgstr "Pauză"
 
-msgid "Seek 10s Forward"
-msgstr "Derulează 10s înainte"
+msgid "Seek 10 s Forward"
+msgstr "Derulează 10 s înainte"
 
 msgid "Export"
 msgstr "Exportă"
@@ -155,46 +155,6 @@ msgstr "Niciun rezultat"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
 msgstr "Se poate căuta altfel"
-
-msgid "Yesterday"
-msgstr "Ieri"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Acum %d zi"
-msgstr[1] "Acum %d zile"
-msgstr[2] "Acum %d de zile"
-
-msgid "Last week"
-msgstr "Săptămâna trecută"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Acum %d săptămână"
-msgstr[1] "Acum %d săptămâni"
-msgstr[2] "Acum %d de săptămâni"
-
-msgid "Last month"
-msgstr "Luna trecută"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Acum %d lună"
-msgstr[1] "Acum %d luni"
-msgstr[2] "Acum %d de luni"
-
-msgid "Last year"
-msgstr "Anul trecut"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Acum %d an"
-msgstr[1] "Acum %d ani"
-msgstr[2] "Acum %d de ani"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"
