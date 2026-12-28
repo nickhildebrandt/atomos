@@ -12,7 +12,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_modulekit::rootfs::{Content, Entry, Error, Owner, Rootfs, UnitGrant};
+use atomos_composition::realise::Patch;
+use atomos_modulekit::rootfs::{
+    Content, Entry, Error, KernelGrant, Owner, Reserved, Rootfs, UnitGrant,
+};
+use atomos_objects::KernelDirectory;
 
 /// The entry at a path, or a panic naming it.
 fn at<'a>(rootfs: &'a Rootfs, path: &str) -> &'a Entry {
@@ -1352,7 +1356,11 @@ fn in_systemd_s_directories() -> Vec<String> {
 )]
 fn every_writer_but_the_grant_refuses_systemd_s_directories_and_writes_beside_them() {
     let refused = |rootfs: &mut Rootfs, path: &str, done: Result<(), Error>| {
-        let Err(Error::UnitDirectory { path: said }) = done else {
+        let Err(Error::Reserved {
+            path: said,
+            class: Reserved::Units,
+        }) = done
+        else {
             panic!("{path} is not refused: {done:?}");
         };
         assert_eq!(said, path);
@@ -1605,13 +1613,23 @@ fn a_link_or_a_file_above_systemd_s_directories_is_refused_and_a_directory_is_no
     assert!(ancestors.contains("/usr/local/lib/systemd") && ancestors.contains("/lib"));
     for above in &ancestors {
         let mut rootfs = Rootfs::new();
-        let Err(Error::UnitDirectory { path }) = rootfs.link(above, "/opt/units") else {
+        let Err(Error::Reserved {
+            path,
+            class: Reserved::Units,
+        }) = rootfs.link(above, "/opt/units")
+        else {
             panic!("a link at {above} is not refused");
         };
         assert_eq!(&path, above);
         let refused = rootfs.write(above, b"x", 0o644);
         assert!(
-            matches!(refused, Err(Error::UnitDirectory { .. })),
+            matches!(
+                refused,
+                Err(Error::Reserved {
+                    class: Reserved::Units,
+                    ..
+                })
+            ),
             "{above}"
         );
         assert!(rootfs.changes().is_empty(), "{above}");
@@ -1645,7 +1663,11 @@ fn what_the_builder_placed_is_taken_away_by_its_grant_alone() {
         .expect("placed");
     rootfs.take_changes();
     for path in [drop_in, "/etc/systemd/system/ssh.service.d", "/etc/systemd"] {
-        let Err(Error::UnitDirectory { path: said }) = rootfs.remove(path) else {
+        let Err(Error::Reserved {
+            path: said,
+            class: Reserved::Units,
+        }) = rootfs.remove(path)
+        else {
             panic!("{path} is taken away past the builder");
         };
         assert_eq!(said, path);
@@ -1707,7 +1729,11 @@ fn a_package_s_unit_mask_or_link_above_them_is_taken_away_by_no_writer() {
         "/usr",
         "/lib",
     ] {
-        let Err(Error::UnitDirectory { path: said }) = rootfs.remove(path) else {
+        let Err(Error::Reserved {
+            path: said,
+            class: Reserved::Units,
+        }) = rootfs.remove(path)
+        else {
             panic!("{path} is taken away past the package manager");
         };
         assert_eq!(said, path);
@@ -1791,7 +1817,10 @@ fn a_package_s_tree_holds_its_units_and_an_image_refuses_them() {
     let mut image = Rootfs::new();
     assert!(matches!(
         image.write(unit, b"[Service]\n", 0o644),
-        Err(Error::UnitDirectory { .. })
+        Err(Error::Reserved {
+            class: Reserved::Units,
+            ..
+        })
     ));
 }
 
@@ -1890,7 +1919,11 @@ fn the_grant_takes_away_the_builder_s_and_a_script_s_links_and_nothing_else() {
         "/usr/lib/systemd/system/x.service.d/10-debian.conf",
         "/usr/lib/systemd/system/x.service.d",
     ] {
-        let Err(Error::UnitDirectory { path: said }) = rootfs.remove_unit(path, granted()) else {
+        let Err(Error::Reserved {
+            path: said,
+            class: Reserved::Units,
+        }) = rootfs.remove_unit(path, granted())
+        else {
             panic!("{path}: a package's drop-in is taken by the grant");
         };
         assert_eq!(said, path);
@@ -1905,4 +1938,318 @@ fn the_grant_takes_away_the_builder_s_and_a_script_s_links_and_nothing_else() {
             .expect("a script's link, taken back"),
         1
     );
+}
+
+/// Verifies: REQ-RESOURCE-51. Technique: partition, every body of a patch.
+/// Oracle: specification (`atomos_composition::realise`: a patch is what a
+/// realisation adds to the tree, each entry at its path with its mode and
+/// owner; a link carries no mode or owner of its own).
+#[test]
+fn a_realisation_s_patch_is_laid_entry_by_entry() {
+    use atomos_composition::realise::{Body, Entry as Laid};
+    use atomos_composition::resource::Mode;
+    use atomos_objects::{NormalPath, TreePath};
+
+    let normal = |text: &str| NormalPath::read(text).expect("a path");
+    let mode = |bits| Mode::new(bits).expect("a mode");
+    let patch = Patch::new()
+        .with(
+            normal("/etc/thing.conf"),
+            Laid {
+                body: Body::File(b"a = 1\n".to_vec()),
+                mode: mode(0o640),
+                uid: 0,
+                gid: 42,
+            },
+        )
+        .and_then(|patch| {
+            patch.with(
+                normal("/var/lib/thing"),
+                Laid {
+                    body: Body::Directory,
+                    mode: mode(0o750),
+                    uid: 7,
+                    gid: 7,
+                },
+            )
+        })
+        .and_then(|patch| {
+            patch.with(
+                normal("/etc/thing.link"),
+                Laid {
+                    body: Body::Link(TreePath::read("/etc/thing.conf").expect("a target")),
+                    mode: mode(0o777),
+                    uid: 0,
+                    gid: 0,
+                },
+            )
+        })
+        .expect("one entry a path");
+    let mut rootfs = Rootfs::new();
+    rootfs.lay(&patch).expect("laid");
+    assert_eq!(
+        (
+            &at(&rootfs, "/etc/thing.conf").content,
+            at(&rootfs, "/etc/thing.conf").mode,
+            at(&rootfs, "/etc/thing.conf").owner
+        ),
+        (
+            &Content::File(b"a = 1\n".to_vec()),
+            0o640,
+            Owner::user(0, 42)
+        )
+    );
+    assert_eq!(
+        (
+            &at(&rootfs, "/var/lib/thing").content,
+            at(&rootfs, "/var/lib/thing").mode,
+            at(&rootfs, "/var/lib/thing").owner
+        ),
+        (&Content::Directory, 0o750, Owner::user(7, 7))
+    );
+    assert_eq!(
+        at(&rootfs, "/etc/thing.link").content,
+        Content::Symlink("/etc/thing.conf".to_owned())
+    );
+    // Idempotent: the same patch laid again leaves the same tree.
+    let once = rootfs.entries().clone();
+    rootfs.lay(&patch).expect("laid again");
+    assert_eq!(rootfs.entries(), &once);
+    // A path the tree refuses is named.
+    let mut blocked = Rootfs::new();
+    blocked
+        .write("/var/lib", b"no directory", 0o644)
+        .expect("a file");
+    let error = blocked.lay(&patch).expect_err("refused");
+    let said = atomos_error::said(&error);
+    assert!(said.contains("/var/lib/thing"), "{said}");
+}
+
+// --- the directories the kernel is set by: its realisers' --------------
+
+/// The grant a test of the tree's one way into the directories the kernel
+/// is set by lays with, as the system file module holds it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests of the tree's one way into the directories the kernel is set by lay as \
+              the system file module lays (ci/owners.tsv)"
+)]
+const fn kernel_granted() -> KernelGrant {
+    KernelGrant::issue()
+}
+
+/// Each directory the kernel is set by at boot, a file in it, and each
+/// file a package links into one.
+fn in_the_kernel_s_directories() -> Vec<String> {
+    KernelDirectory::EVERY
+        .into_iter()
+        .flat_map(|directory| {
+            directory
+                .searched()
+                .iter()
+                .flat_map(|searched| [(*searched).to_owned(), format!("{searched}/99-thing.conf")])
+                .chain(
+                    directory
+                        .linked_in()
+                        .iter()
+                        .map(|linked| (*linked).to_owned()),
+                )
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// A patch of one entry, root's, as a realisation hands it over.
+fn one_entry(path: &str, body: atomos_composition::realise::Body) -> Patch {
+    Patch::new()
+        .with(
+            atomos_objects::NormalPath::read(path).expect("a path"),
+            atomos_composition::realise::Entry {
+                body,
+                mode: atomos_composition::resource::Mode::new(0o644).expect("a mode"),
+                uid: 0,
+                gid: 0,
+            },
+        )
+        .expect("one entry")
+}
+
+/// Verifies: REQ-RESOURCE-52. Technique: equivalence partitioning over
+/// every directory the kernel is set by at boot (the directory itself, a
+/// file in it, a file a package links into one), over each writer but the
+/// grant's (a write, a link, a put of a file, a link and a hard link, a
+/// realisation's patch laid, the removal of what a package laid there) and
+/// over what is there already, with the boundaries beside them --
+/// `sysctl.dx`, `sysctl.conf.d`, `modulesx`, `modprobe` -- written. Oracle:
+/// sysctl.d(5), modules-load.d(5) and modprobe.d(5)'s search paths as
+/// `KernelDirectory` lists them: a file or a link there sets the kernel,
+/// which decision 0275 holds to the kernel's realisers alone, so the tree
+/// refuses it before it changes anything, naming the class.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn every_writer_but_the_grant_refuses_the_directories_the_kernel_is_set_by() {
+    use atomos_composition::realise::Body;
+
+    let refused = |rootfs: &mut Rootfs, path: &str, done: Result<(), Error>| {
+        let Err(
+            error @ Error::Reserved {
+                class: Reserved::Kernel,
+                ..
+            },
+        ) = done
+        else {
+            panic!("{path} is not refused: {done:?}");
+        };
+        let said = error.to_string();
+        assert!(
+            said.contains(&format!(
+                "{path:?} lies in or above a directory the kernel is set by"
+            )) && said.contains("written by the kernel's realisers alone"),
+            "{path}: {said}"
+        );
+        assert!(
+            rootfs.changes().is_empty(),
+            "{path}: {:?}",
+            rootfs.changes()
+        );
+    };
+    for path in in_the_kernel_s_directories() {
+        assert_eq!(Reserved::of(&path), Some(Reserved::Kernel), "{path}");
+        let mut rootfs = Rootfs::new();
+        rootfs.write("/etc/thing", b"x", 0o644).expect("written");
+        rootfs.take_changes();
+        let done = rootfs.write(&path, b"kernel.sysrq = 1\n", 0o644);
+        refused(&mut rootfs, &path, done);
+        let done = rootfs.link(&path, "/dev/null");
+        refused(&mut rootfs, &path, done);
+        for entry in [
+            Entry::file(b"kernel.sysrq = 1\n".to_vec(), 0o644),
+            Entry::symlink("/dev/null"),
+            Entry {
+                content: Content::HardLink("etc/thing".to_owned()),
+                ..Entry::file(Vec::new(), 0o644)
+            },
+        ] {
+            let done = rootfs.put(&path, entry);
+            refused(&mut rootfs, &path, done);
+        }
+        // A patch names `/lib`'s directories as a merged `/usr` holds them.
+        let normal = atomos_objects::NormalPath::read(&path).expect("a path");
+        let done = rootfs.lay(&one_entry(
+            &path,
+            Body::File(b"kernel.sysrq = 1\n".to_vec()),
+        ));
+        refused(&mut rootfs, normal.text(), done);
+        // A directory sets nothing: one is made as any other.
+        rootfs
+            .put(&path, Entry::directory(0o755))
+            .expect("a directory");
+        assert_eq!(at(&rootfs, &path).content, Content::Directory);
+        // But none over what a package laid there, and what it laid is
+        // taken away by no writer: a package's file of `sysctl.d` gone
+        // undoes what it set.
+        let there = Entry::file(b"kernel.pid_max = 4194304\n".to_vec(), 0o644);
+        let mut rootfs = Rootfs::new();
+        rootfs.restore(&path, there.clone()).expect("laid");
+        rootfs.take_changes();
+        let done = rootfs.put(&path, Entry::directory(0o755));
+        refused(&mut rootfs, &path, done);
+        let done = rootfs.remove(&path).map(drop);
+        refused(&mut rootfs, &path, done);
+        assert_eq!(at(&rootfs, &path), &there);
+    }
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .restore(
+            "/usr/lib/sysctl.d/50-pid-max.conf",
+            Entry::file(b"kernel.pid_max = 4194304\n".to_vec(), 0o644),
+        )
+        .expect("laid");
+    let Err(Error::Reserved {
+        path,
+        class: Reserved::Kernel,
+    }) = rootfs.remove("/usr/lib/sysctl.d")
+    else {
+        panic!("a package's sysctl.d is taken away");
+    };
+    assert_eq!(path, "/usr/lib/sysctl.d");
+    let mut rootfs = Rootfs::new();
+    for beside in [
+        "/etc/sysctl.dx/thing.conf",
+        "/etc/sysctl.conf.d/thing.conf",
+        "/etc/modulesx",
+        "/usr/lib/modprobe",
+    ] {
+        assert_eq!(Reserved::of(beside), None, "{beside}");
+        rootfs.write(beside, b"x", 0o644).expect("beside them");
+        rootfs
+            .link(&format!("{beside}.link"), "/dev/null")
+            .expect("beside them");
+    }
+}
+
+/// Verifies: REQ-RESOURCE-52. Technique: partition -- a realiser's file in
+/// a directory the kernel is set by laid, and laid again; a patch with a
+/// path outside those directories, and one with a directory or a link in
+/// them, each beside a file that would be laid. Oracle: decision 0275: the
+/// grant lays what the kernel's realisers make, a file at a time, and
+/// nothing else, so a patch it refuses is refused whole.
+#[test]
+fn the_grant_lays_the_kernel_s_files_and_nothing_else() {
+    use atomos_composition::realise::Body;
+    use atomos_objects::TreePath;
+
+    let file = "/etc/sysctl.d/90-atomos.conf";
+    let mut rootfs = Rootfs::new();
+    let patch = one_entry(file, Body::File(b"kernel.sysrq = 0\n".to_vec()));
+    rootfs.lay_kernel(&patch, kernel_granted()).expect("laid");
+    assert_eq!(
+        (
+            &at(&rootfs, file).content,
+            at(&rootfs, file).mode,
+            at(&rootfs, file).owner
+        ),
+        (
+            &Content::File(b"kernel.sysrq = 0\n".to_vec()),
+            0o644,
+            Owner::ROOT
+        )
+    );
+    let once = rootfs.entries().clone();
+    rootfs
+        .lay_kernel(&patch, kernel_granted())
+        .expect("laid again");
+    assert_eq!(rootfs.entries(), &once);
+    for (outside, body) in [
+        ("/etc/thing.conf", Body::File(b"a = 1\n".to_vec())),
+        ("/etc/modprobe.d/thing", Body::Directory),
+        (
+            "/etc/modprobe.d/thing.conf",
+            Body::Link(TreePath::read("/dev/null").expect("a target")),
+        ),
+    ] {
+        let patch = one_entry(
+            "/etc/sysctl.d/10-first.conf",
+            Body::File(b"x = 1\n".to_vec()),
+        )
+        .with(
+            atomos_objects::NormalPath::read(outside).expect("a path"),
+            atomos_composition::realise::Entry {
+                body,
+                mode: atomos_composition::resource::Mode::new(0o755).expect("a mode"),
+                uid: 0,
+                gid: 0,
+            },
+        )
+        .expect("two entries");
+        let mut rootfs = Rootfs::new();
+        let Err(Error::Unusable { path, .. }) = rootfs.lay_kernel(&patch, kernel_granted()) else {
+            panic!("{outside} is laid by the kernel's grant");
+        };
+        assert_eq!(path, outside);
+        assert!(rootfs.changes().is_empty(), "{outside}");
+    }
 }

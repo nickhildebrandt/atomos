@@ -28,6 +28,10 @@ use crate::footprint::{Grants, Read};
 pub struct Mode(u16);
 
 impl Mode {
+    /// `0644`: its owner reads and writes it, everybody else reads it --
+    /// a file of the system's configuration.
+    pub const READ_BY_ALL: Self = Self(0o644);
+
     /// The bits `mode` holds.
     ///
     /// # Errors
@@ -46,7 +50,7 @@ impl Mode {
 
     /// The bits.
     #[must_use]
-    pub fn bits(self) -> u16 {
+    pub const fn bits(self) -> u16 {
         self.0
     }
 

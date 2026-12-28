@@ -31,7 +31,8 @@ use atomos_config::warnings::{self, Warning};
 use atomos_image::squashfs::{self, Attribute, Node};
 use atomos_modulekit::packages::Implied;
 use atomos_modulekit::rootfs::{
-    Content, Entry, IMPLIED_DIRECTORY_MODE, LastComponent, Owner, Rootfs, Unresolvable, key_of,
+    Content, Entry, IMPLIED_DIRECTORY_MODE, LastComponent, Owner, Reserved, Rootfs, Unresolvable,
+    key_of,
 };
 
 /// What can go wrong laying the essential packages, or packing the tree.
@@ -314,11 +315,8 @@ fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) ->
     let refused = unlaid(name, &key);
     let path = format!("/{key}");
     let there = image.entries().get(&key).map(|entry| entry.content.clone());
-    if member.kind != Kind::Directory
-        && (atomos_config::schema::in_systemd_s_directories(&key)
-            || atomos_config::schema::leads_into_systemd_s_directories(&key))
-    {
-        if packaged_unit(image, name, member, (&key, there))? {
+    if member.kind != Kind::Directory && Reserved::of(&key).is_some() {
+        if packaged_reserved(image, name, member, (&key, there))? {
             laid.push(key);
         }
         return Ok(());
@@ -372,12 +370,15 @@ fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) ->
     Ok(())
 }
 
-/// Lay `member`, a package's unit, drop-in or link at `key` in or above
-/// systemd's directories -- `/lib`, a link to `usr/lib` -- where `there`
-/// is, as the package manager lays what a package brings
-/// ([`Rootfs::undergo`]), with any directory above it the package does not
-/// name: systemd's directories are closed to every write a module decides,
-/// and what a package ships there is the package's. Answers whether it laid
+/// Lay `member`, a package's file or link at `key` in or above a class of
+/// directories one writer alone writes ([`Reserved::of`], the tree's own
+/// answer) -- a unit, a drop-in or a link in or above systemd's
+/// directories, `/lib` a link to `usr/lib`; a file of `sysctl.d`,
+/// `modules-load.d` or `modprobe.d` -- where `there` is, as the package
+/// manager lays what a package brings ([`Rootfs::undergo`]), with any
+/// directory above it the package does not name: those directories are
+/// closed to every write a module decides, and what a package ships there
+/// is the package's. Answers whether it laid
 /// anything: a link where a directory is, or the same link again, is left
 /// as it is, as everywhere else.
 ///
@@ -389,9 +390,9 @@ fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) ->
 /// link whose name does not resolve in the image.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the root's unpacking lays a package's units and links as dpkg lays them, systemd's directories open to it as to the package manager (ci/owners.tsv)"
+    reason = "the root's unpacking lays a package's units, links and kernel settings as dpkg lays them, systemd's directories and the kernel's open to it as to the package manager (ci/owners.tsv)"
 )]
-fn packaged_unit(
+fn packaged_reserved(
     image: &mut Rootfs,
     name: &str,
     member: &Laid,
@@ -567,6 +568,98 @@ mod tests {
         );
         assert!(!entries.contains_key("lib/systemd"), "through the link");
         assert!(image.placed_units().is_empty());
+    }
+
+    /// Verifies: REQ-RESOURCE-52. Technique: equivalence partitioning over
+    /// the kinds of member a package ships where the kernel is set by at
+    /// boot -- a file of `sysctl.d` under `/lib`, a link to `usr/lib`, as
+    /// bubblewrap's and systemd's are; a file of `modules-load.d`; a link
+    /// into `modprobe.d`; `/etc/sysctl.conf`, linked into one -- each laid by
+    /// the route a package's units take. Oracle: dpkg's unpacking (deb(5)),
+    /// and the tree's answer (`Reserved::of`), which holds the kernel's
+    /// directories as it holds systemd's: what a package ships there is the
+    /// package manager's to lay, as a unit is, and refused to every module.
+    #[test]
+    fn a_package_s_kernel_settings_are_laid_by_the_route_its_units_take() {
+        let base_files = package(&[
+            ("./", b'5', 0o755, ("root", "root"), b""),
+            ("./lib", b'2', 0o777, ("root", "root"), b"usr/lib"),
+            ("./usr/", b'5', 0o755, ("root", "root"), b""),
+            ("./usr/lib/", b'5', 0o755, ("root", "root"), b""),
+        ]);
+        let settings = package(&[
+            ("./", b'5', 0o755, ("root", "root"), b""),
+            ("./lib/sysctl.d/", b'5', 0o755, ("root", "root"), b""),
+            (
+                "./lib/sysctl.d/50-bubblewrap.conf",
+                b'0',
+                0o644,
+                ("root", "root"),
+                b"user.max_user_namespaces = 10000\n",
+            ),
+            (
+                "./usr/lib/modules-load.d/zfs.conf",
+                b'0',
+                0o644,
+                ("root", "root"),
+                b"zfs\n",
+            ),
+            (
+                "./etc/modprobe.d/held.conf",
+                b'2',
+                0o777,
+                ("root", "root"),
+                b"/dev/null",
+            ),
+            (
+                "./etc/sysctl.conf",
+                b'0',
+                0o644,
+                ("root", "root"),
+                b"# nothing\n",
+            ),
+        ]);
+        let mut image = Rootfs::new();
+        let laid = extract(
+            &mut image,
+            &[
+                ("base-files.deb".to_owned(), base_files),
+                ("settings.deb".to_owned(), settings),
+            ],
+        )
+        .expect("laid");
+        let entries = image.entries();
+        for (key, content) in [
+            (
+                "usr/lib/sysctl.d/50-bubblewrap.conf",
+                Content::File(b"user.max_user_namespaces = 10000\n".to_vec()),
+            ),
+            (
+                "usr/lib/modules-load.d/zfs.conf",
+                Content::File(b"zfs\n".to_vec()),
+            ),
+            (
+                "etc/modprobe.d/held.conf",
+                Content::Symlink("/dev/null".to_owned()),
+            ),
+            ("etc/sysctl.conf", Content::File(b"# nothing\n".to_vec())),
+        ] {
+            assert_eq!(entries[key].content, content, "{key}");
+            assert!(laid.iter().any(|path| path == key), "{key}");
+        }
+        assert!(!entries.contains_key("lib/sysctl.d"), "through the link");
+        // A module's write there is the tree's to refuse, as ever.
+        let refused = image.write("/usr/lib/sysctl.d/99-mine.conf", b"x = 1\n", 0o644);
+        assert!(
+            matches!(
+                refused,
+                Err(atomos_modulekit::rootfs::Error::Reserved {
+                    class: atomos_modulekit::rootfs::Reserved::Kernel,
+                    ..
+                })
+            ),
+            "{refused:?}"
+        );
     }
 
     /// systemd's package as the test above needs it: a unit, a link to it, a

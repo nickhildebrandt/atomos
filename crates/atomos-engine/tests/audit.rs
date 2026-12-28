@@ -810,7 +810,7 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
             let refused = build.image.write(path, b"[Service]\n", 0o644);
             assert!(matches!(
                 refused,
-                Err(atomos_modulekit::rootfs::Error::UnitDirectory { .. })
+                Err(atomos_modulekit::rootfs::Error::Reserved { .. })
             ));
             build
                 .image

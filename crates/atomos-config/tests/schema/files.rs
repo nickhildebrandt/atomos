@@ -166,6 +166,61 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
     }
 }
 
+/// Verifies: REQ-RESOURCE-52. Technique: partition -- a copy into each
+/// directory the kernel is set by at boot, of the directory itself, and of
+/// each file a package links into one, then a file above one. Oracle: the
+/// image's tree's own answer (`KernelDirectory::holding` and `decides`,
+/// which `Rootfs` refuses every writer but the kernel's realisers by):
+/// one rule, asked when the configuration is read, at the copy's line.
+#[test]
+fn a_copy_where_the_kernel_is_set_by_is_refused_at_its_line_as_the_tree_refuses_it() {
+    use atomos_objects::KernelDirectory;
+
+    for directory in KernelDirectory::EVERY {
+        let searched = directory.searched().iter();
+        let places = searched
+            .clone()
+            .map(|searched| format!("{searched}/99-mine.conf"))
+            .chain(searched.map(|searched| (*searched).to_owned()))
+            .chain(
+                directory
+                    .linked_in()
+                    .iter()
+                    .map(|linked| (*linked).to_owned()),
+            );
+        for to in places {
+            let invalid = expect_invalid(&format!("files:\n  - from: ./x\n    to: {to}\n"));
+            assert_eq!(
+                (invalid.field.as_str(), invalid.location.line),
+                ("files.to", 3),
+                "{to}"
+            );
+            assert!(
+                invalid.problem.contains("where the hardening lives")
+                    && invalid
+                        .remedy
+                        .contains("written by the kernel's realisers alone"),
+                "{to}: {} {}",
+                invalid.problem,
+                invalid.remedy
+            );
+        }
+    }
+    // A module a file of modules-load.d names is the drivers' to load.
+    let invalid = expect_invalid("files:\n  - from: ./x\n    to: /etc/modules-load.d/x.conf\n");
+    assert!(invalid.remedy.contains("`hardware`"), "{}", invalid.remedy);
+    // A file or a link above one would move it.
+    for to in ["/etc", "/usr", "/usr/lib", "/usr/local/lib", "/lib"] {
+        let invalid = expect_invalid(&format!("files:\n  - from: ./x\n    to: {to}\n"));
+        assert_eq!(invalid.location.line, 3, "{to}");
+        assert!(
+            invalid.problem.contains("or one the kernel is set by"),
+            "{to}: {}",
+            invalid.problem
+        );
+    }
+}
+
 #[test]
 fn a_tree_never_replaces_what_atomos_writes() {
     // Q-099: replacing one of atomos's files is said where the file is named;

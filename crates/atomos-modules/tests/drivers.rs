@@ -422,9 +422,9 @@ fn asking_for_nothing_directly_is_not_an_error() {
 ///
 #[test]
 fn a_tree_that_will_not_take_the_country_says_which_file() {
-    // The packages in, and the country refused where a link would put it
-    // somewhere else: said, naming the file, rather than a radio left in the
-    // world domain and its supplicant unconfined.
+    // The packages in, and the country refused where a directory stands in
+    // its file's place: said, naming the file, rather than a radio left in
+    // the world domain and its supplicant unconfined.
     use atomos_modulekit::build::Build;
 
     let mut image = Rootfs::new();
@@ -432,8 +432,12 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
         .write("/usr/lib/os-release", b"VERSION_CODENAME=trixie\n", 0o644)
         .expect("it says which release it is");
     image
-        .link("/etc/modprobe.d", "../usr/lib/modprobe.d")
-        .expect("a link");
+        .directory(
+            "/etc/modprobe.d/90-atomos-wireless.conf",
+            0o755,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("a directory where the file goes");
 
     let Err(error) = atomos_modules::drivers::support(
         &mut Build {
@@ -446,7 +450,7 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
         TAKEN,
         "DE",
     ) else {
-        panic!("nothing can be written through a link");
+        panic!("no file is written over a directory");
     };
     assert!(
         error.to_string().contains("90-atomos-wireless.conf"),

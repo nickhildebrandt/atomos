@@ -17,9 +17,10 @@ pub const KERNEL_SETTINGS_FILE: &str = "/etc/sysctl.d/90-atomos.conf";
 pub const FORWARDING: &str = "net.ipv4.ip_forward";
 
 /// One of the kernel's settings an image holds (§12): one row, which the
-/// hardening module writes into [`KERNEL_SETTINGS_FILE`] ([`Self::written`])
-/// and the claims ask the running kernel for -- so that no setting is
-/// written that nothing claims, and none is claimed that nothing writes.
+/// hardening module writes into [`KERNEL_SETTINGS_FILE`] as a kernel
+/// parameter ([`Self::parameter`]) and the claims ask the running kernel
+/// for -- so that no setting is written that nothing claims, and none is
+/// claimed that nothing writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KernelSetting {
     /// One setting by its whole name, held at a value: claimed as
@@ -50,12 +51,13 @@ pub enum KernelSetting {
 }
 
 impl KernelSetting {
-    /// The line of a `sysctl.d(5)` file that sets it.
+    /// The kernel parameter that sets it, as `sysctl.d(5)` spells it: its
+    /// key and its value.
     #[must_use]
-    pub fn written(self) -> String {
+    pub fn parameter(self) -> (String, &'static str) {
         match self {
-            Self::Held { key, value, .. } => format!("{key} = {value}"),
-            Self::OffEverywhere { switch, .. } => format!("net.ipv4.conf.*.{switch} = 0"),
+            Self::Held { key, value, .. } => (key.to_owned(), value),
+            Self::OffEverywhere { switch, .. } => (format!("net.ipv4.conf.*.{switch}"), "0"),
         }
     }
 }
@@ -203,8 +205,9 @@ pub const fn forwarding(forwards: bool) -> KernelSetting {
     held("ip_forward", FORWARDING, if forwards { "1" } else { "0" })
 }
 
-/// Every kernel setting an image holds, in the order the hardening module
-/// writes them: what every image holds, and [`forwarding`].
+/// Every kernel setting an image holds: what every image holds, and
+/// [`forwarding`] last. The hardening module's file holds them in the order
+/// of their keys, as every kernel parameter's file is written.
 pub fn kernel_settings(forwards: bool) -> impl Iterator<Item = KernelSetting> {
     ALWAYS
         .iter()
@@ -212,39 +215,35 @@ pub fn kernel_settings(forwards: bool) -> impl Iterator<Item = KernelSetting> {
         .chain(std::iter::once(forwarding(forwards)))
 }
 
-/// [`KERNEL_SETTINGS_FILE`] as the hardening module writes it: a line of
-/// [`kernel_settings`] each.
-#[must_use]
-pub fn kernel_settings_file(forwards: bool) -> String {
-    kernel_settings(forwards)
-        .map(|setting| setting.written() + "\n")
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{ALWAYS, FORWARDING, kernel_settings_file};
+    use super::{ALWAYS, FORWARDING, KernelSetting, kernel_settings};
 
     /// Verifies: REQ-SEC-234. Technique: partition. Oracle: specification.
     #[test]
-    fn forwarding_is_the_last_line_and_the_only_one_the_role_changes() {
+    fn forwarding_is_the_last_row_and_the_only_one_the_role_changes() {
         // Requirement (§12; the hardening module's page): forwarding is
-        // written either way, after the standing settings, and it is the
-        // one setting a router's file and another machine's differ in.
+        // in the table either way, after the standing settings, and it is
+        // the one setting a router's file and another machine's differ in.
         // Technique: the two roles side by side. Oracle: the table and
         // the role.
-        let consumer = kernel_settings_file(false);
-        let router = kernel_settings_file(true);
-        let differing: Vec<(&str, &str)> = consumer
-            .lines()
-            .zip(router.lines())
+        let lines = |forwards| {
+            kernel_settings(forwards)
+                .map(KernelSetting::parameter)
+                .map(|(key, value)| format!("{key} = {value}"))
+                .collect::<Vec<_>>()
+        };
+        let (consumer, router) = (lines(false), lines(true));
+        let differing: Vec<(&String, &String)> = consumer
+            .iter()
+            .zip(&router)
             .filter(|(one, other)| one != other)
             .collect();
         assert_eq!(
             differing,
-            [(&*format!("{FORWARDING} = 0"), &*format!("{FORWARDING} = 1"))]
+            [(&format!("{FORWARDING} = 0"), &format!("{FORWARDING} = 1"))]
         );
-        assert_eq!(consumer.lines().count(), ALWAYS.len() + 1);
-        assert!(router.ends_with(&format!("{FORWARDING} = 1\n")));
+        assert_eq!(consumer.len(), ALWAYS.len() + 1);
+        assert_eq!(router.last(), Some(&format!("{FORWARDING} = 1")));
     }
 }
