@@ -263,17 +263,22 @@ pub struct ProgramManifest {
     /// What its manager reads into its own credential directory as it
     /// starts it: the credential's name, and where it is read from -- a
     /// file, or a socket that answers with it, as the keyring does
-    /// (decision 0033). In memory, its alone, and gone when it stops.
+    /// (decision 0033). Never by a name alone, which systemd would look up
+    /// first in what the machine was handed at its start (decision 0337):
+    /// the build's audit refuses that. In memory, its alone, and gone when
+    /// it stops.
     pub credentials: Vec<(String, String)>,
     /// The names among [`Self::credentials`] it starts without: each given
-    /// empty where its source does not answer (`SetCredential=` with
-    /// nothing, which systemd takes as the default of a credential it cannot
-    /// load) -- for a program whose own start decides what it does without
-    /// them, rather than one systemd does not start.
+    /// `atomos_secret::credential::NOT_GIVEN` where its source does not
+    /// answer (`SetCredential=`, which systemd takes as the default of a
+    /// credential it cannot load; never empty, which systemd 257 refuses in a
+    /// unit file) -- for a program whose own start decides what it does
+    /// without them, rather than one systemd does not start.
     pub optional_credentials: Vec<String>,
     /// Credentials its manager imports for it from what the machine was
     /// handed at boot -- a hypervisor's SMBIOS among it -- by name
-    /// (`ImportCredential=`): in memory, its alone.
+    /// (`ImportCredential=`): in memory, its alone. `atomos.vault`, the
+    /// keyring's, alone (decision 0337), which the build's audit holds.
     pub imported_credentials: Vec<String>,
     /// Files its manager opens for it, read-only, before its walls stand,
     /// and hands in by name (`OpenFile=<path>:<name>:read-only`,
