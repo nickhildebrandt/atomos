@@ -125,6 +125,11 @@ fn heard_times(unit: &str, pattern: &str, times: u32) -> String {
     )
 }
 
+/// What libwayland writes as its client acknowledges a configure of its
+/// window's surface (xdg-shell's `xdg_surface.ack_configure`): the first
+/// is the one before the window's first frame.
+const FIRST_CONFIGURED: &str = "xdg_surface#[0-9]*\\.ack_configure(";
+
 /// What libwayland writes as a hold of the fingers ends: the last gesture
 /// the Calculator hears, the swipes after it being the desktop's.
 const HOLD_ENDED: &str = "zwp_pointer_gesture_hold_v1#[0-9]*\\.end(";
@@ -274,7 +279,10 @@ pub(crate) fn a_touchpad_s_gestures_reach_the_program_under_the_pointer(
     // tested, so that the Calculator is alone on the screen; then started
     // with libwayland's record of what it hears, and waited for until it
     // made its hold object, the last of the three GTK makes for a pointer,
-    // read from the journal as it is written.
+    // and until it acknowledged its window's first configure, after which
+    // it draws its window's first frame -- so that the screen is looked at
+    // once the window can be there, never sooner -- both read from the
+    // journal as it is written.
     let _ = every_app_stopped(machine, port, key);
     as_ada(
         port,
@@ -288,6 +296,7 @@ pub(crate) fn a_touchpad_s_gestures_reach_the_program_under_the_pointer(
     );
     let calculator = format!("_SYSTEMD_USER_UNIT={CALCULATOR}");
     let _ = as_root(port, root, &first_heard(&calculator, "get_hold_gesture"));
+    let _ = as_root(port, root, &first_heard(&calculator, FIRST_CONFIGURED));
     let shown = settled(machine, "the Calculator's window shown");
     assert!(
         shown.share_of(BACKGROUND, 2) < 0.95,
