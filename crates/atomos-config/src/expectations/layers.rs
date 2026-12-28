@@ -284,8 +284,8 @@ const PRELUDE_JUDGES: &str = "running() { find \"$base\" -name '*.service' -type
     ended_itself() { [ -n \"$cursor\" ] && [ \"$(systemctl show -P Restart \
     \"$1\")\" = no ] && [ \"$(systemctl show -P Result \"$1\")\" = success ] && { [ -n \
     \"$(systemctl show -P TriggeredBy \"$1\")\" ] || [ -n \"$(systemctl show -P BusName \
-    \"$1\")\" ]; } && ended=$(/usr/lib/atomos/atomos-testd read-journal --no-pager --quiet \
-    -o cat --output-fields=MESSAGE_ID --after-cursor=\"$cursor\" UNIT=\"$1\" \
+    \"$1\")\" ]; } && ended=$(/usr/lib/atomos/atomos-testd read-journal -- --no-pager \
+    --quiet -o cat --output-fields=MESSAGE_ID --after-cursor=\"$cursor\" UNIT=\"$1\" \
     MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c) && \
     [ -z \"$ended\" ] && /usr/lib/atomos/atomos-testd journal-says --within 5 --line \
     7ad2d189f7e94e70a38c781354912448 -- --after-cursor=\"$cursor\" -o cat --output-fields=MESSAGE_ID \
@@ -832,8 +832,8 @@ fn tasks_from_the_start() -> Expectation {
                      sysctl.kernel.pid_max=*) word=${{said#*=}} ;; esac; done; \
                      [ \"$word\" = {PID_MAX} ] || fail \"the kernel was started with \
                      pid_max '$word', not {PID_MAX}\"; \
-                     kernel=$(/usr/lib/atomos/atomos-testd read-journal -k -b -o cat \
-                     --no-pager) || fail \"the kernel's lines of this boot could not be read \
+                     kernel=$(/usr/lib/atomos/atomos-testd read-journal -- -k -b -o \
+                     cat --no-pager) || fail \"the kernel's lines of this boot could not be read \
                      whole\"; refused=$(grep -F -e \"{REFUSED}\" -e \"{UNREACHED}\" <<< \
                      \"$kernel\"); [ -z \"$refused\" ] || fail \"the kernel did not take the \
                      command line's pid_max: $refused\"; \
@@ -966,5 +966,39 @@ fn lower_layers_serve(takes: Takes) -> Expectation {
             takes,
             argv: bash(120, &script),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Check;
+    use crate::expectations::reading::tests::daemon_reads_in;
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- the claim's own read
+    /// of the kernel's lines, and the prelude's reads of the journal every
+    /// claim of the layers runs. Oracle: specification (atomos-testd's
+    /// tree, `atomos_testd::command_line::COMMAND_LINE`).
+    #[test]
+    fn the_journal_is_read_as_the_daemon_s_tree_reads_it() {
+        let Check::CommandSucceeds { argv } = super::tasks_from_the_start().check else {
+            panic!("a command's check");
+        };
+        let read: Vec<_> = argv
+            .iter()
+            .flat_map(|word| daemon_reads_in(word, &[]))
+            .collect();
+        let kernel = (
+            vec!["read-journal"],
+            ["-k", "-b", "-o", "cat", "--no-pager"]
+                .map(str::to_owned)
+                .to_vec(),
+        );
+        assert!(read.contains(&kernel), "the kernel's lines among {read:?}");
+        assert!(
+            read.iter()
+                .any(|(commands, operands)| commands == &["read-journal"]
+                    && operands.first().map(String::as_str) == Some("--no-pager")),
+            "the prelude's read of a unit's end among {read:?}"
+        );
     }
 }
