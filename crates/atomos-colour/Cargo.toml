@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface"
+description = "ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; Y'CbCr converted by ITU-T H.273's code points; no type of the engine in its interface"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"

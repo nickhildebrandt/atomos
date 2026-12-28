@@ -31,7 +31,6 @@ atomos-cbor	until: 2027-03-24	row: M0.397	its root documentation shows no exampl
 atomos-ci	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-clocks-interface	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-clocks-model	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
-atomos-colour	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-composition	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-config	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-confinement	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
