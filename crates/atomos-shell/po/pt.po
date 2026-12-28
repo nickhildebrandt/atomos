@@ -48,9 +48,6 @@ msgstr "Resultados de pesquisa das aplicações"
 msgid "No results"
 msgstr "Nenhum resultado"
 
-msgid "Dash"
-msgstr "Traço"
-
 msgid "Top Bar"
 msgstr "Barra superior"
 
@@ -77,18 +74,6 @@ msgstr "Menu de Desligar"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Desligar"
-
-msgid "Suspend"
-msgstr "Suspender"
-
-msgid "Restart…"
-msgstr "Reiniciar…"
-
-msgid "Power Off…"
-msgstr "Desligar…"
-
-msgid "Log Out…"
-msgstr "Terminar sessão…"
 
 msgid "Volume"
 msgstr "Volume"
@@ -301,13 +286,12 @@ msgctxt "Why an app could not be started"
 msgid "The app did not start"
 msgstr ""
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” não está a responder"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Keep awake turned on in the quick settings"
-msgstr "Manter acordado ativado nas definições rápidas"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
@@ -318,6 +302,18 @@ msgstr "Não permitido neste computador"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "O computador não respondeu"
+
+msgid "_Suspend"
+msgstr "Suspender"
+
+msgid "_Restart"
+msgstr "Reiniciar"
+
+msgid "_Power Off"
+msgstr "Desligar"
+
+msgid "_Log Out"
+msgstr "Terminar sessão"
 
 # Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
 msgid "Output Device"
@@ -332,3 +328,7 @@ msgstr "Silenciar"
 
 msgid "Unmute"
 msgstr "Ativar Som"
+
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
+msgstr ""

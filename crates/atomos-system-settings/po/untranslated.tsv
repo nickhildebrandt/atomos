@@ -1,3 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
 # A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
+shortcut window	Back	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context

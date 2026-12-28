@@ -453,6 +453,9 @@ msgstr "Přidávají se soubory do „%s“"
 msgid "Deleting the files from “%s”"
 msgstr "Odstraňují se soubory z „%s“"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Přejmenovávají se soubory v „%s“"
@@ -475,8 +478,8 @@ msgstr "Získává se seznam souborů"
 msgid "Extraction completed successfully"
 msgstr "Rozbalení úspěšně dokončeno"
 
-msgid "_Show the Files"
-msgstr "Zobrazit _soubory"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -764,65 +767,70 @@ msgid "Archive"
 msgstr "Archiv"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Vytvořit nový archiv"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Otevřít archiv"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Rozbalit soubory z archivu"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Přidat soubory do archivu"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Uložit s jiným názvem"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Zobrazit vlastnosti archivu"
+msgid "Properties"
+msgstr "Vlastnosti"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Přejmenovat soubor nebo složku v archivu"
+msgid "Rename"
+msgstr "Přejmenovat"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Zobrazení"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Zobrazit v postranním panelu stromové zobrazení složek"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Zobrazit obsah archivu jako seznam souborů"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Zobrazit obsah archivu jako strukturu složek"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Zobrazit/skrýt skryté soubory"
+msgid "Show Hidden Files"
+msgstr "Zobrazit skryté soubory"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Aktualizovat"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Zaměřit umístění"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Zpět"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Vpřed"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Výše"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Domů"
 
@@ -831,19 +839,19 @@ msgid "Common"
 msgstr "Běžné"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "Hledat"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Vybrat vše"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Zrušit výběr"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Odstranit soubory nebo složky z archivu"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

@@ -20,6 +20,16 @@
       </object>
     </child>
     <child>
+      <!-- Common acts in other words than the catalogue's. -->
+      <object class="GtkButton">
+        <property name="label">Save as</property>
+        <property name="tooltip-text">Select all</property>
+        <accessibility>
+          <property name="label">move to trash</property>
+        </accessibility>
+      </object>
+    </child>
+    <child>
       <object class="AtomosKitEmptyState">
         <property name="title">No Alarms…</property>
         <property name="label">_Add Alarm…</property>
