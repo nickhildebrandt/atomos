@@ -739,7 +739,10 @@ pub(super) mod tests {
     fn a_line_its_qemu_closed_refuses_what_is_said_on_it_saying_why() {
         // Partition: a line connected, then closed at QEMU's end. Oracle:
         // the tell refused, naming what was said and to whom, with the
-        // system's word for it.
+        // system's word for it. QEMU's end is shut, not only dropped: a
+        // fork of another test's thread holds a copy of its descriptor
+        // until it executes its program, and the socket stays open while
+        // it does; shutdown(2) ends it whatever any process holds.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
         let socket = at.join("gw.asked.sock");
@@ -747,6 +750,9 @@ pub(super) mod tests {
         let mut line = Line::connected(at, socket, at.join("testd.log")).expect("connecting");
         let (stream, _) = listener.accept().expect("connected");
         line.tell("gw", "ask").expect("said while it is open");
+        stream
+            .shutdown(std::net::Shutdown::Both)
+            .expect("QEMU's end shut");
         drop(stream);
         let refused = atomos_error::said(line.tell("gw", "ask").expect_err("closed").as_ref());
         assert!(
