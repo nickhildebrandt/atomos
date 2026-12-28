@@ -1428,6 +1428,7 @@ release	atomos-shell-model 0.1.0	-
 release	atomos-signer 0.1.0	-
 release	atomos-sound-recorder 0.1.0	-
 release	atomos-sound-recorder-model 0.1.0	-
+release	atomos-statistics 0.1.0	-
 release	atomos-syscall 0.1.0	-
 release	atomos-syscall-process 0.1.0	-
 release	atomos-system-clock 0.1.0	-

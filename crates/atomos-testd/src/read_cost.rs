@@ -50,6 +50,7 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::random::Seeded;
 use atomos_error::said;
+use atomos_statistics::{Level, Sample};
 use atomos_testd::wayland_log::{Frames, Message};
 
 /// What begins every line the subcommand says, so that the harness finds
@@ -110,8 +111,15 @@ const MEMORY: [&str; 8] = [
     "Inactive(file)",
 ];
 
-/// The percentiles said of the read times, in thousandths.
-const PERCENTILES: [u32; 5] = [100, 500, 900, 990, 999];
+/// The percentiles said of the read times: each its name in thousandths,
+/// and its level.
+const PERCENTILES: [(u32, Level); 5] = [
+    (100, Level::percent::<10>()),
+    (500, Level::MEDIAN),
+    (900, Level::percent::<90>()),
+    (990, Level::percent::<99>()),
+    (999, Level::per_mille::<999>()),
+];
 
 /// What the subcommand is asked: where to read, how often, with which
 /// seed, where to say it, and which programs to start.
@@ -853,7 +861,7 @@ fn read_randomly(asked: &Asked, machine: &Machine) -> Result<Vec<String>, String
     let mut buffer = [0_u8; 4096];
     // Opened before its time is taken: the open reads the file's inode and
     // directory, squashfs's metadata, which no packing of the data changes.
-    let mut times: Vec<u64> = drawn
+    let times: Vec<u64> = drawn
         .iter()
         .filter_map(|(path, page)| {
             let file = std::fs::File::open(path).ok()?;
@@ -884,7 +892,6 @@ fn read_randomly(asked: &Asked, machine: &Machine) -> Result<Vec<String>, String
             .chunks(TIMES_A_LINE)
             .map(|chunk| format!("read-ns\t{}", joined(chunk))),
     );
-    times.sort_unstable();
     lines.extend(summary(&times));
     Ok(lines)
 }
@@ -1088,26 +1095,30 @@ fn joined(numbers: &[u64]) -> String {
         .join(",")
 }
 
-/// The fewest, the most, the mean and [`PERCENTILES`] of sorted times, each
-/// a line: a percentile by nearest rank, the smallest time at least that
-/// share of the times are no larger than.
-fn summary(sorted: &[u64]) -> Vec<String> {
-    let (Some(fewest), Some(most)) = (sorted.first(), sorted.last()) else {
+/// The fewest, the most, the mean and [`PERCENTILES`] of `times`, each
+/// a line: a percentile by Hyndman and Fan's eighth definition, as every
+/// measure is said (`atomos_statistics::Sample`, decision 0343), to the
+/// nearest nanosecond.
+fn summary(times: &[u64]) -> Vec<String> {
+    // A time past i64's nanoseconds, 292 years, is held as their most.
+    let whole: Vec<i64> = times
+        .iter()
+        .map(|time| i64::try_from(*time).unwrap_or(i64::MAX))
+        .collect();
+    let Ok(sample) = Sample::of_integers(&whole) else {
         return Vec::new();
     };
-    let count = u64::try_from(sorted.len()).unwrap_or(u64::MAX);
-    let mean = sorted.iter().sum::<u64>() / count;
+    let count = u64::try_from(sample.count()).unwrap_or(u64::MAX);
+    let mean = times.iter().sum::<u64>() / count;
     let mut lines = vec![
-        format!("read-summary\tmin\t{fewest}"),
+        format!("read-summary\tmin\t{}", sample.least_rounded()),
         format!("read-summary\tmean\t{mean}"),
-        format!("read-summary\tmax\t{most}"),
+        format!("read-summary\tmax\t{}", sample.most_rounded()),
     ];
-    for thousandths in PERCENTILES {
-        let rank = (count * u64::from(thousandths)).div_ceil(1000).max(1);
-        let at = usize::try_from(rank - 1).unwrap_or_default();
+    for (thousandths, level) in PERCENTILES {
         lines.push(format!(
             "read-summary\tp{thousandths}\t{}",
-            sorted.get(at).copied().unwrap_or(*most)
+            sample.quantile_rounded(level)
         ));
     }
     lines
@@ -1480,10 +1491,14 @@ mod tests {
         assert!(drawn(&[], 1, 0).is_err_and(|why| why.contains("hold 0 pages")));
     }
 
-    // Requirement: the read times' distribution. Technique: known answer.
-    // Oracle: nearest-rank percentiles of 1..=1000, and none of nothing.
+    // Requirement: the read times' distribution, REQ-TEST-769 and
+    // REQ-CI-628. Technique:
+    // known answer. Oracle: R's `quantile(1:1000, type = 8)` -- 100.3667,
+    // 500.5, 900.6333, 990.6633 and 999.6663 at 0.1, 0.5, 0.9, 0.99 and
+    // 0.999 -- each to the nearest nanosecond, a half away from nought;
+    // and none of nothing.
     #[test]
-    fn the_summary_says_nearest_rank_percentiles() {
+    fn the_summary_says_the_percentiles_by_the_one_definition() {
         let sorted: Vec<u64> = (1..=1000).collect();
         assert_eq!(
             summary(&sorted),
@@ -1492,10 +1507,10 @@ mod tests {
                 "read-summary\tmean\t500",
                 "read-summary\tmax\t1000",
                 "read-summary\tp100\t100",
-                "read-summary\tp500\t500",
-                "read-summary\tp900\t900",
-                "read-summary\tp990\t990",
-                "read-summary\tp999\t999",
+                "read-summary\tp500\t501",
+                "read-summary\tp900\t901",
+                "read-summary\tp990\t991",
+                "read-summary\tp999\t1000",
             ]
         );
         assert_eq!(
