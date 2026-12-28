@@ -241,7 +241,8 @@ fn argon2id(passphrase: &SecretBox<str>, cost: Cost, salt: &[u8]) -> Result<Key,
 mod tests {
     use atomos_openssl::thread;
     use atomos_secret::{KEY, SecretBox};
-    use atomos_syscall::time::{ClockId, clock_gettime};
+    use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
+    use atomos_syscall_process::process::Pid;
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
     use super::{Cost, Error, SALT, Salt, argon2id, derive, pooled};
@@ -318,8 +319,37 @@ mod tests {
 
     /// A clock's reading, in nanoseconds.
     fn read(clock: ClockId) -> i128 {
-        let time = clock_gettime(clock).expect("a clock of this process's");
+        nanoseconds(clock_gettime(clock).expect("a clock of this process's"))
+    }
+
+    /// A clock's reading `time`, in nanoseconds.
+    fn nanoseconds(time: Timespec) -> i128 {
         i128::from(time.tv_sec) * 1_000_000_000 + i128::from(time.tv_nsec)
+    }
+
+    /// The processor time the threads of this process that have ended ran,
+    /// as the kernel keeps it: the process's clock less the clocks of the
+    /// threads `/proc/self/task` lists. A thread listed whose clock is gone
+    /// has ended between the two readings, and counts as ended. `low`
+    /// reads the process's clock before the threads', so that a thread
+    /// running meanwhile makes the reading lower than the truth, never
+    /// higher; otherwise after them, never lower.
+    fn ended(low: bool) -> i128 {
+        let process =
+            ClockId::ProcessCpuTime(atomos_syscall::process::getpid().expect("this process"));
+        let before = if low { read(process) } else { 0 };
+        let mut living = 0;
+        for entry in std::fs::read_dir("/proc/self/task").expect("this process's threads") {
+            let name = entry.expect("a thread of this process's").file_name();
+            let thread = name
+                .to_str()
+                .and_then(|id| id.parse().ok())
+                .and_then(Pid::from_raw);
+            let thread = thread.expect("a thread's ID");
+            living += clock_gettime(ClockId::ThreadCpuTime(thread)).map_or(0, nanoseconds);
+        }
+        let process = if low { before } else { read(process) };
+        process - living
     }
 
     /// Verifies: REQ-CRYPTO-265. Technique: scenario. Oracle: observation.
@@ -327,10 +357,15 @@ mod tests {
     /// In a process of its own, where [`derive`] has not run before: its
     /// first call sets OpenSSL's pool up itself -- OpenSSL would refuse its
     /// four threads otherwise -- and the next computes its lanes on threads
-    /// other than the caller's, as the kernel counts the processor time:
-    /// the calling thread spends less than half of what the process does,
-    /// where one after another it would spend all of it. Each gives the key
-    /// the lanes give one after another.
+    /// other than the caller's that end within it: the threads of the
+    /// process that ended ran for processor time during the derivation, as
+    /// the kernel counts it, where one after another on the caller none
+    /// would have, the process's other threads idle. Read so that what the
+    /// readings say is at the most what the ended threads ran, never more
+    /// ([`ended`]): a share of the time, which load and instrumentation
+    /// move, is not what is held (2026-12-28, 50.2 % of it on the caller
+    /// under coverage). Each gives the key the lanes give one after
+    /// another.
     #[test]
     fn the_lanes_are_computed_on_threads_other_than_the_caller_s() {
         if std::env::var_os(FIRST_DERIVATION).is_some() {
@@ -343,22 +378,17 @@ mod tests {
             )
             .expect("the first key");
             assert_eq!(first.expose_secret(), &expected);
-            let process =
-                ClockId::ProcessCpuTime(atomos_syscall::process::getpid().expect("this process"));
-            let caller =
-                ClockId::ThreadCpuTime(atomos_syscall::thread::gettid().expect("this thread"));
-            let (process_before, caller_before) = (read(process), read(caller));
+            let before = ended(false);
             let key = derive(
                 &phrase("password"),
                 Cost::FLOOR,
                 Salt::new(&salt).expect("a salt"),
             )
             .expect("a key");
-            let spent = read(process) - process_before;
-            let spent_by_caller = read(caller) - caller_before;
+            let ran = ended(true) - before;
             assert!(
-                spent_by_caller * 2 < spent,
-                "the caller spent {spent_by_caller} ns of the process's {spent} ns"
+                ran > 0,
+                "the threads that ended within the derivation ran {ran} ns"
             );
             assert_eq!(key.expose_secret(), &expected);
             return;
