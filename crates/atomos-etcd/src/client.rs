@@ -22,6 +22,7 @@ use atomos_cryptography::tls;
 use atomos_error::said;
 use atomos_http_agent::policy::QUORUM;
 use atomos_http_agent::{Answer, Bound, Failure};
+use atomos_secret::credential::is_given;
 
 use crate::answers::{self, Members, Transacted};
 use crate::quorum::ANSWERED_WITHIN;
@@ -100,7 +101,8 @@ impl Client {
     ///
     /// # Errors
     ///
-    /// Where a file cannot be read, or holds nothing a client is made of.
+    /// Where a file cannot be read, k3s has not made one yet -- each named
+    /// -- or they hold nothing a client is made of.
     pub fn at(place: Place<'_>) -> Result<Self, Error> {
         let files = place.files;
         let unread = |path: &str| {
@@ -116,6 +118,18 @@ impl Client {
         let key = std::fs::File::open(files.key)
             .and_then(|mut file| atomos_secret::whole(&mut file, LONGEST_KEY))
             .map_err(unread(files.key))?;
+        let not_made: Vec<String> = [
+            (is_given(&authority), files.authority),
+            (is_given(&certificate), files.certificate),
+            (is_given(key.expose_secret()), files.key),
+        ]
+        .into_iter()
+        .filter(|(given, _)| !given)
+        .map(|(_, file)| file.to_owned())
+        .collect();
+        if !not_made.is_empty() {
+            return Err(Error::NotMadeYet(not_made));
+        }
         let certified = tls::Certified::read(&certificate, &key)
             .map_err(|error| Error::Certificate(said(&error)))?;
         let https = atomos_https::Client::trusting_only_presenting(
