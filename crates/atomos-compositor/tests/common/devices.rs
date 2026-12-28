@@ -145,4 +145,9 @@ impl Devices for FakeDevices {
     fn take_said(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.played.borrow_mut().said)
     }
+
+    fn take_taken(&mut self) -> Vec<String> {
+        // Its devices are opened by nobody: no logind answered for them.
+        Vec::new()
+    }
 }

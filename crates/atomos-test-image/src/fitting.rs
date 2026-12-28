@@ -88,6 +88,14 @@ pub enum Fitting {
     /// The stand-in for atomos Setup, for an image whose TPM opens its
     /// vault (decision 0258).
     SetupStandIn,
+    /// The session road (D-20261227-1526-4, roadmap M22.709): the marker
+    /// at [`atomos_image_names::ROAD`] that names the test agent's unit,
+    /// to which alone the desktop's compositor then tells what the session
+    /// shows -- its read-only observation, which the agent drives the
+    /// session by as a person drives it, typing through the kernel. Asked
+    /// for, never laid unasked: a test image without it serves no
+    /// observation.
+    Road,
     /// The files a test stands in with for a part the image does not carry
     /// yet -- a module no configuration asks for before its first caller,
     /// rendered by that module's own function -- or with which it sets a
@@ -120,7 +128,7 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Breaking,
         Self::Console,
         Self::KernelLogUnlimited,
@@ -134,6 +142,7 @@ impl Fitting {
         Self::Vault,
         Self::Radios,
         Self::SetupStandIn,
+        Self::Road,
         Self::Laid,
         Self::Fixtures,
         Self::Measured,
@@ -159,6 +168,7 @@ impl Fitting {
             Self::Vault => "Q-170",
             Self::Radios => "decision 0243",
             Self::SetupStandIn => "decision 0258",
+            Self::Road => "roadmap M22.709",
             Self::Laid => "roadmap M4.69",
             Self::Fixtures => "roadmap M3.151",
             Self::Measured => "decision 0277",
@@ -183,6 +193,7 @@ impl Fitting {
             | Self::Vault
             | Self::Radios
             | Self::SetupStandIn
+            | Self::Road
             | Self::Laid
             | Self::Fixtures
             | Self::Measured
@@ -210,6 +221,7 @@ impl Fitting {
             | Self::Vault
             | Self::Radios
             | Self::SetupStandIn
+            | Self::Road
             | Self::Laid
             | Self::Fixtures
             | Self::Measured
@@ -268,6 +280,10 @@ pub struct TestFitting<'a> {
     /// ESP, and the machine started again, so that `atomos-init` reads it
     /// there and hands it on as it hands on what Setup staged.
     pub setup: bool,
+    /// Whether the test drives the session as a person does
+    /// ([`Fitting::Road`]): the compositor tells the test agent's unit
+    /// what the session shows.
+    pub road: bool,
     /// Whether the machine is one an administrator pushes versions to
     /// ([`Fitting::UpdatesSaid`]).
     pub updates_said: bool,
@@ -293,6 +309,7 @@ impl std::fmt::Debug for TestFitting<'_> {
             .field("vault", &self.vault.map(|_| "the test's copy"))
             .field("aired", &self.aired)
             .field("setup", &self.setup)
+            .field("road", &self.road)
             .field("updates_said", &self.updates_said)
             .field(
                 "laid",
@@ -316,6 +333,7 @@ impl<'a> TestFitting<'a> {
             vault: None,
             aired: &[],
             setup: false,
+            road: false,
             updates_said: false,
             laid: &[],
             measured: Vec::new(),
@@ -584,11 +602,12 @@ mod tests {
             Fitting::Vault => 10,
             Fitting::Radios => 11,
             Fitting::SetupStandIn => 12,
-            Fitting::Laid => 13,
-            Fitting::Fixtures => 14,
-            Fitting::Measured => 15,
-            Fitting::CommandLine => 16,
-            Fitting::Policy => 17,
+            Fitting::Road => 13,
+            Fitting::Laid => 14,
+            Fitting::Fixtures => 15,
+            Fitting::Measured => 16,
+            Fitting::CommandLine => 17,
+            Fitting::Policy => 18,
         }
     }
 
@@ -695,8 +714,8 @@ mod tests {
             shown,
             "TestFitting { daemon: 8 bytes, fixtures: [Fixture { to: \"/srv/import/key.pem\", \
              mode: 600, content: 25 bytes }], breaking: false, short_periods: false, vault: \
-             Some(\"the test's copy\"), aired: [], setup: false, updates_said: false, laid: [], \
-             measured: [] }"
+             Some(\"the test's copy\"), aired: [], setup: false, road: false, updates_said: false, \
+             laid: [], measured: [] }"
         );
         let entries = [
             crate::layer::Entry {

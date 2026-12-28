@@ -64,7 +64,6 @@ use atomos_syscall_process::Errno;
 
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Device, Hardware, Pointing, Recording};
-use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -141,7 +140,7 @@ fn randomised(
     fill: impl FnOnce(&mut [u8]) -> Result<(), Errno>,
 ) -> Record {
     let samples = settings.samples.unwrap_or(SAMPLES);
-    let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
+    let mut drive = Hardware::new(machine, machine.uinput(), Wall);
     let (phases, unrandom) = phases(samples, fill);
     let mut record = measured(device, samples, &phases, &mut drive);
     if let Some(error) = unrandom {

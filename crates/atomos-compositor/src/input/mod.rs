@@ -224,6 +224,14 @@ pub trait Devices: Debug {
     /// The lines said since the last call, taken: the devices found, and
     /// those that could not be opened.
     fn take_said(&mut self) -> Vec<Said>;
+
+    /// The event nodes, `event<N>`, of the devices logind opened for the
+    /// session since the last call -- its `TakeDevice` answered, so that
+    /// every event the device sends from then on reaches the session --,
+    /// taken, in the order they were opened: what the session's observer
+    /// is told (`crate::observation::Observation::attached`). Their names
+    /// alone, nothing of what is typed on them.
+    fn take_taken(&mut self) -> Vec<String>;
 }
 
 /// What a key does while the switcher chooses.

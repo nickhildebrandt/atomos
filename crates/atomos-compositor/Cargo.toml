@@ -38,6 +38,12 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
 version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 
 [dependencies]
+# The observation's events, written by their one definition, which the
+# session driver reads (the session road, D-20261227-1526-4); and the
+# frame records the compositor says, read by that definition's reader in
+# its tests, the fluidity harness's (FL-15, decision 0225), which the
+# compositor's copy of their definition is held to.
+atomos-compositor-interface = { workspace = true }
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the
 # virtual terminal, the descriptors logind hands over beside its answers;
@@ -61,6 +67,9 @@ atomos-graphics = { workspace = true }
 # by the one reader of the hardware's throttling as a frame-rate drop
 # begins (roadmap M7.83).
 atomos-hardware = { workspace = true }
+# Where a test image's road is declared (the session road,
+# D-20261227-1526-4): the one path the observation's marker is read from.
+atomos-image-names = { workspace = true }
 # The journal's one say and the compositor's messages of its catalogue (section 5d
 # rule 27, decision 0256).
 atomos-journal = { workspace = true }
@@ -139,10 +148,6 @@ adw = { workspace = true }
 # atomos's own broker, on a thread of the test's own (decision 0319).
 atomos-bus = { workspace = true }
 atomos-bus-policy = { workspace = true }
-# The frame records the compositor says read by their one definition's
-# reader, the fluidity harness's (FL-15, decision 0225), which the
-# compositor's copy of their definition is held to.
-atomos-compositor-interface = { workspace = true }
 # The desktop's context menu, as every app opens it, shown by the context
 # menu test's client (R23.18), and the kit's stopper of the motion GTK makes
 # up after a layout, which a page whose values change under a resting
