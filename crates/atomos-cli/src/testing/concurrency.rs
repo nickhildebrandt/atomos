@@ -187,6 +187,45 @@ pub(super) struct Plan {
     pub(super) bound: Bound,
 }
 
+/// What the test of the image that carries `carried` needs of the host
+/// at once, with `neighbours` booted beside it, as `asked`: the image in
+/// its memory, every neighbour in its own and the prober in its, where the
+/// image has wires; and its claims asked once, twice again for each
+/// disturbance -- while degraded and once clear -- and once more where
+/// the breaking run asks them.
+///
+/// # Errors
+///
+/// A line of its networks file, or of a neighbour's, that is no network
+/// ([`super::Carried::world_beside`]).
+pub(super) fn needed(
+    carried: &super::Carried,
+    neighbours: &[super::Neighbour],
+    asked: &super::Asked<'_>,
+) -> Result<Need, Error> {
+    let image = (
+        asked.memory.unwrap_or(carried.memory).get(),
+        carried.processors.get(),
+    );
+    let prober = (!carried.wires.is_empty()).then_some((super::PROBER_MEMORY.get(), 1));
+    let beside = neighbours.iter().map(|neighbour| {
+        (
+            neighbour.carried.memory.get(),
+            neighbour.carried.processors.get(),
+        )
+    });
+    let disturbances =
+        super::disturbing::Disturbance::chosen(asked.left_out, carried.world_beside(neighbours)?);
+    let count = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+    let breaking = u64::from(asked.breaking() && !carried.fitted);
+    let rounds = 1 + 2 * count(disturbances.len()) + breaking;
+    Ok(Need::of(
+        std::iter::once(image).chain(prober).chain(beside),
+        count(carried.claims.lines().count()),
+        rounds,
+    ))
+}
+
 /// The plan for tests that need `needs`, on a host with `room`, a person
 /// having asked for at most `asked` at once.
 pub(super) fn planned(needs: &[Need], room: Room, asked: Option<NonZeroUsize>) -> Plan {

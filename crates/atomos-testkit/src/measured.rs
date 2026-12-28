@@ -6,27 +6,26 @@
 //! that its programs keep their counters on ([`atomos_qemu::machine::Measurement`]),
 //! which the stage reads afterwards and measures with the host's records.
 //!
-//! The stage says so in [`VARIABLE`], naming a directory it made: the
-//! programs under `programs/` ([`programs`]), and a share for each machine
-//! under `shares/`, made here as a machine starts ([`share`]). A run that
-//! does not name one is no measured run, and takes the programs where the
-//! effect stage builds them.
+//! The stage says so in [`atomos_qemu::share::VARIABLE`], naming a
+//! directory it made: the programs under `programs/` ([`programs`]), the
+//! blank share made here once ([`blank`]), and a share for each machine
+//! under `shares/`, a copy of the blank made as a machine starts ([`share`])
+//! -- the harness's machines' and those `atomos test` starts alike
+//! ([`atomos_qemu::share`]). A run that does not name one is no measured
+//! run, and takes the programs where the effect stage builds them.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use atomos_qemu::machine::{self, Measurement};
+use atomos_qemu::share::{BLANK, measurement};
+use atomos_syscall_process::replacement::{Existing, Name};
 
 use crate::run::Run;
 use crate::timeout::Timeout;
 
-/// What tells the tests that their run is measured, and where.
-pub const VARIABLE: &str = "ATOMOS_MEASUREMENT";
-
 /// Where the programs are under the measurement's directory.
 const PROGRAMS: &str = "programs";
-
-/// Where each machine's share is under it.
-const SHARES: &str = "shares";
 
 /// How large a share is, in mebibytes: as many records as a machine's
 /// programs write in a test, with room. A record is a process's, each the
@@ -43,19 +42,10 @@ const SHARE_SIZE: u64 = 2048;
 /// Where e2fsprogs makes the share's file system.
 const MAKE_EXT4: &str = "/usr/sbin/mkfs.ext4";
 
-/// The directory of the run's measurement, where it is measured.
-#[must_use]
-pub fn measurement() -> Option<PathBuf> {
-    measurement_named(std::env::var_os(VARIABLE))
-}
-
-/// [`measurement`] as [`VARIABLE`] says it, `named`: a directory, where it
-/// names one, and none where it is unset or empty.
-fn measurement_named(named: Option<std::ffi::OsString>) -> Option<PathBuf> {
-    named
-        .filter(|directory| !directory.is_empty())
-        .map(PathBuf::from)
-}
+/// How many blank shares this process began making: each under a name of
+/// its own, so that two tests of one process making the blank at once never
+/// write one file.
+static BEGUN: AtomicU64 = AtomicU64::new(0);
 
 /// Where the programs a release ships are, built the way this run takes
 /// them: for measuring in a measured run, and where the effect stage builds
@@ -156,12 +146,9 @@ fn programs_under(measured: Option<&Path>) -> PathBuf {
     )
 }
 
-/// A share of its own for a machine of a measured run, made as the
-/// measurement's [`atomos_qemu::machine::Measurement`] says it: an ext4 file
-/// system without a journal -- so that what the machine writes is where a
-/// reader of the file looks, never in a journal it did not replay -- in a
-/// sparse file of `SHARE_SIZE` mebibytes, under a name no other machine of
-/// the run has. None in a run that is not measured.
+/// A share of its own for a machine of a measured run: a copy of the
+/// run's blank ([`blank`], [`atomos_qemu::share::made`]), under a name no
+/// other machine of the run has. None in a run that is not measured.
 ///
 /// # Panics
 ///
@@ -169,7 +156,46 @@ fn programs_under(measured: Option<&Path>) -> PathBuf {
 /// writable, or e2fsprogs, which the effect stage checks for, is missing.
 #[must_use]
 pub fn share() -> Option<Measurement> {
-    measurement().map(|directory| made_in(&directory.join(SHARES)))
+    shared_in(measurement().as_deref())
+}
+
+/// [`share`] of the measurement `measurement` names, where it names one.
+fn shared_in(measurement: Option<&Path>) -> Option<Measurement> {
+    let directory = measurement?;
+    blank_in(directory);
+    let made = atomos_qemu::share::made(directory);
+    Some(made.unwrap_or_else(|why| panic!("{}", atomos_error::said(&why))))
+}
+
+/// The blank share of a measured run, made where it is not there yet --
+/// before a test starts `atomos test`, which copies it for each machine it
+/// starts and makes none (§15.9). Nothing in a run that is not measured.
+///
+/// # Panics
+///
+/// As [`share`].
+pub fn blank() {
+    blank_of(measurement().as_deref());
+}
+
+/// [`blank`] of the measurement `measurement` names, where it names one.
+fn blank_of(measurement: Option<&Path>) {
+    if let Some(directory) = measurement {
+        blank_in(directory);
+    }
+}
+
+/// The blank share in the measurement `directory`, made by mkfs.ext4 as
+/// the measurement's [`atomos_qemu::machine::Measurement`] says it, where
+/// it is not there: an ext4 file system without a journal -- so that what
+/// a machine writes is where a reader of the file looks, never in a journal
+/// it did not replay -- in a sparse file of `SHARE_SIZE` mebibytes. Made
+/// under a name of its own and put in place whole, so that a test
+/// beside it never copies one half made.
+fn blank_in(directory: &Path) {
+    if !directory.join(BLANK).is_file() {
+        made_by(MAKE_EXT4, directory);
+    }
 }
 
 /// `described` as a machine of this run starts: given a share of its own
@@ -192,21 +218,27 @@ fn given(
     }
 }
 
-/// A share made in `shares`, as [`share`] makes one.
-fn made_in(shares: &Path) -> Measurement {
-    made_by(MAKE_EXT4, shares)
-}
-
-/// A share made in `shares` by the mkfs.ext4 at `maker`.
-fn made_by(maker: &str, shares: &Path) -> Measurement {
-    std::fs::create_dir_all(shares).unwrap_or_else(|error| {
+/// The blank share made in `directory` by the mkfs.ext4 at `maker`, as
+/// [`blank_in`] makes it.
+fn made_by(maker: &str, directory: &Path) {
+    std::fs::create_dir_all(directory).unwrap_or_else(|error| {
         panic!(
-            "{}, where the measured machines' shares are made: {}",
-            shares.display(),
+            "{}, where the measured machines' blank share is made: {}",
+            directory.display(),
             atomos_error::said(&error)
         )
     });
-    let file = named_anew(shares);
+    // Ordering: Relaxed -- a number for a file's name alone, unique by the
+    // counter itself; nothing else is read by it.
+    let begun = BEGUN.fetch_add(1, Ordering::Relaxed);
+    let file = directory.join(format!("{}-{begun}.{BLANK}", std::process::id()));
+    std::fs::File::create_new(&file).unwrap_or_else(|error| {
+        panic!(
+            "{}, a measured run's blank share, cannot be made: {}",
+            file.display(),
+            atomos_error::said(&error)
+        )
+    });
     // Within a minute (Timeout::Start): mkfs.ext4 writes a few metadata
     // blocks of a sparse file.
     let made = Run::new(maker)
@@ -217,63 +249,57 @@ fn made_by(maker: &str, shares: &Path) -> Measurement {
         .output()
         .unwrap_or_else(|error| {
             panic!(
-                "{maker} did not make a measured machine's share; the coverage stage checks \
-                 for e2fsprogs: {}",
+                "{maker} did not make a measured run's blank share; the coverage stage \
+                 checks for e2fsprogs: {}",
                 atomos_error::said(&error)
             )
         });
     assert!(
         made.status.success(),
-        "{maker} made no share at {}: {}",
+        "{maker} made no blank share at {}: {}",
         file.display(),
         String::from_utf8_lossy(&made.stderr)
     );
-    Measurement {
-        file,
-        size: std::num::NonZeroU64::new(SHARE_SIZE).unwrap_or(std::num::NonZeroU64::MIN),
-    }
-}
-
-/// A file in `shares` of a name no other has, made empty: this process's
-/// number and the next count free, so that a test run after another of the
-/// same number never takes its share.
-fn named_anew(shares: &Path) -> PathBuf {
-    let process = std::process::id();
-    let mut count = 0_u32;
-    loop {
-        let file = shares.join(format!("{process}-{count}.ext4"));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&file)
-        {
-            Ok(_) => return file,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => count += 1,
-            Err(error) => panic!(
-                "{}, a measured machine's share, cannot be made: {}",
-                file.display(),
-                atomos_error::said(&error)
-            ),
-        }
-    }
+    // Put in place whole: a blank another test made meanwhile is the same.
+    let blank = directory.join(BLANK);
+    atomos_syscall_process::replacement::moved(
+        Name::path(&file),
+        Name::path(&blank),
+        Existing::Replaced,
+    )
+    .unwrap_or_else(|error| {
+        panic!(
+            "{}, a measured run's blank share, cannot be put in place: {}",
+            file.display(),
+            atomos_error::said(&error)
+        )
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use super::{
-        Untaken, given, located, made_by, made_in, measurement_named, named_anew, programs_under,
-    };
+    use super::{Untaken, given, located, made_by, programs_under};
 
-    #[test]
-    fn a_run_is_measured_where_the_variable_names_a_directory_and_only_there() {
-        assert_eq!(
-            measurement_named(Some("/srv/measured".into())),
-            Some(Path::new("/srv/measured").to_path_buf())
+    /// `copy` and `original` the same bytes, read a mebibyte at a time: a
+    /// share is too large to hold whole.
+    fn assert_same_bytes(copy: &Path, original: &Path) {
+        use std::io::Read as _;
+        let (mut copy, mut original) = (
+            std::fs::File::open(copy).expect("the copy"),
+            std::fs::File::open(original).expect("the original"),
         );
-        assert_eq!(measurement_named(Some("".into())), None);
-        assert_eq!(measurement_named(None), None);
+        let (mut left, mut right) = (vec![0_u8; 1 << 20], vec![0_u8; 1 << 20]);
+        loop {
+            let read = copy.read(&mut left).expect("the copy read");
+            original.read_exact(&mut right[..read]).expect("as long");
+            assert!(left[..read] == right[..read], "the same bytes");
+            if read == 0 {
+                assert_eq!(original.read(&mut right).expect("its end"), 0, "as long");
+                return;
+            }
+        }
     }
 
     #[test]
@@ -390,24 +416,38 @@ mod tests {
         assert_eq!(super::shared(&with), with);
         assert!(super::programs().ends_with("../../target/release"));
         assert!(super::share().is_none());
+        super::blank();
     }
 
+    /// Verifies: REQ-TEST-873. Technique: scenario. Oracle: specification.
+    /// Roadmap M0.101 and M0.496 -- a measured run's blank
+    /// share is an ext4 file system without a journal in a sparse file of
+    /// `SHARE_SIZE` mebibytes, made once and put in place whole; each
+    /// machine's share is a copy of it. Technique: scenario. Oracle: ext4's
+    /// superblock as its on-disk format lays it out (its magic at 0x38, its
+    /// compatible features at 0x5c, `has_journal` 0x4), read here
+    /// independently of mkfs.
     #[test]
-    fn each_share_has_a_name_of_its_own_and_is_an_ext4_file_system_without_a_journal() {
+    fn the_blank_share_is_an_ext4_file_system_without_a_journal_made_once() {
         let at = tempfile::tempdir().expect("a directory");
-        let shares = at.path().join("shares");
-        let first = made_in(&shares);
-        let second = made_in(&shares);
-        assert_ne!(first.file, second.file);
-        assert_eq!(first.size.get(), super::SHARE_SIZE);
+        let directory = at.path().join("measurement");
+        super::blank_in(&directory);
+        let blank = directory.join(super::BLANK);
+        // 2048 MiB, as measurement 4 found a machine's programs need.
         assert_eq!(
-            std::fs::metadata(&first.file).expect("the share").len(),
-            super::SHARE_SIZE << 20
+            std::fs::metadata(&blank).expect("the blank").len(),
+            2048 << 20
         );
-        // ext4's superblock at 1 KiB: its magic, and no journal among its
-        // compatible features (`has_journal`, 0x4).
+        assert_eq!(
+            std::fs::read_dir(&directory)
+                .expect("the measurement")
+                .map(|entry| entry.expect("an entry").file_name())
+                .collect::<Vec<_>>(),
+            [super::BLANK],
+            "put in place whole"
+        );
         let mut superblock = [0_u8; 1024];
-        let mut opened = std::fs::File::open(&first.file).expect("the share is readable");
+        let mut opened = std::fs::File::open(&blank).expect("the blank is readable");
         std::io::Seek::seek(&mut opened, std::io::SeekFrom::Start(1024)).expect("sought");
         std::io::Read::read_exact(&mut opened, &mut superblock).expect("its superblock");
         assert_eq!(&superblock[0x38..0x3a], &[0x53, 0xef]);
@@ -418,46 +458,106 @@ mod tests {
             superblock[0x5f],
         ]);
         assert_eq!(compatible & 0x4, 0, "a journal");
-        // A name already taken is passed over, never written over.
-        std::fs::write(
-            shares.join(format!("{}-2.ext4", std::process::id())),
-            b"kept",
-        )
-        .expect("written");
-        let third = named_anew(&shares);
-        assert!(third.ends_with(format!("{}-3.ext4", std::process::id())));
+        // There already: not made again, and each machine's a copy of it.
+        let before = std::fs::metadata(&blank)
+            .expect("the blank")
+            .modified()
+            .expect("a time");
+        super::blank_in(&directory);
         assert_eq!(
-            std::fs::read(shares.join(format!("{}-2.ext4", std::process::id()))).expect("read"),
-            b"kept"
+            std::fs::metadata(&blank)
+                .expect("the blank")
+                .modified()
+                .expect("a time"),
+            before
         );
+        super::blank_of(Some(&directory));
+        super::blank_of(None);
+        assert_eq!(
+            std::fs::metadata(&blank)
+                .expect("the blank")
+                .modified()
+                .expect("a time"),
+            before
+        );
+        let share = super::shared_in(Some(&directory)).expect("a share");
+        assert_eq!(share.size.get(), 2048);
+        assert_same_bytes(&share.file, &blank);
+        let allocated = std::os::unix::fs::MetadataExt::blocks(
+            &std::fs::metadata(&share.file).expect("the share"),
+        ) * 512;
+        assert!(
+            allocated < (2048 << 20) / 8,
+            "sparse: {allocated} bytes allocated"
+        );
+        assert!(super::shared_in(None).is_none());
     }
 
-    #[test]
-    #[should_panic(expected = "where the measured machines' shares are made: ")]
-    fn shares_under_a_file_are_refused_by_where_they_were_to_be_made() {
-        let at = tempfile::tempdir().expect("a directory");
-        std::fs::write(at.path().join("file"), b"").expect("written");
-        let _ = made_in(&at.path().join("file/shares"));
-    }
-
-    #[test]
-    #[should_panic(expected = "/nonexistent/mkfs.ext4 did not make a measured machine's share")]
-    fn a_mkfs_that_does_not_start_is_said_by_its_path() {
-        let at = tempfile::tempdir().expect("a directory");
-        let _ = made_by("/nonexistent/mkfs.ext4", at.path());
-    }
-
-    #[test]
-    #[should_panic(expected = "/bin/false made no share at ")]
-    fn a_mkfs_that_fails_is_said_by_its_path_and_the_share() {
-        let at = tempfile::tempdir().expect("a directory");
-        let _ = made_by("/bin/false", at.path());
-    }
-
+    /// Verifies: REQ-TEST-873. Technique: fault-injection. Oracle: specification.
+    /// A share that cannot be made stops the machine's test, named: shares
+    /// under a file.
     #[test]
     #[should_panic(expected = "a measured machine's share, cannot be made: ")]
-    fn a_share_in_no_directory_is_refused_at_once_rather_than_counted_on() {
+    fn a_share_that_cannot_be_made_stops_the_machine_s_test() {
         let at = tempfile::tempdir().expect("a directory");
-        let _ = named_anew(&at.path().join("missing"));
+        let blank = std::fs::File::create(at.path().join(super::BLANK)).expect("made");
+        blank.set_len(1 << 20).expect("sized");
+        std::fs::write(at.path().join(atomos_qemu::share::SHARES), b"a file").expect("written");
+        let _ = super::shared_in(Some(at.path()));
+    }
+
+    /// Verifies: REQ-TEST-873. Technique: fault-injection. Oracle: specification.
+    /// A measurement under a file is said by where the blank was to be
+    /// made.
+    #[test]
+    #[should_panic(expected = "where the measured machines' blank share is made: ")]
+    fn a_blank_under_a_file_is_refused_by_where_it_was_to_be_made() {
+        let at = tempfile::tempdir().expect("a directory");
+        std::fs::write(at.path().join("file"), b"").expect("written");
+        made_by(super::MAKE_EXT4, &at.path().join("file/measurement"));
+    }
+
+    /// Verifies: REQ-TEST-873. Technique: fault-injection. Oracle: specification.
+    /// A mkfs.ext4 that does not start is said by its path.
+    #[test]
+    #[should_panic(expected = "/nonexistent/mkfs.ext4 did not make a measured run's blank share")]
+    fn a_mkfs_that_does_not_start_is_said_by_its_path() {
+        let at = tempfile::tempdir().expect("a directory");
+        made_by("/nonexistent/mkfs.ext4", at.path());
+    }
+
+    /// Verifies: REQ-TEST-873. Technique: fault-injection. Oracle: specification.
+    /// A mkfs.ext4 that fails is said by its path and the blank's.
+    #[test]
+    #[should_panic(expected = "/bin/false made no blank share at ")]
+    fn a_mkfs_that_fails_is_said_by_its_path_and_the_share() {
+        let at = tempfile::tempdir().expect("a directory");
+        made_by("/bin/false", at.path());
+    }
+
+    /// Verifies: REQ-TEST-873. Technique: fault-injection. Oracle: specification.
+    /// A blank in a measurement that cannot be written to is refused
+    /// before mkfs.ext4 starts.
+    #[test]
+    #[should_panic(expected = "a measured run's blank share, cannot be made: ")]
+    fn a_blank_in_a_measurement_it_cannot_write_is_refused_at_once() {
+        let at = tempfile::tempdir().expect("a directory");
+        std::fs::set_permissions(
+            at.path(),
+            std::os::unix::fs::PermissionsExt::from_mode(0o500),
+        )
+        .expect("made read-only");
+        made_by("/bin/true", at.path());
+    }
+
+    /// Verifies: REQ-TEST-873. Technique: fault-injection. Oracle: specification.
+    /// A directory where the blank belongs is refused, never counted on
+    /// as the blank.
+    #[test]
+    #[should_panic(expected = "a measured run's blank share, cannot be put in place: ")]
+    fn a_blank_whose_place_is_a_directory_is_refused_rather_than_counted_on() {
+        let at = tempfile::tempdir().expect("a directory");
+        std::fs::create_dir_all(at.path().join(super::BLANK).join("held")).expect("made");
+        made_by("/bin/true", at.path());
     }
 }
