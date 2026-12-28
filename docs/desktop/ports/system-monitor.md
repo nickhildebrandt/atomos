@@ -184,10 +184,10 @@ memory is upstream's "Memory": resident less shared. Memory in use is
   kernel shows them.
 - **Preferences** (`data/preferences.ui`): an `AdwPreferencesDialog` of
   upstream's three pages -- Resources (its update interval, chart data
-  points, memory and swap in IEC, network speed and totals in bits), Processes
-  (its update interval, smooth refresh, the alert before ending, CPU usage
-  divided by the processors' count, memory in IEC) and File Systems (its
-  update interval) -- opened on the window's page, as upstream's.
+  points), Processes (its update interval, smooth refresh, the alert before
+  ending, CPU usage divided by the processors' count) and File Systems (its
+  update interval) -- opened on the window's page, as upstream's; upstream's
+  four switches of units are not kept (F25).
 - **Resources**: the CPU, Memory and Swap, Network and Disk sections, each
   a graph -- lines, smooth curves (upstream's Bezier), or the CPU's stacked
   area chart -- and its legend, each series' swatch a `GtkColorDialogButton`
@@ -213,9 +213,8 @@ whose header names every departure and why):
 | `show-all-fs` | `show-all-fs` | `false` | the File Systems page's view options |
 | `update-interval`, `graph-update-interval`, `disks-interval` | the same | 3000, 1000, 5000 ms | the preferences, in seconds |
 | `graph-data-points` | `graph-data-points` | 60 | the preferences |
-| `smooth-refresh`, `kill-dialog`, `solaris-mode`, `process-memory-in-iec` | the same | `true`, `true`, `true`, `false` | the preferences |
+| `smooth-refresh`, `kill-dialog`, `solaris-mode` | the same | `true`, `true`, `true` | the preferences |
 | `cpu-smooth-graph`, `cpu-stacked-area-chart`, `logarithmic-scale` | the same | `true`, `false`, `false` | the Resources page's view options (view state, R23.10) |
-| `resources-memory-in-iec`, `network-in-bits`, `network-total-in-bits` | the same | `false`, `false`, `false` | the preferences (formats, R23.10) |
 | `cpu-colours` | `cpu-colors` (`a(us)`) | `[]`, the palette's | the CPU legend's colour buttons |
 | `memory-colour`, `swap-colour`, `received-colour`, `sent-colour`, `read-colour`, `written-colour` | `mem-color`, `swap-color`, `net-in-color`, `net-out-color`, `disk-read-color`, `disk-write-color` | upstream's | the legends' colour buttons |
 | `processes`, `file-systems` (child schemas): `columns`, `column-widths`, `sort-column`, `sort-descending` | `proctree`'s and `disktreenew`'s `col-N-visible`, `col-N-width`, `columns-order`, `sort-col`, `sort-order` | upstream's columns shown; CPU descending, Directory ascending | the tables themselves |
@@ -443,9 +442,21 @@ dropped dialogs leave the catalogues with them.
   named for screen readers ("Pick a Color for “CPU1”"), in place of
   upstream's legacy colour button; a processor's colour is written only
   when a person picks it, never the palette's back into the settings.
-- **F25** Rates and volumes keep GNOME's decimal units unless the
-  preferences ask for binary ones or bits; upstream wrote the network's
-  bytes in binary units whatever the preference said of memory.
+- **F25** Every size, rate and share is written by atomos's one writer
+  of its kind (`atomos-quantity-notation`, CONTRIBUTING §5d rule 55), in
+  the base its thing is sold in: memory in binary units with IEC's
+  symbols, a network's speed in bits, what the network and the disks moved,
+  the disks' rates and the file systems in decimal bytes, a processor's
+  share to a tenth in the language's percent pattern; a measured nought is
+  nought ("0 B/s") and the dash is only a value not known, where upstream
+  wrote the dash for nought. The rule is fixed, without a switch (Nick,
+  2026-12-27 15:26, D-20261227-1526-23: memory in GiB, disks and files in
+  GB, a network in bits a second): upstream's `process-memory-in-iec`,
+  `resources-memory-in-iec`, `network-in-bits` and `network-total-in-bits`
+  and their preference rows are not kept, and a setting left from them is
+  not read (no migration before 1.0). Upstream wrote the network's bytes
+  in binary units whatever the preference said of memory; the network's
+  totals are an amount sent, in decimal bytes.
 
 ### 10.3 File systems
 
@@ -481,12 +492,12 @@ Departures from upstream main's layout, each with its reason:
   options beside it. The submenu keeps upstream's title.
 - **Show All File Systems** is a view option of its page, not a
   preference: it is what Files's hidden files are to a folder (R23.4).
-- **The preferences keep IEC and bits.** R23.10 keeps out of an app's
-  preferences the units the system's Settings owns -- its measurement
-  system, the temperature's, the clock's; binary prefixes and the
-  network's bits are formats of the app's own, which no system setting
-  holds, so they stay where upstream has them (R23.10's wording says so
-  since the coordinator's decision of 2026-12-22).
+- **The preferences hold no units.** Upstream's switches of IEC and bits
+  are gone: the owner decided one fixed rule without a switch (Nick,
+  2026-12-27 15:26, D-20261227-1526-23, answering cl1-1; CONTRIBUTING §5d
+  rule 55): memory in binary units and a network's speed in bits a second,
+  as each is sold, what is stored or sent in decimal bytes. atomos ships
+  the best standard and few settings.
 - **How the graphs are drawn is the Resources page's view option**, not a
   preference: smooth curves, the stacked CPU chart and the memory's
   logarithmic scale are how the view shows what it shows, view state that

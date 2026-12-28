@@ -2459,7 +2459,7 @@ fn a_publication_its_count_blocks_is_pushed_and_recorded_as_blocked_and_no_appro
     );
     let alerts = crate::brake::alerts(&file, &crate::brake::now());
     assert!(
-        alerts[0].starts_with("gw: 1 publications by nick blocked until approved"),
+        alerts[0].starts_with("gw: 1 publication by nick blocked until approved"),
         "{alerts:?}"
     );
 }

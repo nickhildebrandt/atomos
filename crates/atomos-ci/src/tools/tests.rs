@@ -943,19 +943,19 @@ fn a_machine_short_of_the_biggest_guest_s_least_memory_lacks_it_naming_both_figu
     assert_eq!(
         found(&host(least - 1, Some(4096))),
         [
-            "this machine's memory, 41.0 GiB, is less than the 41.1 GiB the biggest single \
-             guest needs beside what the host keeps: the guest, 16.0 GiB, 4.0 GiB of data \
-             waiting to be written, 1.0 GiB the kernel holds and keeps free now, and 20.0 \
-             GiB the build's working set (measurement 0501)"
+            "this machine's memory, 41.0\u{a0}GiB, is less than the 41.1\u{a0}GiB the biggest \
+             single guest needs beside what the host keeps: the guest, 16.0\u{a0}GiB, \
+             4\u{a0}GiB of data waiting to be written, 1.0\u{a0}GiB the kernel holds and keeps \
+             free now, and 20\u{a0}GiB the build's working set (measurement 0501)"
         ]
     );
     assert_eq!(
         found(&host(16 * 1024, Some(4096))),
         [
-            "this machine's memory, 16.0 GiB, is less than the 41.1 GiB the biggest single \
-             guest needs beside what the host keeps: the guest, 16.0 GiB, 4.0 GiB of data \
-             waiting to be written, 1.0 GiB the kernel holds and keeps free now, and 20.0 \
-             GiB the build's working set (measurement 0501)"
+            "this machine's memory, 16\u{a0}GiB, is less than the 41.1\u{a0}GiB the biggest \
+             single guest needs beside what the host keeps: the guest, 16.0\u{a0}GiB, \
+             4\u{a0}GiB of data waiting to be written, 1.0\u{a0}GiB the kernel holds and keeps \
+             free now, and 20\u{a0}GiB the build's working set (measurement 0501)"
         ]
     );
     assert_eq!(

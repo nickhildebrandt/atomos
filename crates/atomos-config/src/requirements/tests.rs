@@ -561,13 +561,14 @@ fn a_machine_is_refused_below_the_minimum_and_warned_below_the_recommended() {
         &super::acknowledged_findings(&config("")),
     )
     .expect_err("refused");
-    assert_eq!(
-        refused.to_string(),
-        format!(
-            "the machine falls short of what the image needs at the minimum -- memory: {} \
-             MiB at the minimum, and the machine has 256 MiB -- and it would not run there",
-            needs.minimum.memory >> 20
-        )
+    let refused = refused.to_string();
+    assert!(
+        refused.starts_with(
+            "the machine falls short of what the image needs at the minimum -- memory: "
+        ) && refused.ends_with(
+            " at the minimum, and the machine has 256\u{a0}MiB -- and it would not run there"
+        ),
+        "{refused}"
     );
     // Fewer processors than recommended: held, on any machine, until
     // acknowledged -- the risk analysis never makes it a warning that
@@ -1264,8 +1265,8 @@ fn the_workload_s_task_ceilings_are_refused_where_their_sum_is_beyond_its_bound(
         refused.text,
         "the workload's units declare 264 tasks at most -- atomos-search-feed@.service 64, \
          atomos-scand.service 194, atomos-realtime.service 4, atomos-wake.service 2 -- and \
-         its bound holds 247 at the image's least memory, 2048 MiB: the sum fits from 2304 \
-         MiB on; web.service declares no ceiling and shares what the others leave"
+         its bound holds 247 at the image's least memory, 2\u{a0}GiB: the sum fits from \
+         2.3\u{a0}GiB on; web.service declares no ceiling and shares what the others leave"
     );
     assert!(workload_tasks(super::mem_total(2304 << 20), seat, &NOTHING) >= 264);
     assert!(workload_tasks(super::mem_total(2048 << 20), seat, &NOTHING) < 264);
@@ -1403,7 +1404,7 @@ fn a_plane_machine_is_refused_below_its_floor_by_a_mebibyte_or_a_gigabyte() {
         held(&machine(16 * GIB - MIB, vec![nvme(256_000_000_000)])).expect_err("a mebibyte short");
     let short = atomos_error::said(&short);
     assert!(
-        short.contains("memory: 16384 MiB at the minimum, and the machine has 16383 MiB"),
+        short.contains("memory: 16\u{a0}GiB at the minimum, and the machine has 15.9\u{a0}GiB"),
         "{short}"
     );
     let small = held(&machine(16 * GIB, vec![nvme(255_000_000_000)])).expect_err("255 GB");

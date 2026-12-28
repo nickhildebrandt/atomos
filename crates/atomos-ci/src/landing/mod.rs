@@ -34,6 +34,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use atomos_output::Output;
+use atomos_quantity_notation::{Memory, Notation, Rounding};
 
 use crate::evidence::{self, Ends, Evidence, Opening, Read, Verdict};
 use crate::machine::Machine;
@@ -231,12 +232,12 @@ fn said_run(run: &Read, opening: &Opening) -> String {
         None => opening.jobs.join(" "),
     };
     format!(
-        "{}: {ran}, the {} tier, on {} ({} cores, {}), the tree {}",
+        "{}: {ran}, the {} tier, on {} ({}, {}), the tree {}",
         run.place,
         opening.tier,
         opening.machine.key,
-        opening.machine.cores,
-        plan::gibibytes(opening.machine.memory),
+        plan::CORES.english_counted(opening.machine.cores as u64),
+        Memory(opening.machine.memory).written_rounded(Rounding::Down, &Notation::ENGLISH),
         opening.tree
     )
 }

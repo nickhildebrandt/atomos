@@ -376,11 +376,6 @@ msgstr "_Fechar"
 msgid "No Font Set"
 msgstr "Nenhum tipo de letra definido"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr "%s%%"
-
 msgid "Set the working directory"
 msgstr "Define o diretório de trabalho"
 

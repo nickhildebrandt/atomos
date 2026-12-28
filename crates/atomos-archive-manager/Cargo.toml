@@ -65,6 +65,10 @@ atomos-namespace = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# A member's and an archive's size, the room an extraction needs and its
+# count of files, written for a person by the one writer of a quantity
+# (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The folder an archive's member is opened from, removed with its window
 # (atomos_syscall_process::temporary::TemporaryDirectory).
 atomos-syscall-process = { workspace = true }

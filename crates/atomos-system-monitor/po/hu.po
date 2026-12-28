@@ -46,21 +46,6 @@ msgstr "_Frissítési időköz másodpercben"
 msgid "_Chart Data Points"
 msgstr "_Grafikon rajzolása az adatpontokból"
 
-msgid "Memory and Swap"
-msgstr "Memória és cserehely"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Memória és cserehely megjelenítése IEC-ben"
-
-msgid "Network"
-msgstr "Hálózat"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Hálózati sebesség megjelenítése bitekben"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Hálózati ö_sszforgalom megjelenítése bitekben"
-
 msgid "Processes"
 msgstr "Folyamatok"
 
@@ -72,9 +57,6 @@ msgstr "_Riasztás a folyamatok befejeztetése vagy kényszerített leállítás
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Processzorhasználat osztása a processzorok számával"
-
-msgid "Show Memory in IEC"
-msgstr "Memória megjelenítése IEC-ben"
 
 msgid "File Systems"
 msgstr "Fájlrendszerek"
@@ -166,8 +148,14 @@ msgstr "Folyamat _befejezése"
 msgid "More Actions"
 msgstr "További műveletek"
 
+msgid "Memory and Swap"
+msgstr "Memória és cserehely"
+
 msgid "Swap"
 msgstr "Cserehely"
+
+msgid "Network"
+msgstr "Hálózat"
 
 msgid "Receiving"
 msgstr "Fogadás"
@@ -652,10 +640,6 @@ msgstr "Objektum"
 msgid "CPU%d"
 msgstr "%d. processzor"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "%s gyorsítótárazása"
@@ -664,9 +648,9 @@ msgid "not available"
 msgstr "nem érhető el"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%1$s (%2$s%%) / %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr "%1$s (%2$s) / %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -821,13 +805,6 @@ msgstr "Solaris mód a processzor százalékos arányhoz"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Ha ez be van állítva, akkor a rendszerfigyelő Solaris módban működik, ahol a feladat processzorhasználata el van osztva a processzorok teljes számával. Ellenkező esetben Irix módban működik."
 
-msgid "Show memory in IEC"
-msgstr "Memória megjelenítése IEC-ben"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "A folyamatok memóriája bináris egységekben (KiB, MiB, GiB) legyen-e kiírva decimális egységek (kB, MB, GB) helyett."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Egyenletes frissítés engedélyezése/tiltása"
 
@@ -888,33 +865,12 @@ msgstr "Processzorgrafikon megjelenítése színes területdiagramként"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Ha igazra van állítva, akkor a Rendszerfigyelő a processzordiagramot területdiagramként jeleníti meg vonaldiagram helyett."
 
-msgid "Show memory and swap in IEC"
-msgstr "Memória és cserehely megjelenítése IEC-ben"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Az Erőforrások lap a memóriát és a cserehelyet bináris egységekben (KiB, MiB, GiB) írja-e ki decimális egységek (kB, MB, GB) helyett."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Memória megjelenítése logaritmikus skálán"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "A memória- és cserehelygrafikon logaritmikus skálán legyen-e rajzolva, hogy a kis használat is látható legyen a nagy egész mellett."
-
-msgid "Show network traffic in bits"
-msgstr "Hálózati forgalom megjelenítése bitekben"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "A hálózati sebességek bit/másodpercben legyenek-e kiírva bájtok helyett."
-
-msgid "Show network totals in bits"
-msgstr "Hálózati összforgalom megjelenítése bitekben"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "A hálózaton fogadott és küldött összforgalom bitekben legyen-e kiírva bájtok helyett."
 
 msgid "CPU colors"
 msgstr "Processzor színei"

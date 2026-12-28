@@ -255,11 +255,8 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    assert!(says_whole(&said, "1 administrator grants: bert"), "{said}");
-    assert!(
-        says_whole(&said, "1 publications: 20261216t0100z"),
-        "{said}"
-    );
+    assert!(says_whole(&said, "1 administrator grant: bert"), "{said}");
+    assert!(says_whole(&said, "1 publication: 20261216t0100z"), "{said}");
     assert!(
         says_whole(&said, "Approval awaiting another signature")
             && says_whole(&said, "the recovery key's signature"),
@@ -406,10 +403,7 @@ fn several_administrators_approve_by_four_eyes_and_a_plan_is_published_once_comp
         &["--because", "anna leaves the team"],
     );
     assert!(ok, "{said}");
-    assert!(
-        says_whole(&said, "1 administrator removals: anna"),
-        "{said}"
-    );
+    assert!(says_whole(&said, "1 administrator removal: anna"), "{said}");
     assert!(
         says_whole(&said, "held back until complete") && says_whole(&said, "2 signatures"),
         "{said}"

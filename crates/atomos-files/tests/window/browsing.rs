@@ -1875,11 +1875,11 @@ fn items_and_icons() {
     assert_eq!(file.name(), "notes.txt");
     assert_eq!(file.path(), notes);
     assert_eq!(file.size(), 7);
-    assert_eq!(file.size_text(), "7 bytes");
+    assert_eq!(file.size_text(), "7\u{a0}B");
     assert!(!file.folder());
     assert_eq!(
         file.details(),
-        format!("7 bytes \u{b7} {}", file.modified_text())
+        format!("7\u{a0}B \u{b7} {}", file.modified_text())
     );
     let docs = root.join("docs");
     let folder = Item::new(&docs, &read(&docs), "inode/directory", "/elsewhere");

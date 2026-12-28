@@ -125,6 +125,10 @@ atomos-palette = { workspace = true }
 # atomos's table of programs: the Debian packages of the libraries an app
 # links, which its about dialog credits (roadmap M22.298).
 atomos-programs = { workspace = true }
+# atomos's one writer of a quantity for a person, whose notation the kit
+# gives every app in the locale's numbers, and whose domain it binds
+# beside the app's (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # What the main thread waits in, and its ID, which the watchdog reads from
 # the kernel; the system calls named by the kernel's one table of them.
 atomos-syscall = { workspace = true }

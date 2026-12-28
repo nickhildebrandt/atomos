@@ -26,6 +26,7 @@ use atomos_document_scanner::scanning::Scanning;
 use atomos_document_scanner::settings::SCHEMA;
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::text::Text;
+use atomos_quantity_notation::paper::Paper;
 
 use crate::service::ScanService;
 
@@ -552,4 +553,9 @@ pub(crate) fn chooser_answered(
     }
     until("the file chooser closes", || choosers().is_empty());
     offered
+}
+
+/// The paper of the catalogue named `name` (PWG 5101.1).
+pub(crate) fn catalogued(name: &str) -> Paper {
+    Paper::named(name).unwrap_or_else(|| panic!("{name} is in the catalogue"))
 }

@@ -48,6 +48,7 @@ use atomos_image::sector;
 use atomos_installer::device::{Laid, Onto};
 use atomos_installer::held::Held;
 use atomos_output::{Output, Summary};
+use atomos_quantity_notation::{Notation, Stored};
 
 use crate::command_line::arguments::Medium;
 use crate::install::finished;
@@ -770,7 +771,7 @@ fn written(
             format!(
                 "{menu}, from a disk of exactly {} -- the table's backup at its end: write a \
                  stick or a disk by naming its device, which the medium is laid out for",
-                atomos_output::size(bytes)
+                Stored(bytes).exactly(&Notation::ENGLISH)
             )
         },
     ]);
@@ -1783,7 +1784,7 @@ mod tests {
         expected.row(["Machines", "gw 20261220t0900z, desk 20261220t0900z"]);
         expected.row([
             "Written to",
-            "/dev/sdb (sdb: SanDisk, 28.7 GiB, serial 4C53, removable)",
+            "/dev/sdb (sdb: SanDisk, 30.8\u{a0}GB, serial 4C53, removable)",
         ]);
         expected.row([
             "Laid out in",
@@ -1798,7 +1799,7 @@ mod tests {
         ]);
         assert_eq!(
             summary(
-                "/dev/sdb (sdb: SanDisk, 28.7 GiB, serial 4C53, removable)",
+                "/dev/sdb (sdb: SanDisk, 30.8\u{a0}GB, serial 4C53, removable)",
                 sector::Size::Bytes4096,
                 true
             ),
@@ -1819,7 +1820,7 @@ mod tests {
                  none where none is: the menu waits, from a disk of exactly {} -- the table's \
                  backup at its end: write a stick or a disk by naming its device, which the \
                  medium is laid out for",
-                atomos_output::size(20 << 30)
+                "21.5\u{a0}GB (21474836480 bytes)"
             ),
         ]);
         assert_eq!(

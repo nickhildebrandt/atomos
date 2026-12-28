@@ -134,10 +134,6 @@ msgstr "Úroveň batérie"
 msgid "Battery"
 msgstr "Batéria"
 
-#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
-msgid "%d %%"
-msgstr "%d %%"
-
 msgid "Charging"
 msgstr "Nabíja sa"
 

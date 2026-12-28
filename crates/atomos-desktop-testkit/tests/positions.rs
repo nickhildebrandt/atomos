@@ -119,7 +119,7 @@ fn main() -> ExitCode {
             a_face_gained_is_listed,
         ),
         Test::new(
-            "every_crate_with_a_catalogue_is_an_app_laid_out",
+            "every_crate_with_a_catalogue_is_an_app_laid_out_or_shared",
             every_app_listed,
         ),
         Test::new(
@@ -460,7 +460,8 @@ fn every_app_listed() {
 
 fn an_app_unlisted() {
     let manifest = "[workspace]\nmembers = [\n    \"crates/atomos-calculator\",\n    \
-                    \"crates/atomos-maps\",\n    \"crates/atomos-xml\",\n]\n";
+                    \"crates/atomos-maps\",\n    \"crates/atomos-quantity-notation\",\n    \
+                    \"crates/atomos-xml\",\n]\n";
     let catalogued = |directory: &str| directory != "atomos-xml";
     assert_eq!(
         corpus::unlisted_in(manifest, catalogued),

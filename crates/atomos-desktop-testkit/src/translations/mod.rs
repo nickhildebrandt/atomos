@@ -271,13 +271,23 @@ pub fn shipped(directory: &Path) -> Result<Vec<String>, Error> {
         .collect())
 }
 
+/// The `po/` directory of atomos's one writer of quantities, whose domain
+/// the kit binds beside every app's (CONTRIBUTING §5d rule 55).
+const QUANTITIES_PO: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../atomos-quantity-notation/po"
+);
+
 /// A directory to bind a domain to, made under `under` -- an integration
 /// test's `CARGO_TARGET_TMPDIR` (§5d rule 31) -- holding a PO file compiled
-/// as the catalogue of the domain in [`display::LOCALE`].
+/// as the catalogue of the domain in [`display::LOCALE`]; and beside it,
+/// as an app's installed catalogues have it, the catalogue of the same
+/// language of atomos's one writer of quantities, where it has one, so
+/// that a test in a language writes its sizes and shares in it too.
 ///
 /// # Errors
 ///
-/// When the PO file cannot be read, or the directory cannot be written.
+/// When a PO file cannot be read, or the directory cannot be written.
 pub fn compiled(po: &Path, domain: &str, under: &Path) -> Result<TempDir, Error> {
     let catalogue = read(po)?;
     let directory = tempfile::Builder::new()
@@ -288,6 +298,14 @@ pub fn compiled(po: &Path, domain: &str, under: &Path) -> Result<TempDir, Error>
     std::fs::create_dir_all(&messages).map_err(unwritten(&messages))?;
     let mo = messages.join(format!("{domain}.mo"));
     std::fs::write(&mo, catalogue.mo()).map_err(unwritten(&mo))?;
+    let quantities = po
+        .file_name()
+        .map(|name| Path::new(QUANTITIES_PO).join(name))
+        .filter(|quantities| quantities.exists() && domain != atomos_quantity_notation::DOMAIN);
+    if let Some(quantities) = quantities {
+        let mo = messages.join(format!("{}.mo", atomos_quantity_notation::DOMAIN));
+        std::fs::write(&mo, read(&quantities)?.mo()).map_err(unwritten(&mo))?;
+    }
     Ok(directory)
 }
 

@@ -2448,7 +2448,7 @@ can test.
 | `atomos-database-terms` | What a workload's database and its migrations are called, said once for the configuration, the modules' migration declarations and atomos-db: a workload's role names, each hyphen an underscore, within PostgreSQL's identifiers; a migration's phase, a contract naming the expand it completes; and the one rule that a contract completes an expand that runs before it |
 | `atomos-db` | What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, and the ledger's tables |
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies, the many-thread drive of the one serving core: a thread per processor, each with its own event loop, listening on a TCP group of its own or on a TCP or Unix socket given to it (systemd's through `take_inherited`), one form of handler for both told its peer, every connection's buffers and deadlines bounded, a failed step severing its connection with its cause, TLS without blocking, and datagrams steered to the thread that holds their connection |
-| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, and the order of the catalogues the C library looks a locale's message up in; and the desktop's one list of languages, with the one reader of a `LINGUAS` list |
+| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, the order of the catalogues the C library looks a locale's message up in, a language's plural rule evaluated, and the one lookup of a message a shared library is handed; and the desktop's one list of languages, with the one reader of a `LINGUAS` list |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, translations, settings and the marking of copied secrets, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- and the table of motions apps' layers run, the caret's blink among them: a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
@@ -2610,6 +2610,7 @@ can test.
 | `atomos-concordance` | One build in every image (decision 0318): what an image carries, each thing with its one build, held with other images' to one concordance or refused naming each build and the images that carry it -- a package atomos built and signed by its project's db key, all else across projects -- and a run's images entered into its directory, read back by its own builds and by the verdict over a stage's parts on several machines. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200) |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
 | `atomos-mime` | The shared MIME database: its cache read and written |
+| `atomos-quantity-notation` | atomos's one writer of a quantity for a person, the desktop's and the command line's, on no GTK and no GLib: memory in binary units, what is stored or sent in decimal ones, a line's rate in bits, a share, a temperature in the locale's measurement system, a frequency, a power, a resolution, a paper's size by its PWG 5101.1 name and a count, each in the base it is sold and specified in, in the locale's numbers and the crate's own message domain (CONTRIBUTING §5d, roadmap M22.628) |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
@@ -5326,7 +5327,10 @@ inherited from the workspace, each by the crate it is:
   and `atomos-dbus`, the one client of the manager writing and reading the
   message GDBus carries (decision 0150, amended 2026-12-23);
   where it watches the machine's clocks, on `atomos-system-clock`, the
-  desktop's one watch of them (decision 0331); an
+  desktop's one watch of them (decision 0331); where it writes a size, a
+  rate, a share, a temperature or a count for a person, on
+  `atomos-quantity-notation`, atomos's one writer of them (§5d rule 55),
+  which the kit's `numbers` writes in the person's locale; an
   app whose data a system service of the lower layer holds, on
   `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
@@ -5424,12 +5428,20 @@ inherited from the workspace, each by the crate it is:
   `atomos-pam` depends on `atomos-secret` alone of this project, whose box
   wipes the answers a conversation gives PAM, and only `atomos-login`
   depends on it: the one program that links Linux-PAM (decision 0039).
-  `atomos-textdomain` depends on nothing of this project: it is the C
-  library's two calls that bind a domain and its one reading of the
-  locale's conventions, behind a safe interface, and nothing else (§3).
+  `atomos-textdomain` depends on `atomos-quantity-notation` alone of this
+  project, whose `Numbers` -- the radix and the digit group separator -- is
+  the one value the conventions hold the locale's numbers in (§5d rule
+  54): it is the C library's two calls that bind a domain and its one
+  reading of the locale's conventions, behind a safe interface, and
+  nothing else (§3).
   `atomos-gettext` depends on nothing of this project: the catalogues are a
   file format both a test and, once the desktop module installs an app, the
   build write.
+  `atomos-quantity-notation` depends on `atomos-gettext` alone of this
+  project, for the one message type, the one filler and the one lookup
+  trait its messages are said by: it writes a quantity for a person, the
+  desktop's and the command line's alike (§5d rule 55), and knows nothing
+  of a toolkit, of the locale's reading or of either side of §5.
   `atomos-matching` depends on nothing of this project: a folding, a
   score and a ranking from use are pure -- the store of a person's use a
   value whose file its keeper reads and replaces.
@@ -6278,7 +6290,8 @@ it.
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines and its `multipart` reader beside its messages
     at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, xml's `document` and `canonical` beside its reader at the root, ecosystem's `cargo`, `go` and `npm` beside its pins at the root, directories' `user` beside the
-    base directories at the root -- and escl-simulator, font, revision, tui and version are one file each.
+    base directories at the root, quantity-notation's `paper`, the catalogue of paper sizes, beside
+    its kinds at the root -- and escl-simulator, font, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,
@@ -6558,6 +6571,79 @@ whatever they point at. It reads every file before it writes one, and
 opens each beneath the repository's root through no link, to read it and
 again to write it (`atomos_syscall_process::file::openat2`,
 `RESOLVE_BENEATH` and `RESOLVE_NO_SYMLINKS`).
+
+55. **A quantity a person reads is written one way, by
+    `atomos-quantity-notation`** (the owner, 2026-12-26: clarity round 1's
+    finding Q1; roadmap M22.628), on the desktop, in the shell, in the
+    settings and in the command line's output alike:
+    - **The base is the one the thing is sold and specified in**, so that
+      the number on the screen is the number on the box. Main memory,
+      swap, video memory, a process's or a unit's memory and the ZFS ARC
+      are binary, with IEC's symbols (`KiB`, `MiB`, `GiB`, `TiB`: a 32 GiB
+      module is "32 GiB", as GNOME's Settings, KDE and `free -h` write it);
+      drives, pools, partitions, file systems, files, archives, downloads,
+      images and everything stored or sent are decimal (`kB`, `MB`, `GB`,
+      `TB`: drives are sold so, and a file's size and a drive's free room
+      compare without arithmetic); a network's rate is in bits, decimal
+      (`kbit/s`, `Mbit/s`, `Gbit/s`), as a line is sold and the
+      configuration writes it, an amount transferred and a disk's
+      throughput in bytes, decimal (`MB/s`). The rule is fixed: no
+      preference switches a unit (Nick, 2026-12-27 15:26,
+      D-20261227-1526-23 -- memory in GiB, disks and files in GB, a
+      network in bits per second; atomos ships the best standard and few
+      settings). A decimal symbol never stands
+      for a binary value, nor the reverse: the crate's kinds -- `Memory`,
+      `Stored`, `BitRate`, `ByteRate`, `Share`, `Temperature`, `Frequency`
+      (`3.2 GHz`), `Power` (`W`), `Resolution` (`dpi`), `Count`, `Items`
+      and `Parts` -- are named by what decides the base, and each writes
+      its own symbols alone.
+    - **The person's locale writes the number:** the radix and the digit
+      groups from `atomos_textdomain::Conventions` (decision 0331), never
+      from GLib; the percent pattern, the pattern of a number with its unit
+      and the units' symbols from the crate's own catalogue, translated
+      from CLDR 49 and GLib's, so that each language places its space:
+      English "12.5%", German "12,5 %". Between a number and a unit's
+      symbol stands a no-break space (U+00A0), never "1.9GB". The command
+      line writes English in the C locale's numbers (`Notation::ENGLISH`).
+    - **Precision:** in its unit, a value below 100 has one decimal and
+      from 100 on none ("6.4 GB", "31.0 GiB", "476 GB"); a count of bytes
+      below the first unit is whole bytes ("512 B"); a value that is a
+      whole number of its unit exactly is written whole ("32 GiB", "512
+      GB"); a share has one decimal where its source has tenths (a
+      processor's "12.5%") and none where its source is whole (a battery's
+      "57%"). A value set against a limit is rounded so that the
+      comparison holds on the screen: what is needed up, what is free or
+      had down (`Rounding`). Where a person or a script compares the exact
+      figure, it follows in bytes (`Stored::exactly`: "1.3 GB (1288490188
+      bytes)" in the C locale, grouped where the locale groups).
+    - **Parts shown beside their whole add up as shown** (`Parts`, by the
+      largest remainder).
+    - **Nought and not known are different signs:** a measured nought is
+      written as nought ("0 B/s"); a value not known or not readable is
+      `NOT_KNOWN`, the em dash, one sign for every program.
+    - **A temperature** is in the unit of the locale's measurement system
+      (decision 0206 §6, `Measurement`), the one source of it.
+    - **A container's size is its count of items** ("3 items", `Items`),
+      where a file shows its size; a count shown to a person is grouped
+      by the locale (`Count`).
+
+    **Three registers this rule does not touch:** what a person writes --
+    the configuration's sizes (docs/schema/rules.md S-VALUE-1, "a whole
+    number and a binary unit"), the API's values (docs/api/standard.md
+    API-209) and the command line's arguments (docs/cli/standard.md
+    CLI-029, `--memory 4GiB`) -- stays binary, exact and refused when
+    ambiguous, and a configured value is quoted as written; and the atomos
+    Core Commands keep GNU's size forms by compatibility, because scripts
+    read them: `-h` in powers of 1024 (`K`, `M`, `G`) and `--si` in powers
+    of 1000 (D-20261223-0659-4 (2), D-20261223-0818-4), so that `df -h`
+    and Files may show one disk in two forms. A program that imitates no
+    other -- `lshardware`, `resmon`, `atomos status` -- follows this rule.
+
+**Enforcement** of rule 55: by construction, the kinds' types, which
+write no other kind's symbols; clippy's `disallowed-methods` refuses
+GLib's `format_size` and `format_size_full` everywhere (`ci/owners.tsv`,
+granted to no file), and the crate's own tests hold every kind's forms in
+C, `en_US` and `de_DE` to CLDR 49's.
 
 ### Tests
 
@@ -8493,6 +8579,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | --- | --- | --- |
 | A variant's spelling in a file | `word()` | `as_str()`, `name()` |
 | A value's one text for a person | its `Display` | `name()`, `described()` |
+| A quantity's text for a person: a size, a rate, a share, a temperature (§5d rule 55) | `written(&Notation)` of its kind in `atomos-quantity-notation` (`Memory`, `Stored`, `BitRate`, `Share`, ...) | `format_size`, `size()`, `gibibytes()`, `sized()` |
 | A value's sentence for the log | `said()` | `shown()`, `described()`, `describe()` |
 | Another's text made safe for a terminal | `escaped()` | `shown()` |
 | A parser | `read` | `parse`, `from_text` |

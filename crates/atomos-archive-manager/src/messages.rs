@@ -19,6 +19,7 @@ use atomos_archive_manager_model::error::Error;
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
+use atomos_quantity_notation::{Rounding, Stored};
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-archive-manager";
@@ -598,10 +599,18 @@ pub fn failure(error: &Error) -> String {
         },
         Error::Source { path: place, .. } => filled(UNREADABLE, &[&path(place)]),
         Error::Changed { path: place } => filled(CHANGED, &[&path(place)]),
-        Error::NoSpace { needed, available } => filled(
-            NO_SPACE,
-            &[&glib::format_size(*needed), &glib::format_size(*available)],
-        ),
+        // What is needed rounded up and what is free down, so that the
+        // comparison holds as written (CONTRIBUTING §5d rule 55).
+        Error::NoSpace { needed, available } => {
+            let notation = atomos_desktop_kit::numbers::notation();
+            filled(
+                NO_SPACE,
+                &[
+                    &Stored(*needed).written_rounded(Rounding::Up, &notation),
+                    &Stored(*available).written_rounded(Rounding::Down, &notation),
+                ],
+            )
+        }
         Error::NotModifiable { .. } => translated(NOT_MODIFIABLE),
         Error::SingleFile { .. } => translated(SINGLE_FILE),
         Error::AddedToItself => translated(ADDED_TO_ITSELF),
@@ -705,10 +714,10 @@ mod tests {
             ),
             (
                 Error::NoSpace {
-                    needed: 2000,
-                    available: 1000,
+                    needed: 2001,
+                    available: 1999,
                 },
-                "There is not enough free space: 2.0\u{a0}kB are needed, 1.0\u{a0}kB are free.",
+                "There is not enough free space: 2.1\u{a0}kB are needed, 1.9\u{a0}kB are free.",
             ),
             (
                 Error::NotModifiable { format },

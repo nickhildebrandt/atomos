@@ -121,6 +121,9 @@ atomos-ecosystem = { workspace = true }
 # counters: the one reader of ELF (roadmap M15.62).
 atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
+# A count with its noun in its plural, by the one message type (§5d rule
+# 54, the coordinator's R9-2).
+atomos-gettext = { workspace = true }
 # The graph the edges a tree's files draw go into, by their relation and
 # strength (decision 0264); and the order of a build's steps: their edges a
 # graph of the one dependency model's, its urgency carried back and its list
@@ -182,6 +185,9 @@ atomos-peer = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# What a step unpacks, written for a person by the one writer of a
+# quantity (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The base line's recipes, whose sources the one verification of a release
 # holds to their pins and their projects' signatures (roadmap M24.2).
 atomos-recipe = { workspace = true }

@@ -291,11 +291,6 @@ msgstr "Spațiu de lucru %d"
 msgid "Failed to launch “%s”"
 msgstr "Nu s-a putut porni „%s”"
 
-# Taken from GNOME's eog catalogue (main, a33e42497703).
-#. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
-msgid "%d%%"
-msgstr "%d%%"
-
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "„%s” nu răspunde"

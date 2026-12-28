@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The look: the one symbol, the few colours, and how a time, a size and a
-//! line are written.
+//! The look: the one symbol, the few colours, and how a time and a line are
+//! written; a size, as every quantity, is `atomos-quantity-notation`'s
+//! (§5d rule 55).
 //!
 //! Every line any command shows is put together here, so that two commands
 //! cannot write a duration two ways. Colour is a second carrier and never the
@@ -165,25 +166,6 @@ pub fn span(took: Duration) -> String {
     }
 }
 
-/// A size in bytes as a person reads it: `512 B`, `93.7 MiB`, `1.2 GiB`.
-#[must_use]
-pub fn size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["KiB", "MiB", "GiB", "TiB", "PiB"];
-    if bytes < 1024 {
-        return format!("{bytes} B");
-    }
-    // In tenths of the unit, rounded, and in integers: no float to lose a
-    // digit a reader sees.
-    let mut unit = 0;
-    let mut divisor: u128 = 1024;
-    while u128::from(bytes) >= divisor * 1024 && unit + 1 < UNITS.len() {
-        divisor *= 1024;
-        unit += 1;
-    }
-    let tenths = (u128::from(bytes) * 10 + divisor / 2) / divisor;
-    format!("{}.{} {}", tenths / 10, tenths % 10, UNITS[unit])
-}
-
 /// How wide a text is on a terminal, its own colour codes not counted.
 ///
 /// A text here is escaped already, and the escape sequences in it are the
@@ -246,7 +228,7 @@ pub(crate) fn spread(left: &str, right: &str, width: usize) -> String {
 mod tests {
     use std::time::Duration;
 
-    use super::{Look, cut, duration, size, span, spread, width};
+    use super::{Look, cut, duration, span, spread, width};
 
     #[test]
     fn a_duration_reads_as_seconds_and_then_as_minutes() {
@@ -284,16 +266,6 @@ mod tests {
         for (took, said) in cases {
             assert_eq!(span(took), said, "{took:?}");
         }
-    }
-
-    #[test]
-    fn a_size_reads_in_the_unit_that_fits() {
-        assert_eq!(size(0), "0 B");
-        assert_eq!(size(1023), "1023 B");
-        assert_eq!(size(1024), "1.0 KiB");
-        assert_eq!(size(98_252_800), "93.7 MiB");
-        assert_eq!(size(3 << 30), "3.0 GiB");
-        assert_eq!(size(u64::MAX), "16384.0 PiB");
     }
 
     #[test]

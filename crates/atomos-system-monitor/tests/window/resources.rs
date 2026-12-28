@@ -3,7 +3,7 @@
 //! The Resources page and the File Systems page: each graph's lines and
 //! legend, a machine of one processor, a machine that cannot be read, and
 //! the file systems listed and sorted; the preferences' effect on the
-//! graphs -- units, scale, smooth curves and the stacked chart, the
+//! graphs -- scale, smooth curves and the stacked chart, the
 //! points held -- and the series' colours chosen in their legends and
 //! kept.
 
@@ -33,7 +33,7 @@ pub(crate) fn resources_tests() -> Vec<Test> {
         Test::new("the_file_systems_are_listed_by_directory", file_systems),
         Test::new("a_page_before_any_reading_says_not_available", unmeasured),
         Test::new("a_changed_count_of_processors_renews_the_legend", renewed),
-        Test::new("the_units_follow_the_preferences_at_once", units),
+        Test::new("every_legend_is_written_by_one_rule", units),
         Test::new(
             "the_memory_graph_follows_the_logarithmic_scale",
             logarithmic,
@@ -88,12 +88,12 @@ fn graphs() {
     for expected in [
         "CPU1",
         "CPU4",
-        "35.0 %",
-        "80.0 %",
-        "6.4\u{a0}GB (37.5%) of 17.2\u{a0}GB\nCache 4.8\u{a0}GB",
-        "1.1\u{a0}GB (25.0%) of 4.3\u{a0}GB",
-        "2.5\u{a0}MB/s",
-        "400.0\u{a0}kB/s",
+        "35.0%",
+        "80.0%",
+        "6\u{a0}GiB (37.5%) of 16\u{a0}GiB\nCache 4.5\u{a0}GiB",
+        "1\u{a0}GiB (25.0%) of 4\u{a0}GiB",
+        "20\u{a0}Mbit/s",
+        "3.2\u{a0}Mbit/s",
         "10.2\u{a0}MB/s",
         "3.1\u{a0}MB/s",
     ] {
@@ -152,10 +152,7 @@ fn file_systems() {
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     drained();
     let texts = labels(&page);
-    assert!(
-        texts.iter().any(|text| text == "429.5\u{a0}GB"),
-        "{texts:?}"
-    );
+    assert!(texts.iter().any(|text| text == "429\u{a0}GB"), "{texts:?}");
     window.destroy();
 }
 
@@ -208,32 +205,24 @@ fn three_readings() -> atomos_system_monitor::window::Window {
     window
 }
 
-/// The units chosen in the preferences reach the legends at once, without
-/// a reading: memory and swap in IEC's, the network's speeds and totals in
-/// bits.
+/// Every legend is written by the one writer of its kind, by one fixed
+/// rule without a switch (§5d rule 55; Nick, 2026-12-27 15:26): memory and
+/// swap in binary units, the network's speeds in bits a second, what the
+/// network and the disks moved and the disks' rates in decimal bytes.
 fn units() {
     let window = three_readings();
-    let settings = window.settings();
-    for key in [
-        keys::RESOURCES_MEMORY_IN_IEC,
-        keys::NETWORK_IN_BITS,
-        keys::NETWORK_TOTAL_IN_BITS,
-    ] {
-        settings
-            .set_boolean(key, true)
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-    }
-    drained();
     let texts = labels(&window.resources_page());
     for expected in [
-        "6.0\u{a0}GiB (37.5%) of 16.0\u{a0}GiB\nCache 4.5\u{a0}GiB",
-        "1.0\u{a0}GiB (25.0%) of 4.0\u{a0}GiB",
-        "20.0\u{a0}Mbit/s",
+        "6\u{a0}GiB (37.5%) of 16\u{a0}GiB\nCache 4.5\u{a0}GiB",
+        "1\u{a0}GiB (25.0%) of 4\u{a0}GiB",
+        "20\u{a0}Mbit/s",
         "3.2\u{a0}Mbit/s",
-        "60.0\u{a0}Mbit",
-        "9.6\u{a0}Mbit",
-        // The disks keep GNOME's decimal bytes.
+        "7.5\u{a0}MB",
+        "1.2\u{a0}MB",
         "10.2\u{a0}MB/s",
+        "3.1\u{a0}MB/s",
+        "30.7\u{a0}MB",
+        "9.2\u{a0}MB",
     ] {
         assert!(
             texts.iter().any(|text| text == expected),

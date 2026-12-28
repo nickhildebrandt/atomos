@@ -15,7 +15,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_journal::message::system_monitor::SYSTEM_MONITOR_PROCESS_UNREAD;
 use atomos_journal::{Priority, Recording};
-use atomos_system_monitor::messages::{self, Units};
+use atomos_quantity_notation::NOT_KNOWN;
 use atomos_system_monitor::process_dialog;
 use atomos_system_monitor::process_listing::{self, Listing, ProcessListing};
 use atomos_system_monitor::process_properties::ProcessProperties;
@@ -178,8 +178,8 @@ fn properties() {
         "ada (1000)",
         "Normal (0)",
         "Running",
-        "15.0 %",
-        "67.1\u{a0}MB",
+        "15.0%",
+        "64\u{a0}MiB",
         "unconfined",
         "/usr/bin/firefox --scripted",
         "do_epoll_wait",
@@ -219,8 +219,8 @@ fn properties_unknown() {
             .and_then(|at| shown.get(at + 1))
             .map(String::as_str)
     };
-    assert_eq!(value("Writable Memory"), Some(messages::NONE), "{shown:?}");
-    assert_eq!(value("Security Context"), Some(messages::NONE), "{shown:?}");
+    assert_eq!(value("Writable Memory"), Some(NOT_KNOWN), "{shown:?}");
+    assert_eq!(value("Security Context"), Some(NOT_KNOWN), "{shown:?}");
     assert_eq!(value("Waiting Channel"), Some("kthreadd"), "{shown:?}");
     assert_eq!(value("Control Group"), Some("0::/"), "{shown:?}");
     dialog.close();
@@ -281,11 +281,7 @@ fn properties_late() {
     let window = scripted();
     select(&window, CARGO);
     let cargo = selected_value(&window);
-    let dialog = ProcessProperties::new(
-        Sampler::new(Box::new(Scripted::new())),
-        &cargo,
-        Units::default(),
-    );
+    let dialog = ProcessProperties::new(Sampler::new(Box::new(Scripted::new())), &cargo);
     assert!(dialog.is_reading());
     dialog.show_table(&[]);
     assert_eq!(dialog.banner().as_deref(), Some("The process has ended"));
@@ -345,7 +341,7 @@ fn properties_gone() {
         }
     });
     until("the machine is read five times", || done.get());
-    let dialog = ProcessProperties::new(sampler, &cargo, Units::default());
+    let dialog = ProcessProperties::new(sampler, &cargo);
     until("the details are read", || !dialog.is_reading());
     assert_eq!(dialog.banner().as_deref(), Some("The process has ended"));
     window.destroy();
@@ -393,13 +389,13 @@ fn memory_maps() {
             "/usr/bin/firefox",
             "0000555555554000",
             "0000555555564000",
-            "64.0\u{a0}KiB",
+            "64\u{a0}KiB",
             "r-xp",
             "0000000000000000",
-            "8.0\u{a0}KiB",
-            "0 bytes",
-            "4.0\u{a0}KiB",
-            "0 bytes",
+            "8\u{a0}KiB",
+            "0\u{a0}B",
+            "4\u{a0}KiB",
+            "0\u{a0}B",
             "103:02",
             "393224",
         ]
@@ -805,9 +801,9 @@ fn addresses() {
     };
     let narrow = process_listing::mapped(&[map(0x0804_8000, 0x0805_0000)]);
     let texts: Vec<&str> = narrow[0].iter().map(|field| field.text.as_str()).collect();
-    assert_eq!(texts[1..4], ["08048000", "08050000", "32.0\u{a0}KiB"]);
+    assert_eq!(texts[1..4], ["08048000", "08050000", "32\u{a0}KiB"]);
     assert_eq!(texts[5], "00001000");
-    assert_eq!(texts[7], "1.0\u{a0}MiB");
+    assert_eq!(texts[7], "1\u{a0}MiB");
     assert_eq!(narrow[0][3].number, 0x8000);
     let wide = process_listing::mapped(&[
         map(0x0804_8000, 0x0805_0000),
