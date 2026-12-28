@@ -252,6 +252,48 @@ machine gw\n";
         );
     }
 
+    /// Verifies: REQ-SETTINGLINES-7. Technique: boundary -- an empty file,
+    /// one byte, a header alone, a setting with no value. Oracle:
+    /// specification -- a file that says no project is refused for it, and
+    /// a line that is no name, a space and a value where it is.
+    #[test]
+    fn an_empty_file_or_one_byte_is_no_settings() {
+        assert_eq!(
+            read(b""),
+            Err(Error::Lines(Lines::Missing { name: "project" }))
+        );
+        assert_eq!(
+            read(b"# Written by atomos.\n"),
+            Err(Error::Lines(Lines::Missing { name: "project" }))
+        );
+        assert!(matches!(read(b"p"), Err(Error::Lines(_))));
+        assert!(matches!(
+            read(b"project \nmachine gw\n"),
+            Err(Error::Lines(_))
+        ));
+    }
+
+    /// Verifies: REQ-SETTINGLINES-7 and C-FORMATS-1. Technique: boundary --
+    /// a project's, a machine's and a cluster's name of 64 KiB each.
+    /// Oracle: round trip -- the format has no bound on a line's length (a
+    /// value is any text without white space), so the longest line is none:
+    /// one of any length is written and read back whole and equal, never
+    /// cut.
+    #[test]
+    fn a_setting_of_any_length_is_read_back_whole() {
+        let long = Settings {
+            project: "p".repeat(64 * 1024),
+            machine: "m".repeat(64 * 1024),
+            cluster: Some("c".repeat(64 * 1024)),
+        };
+        let written = long.written().expect("written");
+        assert_eq!(
+            written.len(),
+            3 * 64 * 1024 + "project \nmachine \ncluster \n".len()
+        );
+        assert_eq!(read(written.as_bytes()), Ok(long));
+    }
+
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-SETTINGLINES-7. Technique: property. Oracle:
