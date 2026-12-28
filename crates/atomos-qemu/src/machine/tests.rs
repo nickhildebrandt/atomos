@@ -766,17 +766,30 @@ fn a_hardware_address_is_six_lowercase_pairs_and_said_as_it_was_written() {
     );
 }
 
+/// Verifies: M19.67. Technique: boundary, partition. Oracle: specification.
 #[test]
 fn a_serial_number_is_one_a_disk_answers_with_whole_or_refused() {
+    // Partition over what a disk may answer -- white space, a comma QEMU's
+    // options escape, a character beyond ASCII -- and the boundaries of its
+    // length in bytes, and a NUL, which ends a string in C.
     let longest = "A".repeat(SERIAL_NUMBER_LENGTH);
-    for number in ["1", "ATOMOS-SATA-2", "a,b=c:d", longest.as_str()] {
+    for number in [
+        "1",
+        "ATOMOS-SATA-2",
+        "a,b=c:d",
+        "SP V1",
+        " SP\tV3 ",
+        "SP\u{dc}5",
+        longest.as_str(),
+    ] {
         assert_eq!(
             number.parse::<SerialNumber>().expect("a number").as_str(),
             number
         );
     }
     let longer = "A".repeat(SERIAL_NUMBER_LENGTH + 1);
-    for refused in ["", "ATOMOS SATA", "ATOMOS\u{e9}", "A\n", longer.as_str()] {
+    let wider = "\u{dc}".repeat(SERIAL_NUMBER_LENGTH / 2 + 1);
+    for refused in ["", "A\0B", longer.as_str(), wider.as_str()] {
         assert_eq!(
             refused.parse::<SerialNumber>(),
             Err(Error::SerialNumber {
@@ -789,8 +802,7 @@ fn a_serial_number_is_one_a_disk_answers_with_whole_or_refused() {
             serial: String::new()
         }
         .to_string(),
-        "\"\" is no disk's serial number: 1 to 20 printable ASCII characters, none of them \
-         a space"
+        "\"\" is no disk's serial number: 1 to 20 bytes, none of them a NUL"
     );
 }
 
@@ -1855,14 +1867,14 @@ proptest! {
         }
         let sticks: Vec<u8> = slots.disks.iter().filter_map(|place| match place {
             Place::Usb(port) => Some(*port),
-            Place::Virtio(_) | Place::Nvme(_) | Place::Sata(_) => None,
+            Place::Virtio(_) | Place::Nvme(_) | Place::Sata(_) | Place::Scsi(_) => None,
         }).collect();
         let counted: Vec<u8> = (1..).take(sticks.len()).collect();
         prop_assert_eq!(&sticks, &counted);
         prop_assert_eq!(slots.usb.is_some(), !sticks.is_empty());
         let mut ports: Vec<u8> = slots.disks.iter().filter_map(|place| match place {
             Place::Sata(port) => Some(*port),
-            Place::Virtio(_) | Place::Nvme(_) | Place::Usb(_) => None,
+            Place::Virtio(_) | Place::Nvme(_) | Place::Usb(_) | Place::Scsi(_) => None,
         }).collect();
         let sata = ports.len();
         ports.dedup();
@@ -1938,4 +1950,49 @@ proptest! {
             }
         }
     }
+}
+
+/// Verifies: M19.67. Technique: example. Oracle: specification.
+#[test]
+fn a_scsi_disk_is_qemu_s_scsi_hd_on_a_virtio_scsi_controller_of_its_own() {
+    // A SCSI disk with its world-wide name and serial, and one with
+    // neither: each `scsi-hd` on its own controller in a slot, its
+    // world-wide name page 0x83's NAA designator (QEMU's `wwn`). Oracle:
+    // QEMU's documented `scsi-hd` and `virtio-scsi-pci` properties.
+    let machine = Machine {
+        disks: vec![
+            Disk {
+                serial: Some(serial("SP-S1")),
+                ..disk(
+                    "/run/m/scsi.raw",
+                    Bus::Scsi {
+                        wwn: Some(0x5000_c500_15ea_71ac),
+                    },
+                )
+            },
+            disk("/run/m/plain.raw", Bus::Scsi { wwn: None }),
+        ],
+        ..bare()
+    };
+    assert_eq!(
+        machine.slots().expect("placed").disks,
+        [Place::Scsi(FIRST_SLOT), Place::Scsi(FIRST_SLOT + 1)]
+    );
+    let told = told(&machine);
+    for expected in [
+        format!(
+            "-drive if=none,id=disk0,format=raw,file.driver=file,file.filename=/run/m/scsi.raw \
+             -device virtio-scsi-pci,id=scsi0,addr={FIRST_SLOT:#04x} -device \
+             scsi-hd,drive=disk0,bus=scsi0.0,wwn=0x5000c50015ea71ac,serial=SP-S1"
+        ),
+        format!(
+            "-drive if=none,id=disk1,format=raw,file.driver=file,file.filename=/run/m/plain.raw \
+             -device virtio-scsi-pci,id=scsi1,addr={:#04x} -device \
+             scsi-hd,drive=disk1,bus=scsi1.0",
+            FIRST_SLOT + 1
+        ),
+    ] {
+        assert!(told.contains(&expected), "{expected}\n{told}");
+    }
+    assert_eq!(Place::Scsi(FIRST_SLOT).slot(), Some(FIRST_SLOT));
 }

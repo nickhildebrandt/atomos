@@ -1488,9 +1488,23 @@ pub(crate) mod tests {
             for (file, contents) in files {
                 put(&blocks, &format!("{name}/{file}"), contents);
             }
+            // A namespace's device is its controller, of the class `nvme`,
+            // whose serial udev reads (roadmap M19.67).
+            if name.starts_with("nvme") {
+                let class = root.path().join("sys/class/nvme");
+                std::fs::create_dir_all(&class).expect("made");
+                std::os::unix::fs::symlink(&class, blocks.join(name).join("device/subsystem"))
+                    .expect("a link");
+            }
         };
         disk("vda", &[("serial", b"  vd 1  \n")]);
-        disk("sda", &[("device/vpd_pg80", b"\0\x80\0\x06 WD-01")]);
+        disk(
+            "sda",
+            &[
+                ("device/vendor", b"ATA     \n"),
+                ("device/vpd_pg80", b"\0\x80\0\x06 WD-01"),
+            ],
+        );
         disk(
             "nvme0n1",
             &[
