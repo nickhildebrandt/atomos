@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::Error;
-use atomos_output::{Output, Summary};
+use atomos_output::{Concluded, Outcome, Output, Summary};
 use atomos_test_world::answer::Speaker;
 use atomos_test_world::refusal;
 
@@ -123,7 +123,8 @@ pub(super) fn broken_by(
 /// Each claim the breaking boot's daemons -- the image's, `image_said`, and
 /// the prober's, `prober_said` -- did not answer as holding, before anything
 /// was broken: failed, or not judged, as its last answer says. A line each,
-/// as the breaking run says a claim came out ([`Broken::Unheld`]), with the
+/// as the breaking run says a claim came out ([`Broken::Unheld`],
+/// [`Broken::Unjudged`]), with the
 /// daemon's own words: a red of its own, never left out of the breaking run
 /// because only what held is broken (QA's effect of a474931de2 on
 /// 2026-12-27, whose `layers:lower_layers_serve` failed there unsaid, and
@@ -143,10 +144,16 @@ fn unheld(image_said: &str, prober_said: &str) -> String {
     }
     last.into_values()
         .filter_map(|claim| match claim.given {
-            Given::Failed(why) | Given::Unjudged(why) => Some(report::broken_line(
+            Given::Failed(why) => Some(report::broken_line(
                 &claim.id,
                 &claim.origin,
                 &Broken::Unheld(why),
+                Duration::ZERO,
+            )),
+            Given::Unjudged(why) => Some(report::broken_line(
+                &claim.id,
+                &claim.origin,
+                &Broken::Unjudged(why),
                 Duration::ZERO,
             )),
             Given::Held | Given::Unbuilt(_) => None,
@@ -171,7 +178,7 @@ fn unheld(image_said: &str, prober_said: &str) -> String {
 pub(super) fn verdict(display: &str, broken: &[BrokenClaim], run: &Path) -> Result<(), Error> {
     let unheld: Vec<&str> = broken
         .iter()
-        .filter(|claim| matches!(claim.broken, Broken::Unheld(_)))
+        .filter(|claim| matches!(claim.broken, Broken::Unheld(_) | Broken::Unjudged(_)))
         .map(|claim| claim.id.as_str())
         .collect();
     let wrong = broken
@@ -181,8 +188,8 @@ pub(super) fn verdict(display: &str, broken: &[BrokenClaim], run: &Path) -> Resu
     let mut said = Vec::new();
     if !unheld.is_empty() {
         said.push(format!(
-            "{} of the claims about {display} did not hold as its breaking boot answered them, \
-             before anything was broken: {}",
+            "{} of the claims about {display} did not hold or were not judged as its breaking \
+             boot answered them, before anything was broken: {}",
             unheld.len(),
             unheld.join(", ")
         ));
@@ -531,6 +538,14 @@ fn beyond(said: &str) -> Option<Broken> {
     }
 }
 
+/// The summary's row of the claims that did not hold, or were not judged,
+/// before anything was broken: failed, or not judged, never one word for
+/// both (docs/cli/standard.md, CLI-046).
+const UNHELD_ROW: &str = "Did not hold or not judged before";
+
+/// The summary's section of those claims, each with why.
+const UNHELD_SECTION: &str = "Did not hold or was not judged before anything was broken";
+
 /// The breaking run in a few rows (Q-239): how many claims failed while
 /// broken and held again once mended, as they should, and each that did not
 /// or that nothing broke, with why -- first each that did not hold before
@@ -540,43 +555,50 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
     let held = count(|broken| matches!(broken, Broken::Held(_)));
     let unmended = count(|broken| matches!(broken, Broken::Unmended(_)));
     let none = count(|broken| matches!(broken, Broken::None(_)));
-    let unheld = count(|broken| matches!(broken, Broken::Unheld(_)));
-    let mut summary = Summary::new(if held + unmended + unheld == 0 {
-        "Breaking passed"
-    } else {
-        "Breaking FAILED"
-    });
+    let unheld = count(|broken| matches!(broken, Broken::Unheld(_) | Broken::Unjudged(_)));
+    let mut summary = Summary::new(Concluded::of(held + unmended + unheld > 0).title("Breaking"));
     summary.row(["Image", display]);
-    summary.row(["Did not hold before", &unheld.to_string()]);
+    summary.row([UNHELD_ROW, &unheld.to_string()]);
     summary.row(["Broken", &(claims.len() - none - unheld).to_string()]);
+    // A claim that failed while broken and held again once mended held,
+    // as `Broken::told` says it: its row is named by that outcome.
     summary.row([
-        "Failed and mended",
-        &count(|broken| matches!(broken, Broken::Failed(_))).to_string(),
+        Outcome::Held.heading(),
+        count(|broken| matches!(broken, Broken::Failed(_))).to_string(),
     ]);
-    summary.row(["Held while broken", &held.to_string()]);
-    summary.row(["Not mended", &unmended.to_string()]);
-    summary.row(["Not broken", &none.to_string()]);
+    summary.row([Outcome::HeldWhileBroken.heading(), held.to_string()]);
+    summary.row([Outcome::NotMended.heading(), unmended.to_string()]);
+    summary.row([Outcome::NotBreakable.heading(), none.to_string()]);
     // What did not hold before anything was broken first: the reds after
     // it may follow from it.
     for (heading, which) in [
         (
-            "Did not hold before anything was broken",
+            UNHELD_SECTION.to_owned(),
             (|broken: &Broken| match broken {
-                Broken::Unheld(why) => Some(why.as_str()),
+                Broken::Unheld(why) | Broken::Unjudged(why) => Some(why.as_str()),
                 _ => None,
             }) as fn(&Broken) -> Option<&str>,
         ),
         (
-            "Held while broken, or not mended",
+            format!(
+                "{}, or {}",
+                Outcome::HeldWhileBroken.heading(),
+                Outcome::NotMended
+            ),
             |broken: &Broken| match broken {
                 Broken::Held(why) | Broken::Unmended(why) => Some(why.as_str()),
-                Broken::Failed(_) | Broken::None(_) | Broken::Unheld(_) => None,
+                Broken::Failed(_) | Broken::None(_) | Broken::Unheld(_) | Broken::Unjudged(_) => {
+                    None
+                }
             },
         ),
-        ("Not broken", |broken: &Broken| match broken {
-            Broken::None(why) => Some(why.as_str()),
-            _ => None,
-        }),
+        (
+            Outcome::NotBreakable.heading(),
+            |broken: &Broken| match broken {
+                Broken::None(why) => Some(why.as_str()),
+                _ => None,
+            },
+        ),
     ] {
         let rows: Vec<&BrokenClaim> = claims
             .iter()
@@ -666,28 +688,28 @@ mod tests {
         let mut expected = Summary::new("Breaking FAILED");
         expected
             .row(["Image", "gw.efi"])
-            .row(["Did not hold before", "0"])
+            .row(["Did not hold or not judged before", "0"])
             .row(["Broken", "3"])
-            .row(["Failed and mended", "1"])
+            .row(["Held", "1"])
             .row(["Held while broken", "1"])
             .row(["Not mended", "1"])
-            .row(["Not broken", "1"])
+            .row(["Not breakable", "1"])
             .section("Held while broken, or not mended")
             .row(["b:held", "b:held:1", "it held"])
             .row(["c:unmended", "c:unmended:1", "it stayed off"])
-            .section("Not broken")
+            .section("Not breakable")
             .row(["d:none", "d:none:1", "no breaker"]);
         assert_eq!(broken_summary("gw.efi", &claims), expected);
         // Every claim failing as it should: passed, and nothing listed.
         let mut passed = Summary::new("Breaking passed");
         passed
             .row(["Image", "gw.efi"])
-            .row(["Did not hold before", "0"])
+            .row(["Did not hold or not judged before", "0"])
             .row(["Broken", "1"])
-            .row(["Failed and mended", "1"])
+            .row(["Held", "1"])
             .row(["Held while broken", "0"])
             .row(["Not mended", "0"])
-            .row(["Not broken", "0"]);
+            .row(["Not breakable", "0"]);
         assert_eq!(broken_summary("gw.efi", &claims[..1]), passed);
     }
 
@@ -725,7 +747,9 @@ mod tests {
             [
                 (
                     "exhaustion:fork_bomb".to_owned(),
-                    Broken::Unheld("not judged: an attack before it outlived its kill".to_owned())
+                    Broken::Unjudged(
+                        "not judged: an attack before it outlived its kill".to_owned()
+                    )
                 ),
                 (
                     "layers:lower_layers_serve".to_owned(),
@@ -764,7 +788,7 @@ mod tests {
         // First in the summary, and first in the verdict.
         let summary = format!("{:?}", broken_summary("node2.efi", &broken));
         let first = summary
-            .find("Did not hold before anything was broken")
+            .find("Did not hold or was not judged before anything was broken")
             .expect("its section");
         assert!(
             summary
@@ -778,8 +802,8 @@ mod tests {
             super::verdict("node2.efi", &broken, std::path::Path::new("/kept")).expect_err("a red");
         assert_eq!(
             why.to_string(),
-            "3 of the claims about node2.efi did not hold as its breaking boot answered them, \
-             before anything was broken: exhaustion:fork_bomb, layers:lower_layers_serve, \
+            "3 of the claims about node2.efi did not hold or were not judged as its breaking boot \
+             answered them, before anything was broken: exhaustion:fork_bomb, layers:lower_layers_serve, \
              ssh:closed/lab; 1 of the claims about node2.efi that held were not shown able to \
              fail; what both machines said is kept in /kept"
         );

@@ -15,7 +15,7 @@ use atomos_test_world::steps::{STEPS, a_step};
 use super::breaking::A_TEST;
 use super::connections::Windows;
 use super::record::Listening;
-use super::report::{Broken, BrokenClaim, Given};
+use super::report::BrokenClaim;
 use super::running::WIRES;
 use super::{Carried, OPERATOR_TESTS, Told, qemu, report};
 
@@ -254,13 +254,8 @@ pub(super) fn answers_of<'a>(
 /// by whoever asks it.
 pub(super) fn answer_told(line: &str, speaker: Speaker) -> Option<Told> {
     let claim = report::answered(line, speaker)?;
-    let (outcome, why) = match claim.given {
-        Given::Held => (Outcome::Held, String::new()),
-        Given::Failed(why) => (Outcome::Failed, why),
-        // Not judged is no pass: told as what did not hold, and why.
-        Given::Unjudged(why) => (Outcome::Failed, format!("not judged: {why}")),
-        Given::Unbuilt(why) => (Outcome::Unbuilt, why),
-    };
+    let (outcome, why) = claim.given.told();
+    let why = why.to_owned();
     Some(Told {
         what: format!("{} [{}]", claim.id, claim.origin),
         id: claim.id,
@@ -279,11 +274,8 @@ pub(super) fn broken_told(line: &str) -> Option<Told> {
 /// What a claim the breaking run broke tells, as [`broken_told`] tells its
 /// line.
 pub(super) fn told_broken(claim: BrokenClaim) -> Told {
-    let (outcome, why) = match claim.broken {
-        Broken::Failed(why) => (Outcome::Held, why),
-        Broken::Held(why) | Broken::Unmended(why) | Broken::Unheld(why) => (Outcome::Failed, why),
-        Broken::None(why) => (Outcome::Unbuilt, why),
-    };
+    let (outcome, why) = claim.broken.told();
+    let why = why.to_owned();
     Told {
         what: format!("{} [{}]", claim.id, claim.origin),
         id: claim.id,
@@ -338,13 +330,15 @@ mod tests {
              a:two [a:2]\tno\nTESTD ok a:three [a:3]\n",
         );
         assert_eq!(counting.told.get(), 3);
-        // Not judged is told as what did not hold, and why (decision 0152).
+        // Not judged is told as its own outcome, which fails the run, and
+        // why (decision 0152); its line says the word beside the cross.
         let told = super::answer_told("TESTD unjudged a:four [a:4]\tnot made", Speaker::Machine)
             .expect("told");
         assert_eq!(
-            (told.id.as_str(), told.why.as_str()),
-            ("a:four", "not judged: not made")
+            (told.id.as_str(), told.outcome, told.why.as_str()),
+            ("a:four", atomos_output::Outcome::NotJudged, "not made")
         );
+        assert!(told.outcome.fails());
     }
 
     #[test]
@@ -637,7 +631,7 @@ mod tests {
         .expect("told");
         assert_eq!(
             (told.outcome, told.why.as_str()),
-            (Outcome::Unbuilt, "the TPM's seal waits for the installer")
+            (Outcome::NotBuilt, "the TPM's seal waits for the installer")
         );
         assert!(
             super::answer_told(
@@ -657,7 +651,7 @@ mod tests {
             .expect("a line of the breaking run");
         assert_eq!(
             (none.outcome, none.why.as_str()),
-            (Outcome::Unbuilt, "no breaker")
+            (Outcome::NotBreakable, "no breaker")
         );
         let output = atomos_output::Output::new(false);
         let counting = super::Counting::said(&output, 1);

@@ -272,7 +272,7 @@ pub fn measured(
     );
     evidence.push(format!(
         "suspend {}, {} cycles traced",
-        record.verdict.word(),
+        record.verdict.told(),
         cycles.len()
     ));
     for (number, cycle) in &cycles {

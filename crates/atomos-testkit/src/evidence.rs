@@ -136,7 +136,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use atomos_output::timeline::{Outcome, Timed, Timeline};
+use atomos_output::StepOutcome;
+use atomos_output::timeline::{Timed, Timeline};
 use atomos_secret_patterns::withheld;
 use atomos_syscall_process::replacement;
 
@@ -563,7 +564,7 @@ impl Recording {
 
     /// The span of the phase now ended at `at` with `outcome`, and `next`
     /// begun there.
-    fn switch(&mut self, at: Instant, next: (Phase, String), outcome: Outcome) {
+    fn switch(&mut self, at: Instant, next: (Phase, String), outcome: StepOutcome) {
         let (phase, name, since) = std::mem::replace(&mut self.now, (next.0, next.1, at));
         let (timeline, track) = &self.timeline;
         let written = timeline.step(
@@ -581,11 +582,11 @@ impl Recording {
     fn enter(&mut self, phase: Phase, name: String) {
         let outer = (self.now.0, self.now.1.clone());
         self.outer.push(outer);
-        self.switch((self.clock)(), (phase, name), Outcome::Ran);
+        self.switch((self.clock)(), (phase, name), StepOutcome::Done);
     }
 
     /// The phase now left with `outcome`, and the one around it back.
-    fn leave(&mut self, outcome: Outcome) {
+    fn leave(&mut self, outcome: StepOutcome) {
         let back = self
             .outer
             .pop()
@@ -637,9 +638,9 @@ impl Recording {
     /// consoles keep, within its bounds and with every secret withheld.
     fn ended(mut self, passed: bool) -> Result<(), Unkept> {
         let outcome = if passed {
-            Outcome::Ran
+            StepOutcome::Done
         } else {
-            Outcome::Failed
+            StepOutcome::Failed
         };
         let end = (self.clock)();
         self.switch(end, (Phase::Other, OWN_WORK.to_owned()), outcome);
@@ -1377,7 +1378,7 @@ pub struct Marked {
     /// The console of the machine it waits for, where it does.
     machine: Option<PathBuf>,
     /// How it ended, where not by a panic.
-    outcome: Outcome,
+    outcome: StepOutcome,
 }
 
 impl Marked {
@@ -1387,13 +1388,13 @@ impl Marked {
         Self {
             entered,
             machine,
-            outcome: Outcome::Ran,
+            outcome: StepOutcome::Done,
         }
     }
 
     /// Left as failed: a program that ended in failure.
     pub(crate) fn failed(&mut self) {
-        self.outcome = Outcome::Failed;
+        self.outcome = StepOutcome::Failed;
     }
 }
 
@@ -1403,7 +1404,7 @@ impl Drop for Marked {
             return;
         }
         let outcome = if std::thread::panicking() {
-            Outcome::Failed
+            StepOutcome::Failed
         } else {
             self.outcome
         };
@@ -1534,7 +1535,7 @@ pub(crate) fn heard(serial: &Path) {
             .machine(serial)
             .map_or_else(Vec::new, |watched| watched.heard(serial));
         for next in changes {
-            recording.switch((recording.clock)(), next, Outcome::Ran);
+            recording.switch((recording.clock)(), next, StepOutcome::Done);
         }
     });
 }
