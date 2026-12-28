@@ -40,6 +40,10 @@ pub(crate) fn startup_tests() -> Vec<Test> {
             stale_answer,
         ),
         Test::new(
+            "a_window_destroyed_while_a_scanner_is_asked_is_freed",
+            freed_while_asked,
+        ),
+        Test::new(
             "a_scanner_s_name_is_shown_without_its_control_characters",
             names_shown,
         ),
@@ -385,6 +389,36 @@ fn stale_answer() {
         .collect();
     assert_eq!(scanned_from, [Some("lab".to_owned())]);
     window.destroy();
+}
+
+/// A window destroyed while its scanner is asked what it can do is freed
+/// before the answer comes, and the answer that comes after finds no
+/// window to take it: the window is held weakly across the wait (roadmap
+/// M0.351, measurement 0461).
+fn freed_while_asked() {
+    let mut script = Script::one_scanner();
+    script.withheld.push("office".to_owned());
+    let service = ScanService::serving(script);
+    let window = Window::new(
+        &registered(),
+        &fresh_settings(),
+        Scanning::at(service.socket()),
+    );
+    window.present();
+    until("the office scanner is asked", || {
+        service.calls("GetCapabilities").len() == 1
+    });
+    let freed = window.downgrade();
+    window.destroy();
+    drop(window);
+    until("the window is freed while its scanner is asked", || {
+        freed.upgrade().is_none()
+    });
+    service.let_go();
+    until("the office scanner answers", || {
+        service.capabilities_answered() == 1
+    });
+    drained();
 }
 
 /// A scanner's name is shown without the characters that would turn,
