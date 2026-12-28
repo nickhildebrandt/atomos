@@ -89,6 +89,7 @@ use atomos_syscall_process::process::{
 };
 
 use super::bound::{MachineBound, Network};
+use super::forking::{self, Forking, Listing, Sharing, Unlisted};
 use super::kept::{self, Measured};
 use super::network;
 use super::pool::{self, Admission};
@@ -159,6 +160,8 @@ pub struct Setting {
     /// run ([`crate::first_answer`]), which wants the first red and not
     /// every red. A stage's run runs every program to its end.
     pub ends_at_red: bool,
+    /// The tests that start a process, each run alone.
+    pub forking: Forking,
 }
 
 /// The order a run's programs start in, as far as the machine has room for
@@ -263,8 +266,13 @@ pub fn steps(text: &str) -> Result<Vec<StepLine>, Error> {
 pub struct Pending {
     /// The cores it needs.
     pub need: f64,
-    /// Whether the machine's history has a passing run of it.
-    pub measured: bool,
+    /// Whether its need is known before it starts, so that it starts
+    /// without waiting for the one never measured before it to settle:
+    /// the machine's history has a passing run of it, or it is a test run
+    /// alone (`--test-threads 1`), whose threads are one test's, needing
+    /// what its program was measured at -- its share where that never
+    /// passed either (decision 0144, point 3, amended 2026-12-28).
+    pub known: bool,
 }
 
 /// The cores each of `jobs` programs at once is given of `cores`, whole,
@@ -337,14 +345,14 @@ pub fn admitted(
         let mut waiting = (0..pending.len()).filter(|index| !taken.contains(index));
         let fits = waiting
             .clone()
-            .find(|index| pending[*index].need <= free && (pending[*index].measured || ready));
+            .find(|index| pending[*index].need <= free && (pending[*index].known || ready));
         let Some(next) = fits.or_else(|| waiting.next().filter(|_| count == 0)) else {
             break;
         };
         taken.push(next);
         count += 1;
         free -= pending[next].need;
-        ready &= pending[next].measured;
+        ready &= pending[next].known;
     }
     taken
 }
@@ -448,11 +456,15 @@ struct Planned {
     recorded: Recorded,
     arguments: Vec<String>,
     network: Network,
+    /// Whether its tests share its process.
+    sharing: Sharing,
+    /// Why it is not started, where its program could not say its tests.
+    unlisted: Option<String>,
     key: String,
     log: PathBuf,
     need: f64,
-    /// Whether the machine's history has a passing run of it.
-    measured: bool,
+    /// Whether its need is known before it starts ([`Pending::known`]).
+    known: bool,
     deadline: Deadline,
     /// What it was doing when its deadline cut it, read before the first
     /// signal ([`stacks::record`]): none where its deadline did not.
@@ -479,7 +491,9 @@ impl Planned {
         writeln!(log, "     Running {}", self.recorded.program).map_err(written)?;
         let replaced = self.recorded.replaced();
         let file = Path::new(&self.recorded.directory).join(&self.recorded.program);
-        let refused = if !replaced.is_empty() {
+        let refused = if let Some(why) = &self.unlisted {
+            format!("not started: {why}")
+        } else if !replaced.is_empty() {
             format!(
                 "not started: {} was built again since cargo recorded it, by another step's build",
                 replaced.join(", ")
@@ -501,16 +515,15 @@ impl Planned {
             );
             // The jobserver's variables name the runner's descriptors,
             // which no program is handed: kept from it with them, and the
-            // driver's word that a job draws on it.
+            // driver's word that a job draws on it. The runner's word on
+            // the tests that start a process is handed in their place.
+            let mut environment = self.recorded.environment.clone();
+            environment.retain(|name, _| !pool::withheld(name));
+            environment.insert(forking::VARIABLE.to_owned(), self.sharing.word().to_owned());
             let program = Program::new(&words[0])
                 .args(&words[1..])
                 .current_dir(&self.recorded.directory)
-                .environment(
-                    self.recorded
-                        .environment
-                        .iter()
-                        .filter(|(name, _)| !pool::withheld(name)),
-                );
+                .environment(&environment);
             match program.start(&log, None) {
                 Ok(started) => {
                     self.state = State::Running(Box::new(started), Instant::now());
@@ -703,7 +716,7 @@ pub fn run(
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let share = counted(shared_out(cores, setting.jobs));
     let cores = counted(cores);
-    let mut programs = planned(setting, steps, (&known, &elsewhere), &own, share)?;
+    let mut programs = planned(setting, steps, (&known, &elsewhere), &own, share, output)?;
     // Noted from here on, once the programs are planned: a signal before
     // ends the runner as it would end any program, before it started one.
     note_signals(&[Signal::INT, Signal::TERM, Signal::HUP]).map_err(Error::Signals)?;
@@ -791,75 +804,106 @@ fn other_machines(times: &Path, say: &dyn Fn(String)) -> Vec<PathBuf> {
 }
 
 /// The programs of `steps`, each run of each recorded program as
-/// `setting`'s list says, with its need by `known`, the machine's history
-/// -- `share` where it never passed there -- and its deadline by `own`, the
-/// tree's, lengthened where the tree never ran it by `elsewhere`, its
-/// passing runs kept elsewhere ([`kept::elsewhere`]).
+/// `setting`'s lists say, with its need by `known`, the machine's history
+/// -- `share` where it never passed there; a test run alone that it never
+/// passed needs what its program was measured at (decision 0144, point 3,
+/// amended 2026-12-28) -- and its deadline by `own`, the tree's, lengthened
+/// where the tree never ran it by `elsewhere`, its passing runs kept
+/// elsewhere ([`kept::elsewhere`]). How long the programs a list names a
+/// test of took to list their tests is said to `output`.
 fn planned(
     setting: &Setting,
     steps: &[StepLine],
     (known, elsewhere): (&HashMap<String, Measured>, &HashMap<String, Vec<Timed>>),
     own: &HashMap<String, Measured>,
     share: f64,
+    output: &atomos_output::Output,
 ) -> Result<Vec<Planned>, Error> {
-    let mut programs: Vec<Planned> = Vec::new();
+    let mut each: Vec<(usize, Recorded)> = Vec::new();
     for (number, step) in steps.iter().enumerate() {
         for recorded in recorded::read(&step.recorded)? {
-            let runs = match step.network {
-                Network::Own => setting.bound.runs(&recorded),
-                Network::Machine => vec![super::bound::Run {
-                    arguments: recorded.arguments.clone(),
-                    network: Network::Machine,
-                }],
-            };
-            for run in runs {
-                let index = programs
-                    .iter()
-                    .filter(|program: &&Planned| program.step == number)
-                    .count();
-                programs.push(Planned {
-                    step: number,
-                    log: setting
-                        .results
-                        .join(format!("{}.{index}.program", step.number)),
-                    need: share,
-                    measured: false,
-                    deadline: Deadline {
-                        within: step.deadline,
-                        basis: Basis::Unmeasured,
-                    },
-                    record: None,
-                    key: String::new(),
-                    arguments: run.arguments,
-                    network: run.network,
-                    recorded: recorded.clone(),
-                    state: State::Waiting,
-                });
-            }
+            each.push((number, recorded));
         }
     }
-    // Each program's key, all taken at once; then its need by the
-    // machine's history and its deadline by the tree's.
+    let began = Instant::now();
+    let (split, listings) = split(setting, steps, &each);
+    if listings > 0 {
+        output.note(&format!(
+            "programs: {listings} program(s) with a test {} names listed their tests in {:.1} s, \
+             {} at once at most",
+            forking::LIST,
+            began.elapsed().as_secs_f64(),
+            setting.jobs
+        ));
+    }
+    let mut programs: Vec<Planned> = Vec::new();
+    for ((number, recorded), (runs, unlisted)) in each.into_iter().zip(split) {
+        for run in runs {
+            let index = programs
+                .iter()
+                .filter(|program: &&Planned| program.step == number)
+                .count();
+            programs.push(Planned {
+                step: number,
+                log: setting
+                    .results
+                    .join(format!("{}.{index}.program", steps[number].number)),
+                need: share,
+                known: false,
+                deadline: Deadline {
+                    within: steps[number].deadline,
+                    basis: Basis::Unmeasured,
+                },
+                record: None,
+                key: String::new(),
+                arguments: run.arguments,
+                network: run.network,
+                sharing: run.sharing,
+                unlisted: unlisted.clone(),
+                recorded: recorded.clone(),
+                state: State::Waiting,
+            });
+        }
+    }
+    // Each run's key and its program's as cargo recorded it, all taken at
+    // once; then its need by the machine's history and its deadline by the
+    // tree's.
     let named: Vec<(&str, &[String], Option<&str>)> = programs
         .iter()
-        .map(|program| {
-            (
-                program.recorded.program.as_str(),
-                program.arguments.as_slice(),
-                program
-                    .recorded
-                    .environment
-                    .get("CARGO_PKG_NAME")
-                    .map(String::as_str),
-            )
+        .flat_map(|program| {
+            let package = program
+                .recorded
+                .environment
+                .get("CARGO_PKG_NAME")
+                .map(String::as_str);
+            [
+                (
+                    program.recorded.program.as_str(),
+                    program.arguments.as_slice(),
+                    package,
+                ),
+                (
+                    program.recorded.program.as_str(),
+                    program.recorded.arguments.as_slice(),
+                    package,
+                ),
+            ]
         })
         .collect();
-    let keys = kept::keys_of(&named);
+    let mut keys = kept::keys_of(&named).into_iter();
     let empty = Measured::default();
-    for (program, key) in programs.iter_mut().zip(keys) {
+    for program in &mut programs {
+        let (Some(key), Some(whole)) = (keys.next(), keys.next()) else {
+            break;
+        };
         let runs = known.get(&key).unwrap_or(&empty);
-        program.need = runs.need(share);
-        program.measured = !runs.passed.is_empty();
+        let measured = !runs.passed.is_empty();
+        program.need = if measured || program.sharing == Sharing::Shared {
+            runs.need(share)
+        } else {
+            known.get(&whole).unwrap_or(&empty).need(share)
+        };
+        program.known = measured || program.sharing == Sharing::Alone;
         program.deadline = own.get(&key).unwrap_or(&empty).deadline(
             elsewhere.get(&key).map_or(&[], Vec::as_slice),
             steps[program.step].deadline,
@@ -868,6 +912,160 @@ fn planned(
         program.key = key;
     }
     Ok(programs)
+}
+
+/// A recorded program's runs, and why it is not started, where its
+/// program could not list its tests.
+type Split = (Vec<super::bound::Run>, Option<String>);
+
+/// The runs each recorded program of `each` -- its step's number beside it
+/// -- is split into as `setting`'s lists say, in the order of `each`, and
+/// why one is not started, where its program could not list its tests;
+/// beside them, how many programs listed their tests. A listing starts the
+/// program, an instrumented one in a coverage run: they are taken as many
+/// at once as the programs run at once (`setting.jobs`), each on a thread
+/// of its own.
+fn split(setting: &Setting, steps: &[StepLine], each: &[(usize, Recorded)]) -> (Vec<Split>, usize) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let listings = std::sync::atomic::AtomicUsize::new(0);
+    let (done, heard) = mpsc::channel();
+    std::thread::scope(|scope| {
+        for _ in 0..setting.jobs.clamp(1, each.len().max(1)) {
+            let done = done.clone();
+            let (next, listings) = (&next, &listings);
+            scope.spawn(move || {
+                loop {
+                    let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some((number, recorded)) = each.get(index) else {
+                        break;
+                    };
+                    let network = steps[*number].network;
+                    let runs = setting.bound.runs(&setting.forking, recorded, network, || {
+                        listings.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        listed(recorded, &setting.results)
+                    });
+                    let split = match runs {
+                        Ok(runs) => (runs, None),
+                        Err(why) => (
+                            vec![super::bound::Run {
+                                arguments: recorded.arguments.clone(),
+                                network,
+                                sharing: Sharing::Shared,
+                            }],
+                            Some(why.refusal()),
+                        ),
+                    };
+                    // The receiver outlives every thread of the scope.
+                    let _ = done.send((index, split));
+                }
+            });
+        }
+    });
+    drop(done);
+    let mut split: Vec<_> = heard.into_iter().collect();
+    split.sort_by_key(|(index, _)| *index);
+    (
+        split.into_iter().map(|(_, split)| split).collect(),
+        listings.into_inner(),
+    )
+}
+
+/// How long a program may take to list its tests.
+const LISTED_WITHIN: Duration = Duration::from_mins(2);
+
+/// The tests `recorded` has and runs as its step hands it its words, as it
+/// lists them itself (`--list`, libtest's, which chooses as a run does):
+/// or why it could not say. libtest's listing holds the ignored tests too,
+/// which a run asked for neither `--ignored` nor `--include-ignored` does
+/// not run: those its listing under `--ignored` names are taken away from
+/// those it runs. Its coverage counters, where it is measured, go to a
+/// file of `results`, which no report reads: a listing is no test.
+fn listed(recorded: &Recorded, results: &Path) -> Result<Listing, Unlisted> {
+    let every = listing(recorded, results, &[])?;
+    if recorded
+        .arguments
+        .iter()
+        .any(|word| word == "--ignored" || word == "--include-ignored")
+    {
+        return Ok(Listing {
+            asked: every.clone(),
+            every,
+        });
+    }
+    let ignored = listing(recorded, results, &["--ignored"])?;
+    Ok(Listing {
+        asked: every
+            .iter()
+            .filter(|test| !ignored.contains(test))
+            .cloned()
+            .collect(),
+        every,
+    })
+}
+
+/// The tests `recorded` lists, handed its step's words and `more`: each
+/// line `<name>: test`, as many as libtest's count after them says. Its
+/// words of its output alone -- `--quiet`, `-q`, `--format` -- are not
+/// handed, so that it says that count.
+fn listing(recorded: &Recorded, results: &Path, more: &[&str]) -> Result<Vec<String>, Unlisted> {
+    let mut environment = recorded.environment.clone();
+    if environment.contains_key("LLVM_PROFILE_FILE") {
+        environment.insert(
+            "LLVM_PROFILE_FILE".to_owned(),
+            results.join("listed-%p.profraw").display().to_string(),
+        );
+    }
+    let mut words = Vec::new();
+    let mut handed = recorded.arguments.iter();
+    while let Some(word) = handed.next() {
+        match word.as_str() {
+            "--quiet" | "-q" => {}
+            "--format" => {
+                handed.next();
+            }
+            _ if word.starts_with("--format=") => {}
+            _ => words.push(word.as_str()),
+        }
+    }
+    let said = Program::new(&recorded.program)
+        .args(words)
+        .args(more)
+        .arg("--list")
+        .current_dir(&recorded.directory)
+        .environment(&environment)
+        .output(LISTED_WITHIN)
+        .map_err(|error| Unlisted::Unrun {
+            why: atomos_error::said(&error),
+        })?;
+    if !said.exit.success() {
+        return Err(Unlisted::Failed {
+            status: said.exit.status().to_string(),
+            said: String::from_utf8_lossy(&said.errors).trim().to_owned(),
+        });
+    }
+    let output = String::from_utf8_lossy(&said.output);
+    let tests: Vec<String> = output
+        .lines()
+        .filter_map(|line| line.strip_suffix(": test"))
+        .map(str::to_owned)
+        .collect();
+    // libtest's last line: `<n> tests, <m> benchmarks`, `1 test` for one.
+    let counted = output.lines().rev().find_map(|line| {
+        let (count, _) = line.split_once(", ")?;
+        count
+            .strip_suffix(" tests")
+            .or_else(|| count.strip_suffix(" test"))?
+            .parse::<usize>()
+            .ok()
+    });
+    match counted {
+        Some(count) if count == tests.len() => Ok(tests),
+        Some(counted) => Err(Unlisted::Miscounted {
+            counted,
+            named: tests.len(),
+        }),
+        None => Err(Unlisted::Uncounted),
+    }
 }
 
 /// The programs' times kept in both histories; what could not be kept,
@@ -984,7 +1182,7 @@ fn supervised(
             .iter()
             .map(|index| Pending {
                 need: programs[*index].need,
-                measured: programs[*index].measured,
+                known: programs[*index].known,
             })
             .collect();
         let held: Vec<f64> = programs
@@ -1004,7 +1202,7 @@ fn supervised(
             program.start(&setting.driver)?;
             if let State::Running(started, _) = &program.state {
                 watched(started.id(), index, &ended)?;
-                if !program.measured {
+                if !program.known {
                     unmeasured = Some(index);
                 }
             }
@@ -1189,7 +1387,7 @@ fn written<'a>(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, HashMap};
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
@@ -1202,8 +1400,10 @@ mod tests {
     };
     use crate::deadline::{Basis, Deadline};
     use crate::process::Program;
-    use crate::programs::kept::{LEAST_NEED, Measured};
+    use crate::programs::forking::{Listing, Sharing, Unlisted};
+    use crate::programs::kept::{self, LEAST_NEED, Measured};
     use crate::programs::recorded::Recorded;
+    use crate::programs::stage::NOT_STARTED;
 
     /// Verifies: REQ-CI-6130. Technique: partition -- distances apart,
     /// equal with times and without, and a program the distances do not
@@ -1251,6 +1451,7 @@ mod tests {
             results: results.path().to_owned(),
             driver: PathBuf::from("/none"),
             bound: crate::programs::bound::MachineBound::default(),
+            forking: crate::programs::forking::Forking::default(),
             order: super::Order::Slowest,
             ends_at_red,
         };
@@ -1289,7 +1490,7 @@ mod tests {
             .iter()
             .map(|need| Pending {
                 need: *need,
-                measured: true,
+                known: true,
             })
             .collect()
     }
@@ -1418,10 +1619,12 @@ mod tests {
             ),
             arguments: Vec::new(),
             network: Network::Machine,
+            sharing: Sharing::Shared,
+            unlisted: None,
             key: "- build sleep 000000000000".to_owned(),
             log: PathBuf::from("/dev/null"),
             need: 1.0,
-            measured: true,
+            known: true,
             deadline: Deadline {
                 within: Duration::ZERO,
                 basis: Basis::Floor,
@@ -1514,11 +1717,11 @@ mod tests {
         assert!(!settled(ROOM.checked_sub(Duration::from_millis(1))));
         let never = Pending {
             need: 1.0,
-            measured: false,
+            known: false,
         };
         let timed = Pending {
             need: 1.0,
-            measured: true,
+            known: true,
         };
         assert_eq!(
             admitted(&[never, timed], &[1.0], &[0], 8.0, 4, false),
@@ -1550,6 +1753,404 @@ mod tests {
         assert_eq!(cut_short_longest(&[]), None);
     }
 
+    /// Verifies: REQ-CI-6131. Technique: fault-injection. Oracle:
+    /// specification. A program's own list of the tests its step's words
+    /// ask for, read from its `--list` without its words of output, its
+    /// ignored taken away unless the step runs them; its coverage counters
+    /// kept out of the report's files, where it is measured.
+    #[test]
+    fn a_program_lists_the_tests_its_step_asks_for_itself() {
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let listing = |script: &str, words: &[String], environment: &[(&str, &str)]| {
+            let mut arguments = vec!["-c".to_owned(), script.to_owned()];
+            arguments.extend(words.iter().cloned());
+            let recorded = Recorded::new(
+                "/bin/sh".to_owned(),
+                arguments,
+                "/".to_owned(),
+                environment
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                    .collect(),
+            );
+            super::listed(&recorded, results.path())
+        };
+        let owned = |words: &[&str]| -> Vec<String> {
+            words.iter().map(|word| (*word).to_owned()).collect()
+        };
+        // Its words and libtest's: `--ignored` names the ignored alone.
+        let script = "if [ \"$1\" = --ignored ]; then printf 'b::first: test\\n\\n1 test, 0 benchmarks\\n'; \
+                      else printf '%s: test\\nb::first: test\\nc: test\\nlong: benchmark\\n\\n3 tests, 1 benchmark\\n' \
+                      \"${LLVM_PROFILE_FILE-unmeasured}\"; fi; test \"$0\" = run";
+        let run = |words: &[&str]| -> Vec<String> {
+            ["run"]
+                .iter()
+                .chain(words)
+                .map(|word| (*word).to_owned())
+                .collect()
+        };
+        assert_eq!(
+            listing(script, &run(&["-q"]), &[("PATH", "/usr/bin:/bin")]),
+            Ok(Listing {
+                every: owned(&["unmeasured", "b::first", "c"]),
+                asked: owned(&["unmeasured", "c"]),
+            })
+        );
+        assert_eq!(
+            listing(
+                script,
+                &run(&["--format", "terse"]),
+                &[
+                    ("PATH", "/usr/bin:/bin"),
+                    ("LLVM_PROFILE_FILE", "/run/kept.profraw")
+                ]
+            ),
+            Ok(Listing {
+                every: vec![
+                    results
+                        .path()
+                        .join("listed-%p.profraw")
+                        .display()
+                        .to_string(),
+                    "b::first".to_owned(),
+                    "c".to_owned()
+                ],
+                asked: vec![
+                    results
+                        .path()
+                        .join("listed-%p.profraw")
+                        .display()
+                        .to_string(),
+                    "c".to_owned()
+                ],
+            })
+        );
+        // A step that runs the ignored: what it lists, whole.
+        assert_eq!(
+            listing(script, &run(&["--ignored"]), &[("PATH", "/usr/bin:/bin")]),
+            Ok(Listing {
+                every: owned(&["b::first"]),
+                asked: owned(&["b::first"]),
+            })
+        );
+    }
+
+    /// Verifies: REQ-CI-6131. Technique: fault-injection. Oracle:
+    /// specification. A listing that ends failed, names other than its
+    /// count, or has no count, and a program that cannot be started, each
+    /// said why.
+    #[test]
+    fn a_listing_that_fails_or_miscounts_is_said_why() {
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let listing = |script: &str, words: &[String], environment: &[(&str, &str)]| {
+            let mut arguments = vec!["-c".to_owned(), script.to_owned()];
+            arguments.extend(words.iter().cloned());
+            let recorded = Recorded::new(
+                "/bin/sh".to_owned(),
+                arguments,
+                "/".to_owned(),
+                environment
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                    .collect(),
+            );
+            super::listed(&recorded, results.path())
+        };
+        let run = |words: &[&str]| -> Vec<String> {
+            ["run"]
+                .iter()
+                .chain(words)
+                .map(|word| (*word).to_owned())
+                .collect()
+        };
+        assert_eq!(
+            listing(
+                "printf 'a: test\\nb: test\\n\\n1 test, 0 benchmarks\\n'",
+                &run(&["--include-ignored"]),
+                &[("PATH", "/usr/bin:/bin")]
+            ),
+            Err(Unlisted::Miscounted {
+                counted: 1,
+                named: 2
+            })
+        );
+        assert_eq!(
+            listing(
+                "printf '{\"type\": \"test\"}\\n'",
+                &run(&["--include-ignored"]),
+                &[("PATH", "/usr/bin:/bin")]
+            ),
+            Err(Unlisted::Uncounted)
+        );
+        assert_eq!(
+            listing("echo 'no such option' >&2; exit 3", &run(&[]), &[]),
+            Err(Unlisted::Failed {
+                status: "3".to_owned(),
+                said: "no such option".to_owned()
+            })
+        );
+        // A program that cannot be started.
+        let gone = super::listed(
+            &Recorded::new(
+                "/no-such-program".to_owned(),
+                Vec::new(),
+                "/".to_owned(),
+                std::collections::BTreeMap::new(),
+            ),
+            results.path(),
+        )
+        .expect_err("not started");
+        assert!(
+            matches!(&gone, Unlisted::Unrun { why } if why.contains("/no-such-program")),
+            "{gone:?}"
+        );
+    }
+
+    /// A step's programs, in a directory of the test's own: the list names
+    /// `b::first` of the planted crate's `lister`, a script the test writes.
+    struct Planting {
+        results: tempfile::TempDir,
+        setting: Setting,
+        lister: PathBuf,
+    }
+
+    impl Planting {
+        fn new() -> Self {
+            let results = tempfile::tempdir().expect("a directory of the test's own");
+            let list = results.path().join("forking-tests.tsv");
+            std::fs::write(
+                &list,
+                "# kind: data\n# columns:\tcrate\ttarget\ttest\tfeatures\twhy\n\
+                 planted\tbin/lister\tb::first\t-\tsh\n",
+            )
+            .expect("the list written");
+            let setting = Setting {
+                jobs: 4,
+                floor: Duration::from_secs(1),
+                ceiling: Duration::from_secs(60),
+                history: PathBuf::from("/none"),
+                times: PathBuf::from("/none"),
+                tier: "feature".to_owned(),
+                kept_with: Some("abc1234".to_owned()),
+                results: results.path().to_owned(),
+                driver: PathBuf::from("/none"),
+                bound: crate::programs::bound::MachineBound::default(),
+                forking: crate::programs::forking::Forking::read(&list).expect("the list read"),
+                order: super::Order::Slowest,
+                ends_at_red: false,
+            };
+            let lister = results.path().join("lister");
+            Self {
+                results,
+                setting,
+                lister,
+            }
+        }
+
+        /// `program` as cargo starts it, a binary of the planted crate.
+        fn start(program: &Path) -> Recorded {
+            let mut start = Recorded::new(
+                program.display().to_string(),
+                Vec::new(),
+                "/".to_owned(),
+                BTreeMap::from([
+                    ("CARGO_PKG_NAME".to_owned(), "planted".to_owned()),
+                    ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+                ]),
+            );
+            start.target = atomos_conformance::lists::identity::Target::of(&format!(
+                "bin/{}",
+                crate::programs::bound::program_name(&start.program)
+            ));
+            start
+        }
+
+        /// The lister's step, its program `script` and `more` after it,
+        /// planned by the machine's history `known`.
+        fn planned(
+            &self,
+            script: &str,
+            known: &HashMap<String, Measured>,
+            more: &[Recorded],
+        ) -> Vec<Planned> {
+            atomos_testkit::executable::write(
+                &self.lister,
+                format!("#!/bin/sh\n{script}\n"),
+                0o755,
+            );
+            let recorded = self.results.path().join("0.recorded");
+            let mut programs = vec![Self::start(&self.lister)];
+            programs.extend(more.iter().cloned());
+            crate::programs::recorded::write(&recorded, &programs).expect("recorded");
+            super::planned(
+                &self.setting,
+                &[StepLine {
+                    number: "0".to_owned(),
+                    deadline: Duration::from_secs(60),
+                    recorded,
+                    network: Network::Own,
+                }],
+                (known, &HashMap::new()),
+                &HashMap::new(),
+                1.0,
+                &atomos_output::Output::new(false),
+            )
+            .expect("planned")
+        }
+    }
+
+    /// The lister's answer: `a` and `b::first`, neither ignored.
+    const BOTH: &str = "if [ \"$1\" = --ignored ]; then printf '\\n0 tests, 0 benchmarks\\n'; \
+                        else printf 'a: test\\nb::first: test\\n\\n2 tests, 0 benchmarks\\n'; fi";
+
+    /// Verifies: REQ-CI-6131, REQ-CI-6203. Technique: fault-injection.
+    /// Oracle: specification. A step's program with a listed test, planned
+    /// as the runner runs it: its other tests side by side, told so, the
+    /// listed one alone, told so; one whose tests cannot be listed, and one
+    /// that lacks its listed test, planned once, kept from starting, saying
+    /// why.
+    #[test]
+    fn a_program_with_a_listed_test_is_planned_apart_or_kept_from_starting() {
+        let planting = Planting::new();
+        let apart = planting.planned(BOTH, &HashMap::new(), &[]);
+        let words = |words: &[&str]| -> Vec<String> {
+            words.iter().map(|word| (*word).to_owned()).collect()
+        };
+        assert_eq!(
+            apart
+                .iter()
+                .map(|program| (
+                    program.arguments.clone(),
+                    program.sharing,
+                    program.unlisted.clone()
+                ))
+                .collect::<Vec<_>>(),
+            vec![
+                (words(&["--skip", "b::first"]), Sharing::Shared, None),
+                (
+                    words(&["b::first", "--exact", "--test-threads", "1"]),
+                    Sharing::Alone,
+                    None
+                ),
+            ]
+        );
+        let kept_from_starting =
+            planting.planned("echo 'no such option' >&2; exit 3", &HashMap::new(), &[]);
+        assert_eq!(kept_from_starting.len(), 1);
+        assert_eq!(kept_from_starting[0].arguments, Vec::<String>::new());
+        assert_eq!(
+            kept_from_starting[0].unlisted.as_deref(),
+            Some(
+                "its tests that start a process (ci/forking-tests.tsv) run each alone, and the \
+                 program could not list the tests its step asks for: its listing ended with \
+                 status 3: no such option"
+            )
+        );
+        let lacking = planting.planned(
+            "printf 'a: test\\n\\n1 test, 0 benchmarks\\n'",
+            &HashMap::new(),
+            &[],
+        );
+        assert_eq!(lacking.len(), 1);
+        assert_eq!(
+            lacking[0].unlisted.as_deref(),
+            Some(
+                "its tests that start a process (ci/forking-tests.tsv) run each alone, and the \
+                 list names tests it does not have: b::first: a test renamed or taken away has \
+                 its row renamed or taken away in the same change"
+            )
+        );
+    }
+
+    /// Verifies: REQ-CI-611. Technique: equivalence partitioning of the
+    /// machine's history -- empty, the program measured whole. Oracle:
+    /// decision 0144 point 3, amended 2026-12-28: a test run alone is known
+    /// before it starts, needing what its program was measured at, its
+    /// share where that never passed, while a run beside others the
+    /// history never measured is not; the history knows a run beside others
+    /// by its program's words, its skips aside.
+    #[test]
+    fn a_test_run_alone_needs_what_its_program_was_measured_at_and_waits_for_none() {
+        let planting = Planting::new();
+        let needs = |known: &HashMap<String, Measured>| -> Vec<(bool, f64)> {
+            planting
+                .planned(BOTH, known, &[])
+                .iter()
+                .map(|program| (program.known, program.need))
+                .collect()
+        };
+        assert_eq!(needs(&HashMap::new()), [(false, 1.0), (true, 1.0)]);
+        let whole = kept::keys_of(&[(
+            planting.lister.display().to_string().as_str(),
+            &[][..],
+            Some("planted"),
+        )])
+        .remove(0);
+        let measured = HashMap::from([(
+            whole,
+            Measured {
+                passed: vec![(2.0, 3.0)],
+                timed: Vec::new(),
+            },
+        )]);
+        assert_eq!(needs(&measured), [(true, 3.0), (true, 3.0)]);
+    }
+
+    /// Verifies: REQ-CI-6203. Technique: scenario. Oracle: specification.
+    /// The programs of a step, listed or not, planned in cargo's order,
+    /// their listings taken at once.
+    #[test]
+    fn a_step_s_programs_are_planned_in_cargo_s_order_their_listings_at_once() {
+        let planting = Planting::new();
+        let others: Vec<Recorded> = (0..6)
+            .map(|number| Planting::start(&planting.results.path().join(format!("other-{number}"))))
+            .collect();
+        let ordered: Vec<String> = planting
+            .planned(BOTH, &HashMap::new(), &others)
+            .iter()
+            .map(|program| program.recorded.program.clone())
+            .collect();
+        let mut wanted = vec![planting.lister.display().to_string(); 2];
+        wanted.extend(others.iter().map(|other| other.program.clone()));
+        assert_eq!(ordered, wanted);
+    }
+
+    /// Verifies: REQ-CI-6131. Technique: scenario. Oracle: specification.
+    /// A program whose tests could not be listed is not started: its log
+    /// says why, and it ends as one that could not start.
+    #[test]
+    fn a_program_that_cannot_list_its_tests_is_not_started_saying_why() {
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let mut program = Planned {
+            unlisted: Some(
+                Unlisted::Failed {
+                    status: "3".to_owned(),
+                    said: "no such option".to_owned(),
+                }
+                .refusal(),
+            ),
+            ..ended(results.path(), 0, State::Waiting)
+        };
+        program
+            .start(Path::new("/no-such-driver"))
+            .expect("its log written");
+        assert!(matches!(
+            program.state,
+            State::Ended {
+                status: Status::Exited(status),
+                spawned: false,
+                ..
+            } if status == i32::from(NOT_STARTED)
+        ));
+        let log = std::fs::read_to_string(results.path().join("0.0.program")).expect("its log");
+        assert_eq!(
+            log,
+            "     Running /bin/sh\nnot started: its tests that start a process \
+             (ci/forking-tests.tsv) run each alone, and the program could not list the tests \
+             its step asks for: its listing ended with status 3: no such option\n"
+        );
+    }
+
     /// A program of a step that ended so, its log in `results`.
     fn ended(results: &Path, index: usize, state: State) -> Planned {
         let log = results.join(format!("0.{index}.program"));
@@ -1566,10 +2167,12 @@ mod tests {
             ),
             arguments: Vec::new(),
             network: Network::Machine,
+            sharing: Sharing::Shared,
+            unlisted: None,
             key: String::new(),
             log,
             need: 1.0,
-            measured: true,
+            known: true,
             deadline: Deadline {
                 within: Duration::from_secs(60),
                 basis: Basis::Floor,
@@ -1616,6 +2219,7 @@ mod tests {
             bound: crate::programs::bound::MachineBound::default(),
             order: super::Order::Slowest,
             ends_at_red: false,
+            forking: crate::programs::forking::Forking::default(),
         };
         let lines = history_lines(&setting("feature"), "abc1234", &programs).expect("written");
         assert_eq!(lines.lines().count(), 1, "{lines}");
@@ -1666,6 +2270,7 @@ mod tests {
             bound: crate::programs::bound::MachineBound::default(),
             order: super::Order::Slowest,
             ends_at_red: false,
+            forking: crate::programs::forking::Forking::default(),
         };
         let history = results.path().join("history.tsv");
         let times = results.path().join("times.tsv");
@@ -1735,6 +2340,7 @@ mod tests {
             results: results.path().to_owned(),
             driver: PathBuf::from("/none"),
             bound: crate::programs::bound::MachineBound::default(),
+            forking: crate::programs::forking::Forking::default(),
             order: super::Order::Nearest(std::collections::BTreeMap::new()),
             ends_at_red: true,
         };
@@ -2026,7 +2632,7 @@ mod tests {
                 .iter()
                 .map(|index| Pending {
                     need: need(&case.programs[*index]),
-                    measured: case.programs[*index].median.is_some(),
+                    known: case.programs[*index].median.is_some(),
                 })
                 .collect();
             let held: Vec<f64> = live

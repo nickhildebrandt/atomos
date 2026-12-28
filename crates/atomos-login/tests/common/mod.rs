@@ -451,6 +451,32 @@ impl Bed {
     }
 }
 
+/// A bed's end waits for the programs its stack started: a module's
+/// program whose step the daemon gave up on -- the sleeper -- runs on to
+/// its own end, a child of the test's process, and the program the test
+/// is part of leaves nothing running as it ends. It waits only where the
+/// runner says the test runs in its process alone
+/// ([`atomos_testkit::sharing::ALONE`]): there every process under the
+/// test's process is the test's own. Beside other tests -- an untold
+/// `cargo test` -- what is found there may be another test's, which no
+/// bed waits for: the program runs on past it. A test that has already
+/// failed is not failed again.
+impl Drop for Bed {
+    fn drop(&mut self) {
+        let told = std::env::var(atomos_testkit::sharing::TEST_PROCESS);
+        if told.as_deref() != Ok(atomos_testkit::sharing::ALONE) {
+            return;
+        }
+        for process in atomos_testkit::processes::descendants(std::process::id()) {
+            let ended =
+                atomos_testkit::processes::ended_within(process, Timeout::Answer.duration());
+            if !std::thread::panicking() {
+                assert_eq!(ended, Ok(true), "the stack's program {process} ends");
+            }
+        }
+    }
+}
+
 /// The frame of a call of the interface's `method` with `parameters`, an
 /// object, and the NUL that ends it.
 pub(crate) fn frame(method: &str, parameters: &Value) -> Vec<u8> {
