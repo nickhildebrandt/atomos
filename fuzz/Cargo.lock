@@ -1143,6 +1143,7 @@ dependencies = [
  "atomos-instance-channel",
  "atomos-instance-listener",
  "atomos-intake",
+ "atomos-intrusion-rules",
  "atomos-ip-address",
  "atomos-ipp",
  "atomos-jbig2",
@@ -1527,6 +1528,16 @@ dependencies = [
  "atomos-json",
  "jiff",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-intrusion-rules"
+version = "0.1.0"
+dependencies = [
+ "atomos-ip-address",
+ "atomos-text-location",
+ "hex",
  "thiserror",
 ]
 
