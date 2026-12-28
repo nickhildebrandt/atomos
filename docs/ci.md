@@ -1593,12 +1593,14 @@ each machine fetches, the entries of its steps the cache keeps that no
 record reaches (BT-6) --, the synthetic heavy user project's growth, and
 the absolute budgets the `budgets` stage judges: the archive reader's first
 entry, the camera's 1080p conversion, the confinement's start and the
-picture loader's first frame. The budgets still written elsewhere -- the
-apps' start bounds of the desktop's R22.9, the fuzz seed's budget and the
-tests' durations (`ci/test-durations.tsv`) -- move into it by roadmap
-M0.391; a new budget is a row of it. Its classes are rule 45's: a
+picture loader's first frame -- and, judged on every gate, that first
+frame's decodes of its picture, one each (roadmap M0.504). The budgets
+still written elsewhere -- the apps' start bounds of the desktop's R22.9,
+the fuzz seed's budget and the tests' durations
+(`ci/test-durations.tsv`) -- move into it by roadmap M0.391; a new budget
+is a row of it. Its classes are rule 45's: a
 **count gate** (steps, bytes, packages, frames, system calls, files,
-entries, an exponent; `= n`, `<= n` or `level`), a **cpu gate**
+entries, decodes, an exponent; `= n`, `<= n` or `level`), a **cpu gate**
 (processor seconds; `<= n` or `level`, the judge's moving level), an **A/B
 regression** (the bench's version before against the candidate; `+n %`)
 and a **measurement** (a person's wait on the wall clock, recorded on a
