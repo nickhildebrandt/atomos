@@ -91,6 +91,8 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     assert_eq!(
         held,
         [
+            Purpose::SshKeyAgreement,
+            Purpose::SshCiphersAndMacs,
             Purpose::PppAuthentication,
             Purpose::LongLivedAead,
             Purpose::SealedObjects,
@@ -118,6 +120,22 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             "{purpose:?}"
         );
     }
+    // SSH's signatures are planned for the host key alone, which moves into
+    // the TPM (D-20261225-0413-7): what the code does today, Ed25519 for
+    // every key, is the SSH profile's, the one sshd and the clients read.
+    let row = Purpose::SshSignatures.row();
+    let Status::Planned {
+        today: Some(Profile::SshSignatures(today)),
+        row: "M4.24",
+        ..
+    } = row.status
+    else {
+        panic!(
+            "SSH's signatures are planned for the host key: {:?}",
+            row.status
+        );
+    };
+    assert_eq!(*today, policy::SSH);
     // HKDF is built as its row says, the P-384 scalar with it, and planned
     // for what is still done beside it: the vault's map of a key between
     // curves (item 3).
@@ -160,6 +178,40 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
         Profile::Mac(&policy::MAC).parameters().as_deref(),
         Some("a key of any length the protocol gives; compared in constant time; 256-bit tags")
     );
+}
+
+/// Verifies: REQ-CRYPTO-4. Technique: partition (the planned SSH
+/// signatures' row). Oracle: specification (what sshd and the clients are
+/// given today, `policy::SSH`).
+/// What SSH's signatures do today, the profile the planned row names,
+/// says Ed25519 for every key -- each list as sshd and the clients are
+/// given it -- and is not the row's words, which the TPM's host key
+/// amends.
+#[test]
+fn ssh_s_signatures_say_what_the_code_does_today_and_not_the_row() {
+    let row = Purpose::SshSignatures.row();
+    let Status::Planned {
+        today: Some(today @ Profile::SshSignatures(_)),
+        ..
+    } = row.status
+    else {
+        panic!("SSH's signatures are planned: {:?}", row.status);
+    };
+    assert_eq!(
+        today.primary(),
+        "host keys ssh-ed25519-cert-v01@openssh.com,ssh-ed25519; persons' keys \
+         ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
+         sk-ssh-ed25519-cert-v01@openssh.com; authorities ssh-ed25519"
+    );
+    assert_eq!(
+        today.parameters().as_deref(),
+        Some(
+            "a machine's own keys ssh-ed25519 alone, the backup's host key and its machines' \
+             keys among them; RSA, ECDSA and DSA refused"
+        )
+    );
+    assert_ne!(today.primary(), row.primary);
+    assert_ne!(today.parameters().as_deref(), Some(row.parameters));
 }
 
 /// Verifies: REQ-CRYPTO-4. Technique: scenario (each held profile's code
