@@ -18,6 +18,11 @@ needs = ["atomos-realtime"]
 profile = "release-compositor"
 role = "service"
 serves = ["Compositor"]
+# The features only a test's build turns on, never a program's: the lock
+# role granted a desktop's session by its tests (`lock-role`, roadmap
+# M22.109); the `deps` stage's rule C-CRYPTO-3 holds every other build
+# root to leave it off.
+testing-only = ["lock-role"]
 undumpable = true
 
 [package.metadata.atomos.origin]
@@ -171,8 +176,8 @@ atomos-bus = { workspace = true }
 atomos-bus-policy = { workspace = true }
 # The crate's own tests, with the test's way in a program never has: the
 # lock role granted a desktop's session though no unit of its image has it
-# (`harness`, roadmap M22.109).
-atomos-compositor = { features = ["harness"], workspace = true }
+# (`lock-role`, roadmap M22.109).
+atomos-compositor = { features = ["lock-role"], workspace = true }
 # The frame records the compositor says read by their one definition's
 # reader, the fluidity harness's (FL-15, decision 0225), which the
 # compositor's copy of their definition is held to.
@@ -213,7 +218,7 @@ wayland-client = { workspace = true }
 # it, until the lock screen's unit has it (roadmap M22.109, whose block
 # 06-lockclient1 removes it). Only this crate's tests turn it on: no
 # program is built with it.
-harness = []
+lock-role = []
 
 [lints]
 workspace = true

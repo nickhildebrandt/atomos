@@ -49,7 +49,7 @@ atomos-testkit = { workspace = true }
 # The reference compositor the holder is tested against end to end: the
 # clipboard, data-control and the history's own global on the one
 # selection core the compositor serves them on.
-atomos-wayland = { features = ["harness"], workspace = true }
+atomos-wayland = { features = ["reference"], workspace = true }
 # The reference compositor's display.
 atomos-wayland-server = { workspace = true }
 # The property of the keeping over any chunking of a copy (§7a).

@@ -738,9 +738,9 @@ pub(crate) fn place_of(directory: &str, package: &str, manifest: &toml::Table) -
 
 /// Whether `manifest` says a place in `[package.metadata.atomos]`: a
 /// `domain` or a `renamed`, the keys [`Declaration::read`] reads -- the
-/// section's other keys, the facts of the crate's program and its fence
-/// of features for the fuzz targets or the tests (`fuzzing-only`,
-/// `testing-only`, C-CRYPTO-3), stay after the move.
+/// section's other keys, the facts of the crate's program and its fences
+/// of its test-only surface (`fuzzing-only` and `testing-only`, C-CRYPTO-3),
+/// stay after the move.
 fn declares_a_place(manifest: &toml::Table) -> bool {
     manifest
         .get("package")

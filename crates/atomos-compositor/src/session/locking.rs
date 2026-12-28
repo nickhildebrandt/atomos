@@ -74,8 +74,9 @@ impl<S: Screen> Session<S> {
     /// lock screen's unit, roadmap M22.109, whose block removes this). It
     /// only ever adds the lock -- a kiosk's and a greeter's session still
     /// have none --, and never takes one away. Built only with the crate's
-    /// `harness` feature, which only its tests turn on: no program has it.
-    #[cfg(feature = "harness")]
+    /// `lock-role` feature, which only its tests turn on: no program has
+    /// it.
+    #[cfg(feature = "lock-role")]
     pub fn grant_lock_role(&mut self) {
         self.lock_standing.role_granted = true;
     }

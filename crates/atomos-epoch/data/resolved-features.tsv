@@ -733,7 +733,7 @@ workspace-tests	atomos-code-coverage 0.1.0	-
 workspace-tests	atomos-colour 0.1.0	-
 workspace-tests	atomos-compliance 0.1.0	-
 workspace-tests	atomos-composition 0.1.0	-
-workspace-tests	atomos-compositor 0.1.0	harness
+workspace-tests	atomos-compositor 0.1.0	lock-role
 workspace-tests	atomos-compositor-interface 0.1.0	-
 workspace-tests	atomos-concordance 0.1.0	-
 workspace-tests	atomos-config 0.1.0	recommended

@@ -18,7 +18,8 @@ afl = "0.18.2"
 # object (`read_acme_request`, `read_acme_problem`,
 # `read_device_attestation`), and the server half driven by a client whose
 # requests are read from the input, against the reference store of its
-# `harness` feature (`drive_acme_server`).
+# `harness` feature (`drive_acme_server`), which no build root of the main
+# workspace turns on (`fuzzing-only`, C-CRYPTO-3).
 atomos-acme = { path = "../crates/atomos-acme", features = ["harness"] }
 # A ZIP entry's kind, as atomos's own formats name it (`serve_archive`),
 # and a member's name, read by the one checked name (`read_member_name`).
@@ -27,7 +28,8 @@ atomos-archive = { path = "../crates/atomos-archive" }
 # (`read_tar`, `read_zip`, `read_rar`, `read_rar_headers`, `read_rar_volumes`,
 # `read_ar`, and OSV's archive in `read_vulnerability_feeds`); RAR's decoders
 # each alone through the `harness` feature's ways in (`decode_rar4`, `decode_rar5`,
-# `decode_ppmd`, `decode_rar_parts`), past the headers' CRCs.
+# `decode_ppmd`, `decode_rar_parts`), past the headers' CRCs: `fuzzing-only`,
+# C-CRYPTO-3.
 atomos-archive-read = { path = "../crates/atomos-archive-read", features = ["harness"] }
 # BlueZ's objects followed as Settings follows them
 # (`follow_bluez_objects`, decision 0226).
@@ -181,8 +183,8 @@ atomos-conformance = { path = "../crates/atomos-conformance" }
 # segments, opened (`read_sealed_object`); a machine's
 # declared cryptographic exceptions (`read_cryptographic_exceptions`); the
 # binder of the link's pre-shared key, written by its fuzz targets' way past
-# it (`read_quic_handshake`), a harness no build of the main workspace
-# turns on (`fuzzing-only`, C-CRYPTO-3); TLS's client and server, each
+# it (`read_quic_handshake`), a harness no build root of the main
+# workspace turns on (`fuzzing-only`, C-CRYPTO-3); TLS's client and server, each
 # handshaking with a peer that is the input (`connect_tls`, `accept_tls`);
 # and the root Mozilla's content signatures are verified to
 # (`read_remote_settings_changeset`).
@@ -802,7 +804,8 @@ atomos-encoding = { path = "../crates/atomos-encoding" }
 atomos-qr = { path = "../crates/atomos-qr" }
 # A recovery code of every kind as a person types it back from paper, read
 # by the one engine of every recovery code (`read_recovery_code`), and
-# with its check words recomputed by the harness, past them.
+# with its check words recomputed by the harness, past them (`fuzzing-only`,
+# C-CRYPTO-3).
 atomos-recovery = { path = "../crates/atomos-recovery", features = ["harness"] }
 # The messages between the Archive Manager's engine and its reader
 # (`read_archive_answer`, `serve_archive`).
@@ -820,7 +823,7 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # DMA-BUF buffer a client asks for, as the protocol checks it
 # (`check_dmabuf_params`); and each protocol driven from a client's side
 # against the crate's reference compositor (`drive_*`, the `harness`
-# feature).
+# feature, `fuzzing-only`, C-CRYPTO-3).
 atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # The machine's keyboard layout, its input devices' keys, the theme's
 # pointer image and the firmware's logo, as the compositor reads them
