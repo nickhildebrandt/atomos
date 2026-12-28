@@ -861,6 +861,103 @@ fn a_server_back_renews_the_turn_and_gives_it_back_once_its_start_is_marked_good
     }
 }
 
+/// k3s's client of etcd, handed to the units that ask the cluster's
+/// quorum from k3s's files, and a default in place of each where k3s has
+/// not made it.
+///
+/// Requirement: roadmap M5.244 -- the admission, the renewal and the
+/// rejoin start on a server whose k3s has not made its client of etcd,
+/// and their program says which file; where k3s has made it, they are
+/// handed it, and a credential of the same name the machine was handed
+/// at its start stands in for none (decision 0337); and the three are
+/// written from one declaration, which `updates:quorum_uncredentialed`
+/// reads a copy of the renewal of. Technique: specification-based, each
+/// credential line of the three units read against systemd's rules for
+/// a source that does not read, the files against those k3s keeps, the
+/// image's credential stores holding nothing of them, and the three
+/// units' user and walls against one another.
+/// Oracle: systemd.exec(5) -- `LoadCredential=` by an absolute path reads
+/// that file and no store, and one that does not read fails the unit
+/// unless a `SetCredential=` of its name stands beside it, which "will
+/// act as default"; `config_parse_set_credential` of systemd 257
+/// (`src/core/load-fragment.c`) refuses an empty one in a unit file.
+#[test]
+fn the_units_that_ask_etcd_load_k3s_s_files_by_path_with_a_default_beside_each() {
+    let rootfs = written_of(&clustered());
+    let sentence = atomos_secret::credential::NOT_GIVEN;
+    for name in [ADMISSION, RENEWAL, REJOIN] {
+        let text = unit(&rootfs, name);
+        let loaded: Vec<&str> = text
+            .lines()
+            .filter(|line| line.contains("Credential"))
+            .collect();
+        assert_eq!(
+            loaded,
+            ETCD_CREDENTIALS
+                .iter()
+                .map(|(credential, file)| format!("LoadCredential={credential}:{file}"))
+                .chain(
+                    ETCD_CREDENTIALS
+                        .iter()
+                        .map(|(credential, _)| format!("SetCredential={credential}:{sentence}"))
+                )
+                .collect::<Vec<_>>(),
+            "{name}"
+        );
+    }
+    // The files k3s keeps its client of etcd in, as the k3s module
+    // names its directory; and nothing of them in a credential store,
+    // which a credential loaded by its name would be looked up in.
+    for (name, file) in ETCD_CREDENTIALS {
+        assert!(
+            file.starts_with(&format!("{}/etcd/", atomos_config::project::K3S_TLS)),
+            "{file}"
+        );
+        for store in ["/etc/credstore", "/run/credstore", "/usr/lib/credstore"] {
+            assert!(!rootfs.exists(&format!("{store}/{name}")), "{store}/{name}");
+        }
+    }
+    // The three of one declaration: the same user and the same walls,
+    // so that what `updates:quorum_uncredentialed` reads in a copy of
+    // the renewal is what each is handed and how each is confined.
+    let declared = |name: &str| {
+        let text = unit(&rootfs, name);
+        let walls = text.split_once("# Decided by atomos").map(|(_, walls)| {
+            walls
+                .split("\n[Install]")
+                .next()
+                .unwrap_or(walls)
+                .to_owned()
+        });
+        let who: Vec<String> = text
+            .lines()
+            .filter(|line| line.starts_with("User=") || line.starts_with("Group="))
+            .map(str::to_owned)
+            .collect();
+        (who, walls)
+    };
+    let renewal = declared(RENEWAL);
+    assert!(renewal.1.is_some(), "{}", unit(&rootfs, RENEWAL));
+    for name in [ADMISSION, REJOIN] {
+        assert_eq!(declared(name), renewal, "{name}");
+    }
+    // And the renewal, which that claim copies, starts nothing as its
+    // run ends, whatever it ends with: a copy of it started by hand
+    // takes no step of the updater's.
+    let text = unit(&rootfs, RENEWAL);
+    for starts in [
+        "OnSuccess=",
+        "OnFailure=",
+        "SuccessAction=",
+        "FailureAction=",
+    ] {
+        assert!(
+            !text.lines().any(|line| line.starts_with(starts)),
+            "{starts}:\n{text}"
+        );
+    }
+}
+
 /// The slots' udev rules.
 ///
 /// Requirement: decision 0067 -- the slots' partitions are linked by where
@@ -1311,6 +1408,52 @@ fn systemd_verifies_every_line_of_the_units_that_start_the_machine_again() {
             .any(|line| line.contains(REBOOT) && line.contains("ConditionDirectoryEmty")),
         "{said:?}"
     );
+}
+
+/// The units that ask the cluster's etcd, read by systemd.
+///
+/// Requirement: roadmap M5.244 -- the admission, the renewal and the
+/// rejoin start on a server whose k3s has not made its client of etcd:
+/// every credential line of theirs is one systemd reads from a unit
+/// file, the default beside each among them. Technique: the three units
+/// of a server of a cluster, and a mutant -- each default empty, the
+/// form the units had before, which started only a transient unit
+/// (measurement 0114, run 8, amended 2026-12-27) -- that systemd reads
+/// past. Oracle: `systemd-analyze verify`, systemd's own reader, whose
+/// `SetCredential=` refuses a value that is empty.
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_every_line_of_the_units_that_ask_etcd() {
+    let rootfs = written_of(&clustered());
+    let read = |name: &str| (name.to_owned(), unit(&rootfs, name));
+    let asking = [ADMISSION, RENEWAL, REJOIN];
+    // The reboot beside them, which the admission starts on its success.
+    let units: Vec<(String, String)> = asking.into_iter().chain([REBOOT]).map(read).collect();
+    assert_eq!(unread_settings(&units), Vec::<String>::new());
+    let sentence = atomos_secret::credential::NOT_GIVEN;
+    let emptied: Vec<(String, String)> = units
+        .into_iter()
+        .map(|(name, text)| {
+            let text = ETCD_CREDENTIALS.iter().fold(text, |text, (credential, _)| {
+                text.replace(
+                    &format!("SetCredential={credential}:{sentence}\n"),
+                    &format!("SetCredential={credential}:\n"),
+                )
+            });
+            (name, text)
+        })
+        .collect();
+    let said = unread_settings(&emptied);
+    for name in asking {
+        for (credential, _) in ETCD_CREDENTIALS {
+            assert!(
+                said.iter().any(|line| line.contains(name)
+                    && line.contains("Invalid syntax")
+                    && line.contains(&format!("{credential}:"))),
+                "{name} {credential}: {said:?}"
+            );
+        }
+    }
 }
 
 /// The drop-in laid over emergency and rescue mode, read by systemd.
