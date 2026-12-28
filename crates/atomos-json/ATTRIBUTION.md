@@ -78,10 +78,33 @@ serde_json says so in its header, naming the file it follows.
   `&str`'s string with escapes is decoded into a `String` of the reader's
   own, which needs no second check as text where upstream skips the check
   by `unsafe`; the scratch is emptied at a string's first escape, not
-  before every string; the stream's counter counts bytes as upstream's
-  does, and the bytes that continue a character, which stand in strings
-  alone, are counted by the string's reader and handed over when the
-  string ends.
+  before every string, and the empty run between two escapes is not
+  copied; the stream's counter counts bytes as upstream's does, and the
+  bytes that continue a character, which stand in strings alone, are
+  counted in the scratch space in one pass when a string read ends, less
+  those its escapes decoded to (byte by byte where a string is passed
+  over), and handed over then; the stream's next byte is inlined into
+  each loop that reads a string; an ASCII code point of a `\u` escape is
+  pushed as its byte, inlined; the writer takes a run of escaped bytes
+  without scanning again, and writes each escape as a slice of a length
+  the compiler knows, a control character's from a table at six times its
+  value, any other's from one at twice it, chosen by one branch (the
+  profile of measurement 0444 of 2026-12-28, roadmap M3.333).
+- **Every count an input drives holds in the shipped profile**, whose
+  overflow checks stop a program where upstream's build wraps (R96-9,
+  roadmap M3.333): a fraction's count of digits is an `i64`, a written
+  exponent added to it there, the sum saturated at the bounds of an `i32`
+  once, in the function that makes the float (a count saturating at each
+  digit read the floats at 0.956 of `serde_json`'s speed from a `&str`
+  against 0.984 with the wide count, 0.960 against 1.008 from a `&[u8]`:
+  measurement 0444, ten rounds of each in turn), so `0.`, 2^31 + 1 zeros
+  and a one read as 0.0, and with `e2147483647` after them as 0.001, where
+  upstream wrapped the count and refused both as out of range; a
+  fraction's leading zeros
+  before a significand longer than 64 bits are kept as a shift of the
+  exponent, never written out as digits; and a refusal of nesting leaves
+  the depth as it was, where upstream lowered it below the refused level,
+  so that a deserializer read again keeps its bound of 128.
 - **`Error::fault`**, atomos's own: the one wording of a JSON fault by its
   category, never what was read (the coordinator's ruling of 2026-12-27),
   beside upstream's `classify`.
@@ -92,9 +115,9 @@ serde_json says so in its header, naming the file it follows.
   alike; the byte-wise `\u` decoding is the reader trait's default, which
   the stream reader takes and the slice reader overrides, instead of a
   copy in the stream reader and a delegating one in the `&str` reader,
-  which never runs; the hexadecimal digit table is one literal table, its
-  digits shifted where they are combined, instead of two tables a
-  `const fn` built at compile time; in `src/lexical`, upstream's
+  which never runs; the hexadecimal digit tables are two literal tables, the
+  second's values 16 times the first's as upstream's are, instead of two
+  tables a `const fn` built at compile time; in `src/lexical`, upstream's
   `large_powers.rs` and `large_powers64.rs` (the large powers of 5) and
   the big-integer addition, subtraction and Karatsuba multiplication only
   they used: upstream takes them once a big integer and the power come to
@@ -397,6 +420,14 @@ These have no upstream counterpart:
   `read.rs::a_number_parses_from_its_text_alone`,
   `read.rs::a_refusal_s_fault_is_the_wording_of_its_category`,
   `read.rs::a_unicode_escape_takes_every_hexadecimal_digit_and_no_other`,
+  `read.rs::a_read_after_a_refusal_of_nesting_has_its_whole_depth`,
+  `read.rs::an_exponent_below_the_least_i32_reads_as_zero`,
+  `read.rs::a_fraction_longer_than_an_i32_counts_scales_by_its_exponent`,
+  `read.rs::a_long_fraction_longer_than_an_i32_counts_scales_by_its_exponent`,
+  `read.rs::a_string_s_escapes_count_as_they_stand_in_the_input`,
+  `write.rs::every_ascii_character_is_written_as_serde_json_writes_it`,
+  `floats.rs::a_fraction_s_leading_zeros_before_a_long_significand_scale_it`,
+  the unit tests of `de.rs`,
   `value.rs::the_json_macro_panics_on_a_value_that_is_no_json`,
   `math::zero_is_the_big_integer_of_no_limbs`,
   `math::the_longer_big_integer_is_the_greater` and
