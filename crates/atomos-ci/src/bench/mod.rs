@@ -69,9 +69,9 @@
 //!
 //! The exit status is the CI's: 0 every scenario compared and none slower,
 //! 1 a scenario slower, the candidate's instructions more than their row
-//! allows, or a candidate's run failed, 2 none slower and one
-//! not compared, 3 a usage error. What could not be compared -- one the
-//! version before could not run, one measured and not judged -- fails no
+//! allows, or a candidate's run failed, 4 none slower and one not
+//! compared, as a run with a skip, 3 a usage error. What could not be
+//! compared -- one the version before could not run, one measured and not judged -- fails no
 //! candidate, and is no pass either: each is written to `left-out.tsv`
 //! with its cause, one of a fixed set, which the bench stage says as a
 //! skip -- a release passes over one only with the owner's consent
@@ -174,8 +174,8 @@ const DEFAULT_WARM_ROUNDS: usize = 2 * DEFAULT_ROUNDS;
 const USAGE_STATUS: u8 = 3;
 
 /// The status of a comparison in which nothing was slower and something was
-/// not compared: the CI's for a run with skips.
-const LEFT_OUT_STATUS: u8 = 2;
+/// not compared: the CI's for a run with skips (decision 0424 point 4).
+const LEFT_OUT_STATUS: u8 = crate::task::INCOMPLETE;
 
 /// A command line of the bench, read.
 #[derive(Debug, Clone, PartialEq, Eq)]

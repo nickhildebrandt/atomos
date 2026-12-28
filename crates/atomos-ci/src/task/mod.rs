@@ -5,10 +5,13 @@
 //!
 //! - `cargo xtask ci [--strict] [--tier commit|feature|release] [--plan]
 //!   [--list] [stage ...]` -- the pipeline, as `ci/run-all.sh` always took
-//!   it, with the same stages, tiers and exit codes: 0 everything ran and
-//!   passed, 2 every job passed but something was skipped, 1 a job failed,
-//!   3 a usage error; `ci --part <index>/<count> effect`, one part of the
-//!   effect stage ([`crate::partition`]);
+//!   it, with the same stages and tiers, and exit codes of one meaning each
+//!   (decision 0424): 0 everything ran and passed, 2 every job ran and
+//!   every failure was classified ([`CLASSIFIED`]), 4 something was skipped
+//!   ([`INCOMPLETE`]), 1 a job failed, 3 a usage error; `ci --part
+//!   <index>/<count> effect`, one part of the effect stage
+//!   ([`crate::partition`]); `ci land-verdict <tree> <onto> <run>...`, whether
+//!   runs prove a tree for the landing's tier ([`crate::landing`]);
 //! - `cargo xtask parts select|verdict|times ...` -- a part's tests of a
 //!   target, the one verdict over the parts' runs, and the tests' times
 //!   written from a machine's history ([`crate::partition`]);
@@ -153,6 +156,18 @@ use crate::tools;
 /// A usage error's status.
 pub const USAGE: u8 = 3;
 
+/// The status of a run in which every job ran to its end and every failure
+/// was classified by its run -- each a test in quarantine (decision 0259
+/// §9) -- and said: never 0, and the only status beside it a landing moves
+/// develop on (decision 0424 point 4).
+pub const CLASSIFIED: u8 = 2;
+
+/// The status of a run in which every job that ran passed, or failed by
+/// classified failures alone, but a check did not run: incomplete, no
+/// proof of anything it left out, and never read as classified (decision
+/// 0424 point 4: a skip has its own code).
+pub const INCOMPLETE: u8 = 4;
+
 /// CONTRIBUTING §7: no test reaches the services of the machine it runs on.
 /// Every program a job runs -- cargo, each test's own process, what a test
 /// starts, the acceptance tests' programs -- is given both D-Bus buses, the
@@ -288,11 +303,16 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
     \x20                    the pipeline (CONTRIBUTING.md \u{a7}10); with --part <index>/<count>\n\
     \x20                    effect, one part of the effect stage, by ci/effect-times.tsv\n\
+    \x20 ci land-verdict <tree> <onto> <run>...\n\
+    \x20                    whether the runs prove the tree Git names <tree> for the feature\n\
+    \x20                    tier, the landing's, onto the commit <onto>, asked in the\n\
+    \x20                    repository that holds it: 0 proven, 2 proven with every failure\n\
+    \x20                    classified, 1 not proven, each red named (decision 0424)\n\
     \x20 parts select <index>/<count> <crate>/<target> <times>, parts verdict <run>...,\n\
     \x20 parts times <history> <tier> <crate>/<target>...\n\
     \x20                    a part's tests of a target, read from standard input; the one\n\
-    \x20                    verdict over the parts' runs (0, 2 with skips, 1); the times'\n\
-    \x20                    file written from a machine's history of the effect stage\n\
+    \x20                    verdict over the parts' runs (0, 2 classified, 4 skipped, 1); the\n\
+    \x20                    times' file written from a machine's history of the effect stage\n\
     \x20 ci --fix [lint]    the lint stage's derive order and import groups mended, and the\n\
     \x20                    width table generated from the Unicode Character Database, in\n\
     \x20                    the working tree, then cargo fmt\n\
@@ -437,7 +457,8 @@ fn usage() -> String {
         "{TASKS}{}\n\
          the variables of the caller's a run takes, a job handed no other ATOMOS_*:\n\
          {}\n\
-         exit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n",
+         exit: 0 all ran and passed, 2 every failure classified, 4 something skipped, 1 failed,\n\
+         \x20     3 usage\n",
         plan::listed(),
         crate::inputs::listed()
     )
@@ -764,6 +785,11 @@ fn writes_gaps(asked: &Asked) -> bool {
 /// `cargo xtask ci`.
 fn ci(arguments: &[String], output: &Output) -> ExitCode {
     process::fixed_mask();
+    if let Some((verb, rest)) = arguments.split_first()
+        && verb == crate::landing::VERB
+    {
+        return crate::landing::main(rest, output);
+    }
     let command = match read_command(arguments) {
         Ok(command) => command,
         Err(error) => {
@@ -1211,10 +1237,19 @@ fn ran_again(
     times::kept_stages(plan, &timed, directory, tree)?;
     let again = times::planned_again(plan, slow);
     let place = setting.directory.join("again");
+    // Its events open with what it runs: the slow stages alone, no whole
+    // run of the tier.
+    let opening = crate::evidence::Opening::of(
+        &again,
+        &setting.opening.tree,
+        setting.opening.revision.clone(),
+    )
+    .based(setting.opening.base.clone());
     let redone = run::execute(
         &again,
         &Setting {
             directory: &place,
+            opening: &opening,
             ..*setting
         },
     )
@@ -1369,11 +1404,12 @@ fn pipeline(
     if !hook {
         environment.extend(revision(root)?);
     }
-    let opening = opened(root, plan, &mut environment)?;
-    environment.extend(snapshots.environment());
     // The change's base, said once and handed to the jobs that compare with
-    // it, and what the run leaves out by ci/obsolete.tsv against it.
-    let left = based(root, plan, output, &mut environment)?;
+    // it, and what the run leaves out by ci/obsolete.tsv against it; the
+    // run opens its events naming it (decision 0424 point 1).
+    let (left, base) = based(root, plan, output, &mut environment)?;
+    let opening = opened(plan, &tree, &mut environment).based(base);
+    environment.extend(snapshots.environment());
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     // The machine's load a core as the run starts, kept with its end's
     // beside a whole run's processor time, which rises with it.
@@ -1388,7 +1424,7 @@ fn pipeline(
         interrupted,
         keep_going: plan.keep_going,
         deadline: &deadline_of,
-        opening: opening.as_ref(),
+        opening: &opening,
     };
     let ran = run::execute(plan, &setting).map_err(Error::Run)?;
     crate::obsolete::written(&directory, plan, &left).map_err(Error::Run)?;
@@ -1402,22 +1438,28 @@ fn pipeline(
     said.notes.extend(again);
     times::kept_whole(plan, &ran.done, &history, &tree, (took, &said, ran_under))?;
     let signal = interrupted.load(Ordering::SeqCst);
-    Ok(summarised(
+    let status = summarised(
         plan,
         (&ran.done, &ran.unread),
         output,
         (&said, signal, took),
         (&directory, &left),
-    ))
+    );
+    // The run's events end with the status it exits with, which weighs
+    // more than its jobs (decision 0424 point 1).
+    crate::evidence::exited(&directory, status).map_err(Error::Run)?;
+    Ok(ExitCode::from(status))
 }
 
-/// The change's base in the repository at `root`, resolved once where a
-/// job of `plan` compares with it -- the caller's `ATOMOS_AFFECTED_BASE`
-/// where it names one ([`base::resolved`]) -- said once, and its commit
-/// handed to the jobs in `environment`, so that each compares with the one
-/// said, however develop moves meanwhile; none where nothing is before, and
-/// none where there is no base, which each job that compares fails on,
-/// saying it again. With it, what the run leaves out by ci/obsolete.tsv
+/// The change's base in the repository at `root` -- the caller's
+/// `ATOMOS_AFFECTED_BASE` where it names one ([`base::resolved`]) -- its
+/// commit, in full, which the run's events open with (decision 0424 point
+/// 1), none where it names no commit. Where a job of `plan` compares with
+/// it, it is said once, and its commit handed to the jobs in
+/// `environment`, so that each compares with the one said, however
+/// develop moves meanwhile; none where nothing is before, and none where
+/// there is no base, which each job that compares fails on, saying it
+/// again. With it, what the run leaves out by ci/obsolete.tsv
 /// (CONTRIBUTING §9), judged against the same base and handed in
 /// `environment` too.
 ///
@@ -1429,26 +1471,27 @@ fn based(
     plan: &Plan,
     output: &Output,
     environment: &mut Vec<(String, String)>,
-) -> Result<Vec<atomos_conformance::obsolete::Left>, Error> {
+) -> Result<(Vec<atomos_conformance::obsolete::Left>, Option<String>), Error> {
     let named = std::env::var(base::VARIABLE).ok();
+    let resolved = base::resolved(root, named.as_deref());
+    let commit = resolved
+        .as_ref()
+        .ok()
+        .and_then(base::Base::commit)
+        .map(str::to_owned);
     let handed = if plan.jobs.iter().any(|job| job.compares(plan.tier)) {
-        match base::resolved(root, named.as_deref()) {
-            Ok(base) => {
-                output.note(&format!("the change's base: {base}"));
-                base.commit().map(str::to_owned)
-            }
-            Err(baseless) => {
-                output.error(&baseless.reported());
-                None
-            }
+        match &resolved {
+            Ok(base) => output.note(&format!("the change's base: {base}")),
+            Err(baseless) => output.error(&baseless.reported()),
         }
+        commit.clone()
     } else {
         None
     };
     let left = crate::obsolete::for_run(root, plan, handed.as_deref().or(named.as_deref()))?;
     environment.extend(handed.map(|commit| (base::VARIABLE.to_owned(), commit)));
     environment.extend(crate::obsolete::environment(&left));
-    Ok(left)
+    Ok((left, commit))
 }
 
 /// A file or directory of the repository at `path` that could not be
@@ -1482,9 +1525,7 @@ fn run_name() -> String {
 /// `-`, no tree's, where it could not be said -- and then said why, since
 /// no run of it can be slow twice.
 fn tree_of(root: &Path, directories: &atomos_directories::Directories, output: &Output) -> String {
-    let named = crate::repository::scratch(directories.base(atomos_directories::Base::Cache))
-        .and_then(|within| crate::repository::tree_name(root, &within));
-    match named {
+    match crate::repository::working_tree(root, directories) {
         Ok(name) => name,
         Err(error) => {
             output.note(&format!(
@@ -1519,41 +1560,27 @@ fn held(root: &Path) -> Result<atomos_syscall_process::locked::Locked, Error> {
     })
 }
 
-/// What the run of `plan` at `root` opens its events with where it runs a
-/// part, which the verdict over the parts reads: the part, the revision
-/// `environment` states, the index Git names and whether the working tree
-/// is it, the tier and the jobs; the part told the jobs in `environment`.
-/// None where it runs no part.
+/// What every run of `plan` opens its events with, which every verdict
+/// over runs reads ([`crate::evidence`], decision 0424): the tree it gates
+/// by its name, `tree`, its tier, whether it is the tier's whole run, its
+/// part, the revision `environment` states, the machine it was planned for
+/// and its jobs; its part told the jobs in `environment`, empty where it
+/// runs none, so that a variable left in the caller's environment never
+/// runs a whole stage as a part.
 fn opened(
-    root: &Path,
     plan: &Plan,
+    tree: &str,
     environment: &mut Vec<(String, String)>,
-) -> Result<Option<crate::partition::Opening>, Error> {
-    // Set in every run, empty where it runs no part, so that a variable
-    // left in the caller's environment never runs a whole stage as a part.
-    let Some(part) = plan.part else {
-        environment.push(("ATOMOS_CI_PART".to_owned(), String::new()));
-        return Ok(None);
-    };
-    environment.push(("ATOMOS_CI_PART".to_owned(), part.to_string()));
-    let (index, staged) = crate::partition::index_of(root)?;
-    Ok(Some(crate::partition::Opening {
-        part: part.index(),
-        of: part.count(),
-        revision: environment
-            .iter()
-            .find(|(name, _)| name == "ATOMOS_COMMIT")
-            .map(|(_, value)| value.clone())
-            .ok_or_else(|| Error::Unstated {
-                why: "ci/revision.py stated no ATOMOS_COMMIT, which a part's evidence names"
-                    .to_owned(),
-            })?,
-        index,
-        staged,
-        tier: plan.tier.word().to_owned(),
-        strict: plan.strict,
-        jobs: plan.jobs.iter().map(plan::Job::id).collect(),
-    }))
+) -> crate::evidence::Opening {
+    environment.push((
+        "ATOMOS_CI_PART".to_owned(),
+        plan.part.map_or_default(|part| part.to_string()),
+    ));
+    let revision = environment
+        .iter()
+        .find(|(name, _)| name == "ATOMOS_COMMIT")
+        .map(|(_, value)| value.clone());
+    crate::evidence::Opening::of(plan, tree, revision)
 }
 
 /// The revision the run builds (decision 0068): `ci/revision.py` computes
@@ -1591,7 +1618,7 @@ fn summarised(
     output: &Output,
     (times, signal, took): (&times::Said, i32, Duration),
     (directory, left): (&Path, &[atomos_conformance::obsolete::Left]),
-) -> ExitCode {
+) -> u8 {
     let (summary, skipped, quarantined) = summary_of(plan, done, left);
     output.summary(&summary);
     output.note(&times::own(took, done));
@@ -1602,14 +1629,14 @@ fn summarised(
         output.error(&format!(
             "the run was ended by signal {signal}; every job's group was ended with it"
         ));
-        return ExitCode::from(u8::try_from(128 + signal).unwrap_or(u8::MAX));
+        return u8::try_from(128 + signal).unwrap_or(u8::MAX);
     }
     let failed = failures_of(plan, done, directory);
     for why in &failed {
         output.error(why);
     }
     if !failed.is_empty() {
-        return ExitCode::FAILURE;
+        return 1;
     }
     if !unread.is_empty() {
         output.error(&format!(
@@ -1617,7 +1644,7 @@ fn summarised(
              a case found there may be named nowhere (\u{a7}5d rule 51): {}",
             unread.join("; ")
         ));
-        return ExitCode::FAILURE;
+        return 1;
     }
     ended(plan, done, output, times, (&skipped, &quarantined))
 }
@@ -1647,7 +1674,7 @@ fn summary_of(
         summary.row([job.id(), how(&done.outcome), time, processor]);
     }
     let skipped = said_of(plan, done, |outcome| match outcome {
-        Outcome::Skipped(reasons) => Some(reasons),
+        Outcome::Skipped(reasons) | Outcome::Quarantined { skips: reasons, .. } => Some(reasons),
         _ => None,
     });
     listed(
@@ -1658,7 +1685,7 @@ fn summary_of(
     // Out by the owner's decision, for days: no job's outcome changed.
     crate::obsolete::summarise(&mut summary, plan, left);
     let quarantined = said_of(plan, done, |outcome| match outcome {
-        Outcome::Quarantined(tests) => Some(tests),
+        Outcome::Quarantined { tests, .. } => Some(tests),
         _ => None,
     });
     listed(
@@ -1720,7 +1747,7 @@ fn ended(
     output: &Output,
     times: &times::Said,
     (skipped, quarantined): (&[String], &[String]),
-) -> ExitCode {
+) -> u8 {
     // No signal and no failure, and still a job that did not run to its
     // end: no pass, whatever stopped it.
     let unfinished: Vec<String> = plan
@@ -1735,7 +1762,7 @@ fn ended(
             "the run did not run every job to its end: {}",
             unfinished.join(", ")
         ));
-        return ExitCode::FAILURE;
+        return 1;
     }
     if !times.failures.is_empty() {
         // Every job passed, and the processor time a stage spent is none of
@@ -1744,7 +1771,7 @@ fn ended(
         for failure in &times.failures {
             output.error(&format!("the run's time fails it: {failure}"));
         }
-        return ExitCode::FAILURE;
+        return 1;
     }
     if plan.strict && !(skipped.is_empty() && quarantined.is_empty()) {
         // A strict run fails where a check did not run, or a test in
@@ -1754,32 +1781,48 @@ fn ended(
             skipped.len(),
             quarantined.len()
         ));
-        return ExitCode::FAILURE;
+        return 1;
+    }
+    if !skipped.is_empty() {
+        // A skip outranks a classified failure: what did not run proves
+        // nothing, and 2 says every job ran (decision 0424 point 4).
+        output.note(&format!(
+            "every job that ran passed{}, but {} check(s) did not run: the run is not complete \
+             and exits {INCOMPLETE}; rerun with --strict to treat a skip as a failure",
+            if quarantined.is_empty() {
+                String::new()
+            } else {
+                format!(" but for {} test(s) in quarantine", quarantined.len())
+            },
+            skipped.len()
+        ));
+        return INCOMPLETE;
     }
     if !quarantined.is_empty() {
         output.note(&format!(
-            "every job passed but for {} test(s) in quarantine, which failed sometimes: the run \
-             exits 2, never 0 (decision 0259 \u{a7}9)",
+            "every job ran and passed but for {} test(s) in quarantine, which failed sometimes: \
+             each failure is classified, and the run exits {CLASSIFIED}, never 0 (decisions 0259 \
+             \u{a7}9 and 0424)",
             quarantined.len()
         ));
-        return ExitCode::from(2);
+        return CLASSIFIED;
     }
-    if skipped.is_empty() {
-        output.note("every job ran and passed");
-        ExitCode::SUCCESS
-    } else {
-        output.note("every job that ran passed, but the run is not complete: rerun with --strict to treat a skip as a failure");
-        ExitCode::from(2)
-    }
+    output.note("every job ran and passed");
+    0
 }
 
 /// How a job came out, as its row of the summary says it.
 fn how(outcome: &Outcome) -> String {
     match outcome {
         Outcome::Skipped(reasons) => format!("passed, {} skipped", reasons.len()),
-        Outcome::Quarantined(tests) => {
+        Outcome::Quarantined { tests, skips } if skips.is_empty() => {
             format!("failed sometimes, {} test(s) in quarantine", tests.len())
         }
+        Outcome::Quarantined { tests, skips } => format!(
+            "failed sometimes, {} test(s) in quarantine, {} skipped",
+            tests.len(),
+            skips.len()
+        ),
         other => other
             .failure()
             .map_or_else(|| other.word().to_owned(), |why| format!("failed: {why}")),

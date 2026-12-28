@@ -333,21 +333,24 @@ pub fn today() -> Day {
 
 /// A test job's outcome, `ended` as its program ended, once its tests are
 /// judged: failed by quarantined tests alone, its log having `found` them,
-/// or passed -- whole, or but for an allowed skip, said beside it -- its log
-/// having found nothing, with a held test failing in its repetitions --
-/// `quarantined` each said -- it is
-/// [`Outcome::Quarantined`]; otherwise as it ended.
+/// or passed -- whole, or but for an allowed skip -- its log having found
+/// nothing, with a held test failing in its repetitions -- `quarantined`
+/// each said -- it is [`Outcome::Quarantined`], each skip kept a skip
+/// beside them; otherwise as it ended.
 #[must_use]
 pub fn outcome(ended: Outcome, found: bool, quarantined: Option<Vec<String>>) -> Outcome {
     match (ended, quarantined) {
-        (Outcome::Failed(_), Some(said)) if found => Outcome::Quarantined(said),
-        (Outcome::Passed, Some(said)) if !found => Outcome::Quarantined(said),
+        (Outcome::Failed(_), Some(tests)) if found => Outcome::Quarantined {
+            tests,
+            skips: Vec::new(),
+        },
+        (Outcome::Passed, Some(tests)) if !found => Outcome::Quarantined {
+            tests,
+            skips: Vec::new(),
+        },
         // A job that passed but for an allowed skip: its test in quarantine
-        // said and counted apart, each skip said beside it.
-        (Outcome::Skipped(skips), Some(mut said)) if !found => {
-            said.extend(skips.into_iter().map(|skip| format!("did not run: {skip}")));
-            Outcome::Quarantined(said)
-        }
+        // said and counted apart, each skip still a skip beside it.
+        (Outcome::Skipped(skips), Some(tests)) if !found => Outcome::Quarantined { tests, skips },
         (ended, _) => ended,
     }
 }
@@ -1361,14 +1364,12 @@ mod tests {
     fn a_job_s_outcome_follows_its_verdict_and_never_turns_a_red_green() {
         let said = Some(vec!["t".to_owned()]);
         let failed = Outcome::Failed("it ended with status 1".to_owned());
-        assert_eq!(
-            outcome(failed.clone(), true, said.clone()),
-            Outcome::Quarantined(vec!["t".to_owned()])
-        );
-        assert_eq!(
-            outcome(Outcome::Passed, false, said.clone()),
-            Outcome::Quarantined(vec!["t".to_owned()])
-        );
+        let held = Outcome::Quarantined {
+            tests: vec!["t".to_owned()],
+            skips: Vec::new(),
+        };
+        assert_eq!(outcome(failed.clone(), true, said.clone()), held);
+        assert_eq!(outcome(Outcome::Passed, false, said.clone()), held);
         // A failure the log found nothing of, and a pass it found
         // something in, stay as they ended.
         assert_eq!(outcome(failed.clone(), false, said.clone()), failed);
@@ -1381,10 +1382,14 @@ mod tests {
         assert_eq!(outcome(skipped.clone(), true, said.clone()), skipped);
         assert_eq!(outcome(skipped.clone(), false, None), skipped);
         // Skipped in part, a held test failing in its repetitions: the
-        // test in quarantine said, the skip beside it.
+        // test in quarantine said, the skip kept a skip beside it, never
+        // counted as a classified failure (decision 0424 point 4).
         assert_eq!(
             outcome(skipped, false, said),
-            Outcome::Quarantined(vec!["t".to_owned(), "did not run: s".to_owned()])
+            Outcome::Quarantined {
+                tests: vec!["t".to_owned()],
+                skips: vec!["s".to_owned()],
+            }
         );
     }
 

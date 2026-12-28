@@ -14,9 +14,10 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicI32;
 
 use atomos_ci::deadline;
+use atomos_ci::evidence::{Evidence, Opening};
 use atomos_ci::machine::Machine;
 use atomos_ci::model::Stage;
-use atomos_ci::partition::{self, Evidence, Opening, Part, Ran, Times};
+use atomos_ci::partition::{self, Part, Ran, Times};
 use atomos_ci::plan::{self, Asked, GIB};
 use atomos_ci::run::{Outcome, Setting, execute};
 use atomos_output::Output;
@@ -35,7 +36,7 @@ exit 0
 "#;
 
 /// A repository with the stage above, staged, and the name Git gives its
-/// index.
+/// tree.
 fn effect_repository() -> (tempfile::TempDir, PathBuf, String) {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path().join("repository");
@@ -49,15 +50,20 @@ fn effect_repository() -> (tempfile::TempDir, PathBuf, String) {
             .expect("git ran");
         assert!(said.status.success(), "git {arguments:?}: {said:?}");
     }
-    let (index, staged) = partition::index_of(&root).expect("its index");
-    assert!(staged);
-    (directory, root, index)
+    let tree = Run::new("git")
+        .args(["write-tree"])
+        .current_dir(&root)
+        .output()
+        .expect("git ran");
+    assert!(tree.status.success(), "{tree:?}");
+    let tree = String::from_utf8_lossy(&tree.stdout).trim().to_owned();
+    (directory, root, tree)
 }
 
 /// Part `part` of the effect stage run in `run`, its division of `t/q`'s
 /// tests a, b and c by their times written by the stage, a garbled line
 /// after it where `garbled`: the run's events.
-fn part_ran(root: &Path, index: &str, run: &Path, part: Part, garbled: bool) -> String {
+fn part_ran(root: &Path, tree: &str, run: &Path, part: Part, garbled: bool) -> String {
     let plan = plan::plan(
         &Asked {
             stages: vec![Stage::Effect],
@@ -90,16 +96,11 @@ fn part_ran(root: &Path, index: &str, run: &Path, part: Part, garbled: bool) -> 
     if garbled {
         environment.push(("ATOMOS_FIXTURE_GARBLED".to_owned(), "1".to_owned()));
     }
-    let opening = Opening {
-        part: part.index(),
-        of: part.count(),
-        revision: "0123456789abcdef0123456789abcdef01234567".to_owned(),
-        index: index.to_owned(),
-        staged: true,
-        tier: plan.tier.word().to_owned(),
-        strict: false,
-        jobs: plan.jobs.iter().map(plan::Job::id).collect(),
-    };
+    let opening = Opening::of(
+        &plan,
+        tree,
+        Some("0123456789abcdef0123456789abcdef01234567".to_owned()),
+    );
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
     let ran = execute(
         &plan,
@@ -115,7 +116,7 @@ fn part_ran(root: &Path, index: &str, run: &Path, part: Part, garbled: bool) -> 
             deadline: &|job| {
                 deadline::of_job(job.stage, "release", &[], &deadline::Work::default())
             },
-            opening: Some(&opening),
+            opening: &opening,
         },
     )
     .expect("the run");
@@ -126,6 +127,9 @@ fn part_ran(root: &Path, index: &str, run: &Path, part: Part, garbled: bool) -> 
             .collect::<Vec<_>>(),
         [&Outcome::Passed]
     );
+    // The status the run exits with ends its events, as the driver's task
+    // writes it once the run is summarised: 0, its one job passed.
+    atomos_ci::evidence::exited(run, 0).expect("its status written");
     std::fs::read_to_string(run.join("events.jsonl")).expect("its events")
 }
 
@@ -142,19 +146,22 @@ fn kinds(events: &str) -> Vec<String> {
         .collect()
 }
 
-// Requirement: M0.306, a part's run opens its events with what it is,
+// Requirement: M0.306 and decision 0424 point 1, a part's run opens its
+// events with what it is, as every run does,
 // writes its job's division and the tests it ran into them before the
 // job's end, closes them with its tree read again, and the stage is told
 // its part. Technique: state, a run followed through. Oracle: the events'
 // order and fields, the brief's evidence.
 #[test]
 fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
-    let (directory, root, index) = effect_repository();
+    let (directory, root, tree) = effect_repository();
     let part = Part::new(1, 2).expect("a part");
-    let events = part_ran(&root, &index, &directory.path().join("run"), part, false);
+    let events = part_ran(&root, &tree, &directory.path().join("run"), part, false);
     assert_eq!(
         kinds(&events),
-        ["part", "started", "divided", "ran", "ended", "closed"]
+        [
+            "opened", "started", "divided", "ran", "ended", "closed", "exited"
+        ]
     );
     let lines: Vec<atomos_json::Value> = events
         .lines()
@@ -162,7 +169,8 @@ fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
         .collect();
     assert_eq!(lines[0]["part"], 1);
     assert_eq!(lines[0]["of"], 2);
-    assert_eq!(lines[0]["index"], index.as_str());
+    assert_eq!(lines[0]["tree"], tree.as_str());
+    assert_eq!(lines[0]["machine"]["key"], "builder");
     assert_eq!(lines[0]["jobs"], atomos_json::json!(["effect/legacy"]));
     assert_eq!(lines[2]["job"], "effect/legacy");
     assert_eq!(lines[2]["target"], "t/q");
@@ -171,7 +179,7 @@ fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
     assert_eq!(lines[3]["ran"], atomos_json::json!(["a"]));
     assert_eq!(
         lines[5],
-        atomos_json::json!({"event": "closed", "index": index, "staged": true})
+        atomos_json::json!({"event": "closed", "tree": tree})
     );
     let log = std::fs::read_to_string(directory.path().join("run/effect-legacy.log"))
         .expect("the job's log");
@@ -184,12 +192,12 @@ fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
 // verdict's status, the CI's exit codes.
 #[test]
 fn the_verdict_over_both_parts_runs_is_one_exit_code() {
-    let (directory, root, index) = effect_repository();
+    let (directory, root, tree) = effect_repository();
     let evidence = |name: &str, part: usize, garbled: bool| Evidence {
         place: name.to_owned(),
         events: part_ran(
             &root,
-            &index,
+            &tree,
             &directory.path().join(name),
             Part::new(part, 2).expect("a part"),
             garbled,
@@ -197,16 +205,16 @@ fn the_verdict_over_both_parts_runs_is_one_exit_code() {
     };
     let first = evidence("first", 1, false);
     let second = evidence("second", 2, false);
-    let both = partition::judged(&[first.clone(), second], &index);
+    let both = partition::judged(&[first.clone(), second], &tree);
     assert_eq!(both.reds, Vec::<String>::new());
     assert_eq!(both.status(), 0);
-    let alone = partition::judged(std::slice::from_ref(&first), &index);
+    let alone = partition::judged(std::slice::from_ref(&first), &tree);
     assert_eq!(
         alone.reds,
         ["part 2 of 2 has no run: a missing part is a red"]
     );
     assert_eq!(alone.status(), 1);
-    let garbled = partition::judged(&[first, evidence("garbled", 2, true)], &index);
+    let garbled = partition::judged(&[first, evidence("garbled", 2, true)], &tree);
     assert_eq!(garbled.reds, ["garbled: line 5 divides no target"]);
     assert_eq!(garbled.status(), 1);
 }
