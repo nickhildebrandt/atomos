@@ -1431,6 +1431,30 @@ A monitor is connected and the compositor does not show it, for the reason the e
 
 What to do: Connect the monitor to another port, or fewer monitors to the GPU. A monitor that lists no mode has a fault of its own or of its cable.
 
+-- 87669f4c0701e445932bb2a158dec41a
+Subject: A monitor's colours are mapped onto its panel's gamut
+Defined-By: atomos
+
+The monitor's EDID gives a gamut wider than sRGB's, so the compositor maps every surface's sRGB onto the panel's primaries -- by the CRTC's colour matrix and tables where it has them, else by a pass over each frame -- and colours look as they were drawn rather than oversaturated. The entry names the monitor, how it is mapped and the gamut's figures (decision 0430).
+
+What to do: Nothing, where colours look right. Where they look wrong, compare the gamut's figures with the panel's data sheet: an EDID that states another gamut than the panel's is a fault of the monitor's firmware.
+
+-- 428aac237cfa919d81d8f44f70126a85
+Subject: A monitor's colours are shown as drawn
+Defined-By: atomos
+
+The compositor shows the monitor's colours as they are drawn, unmapped, for the reason the entry gives: the panel's gamut is sRGB's, the monitor declares sRGB, or its EDID states no gamut that can be believed. Said as a warning where its EDID could not be read or contradicts itself (decision 0430).
+
+What to do: Nothing, where the reason is the panel's own. Where the entry is a warning, colours on a wide-gamut panel look oversaturated: report it with the monitor's make and model.
+
+-- 4afb875539268b6610aac2af72499e53
+Subject: A monitor's colours are mapped by the composition, its CRTC refused
+Defined-By: atomos
+
+The device refused the CRTC's colour matrix and tables in a test of the mode set, so the compositor maps the monitor's colours by a pass over each frame from then on: the monitor is shown, its colours right, at the cost of that pass on the GPU (decision 0430).
+
+What to do: Nothing: the colours are right. Report the entry with the GPU and its driver where the CRTC should have taken the tables.
+
 -- f616a61811ff40218350db59cdb5411c
 Subject: A monitor showed its first frame since its mode was set
 Defined-By: atomos

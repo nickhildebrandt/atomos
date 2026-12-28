@@ -97,6 +97,7 @@
 //! buffers made anew. A frame's buffer scanned out and flipped, a mode
 //! set, the device read and a hot plug only a machine runs.
 
+pub mod colour;
 pub mod cursor;
 pub mod plan;
 pub mod udev;
@@ -110,7 +111,8 @@ use std::time::Duration;
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
 use atomos_graphics::{
-    CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size,
+    Canvas, CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Rect, Renderer, ScanoutBuffer,
+    Size,
 };
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
@@ -214,6 +216,13 @@ pub trait Card: Sized + std::fmt::Debug {
     /// The kernel's refusal.
     fn create_mode_blob(&self, mode: &Mode) -> Result<BlobId, Errno>;
 
+    /// [`drm::create_blob`].
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn create_blob(&self, data: &[u8]) -> Result<BlobId, Errno>;
+
     /// [`drm::destroy_blob`].
     ///
     /// # Errors
@@ -306,6 +315,10 @@ impl Card for File {
 
     fn create_mode_blob(&self, mode: &Mode) -> Result<BlobId, Errno> {
         drm::create_mode_blob(self, mode)
+    }
+
+    fn create_blob(&self, data: &[u8]) -> Result<BlobId, Errno> {
+        drm::create_blob(self, data)
     }
 
     fn destroy_blob(&self, blob: BlobId) -> Result<(), Errno> {
@@ -420,6 +433,111 @@ fn all_or_none<I, T, E>(
     Ok(kept)
 }
 
+/// Which of a head's blobs the device would not make, by its answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unmade {
+    /// Its mode's: the mode set cannot be made.
+    Mode(Errno),
+    /// One of its colour tables': the pass maps its colours instead.
+    Table(Errno),
+}
+
+impl Unmade {
+    /// The device's answer.
+    const fn errno(self) -> Errno {
+        match self {
+            Self::Mode(errno) | Self::Table(errno) => errno,
+        }
+    }
+}
+
+/// The blobs of a head's mode set, made on its card: its mode's, and its
+/// colour step's three tables where it is mapped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Made {
+    mode: BlobId,
+    colour: Option<[BlobId; 3]>,
+}
+
+impl Made {
+    /// The blobs of the mode `mode` and of the colour step `step` made on
+    /// `card`: all of them, or none, each made undone.
+    ///
+    /// # Errors
+    ///
+    /// The blob the device would not make, by its answer.
+    fn on<C: Card>(card: &C, mode: &Mode, step: &colour::Step) -> Result<Self, Unmade> {
+        let mode = card.create_mode_blob(mode).map_err(Unmade::Mode)?;
+        let colour::Step::Mapped {
+            matrix,
+            by: colour::By::Crtc(pipeline),
+            ..
+        } = step
+        else {
+            return Ok(Self { mode, colour: None });
+        };
+        let tables = [
+            colour::degamma(pipeline.degamma),
+            colour::ctm(matrix),
+            colour::gamma(pipeline.gamma),
+        ];
+        all_or_none(
+            tables,
+            |table| card.create_blob(&table),
+            |blob| {
+                let _destroyed = card.destroy_blob(blob);
+            },
+        )
+        .map(|made| Self {
+            mode,
+            colour: made.try_into().ok(),
+        })
+        .map_err(|errno| {
+            let _destroyed = card.destroy_blob(mode);
+            Unmade::Table(errno)
+        })
+    }
+
+    /// Its IDs, as the commits name them.
+    fn ids(&self) -> plan::Blobs {
+        let [degamma, matrix, gamma] = self
+            .colour
+            .map_or([0; 3], |tables| tables.map(BlobId::value));
+        plan::Blobs {
+            mode: self.mode.value(),
+            degamma,
+            matrix,
+            gamma,
+        }
+    }
+
+    /// Every blob of it, destroyed: the CRTCs hold the blobs they show,
+    /// and one never shown is freed.
+    fn destroy<C: Card>(self, card: &C) {
+        let tables = self.colour.into_iter().flatten();
+        for blob in std::iter::once(self.mode).chain(tables) {
+            let _destroyed = card.destroy_blob(blob);
+        }
+    }
+}
+
+/// A head's canvas as the frames composed into it see it: a buffer that
+/// holds the frame before, of age one once drawn, never shown itself.
+struct Layer(Canvas);
+
+impl compose::Target for Layer {
+    fn age(&mut self, _renderer: &mut Renderer) -> Result<u32, atomos_graphics::Error> {
+        Ok(1)
+    }
+
+    fn begin<'r>(
+        &mut self,
+        renderer: &'r mut Renderer,
+    ) -> Result<Frame<'r>, atomos_graphics::Error> {
+        renderer.frame_on(&mut self.0)
+    }
+}
+
 /// A frame scanned out, or waiting for its flip.
 #[derive(Debug)]
 struct Scanout<B> {
@@ -500,9 +618,109 @@ struct Running<C: Card, S: Surface> {
     /// after it, which says how long after them it came
     /// ([`shown_after_the_mode_set`]).
     mode_set_us: Option<(i64, i64)>,
+    /// Whether the device refused its CRTC's colour pipeline in a test
+    /// commit: its colours are mapped by a pass of the composition from
+    /// then on, until its step or its CRTC changes, the plan's step kept,
+    /// so that a plan read again is the same plan.
+    colour_refused: bool,
+    /// The canvas its frames are composed into where a pass maps them onto
+    /// its panel's primaries ([`colour::Step::composed`]); made at its
+    /// first such frame.
+    canvas: Option<Canvas>,
+    /// The matrix the pass mapped the frame last drawn into its surface
+    /// by; none where that frame was drawn as it is composed.
+    drawn_by: Option<[[f32; 3]; 3]>,
 }
 
 impl<C: Card, S: Surface> Running<C, S> {
+    /// The colour step its mode sets and frames make: its plan's, but by
+    /// a pass of the composition where the device refused its CRTC's.
+    fn colour(&self) -> colour::Step {
+        match self.plan.colour {
+            colour::Step::Mapped { panel, matrix, .. } if self.colour_refused => {
+                colour::Step::Mapped {
+                    panel,
+                    matrix,
+                    by: colour::By::Composition,
+                }
+            }
+            step => step,
+        }
+    }
+
+    /// Its plan replaced by `planned`: its colour step said where it
+    /// changed, into `said`, and a refusal of its CRTC's colours forgotten
+    /// where its step or its CRTC changed, the refusal being of those.
+    fn replan(&mut self, planned: plan::Head, said: &mut Vec<Said>) {
+        if self.plan.colour != planned.colour {
+            said.push(colour::said(&self.head.name, &planned.colour));
+        }
+        if self.plan.colour != planned.colour || self.plan.crtc != planned.crtc {
+            self.colour_refused = false;
+        }
+        self.plan = planned;
+    }
+
+    /// Whether its mode sets map its colours on its CRTC.
+    fn maps(&self) -> bool {
+        self.colour().on_the_crtc()
+    }
+
+    /// Draws what of `desktop` changed on `view` into its surface: whether
+    /// a frame was drawn, none where nothing changed ([`Composer::compose`]).
+    /// Where its colours are mapped by a pass of the composition
+    /// ([`colour::Step::composed`]), the frame is composed into its canvas
+    /// and the pass draws the canvas, mapped, over the whole surface.
+    ///
+    /// # Errors
+    ///
+    /// When the canvas cannot be made, or the frame or the pass fails as
+    /// [`Composer::compose`] says.
+    fn compose(
+        &mut self,
+        renderer: &mut Renderer,
+        desktop: &mut Desktop,
+        view: &View,
+    ) -> Result<bool, atomos_graphics::Error> {
+        let Some(matrix) = self.colour().composed() else {
+            if self.canvas.take().is_some() {
+                // Its buffers hold frames the pass mapped.
+                self.composer.invalidate();
+            }
+            let drawn = self
+                .composer
+                .compose(renderer, &mut self.target, desktop, view)?;
+            if drawn {
+                self.drawn_by = None;
+            }
+            return Ok(drawn);
+        };
+        let size = self.composer.size();
+        let canvas = match self.canvas.take() {
+            Some(canvas) if canvas.size() == size => canvas,
+            _ => {
+                // A new canvas holds nothing, the surface's buffers frames
+                // not mapped: both are drawn whole.
+                self.composer.invalidate();
+                renderer.canvas(size)?
+            }
+        };
+        let mut layer = Layer(canvas);
+        let drawn = self.composer.compose(renderer, &mut layer, desktop, view);
+        let canvas = self.canvas.insert(layer.0);
+        if !drawn? {
+            return Ok(false);
+        }
+        // Asked first, as a surface's buffer is chosen by the question;
+        // whatever the buffer holds, the pass draws over all of it.
+        let _age = self.target.age(renderer)?;
+        let mut frame = self.target.begin(renderer)?;
+        frame.draw_mapped(canvas, &matrix, &[Rect::of(size)]);
+        frame.finish()?;
+        self.drawn_by = Some(matrix);
+        Ok(true)
+    }
+
     /// What the head says at the flip of a frame of its own at
     /// `flipped_us`: how long after its last mode set's commit its first
     /// frame since was shown ([`shown_after_the_mode_set`]) -- once, at
@@ -560,6 +778,9 @@ impl<C: Card> Running<C, GbmTarget> {
             head,
             renewing: false,
             mode_set_us: None,
+            colour_refused: false,
+            canvas: None,
+            drawn_by: None,
         }
     }
 }
@@ -810,6 +1031,10 @@ pub struct Kms<C: Card = File, S: Surface = GbmTarget> {
     /// Whether heads were given up since the session last asked: a
     /// configuration the device refused, shown without them.
     heads_changed: bool,
+    /// The heads, by their indices, whose colours a mode set mapped another
+    /// way than the frames on their screens were drawn by, since the
+    /// session last asked ([`Kms::recolour`]).
+    recoloured: Vec<usize>,
     /// The last number given, to a head or to a flip's commit: each is
     /// new, so a flip's event names its own commit and a head's serial
     /// says it was kept.
@@ -886,6 +1111,7 @@ impl Kms {
             blanked: false,
             checking: false,
             heads_changed: false,
+            recoloured: Vec::new(),
             numbered: 0,
             said: Vec::new(),
             pointer: cursor::Pointer::new(cursor_width, cursor_height),
@@ -977,7 +1203,7 @@ impl Kms {
                 (Carried::Kept(index), _) => {
                     if let Some(mut was) = old[index].take() {
                         was.head = plan::kept(&mut self.said, &was.head, connector, described);
-                        was.plan = planned;
+                        was.replan(planned, &mut self.said);
                         running.push(was);
                     }
                 }
@@ -988,6 +1214,7 @@ impl Kms {
                         &COMPOSITOR_MONITOR_SHOWN,
                         plan::introduction(&head, connector.built_in),
                     ));
+                    self.said.push(colour::said(&head.name, &planned.colour));
                     let cursor = objects.cursor_plane(planned.cursor);
                     running.push(Running::new(
                         target,
@@ -1028,8 +1255,11 @@ impl Kms {
         reader.objects.crtcs = reader.resources.crtcs().to_vec();
         for (index, crtc) in reader.resources.crtcs().to_vec().into_iter().enumerate() {
             let properties = reader.properties(crtc.into())?;
+            let value = |name: &str| properties.get(name).map(|&(_, value)| value);
             reader.inventory.crtcs.push(plan::Crtc {
                 variable_refresh: properties.contains_key("VRR_ENABLED"),
+                colour: colour::pipeline(value),
+                colour_properties: colour::present(value),
             });
             reader.keep(Object::Crtc(index), properties);
         }
@@ -1073,20 +1303,24 @@ impl Kms {
                 self.heads[index].shown = Some(scanout);
             }
         }
-        let blobs = all_or_none(
-            &self.heads,
-            |running| self.card.create_mode_blob(&running.mode),
-            |blob| {
-                let _destroyed = self.card.destroy_blob(blob);
-            },
-        )
-        .map_err(refused("hold a mode"))?;
+        let made = self.make_blobs().map_err(refused("hold a mode"))?;
+        let blobs: Vec<plan::Blobs> = made.iter().map(Made::ids).collect();
         let committed = plan::fit(
             self.heads.len(),
-            |count| self.commit_first(count, &blobs, Commit::TestModeset),
+            |count| self.test_first(count, &blobs),
             |error| matches!(error, session::Error::Away),
         )
         .and_then(|(count, given_up)| {
+            if framed
+                && drawn < count
+                && self.heads[drawn].drawn_by != self.heads[drawn].colour().composed()
+            {
+                // The device refused the CRTC's colours of the head whose
+                // frame was drawn for it: drawn again, mapped by the pass,
+                // before it is shown.
+                let scanout = self.first_frame(drawn, desktop, view)?;
+                self.retire(drawn, Some(scanout));
+            }
             // The clock's reads are the line's alone: one refused leaves
             // the mode set as it went, and its head says no time.
             let began_us = now_us().ok();
@@ -1094,9 +1328,8 @@ impl Kms {
             let mode_set_us = began_us.zip(now_us().ok());
             Ok((count, given_up, mode_set_us))
         });
-        for blob in blobs {
-            // The CRTCs hold the blobs they show; one never shown is freed.
-            let _destroyed = self.card.destroy_blob(blob);
+        for made in made {
+            made.destroy(&self.card);
         }
         let (count, given_up, mode_set_us) = committed?;
         for running in &mut self.heads[..count] {
@@ -1117,37 +1350,13 @@ impl Kms {
             self.retired.extend(self.heads.drain(count..));
             self.heads_changed = true;
         }
+        self.recolour();
         self.standing = Standing::Set;
         self.prepare_cursors();
         for retired in std::mem::take(&mut self.retired) {
             self.drop_head(retired);
         }
         Ok(framed && drawn < self.heads.len())
-    }
-
-    /// Makes the configuration of the first `count` heads as `commit`
-    /// says, with their mode blobs `blobs`: every other CRTC and plane off.
-    fn commit_first(
-        &self,
-        count: usize,
-        blobs: &[BlobId],
-        commit: Commit,
-    ) -> Result<(), session::Error> {
-        let shown = &self.heads[..count];
-        let plans: Vec<plan::Head> = shown.iter().map(|running| running.plan.clone()).collect();
-        let sizes: Vec<(u16, u16)> = shown.iter().map(|running| running.mode.size()).collect();
-        let assignments = plan::modeset(&self.inventory, &plans, &sizes);
-        let request = self.request(&assignments, blobs)?;
-        self.card.atomic_commit(&request, commit).map_err(|source| {
-            refusal(
-                if commit == Commit::TestModeset {
-                    "take the monitors' configuration"
-                } else {
-                    "set the monitors' modes"
-                },
-                source,
-            )
-        })
     }
 
     /// A frame of `colour` alone for the head at `index`: what a new head
@@ -1163,6 +1372,7 @@ impl Kms {
         let mut frame = running.target.frame(&mut self.renderer)?;
         frame.clear(colour, &[atomos_graphics::Rect::of(size)]);
         frame.finish()?;
+        running.drawn_by = None;
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
         Ok(Scanout {
@@ -1182,9 +1392,7 @@ impl Kms {
     ) -> Result<Scanout<ScanoutBuffer>, session::Error> {
         let running = &mut self.heads[index];
         running.composer.invalidate();
-        running
-            .composer
-            .compose(&mut self.renderer, &mut running.target, desktop, view)?;
+        running.compose(&mut self.renderer, desktop, view)?;
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
         Ok(Scanout {
@@ -1197,6 +1405,31 @@ impl Kms {
 
 /// What the screen draws on its heads' surfaces, whatever they are.
 impl<C: Card, S: Surface> Kms<C, S> {
+    /// Each head whose colours are mapped now another way than the frame
+    /// on its screen was drawn by -- by the pass where the frame was drawn
+    /// as it is composed, or the reverse, or by another matrix -- as a mode
+    /// set refused or took its CRTC's colours, or a monitor read again
+    /// changed them: drawn whole at its next frame, which the session is
+    /// asked for ([`Screen::take_recoloured`]). Without it a head the
+    /// desktop does not change would show its frame unmapped, or mapped
+    /// twice, until something on it did.
+    fn recolour(&mut self) {
+        for (index, running) in self.heads.iter_mut().enumerate() {
+            if running.drawn_by != running.colour().composed() {
+                running.composer.invalidate();
+                if !self.recoloured.contains(&index) {
+                    self.recoloured.push(index);
+                }
+            }
+        }
+    }
+
+    /// The heads [`Kms::recolour`] found mapped anew since the last call,
+    /// by their indices.
+    fn take_recoloured(&mut self) -> Vec<usize> {
+        std::mem::take(&mut self.recoloured)
+    }
+
     /// Every framebuffer the session made is removed -- the ones on the
     /// screen, which turn dark, those waiting for their flips or held for
     /// their blanks, and those of heads gone -- and every head's surface is
@@ -1245,6 +1478,104 @@ impl<C: Card, S: Surface> Kms<C, S> {
         }
     }
 
+    /// Makes the configuration of the first `count` heads as `commit`
+    /// says, with their blobs `blobs`: every other CRTC and plane off, each
+    /// head's colours as its step says ([`Running::colour`]).
+    fn commit_first(
+        &self,
+        count: usize,
+        blobs: &[plan::Blobs],
+        commit: Commit,
+    ) -> Result<(), session::Error> {
+        let shown = &self.heads[..count];
+        let plans: Vec<plan::Head> = shown
+            .iter()
+            .map(|running| plan::Head {
+                colour: running.colour(),
+                ..running.plan.clone()
+            })
+            .collect();
+        let sizes: Vec<(u16, u16)> = shown.iter().map(|running| running.mode.size()).collect();
+        let assignments = plan::modeset(&self.inventory, &plans, &sizes);
+        let request = self.request(&assignments, blobs)?;
+        self.card.atomic_commit(&request, commit).map_err(|source| {
+            refusal(
+                if commit == Commit::TestModeset {
+                    "take the monitors' configuration"
+                } else {
+                    "set the monitors' modes"
+                },
+                source,
+            )
+        })
+    }
+
+    /// The blobs of every head's mode and of the colour tables of each
+    /// that maps its colours on its CRTC, all or none. Where the device
+    /// will not hold a colour table, the colours of each such head are
+    /// mapped by a pass of the composition from then on, said: a mode set
+    /// is never given up for them. A mode's blob refused refuses the mode
+    /// set, and flags no head's colours.
+    ///
+    /// # Errors
+    ///
+    /// The device's refusal of a mode's blob.
+    fn make_blobs(&mut self) -> Result<Vec<Made>, Errno> {
+        let make = |heads: &[Running<C, S>]| {
+            all_or_none(
+                heads,
+                |running| Made::on(&self.card, &running.mode, &running.colour()),
+                |made| made.destroy(&self.card),
+            )
+        };
+        match make(&self.heads) {
+            Err(Unmade::Table(_)) if self.heads.iter().any(Running::maps) => {
+                for running in &mut self.heads {
+                    if running.maps() {
+                        running.colour_refused = true;
+                        self.said.push(colour::refused(&running.head.name));
+                    }
+                }
+                make(&self.heads).map_err(Unmade::errno)
+            }
+            answer => answer.map_err(Unmade::errno),
+        }
+    }
+
+    /// Tests the configuration of the first `count` heads, with their
+    /// blobs `blobs`: with their CRTCs' colour pipelines and, where the
+    /// device refuses that, without them, their colours mapped by a pass of
+    /// the composition from then on -- at every mode set after, until the
+    /// head's step or CRTC changes --, each head's said once: a monitor is
+    /// never given up for its colours ([`plan::colours_refused`]).
+    ///
+    /// # Errors
+    ///
+    /// The refusal with the pipelines, where the device refuses the
+    /// configuration either way: the configuration's, which the fit gives
+    /// heads up for.
+    fn test_first(&mut self, count: usize, blobs: &[plan::Blobs]) -> Result<(), session::Error> {
+        let mapping: Vec<bool> = self.heads[..count].iter().map(Running::maps).collect();
+        let answer = plan::colours_refused(mapping.contains(&true), |with| {
+            for (running, &maps) in self.heads.iter_mut().zip(&mapping) {
+                if maps {
+                    running.colour_refused = !with;
+                }
+            }
+            self.commit_first(count, blobs, Commit::TestModeset)
+        });
+        let refused = matches!(answer, Ok(true));
+        for (running, &maps) in self.heads.iter_mut().zip(&mapping) {
+            if maps {
+                running.colour_refused = refused;
+                if refused {
+                    self.said.push(colour::refused(&running.head.name));
+                }
+            }
+        }
+        answer.map(|_| ())
+    }
+
     /// Draws what of `desktop` changed on `view`, the head at `head`,
     /// since the frame its surface's back buffer holds -- into a new
     /// surface first where the head is renewing ([`Running::renew`]) --:
@@ -1258,9 +1589,7 @@ impl<C: Card, S: Surface> Kms<C, S> {
     ) -> Result<bool, session::Error> {
         let running = &mut self.heads[head];
         running.renew(&mut self.renderer)?;
-        Ok(running
-            .composer
-            .compose(&mut self.renderer, &mut running.target, desktop, view)?)
+        Ok(running.compose(&mut self.renderer, desktop, view)?)
     }
 }
 
@@ -1322,14 +1651,14 @@ impl<C: Card, S: Surface> Kms<C, S> {
     }
 
     /// The atomic request of `assignments`, each value resolved: a CRTC's
-    /// ID, a head's mode blob of `blobs`, a head's newest framebuffer.
+    /// ID, a head's mode or colour table blob of `blobs`, a head's newest
+    /// framebuffer.
     fn request(
         &self,
         assignments: &[Assignment],
-        blobs: &[BlobId],
+        blobs: &[plan::Blobs],
     ) -> Result<AtomicRequest, Error> {
         let crtcs: Vec<u64> = self.objects.crtcs.iter().map(|crtc| crtc.value()).collect();
-        let blobs: Vec<u64> = blobs.iter().map(|blob| blob.value()).collect();
         let number = |scanout: &Scanout<S::Buffer>| scanout.framebuffer.value();
         let framebuffers: Vec<_> = self
             .heads
@@ -1356,7 +1685,7 @@ impl<C: Card, S: Surface> Kms<C, S> {
                     object: format!("{:?}", assignment.object),
                     property: assignment.property,
                 })?;
-            let value = plan::resolve(assignment.value, &crtcs, &blobs, &framebuffers);
+            let value = plan::resolve(assignment.value, &crtcs, blobs, &framebuffers);
             match assignment.object {
                 Object::Connector(index) => {
                     request.set(self.objects.connectors[index], property, value);
@@ -1800,6 +2129,10 @@ impl Screen for Kms {
 
     fn take_heads_changed(&mut self) -> bool {
         std::mem::take(&mut self.heads_changed)
+    }
+
+    fn take_recoloured(&mut self) -> Vec<usize> {
+        Self::take_recoloured(self)
     }
 
     fn read_hot_plugs(&mut self) -> bool {
