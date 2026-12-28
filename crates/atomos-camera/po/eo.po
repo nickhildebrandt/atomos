@@ -74,14 +74,6 @@ msgstr "Retrokalkulo"
 msgid "Main Menu"
 msgstr "Ĉefa menuo"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Neniu kamera portalo"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Ĉi tiu sistemo ne havas servon, kiu donas al aplikaĵoj aliron al kameraoj"
-
 msgid "Missing Camera Permission"
 msgstr "Mankas permeso por kamerao"
 

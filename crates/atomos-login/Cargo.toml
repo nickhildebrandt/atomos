@@ -14,7 +14,7 @@ description = "The login daemon of the atomos Desktop: who may log in at the mac
 # what it needs, whether an image carries it yet.
 domain = "desktop/session/login"
 role = "service"
-serves = ["Login"]
+serves = ["de.ts13.atomos.Login"]
 
 [package.metadata.atomos.origin]
 kind = "own"

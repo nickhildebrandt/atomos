@@ -11,7 +11,12 @@ description = "The Camera of the atomos Desktop: GNOME Camera ported to Rust on 
 [package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
-# what it needs, whether an image carries it yet.
+# what it needs, whether an image carries it yet. No image carries it
+# until one carries the Camera portal it asks, atomos-portal's (roadmap
+# M22.44's Camera, the brief cameraportal, which lays both at once): an
+# app enters an image only with what it needs (the owner,
+# D-20261227-1526-22; C-SHIPPING-1).
+carried = false
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/camera"
 identifier = "de.ts13.atomos.Camera"

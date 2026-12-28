@@ -74,14 +74,6 @@ msgstr "Atzera-kontaketa"
 msgid "Main Menu"
 msgstr "Menu nagusia"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Ez dago kameraren ataririk"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Sistema honek ez du aplikazioei kameretarako sarbidea ematen dien zerbitzurik"
-
 msgid "Missing Camera Permission"
 msgstr "Kamera-baimenak falta dira"
 

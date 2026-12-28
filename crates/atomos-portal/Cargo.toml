@@ -16,6 +16,15 @@ carried = false
 domain = "desktop/session/portal"
 opens_beneath = true
 role = "service"
+# The portal's bus name and the interfaces it serves there
+# (freedesktop.org's portals).
+serves = [
+    "org.freedesktop.portal.Desktop",
+    "org.freedesktop.portal.Request",
+    "org.freedesktop.portal.Session",
+    "org.freedesktop.portal.Settings",
+    "org.freedesktop.portal.Trash",
+]
 
 [package.metadata.atomos.origin]
 kind = "own"

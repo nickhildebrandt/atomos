@@ -603,6 +603,7 @@ dependencies = [
  "atomos-cargo-workspace",
  "atomos-error",
  "atomos-lexical-path",
+ "atomos-namespace",
  "atomos-roadmap",
  "atomos-tree-digest",
  "atomos-tsv",
