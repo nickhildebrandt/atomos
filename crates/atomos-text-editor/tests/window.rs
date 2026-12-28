@@ -229,17 +229,18 @@ fn closed_all() {
     drained();
 }
 
-/// A new window with one new document, presented at a fixed size.
+/// A new window with one new document, presented at a fixed size: given
+/// before it is first shown, as the window opens at the size the
+/// compositor keeps, never one the session gave the window before.
 fn window() -> Window {
     registered();
     closed_all();
-    windows().new_window();
-    drained();
-    let window = windows()
-        .list()
-        .pop()
-        .unwrap_or_else(|| panic!("no window was made"));
+    let windows = windows();
+    let window = windows.empty_window();
     window.set_default_size(800, 600);
+    windows.new_draft(&window);
+    window.present();
+    drained();
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     drained();
     window
