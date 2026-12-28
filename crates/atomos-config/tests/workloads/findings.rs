@@ -61,29 +61,56 @@ fn what_nothing_runs_yet_is_said_once() {
 /// Oracle: decision 0154 and roadmap M5.87 -- `unbuilt-workloads` names
 /// only what this project waits for: a project of a bucket alone waits for
 /// a cluster and the bucket's provider (M23), and for no image, as it runs
-/// none; one with a workload waits for the images too (M5.35).
+/// none; one with a workload waits for the images too (M5.35), and one of
+/// a local image for that workload's image besides
+/// ([`a_local_image_s_workload_is_named_built_and_not_deployed`]).
 #[test]
 fn what_nothing_runs_yet_names_only_what_the_project_waits_for() {
-    let facts = |source: &str| -> String {
-        let project = taken_as_valid(source);
-        raised(&platform(&project))
-            .into_iter()
-            .find(|finding| finding.id() == "unbuilt-workloads")
-            .and_then(|finding| finding.facts)
-            .map(String::from)
-            .expect("raised with its facts")
-    };
-    let bucket = facts(&project_of_machines(1, "buckets:\n  - name: media\n"));
+    let bucket = unbuilt_facts(&project_of_machines(1, "buckets:\n  - name: media\n"));
     assert_eq!(
         bucket,
         "a cluster: no site writes one (sites.cluster); each bucket's objects, from atomos's \
          own object storage (roadmap M23)"
     );
-    let running = facts(&mounting(""));
+    let running = unbuilt_facts(&mounting(""));
     assert!(
         running.contains("the images on the cluster's machines"),
         "{running}"
     );
+    assert!(!running.contains("local image"), "{running}");
+}
+
+/// The facts `unbuilt-workloads` is raised with for `source`.
+fn unbuilt_facts(source: &str) -> String {
+    let project = taken_as_valid(source);
+    raised(&platform(&project))
+        .into_iter()
+        .find(|finding| finding.id() == "unbuilt-workloads")
+        .and_then(|finding| finding.facts)
+        .map(String::from)
+        .expect("raised with its facts")
+}
+
+/// Requirement: the coordinator's ruling of 2026-12-28 on Q-709 -- a
+/// workload of a local image is built and not deployed until the lock list
+/// pins it (roadmap M5.35), and `atomos validate` says so, naming the
+/// workload and its image, in the held `unbuilt-workloads` (the register's
+/// part for M5.35, so that no new part stands without the owner's grant,
+/// C-LISTS-2); a workload of a registry's image is named by nothing of the
+/// kind. Technique: equivalence partitioning of a workload's image source.
+/// Oracle: the facts, which differ from the registry image's by exactly
+/// that workload's clause.
+#[test]
+fn a_local_image_s_workload_is_named_built_and_not_deployed() {
+    let running = unbuilt_facts(&mounting(""));
+    let local = unbuilt_facts(&mounting("").replace(
+        &format!("image: {IMAGE}"),
+        "local_image: localhost/shop:1.4",
+    ));
+    let clause = "search's local image localhost/shop:1.4, which every build takes and keeps by \
+                  its digest and nothing deploys until the lock list pins it (roadmap M5.35)";
+    assert!(local.contains(clause), "{local}");
+    assert_eq!(local.replacen(&format!("; {clause}"), "", 1), running);
 }
 
 /// A project with no workload and no entry.

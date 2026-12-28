@@ -671,9 +671,10 @@ row of each.
 | `workloads.confidentiality` | fact | `normal`, BSI 200-2's baseline the standard protection is built for, unless a workload that depends on it needs more; a module states its own (decision 0084) |
 | `workloads.dashboards` | fact | none: no dashboard of people's beside the one atomos generates; each a JSON file of the project's repository, by its path from the file that names it, read and checked as input from a person (decision 0278 section 7) |
 | `workloads.database` | fact | none: no database |
-| `workloads.image` | fact | Refused: the image it runs, pinned by its digest; nothing else says which program it is |
+| `workloads.image` | fact | none; one of `image` and `local_image` is written: the image it runs from a registry, pinned by its digest |
 | `workloads.integrity` | fact | as `confidentiality` |
 | `workloads.key_value_stores` | fact | none: no key-value store |
+| `workloads.local_image` | fact | none; one of `image` and `local_image` is written: the image it runs from the container tool of the computer that builds, Podman's or Docker's, by its name and tag as that tool resolves it in its own storage (`shop:1.4`), never from a registry; the build takes it and says its digest (Q-709) |
 | `workloads.memory` | choice | choice-not-written: on every workload, the memory one copy is granted; nothing is recommended, as only the application's load says |
 | `workloads.metrics` | feature | none: the workload serves no metrics of its own, and its dashboard shows what the platform reads of it (decision 0278 section 1) |
 | `workloads.metrics.bearer_token` | fact | none: the endpoint is read without a credential; a vault reference where it asks for one -- the held finding `metrics-bearer-token` |
