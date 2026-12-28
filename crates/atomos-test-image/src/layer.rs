@@ -742,7 +742,8 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::E
 ///
 /// # Errors
 ///
-/// [`crate::Error::Device`] where OpenSSL could not make a device's key.
+/// [`crate::Error::Device`] where OpenSSL could not make a device's key,
+/// and [`crate::Error::Profile`] where the profile cannot hold it.
 fn the_tests_profiles(world: &str) -> Result<Vec<atomos_settings::File>, crate::Error> {
     let tunnels =
         atomos_config::expectations::wire::world_read(world).map_or_default(|world| world.tunnels);
@@ -752,11 +753,9 @@ fn the_tests_profiles(world: &str) -> Result<Vec<atomos_settings::File>, crate::
             continue;
         };
         let pair = atomos_engine::material::WireGuardPair::the_tests(&tunnel.network)?;
-        out.push(atomos_settings::with_peer(
-            &tunnel.network,
-            &profile,
-            &atomos_settings::Peer::device(pair.public(), &aside),
-        ));
+        let device = atomos_settings::Peer::device(pair.public(), &aside);
+        let laid = atomos_settings::with_peer(&tunnel.network, &profile, &device)?;
+        out.push(laid);
     }
     Ok(out)
 }

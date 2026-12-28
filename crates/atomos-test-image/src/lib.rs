@@ -67,6 +67,11 @@ pub enum Error {
     #[error("the test's own WireGuard device")]
     Device(#[from] atomos_engine::material::Error),
 
+    /// The test's own device could not be let into its tunnel's profile
+    /// (Q-251): its key or its address no keyfile holds as it is.
+    #[error("the test's own device in its tunnel's profile")]
+    Profile(#[from] atomos_settings::Unbound),
+
     /// A file a test lays over the root at a place that is none
     /// ([`fitting::Laid`]).
     #[error("{path:?} is no place of the root's to lay a test's file at: {why}")]

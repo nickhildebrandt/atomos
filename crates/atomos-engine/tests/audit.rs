@@ -500,7 +500,11 @@ fn a_system_bus_service_systemd_does_not_start_is_refused() {
             "{why}"
         );
     }
-    // A file not named for its name, and one that is no service file.
+    // A file not named for its name, one that is no service file, and one
+    // dbus-daemon does not read as GLib does: each refused naming the file,
+    // and a text's refusal its line and how the daemon reads it (decision
+    // 0342, amended 2026-12-27: the stricter reading, the coordinator's
+    // acceptance of the review's finding 3).
     for (text, said) in [
         (
             "[D-BUS Service]\nName=org.example.Other\nSystemdService=other.service\n",
@@ -508,13 +512,25 @@ fn a_system_bus_service_systemd_does_not_start_is_refused() {
         ),
         (
             "Name=org.example.Named\n",
-            "its line 1 is no comment, no group and no key's value within a group",
+            "it does not read as a key file in dbus-daemon's dialect: line 1: a key before any \
+             group",
+        ),
+        (
+            "[D-BUS Service]\nName=org.example.Named\n\tSystemdService=named.service\n",
+            "it does not read as a key file in dbus-daemon's dialect: line 3: dbus-daemon 1.16 \
+             does not read it as GLib does: it begins with a blank, and dbus-daemon passes no \
+             blank over before a line",
         ),
     ] {
-        let Err(audit::Carries::Unactivatable { why, .. }) = bus_service("org.example.Named", text)
+        let Err(audit::Carries::Unactivatable { path, why }) =
+            bus_service("org.example.Named", text)
         else {
             panic!("no service file a bus reads: {text}");
         };
+        assert_eq!(
+            path,
+            "/usr/share/dbus-1/system-services/org.example.Named.service"
+        );
         assert_eq!(why, said);
     }
 }

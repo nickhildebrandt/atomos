@@ -5,6 +5,7 @@
 
 mod common;
 
+use atomos_desktop_entry::keyfile;
 use atomos_network_plan::Authentication;
 use atomos_settings::{
     Address, Declared, File, Peer, Place, Settings, Unbound, profiles, with_peer,
@@ -764,7 +765,7 @@ fn a_tunnel_s_profile_with_a_peer_more_is_the_profile_written_with_it() {
     )
     .clone();
     let device = Peer::device(TESTS, "10.99.0.254");
-    let laid = with_peer("vpn", &written.contents, &device);
+    let laid = with_peer("vpn", &written.contents, &device).expect("written");
     assert_eq!(
         (laid.path.as_str(), laid.mode),
         (written.path.as_str(), 0o600)
@@ -795,11 +796,130 @@ fn a_tunnel_s_profile_with_a_peer_more_is_the_profile_written_with_it() {
         keepalive: true,
     };
     assert_eq!(
-        with_peer("vpn", "", &reached).contents,
+        with_peer("vpn", "", &reached).expect("written").contents,
         format!(
             "\n[wireguard-peer.{TESTS}]\nallowed-ips=10.20.0.0/24;10.21.0.0/24;\n\
              endpoint=198.51.100.7:51820\npersistent-keepalive=25\n"
         )
+    );
+}
+
+/// Every keyfile the profiles are, of every machine the tests bind.
+fn every_keyfile() -> Vec<File> {
+    let mut files = profiles(&declared(), &settings("gw01")).expect("bound");
+    files.extend(profiles(&declared(), &bonded("gw01")).expect("bound"));
+    files.extend(profiles(&declared(), &slotted("gw01")).expect("bound"));
+    for how in ["untagged", "tagged", "bonded"] {
+        files.extend(profiles(&uplink(Authentication::Chap), &dialled(how)).expect("bound"));
+    }
+    files.extend(
+        profiles(&uplink(Authentication::ChapAndPap), &dialled("untagged")).expect("bound"),
+    );
+    for (ssid, _) in AWKWARD_SSIDS {
+        files.extend(profiles(&joining(ssid), &settings("gw01")).expect("bound"));
+    }
+    for tunnel in [tunnelled(), joined(), linked(), fixed()] {
+        files.extend(profiles(&tunnel, &settings("gw01")).expect("bound"));
+    }
+    files
+        .into_iter()
+        .filter(|file| file.path.ends_with(".nmconnection"))
+        .collect()
+}
+
+/// Verifies: REQ-SEC-19. Technique: scenario. Oracle: relation.
+/// Every profile the tests make: the one reader of the format reads what
+/// its writer wrote back to the same lines (decision 0342, amended
+/// 2026-12-27).
+#[test]
+fn every_keyfile_is_written_by_the_one_writer_and_reads_back_whole() {
+    let files = every_keyfile();
+    assert!(files.len() > 20, "{}", files.len());
+    for profile in files {
+        let read = keyfile::read(&profile.contents)
+            .unwrap_or_else(|refused| panic!("{}: {}", profile.path, atomos_error::said(&refused)));
+        assert_eq!(read.to_string(), profile.contents, "{}", profile.path);
+    }
+    // An SSID reads back as itself, NetworkManager's own escape of `;`
+    // aside, or as the list of its bytes.
+    for (ssid, _) in AWKWARD_SSIDS {
+        let files = profiles(&joining(ssid), &settings("gw01")).expect("bound");
+        let office =
+            keyfile::read(&file(&files, &format!("{KEYFILES}/office.nmconnection")).contents)
+                .expect("read");
+        let bytes: Vec<String> = ssid.bytes().map(|byte| byte.to_string()).collect();
+        let read = if ssid.is_ascii() {
+            office
+                .string("wifi", "ssid")
+                .map(|read| vec![read.unwrap_or_default().replace("\\;", ";")])
+        } else {
+            office.list("wifi", "ssid")
+        };
+        let expected = if ssid.is_ascii() {
+            vec![(*ssid).to_owned()]
+        } else {
+            bytes
+        };
+        assert_eq!(read, Ok(expected), "{ssid:?}");
+    }
+}
+
+/// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
+/// One value of each kind no keyfile holds as it is, refused naming its
+/// network; and a line break, which the hand writer let make a line of its
+/// own, kept within its value.
+#[test]
+fn a_value_no_keyfile_holds_as_it_is_is_refused_naming_its_network() {
+    // A control character no escape writes, in an account's name.
+    let mut bell = uplink(Authentication::Chap);
+    for network in &mut bell {
+        if let Address::Pppoe { username, .. } = &mut network.address {
+            username.push('\u{7}');
+        }
+    }
+    let refused = profiles(&bell, &dialled("untagged")).expect_err("refused");
+    let Unbound::Unwritable { network, why } = &refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(
+        (network.as_str(), why),
+        ("external", &keyfile::Unwritable::Control('\u{7}'))
+    );
+    assert_eq!(
+        atomos_error::said(&refused),
+        "the profile of external cannot be written so that NetworkManager reads it back: the control \
+         character '\\u{7}' has no escape in a key file"
+    );
+    // A line break stays within its value: no key of the account's name
+    // comes to stand in a group of its own.
+    let mut broken = uplink(Authentication::Chap);
+    for network in &mut broken {
+        if let Address::Pppoe { username, .. } = &mut network.address {
+            username.push_str("\n[connection]\nautoconnect=true");
+        }
+    }
+    let files = profiles(&broken, &dialled("untagged")).expect("bound");
+    let session =
+        keyfile::read(&file(&files, &format!("{KEYFILES}/external.nmconnection")).contents)
+            .expect("read");
+    assert_eq!(
+        session.string("pppoe", "username"),
+        Ok(Some(
+            "isp-user@provider\n[connection]\nautoconnect=true".to_owned()
+        ))
+    );
+    assert_eq!(
+        session.string("connection", "autoconnect"),
+        Ok(Some("false".to_owned()))
+    );
+    // A peer's key that would close its group's name.
+    let closing = Peer::device("a]b", "10.99.0.254");
+    assert_eq!(
+        with_peer("vpn", "", &closing),
+        Err(Unbound::Unwritable {
+            network: "vpn".to_owned(),
+            why: keyfile::Unwritable::GroupName("wireguard-peer.a]b".to_owned()),
+        })
     );
 }
 
@@ -960,26 +1080,7 @@ fn nmcli_reads_every_profile_as_written() {
         .duration()
         .as_secs()
         .to_string();
-    let mut files = profiles(&declared(), &settings("gw01")).expect("bound");
-    files.extend(profiles(&declared(), &bonded("gw01")).expect("bound"));
-    files.extend(profiles(&declared(), &slotted("gw01")).expect("bound"));
-    for how in ["untagged", "tagged", "bonded"] {
-        files.extend(profiles(&uplink(Authentication::Chap), &dialled(how)).expect("bound"));
-    }
-    files.extend(
-        profiles(&uplink(Authentication::ChapAndPap), &dialled("untagged")).expect("bound"),
-    );
-    for (ssid, _) in AWKWARD_SSIDS {
-        files.extend(profiles(&joining(ssid), &settings("gw01")).expect("bound"));
-    }
-    files.extend(profiles(&tunnelled(), &settings("gw01")).expect("bound"));
-    files.extend(profiles(&joined(), &settings("gw01")).expect("bound"));
-    files.extend(profiles(&linked(), &settings("gw01")).expect("bound"));
-    files.extend(profiles(&fixed(), &settings("gw01")).expect("bound"));
-    for profile in files
-        .iter()
-        .filter(|file| file.path.ends_with(".nmconnection"))
-    {
+    for profile in every_keyfile() {
         let mut nmcli = atomos_testkit::run::command("unshare")
             .args([
                 "--user",

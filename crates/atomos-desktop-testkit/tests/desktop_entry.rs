@@ -12,6 +12,8 @@
 //!   alike or refused alike -- but where this reader is stricter, a NUL and
 //!   a carriage return that ends no line, which the texts here hold none
 //!   of.
+//! - A value: written by [`keyfile::Value::from_glib_string`] byte for
+//!   byte as GLib's own writer writes it.
 //! - A command line: every one [`exec::read`] takes is launched by GLib
 //!   with the same arguments -- its field codes filled into the line, each
 //!   quoted (`expand_application_parameters`), and the line split by
@@ -238,6 +240,21 @@ proptest! {
                 );
             }
         }
+    }
+
+    /// Verifies: REQ-SEC-19. Technique: differential, property. Oracle: reference.
+    /// GLib's own writer, `g_key_file_set_string`, which
+    /// NetworkManager writes its keyfiles by (decision 0342, amended
+    /// 2026-12-27). glib-rs binds no `g_key_file_set_string_list`; a list's
+    /// element is escaped by the same function, with its `;` besides, which
+    /// the key file's own tests hold to GLib's source.
+    #[test]
+    fn a_value_is_escaped_byte_for_byte_as_glib_writes_it(text in "[ -~\u{e4}\t\n\r]{0,12}") {
+        let theirs = glib::KeyFile::new();
+        theirs.set_string("G", "string", &text);
+        let ours = keyfile::Value::from_glib_string(&text).expect("a text GLib writes");
+        let written = theirs.value("G", "string").ok();
+        prop_assert_eq!(Some(ours.raw()), written.as_deref(), "{:?}", text);
     }
 
     /// Verifies: REQ-SEC-21. Technique: differential, property. Oracle: reference.

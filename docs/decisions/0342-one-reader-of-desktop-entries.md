@@ -99,6 +99,51 @@ trashed file. The D-Bus activation files the modules write are left to
 their own writer, as their `Exec` to the audit's own reader: dbus-daemon
 reads them by its own grammar, not GLib's.
 
+**Amended 2026-12-27** (block servicekeyfile; coretech-r5's ruling Q13,
+the owner's D-20261226-2153: every core technology once). dbus-daemon's
+grammar is a dialect of the key file, not a format of its own: a bus's
+service file is read by `keyfile` in `Dialect::DBus`, which reads a text
+to the lines GLib reads and refuses, at its line, every text dbus-daemon
+1.16 refuses where GLib does not -- a blank before a line, anything after
+a group's `]`, a group's name not printable ASCII, a key of other than
+ASCII letters, digits and `-`, a blank but a space beside `=`, a value
+that does not unescape, a file over 128 KiB -- and every text the two read
+to different values -- a group named twice (the daemon reads the first,
+GLib both), a key given twice (the daemon the first, GLib the last), a
+blank but a space before a value (the daemon keeps it) -- each named with
+its line of the daemon's `bus/desktop-file.c` (1.16.0 and 1.16.2 alike).
+A line of spaces, tabs, carriage returns and form feeds the daemon passes
+over as GLib does (`is_blank_line`), and a group's name it takes as
+written, unescaping none (`parse_section_start`), as GLib does: neither is
+a departure, and Debian's `dbus-daemon` itself holds the dialect to that
+(`atomos-bus`'s differential test of service files). The dialect hands out
+each key's string with its escapes taken out (`keyfile::read_service`), as
+it took them out to read the file, so that no reader of a value has a
+refusal of its own left. `atomos-dbus`'s `service::read`, the one reader of
+a bus's service file (decision 0228, amended 2026-12-26), reads through it
+and keeps no reader of its own; the file's `Exec` and `User` are read
+through it too. The reading is stricter than the hand reader it replaced:
+an indented line, a tab beside `=`, a `_` in a key, a bad escape in any
+group or a group named twice, which that one read, are refused, as the
+daemon refuses them or reads them otherwise. The coordinator accepted that
+on 2026-12-27 (the block's review, finding 3): a file an image ships that
+departs is refused by the image's check, which names the file and the
+line, and stage 3's image build shows whether any does. A file
+is held to both readers: where the daemon takes what GLib refuses (an
+`Encoding` other than UTF-8, a translation's line GLib cannot read), it is
+refused still. NetworkManager's keyfiles, GLib key files that
+`atomos-settings` wrote by hand, are written by `KeyFile` too, each value
+escaped as GLib's `g_key_file_set_string` escapes one
+(`Value::from_glib_string`, every blank before a text's first other
+character), so that each value is byte for byte what NetworkManager's GLib
+writes; only NetworkManager's own forms of an SSID -- `\;` for a `;`, the
+list of its bytes for a text that is not printable ASCII -- stay
+`atomos-settings`'. The modules' writers of D-Bus activation files
+(`atomos-modules`' `realtime_bus_file`, `alarms_bus_file`, `bus_file`,
+`secrets_bus_file`, `search_bus_file`) are still their own, by `format!`,
+and the sentence above stands for them until a writer of a service file is
+given to `atomos_dbus::service`.
+
 A launch departs from GLib's in three places, each the specification's
 reading, each held against GLib by the oracle test
 (`a_launch_departs_from_glib_s_only_where_the_specification_reads_it_otherwise`):
@@ -127,6 +172,10 @@ reading:
   passes over);
 - D-Bus activation files' `Exec` stays the audit's own reader: dbus-daemon
   splits it by its own grammar, not the Desktop Entry Specification's.
+  (**Amended 2026-12-27**, servicekeyfile: the file and its `Exec` are
+  read by `keyfile` in dbus-daemon's dialect, as above; what `Exec` is
+  split into stays dbus-daemon's grammar, which no reader of atomos's
+  splits, since no bus of atomos's runs it.)
 
 **GLib processes keep GIO's reading.** A program that links GLib does not
 read these files itself where GLib reads them for it: GIO's
@@ -176,5 +225,12 @@ key file and command by both (`atomos-desktop-testkit`'s
   strings, lists and booleans; GLib's launch (field codes filled, the line
   split by `g_shell_parse_argv`) gives every command this reads the same
   arguments, and the three departures GLib's answer beside this crate's.
-- The fuzz targets `read_key_file` and `read_exec_line`.
+- The fuzz targets `read_key_file` and `read_exec_line`; `read_key_file`
+  reads every input in dbus-daemon's dialect too (amended 2026-12-27).
 - Each former reader's tests, run through the leaf.
+- dbus-daemon's dialect (amended 2026-12-27): a test of each departure, at
+  the lines of `bus/desktop-file.c` it names, and the property that a text
+  it reads is GLib's reading of it (REQ-SEC-249); `atomos-dbus`'s
+  service-file tests through it; and NetworkManager's oracle
+  (`atomos-settings`' `nmcli_reads_every_profile_as_written`) over every
+  keyfile written in GLib's escaping.

@@ -19,6 +19,11 @@ kind = "own"
 # (roadmap M11.8), derived rather than drawn (§13): SHA-256, the policy's
 # (decision 0074).
 atomos-cryptography = { workspace = true }
+# NetworkManager's keyfiles, GLib key files, written by the one writer of
+# the format as GLib writes them (decision 0342, amended 2026-12-27) -- and
+# a tunnel's keyfile read back by its reader for the differential of its
+# routing against the plan's: a leaf.
+atomos-desktop-entry = { workspace = true }
 # The network plan's refusal said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: atomos-hexadecimal
@@ -38,10 +43,6 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The key file reader atomos has, which reads a tunnel's keyfile back for
-# the differential of its routing against the plan's: never a second
-# reader.
-atomos-desktop-entry = { workspace = true }
 # Debian's nmcli, pinned and laid over the machine's in a namespace of the
 # oracle test's own (decision 0077).
 atomos-testkit = { workspace = true }
