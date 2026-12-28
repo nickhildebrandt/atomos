@@ -465,7 +465,7 @@ fn the_one_case_of_root_s_with_a_socket_is_the_time_service_s_alone() {
 /// coordinator's rulings of 2026-12-24 03:21 and 10:05 (a network
 /// namespace of its own), and systemd.exec(5).
 #[test]
-fn the_admission_service_s_root_holds_nothing_hears_the_kernel_and_handles_its_stop() {
+fn the_admission_service_s_root_holds_nothing_hears_the_kernel_and_answers_its_stop() {
     let unit = unit_of(&Service::declared(peripherals(Network::KernelAndUnix)));
     assert_eq!(values_of(&unit, "User"), ["root"], "{unit}");
     assert_eq!(values_of(&unit, "CapabilityBoundingSet"), [""], "{unit}");
