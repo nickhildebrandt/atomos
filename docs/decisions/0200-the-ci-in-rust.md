@@ -880,3 +880,42 @@ every caller names them in `atomos-syscall-process`, and a crate whose
 tests lower a limit depends on it. The count of `unsafe` sites under the
 `raw` modules does not change: one call and one `Zeroable` moved, none
 added.
+
+## Amendment of 2026-12-28: the snapshot says its form, the install records its code (M0.582, block schedulerenewed)
+
+From 2026-12-26 (8d12fed4e1e, committed then) the toolchain snapshot's
+list says each release with its day; every gate host's installed copy
+was older, wrote the list undated every six hours, and its own `schedule
+check` called that current, while every tree's reader counted it as no
+release and `cargo xtask fold check` was red on every commit. The installed program and a tree's program meet
+at two places, and each now says what the other needs:
+
+- **The snapshot says its form.** The toolchain snapshot's refresh writes
+  the number of its files' form and the moment of the stamp it writes
+  next (`atomos-form`, `2 <moment>`); a reader meeting another form --
+  none said, a lower or higher number, or a stamp written since by a
+  program that leaves the file as it was -- judges nothing else of the
+  place and names the program that wrote it with the step that renews it.
+  The advisory snapshot says none: its files are cargo-deny's and cargo's.
+- **The install records its code.** Beside the copy, the files of
+  `atomos_ci::schedule::CODE` it was built from, compared by a tree's
+  `schedule check` file by file as `schedule code <checkout>` compares a
+  checkout -- the files themselves, as the amendment of 2026-12-24 has it,
+  and not the program's bytes, which hold the path of the checkout it was
+  built in and so differ for every other.
+
+A gate host renews its copy from the live head -- develop, or the newest
+line QA has pinned, never a lane's tree -- where `schedule code` says it
+differs (the coordinator's ruling of 2026-12-25 above): the step is the
+coordination's `host-snapshots.sh`, and every message that asks for an
+install says the same checkout. Still compared by bytes, and so open: the
+verifier the timers run beside the copy (`atomos-manual-build`), which
+holds its checkout's path too, so that `schedule check toolchain-snapshot`
+run by another tree than the one that installed it fails at the verifier
+even where the record of the code matches. Nothing records what the
+release signer (`atomos-xtask release sign`, installed under
+`/usr/local/libexec/atomos` where releases are signed) was built from,
+so that it may drift from `release request`'s form unsaid; and the
+release lane's loop hands its own checkout, not the live head, to
+`host-snapshots.sh`, which renews that host's copy only where it is
+missing (roadmap M0.582).

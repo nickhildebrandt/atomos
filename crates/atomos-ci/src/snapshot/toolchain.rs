@@ -1024,19 +1024,16 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
 
         /// What the snapshot's own refresh does after this part
         /// ([`crate::snapshot::refresh`]): the stable release served kept
-        /// as the newest the list of Rust's manifests names, and the place
-        /// stamped.
+        /// as the newest the list of Rust's manifests names, in the form
+        /// this program writes, and the place stamped.
         fn listed(&self) {
             let served =
                 std::fs::read(self.path("server").join(STABLE_AT)).expect("the stable release");
             let stable = super::read(&served).expect("a release's record");
-            std::fs::write(
-                self.place().join(STABLE),
-                format!("{} 2026-12-22\n", stable.version),
-            )
-            .expect("written");
-            crate::snapshot::stamped(crate::snapshot::Kind::Toolchain, &self.place(), "listed")
-                .expect("stamped");
+            let releases =
+                crate::snapshot::releases_of(&format!("{} 2026-12-22\n", stable.version))
+                    .expect("a release and its day");
+            crate::snapshot::listed(&self.place(), &releases).expect("listed and stamped");
         }
 
         fn refused(&self) -> String {

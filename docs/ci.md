@@ -2233,9 +2233,10 @@ install` writes the timers from that definition -- into the unit text of
 `ci/jobs/atomos-job.service.in` and `ci/jobs/atomos-job.timer.in`, user
 units of the CI's own machines, which no image carries -- `cargo xtask
 schedule run <job>` runs a job at once, `cargo xtask schedule check <job>`
-says whether its snapshot is current and whether the timer runs the
-program checking (an install runs a copy, which a later change to where
-the snapshots are kept leaves behind: reinstall) -- `cargo xtask schedule
+says whether its snapshot is current and in the form the checking program
+reads, and whether the timer runs a program built from the checking
+program's schedule code (an install runs a copy, which a later change to
+the schedule leaves behind: reinstall) -- `cargo xtask schedule
 check advisory-snapshot <checkout>` also whether it keeps the index entry
 of every release the checkout's adopted code follows, each named, and
 `cargo xtask schedule check toolchain-snapshot <release>` whether the
@@ -2261,6 +2262,47 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
+
+The program that refreshes a snapshot and the program that reads it are
+two: the copy the install laid, and every tree's own. They meet at two
+places, and each says what a reader needs to know of the other (roadmap
+M0.582; on 2026-12-28 every build VM's copy, older than develop, wrote
+the toolchain's list undated, its own check called that current, and
+every tree's reader counted it as no release):
+
+- **The snapshot's form.** The toolchain snapshot's refresh writes the
+  number of its files' form beside them, `atomos-form` (form 2: a release
+  and its day a line in `stable`), after them and before the stamp, with
+  the moment of that stamp -- `2 2026-12-28T15:23:42Z` -- so that a stamp
+  an older program writes later, leaving the file as it was, is known as
+  such. A reader that meets another form reads nothing else of it and
+  names the program that wrote it: an older one -- a lower number, none
+  said, as every copy installed before this wrote it, or a stamp since --
+  with `cargo xtask schedule install` and the refresh that renew it, a
+  newer one with the tree new enough to judge it; a refresh never writes
+  over a newer program's form, nor does the check of an installed
+  release read its records in another.
+  The advisory snapshot says none: its copy is cargo-deny's and its index
+  entries are in cargo's layout, read by those tools alone.
+- **The installed program's code.** The install records beside the copy
+  the files of the schedule's own code it was built from
+  (`~/.local/libexec/atomos/atomos-xtask.code`, each file of `cargo xtask
+  schedule code` by its path, laid whole and put in place in one step),
+  and `cargo xtask schedule check <job>` run by a tree holds them to its
+  own, naming each file that differs -- the copy is then installed anew
+  from a checkout of the live head, develop or the newest line QA has
+  pinned, never from a lane's (decision 0200, the ruling of 2026-12-25),
+  as every message that asks for an install says -- or the record's
+  absence (an install by an older program, or one that stopped). The
+  files, not the program's bytes: the same code built in another checkout
+  is another file -- its path is in it -- and the same schedule; and the
+  files rather than a digest of them, compared as `schedule code
+  <checkout>` compares them, so that each that differs is named. Still
+  open (roadmap M0.582): the verifier the timers run beside the copy
+  (`atomos-manual-build`) is held by its bytes, which hold its checkout's
+  path too, so that `schedule check toolchain-snapshot` run by another
+  tree than the one that installed it fails at the verifier even where
+  the record of the code matches.
 
 The daily `coverage` job (decision 0358) runs in a checkout of its own on
 the release VM, its unit's working directory, brought to the newest
