@@ -5056,6 +5056,7 @@ dependencies = [
  "atomos-init",
  "atomos-installer",
  "atomos-intake",
+ "atomos-journal",
  "atomos-json",
  "atomos-kernel-modules",
  "atomos-modules",
