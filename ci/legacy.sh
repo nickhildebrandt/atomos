@@ -2934,9 +2934,7 @@ STEP_TIMES="$TIMES/steps.tsv"
 PROGRAM_TIMES="$REPO_ROOT/target/test-times/${TIMES##*/}/programs.tsv"
 STEP_FLOOR=300
 STEP_UNMEASURED=1800
-# The runner of the steps' programs: the driver's own program, its task
-# `programs` (atomos_ci::programs), and the list of the tests that need the
-# machine's network.
+# The runner of the steps' programs, the driver's (atomos_ci::programs), and its lists.
 TEST_PROGRAMS="${ATOMOS_CI_DRIVER:-}"
 MACHINE_BOUND="$PIPELINE_ROOT/ci/machine-bound.tsv"
 TEST_STEPS=""
@@ -3895,7 +3893,7 @@ test_steps_run() {
             --floor "$STEP_FLOOR" --ceiling "$STEP_UNMEASURED" --history "$(machine_program_times)" \
             --times "$PROGRAM_TIMES" --tier "$TIER" --commit "$commit" --results "$TEST_STEPS" \
             --machine-bound "$MACHINE_BOUND" --jobserver environment \
-            <"$listed" 2>"$TEST_STEPS/runner.said" &
+            --forking "$PIPELINE_ROOT/ci/forking-tests.tsv" <"$listed" 2>"$TEST_STEPS/runner.said" &
         local scheduler=$!
         interrupts_end_group "$scheduler"
         wait "$scheduler"; status=$?
