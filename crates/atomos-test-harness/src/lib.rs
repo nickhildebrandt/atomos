@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `libtest-mimic`: `src/lib.rs`; changed for atomos, its run's threads
+//! a `Threads` the target chooses and `main` its own.
+//!
 //! The test harness of atomos's targets of `harness = false`: a test
 //! program's tests run as libtest runs them, with libtest's options and
 //! its words, where libtest's own runner cannot -- a test that needs the
 //! program's main thread, as GTK does (decision 0104) and a namespace the
 //! main thread entered does, or a program that prepares the machine before
-//! its tests. Adopted from libtest-mimic 0.8.2 (CONTRIBUTING §5d rule 47;
+//! its tests. Adopted from libtest-mimic (CONTRIBUTING §5d rule 47;
 //! `ATTRIBUTION.md`), its command line read by `atomos-arguments`, atomos's
-//! one way to read options (the owner, 2026-12-23, D-20261223-0659-4), and
+//! one way to read options (the owner's D-20261223-0659-4), and
 //! its colours by `atomos-output`'s one colour policy (decision 0156).
 //!
 //! A target's `main` hands its tests, each a [`Trial`], to [`main`], which

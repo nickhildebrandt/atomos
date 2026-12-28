@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! udev's announcements of the devices it has handled, as its group of
 //! `NETLINK_KOBJECT_UEVENT` carries them: the one reader of them in atomos.
 //!

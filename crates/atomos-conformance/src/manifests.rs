@@ -2752,7 +2752,7 @@ mod tests {
         (
             "C-ORIGIN-1",
             "a line of the file list out of its form",
-            "is no line of the file list",
+            "is no line of `## Files`",
         ),
         (
             "C-ORIGIN-1",
@@ -2832,7 +2832,7 @@ mod tests {
         (
             "C-ORIGIN-1",
             "a unit said not taken without a reason, of an upstream not declared",
-            "is no line of what was not taken: `<upstream>:<unit>` -- why it was not taken",
+            "is no line of `## Not taken`: `<upstream>:<unit>` -- why it was not taken",
         ),
         (
             "C-ORIGIN-1",
@@ -2853,6 +2853,136 @@ mod tests {
             "C-ORIGIN-1",
             "the units of an upstream no crate adopts",
             "is no upstream's record: ci/adopted/ holds a <upstream>.sha256 and a <upstream>.units",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a record with a section of no name of the template",
+            "which is no section of the template",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a record with a section out of the template's order",
+            "out of the template's order",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a record without a section its kind has",
+            "which the record of",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a section of lines that holds none and does not say so",
+            "holds no line and does not say",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a section of prose that says nothing",
+            "` says nothing",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a date in what atomos changed",
+            "the history is git's",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a line of the file list without its relation",
+            "is no line of `## Files`",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a citation of an upstream's change that no line of the changes taken names",
+            "`## Changes taken` names",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a citation whose line of the changes taken does not name the citing file",
+            "does not name src/a.rs",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a citation in another form than the one",
+            "cites \"#5\"",
+        ),
+        (
+            "C-ORIGIN-1",
+            "another project's issue and bug cited without their addresses",
+            "without its address",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a change of an upstream the crate does not declare",
+            "names other, which is no upstream the manifest declares",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a change naming a file the crate does not have",
+            "names src/gone.rs as following up pull request 9",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a change naming a file outside the crate's src/ and tests/",
+            "names Cargo.toml as following up pull request 9",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a ported upstream test naming a test its file does not declare",
+            "names the test gone, which src/a.rs does not declare",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a ported upstream test naming a file the crate does not have",
+            "names tests/gone.rs, which is no file of crates/atomos-a",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an upstream test of an upstream the crate does not declare",
+            "names other, which is no upstream the manifest declares",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an upstream's documentation examples not counted",
+            "does not count up's documentation examples",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an upstream's documentation examples counted twice",
+            "counts up's documentation examples twice",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a name whose atomos side its file does not declare",
+            "became Gone, which src/a.rs does not declare",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a name whose two files no line of the files pairs",
+            "pairs up:src/a.rs with src/lib.rs, which no line of `## Files` pairs",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a kept name of an upstream file no line of the files lists",
+            "keeps a name of up:src/z.rs, which no line of `## Files` names",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a name of an upstream the crate does not declare",
+            "names other, which is no upstream the manifest declares",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a file whose documentation states another origin than its lines",
+            "opens its documentation with",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a file without documentation to state its origin",
+            "opens with no //! paragraph",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a file cut from one another crate does not list",
+            "as listed by atomos-x, whose ATTRIBUTION.md lists no such line",
         ),
     ];
 

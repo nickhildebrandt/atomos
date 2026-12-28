@@ -137,7 +137,19 @@ outside `atomos-oci`; and SigV2 and POST policy are served.
    register derived from the manifests watches the generator's files as
    the row did, and its `ATTRIBUTION.md` lists them, each file listed by
    one crate; `ci/adopted/s3s.units` holds `../../codegen/src/v1/` as one
-   unit of s3s beside its crate's.
+   unit of s3s beside its crate's. *Amended 2026-12-28* (roadmap M3.341,
+   CONTRIBUTING section 5d rule 47's Git form, by the coordinator's
+   ruling C10-d of 2026-12-28, its option (a)): `atomos-s3` declares s3s,
+   s3s-sigv4, s3s-rfc2047 and s3s-chunked as s3s's repository at the
+   commit it follows, `81dccd0`, each published crate's release below it
+   (0.17.0) with its checksum, so that the watch reads the commits after
+   it, where the fixes it takes stand, rather than releases that carry
+   none of them. `atomos-s3-generator` declares s3s at the same commit, so
+   that s3s has one declaration, and the generator's files are paths of
+   that repository like any other (`codegen/src/v1/ops.rs` and the rest,
+   each a unit of `ci/adopted/s3s.units`); the place beside a release's
+   `.crate` (`../`) and the watch's reading of it at the commit a release
+   was packaged from are gone.
 8. **`http` is a direct dependency**: the `http` crate's `Request`
    `Parts`, `HeaderMap`, `Method` and `Uri` are the types a request's head
    is read as -- case-insensitive names, a header given more than once

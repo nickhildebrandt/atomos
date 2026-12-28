@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::stream` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the budgeted decoding through the filter chain with
-// its diagnostics, the filters read as listed, the external file never
-// read, the search for the data's end bounded by the next object so that
-// all searches together stay linear, and the one end-of-line marker
-// trimmed are atomos's own.
 
-//! Streams (ISO 32000-2 section 7.3.8).
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/stream.rs`; the budgeted
+//! decoding through the filter chain with its diagnostics, the filters read as
+//! listed, the external file never read, the search for the data's end bounded
+//! by the next object and the one end-of-line marker trimmed are atomos's own.
+//!
+//! Streams (ISO 32000-2 section 7.3.8). The search for a stream's end is
+//! bounded by the next object, so that all searches together stay linear
+//! in the file.
 //!
 //! A stream is a dictionary followed by the keyword `stream`, an
 //! end-of-line marker (CR LF or LF; a lone CR is not allowed), the data,

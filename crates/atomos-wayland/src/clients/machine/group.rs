@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The control group of the process, as `/proc/self/cgroup` names it on
 //! the unified hierarchy (`cgroups(7)`, the line `0::`): where its
 //! `memory.pressure` is, below the groups' root.

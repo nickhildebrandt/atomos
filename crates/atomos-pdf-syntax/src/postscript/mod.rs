@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript at upstream commit abc33a272 by Laurenz Stampfl
-// and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md); the
-// surface of one lexer with one reading method, typed errors with byte
-// offsets, 32-bit integers, strings checked when lexed, procedures lexed
-// whole under a bound on their nesting and the budget of the work and of
-// the strings' bytes are atomos's own.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/lib.rs`; the surface of
+//! one lexer with one reading method, typed errors with byte offsets, 32-bit
+//! integers, strings checked when lexed, procedures lexed whole under a bound
+//! on their nesting and the budget of the work and of the strings' bytes are
+//! atomos's own.
+//!
 //! The PostScript lexer that `CMap` files (ISO 32000-2 section 9.10.3, Adobe's
 //! `CMap` format) and Type 4 functions (section 7.10.5) share. It lives in
 //! the syntax crate because both the fonts and the interpreter reach it.

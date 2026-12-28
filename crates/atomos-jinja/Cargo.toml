@@ -15,12 +15,13 @@ domain = "build"
 kind = "adopted"
 
 [[package.metadata.atomos.origin.upstream]]
-checksum = "86886cf6dbf4e614b19c9a1eec9775f021869d7eadde0fc73921a81b90c9b4c9"
-follows = "2.24.0"
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
+follows = "f42734b6e4458aa3bfc8c7b8a05ea4eb84f474db"
 licence = "Apache-2.0"
 name = "minijinja"
-source = "crates.io"
-version = "2.24.0"
+published = "3.1.0"
+source = "git+https://github.com/mitsuhiko/minijinja"
+version = "f42734b6e4458aa3bfc8c7b8a05ea4eb84f474db"
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/type3.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the identity a display list is kept under in place of a SipHash-128 key,
-// and the procedures in an ordered list in place of an FxHash map, are
-// atomos's own.
 
+//! Follows `hayro-font`: `hayro-font/src/type3.rs`; the identity a display list
+//! is kept under in place of a SipHash-128 key, and the procedures in an
+//! ordered list in place of an `FxHash` map, are atomos's own.
+//!
 //! Type 3 fonts (ISO 32000-2 section 9.6.4): glyphs that are content
 //! streams, `/CharProcs`, each run by the interpreter within the font's
 //! `/Resources` and drawn through `/FontMatrix`.
@@ -13,7 +11,7 @@
 //! The font layer only finds a code's procedure, by the glyph name its
 //! encoding gives; it runs none. The interpreter draws a procedure once
 //! into a display list and keeps it in the document's store under the
-//! glyph's [`Type3Glyph::identity`] (upstream #1933).
+//! glyph's [`Type3Glyph::identity`] (hayro-font issue 1933).
 
 use std::sync::Arc;
 
