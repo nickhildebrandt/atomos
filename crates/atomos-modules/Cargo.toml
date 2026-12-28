@@ -349,6 +349,9 @@ atomos-network-manager = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# The faces the PDF engine's substitutes draw (decision 0254 section 5),
+# which the fonts library's tests hold laid on a desktop.
+atomos-pdf-font = { workspace = true }
 # How the machine finds a pool's member by its partition's name, held to
 # the image crate's and the configuration's names for it.
 atomos-pool-members = { workspace = true }

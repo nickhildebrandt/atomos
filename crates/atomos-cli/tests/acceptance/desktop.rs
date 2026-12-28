@@ -200,7 +200,7 @@ pub(crate) fn a_desktop_machine_showing_asking(
     display: machine::Display,
     asked: &[&str],
 ) -> PoweredOn<DesktopMachine> {
-    let key = a_desktop_built_laying(at, "", &[asked_of_the_compositor(asked)]);
+    let key = a_desktop_built_laying(at, "", FIXTURE_LOCALE, &[asked_of_the_compositor(asked)]);
     a_desktop_started_showing(at, at, (display, Vec::new()), None, (key, PROCESSORS))
 }
 
@@ -234,16 +234,26 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
     a_desktop_built_choosing(at, "")
 }
 
+/// The locale the bounded fixture gives its machine: the one atomos
+/// recommends, as its file is written.
+const FIXTURE_LOCALE: &str = "C.UTF-8";
+
 /// [`a_desktop_built`], its desktop block saying `choice` of its
 /// applications beside its person: `"  applications: [calculator]\n"`, or
 /// nothing for every application.
 pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
-    a_desktop_built_laying(at, choice, &[])
+    a_desktop_built_with(at, choice, FIXTURE_LOCALE)
 }
 
-/// [`a_desktop_built_choosing`], its test image laying `laid` over its root
-/// at boot where there is anything to lay ([`laying`]).
-fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
+/// [`a_desktop_built_choosing`] `choice`, the machine speaking `locale` in
+/// place of the fixture's [`FIXTURE_LOCALE`].
+pub(crate) fn a_desktop_built_with(at: &Path, choice: &str, locale: &str) -> PathBuf {
+    a_desktop_built_laying(at, choice, locale, &[])
+}
+
+/// [`a_desktop_built_with`], its test image laying `laid` over its root at
+/// boot where there is anything to lay ([`laying`]).
+fn a_desktop_built_laying(at: &Path, choice: &str, locale: &str, laid: &[Laid]) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -252,7 +262,7 @@ fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = a_desktop_project(at, &public, choice);
+    let configuration = a_desktop_project_with(at, &public, choice, locale);
     signing_keys(&at.join("keys"));
     build_from(at, &configuration.display().to_string());
     its_raw_disk(at);
@@ -266,10 +276,20 @@ fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
 /// by the key `public`, its desktop block saying `choice` of its
 /// applications, looked up by nobody: the machine's file to build.
 pub(crate) fn a_desktop_project(at: &Path, public: &str, choice: &str) -> PathBuf {
+    a_desktop_project_with(at, public, choice, FIXTURE_LOCALE)
+}
+
+/// [`a_desktop_project`], the machine speaking `locale`.
+fn a_desktop_project_with(at: &Path, public: &str, choice: &str, locale: &str) -> PathBuf {
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
+        let spoken = edited(
+            &fixture,
+            &format!("locale: {FIXTURE_LOCALE} "),
+            &format!("locale: {locale} "),
+        );
         format!(
             "{}\ndesktop:\n  users: [ada]\n{choice}packages: [socat]\n{SLEEPS}",
-            edited(&fixture, EXAMPLE_KEY, public.trim())
+            edited(&spoken, EXAMPLE_KEY, public.trim())
         )
     });
     looked_up_by_nobody(at);

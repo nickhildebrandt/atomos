@@ -14,9 +14,9 @@ use atomos_modulekit::module::Error;
 use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
 use super::{
-    BUS, BUS_ADDRESS, FONT_ORDER_BECAUSE, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
-    app_unit, clipboard_history_unit, entry_of, environment, font_order, persons_steps, scans_step,
-    session_manager, shell_units, unit, units,
+    BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, app_unit,
+    clipboard_history_unit, entry_of, environment, persons_steps, scans_step, session_manager,
+    shell_units, unit, units,
 };
 use crate::systemd::person::{self, Unit};
 
@@ -51,25 +51,6 @@ fn an_app_is_described_with_its_profile_and_refused_without_an_app_s_id() {
          `_` and `-`, separated by `.`, none empty and none beginning with a digit, and every \
          name of its unit 255 bytes at most"
     );
-}
-
-#[test]
-fn the_order_of_the_fonts_says_why_it_is_there_as_every_system_file_does() {
-    // Requirement: the file the image's order of the families is read
-    // from -- this crate's data, which another crate's test reads as
-    // the image's -- opens as every system file atomos writes does: the
-    // XML declaration, then a comment naming atomos and the reason the
-    // module gives. Technique: example. Oracle: the module's own reason.
-    let written = font_order();
-    assert!(
-        written.contents.starts_with(&format!(
-            "<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig SYSTEM \
-             \"urn:fontconfig:fonts.dtd\">\n<!-- Written by atomos: {FONT_ORDER_BECAUSE}.\n"
-        )),
-        "{}",
-        written.contents
-    );
-    assert_eq!(written.because, FONT_ORDER_BECAUSE);
 }
 
 #[test]
