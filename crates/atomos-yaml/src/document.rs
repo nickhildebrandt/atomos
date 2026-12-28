@@ -220,6 +220,19 @@ impl<'a> Document<'a> {
         Err(Refusals::of(first, rest))
     }
 
+    /// The kind of the document's top node, as a refusal names it in place
+    /// of what it holds.
+    #[cfg(test)]
+    pub(crate) fn kind(&self) -> atomos_text_location::ValueKind {
+        let run = Run::default();
+        Reader {
+            node: &self.root,
+            lines: &self.lines,
+            run: &run,
+        }
+        .kind()
+    }
+
     /// One reading as a `T`, passing over the nodes `passed` names: what it
     /// read, or its refusal and the table it follows from, if it does.
     fn once<T: Deserialize<'a>>(
@@ -247,12 +260,25 @@ impl<'a> Document<'a> {
     fn said(&self, refused: Error) -> (Error, usize) {
         let node = refused_node(&self.root, &refused);
         let key = key_of(&self.root, node).map(|key| self.lines.location(key.at));
-        (
-            refused
-                .at_field(field(&path_to(&self.root, node)))
-                .with_key(key),
-            node,
-        )
+        let mut path = path_to(&self.root, node);
+        // A key no field has is no field: the refusal is at its table's, and
+        // the key itself, which may be anything a person typed, is not said
+        // (C-SECRET-1).
+        if matches!(refused.kind(), Kind::UnknownField { .. }) && names_a_key(&self.root, node) {
+            path.pop();
+        }
+        (refused.at_field(field(&path)).with_key(key), node)
+    }
+}
+
+/// Whether `node` of `root` is a table's key.
+fn names_a_key(root: &Node<'_>, node: usize) -> bool {
+    match &root.shape {
+        Shape::Mapping(entries) => entries
+            .iter()
+            .any(|(key, value)| address(key) == node || names_a_key(value, node)),
+        Shape::Sequence(items) => items.iter().any(|item| names_a_key(item, node)),
+        Shape::Scalar(..) => false,
     }
 }
 
@@ -823,9 +849,9 @@ mod tests {
             lines,
             [
                 (4, "networks.service"),
-                (6, "networks.servise"),
-                (9, "dns.upstrem"),
-                (11, "local"),
+                (6, "networks"),
+                (9, "dns"),
+                (11, ""),
             ],
             "{said:#?}"
         );
@@ -833,9 +859,17 @@ mod tests {
             said[0].2.starts_with("expected true or false here"),
             "{said:#?}"
         );
+        // A key no field has is said by its table and its place, never by
+        // what was typed (C-SECRET-1).
         assert!(
-            said[1].2.starts_with("unknown field `servise`"),
+            said[1].2.ends_with("here, and found an unknown field"),
             "{said:#?}"
+        );
+        assert!(
+            said.iter()
+                .all(|(_, field, words)| !field.contains("servise")
+                    && !words.contains("servise")
+                    && !words.contains("upstrem"))
         );
     }
 
@@ -848,8 +882,9 @@ mod tests {
             every("keybord: de\nnetworks: []\n"),
             [(
                 1,
-                "keybord".to_owned(),
-                "unknown field `keybord`, expected one of keyboard, networks, dns".to_owned()
+                String::new(),
+                "expected one of keyboard, networks, dns here, and found an unknown field"
+                    .to_owned()
             )]
         );
         let said = every(
@@ -857,12 +892,12 @@ mod tests {
              service: false\n",
         );
         assert_eq!(said.len(), 1, "{said:#?}");
-        assert_eq!((said[0].0, said[0].1.as_str()), (4, "networks.servise"));
+        assert_eq!((said[0].0, said[0].1.as_str()), (4, "networks"));
         // A field missing that no key passed over is near is a mistake of
         // its own, said beside the key nobody knows.
         let said = every("keyboard: de\nnetworks:\n  - nickname: a\n    service: true\n");
         assert_eq!(said.len(), 2, "{said:#?}");
-        assert!(said[0].2.contains("unknown field `nickname`"), "{said:#?}");
+        assert!(said[0].2.ends_with("found an unknown field"), "{said:#?}");
         assert!(said[1].2.contains("missing field `network`"), "{said:#?}");
     }
 
@@ -959,6 +994,11 @@ mod tests {
             .expect_err("refused");
         assert_eq!(said.len(), super::MOST_REFUSALS);
         assert!(!said.is_empty());
-        assert_eq!(said.first().field(), "k0");
+        // The first said is the first unknown key, `k0` on line 3, at its
+        // table's field -- the document's own -- and never by its name.
+        assert_eq!(
+            (said.first().location().line(), said.first().field()),
+            (3, "")
+        );
     }
 }

@@ -209,11 +209,20 @@ struct Seen {
 /// passed over: or why not, a line that is no JSON.
 fn seen(printed: &str, own: &str) -> Result<Seen, String> {
     let mut seen = Seen::default();
-    for line in printed.lines().filter(|line| !line.trim().is_empty()) {
-        let entry: atomos_json::Value = atomos_json::from_str(line).map_err(|_| {
+    // A line that is no JSON is said by its number and the reader's place
+    // in it, never by what it held, which may be anything a program logged
+    // (C-SECRET-1).
+    for (index, line) in printed
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+    {
+        let entry: atomos_json::Value = atomos_json::from_str(line).map_err(|refused| {
             format!(
-                "journalctl wrote a line that is no JSON: {}",
-                crate::answer::shorten(line)
+                "journalctl wrote a line that is no JSON, its line {}, column {}: {}",
+                index + 1,
+                refused.column(),
+                refused.fault()
             )
         })?;
         let field = |name: &str| entry.get(name).map(crate::journal::message);
@@ -856,7 +865,11 @@ pub(crate) mod tests {
             failed(judged(&unread, &BTreeSet::new(), &mut BTreeSet::new())),
             "journalctl exited with 1"
         );
-        assert!(failed(judged_alone(&["not json".to_owned()])).contains("no JSON"));
+        let unread = failed(judged_alone(&["not json".to_owned()]));
+        assert!(
+            unread.contains("no JSON, its line 1, column ") && !unread.contains("not json"),
+            "{unread}"
+        );
         let mut entries = quiet();
         entries.push(kernel("audit: type=1400 audit(1.000:4"));
         assert!(
