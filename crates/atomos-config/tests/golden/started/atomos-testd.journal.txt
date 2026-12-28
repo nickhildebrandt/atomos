@@ -1,0 +1,4 @@
+journal-says	--within	30	--contains	rpz: applied	--	--boot	--unit=unbound.service
+journal-says	--within	0	--line	kept	--	--boot	--unit=unbound.service
+read-journal	--	--boot	--unit=unbound.service
+journal-cursor
