@@ -164,7 +164,10 @@ fn the_hardware_is_read_where_it_is_seen_and_recorded() {
     assert_eq!(
         recorded.disks,
         [atomos_hardware::disk::Disk::from_line(
-            "vda 34359738368 [vda] hdd 512/512 write-back not-reported not-reported no-raid"
+            "vda 34359738368 [vda] hdd 512/512 write-back \
+             not-reported:the\\x20disk\\x20declares\\x20no\\x20zones\\x2c\\x20and\\x20its\\x20model\\x20is\\x20on\\x20no\\x20maker's\\x20list \
+             not-reported:only\\x20ATA's\\x20IDENTIFY\\x20says\\x20it\\x2c\\x20and\\x20the\\x20disk\\x20is\\x20no\\x20ATA\\x20disk \
+             no-raid"
         )
         .expect("a plain disk's line")]
     );
