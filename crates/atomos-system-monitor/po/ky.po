@@ -142,7 +142,7 @@ msgstr "Э_с карталары"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "_Ачык файлдар"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "_Ресурстар"
 
 msgid "_Processes"
-msgstr ""
+msgstr "_Жараяндар"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "_Файл тутумдары"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -419,7 +419,7 @@ msgid "Quit"
 msgstr ""
 
 msgid "_Preferences"
-msgstr ""
+msgstr "_Ырастоолор"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -646,31 +646,31 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Жараяндар"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
-msgstr ""
+msgstr "Жаңылоо"
 
 msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
-msgstr ""
+msgstr "Касиеттери"
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Эс карталары"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Ачык файлдар"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

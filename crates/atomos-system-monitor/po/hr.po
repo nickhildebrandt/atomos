@@ -141,7 +141,7 @@ msgstr "_Memorijske mape"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "_Otvorene datoteke"
 
 msgid "P_ause"
 msgstr ""
@@ -232,13 +232,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "_Resursi"
 
 msgid "_Processes"
-msgstr ""
+msgstr "_Procesi"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "_Datotečni sustavi"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -434,10 +434,10 @@ msgid "Quit"
 msgstr "Zatvori"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "_Osobitosti"
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Prečaci tip_kovnice"
 
 msgid "_Help"
 msgstr ""
@@ -489,7 +489,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Odustani"
 
 msgid "Finished"
 msgstr ""
@@ -665,31 +665,31 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Procesi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
-msgstr ""
+msgstr "Osvježi"
 
 msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
-msgstr ""
+msgstr "Svojstva"
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Memorijske mape"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Otvorene datoteke"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

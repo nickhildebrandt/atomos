@@ -25,38 +25,57 @@
 //!
 //! The recording's keys act on the recording the focus is in: the row's
 //! actions are found from the focus. A row being renamed leaves its seek
-//! keys, `b` and `n`, to its name (D1), and the window leaves Space and
-//! Delete to every text field.
+//! keys, `b` and `n`, to its name (D1), and the window leaves R, Space and
+//! Delete to every text field: R, [`RECORD`], is the window's own key, as
+//! Space and Delete are, rather than an accelerator of `recorder.start`,
+//! which GTK would carry out before the field saw the letter.
+//!
+//! Record is `R`, beside Stop's `S`, where upstream's `Ctrl+R` is Refresh
+//! across the desktop, and saving a copy of a recording, which always asks
+//! for a place, is Save As on `Shift+Ctrl+S`, upstream's Export on `Ctrl+S`
+//! (the desktop's one key table, R23.9).
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::translation::SECTION_GENERAL;
+use atomos_desktop_vocabulary::acts;
+use atomos_desktop_vocabulary::key::Key;
 
 use crate::messages;
 
+/// R: starts a recording, as the header bar's Record button does, where
+/// the focus is in no text field -- an `r` typed into a name or the search
+/// is theirs.
+pub const RECORD: Shortcut = Shortcut::focused(
+    SECTION_GENERAL,
+    messages::SHORTCUT_RECORD,
+    &[Key::named("r")],
+);
+
 /// Space: pauses or resumes the recording in progress, or plays or pauses
 /// the recording the focus is in.
-pub const PLAY_PAUSE: Shortcut =
-    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_PLAY_PAUSE, &["space"]);
+pub const PLAY_PAUSE: Shortcut = Shortcut::focused(
+    SECTION_GENERAL,
+    messages::SHORTCUT_PLAY_PAUSE,
+    &[Key::named("space")],
+);
 
 /// Delete: deletes the recording in progress, or the recording the focus
 /// is in; a toast undoes either.
-pub const DELETE: Shortcut =
-    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_DELETE, &["Delete"]);
+pub const DELETE: Shortcut = Shortcut::focused(
+    SECTION_GENERAL,
+    messages::SHORTCUT_DELETE,
+    &[Key::named("Delete")],
+);
 
 /// The Sound Recorder's own keys, in the order of the shortcuts dialog,
 /// after the kit's common rows.
 pub static TABLE: [Shortcut; 9] = [
-    Shortcut::action(
-        SECTION_GENERAL,
-        messages::SHORTCUT_RECORD,
-        "recorder.start",
-        &["<Control>r"],
-    ),
+    RECORD,
     Shortcut::action(
         SECTION_GENERAL,
         messages::SHORTCUT_STOP,
         "recorder.stop",
-        &["s"],
+        &[Key::named("s")],
     ),
     PLAY_PAUSE,
     DELETE,
@@ -64,30 +83,30 @@ pub static TABLE: [Shortcut; 9] = [
         SECTION_GENERAL,
         messages::SHORTCUT_SEARCH,
         "win.search",
-        &["<Control>f"],
+        acts::SEARCH.keys,
     ),
     Shortcut::action(
         messages::SECTION_RECORDING,
         messages::SHORTCUT_SEEK_BACKWARD,
         "recording.seek-backward",
-        &["b"],
+        &[Key::named("b")],
     ),
     Shortcut::action(
         messages::SECTION_RECORDING,
         messages::SHORTCUT_SEEK_FORWARD,
         "recording.seek-forward",
-        &["n"],
+        &[Key::named("n")],
     ),
     Shortcut::action(
         messages::SECTION_RECORDING,
         messages::SHORTCUT_RENAME,
         "recording.rename",
-        &["F2"],
+        acts::RENAME.keys,
     ),
     Shortcut::action(
         messages::SECTION_RECORDING,
-        messages::SHORTCUT_EXPORT,
+        messages::SHORTCUT_SAVE_AS,
         "recording.export",
-        &["<Control>s"],
+        acts::SAVE_AS.keys,
     ),
 ];

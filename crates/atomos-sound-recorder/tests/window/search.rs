@@ -47,7 +47,7 @@ fn found_names(window: &Window) -> Vec<String> {
 /// `Ctrl+F` opens the search with the focus in it; what is typed filters
 /// the rows by name, any case; nothing found is the status page, drawn; a
 /// rename into the search shows its row; closed, every row shows again,
-/// and Space typed into it is the search's.
+/// and Space and `r` typed into it are the search's.
 fn searched() {
     let root = scratch("search-");
     let places = places(root.path());
@@ -66,6 +66,7 @@ fn searched() {
     assert!(bar.is_search_mode() && toggle.is_active());
     assert!(entry.has_focus() || entry.focus_child().is_some());
     assert!(!window.play_pause(), "a space is the search's");
+    assert!(!window.record_pressed(), "an r is the search's");
     entry.set_text("LECT");
     until("the search is heard", || {
         found_names(&window) == ["Lecture"]

@@ -13,7 +13,7 @@
 //! GNOME's rules, kept:
 //!
 //! - the list of people first; a person chosen begins their
-//!   authentication, "Not listed?" asks for an account by name; with nobody
+//!   authentication, "Not Listed?" asks for an account by name; with nobody
 //!   to list, the name is asked at once and there is no way back;
 //! - a prompt shows the entry, empty, its hint PAM's own word -- its last
 //!   colon and the spaces around it taken away, or the translated
@@ -80,7 +80,7 @@ pub(crate) const LONGEST_READING: Duration = Duration::from_secs(20);
 /// (120 s), after which it ends the attempt itself.
 pub(crate) const ANSWER_WITHIN: Duration = Duration::from_secs(100);
 
-/// The longest account a person may type after "Not listed?", in bytes.
+/// The longest account a person may type after "Not Listed?", in bytes.
 pub(crate) const LONGEST_TYPED_ACCOUNT: usize = people::LONGEST_ACCOUNT;
 
 /// What happens to the login screen.
@@ -93,7 +93,7 @@ pub enum Event {
     Lost,
     /// The person chose a person of the list, by index.
     Chose(usize),
-    /// The person asked to name an account ("Not listed?").
+    /// The person asked to name an account ("Not Listed?").
     NotListed,
     /// The person typed an account's name and confirmed it.
     Named(String),
@@ -111,7 +111,7 @@ pub enum Event {
 pub enum Page {
     /// Nothing yet: the people are asked for.
     Loading,
-    /// The list of people, and "Not listed?".
+    /// The list of people, and "Not Listed?".
     People,
     /// A person and the prompt.
     Prompt,
@@ -155,7 +155,7 @@ pub struct Line {
 pub struct Screen {
     /// The page.
     pub page: Page,
-    /// Whether the list, and "Not listed?" below it, take a choice.
+    /// Whether the list, and "Not Listed?" below it, take a choice.
     pub people_open: bool,
     /// The person of the prompt; none where an account is asked by name.
     pub person: Option<Person>,
@@ -491,7 +491,7 @@ impl Conversation {
         Some(self.begin(person))
     }
 
-    /// An account named after "Not listed?".
+    /// An account named after "Not Listed?".
     fn named(&mut self, account: &str) -> Option<Request> {
         let account = account.trim();
         if self.phase != Phase::Naming
