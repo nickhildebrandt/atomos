@@ -81,6 +81,10 @@ fn a_wildcard_names_every_child_but_its_exceptions_and_its_top_level_domain_is_p
     // `ck` itself, which only `*.ck` names: the implicit rule `*` holds
     // for a top-level domain the list knows.
     assert!(DEBIAN_LIST.is_public_suffix("ck"));
+    // An address's text is no name, and has no registrable part: its last
+    // label is a number, which no top-level domain is (RFC 1123 2.1).
+    assert_eq!(DEBIAN_LIST.registrable("192.0.2.1"), None);
+    assert!(!DEBIAN_LIST.is_public_suffix("127.1"));
 }
 
 #[test]
