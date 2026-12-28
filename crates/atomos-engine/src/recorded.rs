@@ -1239,7 +1239,7 @@ mod tests {
         let refused = read(&based).expect_err("another form");
         assert!(
             refused.0.starts_with("it is not the record of a build: ")
-                && refused.0.contains("unknown field `base`"),
+                && refused.0.contains("unknown field, expected"),
             "{}",
             atomos_error::said(&refused)
         );

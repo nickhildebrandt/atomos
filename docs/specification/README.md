@@ -88,7 +88,7 @@ status, quality, level and verification beside them.
 | BUS | D-Bus and Varlink | `REQ-BUS-<n>` | [bus.md](bus.md) | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
 | NAMESPACE | The one namespace every name atomos coins is built from, and the names a program asks a bus for | `REQ-NAMESPACE-<n>` | [namespace.md](namespace.md) | `atomos-namespace` |
 | DEVICEPLUGIN | The kubelet's device plugin that hands `/dev/kvm` to a cluster's pods: the resource's name, the devices advertised, a container's allocation and the kubelet's directory reconciled | `REQ-DEVICEPLUGIN-<n>` | [device-plugin.md](device-plugin.md) | `atomos-device-plugin` |
-| FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | [formats.md](formats.md) | `atomos-archive`, `atomos-archive-read`, `atomos-png`, `atomos-xml`, `atomos-checksum`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-cyclonedx-form`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader`, `atomos-colour`, `atomos-protobuf`, `atomos-jpeg`, `atomos-uri` |
+| FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | [formats.md](formats.md) | `atomos-archive`, `atomos-archive-read`, `atomos-png`, `atomos-xml`, `atomos-checksum`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-cyclonedx-form`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader`, `atomos-colour`, `atomos-protobuf`, `atomos-jpeg`, `atomos-uri`, `atomos-json` |
 | NUM | The numbers the Calculator counts with: GMP, MPFR and MPC behind a safe interface, and the Calculator's numerical operations on them | `REQ-NUM-<n>` | [numbers.md](numbers.md) | `atomos-multiprecision`, `crates/atomos-calculator-model/src/number/`, `crates/atomos-calculator-model/src/budget.rs` |
 | CBOR | CBOR: the one codec, its reader and writer and their forms | `REQ-CBOR-<n>` | [cbor.md](cbor.md) | `atomos-cbor` |
 | ACME | ACME for both ends: the objects, the JWS and its verification, the client and the server, renewal information, device-attest-01 and External Account Binding | `REQ-ACME-<n>` | [acme.md](acme.md) | `atomos-acme` |
@@ -2824,6 +2824,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/vbe.rs | major | [0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | the black of a mode set as QEMU's trace of its VGA card's registers times it, which the desktop test's handover is judged by: a test kit's verdict, major by 0259 section 6 as amended 2026-12-23 |
 | crates/atomos-testkit/src/watched.rs | minor | CONTRIBUTING §5d | a state of the file system a test waits for |
 | crates/atomos-testkit/src/wire.rs | minor | CONTRIBUTING §7 | the Wayland wire spoken by hand |
+| crates/atomos-testkit/src/withheld.rs | minor | CONTRIBUTING §6 | the one oracle of what a refusal withholds: a secret seeded where a refusal follows, and a part of it or a run of the input found said |
 | crates/atomos-testkit/src/workspace.rs | minor | CONTRIBUTING §7 | the workspace's crates a test of the repository itself finds, wherever they lie |
 | crates/atomos-testkit/src/zfs_answers.rs | minor | CONTRIBUTING §7 | what OpenZFS answered to each kind of call the backup programs make, recorded for their tests |
 | crates/atomos-text-editor-model/ | major | M22.3 | the Text Editor's model; its session and drafts are critical and named below |
@@ -2875,7 +2876,7 @@ at the rates that measurement assumes.
 | crates/atomos-text-editor/src/style.rs | major | M22.3 | the look |
 | crates/atomos-text-editor/src/window/ | major | M22.3 | the window |
 | crates/atomos-text-editor/src/worker.rs | major | M22.3 | work on GIO's pool |
-| crates/atomos-text-location/ | major | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | the place every reader of a text format names; a fault says a refusal at the wrong line or column, visibly |
+| crates/atomos-text-location/ | major | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | the place every reader of a text format names, and the kind it names a refused value by; a fault says a refusal at the wrong line or column, visibly, or a value by another kind |
 | crates/atomos-textdomain/ | major | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | binds the C library's message domains; an error shows untranslated text |
 | crates/atomos-time-interface/ | major | [0207](../decisions/0207-the-time-service.md); [0367](../decisions/0367-the-settings-a-program-is-handed.md); CONTRIBUTING §5d rule 4 | where the time service's configuration is, held once for the service and the build |
 | crates/atomos-time-record/ | major | [0207](../decisions/0207-the-time-service.md) | the time service's status record, its types, reader and writer; a fault misreports the clock's state, which the server then refuses to answer by; its critical module is named on its own row |

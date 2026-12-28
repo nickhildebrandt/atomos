@@ -729,11 +729,11 @@ fn a_field_nobody_knows_is_refused_rather_than_ignored() {
         let Err(error) = Settings::read(&source) else {
             panic!("{misspelled} is no field of a settings file");
         };
-        assert!(
-            error.to_string().contains(misspelled),
-            "{}",
-            atomos_error::said(&error)
-        );
+        // Refused at its place, with the keys the table takes, and never
+        // by the word written, which may be anything (C-SECRET-1).
+        let said = atomos_error::said(&error);
+        assert!(said.contains("found an unknown field"), "{said}");
+        assert!(!said.contains(misspelled), "{said}");
     }
 }
 

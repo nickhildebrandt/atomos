@@ -558,12 +558,13 @@ mod tests {
     }
 
     /// Requirement: the line is read whole through the one reader, and a
-    /// recipe it refuses stops it, named by its file and the field (QA's
+    /// recipe it refuses stops it, named by its file and the field's place,
+    /// never by the key written there, which may be anything (C-SECRET-1; QA's
     /// ask; the recipes' test of the line reads the repository's recipes
     /// so in every run of the crate's tests). Technique: error guessing -- the
     /// line's files with a field no recipe has written into two of them.
     /// Oracle: the refusal names the first file in the line's order and the
-    /// field.
+    /// field's line, not its key.
     #[test]
     fn the_first_recipe_the_line_refuses_stops_it_named_by_its_file_and_field() {
         let expat = with("expat", "colour: blue\n");
@@ -574,8 +575,14 @@ mod tests {
             matches!(&refused, Refused::Read { name, .. } if name == "expat"),
             "{said}"
         );
-        assert!(said.contains("expat") && said.contains("colour"), "{said}");
-        assert!(!said.contains("flavour"), "{said}");
+        assert!(
+            said.contains("expat") && said.contains("line ") && said.contains("unknown field"),
+            "{said}"
+        );
+        assert!(
+            !said.contains("colour") && !said.contains("flavour"),
+            "{said}"
+        );
     }
 
     /// The line's recipe `name`, as its file is written, with `more` after.
