@@ -321,6 +321,9 @@ pub(crate) fn about_in(claim: &Claim, accounts: &Database) -> Answer {
     {
         return answer;
     }
+    if let Some(answer) = crate::crash::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = suite::about(&claim.id, kind, &fields) {
         return answer;
     }

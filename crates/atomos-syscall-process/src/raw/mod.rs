@@ -551,6 +551,11 @@ mod tests {
         "freeaddrinfo",
         "gai_strerror",
         "gai_strerror's words",
+        // the crash handler's own account become (roadmap M4.208, the
+        // review of crashsecrets): the real, effective and saved group
+        // and user, every thread's, `setresgid(3)` and `setresuid(3)`.
+        "setresgid",
+        "setresuid",
     ];
 
     #[test]

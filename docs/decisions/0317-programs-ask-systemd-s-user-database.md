@@ -187,6 +187,20 @@ JSON (`docs/USER_GROUP_API.md`, `docs/USER_RECORD.md`,
    a copy of `/etc/passwd` is never placed for it. None of the seven runs
    so today.
 
+*(Amended 2026-12-27, crashsecrets2's review, finding 1, by the
+coordinator's ruling.)* **A crash is named before any service answers.**
+atomos's crash handler (`atomos-crash-handler`, roadmap M4.208), which the
+kernel starts for a crash at any moment -- before `systemd-userdbd.socket`
+listens early in a boot, after it stopped late in a shutdown, or for a
+crash of `systemd-userdbd` itself -- asks the user database for nothing.
+Its own account, `atomos-crash`, which it gives root up for before it
+parses anything, is the last two words of `kernel.core_pattern`: the
+user and the group the build gave the account, the number its name leads
+to (decision 0295's way), which the build holds the account and its own
+group to or refuses the image. A test of the build holds the pattern's
+two numbers equal to the image's account files; the handler's own tests
+run a crash with no user database at all.
+
 ## Consequences
 
 - A service's account of the moment is named everywhere atomos names an

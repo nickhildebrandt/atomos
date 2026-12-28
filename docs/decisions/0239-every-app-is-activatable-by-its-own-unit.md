@@ -303,3 +303,18 @@ started at every login, keeps no camera on that the person once allowed
 it, which M22.92 waited for. Measured on the test laptop before this
 change (QA's idle-lit records of 2026-12-24): the empty session idles at
 298 mW median, the session with the ten apps it started at 498-507 mW.
+
+## Amendment (2026-12-26, block documentnames): no document on the command line
+
+Point 3 holds one more thing: the entry's `Exec` names the program and
+its options and none of the field codes a launcher replaces by files or
+URLs -- `%f`, `%F`, `%u`, `%U`, and the deprecated `%d`, `%D`, `%n`,
+`%N`, which some launchers still fill (the Desktop Entry Specification,
+"The Exec key"); `%%`, a percent sign, is none. journald writes a
+process's command line into every entry the process says (`_CMDLINE`),
+and no setting of `journald.conf(5)` leaves it out, so an entry that took
+documents there would let a launcher that spawns it put a person's
+document's name into the journal, against D-20261225-0413; `Open` hands
+them instead (point 2). Files's and the Text Editor's `%U` and the
+Archive Manager's `%F` are gone. Requirement REQ-SEC-239, roadmap
+M22.439, [measurement 0416](../measurements/0416-a-document-s-name-and-the-command-line.md).

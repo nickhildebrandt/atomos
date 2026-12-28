@@ -14,7 +14,7 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 use bitflags::bitflags;
 
-use crate::process::Gid;
+use crate::process::{Gid, Uid};
 use crate::raw;
 use crate::raw::thread::IntegerOption;
 
@@ -224,6 +224,24 @@ pub fn set_name(name: &CStr) -> Result<(), Errno> {
 pub fn setgroups(groups: &[Gid]) -> Result<(), Errno> {
     let groups: Vec<u32> = groups.iter().map(|group| group.as_raw()).collect();
     raw::thread::setgroups(&groups)
+}
+
+/// `setresgid(3)`, then `setresuid(3)`: the process's real, effective and
+/// saved group all `group`, and its user all `user` -- every thread's, as
+/// the C library sets them, not the calling thread's alone, as the system
+/// calls would. The group first: once the user is no longer root, nothing
+/// is left that may change it. A process that was root and holds no root's
+/// ID after the change loses every capability with it (capabilities(7),
+/// "Effect of user ID changes on capabilities").
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SETGID` or
+/// `CAP_SETUID` for an ID the process does not already hold; then the user
+/// is as it was, and the group may have changed.
+pub fn set_identity(user: Uid, group: Gid) -> Result<(), Errno> {
+    raw::thread::setresgid(group.as_raw())?;
+    raw::thread::setresuid(user.as_raw())
 }
 
 #[cfg(test)]

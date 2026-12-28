@@ -1149,6 +1149,45 @@ fn units_held_one_by_one_are_released_as_told_and_a_lost_hold_is_said() {
 }
 
 #[test]
+fn a_crash_s_claim_is_broken_by_the_pattern_handing_crashes_to_the_daemon_and_given_back() {
+    // Requirement (crashsecrets): the claim that a crash leaves no secret
+    // in the journal is broken as its kind is (docs/boot/testd.md, "How
+    // each claim is broken"): the kernel hands its crashes to the
+    // daemon's `crash-disclosed`, which says them as systemd-coredump
+    // does, and is given its pattern back. Technique: a tree standing
+    // for /proc/sys. Oracle: the pattern's file.
+    assert_eq!(
+        by_its_kind("crash-said", &[]),
+        Ok(ByItsKind::Disclosing {
+            root: PathBuf::from("/proc/sys"),
+        })
+    );
+    let root = scratch("crash");
+    let pattern = root.path().join("kernel/core_pattern");
+    std::fs::create_dir_all(root.path().join("kernel")).expect("made");
+    let handler = "|/usr/lib/atomos/atomos-crash-handler %P %I %s %u %F 641 641\n";
+    std::fs::write(&pattern, handler).expect("written");
+    let undo = applied(ByItsKind::Disclosing {
+        root: root.path().to_owned(),
+    })
+    .expect("broken");
+    let program = std::env::current_exe().expect("the test's program");
+    assert_eq!(
+        std::fs::read_to_string(&pattern).expect("read"),
+        format!("|{} crash-disclosed %P\n", program.display())
+    );
+    undo.apply(held::MACHINE).expect("mended");
+    assert_eq!(std::fs::read_to_string(&pattern).expect("read"), handler);
+    // No pattern to give back: no breaker, and why.
+    let why = applied(ByItsKind::Disclosing {
+        root: root.path().join("none"),
+    })
+    .map(|_| ())
+    .expect_err("nothing to break");
+    assert!(why.starts_with("reading "), "{why}");
+}
+
+#[test]
 fn a_kernel_setting_is_given_another_value_on_its_last_match_and_given_back() {
     // Requirement: a kernel setting's claim is broken as its kind is
     // (docs/boot/testd.md, "How each claim is broken"), on the last

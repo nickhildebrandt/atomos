@@ -15,6 +15,7 @@ keyboard	Set keyboard layout: us
 keyring	Install the libraries atomos-keyring links
 networks	Install NetworkManager to manage the interfaces
 ssh	Install OpenSSH server
+hardening	Make the crash handler's own account
 hostname	Set hostname: files
 ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
 journal	Configure the journal: on the pool projects, 90 days

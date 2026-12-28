@@ -547,6 +547,7 @@ fn check(check: &Check) -> Vec<String> {
             name,
             value,
         ),
+        Check::CrashSaid => vec!["crash-said".to_owned()],
         Check::MemoryAvailable { bytes, at_least } => {
             two("memory-available", &bytes.to_string(), bound(*at_least))
         }

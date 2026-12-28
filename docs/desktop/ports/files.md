@@ -675,7 +675,10 @@ are opened before anything else, so that a missing schema is said on the
 command line and the program ends. Dropped: `--new-window` (every folder
 named opens a window of its own already), `--quit`, `--select`, and the
 hidden `--browser`, `--geometry`, `--no-default-window` and
-`--no-desktop`. The desktop entry's `Exec` is `atomos-files %U`.
+`--no-desktop`. The desktop entry's `Exec` is `atomos-files`, without
+upstream's `%U`: a launcher hands Files its folders by `Open`, never on its
+command line, which journald writes into every entry the process says
+(roadmap M22.439).
 
 The command line is declared as a tree in `atomos-arguments`' model
 (`atomos-files-model`'s `command_line`, D-20261223-0659-4), with what a

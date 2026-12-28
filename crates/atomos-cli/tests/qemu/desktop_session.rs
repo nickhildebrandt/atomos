@@ -41,7 +41,10 @@
 //! by the app's own watchdog (roadmap M7.81). And a person's earlier
 //! versions of their files, read from their home's snapshots and restored
 //! in Files (roadmap M22.23). And Chromium copying, cutting and dragging
-//! nothing out of a password field (decision 0303, item 7).
+//! nothing out of a password field (decision 0303, item 7). And a person's
+//! program that crashes said without the document it was given (roadmap
+//! M4.208); and a document's name in no entry of the journal however the
+//! person opens it (roadmap M22.439).
 
 use std::path::Path;
 use std::time::Duration;
@@ -677,6 +680,54 @@ fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
         &desktop.key,
     );
     nothing_failed_to_start(&plain(&desktop.machine.said()));
+}
+
+/// Verifies: REQ-SEC-238. Technique: scenario. Oracle: observation.
+#[test]
+fn a_person_s_program_that_crashes_is_said_without_the_document_it_was_given() {
+    // Roadmap M4.208, D-20261225-0413: a crash of a person's
+    // program says no document's name, nor anything the program held, in
+    // the journal (D-20261225-0413), nor does any entry since, the
+    // program's own among them (roadmap M22.439). Technique: scenario, the
+    // Text Editor handed a marked document by `Open` in a running session,
+    // the mark in its environment too, and ended by SIGABRT. Oracle:
+    // atomos's handler's entry, and every entry since, read as root.
+    use acceptance::crashes::a_person_s_crashed_program_is_said_without_its_document;
+    use acceptance::desktop::the_session_s_apps_run;
+
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    the_session_s_apps_run(&machine, port, &key);
+    a_person_s_crashed_program_is_said_without_its_document(port, &key, &at.join("keys/ssh-root"));
+    drop(machine);
+}
+
+/// Verifies: REQ-SEC-238. Technique: scenario. Oracle: observation.
+#[test]
+fn a_document_s_name_is_in_no_entry_of_the_journal_however_it_is_opened() {
+    // Roadmap M22.439, D-20261225-0413: no document's name in a log --
+    // journald writes each process's command line into every entry it
+    // says, so an app is handed its documents by `Open`, never on its
+    // command line (decision 0238). Technique: scenario, marked documents
+    // opened from Files and through the person's search service, called as
+    // the shell calls it, in the Text Editor, the Archive Manager and Files;
+    // a typed command measured; the breaker an app started by its path with
+    // the document; the apps at GLib's debug level. Oracle: every entry of each store of the journal
+    // the machine keeps -- in memory alone on this machine, which has no
+    // pool -- and every process's command line, read as root.
+    use acceptance::desktop::the_session_s_apps_run;
+    use acceptance::documents::a_document_s_name_is_in_no_entry_however_it_is_opened;
+
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    the_session_s_apps_run(&machine, port, &key);
+    a_document_s_name_is_in_no_entry_however_it_is_opened(
+        &machine,
+        port,
+        &key,
+        &at.join("keys/ssh-root"),
+    );
+    drop(machine);
 }
 
 /// Verifies: R23.15. Technique: scenario. Oracle: observation.

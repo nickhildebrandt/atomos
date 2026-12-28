@@ -351,9 +351,9 @@ fn every_error_of_the_client_says_itself() {
         ),
         (
             Error::Ended {
-                status: ChildStatus::Dumped(Signal::from_raw(6)),
+                status: ChildStatus::Dumped(Signal::ABRT),
             },
-            "the thumbnailer ended before it answered: signal 6 ended it, with a dump",
+            "the thumbnailer ended before it answered: SIGABRT ended it, with a dump",
         ),
         (
             Error::Ending(atomos_confinement::launch::Error::Gone),

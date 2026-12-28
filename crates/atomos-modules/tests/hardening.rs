@@ -431,6 +431,18 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 );
                 continue;
             }
+            // That a crash is said without its secrets is asked of a crash
+            // on the machine; what makes it so is the program the pattern
+            // names, which the module lays.
+            if claim.check == Check::CrashSaid {
+                assert!(
+                    expectations::CRASH_HANDLER
+                        .starts_with(&format!("|{} ", atomos_programs::CRASH_HANDLER.path)),
+                    "hardening:{rest} is made true by {}, and the pattern names another",
+                    atomos_programs::CRASH_HANDLER.path
+                );
+                continue;
+            }
             let Check::KernelSetting {
                 name,
                 value,
@@ -450,18 +462,29 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
 }
 
 #[test]
-fn a_crash_is_handed_to_bin_false_and_the_module_installs_no_package() {
-    // Requirement: a program that crashes leaves no copy of its memory
-    // (§12d), and nothing it held is written anywhere by a handler: the
-    // kernel hands every crash to `/bin/false` until atomos's own handler
-    // (00-crashsecrets2) -- systemd-coredump writes a crashed program's
-    // environment and arguments into the journal (measurement 0410; the
-    // coordinator's ruling of 2026-12-27). Nor does the module install a
-    // package to read a setting back: the test daemon reads `/proc/sys`
-    // itself (M4.133). Technique: a machine of each role. Oracle: the
-    // module's planned step, and the settings it writes.
+fn every_crash_is_handed_to_atomos_s_handler_which_the_module_lays() {
+    // Requirement: a program that crashes leaves no copy of its memory, and
+    // is said in the journal without its secrets (§12d, crashsecrets): the
+    // kernel hands it through a pipe to atomos's own handler, which the
+    // module lays so that its own account may run it too -- it starts
+    // itself as its reading helper once it is that account's, which a mode
+    // of root's alone refused it (coretech-r35, seen in QEMU) -- holds the
+    // process for it, hands
+    // it nothing of a program that changed its user, and says nothing of
+    // it in its own line. Technique: a machine of each role built. Oracle:
+    // the module's programs and its settings file.
+    use atomos_modulekit::module::Module as _;
+
+    assert!(
+        atomos_modules::hardening::Hardening
+            .programs()
+            .iter()
+            .any(|runs| runs.program == &atomos_programs::CRASH_HANDLER && runs.mode == 0o755)
+    );
     let registry = atomos_modules::registry().expect("it registers");
     for config in [consumer(), provider()] {
+        // No package: the handler is a program the module lays, and the
+        // test daemon reads `/proc/sys` itself (M4.133).
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         for planned in plan::steps_of(&plan, atomos_modules::hardening::ID) {
             assert!(
@@ -471,14 +494,50 @@ fn a_crash_is_handed_to_bin_false_and_the_module_installs_no_package() {
                 planned.step.installs
             );
         }
-        let settings = text(
-            &common::build_config(&config, &Nothing),
-            "/etc/sysctl.d/90-atomos.conf",
-        );
-        assert!(
-            sets(&settings, "kernel.core_pattern", "|/bin/false")
-                && sets(&settings, "fs.suid_dumpable", "0"),
-            "{settings}"
+        let image = common::build_config(&config, &Nothing);
+        let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
+        for (name, value) in [
+            ("kernel.core_pattern", expectations::CRASH_HANDLER),
+            ("kernel.core_pipe_limit", "16"),
+            ("fs.suid_dumpable", "0"),
+            ("debug.exception-trace", "0"),
+        ] {
+            assert!(sets(&settings, name, value), "{name}:\n{settings}");
+        }
+        // The handler's own account, which it becomes before it parses
+        // anything (review finding 1): a service account, no way in -- and
+        // the very user and group the pattern names it by, which the handler
+        // takes from the kernel's words without asking any service
+        // (crashsecrets2 review finding 1, decision 0317 as amended
+        // 2026-12-27): the image's account files say the same numbers.
+        let name = atomos_config::accounts::CRASH_HANDLER.name;
+        let passwd = text(&image, "/etc/passwd");
+        let line = passwd
+            .lines()
+            .find(|line| line.starts_with(&format!("{name}:")))
+            .unwrap_or_else(|| panic!("no account of the handler's:\n{passwd}"));
+        assert!(line.ends_with(":/nonexistent:/usr/sbin/nologin"), "{line}");
+        let group = text(&image, "/etc/group");
+        let group_line = group
+            .lines()
+            .find(|line| line.starts_with(&format!("{name}:")))
+            .unwrap_or_else(|| panic!("no group of the handler's:\n{group}"));
+        let field = |line: &str, at: usize| -> u32 {
+            line.split(':')
+                .nth(at)
+                .and_then(|number| number.parse().ok())
+                .unwrap_or_else(|| panic!("no number at field {at} of {line}"))
+        };
+        let pattern: Vec<&str> = expectations::CRASH_HANDLER.split(' ').collect();
+        let named: Vec<u32> = pattern[pattern.len() - 2..]
+            .iter()
+            .map(|word| word.parse().expect("a number"))
+            .collect();
+        assert_eq!(
+            [field(line, 2), field(line, 3), field(group_line, 2)],
+            [named[0], named[1], named[1]],
+            "{line}\n{group_line}\n{}",
+            expectations::CRASH_HANDLER
         );
     }
 }
@@ -514,10 +573,16 @@ fn the_step_says_which_of_the_two_it_is() {
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
     let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
-    assert_eq!(steps.len(), 1);
+    let summaries: Vec<&str> = steps
+        .iter()
+        .map(|planned| planned.step.summary.as_str())
+        .collect();
     assert_eq!(
-        steps[0].step.summary,
-        "Harden kernel settings, and enable IP forwarding"
+        summaries,
+        [
+            "Make the crash handler's own account",
+            "Harden kernel settings, and enable IP forwarding"
+        ]
     );
 }
 

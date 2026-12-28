@@ -356,12 +356,12 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
         "{:?}",
         read.keys()
     );
-    // The time service, the USB admission service, atomos Setup's
-    // install program, the power service and the health watch, which
-    // every machine's modules run (decisions 0207 and 0310, roadmap
-    // M8.29, roadmap M12.104, roadmap M7.16) -- what every image carries
-    // but the init, which the engine lays -- read for each; said apart
-    // from those a condition brings.
+    // The time service, the USB admission service, the crash handler,
+    // atomos Setup's install program, the power service and the health
+    // watch, which every machine's modules run (decisions 0207 and 0310,
+    // measurement 0410, roadmap M8.29, roadmap M12.104, roadmap M7.16) --
+    // what every image carries but the init, which the engine lays --
+    // read for each; said apart from those a condition brings.
     for every in atomos_programs::every_image() {
         if every != &atomos_programs::INIT {
             assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
@@ -575,12 +575,16 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
          datasets:\n      - name: srv\n        path: /srv\n",
     )
     .expect("parses");
-    // Every image's admission service and time service there, Setup's
-    // and the power service's programs too, the pools' not.
+    // Every image's crash handler, admission service and time service
+    // there, Setup's and the power service's programs too, the pools' not.
     let at = tempfile::tempdir().expect("a directory of the test's own");
     let missing = atomos_testkit::programs::laid(
         &at.path().join("programs"),
         [
+            (
+                atomos_programs::CRASH_HANDLER.name,
+                std::path::Path::new("/bin/true"),
+            ),
             (
                 atomos_programs::HOTPLUG.name,
                 std::path::Path::new("/bin/true"),

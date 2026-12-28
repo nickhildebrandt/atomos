@@ -87,7 +87,8 @@ pub mod unit_name;
 /// Who starts a program, which decides where it lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Role {
-    /// Started by a unit, by D-Bus activation or by systemd as a generator:
+    /// Started by a unit, by D-Bus activation, by systemd as a generator or
+    /// by the kernel as its helper (`kernel.core_pattern`):
     /// `/usr/lib/atomos`, with the command line that lays it
     /// (decision 0069).
     Service,
@@ -610,15 +611,24 @@ pub fn beside() -> Vec<&'static Program> {
 /// The programs of atomos's own every image carries, whatever its
 /// configuration: the init, which the engine lays into every initramfs,
 /// the time service, whose module runs on every machine (decision 0207),
-/// the hotplug guard, which the hardening module every machine has lays,
+/// the hotplug guard and the crash handler, which the hardening module
+/// every machine has lays,
 /// atomos Setup's install program, which the setup module lays into every
 /// image (roadmap M8.29), the power service, whose module runs on every
 /// machine too: power managed by what the hardware has, never by a
 /// machine's role (Q-631, decision 0202, roadmap M12.104), and the health
 /// watch, which watches every machine's hardware (roadmap M7.16).
 #[must_use]
-pub fn every_image() -> [&'static Program; 6] {
-    [&INIT, &TIME, &HOTPLUG, &SETUP, &POWER, &NODE_HEALTH]
+pub fn every_image() -> [&'static Program; 7] {
+    [
+        &INIT,
+        &TIME,
+        &HOTPLUG,
+        &CRASH_HANDLER,
+        &SETUP,
+        &POWER,
+        &NODE_HEALTH,
+    ]
 }
 
 #[cfg(test)]

@@ -83,8 +83,9 @@ pub use hardening::{
     ADMISSION_EXPOSURE, ADMISSION_UNIT, AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE,
     BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE, CLIPBOARD_HISTORY_EXPOSURE,
     CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND,
-    CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN,
-    Console, ConsoleSession, CredentialImport, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT,
+    CONSOLES_LOGIND_SAYS, CORE_PIPE_LIMIT, CRASH_HANDLER, CRASH_HANDLER_ACCOUNT,
+    CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console,
+    ConsoleSession, CredentialImport, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT,
     DYNDNS_EXPOSURE, Debt, ENGINE_EXPOSURE, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
     GREETER_EXPOSURE, GREETER_SESSION_CLASS, GREETER_SESSION_EXPOSURE, GREETER_SESSION_RUNS,
     GREETER_SESSION_UNIT, GREETER_UNIT, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE,
@@ -532,6 +533,17 @@ pub enum Check {
         /// Whether every setting matched holds the value, else another.
         held: bool,
     },
+    /// A crash is said once in the journal, by its program, its signal and
+    /// its program's build, and by nothing of the crashed process's
+    /// environment, arguments, open files or working directory: the test
+    /// daemon crashes a program of its own that holds a mark in each
+    /// (`SIGABRT`), and reads the crash's entry and every entry the journal
+    /// took since.
+    ///
+    /// Asked of a crash and the journal after it: what the handler says is
+    /// what it reads of a process, which no file of its configuration
+    /// shows.
+    CrashSaid,
     /// The file exists and contains this substring.
     FileContains {
         /// Absolute path inside the image.

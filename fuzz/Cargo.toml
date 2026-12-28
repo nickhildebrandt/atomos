@@ -405,6 +405,12 @@ atomos-oci = { path = "../crates/atomos-oci" }
 # 0335): a piece of work's journal, an app's call, and what a job's helper
 # says and is told.
 atomos-operations = { path = "../crates/atomos-operations" }
+# What atomos's crash handler reads of a crashed process: the kernel's
+# words, a thread's `stat`, a process's `maps` as root and as its reading
+# helper read it, and the frames between the handler and that helper
+# (`read_crashed_process`), and the build identifier of the file it ran
+# (`read_build_id`, measurement 0410).
+atomos-crash-handler = { path = "../crates/atomos-crash-handler" }
 # The files a peer is judged by: a control group's processes, a pidfd's
 # information and logind's record of a person (`read_wake_request`);
 # where a process runs in a person's service manager, read from its group
@@ -3284,3 +3290,11 @@ path = "targets/read_app_profile.rs"
 [[bin]]
 name = "read_scene"
 path = "targets/read_scene.rs"
+
+[[bin]]
+name = "read_crashed_process"
+path = "targets/read_crashed_process.rs"
+
+[[bin]]
+name = "read_build_id"
+path = "targets/read_build_id.rs"

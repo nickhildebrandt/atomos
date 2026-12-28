@@ -146,11 +146,15 @@ fn what_the_bare_image_carries(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<
     .into_owned();
     vec![
         (
-            // The scenario is the one meant: the hardening module ran.
+            // The scenario is the one meant: the hardening module ran, and
+            // handed the kernel's crashes to atomos's handler.
             "the hardening module's settings are written".to_owned(),
-            settings
-                .lines()
-                .any(|line| line == "kernel.core_pattern = |/bin/false"),
+            image
+                .read("/etc/sysctl.d/90-atomos.conf")
+                .is_some_and(|settings| {
+                    String::from_utf8_lossy(settings)
+                        .contains("\nkernel.core_pattern = |/usr/lib/atomos/atomos-crash-handler ")
+                }),
         ),
         (
             format!("none of procps's dependents is installed: {present:?}"),

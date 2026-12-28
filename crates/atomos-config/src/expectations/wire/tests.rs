@@ -1989,7 +1989,8 @@ fn declaring_nothing() -> crate::expectations::traffic::Declared {
     }
 }
 
-/// One of every kind that is a setting the machine's kernel holds.
+/// One of every kind that is a setting the machine's kernel holds, or
+/// what its settings make of a crash.
 fn of_its_settings() -> Vec<Check> {
     vec![
         Check::KernelSetting {
@@ -2002,6 +2003,7 @@ fn of_its_settings() -> Vec<Check> {
             value: String::new(),
             held: false,
         },
+        Check::CrashSaid,
     ]
 }
 

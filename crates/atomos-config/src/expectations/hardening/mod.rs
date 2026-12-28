@@ -106,8 +106,21 @@ const ALWAYS: &[(&str, &str, &str)] = &[
         "1",
     ),
     ("ptrace", "kernel.yama.ptrace_scope", "2"),
-    ("core_dumps", "kernel.core_pattern", "|/bin/false"),
+    // A crash handed to atomos's own handler, which keeps no copy of its
+    // memory and says it without its secrets (`hardening:core_dumps/said`);
+    // the crashed process held until the handler has read it; no crash of a
+    // program that changed its user handed to anything; and none told by
+    // the kernel's own line, whose bytes beside the instruction may be the
+    // process's memory and whose name of the thread is the program's to
+    // choose.
+    ("core_dumps", "kernel.core_pattern", CRASH_HANDLER),
+    (
+        "core_dumps/pipe_limit",
+        "kernel.core_pipe_limit",
+        CORE_PIPE_LIMIT,
+    ),
     ("core_dumps/setuid", "fs.suid_dumpable", "0"),
+    ("core_dumps/kernel_line", "debug.exception-trace", "0"),
     ("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
     ("kexec", "kernel.kexec_load_disabled", "1"),
     ("panic/reboots", "kernel.panic", "10"),
@@ -124,6 +137,31 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("tiocsti", "dev.tty.legacy_tiocsti", "0"),
     ("userfaultfd", "vm.unprivileged_userfaultfd", "0"),
 ];
+
+/// Where the kernel hands a process that crashed: through a pipe to
+/// atomos's own handler, `atomos-crash-handler`, which says the crash in
+/// the journal by its program, units, signal, build identifiers and
+/// address, and keeps nothing and reads nothing of the process's memory,
+/// environment, arguments or files (crate `atomos-crash-handler`, roadmap
+/// M4.208). A pipe, never a file: whatever a process's limit for a core
+/// says, nothing of a crash is written anywhere.
+pub const CRASH_HANDLER: &str = atomos_crash_handler::PATTERN;
+
+/// The user and the group of the crash handler's own account, as
+/// [`CRASH_HANDLER`] names them in its last two words: the number the
+/// account's name leads to, which the build gives the account and its own
+/// group or refuses the image (decision 0295's way, decision 0317 as
+/// amended 2026-12-27).
+pub const CRASH_HANDLER_ACCOUNT: [u32; 2] =
+    [atomos_crash_handler::USER, atomos_crash_handler::GROUP];
+
+/// How many crashes the kernel hands to the handler at once, each process
+/// held until the handler has read it and ended (`kernel.core_pipe_limit`,
+/// `kernel.rst`): the value systemd's `50-coredump.conf` sets. `0`, the
+/// kernel's own, would let a crashed process end -- and its number go to
+/// another -- while the handler still reads it; a crash beyond the
+/// sixteenth at once is said by the kernel's log alone.
+pub const CORE_PIPE_LIMIT: &str = "16";
 
 /// What the kernel's command line hardens, word by word: the three that
 /// decide which modules load (§12) -- only a signed one, and of those none
@@ -2562,6 +2600,22 @@ fn set(key: &str) -> Breaker {
         );
     }
     Breaker::OfItsKind
+}
+
+/// That a crash is said once in the journal by its program, its signal and
+/// its build, and by nothing of the crashed process's environment,
+/// arguments, files or memory: the test daemon crashes a program of its own
+/// that holds a mark in each, and reads every entry of the journal written
+/// since. Broken as its kind is: the kernel's crashes handed to a handler
+/// that says what systemd-coredump says, the pattern put back after.
+fn crash_records() -> Vec<Expectation> {
+    vec![Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "hardening:core_dumps/said".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CrashSaid,
+    }]
 }
 
 /// Which kernel modules may load, asked of the kernel.

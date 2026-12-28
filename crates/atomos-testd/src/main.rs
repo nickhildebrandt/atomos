@@ -75,6 +75,7 @@ mod claim;
 mod confinement;
 mod coverage;
 mod credentials;
+mod crash;
 mod denials;
 mod desktop;
 mod devices;
@@ -509,6 +510,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("journal-cursor") => journal::cursor_verb(rest),
         Some("journal-says") => journal::says_verb(rest),
         Some("read-journal") => journal::read_verb(rest),
+        // A crash of the daemon's own, and the kernel's handler a broken
+        // claim of it hands crashes to (`crash-said`).
+        Some("crash-probe") => probing(rest),
+        Some("crash-disclosed") => crash::disclosed_verb(rest),
         // Whether the kernel lays a helper's layers for a process without
         // privileges (decision 0139).
         Some("confinement") => exited("confinement", confinement::asked(rest)),
@@ -704,6 +709,21 @@ fn forging(asked: &str, rest: &[String]) -> ExitCode {
             &probe::forged::FLOOD,
         ),
     }
+}
+
+/// `atomos-testd crash-probe <document>`: the probe a crash's claim ends,
+/// told ready on its standard output and waiting on its standard input
+/// ([`crash::probe_verb`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the probe tells the daemon that started it, never a person, on its standard output that it is ready (CONTRIBUTING.md §6b)"
+)]
+fn probing(rest: &[String]) -> ExitCode {
+    crash::probe_verb(
+        rest,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+    )
 }
 
 /// A kernel setting given a value in the namespace the daemon is run in,
@@ -1581,6 +1601,8 @@ mod tests {
             "ask-nts",
             "set-kernel-setting",
             "account",
+            "crash-probe",
+            "crash-disclosed",
             "confinement",
             "audit-tls",
             "audit-ssh",

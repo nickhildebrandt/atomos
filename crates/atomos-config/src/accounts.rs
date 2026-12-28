@@ -259,6 +259,14 @@ pub const SCANNER: Own = Own {
     module: "desktop",
 };
 
+/// The crash handler, which the kernel starts for every crash: it gives
+/// root up for this account before it parses anything a crashed process's
+/// user wrote (roadmap M4.208): `atomos_crash_handler::ACCOUNT`.
+pub const CRASH_HANDLER: Own = Own {
+    name: atomos_crash_handler::ACCOUNT,
+    module: "hardening",
+};
+
 /// Every service account atomos's own modules make under a fixed name, and
 /// nothing else: the account module makes one of atomos's own from an
 /// entry of this list alone (`atomos_modules::account::Account::service`),
@@ -291,18 +299,23 @@ pub const ATOMOS: &[Own] = &[
     GREETER,
     SCANNER,
     SIGNER,
+    CRASH_HANDLER,
 ];
 
 /// The accounts of [`ATOMOS`] that always have the number their name leads
 /// to ([`derived`], in [`SERVICES`]), which no other account is given: what
 /// a reader judges by an account's number across updates -- the steerer's
 /// records of the clock in older boots' journals, by `_UID` (decision
-/// 0295) -- would count for nobody, or for another, once the number moved.
+/// 0295) -- would count for nobody, or for another, once the number moved;
+/// and what the kernel's pattern names before the image is built -- the
+/// crash handler's own account, whose user and group the pattern carries as
+/// words, so that the handler asks no service for them (decision 0317 as
+/// amended 2026-12-27; `atomos_crash_handler::USER`).
 /// The account module makes one at that number or refuses the build, and
 /// moves any other account off it: a declared account whose own number
 /// ([`id`]) that is, is refused where its files outlive the image
 /// ([`not_held`]), as one whose number any account of the image holds.
-pub const NUMBERED_BY_NAME: &[Own] = &[TIME_STEERER];
+pub const NUMBERED_BY_NAME: &[Own] = &[TIME_STEERER, CRASH_HANDLER];
 
 /// Whether `name` is one of [`NUMBERED_BY_NAME`].
 #[must_use]
@@ -829,12 +842,18 @@ mod tests {
     fn an_account_numbered_by_its_name_keeps_its_number_whatever_is_declared_beside_it() {
         assert_eq!(
             super::kept_numbers(),
-            std::collections::BTreeMap::from([(469, "atomos-time-steer")])
+            std::collections::BTreeMap::from([(469, "atomos-time-steer"), (641, "atomos-crash")])
         );
-        assert!(
-            fixed(Kind::User).all(|(_, id)| id != 469),
-            "base-passwd fixes 469"
-        );
+        for kept in [469, 641] {
+            assert!(
+                fixed(Kind::User).all(|(_, id)| id != kept),
+                "base-passwd fixes {kept}"
+            );
+            assert!(
+                fixed(Kind::Group).all(|(_, id)| id != kept),
+                "base-passwd fixes the group {kept}"
+            );
+        }
         // svc709 leads to 469 among services, as the steerer's name does.
         assert_eq!(derived("svc709", SERVICES), 469);
         for source in [
@@ -860,6 +879,20 @@ mod tests {
             );
             assert!(super::not_held("gw.atomos.yaml", (&declared, false), &given).is_ok());
         }
+    }
+
+    /// The crash handler's own account, numbered by its name: the user and
+    /// group the kernel's pattern names it by -- words the build writes,
+    /// which the handler takes without asking any service (decision 0317 as
+    /// amended 2026-12-27) -- are the number its name leads to, and the
+    /// pattern's last two words.
+    #[test]
+    fn the_crash_handler_s_pattern_names_its_account_by_the_number_its_name_leads_to() {
+        use atomos_crash_handler::{ACCOUNT, GROUP, PATTERN, USER};
+        assert!(super::numbered_by_name(ACCOUNT));
+        assert_eq!(USER, derived(ACCOUNT, SERVICES));
+        assert_eq!(GROUP, USER);
+        assert!(PATTERN.ends_with(&format!(" {USER} {GROUP}")), "{PATTERN}");
     }
 
     #[test]

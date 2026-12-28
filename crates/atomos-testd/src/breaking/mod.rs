@@ -36,6 +36,7 @@ use atomos_test_world::refusal::Provoked;
 
 use crate::answer::{self, Answer};
 use crate::claim::{Claim, unescape};
+use crate::crash::failed;
 use crate::denials::Unexcused;
 use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
@@ -443,6 +444,10 @@ enum ByItsKind {
         value: String,
         held: bool,
     },
+    /// The kernel's crashes handed to the daemon itself as systemd's
+    /// handler says them (`crash-disclosed`), by the pattern under the
+    /// root, `kernel/core_pattern`, and the pattern given back.
+    Disclosing { root: PathBuf },
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
@@ -489,6 +494,9 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             name: (*name).to_owned(),
             value: (*value).to_owned(),
             held: kind == "kernel-setting",
+        },
+        ("crash-said", []) => ByItsKind::Disclosing {
+            root: PathBuf::from(atomos_testd::setting::ROOT),
         },
         // What the start wrote, as recorded when the daemon started,
         // given a path no model declares.
@@ -642,7 +650,21 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             value,
             held,
         } => set_otherwise(&root, &name, &value, held),
+        ByItsKind::Disclosing { root } => disclosing(&root),
     }
+}
+
+/// A claim that a crash is said without its secrets broken: the kernel's
+/// pattern under `root` pointed at the daemon's own `crash-disclosed`; and
+/// what it held, to give it back.
+fn disclosing(root: &Path) -> Result<Undo, String> {
+    let pattern = root.join("kernel/core_pattern");
+    let program = std::env::current_exe().map_err(failed("the daemon's own program"))?;
+    let was = std::fs::read(&pattern)
+        .map_err(|error| format!("reading {}: {}", pattern.display(), said(&error)))?;
+    atomos_testd::setting::write(&pattern, &crate::crash::disclosing(&program))
+        .map_err(failed("the kernel's pattern"))?;
+    Ok(Undo::Write(pattern, was))
 }
 
 /// Run `argv` -- a program and its arguments, no shell -- as root, as the

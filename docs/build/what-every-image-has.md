@@ -59,6 +59,7 @@ made through the one account module and named in the build's decisions
 | `atomos-ingress` | [`ingress`](../modules/ingress.md) | a machine with an interface to attach the XDP program to, for its pins |
 | `atomos-node` | [`telemetry`](../modules/telemetry.md) | a machine that ships its journal, for its cursor |
 | `atomos-time`, `atomos-time-steer`, `atomos-time-serve` | [`time`](../modules/time.md) | every machine, the time service's synchronising process and its steerer -- the steerer's numbered by its name, which no other account is given, as the journal's retention takes its records by it (decision 0295); a machine that serves time, its server |
+| `atomos-crash` | [`hardening`](../modules/hardening.md) | every machine, for the crash handler, which gives root up for it before it parses anything a crashed program's user wrote (roadmap M4.208) -- numbered by its name, 641, user and group, which the kernel's pattern names it by, so that the handler asks no service (decision 0317 as amended 2026-12-27) |
 | `atomos-wpa-supplicant` | [`drivers`](../modules/drivers.md) | a machine with a wireless card, for `wpa_supplicant` |
 | `atomos-bluetoothd` | [`drivers`](../modules/drivers.md) | a machine with a Bluetooth controller, for BlueZ's `bluetoothd` (roadmap M22.104) |
 | `atomos-realtime` | [`desktop`](../modules/desktop.md) | a machine with the desktop, for the grant of realtime scheduling (decision 0253) |
@@ -171,6 +172,10 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the power service, which keeps the power profiles and powers the machine
   off on an empty battery, whatever the image ([sleep](../modules/sleep.md),
   [decision 0202](../decisions/0202-atomos-s-own-power-service.md)).
+- **`atomos-crash-handler`**, as `/usr/lib/atomos/atomos-crash-handler`,
+  on every machine: the kernel's helper every crash is handed to, which says
+  it in the journal without the program's memory, environment, arguments or
+  files ([a crash keeps no core](../modules/hardening.md#a-crash-keeps-no-core-and-is-said-without-its-secrets)).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).

@@ -14,6 +14,7 @@ memory	Swap to compressed memory (zRAM, zstd), and bound every login
 kiosk	Configure kiosk session: https://intranet.example.com/lobby as kiosk
 networks	Install NetworkManager to manage the interfaces
 packages	Install packages: chromium
+hardening	Make the crash handler's own account
 hostname	Set hostname: kiosk01
 ingress	Compile the XDP ingress program and attach it: 1:office=early
 journal	Configure the journal: in memory, 90 days

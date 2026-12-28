@@ -7,10 +7,11 @@
 //! it.
 
 use atomos_error::said;
-use atomos_syscall::process::{getegid, geteuid, getpid};
+use atomos_syscall::process::{Gid, Uid, getegid, geteuid, getgid, getpid, getuid};
 use atomos_syscall::thread::{
     CapabilitySet, CapabilitySets, capabilities, gettid, give_up_capabilities, no_new_privs,
-    remove_capability_from_bounding_set, set_capabilities, set_name, set_no_new_privs, setgroups,
+    remove_capability_from_bounding_set, set_capabilities, set_identity, set_name,
+    set_no_new_privs, setgroups,
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
@@ -56,6 +57,10 @@ pub(crate) const TESTS: &[Test] = &[
         name: "a_thread_s_id_is_its_own_and_the_first_s_the_process_s",
         body: a_thread_s_id_is_its_own_and_the_first_s_the_process_s,
     },
+    Test {
+        name: "an_identity_is_taken_only_where_it_may_be",
+        body: an_identity_is_taken_only_where_it_may_be,
+    },
 ];
 
 /// The topic's child parts.
@@ -99,6 +104,14 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "first_thread_id",
         run: first_thread_id,
+    },
+    Part {
+        name: "identity_taken_again",
+        run: identity_taken_again,
+    },
+    Part {
+        name: "identity_not_mapped",
+        run: identity_not_mapped,
     },
 ];
 
@@ -376,4 +389,36 @@ fn a_thread_s_id_is_its_own_and_the_first_s_the_process_s() -> Result<(), Failed
 fn first_thread_id() -> Result<(), String> {
     let (thread, process) = (gettid(), getpid());
     check(thread == process, || format!("{thread:?} of {process:?}"))
+}
+
+/// Technique: state transition (a child takes its own IDs again, which
+/// needs no right) and boundary (root of a user namespace that maps its one
+/// ID asks for an ID the namespace does not map); oracle: setresuid(2) and
+/// setresgid(2) -- getuid, geteuid and getgid after, and `EINVAL` for an ID
+/// not mapped (crashsecrets: a root process gives its user and group up for
+/// an account's, process-wide).
+fn an_identity_is_taken_only_where_it_may_be() -> Result<(), Failed> {
+    ran("identity_taken_again", Start::bare())?.passed()?;
+    ran("identity_not_mapped", Start::bare())?.passed()
+}
+
+fn identity_taken_again() -> Result<(), String> {
+    let (user, group) = (getuid(), getgid());
+    set_identity(
+        Uid::of_account(user.as_raw()),
+        Gid::of_account(group.as_raw()),
+    )
+    .map_err(|error| format!("its own IDs taken again: {}", said(&error)))?;
+    check(
+        getuid() == user && geteuid() == user && getgid() == group,
+        || format!("{:?} {:?} {:?}", getuid(), geteuid(), getgid()),
+    )
+}
+
+fn identity_not_mapped() -> Result<(), String> {
+    in_namespaces()?;
+    let taken = set_identity(Uid::of_account(1), Gid::of_account(1));
+    check(taken == Err(Errno::INVAL) && getuid().is_root(), || {
+        format!("{taken:?}, user {}", getuid().as_raw())
+    })
 }

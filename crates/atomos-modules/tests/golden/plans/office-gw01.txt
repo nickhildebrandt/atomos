@@ -18,6 +18,7 @@ networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
 networks	Configure DHCP (Kea) on: private
 ssh	Install OpenSSH server
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
+hardening	Make the crash handler's own account
 hostname	Set hostname: gw01
 ingress	Compile the XDP ingress program and attach it: 1:private/10=early,dhcp,storm@192.168.10.0 2:admin/11=early,storm
 journal	Configure the journal: on the pool system, 90 days
