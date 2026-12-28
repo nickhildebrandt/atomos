@@ -6,8 +6,9 @@
 //! - `org.freedesktop.Notifications` at `/org/freedesktop/Notifications`:
 //!   the Desktop Notifications Specification 1.2 -- `Notify`,
 //!   `CloseNotification`, `GetCapabilities`, `GetServerInformation`, and
-//!   the signals `NotificationClosed` and `ActionInvoked`, each sent to the
-//!   notification's sender alone, so that no other client learns of it.
+//!   the signals `NotificationClosed`, `ActivationToken` and
+//!   `ActionInvoked`, each sent to the notification's sender alone, so that
+//!   no other client learns of it.
 //! - `org.gtk.Notifications` at `/org/gtk/Notifications`: GLib's
 //!   `GNotification` -- `AddNotification` and `RemoveNotification`; an
 //!   action is answered by activating it in its application, through
@@ -16,6 +17,31 @@
 //!   state, a notification dismissed, opened or its banner gone, Do Not
 //!   Disturb, everything read -- and the signals it follows: `Added`,
 //!   `Removed` and `StateChanged`.
+//!
+//! **The person's act travels with the action.** A window may take the
+//! focus only for an act of the person's, which the compositor vouches for
+//! with an xdg-activation token (decision 0116). The person clicks in the
+//! shell, not in the app, and the daemon is no Wayland client: so the
+//! shell asks the compositor for a token for the notification's app as the
+//! person presses, and hands it with `Invoke(id, action,
+//! activation_token)` -- an empty one where it has none. The compositor
+//! grants the shell's components a token whenever they ask, so that the
+//! token stands for a press of the person's is the shell's to keep (the
+//! desktop shell's notification list, uiportshell4's token step); the
+//! daemon's is to send none but the one the shell handed for the act it
+//! invokes. It makes no token and keeps none ([`ActivationToken`]): it
+//! passes it to the notification's sender alone -- the specification's
+//! `ActivationToken(id, activation_token)` right before its
+//! `ActionInvoked`, as 1.2 orders -- or, for a GLib notification, restored
+//! from disk or not, in the platform data of the call that activates its
+//! application, under [`ACTIVATION_TOKEN`] and [`STARTUP_ID`]. Nothing
+//! else sends a token: not a notification dismissed, closed by its sender
+//! or its banner gone, not one invoked without a token; and of the
+//! specification's, not one opened that has no default action or asked
+//! for an action it does not have, which no `ActionInvoked` follows, nor
+//! one restored from disk, whose sender is nobody.
+//! Upstream's shell is the daemon too, and asks Mutter for the token in
+//! its own process (`_emitActivationToken`).
 //!
 //! **Each sender reaches its own alone.** A notification is replaced or
 //! closed only by the connection that sent it, through either interface:
@@ -61,7 +87,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::caller::Caller;
-use crate::store::{Change, Notification, Origin, Reason, Store, Urgency};
+use crate::store::{ActivationToken, Change, Notification, Origin, Reason, Store, Urgency};
 
 /// The shell's interface.
 pub const INTERFACE: ReverseDomainName = atomos_namespace::name!("Notifications1");
@@ -154,6 +180,16 @@ const APPLICATION: ReverseDomainName =
 
 /// GIO's separator of an action's name and its string target.
 const TARGET: &str = "::";
+
+/// The key of the activation token in the platform data of a call of
+/// `org.freedesktop.Application` (the Desktop Entry Specification, "D-Bus
+/// Activation"; decision 0239).
+pub const ACTIVATION_TOKEN: &str = "activation-token";
+
+/// The key under which the platform data carries the same token for the
+/// toolkits that read the startup notification's identifier (GTK 3), as
+/// GIO writes both (decision 0238).
+pub const STARTUP_ID: &str = "desktop-startup-id";
 
 /// What one call made: the messages to send, and whether the store
 /// changed.
@@ -458,9 +494,16 @@ fn remove_notification(store: &mut Store, arguments: &[Value], sender: &str) -> 
     Ok((Vec::new(), changes))
 }
 
-/// `Invoke(id, action)`: the default action where `action` is empty.
+/// `Invoke(id, action, activation_token)`: the default action where
+/// `action` is empty; `activation_token` the compositor's token for the
+/// person's act, none where it is empty.
 fn invoke(store: &mut Store, arguments: &[Value]) -> Outcome {
-    let [Value::Uint32(id), Value::String(action)] = arguments else {
+    let [
+        Value::Uint32(id),
+        Value::String(action),
+        Value::String(activation_token),
+    ] = arguments
+    else {
         return Err(Refusal::InvalidArgs);
     };
     let Some((notification, known, changes)) = store.invoke(*id, action) else {
@@ -471,11 +514,19 @@ fn invoke(store: &mut Store, arguments: &[Value]) -> Outcome {
     } else {
         action.clone()
     };
+    let activation_token = ActivationToken::given(activation_token);
     let mut invoked = Vec::new();
     if known {
-        invoked.push(Change::Invoked { notification, key });
+        invoked.push(Change::Invoked {
+            notification,
+            key,
+            activation_token,
+        });
     } else if action.is_empty() {
-        invoked.push(Change::Opened { notification });
+        invoked.push(Change::Opened {
+            notification,
+            activation_token,
+        });
     }
     invoked.extend(changes);
     Ok((Vec::new(), invoked))
@@ -555,10 +606,23 @@ fn announced(store: &Store, change: Change, shell: Option<&str>) -> Vec<Message>
                 vec![store.do_not_disturb().into(), store.unread().into()],
             ));
         }
-        Change::Invoked { notification, key } => match &notification.origin {
+        Change::Invoked {
+            notification,
+            key,
+            activation_token,
+        } => match &notification.origin {
             Origin::Freedesktop {
                 sender: Some(sender),
             } => {
+                // The token first, as the specification orders: the
+                // sender holds it when it acts on the action.
+                if let Some(token) = activation_token {
+                    messages.extend(to_sender(
+                        sender,
+                        "ActivationToken",
+                        vec![notification.id.into(), token.as_str().into()],
+                    ));
+                }
                 messages.extend(to_sender(
                     sender,
                     "ActionInvoked",
@@ -567,11 +631,22 @@ fn announced(store: &Store, change: Change, shell: Option<&str>) -> Vec<Message>
             }
             // Restored from disk: nobody to tell.
             Origin::Freedesktop { sender: None } => {}
-            Origin::Gtk { .. } => messages.extend(activated(&notification.app_id, Some(&key))),
+            Origin::Gtk { .. } => messages.extend(activated(
+                &notification.app_id,
+                Some(&key),
+                activation_token.as_ref(),
+            )),
         },
-        Change::Opened { notification } => {
+        Change::Opened {
+            notification,
+            activation_token,
+        } => {
             if matches!(notification.origin, Origin::Gtk { .. }) {
-                messages.extend(activated(&notification.app_id, None));
+                messages.extend(activated(
+                    &notification.app_id,
+                    None,
+                    activation_token.as_ref(),
+                ));
             }
         }
     }
@@ -599,11 +674,24 @@ fn to_sender(sender: &str, member: &str, body: Vec<Value>) -> Option<Message> {
 /// The call that activates `app_id`: its action `key` (`app.name`, with a
 /// string target after `::`), or the application itself where there is
 /// none -- `org.freedesktop.Application`'s `ActivateAction` or `Activate`
-/// on the application's own name and object, with no reply asked. `None`
-/// where the identifier makes no bus name.
-fn activated(app_id: &str, key: Option<&str>) -> Option<Message> {
+/// on the application's own name and object, with no reply asked, and
+/// `activation_token`, where the person's act came with one, in its
+/// platform data. `None` where the identifier makes no bus name.
+fn activated(
+    app_id: &str,
+    key: Option<&str>,
+    activation_token: Option<&ActivationToken>,
+) -> Option<Message> {
     let path = format!("/{}", app_id.replace('.', "/").replace('-', "_"));
-    let none = || Array::dictionary(Type::String, Type::Variant, Vec::new()).ok();
+    let platform_data = || {
+        let entries = activation_token.map_or_default(|token| {
+            [ACTIVATION_TOKEN, STARTUP_ID]
+                .into_iter()
+                .map(|key| (key.into(), Value::Variant(Box::new(token.as_str().into()))))
+                .collect()
+        });
+        Array::dictionary(Type::String, Type::Variant, entries).ok()
+    };
     let (member, body) = match key {
         Some(key) => {
             let (name, target) = key
@@ -617,11 +705,11 @@ fn activated(app_id: &str, key: Option<&str>) -> Option<Message> {
                 vec![
                     name.into(),
                     Array::new(Type::Variant, targets).ok()?.into(),
-                    none()?.into(),
+                    platform_data()?.into(),
                 ],
             )
         }
-        None => ("Activate", vec![none()?.into()]),
+        None => ("Activate", vec![platform_data()?.into()]),
     };
     Message::method_call(&path, member)
         .and_then(|call| call.with_interface(APPLICATION))
