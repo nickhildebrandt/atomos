@@ -1551,7 +1551,7 @@ pub(crate) fn no_player_autoplugs_the_refused_decoders(desktop: &Desktop) {
         .expect("an app of the kit");
     let said = desktop.as_ada(&format!(
         "systemctl --user show -p Environment {}",
-        atomos_peer::unit::app_unit(app)
+        atomos_peer::unit::app_unit(app.word())
     ));
     let ranks = said
         .split([' ', '\n'])

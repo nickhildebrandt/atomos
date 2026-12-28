@@ -597,7 +597,7 @@ fn the_person_s_session_starts_no_app_and_each_app_is_started_by_the_bus_when_us
             &image,
             &format!(
                 "/usr/lib/systemd/user/{}",
-                atomos_peer::unit::app_unit(identifier)
+                atomos_peer::unit::app_unit(identifier.word())
             ),
         );
         assert!(unit.contains(&told), "{identifier}:\n{unit}");

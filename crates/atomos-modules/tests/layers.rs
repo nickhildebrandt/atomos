@@ -135,7 +135,6 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-setup", false, Layer::Agent),
 ];
 
-
 /// A kiosk's program, which runs in its account's slice, not in a
 /// person's session slice.
 const KIOSK_PROGRAM: &str = "atomos-kiosk-program.service";

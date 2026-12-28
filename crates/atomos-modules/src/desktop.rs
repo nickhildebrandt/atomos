@@ -2357,8 +2357,8 @@ mod tests {
 
     use super::{
         BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
-        clipboard_history_unit, entry_of, persons_steps, scans_step, session_manager,
-        shell_units, unit, units,
+        clipboard_history_unit, entry_of, persons_steps, scans_step, session_manager, shell_units,
+        unit, units,
     };
     use crate::systemd::person::{self, Unit};
 

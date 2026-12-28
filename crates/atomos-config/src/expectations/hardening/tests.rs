@@ -267,10 +267,13 @@ fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
 /// service's claim asks it.
 #[test]
 fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
-    let claims = confinement_of(vec![
-        (GREETER_SESSION_UNIT.to_owned(), GREETER_SESSION_EXPOSURE),
-        (GREETER_UNIT.to_owned(), GREETER_EXPOSURE),
-    ]);
+    let claims = confinement_of(
+        vec![
+            (GREETER_SESSION_UNIT.to_owned(), GREETER_SESSION_EXPOSURE),
+            (GREETER_UNIT.to_owned(), GREETER_EXPOSURE),
+        ],
+        &[],
+    );
     let checks: Vec<(&str, &Check)> = claims
         .iter()
         .map(|claim| (claim.id.as_str(), &claim.check))

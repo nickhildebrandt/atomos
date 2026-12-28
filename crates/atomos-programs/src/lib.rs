@@ -573,9 +573,9 @@ pub fn every_image() -> [&'static Program; 5] {
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCKS, Datum, HomeBase, POWER, Program, Role, SETTINGSD, SHELL, SHELL_HOME_PLACES, SOUND_HOME_PLACES,
-        SHELL_PARTS, SHELL_UNITS, SYSTEM_SETTINGS, TEXT_EDITOR, UNITS, applications, beside,
-        closure, desktop, desktop_of, every_image, joined, program,
+        CLOCKS, Datum, HomeBase, POWER, Program, Role, SETTINGSD, SHELL, SHELL_HOME_PLACES,
+        SHELL_PARTS, SHELL_UNITS, SOUND_HOME_PLACES, SYSTEM_SETTINGS, TEXT_EDITOR, UNITS,
+        applications, beside, closure, desktop, desktop_of, every_image, joined, program,
     };
 
     /// A program of the test's own: an internal service of the session with

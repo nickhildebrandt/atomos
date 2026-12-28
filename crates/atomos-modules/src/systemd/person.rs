@@ -652,8 +652,13 @@ mod tests {
             written_by(&spawn),
             [Place::path("/usr/lib/systemd/user/spawn.service")]
         );
-        // The session's target: the graphical session bound, and no unit
-        // of its own wanted.
+    }
+
+    /// Requirement: the session's target binds the graphical session and
+    /// wants no unit of its own (decisions 0138, 0239). Technique: one
+    /// case. Oracle: systemd.special(7)'s `graphical-session.target`.
+    #[test]
+    fn the_session_s_target_binds_the_graphical_session_and_wants_nothing() {
         let session = Unit::Session {
             name: "desk".to_owned(),
             description: "a desk".to_owned(),
