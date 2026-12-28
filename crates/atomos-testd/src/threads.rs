@@ -49,18 +49,10 @@ pub(crate) const SIGTERM: Stop = Stop {
     waited: readable,
 };
 
-/// `hold-threads <most>`: threads held, up to `most`, until the holder is
+/// `hold-threads MOST`: threads held, up to `most`, until the holder is
 /// stopped, as [`held_until_stopped`] holds them.
-#[expect(
-    clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-pub(crate) fn hold_threads(arguments: &[String]) -> ExitCode {
-    let Some(most) = read(arguments) else {
-        eprintln!("hold-threads: usage: hold-threads <most>");
-        return ExitCode::FAILURE;
-    };
-    crate::exited(
+pub(crate) fn hold_threads(most: usize) -> ExitCode {
+    crate::program::exited(
         "hold-threads",
         held_until_stopped(("threads", most), spawned, &SIGTERM),
     )
@@ -115,14 +107,6 @@ pub(crate) fn held_until_stopped<E>(
     }
     println!("atomos-testd held {held} {unit}, refused {refused} times");
     Ok(())
-}
-
-/// The most `arguments` say, where they say it and nothing else.
-fn read(arguments: &[String]) -> Option<usize> {
-    match arguments {
-        [most] => most.parse().ok(),
-        _ => None,
-    }
 }
 
 /// `SIGTERM` blocked in the calling thread, and a signalfd it is read from
@@ -200,7 +184,7 @@ mod tests {
     use atomos_syscall::signal::{SignalSet, SignalfdFlags, signalfd, signalfd_read};
     use atomos_syscall_process::Errno;
 
-    use super::{Stop, held_until_stopped, hold, read, readable, stopped_by};
+    use super::{Stop, held_until_stopped, hold, readable, stopped_by};
 
     /// A signalfd's record, `struct signalfd_siginfo`: 128 bytes
     /// (signalfd(2)), read whole or refused.
@@ -347,19 +331,5 @@ mod tests {
         // Asked three times in all: none by the first, its most by the
         // second.
         assert_eq!(asked, 3);
-    }
-
-    #[test]
-    fn its_argument_is_a_most_and_nothing_else() {
-        let words = |words: &[&str]| {
-            words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(read(&words(&["40"])), Some(40));
-        assert_eq!(read(&words(&[])), None);
-        assert_eq!(read(&words(&["many"])), None);
-        assert_eq!(read(&words(&["40", "20"])), None);
     }
 }
