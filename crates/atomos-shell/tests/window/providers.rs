@@ -18,7 +18,7 @@ use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::{picture, wait};
 use atomos_palette::Accent;
 use atomos_shell::application;
 use atomos_shell::connection::Request;
@@ -327,12 +327,15 @@ fn a_running_provider_s_live_items_show_in_the_top_bar() {
     // A position or a button no longer there runs nothing.
     panel::run_live_action(&provided, 7, 0);
     panel::run_live_action(&provided, 0, 7);
-    drained();
+    // Whatever the shell asked of the Clocks has reached them by their
+    // pings' answers.
+    answered_through(&clocks);
     assert_eq!(clocks.actions().len(), 1);
     // A refusal is said to the journal, and changes nothing shown.
     clocks.refuse(true);
     panel::run_live_action(&provided, 0, 0);
     until_undrained("the refused action asked", || clocks.actions().len() == 2);
+    answered_through(&clocks);
     assert_eq!(provided.live_items().n_items(), 1);
     // The Clocks leave the bus: their items go with them.
     drop(live);
@@ -472,18 +475,23 @@ fn the_date_menu_asks_its_providers_as_it_opens() {
     let provided = state.provided();
     provided.set_boot_clock(boot);
     let clocks = played(CLOCKS);
-    let menu_items = serving(&clocks, CLOCKS_PATH, Interface::DateMenu, Vec::new());
+    let menu_items = serving(&clocks, CLOCKS_PATH, Interface::DateMenu, entries());
+    // The Clocks' signal of their entries has passed the bus before the shell
+    // follows them, heard by nobody: the bus routes one connection's
+    // messages in order, and answers the Clocks' pings after it. Their
+    // entries reach the shell only when it asks.
+    wait::answered_through(clocks.connection(), wait::BUS);
     provided.follow(&bus(), declared());
     let (panel, clock, _) = panel(&state);
-    drained();
+    // The bus's word that the Clocks run taken in, and what the shell asked
+    // of them on it: their live items alone, which they do not serve.
+    wait::answered_through(&bus(), wait::BUS);
+    answered_through(&clocks);
     assert_eq!(
         provided.date_entries().n_items(),
         0,
         "nothing is asked before it opens"
     );
-    menu_items
-        .set(entries())
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let menu = opened(&panel);
     until_undrained("the entries shown", || {
         provided.date_entries().n_items() == 3
@@ -530,13 +538,16 @@ fn the_date_menu_asks_its_providers_as_it_opens() {
     });
     date_menu::open_entry(&provided, 0);
     date_menu::open_entry(&provided, 9);
-    drained();
+    answered_through(&clocks);
     assert_eq!(clocks.actions().len(), 1);
     // The Clocks leave: what they said last is kept for the next opening.
+    let leaving = wait::followed(&bus(), CLOCKS);
     drop(menu_items);
     drop(clocks);
+    leaving.until_gone();
     provided.refresh_date_menu();
-    drained();
+    // Refused by the bus, in the Clocks' place.
+    wait::answered_through(&bus(), wait::BUS);
     assert_eq!(provided.date_entries().n_items(), 3);
     // Told an empty list, the menu holds no entry.
     provided.set_items(Kind::DateMenu, CLOCKS, Vec::new());
@@ -769,18 +780,22 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     let before = calls.borrow().len();
     overview.open_result(4, None);
     overview.open_result(0, Some(9));
-    drained();
+    answered_through(&files);
     assert_eq!(calls.borrow().len(), before);
     // Nothing found anywhere: no section, and the search says so.
     state.search("zzz");
-    until_undrained("the search's answer", || calls.borrow().len() > before);
-    drained();
+    until_undrained("the search asked", || calls.borrow().len() > before);
+    // Its answer taken in, and then what the shell asks in answer to it --
+    // the descriptions of what was found, where anything was -- taken in
+    // too: each wait takes in one exchange.
+    answered_through(&files);
+    answered_through(&files);
     assert_eq!(provided.sections().n_items(), 0);
     assert!(state.no_results());
     // An empty text asks nobody, and forgets the last query.
     let before = calls.borrow().len();
     state.search("");
-    drained();
+    answered_through(&files);
     assert_eq!(calls.borrow().len(), before);
     assert_eq!(provided.sections().n_items(), 0);
     overview.close();
@@ -890,7 +905,10 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     let refused = held.borrow_mut().remove(0);
     assert_eq!(refused.method_name(), "ActivateResult");
     refused.return_dbus_error("org.freedesktop.DBus.Error.Failed", "not now");
-    drained();
+    // The refusal taken in; then what the shell asked in answer to it, if
+    // anything, reaches the Clocks before the second wait's pings.
+    answered_through(&clocks);
+    answered_through(&clocks);
     assert!(held.borrow().is_empty());
     overview.close();
     drop((files, clocks));
@@ -906,8 +924,10 @@ const ANSWERING_NOTHING: &str = r#"<node>
 
 /// A provider at `path` of `app` whose answers do not read: its live
 /// items none at all, its date menu's an entry without its identifier.
-fn unreadable(app: &App, path: &str) -> Vec<gio::RegistrationId> {
-    [Interface::LiveItems, Interface::DateMenu]
+/// Each interface asked is recorded, in order, as it is answered.
+fn unreadable(app: &App, path: &str) -> (Vec<gio::RegistrationId>, Rc<RefCell<Vec<Interface>>>) {
+    let asked: Rc<RefCell<Vec<Interface>>> = Rc::default();
+    let registrations = [Interface::LiveItems, Interface::DateMenu]
         .into_iter()
         .map(|interface| {
             let info = if interface == Interface::LiveItems {
@@ -920,9 +940,11 @@ fn unreadable(app: &App, path: &str) -> Vec<gio::RegistrationId> {
                     .info()
                     .unwrap_or_else(|error| panic!("{}", said(&error)))
             };
+            let recorded = Rc::clone(&asked);
             app.connection()
                 .register_object(path, &info)
                 .method_call(move |_, _, _, _, _, _, invocation| {
+                    recorded.borrow_mut().push(interface);
                     if interface == Interface::LiveItems {
                         invocation.return_value(None);
                     } else {
@@ -939,41 +961,18 @@ fn unreadable(app: &App, path: &str) -> Vec<gio::RegistrationId> {
                 .build()
                 .unwrap_or_else(|error| panic!("{}", said(&error)))
         })
-        .collect()
+        .collect();
+    (registrations, asked)
 }
 
-/// Runs the main context until what `app` sent before now has reached the
-/// shell's bus and been taken in: `app` is pinged from that bus, and its
-/// answer comes after them -- the bus hands a connection's messages on in
-/// the order it sent them -- and then what the answers' dispatch made
-/// ready is run.
+/// Runs the main context until what `app` sent the shell before now has
+/// been taken in ([`wait::answered_through`]).
 fn answered_through(app: &App) {
     let name = app
         .connection()
         .unique_name()
         .unwrap_or_else(|| panic!("the provider's connection has no name"));
-    let pinged: Rc<RefCell<Option<Result<(), String>>>> = Rc::default();
-    let kept = pinged.clone();
-    bus().call(
-        Some(&name),
-        "/",
-        "org.freedesktop.DBus.Peer",
-        "Ping",
-        None,
-        None,
-        gio::DBusCallFlags::NONE,
-        // The bus's own bound.
-        -1,
-        gio::Cancellable::NONE,
-        move |answer| {
-            kept.replace(Some(answer.map(drop).map_err(|error| said(&error))));
-        },
-    );
-    until_undrained("the provider's ping answered", || pinged.borrow().is_some());
-    if let Some(Err(why)) = pinged.take() {
-        panic!("the provider's ping: {why}");
-    }
-    drained();
+    wait::answered_through(&bus(), &name);
 }
 
 fn a_late_or_unreadable_answer_is_passed_over() {
@@ -982,12 +981,16 @@ fn a_late_or_unreadable_answer_is_passed_over() {
     let files = played(FILES);
     let calls = searching(&files, FILES_PATH);
     let clocks = played(CLOCKS);
-    let _registrations = unreadable(&clocks, CLOCKS_PATH);
+    let (_registrations, asked) = unreadable(&clocks, CLOCKS_PATH);
     // Live items answered with nothing, and entries without their
-    // identifiers: neither is taken.
+    // identifiers: neither is taken, once both answers are in.
     provided.follow(&bus(), declared());
     provided.refresh_date_menu();
-    drained();
+    until_undrained("both asked", || {
+        let asked = asked.borrow();
+        asked.contains(&Interface::LiveItems) && asked.contains(&Interface::DateMenu)
+    });
+    answered_through(&clocks);
     assert_eq!(provided.live_items().n_items(), 0);
     assert_eq!(provided.date_entries().n_items(), 0);
     // A query typed on before the first is answered: the first's answer
@@ -998,7 +1001,10 @@ fn a_late_or_unreadable_answer_is_passed_over() {
     until_undrained("the newer section", || {
         found(&provided) == [("Files".to_owned(), vec!["nowhere.txt".to_owned()])]
     });
-    drained();
+    // The first's answer taken in too, and what the shell would ask in
+    // answer to it: it is passed over.
+    answered_through(&files);
+    answered_through(&files);
     assert_eq!(provided.sections().n_items(), 1);
     // Descriptions without their identifiers show nothing.
     state.search("broken");
