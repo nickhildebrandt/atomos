@@ -36,11 +36,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
+// The shares' atomics are loom's where their model runs (CONTRIBUTING §7a
+// rule 13), the standard library's everywhere else.
+#[cfg(not(all(test, loom)))]
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 
 use atomos_config::warnings::{INSTALL_SCRIPTS_OFF, Warning};
 use atomos_ecosystem::{Admitted, Pinned, Refusals};
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
+#[cfg(all(test, loom))]
+use loom::sync::atomic::{AtomicBool, AtomicUsize};
 
 use crate::run::Download;
 use crate::store::{Cache, Held as _, Retention, Undownloaded};
@@ -497,35 +503,16 @@ fn fetched_and_laid<T: Send>(
     laying: &Path,
     each: impl Fn(&Path, &Pinned, &[u8]) -> Result<T, Error> + Sync,
 ) -> Result<Vec<T>, Error> {
-    let next = AtomicUsize::new(0);
-    let failed = AtomicBool::new(false);
+    let shares = Shares::new();
     let mut results: Vec<(usize, Result<Vec<T>, Error>)> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..AT_ONCE.min(files.len()))
             .map(|_| {
                 scope.spawn(atomos_journal::event::inherited(|| {
-                    let mut results = Vec::new();
-                    // Ordering: Acquire -- pairs with the Release store when a file fails; the
-                    // flag carries no data of its own -- seeing it, a worker only stops taking
-                    // files, and each worker's results return through `join`.
-                    while !failed.load(Ordering::Acquire) {
-                        // Ordering: Relaxed -- hands out distinct indices into `files`,
-                        // which is read only; what each worker found returns through `join`.
-                        let index = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(file) = files.get(index) else {
-                            break;
-                        };
-                        let result = laid_file((cache, download), file, |pinned, bytes| {
+                    shares.worked(files, |file| {
+                        laid_file((cache, download), file, |pinned, bytes| {
                             each(laying, pinned, bytes)
-                        });
-                        if result.is_err() {
-                            // Ordering: Release -- pairs with the Acquire load in the loop's
-                            // condition; it publishes no data, the result itself returns
-                            // through `join`.
-                            failed.store(true, Ordering::Release);
-                        }
-                        results.push((index, result));
-                    }
-                    results
+                        })
+                    })
                 }))
             })
             .collect();
@@ -555,6 +542,62 @@ fn laid_file<T>(
 ) -> Result<Vec<T>, Error> {
     let bytes = had_one(cache, download, first)?;
     pins.iter().map(|pinned| each(pinned, &bytes)).collect()
+}
+
+/// A slice's items shared out among threads: each taken by one thread, the
+/// next not yet taken, and none taken by a thread once it has seen one of
+/// them fail.
+///
+/// An item's index is drawn by one atomic addition, which hands each index
+/// to one thread whatever the order. The flag of a failure publishes
+/// nothing but itself -- each thread's failures come back through its
+/// join -- and its model passes with every ordering made `Relaxed`
+/// (decision 0435).
+#[derive(Debug)]
+struct Shares {
+    next: AtomicUsize,
+    failed: AtomicBool,
+}
+
+impl Shares {
+    /// Nothing taken and nothing failed.
+    fn new() -> Self {
+        Self {
+            next: AtomicUsize::new(0),
+            failed: AtomicBool::new(false),
+        }
+    }
+
+    /// The items of `items` this thread takes, each done by `work` in turn
+    /// until none is left or a failure is seen: what each came to, with
+    /// the index of its item.
+    fn worked<T, R, E>(
+        &self,
+        items: &[T],
+        mut work: impl FnMut(&T) -> Result<R, E>,
+    ) -> Vec<(usize, Result<R, E>)> {
+        let mut results = Vec::new();
+        // Ordering: Acquire -- pairs with the Release store when an item fails; the
+        // flag carries no data of its own -- seeing it, a thread only stops taking
+        // items, and each thread's results return through its join.
+        while !self.failed.load(Ordering::Acquire) {
+            // Ordering: Relaxed -- hands out distinct indices into `items`, which is
+            // read only; what each thread found returns through its join.
+            let index = self.next.fetch_add(1, Ordering::Relaxed);
+            let Some(item) = items.get(index) else {
+                break;
+            };
+            let result = work(item);
+            if result.is_err() {
+                // Ordering: Release -- pairs with the Acquire load in the loop's
+                // condition; it publishes no data, the result itself returns through
+                // the join.
+                self.failed.store(true, Ordering::Release);
+            }
+            results.push((index, result));
+        }
+        results
+    }
 }
 
 /// The bytes of `pinned`: from the blob store where they are kept and hold,
@@ -622,4 +665,102 @@ fn written(path: &Path, bytes: &[u8]) -> Result<(), Error> {
         path: path.to_owned(),
         source,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    /// The downloads' shares under every interleaving loom explores of two
+    /// threads working three items (CONTRIBUTING §7a rule 13): compiled
+    /// with `--cfg loom` alone, and run by the `loom` jobs of the
+    /// `affected` and `mechanism` stages.
+    #[cfg(loom)]
+    mod interleavings {
+        use loom::sync::Arc;
+        use loom::sync::atomic::{AtomicUsize, Ordering};
+
+        use super::super::Shares;
+
+        /// The items: three.
+        const ITEMS: usize = 3;
+
+        /// Two threads sharing out [`ITEMS`] items, the one at `failing`
+        /// failing where one is named: each item done at most once, the
+        /// items done the first ones in order, all of them where none
+        /// fails, and the failing one among them, said once.
+        fn shared(failing: Option<usize>) {
+            loom::model(move || {
+                let shares = Arc::new(Shares::new());
+                let items: Arc<Vec<usize>> = Arc::new((0..ITEMS).collect());
+                let done: Arc<Vec<AtomicUsize>> =
+                    Arc::new((0..ITEMS).map(|_| AtomicUsize::new(0)).collect());
+                let threads: Vec<_> = (0..2)
+                    .map(|_| {
+                        let (shares, items, done) =
+                            (Arc::clone(&shares), Arc::clone(&items), Arc::clone(&done));
+                        loom::thread::spawn(move || {
+                            shares.worked(&items, |item| {
+                                // Ordering: Relaxed -- a count read after every thread
+                                // is joined, which orders it.
+                                done[*item].fetch_add(1, Ordering::Relaxed);
+                                if Some(*item) == failing {
+                                    Err(*item)
+                                } else {
+                                    Ok(())
+                                }
+                            })
+                        })
+                    })
+                    .collect();
+                let failures: Vec<(usize, usize)> = threads
+                    .into_iter()
+                    .flat_map(|thread| {
+                        thread
+                            .join()
+                            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                    })
+                    .filter_map(|(index, result)| result.err().map(|failed| (index, failed)))
+                    .collect();
+                // Ordering: Relaxed -- read after every thread is joined, which
+                // orders it.
+                let times: Vec<usize> = done
+                    .iter()
+                    .map(|item| item.load(Ordering::Relaxed))
+                    .collect();
+                assert!(
+                    times.iter().all(|&time| time <= 1),
+                    "an item done twice: {times:?}"
+                );
+                let first_left = times.iter().position(|&time| time == 0).unwrap_or(ITEMS);
+                assert!(
+                    times[first_left..].iter().all(|&time| time == 0),
+                    "the items done are not the first in order: {times:?}"
+                );
+                match failing {
+                    None => {
+                        assert_eq!(first_left, ITEMS, "an item left undone: {times:?}");
+                        assert!(
+                            failures.is_empty(),
+                            "failures where none fails: {failures:?}"
+                        );
+                    }
+                    Some(failing) => {
+                        assert!(failing < first_left, "the failing item not done: {times:?}");
+                        assert_eq!(failures, [(failing, failing)], "the failure said otherwise");
+                    }
+                }
+            });
+        }
+
+        /// Verifies: REQ-ECOSYSTEM-6. Technique: exhaustive. Oracle: invariant.
+        #[test]
+        fn shares_without_a_failure_do_every_item_once() {
+            shared(None);
+        }
+
+        /// Verifies: REQ-ECOSYSTEM-6. Technique: exhaustive. Oracle: invariant.
+        #[test]
+        fn shares_with_a_failure_do_a_first_part_once_and_say_the_failure() {
+            shared(Some(1));
+        }
+    }
 }

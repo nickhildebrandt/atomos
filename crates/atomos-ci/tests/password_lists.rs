@@ -212,6 +212,7 @@ fn stage_3_builds_the_lists_of_compromised_passwords_again() {
                 }
             ),
             ("mechanism/password-lists".to_owned(), Work::PasswordLists),
+            ("mechanism/loom".to_owned(), Work::Loom),
         ]
     );
     for tier in [Tier::Commit, Tier::Feature] {

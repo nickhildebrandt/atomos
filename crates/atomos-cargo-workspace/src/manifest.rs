@@ -26,7 +26,9 @@
 //! a dependency renamed in a crate's own manifest, or one taken by its path
 //! there rather than from the workspace, read past, would leave a crate it
 //! links out of an epoch, and every result that depends on it would be
-//! served from before its change.
+//! served from before its change. The one table for a target it reads past
+//! is `[target.'cfg(loom)'.dev-dependencies]`, a crate's loom models'
+//! (decision 0435): a development dependency, which no program links.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -133,10 +135,12 @@ impl Manifest {
 /// The table of the facts a package declares of its program.
 const FACTS: [&str; 3] = ["package", "metadata", "atomos"];
 
-/// The tables of dependencies, by their headers: each of the one form.
-const DEPENDENCIES: [&[&str]; 4] = [
+/// The tables of dependencies, by their headers: each of the one form, and
+/// the one table for a target, the loom models' (decision 0435).
+const DEPENDENCIES: [&[&str]; 5] = [
     &["dependencies"],
     &["dev-dependencies"],
+    &["target", "cfg(loom)", "dev-dependencies"],
     &["build-dependencies"],
     &["workspace", "dependencies"],
 ];
@@ -182,8 +186,9 @@ impl Refusals<'_> {
 ///
 /// [`Error::Unparsed`] for a text TOML does not read; [`Error::Line`] for a
 /// table of dependencies of a form other than `[dependencies]`,
-/// `[dev-dependencies]`, `[build-dependencies]` and
-/// `[workspace.dependencies]`, for a `[patch]` or `[replace]` table, for an
+/// `[dev-dependencies]`, `[target.'cfg(loom)'.dev-dependencies]`,
+/// `[build-dependencies]` and `[workspace.dependencies]`, for a `[patch]`
+/// or `[replace]` table, for an
 /// entry of `[dependencies]` renamed with `package` or taken by its `path`,
 /// for a `path` or `package` that is no string, for a package's or a
 /// `[[bin]]`'s name that is no string, for `members` or `exclude` that are
@@ -301,7 +306,7 @@ pub fn renamed(text: &str) -> Result<BTreeMap<String, String>, Error> {
 }
 
 /// Every table of `table`, at `path`, declared by a header: refused where it
-/// is a table of dependencies of another form than the four, a table of
+/// is a table of dependencies of another form than the five, a table of
 /// patches or replacements, or one of a program's facts below theirs.
 fn headers(table: &DeTable<'_>, path: &[&str], refusals: &mut Refusals<'_>) {
     for (key, value) in table {
@@ -694,6 +699,7 @@ mod tests {
              atomos-node = { workspace = true, features = [\"package-units\",\n    \"more\"] }\n\n\
              [dev-dependencies]\natomos-engine = { workspace = true }\n\
              other = { path = \"../other\", package = \"renamed\" }\n\n\
+             [target.'cfg(loom)'.dev-dependencies]\nloom = { workspace = true }\n\n\
              [build-dependencies] # the script's\natomos-epoch = { workspace = true }\n\n\
              [lints]\nworkspace = true\n",
         );
@@ -1000,9 +1006,49 @@ mod tests {
         );
     }
 
+    /// Each of `cases`, a manifest's text, read: refused at its line for
+    /// its form.
+    fn refused(cases: &[(&str, usize, &'static str)]) {
+        for &(text, line, form) in cases {
+            assert_eq!(
+                read(text),
+                Err(Error::Line {
+                    line,
+                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+                    form,
+                }),
+                "{text:?}"
+            );
+        }
+    }
+
+    /// Requirement: the one table for a target a manifest may have is the
+    /// loom models' development dependencies (decision 0435); a target's
+    /// other tables of dependencies are refused by their line.
+    #[test]
+    fn a_table_for_a_target_but_the_loom_models_is_refused() {
+        refused(&[
+            (
+                "[package]\n[target.'cfg(unix)'.dev-dependencies]\n",
+                2,
+                "a table of dependencies of another form",
+            ),
+            (
+                "[package]\n[target.'cfg(loom)'.dependencies]\n",
+                2,
+                "a table of dependencies of another form",
+            ),
+            (
+                "[package]\n[target.'cfg(loom)'.build-dependencies]\n",
+                2,
+                "a table of dependencies of another form",
+            ),
+        ]);
+    }
+
     #[test]
     fn a_form_that_could_hide_a_crate_linked_is_refused() {
-        for (text, line, form) in [
+        refused(&[
             (
                 "[target.'cfg(unix)']\ndependencies.atomos-x = { workspace = true }\n",
                 2,
@@ -1088,17 +1134,7 @@ mod tests {
                 2,
                 "a path or a package that is no string",
             ),
-        ] {
-            assert_eq!(
-                read(text),
-                Err(Error::Line {
-                    line,
-                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
-                    form,
-                }),
-                "{text:?}"
-            );
-        }
+        ]);
     }
 
     /// Requirement: the workspace's members and what it excludes are each a

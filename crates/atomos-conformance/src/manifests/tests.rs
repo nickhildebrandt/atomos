@@ -717,6 +717,11 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-MANIFEST-1",
+        "the loom models' table before the development dependencies",
+        "[dev-dependencies] comes after [target.'cfg(loom)'.dev-dependencies]",
+    ),
+    (
+        "C-MANIFEST-1",
         "the domain's declaration after the Debian package",
         "[package.metadata.atomos] comes after [package.metadata.deb]",
     ),
