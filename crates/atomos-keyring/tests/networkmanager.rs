@@ -33,7 +33,7 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::Told;
 use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{Kept, Place};
 use atomos_keyring::give::{self, Giver};
@@ -851,20 +851,6 @@ fn the_bus_going_while_a_session_is_let_dial_ends_the_answering() {
     );
 }
 
-/// systemd, as a test stands for it: every state the keyring tells it, sent
-/// on as it is told.
-struct Told(mpsc::Sender<String>);
-
-impl Supervisor for Told {
-    fn tell(&mut self, state: &str) {
-        let _ = self.0.send(state.to_owned());
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        None
-    }
-}
-
 /// The unit the keyring's other socket gives a credential to, and the
 /// credential, in the test's table.
 const GIVEN_UNIT: &str = "given.service";
@@ -957,13 +943,14 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
     let at = atomos_testkit::shallow::directory("keyring-agent").expect("a directory");
     let vault = vault_of_secrets();
     let socket = giving(at.path(), &vault);
-    let (told, heard) = mpsc::channel();
+    let told = Told::default();
     let address = bus.address().to_owned();
     // The keyring there before NetworkManager, as at boot: it asked who holds
     // the name before NetworkManager takes it, so that it registers once.
     let mut watching = Watching::who_holds(&bus);
     let agent = {
         let vault = Arc::clone(&vault);
+        let mut told = told.clone();
         std::thread::spawn(move || {
             let mut said = Vec::new();
             networkmanager::agent(
@@ -971,7 +958,7 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
                 vault,
                 secrets_table(),
                 "The vault is open, 3 entries",
-                &mut Told(told),
+                &mut told,
                 &mut |priority, line| said.push((priority, line.to_owned())),
             );
             said
@@ -999,7 +986,7 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
     );
     // The unit's status: taken by NetworkManager, then the end, once each.
     assert_eq!(
-        heard.iter().collect::<Vec<_>>(),
+        told.states(),
         [
             "STATUS=The vault is open, 3 entries; NetworkManager asks it for its networks' \
              secrets"

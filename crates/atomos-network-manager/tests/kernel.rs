@@ -17,6 +17,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
+use atomos_journal::notify::Told;
 use atomos_json::Value;
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelKind, KernelLink, KernelRoute, Observed};
@@ -42,8 +43,8 @@ use atomos_testkit::timeout::Timeout;
 
 use common::persons::wired_dock;
 use common::{
-    CARDS, Fake, KERNEL, Keeping, Told, gateway, guarded_kernel, ip, leased, lineage, name,
-    namespaced, policy_table, prefix, shown, table,
+    CARDS, Fake, KERNEL, Keeping, gateway, guarded_kernel, ip, leased, lineage, name, namespaced,
+    policy_table, prefix, shown, table,
 };
 
 /// The gateway's intended state with its lease, on a machine in a
@@ -1127,7 +1128,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         );
         let journal = String::from_utf8(journal).expect("words");
         assert_eq!(
-            told.states[0],
+            told.states()[0],
             "READY=1\nSTATUS=the kernel holds the network plan"
         );
         let line = |words: &str| {

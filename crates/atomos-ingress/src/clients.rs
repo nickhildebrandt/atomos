@@ -387,7 +387,7 @@ mod tests {
 
     use atomos_ingress_definition::attachment::read;
     use atomos_ingress_definition::leases::Held;
-    use atomos_journal::notify::Supervisor;
+    use atomos_journal::notify::Told;
 
     use super::{Inotify, Table, Watch, held, run, serve, wanted, written};
     use crate::program::Context;
@@ -497,23 +497,6 @@ mod tests {
         }
     }
 
-    /// What a stand-in systemd was told, and its watchdog.
-    #[derive(Debug, Default)]
-    struct Told {
-        states: Vec<String>,
-        watchdog: Option<Duration>,
-    }
-
-    impl Supervisor for Told {
-        fn tell(&mut self, state: &str) {
-            self.states.push(state.to_owned());
-        }
-
-        fn watchdog(&self) -> Option<Duration> {
-            self.watchdog
-        }
-    }
-
     fn context(root: &std::path::Path) -> Context {
         Context {
             object: root.join("ingress.o"),
@@ -614,16 +597,13 @@ mod tests {
         assert_eq!(watch.longest.len(), 1);
         assert!(watch.longest[0].is_some_and(|longest| longest > Duration::from_secs(3600)));
         // Ready once, after the first round; no watchdog, so no beat.
-        assert_eq!(told.states, ["READY=1"]);
+        assert_eq!(told.states(), ["READY=1"]);
     }
 
     #[test]
     fn a_watched_writer_says_it_is_alive_at_every_half_of_the_watchdog_s_time() {
         let mut watch = Asked::default();
-        let mut told = Told {
-            watchdog: Some(Duration::from_secs(60)),
-            ..Told::default()
-        };
+        let mut told = Told::watched(Duration::from_secs(60));
         let (code, _) = ran(
             &["1:lan=dhcp@192.168.10.0"],
             &mut Stand::default(),
@@ -632,7 +612,7 @@ mod tests {
         );
         assert_eq!(code, 0);
         assert_eq!(watch.longest, [Some(Duration::from_secs(30)); 2]);
-        assert_eq!(told.states, ["READY=1", "WATCHDOG=1", "WATCHDOG=1"]);
+        assert_eq!(told.states(), ["READY=1", "WATCHDOG=1", "WATCHDOG=1"]);
         // No lease to wait for: the watchdog's half alone.
         let root = tempfile::tempdir().expect("a directory");
         let served = [read("1:lan=dhcp@192.168.10.0").expect("an attachment")];
@@ -675,7 +655,7 @@ mod tests {
         assert_eq!(journal.matches("the table is full").count(), 1, "{journal}");
         assert!(journal.starts_with("<3>atomos-ingress: the ingress program is not told"));
         // Never told whole: never ready.
-        assert!(told.states.is_empty(), "{:?}", told.states);
+        assert!(told.states().is_empty(), "{:?}", told.states());
     }
 
     #[test]
@@ -738,7 +718,7 @@ mod tests {
             Some(1),
         );
         assert_eq!(code, 0);
-        assert_eq!(told.states, ["READY=1"]);
+        assert_eq!(told.states(), ["READY=1"]);
         // Neither Kea's directory nor the one above it.
         let mut elsewhere = context(root.path());
         elsewhere.kea = root.path().join("none").join("kea");
