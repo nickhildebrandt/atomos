@@ -300,6 +300,61 @@ reason, as the YAML's `because`).
 | CLI-051 | MUST | The table is written once, in the code, and `atomos(1)`'s EXIT STATUS, the manual and the surface file are generated from it; a command's help says which codes it gives, never what they mean. | GNU; clig | construction (C): 26-clicontract (M3.42) |
 | CLI-052 | -- | Withdrawn 2026-12-16 (Q-501): exit 3 for "nothing changed" was a non-zero success; 3 is "no verdict" alone. | -- | -- |
 
+## Outcomes
+
+A person in a hurry reads how something came out in one vocabulary,
+wherever atomos says it: each claim of `atomos test` as its answer
+arrives, each hardware claim of `cargo xtask hardware`, a summary's rows
+and title, the end of a step's line on the route. Each word has one
+meaning, written once in `atomos_output` -- `Outcome` for a check,
+`Concluded` for a run of checks, `StepOutcome` for a step -- from which
+the lines are drawn and the [table at the end of this page](#outcomes-every-word)
+is generated. The formats a run is written in keep their own words, as
+their specifications or schemas say them: the test record's
+(`not_asked`, `held_while_broken`, decision 0277), CTRF's (`passed`,
+`skipped`, `other`), JUnit's and TAP's, the test daemons' answer lines
+(`ok`, `elsewhere`, `unbuilt`), the hardware harness's records (`unmet`),
+the timeline's and the build record's (`ran`, `unanswered`). Each is
+mapped onto the vocabulary where it is read, by one total `match` --
+`report::Answer::told`, `Given::told`, `Broken::told` and the record's
+`record::Outcome::told` (JUnit's and TAP's reasons) in `atomos test`,
+`hardware::record::Verdict::told` in the CI's driver and the harness's
+own copy in its evidence -- so that an outcome a format adds cannot
+reach a person through those maps unnamed: the match does not compile
+until it says which word is read. A word a person reads is the
+vocabulary's `Display`; a format's spelling is its `word()`.
+
+A machine's status judges on a scale of its own -- fine, notice,
+warning, unknown, fault ([decision
+0302](../decisions/0302-what-a-machine-says-of-itself.md)) -- of a live
+state rather than of a check asked; the table relates the two, and no
+word of one is a word of the other: `failed` is never `fault`, and
+`unknown` is the status's alone, a source that could not be read. The
+scan says a finding nobody has rated `not rated` for the same reason
+(decision 0075 as amended 2026-12-28), its formats keeping `unknown`.
+
+A state another program says is said in what it means, its own word
+beside it for the one who searches for it: systemd's
+`failed` is "stopped with an error: ... (systemd: failed)", a service's
+result `exit-code` "its process exited with an error, an exit code other
+than nought (systemd: exit-code)", ZFS's `DEGRADED` "running without its
+full redundancy: a device of it is missing or failing, and enough copies
+remain to go on (ZFS: DEGRADED)". Each meaning is the source's own
+documentation's sentence, shortened -- systemd 257's table of unit
+states and `systemd.exec(5)`'s of service results, OpenZFS 2.3's
+`zpoolconcepts(7)` -- and lives beside the word in the runtime
+catalogue's table of the source's states (`atomos_catalogue::runtime`),
+with the verdict and what to do; a service's results, which no check
+judges, in a table of their meanings alone. A word a table does not
+name is "a word atomos does not know", never guessed.
+
+| Id | Level | Rule | Source | Check |
+| --- | --- | --- | --- | --- |
+| CLI-045 | MUST | Every outcome a person reads -- of a check, a run of checks or a step -- is a word of the one vocabulary (`atomos_output::Outcome`, `Concluded`, `StepOutcome`) with the meaning the table at the end of this page states; a format's own words are mapped onto it where they are read, by one total `match` each, and a word the mark alone does not say is written beside it (`- vault:sealed: not built: ...`). | decision 0028; decision 0277 §6; the clarity review, round 1 (S-6) | construction (C): the types and their total matches, which hold the maps named above -- a word written by hand outside them is held by review and the tests alone; run (P): `atomos-output`'s and `atomos-cli`'s tests; the table by `cargo xtask generate outcomes --check` |
+| CLI-046 | MUST | One word, one sense: a word said of a check, a run and a step means one thing (`failed`: what rests on it does not hold), and no word of the vocabulary is a word of the status's verdicts; the scan's rating nobody gave is `not rated`. | decision 0028; decision 0302; the clarity review, round 6 (T6) | run (P): `atomos-output`'s `every_word_a_person_reads_names_one_sense_and_no_verdict`, `atomos-scan`'s rating test |
+| CLI-047 | MUST | A step that asked another and got nothing it could use, while the command goes on without it and says so in its answer, ends `no answer after` its time, in the colour of a warning; `failed` and the colour of a failure stand only where the command fails with the step. | the clarity review, round 6 (O12); CONTRIBUTING §6b as amended 2026-12-28 | construction (C): `Route::ask`; run (P): `atomos-output`'s and `atomos dns why`'s tests |
+| CLI-048 | MUST | A state another program says is shown in what it means, as its documentation defines it, its own word beside it (`(systemd: failed)`, `(ZFS: DEGRADED)`); a word the list does not name is said as a word atomos does not know, never guessed. | the clarity review, rounds 1 (S-3) and 12 (X5) | construction (C): `atomos_catalogue::runtime::Meant`, made by `States::of` and `results::Meanings::of`, a state's `meaning` a field every state has; run (P): its tests against systemd's and OpenZFS's documentation |
+
 ## Interactivity, confirmation, rehearsal
 
 | Id | Level | Rule | Source | Check |
@@ -380,3 +435,54 @@ What no check holds yet, asked of every change to the command line:
    code?
 6. Are the examples the ones a person types?
 7. Is the surface file's diff the change meant, and the roadmap row honest?
+
+<!-- @generated by `cargo xtask generate outcomes` from atomos_output's vocabulary of outcomes, from here to the end; never edited by hand. -->
+
+## Outcomes: every word
+
+Each word a person reads of how something came out, its mark and what it means. A word said in two tables is said in one sense.
+
+### How a check came out
+
+| Word | Mark | Fails the run | What it means |
+| --- | --- | --- | --- |
+| `held` | `✓` | no | It was asked, and what it claims holds. |
+| `failed` | `✗` | yes | It did not come out as it must: a check's claim does not hold; a run holds an outcome that fails it -- failed, held while broken, not mended or not judged; or a step could not do its work, and the command stops there and says why. |
+| `held while broken` | `✗` | yes | It held while its breaker broke it, which proves nothing: the claim is not shown able to fail. |
+| `not mended` | `✗` | yes | Its breaker broke it, as it should, and it did not hold again once the breaker mended what it broke. |
+| `not judged` | `✗` | yes | It was to be asked, and what came before it left the machine unfit to judge it: no pass, and the run fails. |
+| `not asked` | `?` | no | It was to be asked and nobody asked it, and why: a gap of the run, never a pass. |
+| `invalid` | `?` | no | It was measured, and the measurement cannot be trusted -- events lost, a clock's error too large: it says nothing of the machine and is made again. |
+| `undecided` | `?` | no | It was measured, and its samples decide its bound neither way at the confidence it is held to: it is made again, and the runs are judged together. |
+| `not built` | `-` | no | It is about what atomos does not build yet, and why. |
+| `not breakable` | `-` | no | Nothing breaks it yet, and why: it is not shown able to fail. |
+| `not applicable` | `-` | no | What it needs is not there now -- a machine on mains power for a battery's drain -- so it was not asked: neither held nor failed. |
+| `recorded` | `-` | no | It was measured and kept for the trend, with no bound to hold it to yet. |
+
+### How a run of checks concluded
+
+| Its summary's title says | What it means |
+| --- | --- |
+| `Test passed` | The run holds no outcome that fails it: each check held, or came out as a gap its summary lists -- not asked, invalid, undecided, not built, not breakable, not applicable or recorded. |
+| `Test FAILED` | It did not come out as it must: a check's claim does not hold; a run holds an outcome that fails it -- failed, held while broken, not mended or not judged; or a step could not do its work, and the command stops there and says why. |
+
+### How a step of a route ended
+
+| Its line says | The timeline and the build record say | What it means |
+| --- | --- | --- |
+| `✓` and the time it took | `ran` | The step did its work; its line says the time it took. |
+| `✓` and `cached` | `cached` | The step's result was kept from an earlier run, and nothing was redone. |
+| `no answer after` the time it took | `unanswered` | The step asked another -- a resolver, a server, a feed -- and got nothing it could use; the command goes on without it, and its answer says what it lacks. |
+| `failed after` the time it took | `failed` | It did not come out as it must: a check's claim does not hold; a run holds an outcome that fails it -- failed, held while broken, not mended or not judged; or a step could not do its work, and the command stops there and says why. |
+
+### Another scale: how a machine stands
+
+The verdicts of `atomos status` ([decision 0302](../decisions/0302-what-a-machine-says-of-itself.md)) judge a machine's live state, never a check asked: no word above is one of them.
+
+| Verdict | What it means |
+| --- | --- |
+| `fine` | As wanted: within every expectation. |
+| `notice` | Worth knowing, no risk now: an update staged for the next start, a recommendation. |
+| `warning` | A risk or a degradation, to be acted on within days: redundancy lost, a backup late, a certificate expiring. |
+| `unknown` | Not assessable: the source could not be read, or what was read is older than its bound. |
+| `fault` | What should hold does not: a service lost, data at risk, integrity broken; to be acted on now. |

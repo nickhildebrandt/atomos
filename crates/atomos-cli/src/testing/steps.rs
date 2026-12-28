@@ -649,14 +649,12 @@ fn tellings(test: &Steps, ran: &Ran, claims: &str) -> Vec<(Outcome, String, Stri
     let ids = test.steps.iter().map(Step::id).chain([test.id.as_str()]);
     ids.filter_map(|id| Some((id, answered(ran, id)?)))
         .map(|(id, answer)| {
-            let (outcome, why) = match answer {
-                Answer::Held => (Outcome::Held, String::new()),
-                Answer::Failed(why) => (Outcome::Failed, why),
-                Answer::Unbuilt(why) => (Outcome::Unbuilt, why),
-                Answer::Unasked(why) => (Outcome::Unchecked, why),
-                Answer::Unjudged(why) => (Outcome::Failed, format!("not judged: {why}")),
-            };
-            (outcome, format!("{id} [{}]", origin_of(claims, id)), why)
+            let (outcome, why) = answer.told();
+            (
+                outcome,
+                format!("{id} [{}]", origin_of(claims, id)),
+                why.to_owned(),
+            )
         })
         .collect()
 }
@@ -681,6 +679,7 @@ fn last_check(id: &str, came: Broken) -> Broken {
         Broken::Held(why) => Broken::Held(of(why)),
         Broken::Unmended(why) => Broken::Unmended(of(why)),
         Broken::Unheld(why) => Broken::Unheld(of(why)),
+        Broken::Unjudged(why) => Broken::Unjudged(of(why)),
         Broken::None(why) => Broken::None(of(why)),
     }
 }
@@ -1141,19 +1140,19 @@ mod tests {
             [
                 (Outcome::Held, "tests:t/1 [-]".to_owned(), String::new()),
                 (
-                    Outcome::Failed,
+                    Outcome::NotJudged,
                     "tests:t/2 [-]".to_owned(),
-                    "not judged: why unjudged".to_owned()
+                    "why unjudged".to_owned()
                 ),
                 (
-                    Outcome::Unchecked,
+                    Outcome::NotAsked,
                     "tests:t/3 [-]".to_owned(),
                     "step 2 before it did not hold".to_owned()
                 ),
                 (
-                    Outcome::Failed,
+                    Outcome::NotJudged,
                     "tests:t [-]".to_owned(),
-                    "not judged: step 2, tests:t/2: why unjudged".to_owned()
+                    "step 2, tests:t/2: why unjudged".to_owned()
                 ),
             ]
         );
@@ -1345,11 +1344,11 @@ mod tests {
                 ),
                 (Outcome::Held, "tests:t/2 [-]".to_owned(), String::new()),
                 (
-                    Outcome::Unchecked,
+                    Outcome::NotAsked,
                     "tests:t/3 [-]".to_owned(),
                     "not asked".to_owned()
                 ),
-                (Outcome::Unbuilt, "tests:t [-]".to_owned(), "no".to_owned()),
+                (Outcome::NotBuilt, "tests:t [-]".to_owned(), "no".to_owned()),
             ]
         );
     }
@@ -1554,6 +1553,10 @@ mod tests {
             (
                 Broken::Unheld("gone".to_owned()),
                 Broken::Unheld(of.clone()),
+            ),
+            (
+                Broken::Unjudged("gone".to_owned()),
+                Broken::Unjudged(of.clone()),
             ),
             (Broken::None("gone".to_owned()), Broken::None(of.clone())),
         ] {

@@ -4,7 +4,11 @@
 //! the daemon's unit failed, or its clean end where no reboot the test
 //! ordered explains it -- what ends a wait on the machine at once, never at
 //! its patience (the flagship's breaking run of 2026-12-27, and QA's look
-//! of 35acee83df, whose ordered reboots ended their waits).
+//! of 35acee83df, whose ordered reboots ended their waits). systemd's word
+//! for how the daemon's run ended is said in what it means, the word and
+//! the console's line beside it (docs/cli/standard.md, "Outcomes").
+
+use atomos_catalogue::runtime::results::SERVICE_RESULTS;
 
 /// What systemd says on the console when the test's daemon ended other than
 /// as it ends a run: killed, or failed. A dead daemon answers nothing more,
@@ -28,7 +32,8 @@ const KILLED_FOR_MEMORY: &str = "of memory: Killed process ";
 const DAEMON_DEACTIVATED: &str = "atomos-testd.service: Deactivated successfully.";
 
 /// Why the test's daemon ended, where it did, in all a machine `said` over
-/// every boot: systemd's word that its unit failed, with the kernel's last
+/// every boot: what systemd's word that its unit failed means, with its
+/// line on the console, and the kernel's last
 /// kill for memory before it, if any -- before a reboot as after it; or its
 /// unit's clean end before its boot's daemon summed up its answers, outside
 /// every span of `ordered` -- the console's offsets from an order the test
@@ -41,7 +46,19 @@ pub(super) fn daemon_ended(said: &str, ordered: &[(usize, Option<usize>)]) -> Op
         said[start..end].trim().to_owned()
     };
     if let Some(at) = said.rfind(DAEMON_FAILED) {
-        let failed = line(at);
+        let console = line(at);
+        // The word between the quotes, read on its line alone: a line cut
+        // short says no word, and only the console's line is said.
+        let failed = match console
+            .split_once(DAEMON_FAILED)
+            .and_then(|(_, rest)| rest.strip_prefix('\''))
+            .and_then(|rest| rest.split_once('\''))
+        {
+            Some((result, _)) => {
+                format!("{}; the console: {console}", SERVICE_RESULTS.of(result))
+            }
+            None => format!("the console: {console}"),
+        };
         return Some(match said[..at].rfind(KILLED_FOR_MEMORY) {
             Some(killed) => format!(
                 "{failed}; the kernel's last kill for memory before it: {}",
@@ -120,7 +137,11 @@ mod tests {
         // still -- an order that came after it explains none of it.
         for result in ["oom-kill", "signal", "core-dump", "exit-code", "timeout"] {
             let line = failed(result);
-            let line = line.trim();
+            let line = format!(
+                "{}; the console: {}",
+                atomos_catalogue::runtime::results::SERVICE_RESULTS.of(result),
+                line.trim()
+            );
             for (said, ordered) in [
                 (format!("{booted}{}", failed(result)), Vec::new()),
                 (format!("{rebooted}{}", failed(result)), ordered.to_vec()),
@@ -131,10 +152,17 @@ mod tests {
             ] {
                 assert_eq!(
                     super::daemon_ended(&said, &ordered).as_deref(),
-                    Some(line),
+                    Some(line.as_str()),
                     "{said}"
                 );
             }
         }
+        // A line cut short before its closing quote says no word, and
+        // nothing after it on the console is read as one: its line alone.
+        let cut = "[  212.0] systemd[1]: atomos-testd.service: Failed with result 'exit-co";
+        assert_eq!(
+            super::daemon_ended(&format!("{booted}{cut}\n{summed}'x'\n"), &[]),
+            Some(format!("the console: {cut}"))
+        );
     }
 }

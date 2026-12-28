@@ -22,7 +22,7 @@ use atomos_status::{
     category_page, first_page, item_page, json,
 };
 
-use common::{ago, item, now, read};
+use common::{Stating, ago, item, now, read};
 
 fn name(term: &'static str, value: &str) -> Fact {
     Fact {
@@ -666,6 +666,53 @@ fn a_problem_too_wide_for_its_line_says_where_to_read_it_whole() {
     assert!(
         page.lines()
             .any(|line| line == "x Storage      see atomos status storage"),
+        "{page}"
+    );
+}
+
+/// Requirement: a state the machine's source said is shown in what it
+/// means, the source's word beside it -- a pool's `DEGRADED` as running
+/// without its full redundancy (ZFS: DEGRADED), a unit's `failed` as
+/// stopped with an error (systemd: failed) -- on the item's page, beside
+/// the verdict's mark (brief outcomewords, Do 2; clarity round 12, X5).
+/// Technique: example, one state of each source. Oracle: the catalogue's
+/// table of states, held to systemd's and ZFS's documentation in
+/// atomos-catalogue's tests.
+#[test]
+fn an_item_s_page_says_its_source_s_state_in_what_it_means() {
+    use atomos_catalogue::runtime::entries::{POOL_HEALTH, UNIT_FAILED};
+    let mut status = laptop(Tier::Root);
+    let pool = ItemId::about(&STORAGE_POOL, "tank").expect("a pool");
+    let unit = ItemId::about(&HEALTH_UNITS, "atomos-backup.service").expect("a unit");
+    status.items.push(Item::new(
+        pool.clone(),
+        atomos_status::judge(
+            &read(vec![word("health", "DEGRADED")]),
+            &Stating(&POOL_HEALTH),
+            now(),
+        ),
+    ));
+    status.items.push(Item::new(
+        unit.clone(),
+        atomos_status::judge(
+            &read(vec![word("state", "failed")]),
+            &Stating(&UNIT_FAILED),
+            now(),
+        ),
+    ));
+    let page = item_page(&status, &pool, 400).expect("the pool's page");
+    assert!(
+        page.lines().any(|line| line
+            == "    state  running without its full redundancy: a device of it is missing or \
+                failing, and enough copies remain to go on (ZFS: DEGRADED)"),
+        "{page}"
+    );
+    let page = item_page(&status, &unit, 400).expect("the unit's page");
+    assert!(
+        page.lines().any(|line| line
+            == "    state  stopped with an error: its process exited with an error code or \
+                crashed, an operation timed out, or it was restarted too often (systemd: \
+                failed)"),
         "{page}"
     );
 }

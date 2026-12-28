@@ -39,7 +39,7 @@
 use atomos_catalogue::{Entry, Severity};
 use atomos_config::warnings::{self, Warning};
 
-use crate::finding::{Maintenance, Status, Vulnerability};
+use crate::finding::{Maintenance, Rating, Status, Vulnerability};
 use crate::level::{self, Level, Weighing};
 use crate::principles::Held;
 use crate::report::Image;
@@ -154,11 +154,11 @@ impl Package<'_> {
                     .count();
                 format!(
                     "{name}: {} holds {count} known vulnerabilities this machine holds back, \
-                     {mended} of them mended by a released version -- the most severe {}, rated \
-                     {} by its sources: the report lists every one",
+                     {mended} of them mended by a released version -- the most severe {}, {} by \
+                     its sources: the report lists every one",
                     package(first),
                     first.id,
-                    first.rating.word()
+                    rated(first.rating)
                 )
             }
         };
@@ -243,11 +243,20 @@ fn said(name: &str, vulnerability: &Vulnerability) -> String {
             )
         });
     format!(
-        "{name}: {} of {}, rated {} by its sources: {mends}{exploited}",
+        "{name}: {} of {}, {} by its sources: {mends}{exploited}",
         vulnerability.id,
         package(vulnerability),
-        vulnerability.rating.word()
+        rated(vulnerability.rating)
     )
+}
+
+/// How a warning says a finding's rating: `rated high`, or `not rated`
+/// where nobody has rated it yet ([`Rating`]'s `Display`).
+fn rated(rating: Rating) -> String {
+    match rating {
+        Rating::Unknown => rating.to_string(),
+        rated => format!("rated {rated}"),
+    }
 }
 
 /// The error of `vulnerability`, malicious code.
@@ -750,5 +759,23 @@ mod tests {
             "{{\"type\": \"application\", \"name\": \"python3\", \"version\": \"{version}\", \
              \"purl\": \"pkg:deb/debian/python3@{version}?arch=amd64\"}}"
         ))
+    }
+
+    /// Requirement: a warning says a finding's rating as a person reads
+    /// it -- `rated high`, and `not rated` where nobody has rated it, never
+    /// `rated unknown` (clarity round 6, T6). Technique: exhaustive over
+    /// the ratings. Oracle: `Rating`'s `Display`, the standard's table.
+    #[test]
+    fn a_warning_says_a_rating_or_that_nobody_rated_it() {
+        for (rating, said) in [
+            (Rating::Critical, "rated critical"),
+            (Rating::High, "rated high"),
+            (Rating::Medium, "rated medium"),
+            (Rating::Low, "rated low"),
+            (Rating::Negligible, "rated negligible"),
+            (Rating::Unknown, "not rated"),
+        ] {
+            assert_eq!(super::rated(rating), said);
+        }
     }
 }

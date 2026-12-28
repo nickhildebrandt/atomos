@@ -55,6 +55,7 @@ fn a_value_read_within_its_bounds_is_judged_by_its_rule() {
         );
         assert_eq!(judged.entry(), Some(&ENTRY));
         assert_eq!(judged.remedy(), verdict.is_problem().then_some(REMEDY));
+        assert_eq!(judged.stated(), None, "its rule judges no states");
     }
 }
 
@@ -268,6 +269,10 @@ fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
     let faulted = judge(&in_state("FAULTED"), &PoolHealth, now());
     assert_eq!(faulted.verdict(), Some(Verdict::Fault));
     assert_eq!(faulted.state(), Some("FAULTED"));
+    assert_eq!(
+        faulted.stated().map(|meant| (meant.source, meant.word)),
+        Some(("ZFS", "FAULTED"))
+    );
     assert_eq!(faulted.remedy(), said_of("FAULTED"));
     let suspended = judge(&in_state("SUSPENDED"), &PoolHealth, now());
     assert_eq!(suspended.remedy(), said_of("SUSPENDED"));
@@ -283,6 +288,10 @@ fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
     let unlisted = judge(&in_state("online"), &PoolHealth, now());
     assert_eq!(unlisted.verdict(), Some(Verdict::Unknown));
     assert_eq!(unlisted.remedy(), Some(states.unlisted));
+    assert_eq!(
+        unlisted.stated().map(|meant| meant.to_string()).as_deref(),
+        Some("a word atomos does not know (ZFS: online)")
+    );
     let unreadable = judge(
         &Reading::Unreadable(Unreadable::Source {
             why: "permission denied".to_owned(),
@@ -291,6 +300,7 @@ fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
         now(),
     );
     assert_eq!(unreadable.state(), None);
+    assert_eq!(unreadable.stated(), None);
     assert_eq!(unreadable.remedy(), Some(pool_check().unreadable));
     assert_ne!(unreadable.remedy(), unlisted.remedy());
 }
