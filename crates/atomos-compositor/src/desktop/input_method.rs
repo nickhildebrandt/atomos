@@ -48,7 +48,7 @@ use atomos_wayland::text_input::{Sent, TextInputData, TextInputHandler};
 use atomos_wayland::virtual_keyboard::VirtualKeyboardHandler;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3;
-use wayland_server::Resource;
+use atomos_wayland_server::Resource;
 
 use super::Desktop;
 use crate::time::callback_time;
