@@ -232,7 +232,7 @@ fn activated(machine: &Machine) -> usize {
 )]
 fn refused_cut_and_restarted(at: &Path, provider: &Concentrator, machine: &Machine, port: u16) {
     let within = |stated: Duration| stated * 6 / 5 + DIALLING.duration();
-    let least = REFUSED.nominal(0) * 4 / 5;
+    let least = REFUSED.pause(0) * 4 / 5;
     provider.refuse_the_account();
     let first = provider.verdicts().len();
     let hung_up = Instant::now();
@@ -246,20 +246,17 @@ fn refused_cut_and_restarted(at: &Path, provider: &Concentrator, machine: &Machi
         "the hang-up's dial waited {at_once:?}, as a refusal's would: {:?}",
         provider.verdicts()
     );
-    let (again, taken) = verdict(provider, first + 1, within(REFUSED.nominal(0)));
+    let (again, taken) = verdict(provider, first + 1, within(REFUSED.pause(0)));
     assert!(!taken, "the account refused again");
     provider.take_the_account_again();
-    let (up, taken) = verdict(provider, first + 2, within(REFUSED.nominal(1)));
+    let (up, taken) = verdict(provider, first + 2, within(REFUSED.pause(1)));
     assert!(taken, "the account taken again: {:?}", provider.verdicts());
     let waits = [again.duration_since(refused), up.duration_since(again)];
     eprintln!(
         "the dials so far, from the last look to the verdict: {:?}",
         dialled(provider)
     );
-    for (wait, stated) in waits
-        .into_iter()
-        .zip([REFUSED.nominal(0), REFUSED.nominal(1)])
-    {
+    for (wait, stated) in waits.into_iter().zip([REFUSED.pause(0), REFUSED.pause(1)]) {
         assert!(
             wait >= stated * 4 / 5 && wait <= within(stated),
             "a wait of {wait:?} where {stated:?} is stated: {:?}",

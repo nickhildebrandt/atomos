@@ -2334,6 +2334,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-namespace",
  "atomos-peer",
  "atomos-pppoe",
@@ -2790,6 +2791,10 @@ dependencies = [
 [[package]]
 name = "atomos-monotonic"
 version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+]
 
 [[package]]
 name = "atomos-motion"
@@ -2895,6 +2900,7 @@ name = "atomos-network-pppoe"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-monotonic",
  "atomos-network-plan",
  "atomos-pppoe",
  "atomos-provider-simulator",
@@ -3478,6 +3484,7 @@ dependencies = [
 name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
+ "atomos-monotonic",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -4086,6 +4093,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
