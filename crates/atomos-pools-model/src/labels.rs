@@ -8,12 +8,13 @@
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 
+use atomos_pool_members::tables::partitioned;
+use atomos_pool_members::{Unread, at, number_in};
 use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall_process::Errno;
 
+use crate::Machine;
 use crate::configuration::{self, Identity};
-use crate::tables::partitioned;
-use crate::{Machine, Unread, at, number_in};
 
 /// How large one of ZFS's labels is: `vdev_label_t`.
 pub const LABEL: u64 = 256 << 10;
@@ -360,7 +361,11 @@ pub(crate) fn each(
 ) -> Result<(), Unread> {
     for one in seen {
         let places = label_places(one.bytes).unwrap_or_default();
-        written(&machine.dev.join(&one.device), holding, &[writes(places)])?;
+        written(
+            &machine.places.dev.join(&one.device),
+            holding,
+            &[writes(places)],
+        )?;
     }
     Ok(())
 }
@@ -592,7 +597,7 @@ pub(crate) fn elsewhere(
     (pool, guid): (&str, u64),
     members: &[String],
 ) -> Result<Option<String>, Unread> {
-    let Ok(listing) = std::fs::read_dir(&machine.block) else {
+    let Ok(listing) = std::fs::read_dir(&machine.places.block) else {
         return Ok(None);
     };
     let mut names: Vec<String> = listing
@@ -602,7 +607,7 @@ pub(crate) fn elsewhere(
         .collect();
     names.sort();
     for name in names {
-        let here = machine.block.join(&name);
+        let here = machine.places.block.join(&name);
         // A disk's own labels are its partitions': a disk with partitions is
         // looked at through them.
         if !here.join("partition").exists() && partitioned(&here) {
@@ -618,7 +623,7 @@ pub(crate) fn elsewhere(
         // device-mapper target, a loop device, an optical drive -- is one
         // ZFS, run in the same unit, cannot open either: passed. Any other
         // that cannot be read refuses the import.
-        let content = match on(&machine.dev.join(&name), bytes) {
+        let content = match on(&machine.places.dev.join(&name), bytes) {
             Err(unread) if unread.source.kind() == std::io::ErrorKind::PermissionDenied => {
                 continue;
             }
@@ -643,6 +648,7 @@ pub(crate) mod tests {
     use std::path::Path;
     use std::time::Instant;
 
+    use atomos_pool_members::MEMBER_TYPE_STORED;
     use atomos_zfs_model::vdev::{Top, Tree};
     use proptest::prelude::*;
 
@@ -650,7 +656,6 @@ pub(crate) mod tests {
         Content, LABEL, SECTOR, Step, WRITING, clearing, content, label_places, marker, marking,
         unmarking,
     };
-    use crate::MEMBER_TYPE_STORED;
     use crate::tests::{
         Faked, MIB, answered, arguments, committed_of, cut_short, ours, written_entry,
     };
@@ -889,7 +894,7 @@ pub(crate) mod tests {
     fn refused_untouched(
         faked: &Faked,
         name: &str,
-        refused: Result<(), crate::Unread>,
+        refused: Result<(), atomos_pool_members::Unread>,
         before: &[u8],
     ) -> String {
         let why = atomos_error::said(&refused.expect_err("refused"));
@@ -1400,7 +1405,7 @@ pub(crate) mod tests {
         let tree = Tree {
             top: vec![Top::Partition(disk.clone())],
         };
-        let refused = |result: Result<(), crate::Unread>, holds: &str| {
+        let refused = |result: Result<(), atomos_pool_members::Unread>, holds: &str| {
             let before = places_of(device, places);
             let why = atomos_error::said(&result.expect_err("refused"));
             assert!(why.contains(holds), "{why}");
