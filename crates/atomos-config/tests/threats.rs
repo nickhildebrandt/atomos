@@ -1083,10 +1083,12 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
 /// policy names them: the register of the one client's policies, which no
 /// crate but atomos-https makes, so that a fetch a program adds is in it
 /// (`atomos_https::policy::ALL`) -- but a name of one label, a link's
-/// `localhost`, which no feed lists.
+/// `localhost`, which no feed lists, and a policy's whose hosts are passed
+/// only where its program's unit runs.
 fn registered() -> Vec<&'static str> {
     atomos_https::policy::ALL
         .iter()
+        .filter(|policy| policy.passed() == atomos_https::policy::Passed::Everywhere)
         .filter_map(|policy| match policy.reach() {
             atomos_https::policy::Reach::Named(hosts) => Some(hosts),
             atomos_https::policy::Reach::Any(_) => None,
@@ -1164,6 +1166,20 @@ fn every_host_atomos_reaches_is_never_refused() {
         )
     {
         assert!(never_refused(host), "reached and refusable: {host}");
+    }
+    // A policy whose hosts are passed only where its program's unit runs
+    // -- the browser's lists' publishers -- adds none here: no unit of it
+    // runs on this machine (the coordinator's ruling, 2026-12-28).
+    let with_their_units = atomos_https::policy::ALL
+        .iter()
+        .filter(|policy| policy.passed() != atomos_https::policy::Passed::Everywhere);
+    assert_eq!(with_their_units.clone().count(), 1);
+    for policy in with_their_units {
+        if let atomos_https::policy::Reach::Named(hosts) = policy.reach() {
+            for host in hosts {
+                assert!(!never_refused(host), "passed without its unit: {host}");
+            }
+        }
     }
 }
 

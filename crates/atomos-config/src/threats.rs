@@ -23,7 +23,9 @@
 //!   feed's own host, the service the project's desktops look their
 //!   position up with, every host a program of atomos's own code asks over
 //!   HTTPS -- the register of its policies, `atomos_https::policy::ALL`:
-//!   the scanner's sources, MET's forecasts, the central bank's rates;
+//!   the scanner's sources, MET's forecasts, the central bank's rates, but
+//!   not a policy's whose hosts are passed only where its program's unit
+//!   runs (`atomos_https::policy::Passed`), which its module passes there;
 //!   every base the build's own code fetches below,
 //!   `atomos_oci::bases::ALL`: Debian's archive and its history, the Rust
 //!   project's releases, crates.io's crates -- and the hosts the build and
@@ -573,8 +575,12 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
             .map(|address| (address.host().to_owned(), (*what).to_owned()))
     }));
     // Every host a program's own code asks over HTTPS, as the register of
-    // its policies names it.
-    for policy in atomos_https::policy::ALL {
+    // its policies names it -- but a policy's whose hosts are passed only
+    // where its program's unit runs, which its module passes there.
+    for policy in atomos_https::policy::ALL
+        .iter()
+        .filter(|policy| policy.passed() == atomos_https::policy::Passed::Everywhere)
+    {
         if let atomos_https::policy::Reach::Named(hosts) = policy.reach() {
             wanted.extend(hosts.iter().map(|host| {
                 (

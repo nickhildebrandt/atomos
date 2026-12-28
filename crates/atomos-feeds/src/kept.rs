@@ -101,7 +101,7 @@ pub const LEAST: u64 = 1 << 16;
 
 /// The most what is kept of a version, [`kept_file`], may weigh: twice the
 /// lines [`Kept`] writes at their longest, [`ENDS`] moments among them.
-const KNOWN_MOST: u64 = 4096;
+pub const KNOWN_MOST: u64 = 4096;
 
 /// How many moments [`Kept::ends`] says at the most: enough that the entries
 /// still valid are known to within a thirty-second of the version, few
@@ -420,30 +420,62 @@ pub enum Refusal {
 }
 
 /// Whether a version of `feed` listing `entries` may replace `before` at
-/// `now`.
+/// `now`: [`within`] the feed's bounds, measured against the entries of
+/// `before` still valid, where it is believed.
 ///
 /// # Errors
 ///
 /// [`Refusal`], where it may not.
 pub fn checked(feed: Feed, before: Option<&Kept>, now: u64, entries: usize) -> Result<(), Refusal> {
-    if entries > feed.most() {
-        return Err(Refusal::Flooded {
-            entries,
-            most: feed.most(),
-        });
-    }
     // A version withdrawn, or past belief, is no measure of the next; nor
     // are its entries that ended, as their publisher said they would.
-    let Some(valid) = before
+    let valid = before
         .filter(|before| before.fresh(feed, now))
         .map(|before| before.valid_at(now))
-        .filter(|valid| *valid > 0)
-    else {
+        .filter(|valid| *valid > 0);
+    within(
+        Bounds {
+            usual: feed.usual(),
+            most: feed.most(),
+        },
+        valid,
+        entries,
+    )
+}
+
+/// What a version's count of entries is held to: how many its list
+/// usually holds, and the most it ever may -- a threat feed's
+/// ([`Feed::usual`], [`Feed::most`]), and a program's list's
+/// ([`crate::data::catalogue::Row::bounds`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bounds {
+    /// How many entries it usually lists.
+    pub usual: usize,
+    /// The most it ever may.
+    pub most: usize,
+}
+
+/// Whether a version listing `entries` may replace one whose entries were
+/// `before` -- none where there is no measure -- within `bounds`: no more
+/// than the most, no more than [`GROWTH`] times the larger of `before` and
+/// the usual count, and not half of a large list vanished at once.
+///
+/// # Errors
+///
+/// [`Refusal`], where it may not.
+pub fn within(bounds: Bounds, before: Option<usize>, entries: usize) -> Result<(), Refusal> {
+    if entries > bounds.most {
+        return Err(Refusal::Flooded {
+            entries,
+            most: bounds.most,
+        });
+    }
+    let Some(valid) = before.filter(|valid| *valid > 0) else {
         return Ok(());
     };
     let bound = GROWTH
-        .saturating_mul(valid.max(feed.usual()))
-        .min(feed.most());
+        .saturating_mul(valid.max(bounds.usual))
+        .min(bounds.most);
     if entries > bound {
         return Err(Refusal::Grown {
             entries,
@@ -582,10 +614,11 @@ pub fn packed_file(directory: &Path, feed: Feed) -> PathBuf {
     directory.join(format!("{}.gz", feed.word()))
 }
 
-/// Where the moment its publisher asked to be left alone until is kept.
+/// Where the moment the server of the list `word` -- a feed's
+/// ([`Feed::word`]) or a program's -- asked to be left alone until is kept.
 #[must_use]
-pub fn waiting_file(directory: &Path, feed: Feed) -> PathBuf {
-    directory.join(format!("{}.waiting", feed.word()))
+pub fn waiting_file(directory: &Path, word: &str) -> PathBuf {
+    directory.join(format!("{word}.waiting"))
 }
 
 /// What is kept of `feed` under `directory`: none where nothing was.
@@ -605,24 +638,25 @@ pub fn known(directory: &Path, feed: Feed) -> Result<Option<Kept>, std::io::Erro
     }
 }
 
-/// Until when `feed`'s publisher asked to be left alone, in seconds since
-/// 1970: none where it did not, or what is kept of it does not read -- a
-/// fetch then asks.
+/// Until when the server of the list `word` asked to be left alone, in
+/// seconds since 1970: none where it did not, or what is kept of it does
+/// not read -- a fetch then asks.
 #[must_use]
-pub fn waiting(directory: &Path, feed: Feed) -> Option<u64> {
-    std::fs::read_to_string(waiting_file(directory, feed))
+pub fn waiting(directory: &Path, word: &str) -> Option<u64> {
+    read_within(&waiting_file(directory, word), KNOWN_MOST)
         .ok()
         .and_then(|text| text.trim().parse().ok())
 }
 
-/// Remember that `feed`'s publisher asked to be left alone `until`.
+/// Remember that the server of the list `word` asked to be left alone
+/// `until`.
 ///
 /// # Errors
 ///
 /// What the system says.
-pub fn wait(directory: &Path, feed: Feed, until: u64) -> Result<(), std::io::Error> {
+pub fn wait(directory: &Path, word: &str, until: u64) -> Result<(), std::io::Error> {
     replaced(
-        &waiting_file(directory, feed),
+        &waiting_file(directory, word),
         format!("{until}\n").as_bytes(),
     )
 }
@@ -755,7 +789,7 @@ fn written(place: &Path, text: Option<&str>) -> Result<bool, std::io::Error> {
 /// What the system says where a file cannot be written, renamed or removed.
 pub fn confirm(directory: &Path, feed: Feed, kept: &Kept) -> Result<(), std::io::Error> {
     replaced(&kept_file(directory, feed), kept.to_string().as_bytes())?;
-    removed(&waiting_file(directory, feed))?;
+    removed(&waiting_file(directory, feed.word()))?;
     Ok(())
 }
 
@@ -1384,12 +1418,12 @@ mod tests {
     fn a_publisher_s_wait_is_remembered_until_a_version_is_kept() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
-        assert_eq!(waiting(at, Feed::Threatfox), None);
-        wait(at, Feed::Threatfox, 86_400).expect("remembered");
-        assert_eq!(waiting(at, Feed::Threatfox), Some(86_400));
-        std::fs::write(waiting_file(at, Feed::Threatfox), "soon").expect("written");
-        assert_eq!(waiting(at, Feed::Threatfox), None);
-        wait(at, Feed::Threatfox, 1).expect("remembered");
+        assert_eq!(waiting(at, Feed::Threatfox.word()), None);
+        wait(at, Feed::Threatfox.word(), 86_400).expect("remembered");
+        assert_eq!(waiting(at, Feed::Threatfox.word()), Some(86_400));
+        std::fs::write(waiting_file(at, Feed::Threatfox.word()), "soon").expect("written");
+        assert_eq!(waiting(at, Feed::Threatfox.word()), None);
+        wait(at, Feed::Threatfox.word(), 1).expect("remembered");
         let version = Version {
             zone: Some("zone\n".to_owned()),
             published: None,
@@ -1397,7 +1431,7 @@ mod tests {
             kept: kept(1),
         };
         keep(at, Feed::Threatfox, &version, None).expect("kept");
-        assert!(!waiting_file(at, Feed::Threatfox).exists());
+        assert!(!waiting_file(at, Feed::Threatfox.word()).exists());
     }
 
     #[test]
@@ -1509,6 +1543,6 @@ mod tests {
             )
             .is_err()
         );
-        assert!(wait(&at.join("absent"), Feed::Feodo, 1).is_err());
+        assert!(wait(&at.join("absent"), Feed::Feodo.word(), 1).is_err());
     }
 }

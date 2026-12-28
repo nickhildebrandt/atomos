@@ -33,7 +33,8 @@ fn the_program_asked_anything_but_what_its_units_ask_says_so_and_does_nothing() 
     assert!(
         said.contains(
             "atomos-feeds is started as `fetch`, `load`, `settle`, `metrics`, `take changed`, \
-             `take listed` or `reload` and the zones it names by its units"
+             `take listed`, `reload` and the zones it names, or `data` and the program it fetches \
+             for, by its units"
         ),
         "{said}"
     );
