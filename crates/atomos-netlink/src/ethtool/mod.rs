@@ -562,6 +562,17 @@ pub fn features_of(device: Device<'_>) -> Result<Command, Overlong> {
     asked(FEATURES_GET, device)
 }
 
+/// The request for every card's features, asked as a dump
+/// (`ETHTOOL_MSG_FEATURES_GET` with no header: the kernel answers it for
+/// every network device of its namespace, `ethnl_default_dumpit`).
+///
+/// # Errors
+///
+/// Never for what it writes; [`Overlong`] is the writer's.
+pub fn every_features() -> Result<Command, Overlong> {
+    Command::of::<Ethtool>(FEATURES_GET, |_| {})
+}
+
 /// The request that sets `device`'s features named in `wanted`, each on or
 /// off (`ETHTOOL_MSG_FEATURES_SET`, a bit set with a mask: the features
 /// named, the rest left as they are), answered by its acknowledgement

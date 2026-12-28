@@ -133,6 +133,11 @@ mod pcr7;
 // reads them, held to the pinned `iw` (decision 0360): a seam of its own.
 #[path = "qemu/radios.rs"]
 mod radios;
+// The regulatory domain and the radios' soft blocks the Network Manager's
+// reconciler writes, held to `iw` and sysfs (REQ-NET-666): a seam of its
+// own.
+#[path = "qemu/reconciled.rs"]
+mod reconciled;
 // A run's room held to what its control group lets the build take, as
 // root in a guest that sets one (Q-308): a seam of its own.
 #[path = "qemu/room.rs"]
@@ -433,11 +438,13 @@ impl Debian {
         Self { client, catalogue }
     }
 
-    /// The newest package of this name the indexes name for the machine.
+    /// The newest package of this name the indexes name for the machine,
+    /// or for every machine (`Architecture: all`, the regulatory database's).
     fn newest(&self, name: &str) -> &Indexed {
         self.catalogue
             .newest(name, "amd64")
-            .unwrap_or_else(|| panic!("the indexes name no {name} for amd64"))
+            .or_else(|| self.catalogue.newest(name, "all"))
+            .unwrap_or_else(|| panic!("the indexes name no {name} for amd64 or all"))
             .1
     }
 

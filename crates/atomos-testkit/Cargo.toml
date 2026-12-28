@@ -238,6 +238,9 @@ atomos-mounts = { workspace = true }
 # reads its simulated radios over nl80211, as the service reads them, to hold
 # them to iw (decision 0360).
 atomos-network-manager = { workspace = true }
+# The country a guest's intended state names, for the regulatory domain the
+# reconciler writes there (REQ-NET-666).
+atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
 # A kernel module unpacked as Debian compresses it, by Debian's liblzma, so

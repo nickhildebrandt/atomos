@@ -30,13 +30,14 @@
 //! an object passed over would read as not there, a card as absent, a link
 //! as one to make again.
 
+pub mod devices;
 pub mod generic;
 pub mod netfilter;
 mod request;
 
 use std::collections::BTreeSet;
 use std::io;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -57,8 +58,10 @@ use netlink_packet_route::link::{LinkFlags, LinkMessage};
 use netlink_packet_route::route::RouteMessage;
 use netlink_packet_route::rule::RuleMessage;
 
-use crate::kernel::{Action, Kernel};
+use crate::kernel::{Action, Devices, Kernel};
+use crate::netlink::devices::DeviceFamilies;
 use crate::netlink::netfilter::Protected;
+use crate::netlink::request::Request;
 
 /// Why the kernel could not be read or written.
 #[derive(Debug, thiserror::Error)]
@@ -108,6 +111,10 @@ pub enum Error {
     /// udev's socket of the cards' events could not be made or read.
     #[error("udev's socket of the cards' events failed")]
     Cards(#[source] io::Error),
+    /// The kernel's radio switches (`/dev/rfkill`) could not be opened,
+    /// read or written.
+    #[error("the kernel's radio switches failed")]
+    Switches(#[source] io::Error),
 }
 
 impl Error {
@@ -331,6 +338,17 @@ impl Socket {
         self.announced()
     }
 
+    /// Every datagram waiting read and passed over: announcements that only
+    /// say to look again, whatever they say. Whether there was one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Socket`] where the socket failed.
+    pub fn emptied(&mut self) -> Result<bool, Error> {
+        self.drained(|_| Ok(()))
+            .map(|(datagrams, overrun)| datagrams > 0 || overrun == Overrun::Lost)
+    }
+
     /// Every message the kernel announced since the last call, read as
     /// `T`'s and handed to `each` in order; an overrun is said as such,
     /// none of its messages being there to read.
@@ -529,11 +547,19 @@ impl Socket {
     }
 }
 
-/// The kernel, over route netlink: the reconciler's.
+impl AsFd for Socket {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.fd.as_fd()
+    }
+}
+
+/// The kernel, over route netlink and the families that say its devices:
+/// the reconciler's.
 #[derive(Debug)]
 pub struct Rtnetlink {
     socket: Socket,
     devices: PathBuf,
+    families: DeviceFamilies,
     /// What it was made by: the firewall's policy table, found loaded.
     _protected: Protected,
 }
@@ -543,12 +569,19 @@ impl Rtnetlink {
     /// socket's, [`Socket::requests`] -- is in, written only once the
     /// firewall's policy table was found loaded there (`protected`, O3),
     /// its network devices' directory `devices` -- `/sys/class/net`,
-    /// [`DEVICES`] -- telling its wireless cards.
+    /// [`DEVICES`] -- telling its wireless cards, and `families` its
+    /// devices' offloads, regulatory domain and radios.
     #[must_use]
-    pub fn new(socket: Socket, protected: Protected, devices: &Path) -> Self {
+    pub fn new(
+        socket: Socket,
+        protected: Protected,
+        devices: &Path,
+        families: DeviceFamilies,
+    ) -> Self {
         Self {
             socket,
             devices: devices.to_owned(),
+            families,
             _protected: protected,
         }
     }
@@ -598,9 +631,26 @@ impl Kernel for Rtnetlink {
         ))
     }
 
+    fn devices(&mut self, _: &Observed) -> Result<Devices, Error> {
+        self.families.read()
+    }
+
+    fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
+        self.families.watched()
+    }
+
+    fn heard(&mut self) -> Result<bool, Error> {
+        self.families.heard()
+    }
+
     fn apply(&mut self, action: &Action) -> Result<(), Error> {
-        let (message, flags) = request::of(action);
-        self.socket.request(message, flags, &action.to_string())
+        let what = action.to_string();
+        match request::of(action)? {
+            Request::Route(message, flags) => self.socket.request(message, flags, &what),
+            Request::Ethtool(_) | Request::Regulatory { .. } | Request::Rfkill(_) => {
+                self.families.written(action).map(drop)
+            }
+        }
     }
 }
 

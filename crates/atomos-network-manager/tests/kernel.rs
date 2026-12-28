@@ -333,6 +333,126 @@ fn the_gateway_s_plan_is_made_as_ip_reads_it() {
     });
 }
 
+/// The value of the IPv4 setting `name` of `link`, as the kernel's own
+/// files say it -- another reader than the reconciler's.
+fn sysctl(link: &str, name: &str) -> String {
+    std::fs::read_to_string(format!("/proc/sys/net/ipv4/conf/{link}/{name}"))
+        .expect("the link's sysctl")
+        .trim_end()
+        .to_owned()
+}
+
+/// Verifies: REQ-NET-666 (research atomos-network-manager, section 4.5:
+/// each link's sysctls and offloads written in T3, read back, held; the
+/// owner's decision D-20261223-0659-5). Technique: state-transition.
+/// Oracle: reference (the kernel's own files for the sysctls).
+/// Each card's IPv4 settings and offloads are written before it is up and
+/// read back as written; a reconciler started anew writes none of them; a
+/// setting another changes after it was held is a departure, said and
+/// never written back.
+#[test]
+fn each_link_s_settings_and_offloads_are_written_before_it_is_up_and_held() {
+    namespaced(
+        "each_link_s_settings_and_offloads_are_written_before_it_is_up_and_held",
+        || {
+            cabled();
+            // The kernel's defaults where the hardening module's sysctl
+            // file says otherwise on a machine: each one the plan says of
+            // a link is written on it all the same.
+            for scope in ["all", "default"] {
+                for (setting, value) in [("send_redirects", "1"), ("accept_redirects", "1")] {
+                    std::fs::write(format!("/proc/sys/net/ipv4/conf/{scope}/{setting}"), value)
+                        .expect("the namespace's sysctl");
+                }
+            }
+            let mut kernel = guarded_kernel();
+            let uplink = links()["uplink"]["ifindex"]
+                .as_u64()
+                .and_then(|index| u32::try_from(index).ok())
+                .expect("the uplink's index");
+            let observed = kernel.observe().expect("the kernel");
+            let before = kernel.devices(&observed).expect("the devices").features[&uplink].clone();
+            let wanted = contained();
+            let mut reconciler = Reconciler::new();
+            let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
+            assert!(pass.converged, "{pass:?}");
+            let at = |words: &str| {
+                pass.applied
+                    .iter()
+                    .position(|action| action.to_string() == words)
+                    .unwrap_or_else(|| panic!("never asked: {words}"))
+            };
+            let up = at("setting uplink up");
+            for (setting, value) in [
+                ("promote_secondaries", "1"),
+                ("ignore_routes_with_linkdown", "1"),
+                ("send_redirects", "0"),
+                ("accept_redirects", "0"),
+            ] {
+                assert!(
+                    at(&format!(
+                        "setting the IPv4 setting {setting} of uplink to {value}"
+                    )) < up
+                );
+                assert_eq!(sysctl("uplink", setting), value, "{setting}");
+            }
+            for setting in [
+                "proxy_arp",
+                "proxy_arp_pvlan",
+                "secure_redirects",
+                "rp_filter",
+            ] {
+                assert_eq!(sysctl("uplink", setting), "0", "{setting}");
+            }
+            assert_eq!(sysctl("lan", "ignore_routes_with_linkdown"), "0");
+            // The offloads, read back by the reconciler's own reader: each
+            // one a veth can change, off -- turned off before the card is
+            // up where the card came with it on (a veth parses the VLAN
+            // tag).
+            let observed = kernel.observe().expect("the kernel");
+            let devices = kernel.devices(&observed).expect("the devices");
+            let features = &devices.features[&uplink];
+            assert_eq!(before.active.named("rx-vlan-hw-parse"), Some(true));
+            for offload in ["rx-gro-list", "rx-udp-gro-forwarding", "rx-vlan-hw-parse"] {
+                if features.changeable.named(offload) == Some(true) {
+                    assert_eq!(features.active.named(offload), Some(false), "{offload}");
+                }
+                if before.active.named(offload) == Some(true) {
+                    assert!(
+                        at(&format!("turning the offload {offload} of uplink off")) < up,
+                        "{offload}"
+                    );
+                }
+            }
+            // Started anew: nothing to write.
+            let anew = Reconciler::new()
+                .pass(&mut kernel, &wanted)
+                .expect("a pass");
+            assert!(anew.converged, "{anew:?}");
+            assert_eq!(anew.applied, Vec::new());
+            // `sysctl net.ipv4.conf.uplink.send_redirects=1`.
+            std::fs::write("/proc/sys/net/ipv4/conf/uplink/send_redirects", "1")
+                .expect("the uplink's sysctl");
+            for _ in 0..2 {
+                let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
+                assert!(pass.converged, "{pass:?}");
+                assert_eq!(pass.applied, Vec::new());
+                let departed: Vec<String> = pass
+                    .departures
+                    .iter()
+                    .flat_map(|departure| &departure.departed)
+                    .map(ToString::to_string)
+                    .collect();
+                assert_eq!(
+                    departed,
+                    ["the IPv4 setting send_redirects of uplink is to be 0, and is 1"]
+                );
+            }
+            assert_eq!(sysctl("uplink", "send_redirects"), "1");
+        },
+    );
+}
+
 #[test]
 fn a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again() {
     namespaced(
@@ -1116,6 +1236,7 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     devices: nowhere,
                     profiles: None,
                     engines: nowhere,
+                    rfkill: nowhere,
                 },
                 (
                     &mut Told::watched(Duration::from_millis(20)),
@@ -1165,6 +1286,7 @@ fn served_once() -> (u8, String) {
             devices: &directory.path().join("devices"),
             profiles: None,
             engines: &directory.path().join("engines"),
+            rfkill: &directory.path().join("rfkill"),
         },
         (
             &mut Told::watched(Duration::from_millis(20)),
@@ -1286,6 +1408,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             devices: &directory.path().join("devices"),
             profiles: None,
             engines: &directory.path().join("engines"),
+            rfkill: &directory.path().join("rfkill"),
         };
         let mut told = Told::watched(Duration::from_millis(20));
         let mut journal = Vec::new();
@@ -1605,6 +1728,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
                 devices: &directory.path().join("devices"),
                 profiles: None,
                 engines: &directory.path().join("engines"),
+                rfkill: &directory.path().join("rfkill"),
             };
             let model = kept_with_a_lease();
             let generation = model.generation;
@@ -1705,7 +1829,7 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
         carrier: false,
         state: OperationalState::Down,
         multicast: true,
-        promote_secondaries: None,
+        inet: None,
         port: None,
     };
     let observed = Observed {
@@ -1786,6 +1910,7 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
                 devices: &directory.path().join("devices"),
                 profiles: Some(&profiles),
                 engines: &directory.path().join("engines"),
+                rfkill: &directory.path().join("rfkill"),
             };
             let before = files(&profiles);
             let mut told = Told::watched(Duration::from_millis(20));
@@ -1864,6 +1989,7 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
                 devices: &directory.path().join("devices"),
                 profiles: Some(&profiles),
                 engines: &directory.path().join("engines"),
+                rfkill: &directory.path().join("rfkill"),
             };
             let model = kept_with_a_lease();
             let retained = Retained {

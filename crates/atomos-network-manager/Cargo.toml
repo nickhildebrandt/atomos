@@ -32,6 +32,8 @@ name = "engine"
 # The accounts' lines of passwd(5), read by the one reader of them
 # (decision 0290): the uids the scopes are granted to.
 atomos-accounts = { workspace = true }
+# The one severity a deviation is said with (decision 0154).
+atomos-catalogue = { workspace = true }
 # A link's engine confines itself as every program of atomos's that reads
 # untrusted input does: its limits, no new privileges, Landlock and its
 # seccomp allow-list, keyed by its slots (decision 0139, roadmap M21.6).
@@ -73,6 +75,9 @@ atomos-peer = { workspace = true }
 # Every Wi-Fi passphrase, WireGuard key and profile file held in the one
 # secret type, wiped when it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }
+# The one type of a machine's deviation from its plan (CONTRIBUTING
+# §11e), which each departed object of the network is made into.
+atomos-status = { workspace = true }
 # The route netlink socket and its poll, without unsafe code of its own
 # (§3, decision 0125).
 atomos-syscall = { workspace = true }

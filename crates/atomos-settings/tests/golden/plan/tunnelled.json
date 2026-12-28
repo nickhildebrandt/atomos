@@ -76,7 +76,8 @@
               "endpoint": null,
               "keepalive": null
             }
-          ]
+          ],
+          "beside": null
         }
       },
       "master": null
@@ -108,5 +109,6 @@
     }
   ],
   "vrrp": [],
-  "vetoes": []
+  "vetoes": [],
+  "country": null
 }

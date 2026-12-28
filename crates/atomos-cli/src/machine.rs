@@ -922,7 +922,7 @@ mod tests {
             let settings = super::settings_for("gw.atomos.yaml", &config, None)
                 .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)))
                 .expect("bound here");
-            let plan = atomos_settings::plan(&declared, &config.vetoes(), &settings)
+            let plan = atomos_settings::plan(&declared, &config.vetoes(), &settings, None)
                 .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
             assert_eq!(
                 plan.sessions

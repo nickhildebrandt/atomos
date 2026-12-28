@@ -2,7 +2,8 @@
 
 //! The names and numbers a plan holds to their protocol's rules as it is
 //! read: a link's name as the kernel takes one, a VLAN id as IEEE 802.1Q
-//! allows one, and a vault entry's name as the vault holds one.
+//! allows one, a vault entry's name as the vault holds one, and a country
+//! as ISO 3166-1 codes one.
 
 use std::fmt;
 
@@ -154,6 +155,76 @@ impl TryFrom<String> for SecretReference {
 impl From<SecretReference> for String {
     fn from(name: SecretReference) -> Self {
         name.0
+    }
+}
+
+/// A country, by its ISO 3166-1 alpha-2 code: two capital letters, as the
+/// kernel's regulatory core is asked for one (`NL80211_ATTR_REG_ALPHA2`).
+/// The world's domain is no country: a plan that names none leaves the
+/// kernel's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Country([u8; 2]);
+
+/// The world's regulatory domain, as the kernel and the configuration say
+/// it (`atomos_config::country::WORLD`): legal everywhere, the most
+/// restrictive, and no country.
+pub const WORLD: &str = "00";
+
+impl Country {
+    /// The country of the regulatory domain the configuration derives for
+    /// a machine (`atomos_config::country::of`'s code): none for the
+    /// world's, [`WORLD`], whose domain the kernel keeps without being
+    /// asked.
+    ///
+    /// # Errors
+    ///
+    /// [`Uncountried`]: a code neither the world's nor a country's.
+    pub fn of_domain(code: &str) -> Result<Option<Self>, Uncountried> {
+        if code == WORLD {
+            Ok(None)
+        } else {
+            Self::try_from(code.to_owned()).map(Some)
+        }
+    }
+
+    /// The code, as the kernel is told it.
+    #[must_use]
+    pub fn code(&self) -> &str {
+        // Two ASCII capital letters, by the one constructor.
+        std::str::from_utf8(&self.0).unwrap_or_default()
+    }
+}
+
+/// Why a word is no country's code.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{0:?} is no country's code: a country is named by two capital letters (ISO 3166-1 alpha-2)"
+)]
+pub struct Uncountried(pub String);
+
+impl TryFrom<String> for Country {
+    type Error = Uncountried;
+
+    fn try_from(code: String) -> Result<Self, Uncountried> {
+        match code.as_bytes() {
+            [first, second] if first.is_ascii_uppercase() && second.is_ascii_uppercase() => {
+                Ok(Self([*first, *second]))
+            }
+            _ => Err(Uncountried(code)),
+        }
+    }
+}
+
+impl From<Country> for String {
+    fn from(country: Country) -> Self {
+        country.code().to_owned()
+    }
+}
+
+impl fmt::Display for Country {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.code())
     }
 }
 

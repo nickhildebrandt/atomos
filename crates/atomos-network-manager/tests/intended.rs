@@ -17,10 +17,11 @@ mod common;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_ip_address::{Family, Prefix};
-use atomos_netlink::route::Congestion;
+use atomos_netlink::route::{Congestion, InetSetting};
 use atomos_network_manager::intended::{
-    Card, Facts, IntendedRoute, IntendedRule, LEARNT_TABLES, Lease, LeaseRoute, RULE_LEARNT,
-    WAY_OUT_CONGESTION, intended,
+    Card, Facts, IntendedLink, IntendedOffload, IntendedRoute, IntendedRule, IntendedSetting,
+    LEARNT_TABLES, Lease, LeaseRoute, Offload, RULE_LEARNT, WAY_OUT_CONGESTION, intended, offloads,
+    settings,
 };
 use atomos_network_manager::kernel::MAIN;
 use atomos_network_manager::profile::layer::{Change, Key, Layer};
@@ -997,4 +998,244 @@ fn a_card_is_intended_of_the_kind_the_kernel_says_whatever_is_joined_on_it() {
     };
     assert_eq!(kind_of("wlp2s0"), Some(LinkKind::Wireless));
     assert_eq!(kind_of("enx0"), Some(LinkKind::Ethernet));
+}
+
+/// The values of the IPv4 settings `wanted` holds of the link `link`, by
+/// setting.
+fn settings_of(
+    wanted: &atomos_network_manager::intended::Intended,
+    link: &str,
+) -> Vec<(InetSetting, u32)> {
+    wanted
+        .settings
+        .iter()
+        .filter(|setting| setting.link.word() == link)
+        .map(|IntendedSetting { setting, value, .. }| (*setting, *value))
+        .collect()
+}
+
+/// Verifies: REQ-NET-666 (research atomos-network-manager, section 4.5's
+/// ownership table: each link's sysctls the reconciler's alone; Q-272;
+/// Q-132). Technique: partition. Oracle: specification.
+/// Every intended link -- a card, a bond, a VLAN device, a bridge, a
+/// dummy, a tunnel, a person's card -- has every IPv4 setting once: the
+/// wire a tunnel is beside answers ARP for it, a way out with a place of
+/// its own passes its routes over while its cable is out, every link
+/// promotes a secondary address, and redirects, the kernel's reverse-path
+/// filter and private-VLAN ARP are off on each.
+#[test]
+fn every_intended_link_has_every_ipv4_setting_once_by_its_class() {
+    let mut plan = gateway().into_plan();
+    for link in &mut plan.links {
+        if let LinkKind::Wireguard { beside, .. } = &mut link.kind {
+            *beside = Some(name("iot"));
+        }
+    }
+    let plan = plan.ordered().expect("an order");
+    let layer = Layer::new(true, []);
+    let facts = Facts {
+        cards: [(name("wlan0"), wireless_card(false))]
+            .into_iter()
+            .collect(),
+        ..leased()
+    };
+    let wanted = intended(&plan, &layer, &facts);
+    let classes = [
+        ("uplink", 0, 1),
+        ("iot", 1, 0),
+        ("lan", 0, 0),
+        ("lan_a", 0, 0),
+        ("lab", 0, 0),
+        ("loop", 0, 0),
+        ("vpn", 0, 0),
+        ("wlan0", 0, 0),
+    ];
+    assert_eq!(
+        wanted.settings.len(),
+        wanted.links.len() * InetSetting::ALL.len()
+    );
+    for (link, proxy_arp, linkdown) in classes {
+        assert_eq!(
+            settings_of(&wanted, link),
+            InetSetting::ALL
+                .into_iter()
+                .map(|setting| (
+                    setting,
+                    match setting {
+                        InetSetting::ProxyArp => proxy_arp,
+                        InetSetting::IgnoreRoutesWithLinkdown => linkdown,
+                        InetSetting::PromoteSecondaries => 1,
+                        _ => 0,
+                    }
+                ))
+                .collect::<Vec<_>>(),
+            "{link}"
+        );
+    }
+}
+
+/// Verifies: REQ-NET-666 (research section 4.5: offloads per class;
+/// measurement 0372; decision 0086). Technique: partition. Oracle:
+/// specification.
+/// Every intended link has coalescing of forwarded datagrams off; a wired
+/// card the plan declares has the VLAN tag left in the frame besides; a
+/// link the reconciler makes, and a card a person joins, have it as the
+/// kernel gives it.
+#[test]
+fn every_intended_link_has_its_offloads_by_its_class() {
+    let layer = Layer::new(true, []);
+    let facts = Facts {
+        cards: [(name("eth9"), wired_card(true))].into_iter().collect(),
+        ..leased()
+    };
+    let wanted = intended(&gateway(), &layer, &facts);
+    let of = |link: &str| -> Vec<(Offload, bool)> {
+        wanted
+            .offloads
+            .iter()
+            .filter(|offload| offload.link.word() == link)
+            .map(|IntendedOffload { offload, on, .. }| (*offload, *on))
+            .collect()
+    };
+    let coalescing = vec![
+        (Offload::GroList, false),
+        (Offload::UdpGroForwarding, false),
+    ];
+    let mut wired = coalescing.clone();
+    wired.push((Offload::VlanTagParsing, false));
+    for card in common::CARDS {
+        assert_eq!(of(card), wired, "{card}");
+    }
+    for made in ["lan", "iot", "lab", "loop", "vpn", "eth9"] {
+        assert_eq!(of(made), coalescing, "{made}");
+    }
+    assert_eq!(
+        wanted.offloads.len(),
+        wanted.links.len() * 2 + common::CARDS.len()
+    );
+    assert_eq!(Offload::GroList.to_string(), "rx-gro-list");
+    assert_eq!(
+        Offload::UdpGroForwarding.to_string(),
+        "rx-udp-gro-forwarding"
+    );
+    assert_eq!(Offload::VlanTagParsing.to_string(), "rx-vlan-hw-parse");
+}
+
+/// The gateway's plan in other shapes, as the property draws it: its
+/// tunnel beside any of its links -- a bond's card, a VLAN device's
+/// parent -- or none; each network a way out with a place of its own, one
+/// without, or none, so that several ways out are with or without places;
+/// and some of its links undeclared, as a person's cards are. The links
+/// intended are the gateway's, with a person's wired and wireless card.
+fn shaped() -> impl Strategy<Value = (Plan, Vec<IntendedLink>)> {
+    let base = gateway().into_plan();
+    let facts = Facts {
+        cards: [
+            (name("eth9"), wired_card(true)),
+            (name("wlan0"), wireless_card(false)),
+        ]
+        .into_iter()
+        .collect(),
+        ..leased()
+    };
+    let links = intended(&gateway(), &Layer::new(true, []), &facts).links;
+    (
+        proptest::option::of(0..base.links.len()),
+        proptest::collection::vec(0..3_u8, base.networks.len()),
+        proptest::collection::vec(proptest::bool::ANY, base.links.len()),
+    )
+        .prop_map(move |(beside, ways, declared)| {
+            let mut plan = base.clone();
+            let besides = beside.map(|link| plan.links[link].name.clone());
+            for link in &mut plan.links {
+                if let LinkKind::Wireguard { beside, .. } = &mut link.kind {
+                    beside.clone_from(&besides);
+                }
+            }
+            for (number, (network, way)) in plan.networks.iter_mut().zip(ways).enumerate() {
+                network.way_out = match way {
+                    0 => None,
+                    1 => Some(WayOut { place: None }),
+                    _ => Some(WayOut {
+                        place: Some(Place {
+                            metric: 100,
+                            table: 1000 + u32::try_from(number).expect("a few networks"),
+                        }),
+                    }),
+                };
+            }
+            let mut kept = declared.into_iter();
+            plan.links.retain(|_| kept.next().unwrap_or(true));
+            (plan, links.clone())
+        })
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-NET-666 (research section 4.5's ownership table;
+    /// Q-272; Q-132; decision 0086; measurement 0372). Technique: property.
+    /// Oracle: specification.
+    /// In any plan shape, each intended link has every IPv4 setting once,
+    /// in the kernel's order: `proxy_arp` on exactly where a tunnel is
+    /// beside it, `ignore_routes_with_linkdown` on exactly where a network
+    /// on it is a way out with a place, `promote_secondaries` on, the rest
+    /// off; and both coalescing offloads off, with the VLAN tag left in
+    /// the frame exactly on a wired link the plan declares.
+    #[test]
+    fn each_link_s_settings_and_offloads_follow_its_class_in_any_plan_shape(
+        (plan, links) in shaped(),
+    ) {
+        let settings = settings(&plan, &links);
+        let offloads = offloads(&plan, &links);
+        let besides: Vec<&InterfaceName> = plan
+            .links
+            .iter()
+            .filter_map(|link| match &link.kind {
+                LinkKind::Wireguard { beside, .. } => beside.as_ref(),
+                _ => None,
+            })
+            .collect();
+        let mut wired = 0;
+        for link in &links {
+            let proxy_arp = u32::from(besides.contains(&&link.name));
+            let linkdown = u32::from(plan.networks.iter().any(|network| {
+                network.link == link.name
+                    && network.way_out.is_some_and(|way_out| way_out.place.is_some())
+            }));
+            let wanted: Vec<(InetSetting, u32)> = InetSetting::ALL
+                .into_iter()
+                .map(|setting| {
+                    let value = match setting {
+                        InetSetting::ProxyArp => proxy_arp,
+                        InetSetting::IgnoreRoutesWithLinkdown => linkdown,
+                        InetSetting::PromoteSecondaries => 1,
+                        _ => 0,
+                    };
+                    (setting, value)
+                })
+                .collect();
+            let its: Vec<(InetSetting, u32)> = settings
+                .iter()
+                .filter(|setting| setting.link == link.name)
+                .map(|setting| (setting.setting, setting.value))
+                .collect();
+            prop_assert_eq!(its, wanted, "{}", link.name);
+            let port = link.kind == LinkKind::Ethernet
+                && plan.links.iter().any(|declared| declared.name == link.name);
+            wired += usize::from(port);
+            let mut off = vec![(Offload::GroList, false), (Offload::UdpGroForwarding, false)];
+            if port {
+                off.push((Offload::VlanTagParsing, false));
+            }
+            let its: Vec<(Offload, bool)> = offloads
+                .iter()
+                .filter(|offload| offload.link == link.name)
+                .map(|offload| (offload.offload, offload.on))
+                .collect();
+            prop_assert_eq!(its, off, "{}", link.name);
+        }
+        prop_assert_eq!(settings.len(), links.len() * InetSetting::ALL.len());
+        prop_assert_eq!(offloads.len(), links.len() * 2 + wired);
+    }
 }

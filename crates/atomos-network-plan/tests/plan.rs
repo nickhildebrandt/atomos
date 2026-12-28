@@ -8,9 +8,9 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_ip_address::Family;
 use atomos_network_plan::{
-    Address, Addressing, Authentication, BondMode, Error, InterfaceName, Link, LinkKind,
+    Address, Addressing, Authentication, BondMode, Country, Error, InterfaceName, Link, LinkKind,
     MacvlanMode, Network, Peer, Place, Plan, Renewal, Route, Rule, SecretReference, Session, Span,
-    Veto, VlanId, VrrpGroup, WayOut, Wlan, Work, read,
+    Veto, VlanId, VrrpGroup, WORLD, WayOut, Wlan, Work, read,
 };
 use proptest::prelude::{any, proptest};
 
@@ -106,6 +106,16 @@ fn links() -> Vec<Link> {
                     endpoint: Some("peer.example.net:51820".to_owned()),
                     keepalive: Some(25),
                 }],
+                beside: None,
+            },
+        ),
+        link(
+            "lan-wg",
+            LinkKind::Wireguard {
+                port: 51821,
+                key: entry("lan_wg_key"),
+                peers: Vec::new(),
+                beside: Some(name("lan")),
             },
         ),
     ]
@@ -179,22 +189,7 @@ fn gateway() -> Plan {
                 metric: 0,
             },
         ],
-        rules: vec![
-            Rule {
-                family: Family::Ipv4,
-                priority: 1001,
-                table: 1001,
-                mark: None,
-                suppress_prefix_length: Some(0),
-            },
-            Rule {
-                family: Family::Ipv4,
-                priority: 2001,
-                table: 1001,
-                mark: Some(1001),
-                suppress_prefix_length: None,
-            },
-        ],
+        rules: gateway_rules(),
         sessions: vec![Session {
             network: name("dsl"),
             over: name("dsl_vlan"),
@@ -216,7 +211,30 @@ fn gateway() -> Plan {
             addresses: vec!["192.168.10.254/24".parse().expect("a prefix")],
         }],
         vetoes: vetoes(),
+        country: Some(Country::try_from("DE".to_owned()).expect("a country")),
     }
+}
+
+/// A gateway's rules, both asking its first way out's table: one taking
+/// every route of it but its default, and one for what carries the way
+/// out's mark.
+fn gateway_rules() -> Vec<Rule> {
+    vec![
+        Rule {
+            family: Family::Ipv4,
+            priority: 1001,
+            table: 1001,
+            mark: None,
+            suppress_prefix_length: Some(0),
+        },
+        Rule {
+            family: Family::Ipv4,
+            priority: 2001,
+            table: 1001,
+            mark: Some(1001),
+            suppress_prefix_length: None,
+        },
+    ]
 }
 
 /// A gateway's vetoes: a pool's snapshot and the updater's receiver.
@@ -550,6 +568,81 @@ fn links_below_themselves_are_refused_as_a_cycle() {
         "the network plan's links go round: lab has the member tagged, tagged is on lab. The \
          kernel makes no such link"
     );
+}
+
+/// Verifies: REQ-NET-666 (Q-017, Q-132: a tunnel beside a wire is
+/// answered for on it). Technique: partition. Oracle: specification.
+/// A tunnel beside a wire names a link of the plan that carries frames.
+#[test]
+fn a_tunnel_beside_no_wire_is_refused() {
+    let beside = |wire: &str| {
+        let wire = name(wire);
+        move |plan: &mut Plan| {
+            if let LinkKind::Wireguard { beside, .. } = &mut plan.links[13].kind {
+                *beside = Some(wire.clone());
+            }
+        }
+    };
+    assert_eq!(
+        refused(beside("nowhere")),
+        "the link lan-wg names nowhere, which the network plan does not declare"
+    );
+    assert_eq!(
+        refused(beside("loop")),
+        "the link lan-wg names loop, which is a dummy link: it has to be a wire, a link that \
+         carries frames"
+    );
+    assert_eq!(
+        refused(beside("vpn")),
+        "the link lan-wg names vpn, which is a WireGuard link: it has to be a wire, a link that \
+         carries frames"
+    );
+}
+
+/// Verifies: REQ-NET-666 (Q-067: the regulatory domain by its
+/// country). Technique: boundary. Oracle: specification (ISO 3166-1
+/// alpha-2).
+/// A country is two capital letters; the world's `00`, a lower-case code
+/// and a third letter are none.
+#[test]
+fn a_country_is_two_capital_letters() {
+    let with = |code: &str| {
+        gateway().json().replacen(
+            "\"country\": \"DE\"",
+            &format!("\"country\": \"{code}\""),
+            1,
+        )
+    };
+    assert_eq!(
+        read(with("SE").as_bytes())
+            .expect("a plan")
+            .country
+            .map(|country| country.to_string()),
+        Some("SE".to_owned())
+    );
+    for code in ["00", "de", "DEU", "D", ""] {
+        assert!(
+            matches!(read(with(code).as_bytes()), Err(Error::Malformed(_))),
+            "{code:?}"
+        );
+    }
+    assert_eq!(
+        Country::try_from("de".to_owned())
+            .expect_err("no code")
+            .to_string(),
+        "\"de\" is no country's code: a country is named by two capital letters (ISO 3166-1 \
+         alpha-2)"
+    );
+    let unsaid = gateway().json().replacen(",\n  \"country\": \"DE\"", "", 1);
+    assert_eq!(read(unsaid.as_bytes()).expect("a plan").country, None);
+    // The configuration's word for a machine's domain: the world's is no
+    // country, a country's its own, anything else none of either.
+    assert_eq!(Country::of_domain(WORLD), Ok(None));
+    assert_eq!(
+        Country::of_domain("SE").map(|country| country.map(|country| country.to_string())),
+        Ok(Some("SE".to_owned()))
+    );
+    assert!(Country::of_domain("se").is_err());
 }
 
 #[test]

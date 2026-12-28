@@ -25,21 +25,26 @@ pub(crate) mod supplicant;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
+use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_ip_address::{Family, Prefix};
 use atomos_json::{Map, Value};
 use atomos_netlink::OperationalState;
+use atomos_netlink::ethtool::{Bit, Bitset, Card as EthtoolCard, Features};
 use atomos_netlink::route::{
-    KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule, UNICAST,
+    InetConfiguration, InetSetting, KernelAddress, KernelKind, KernelLink, KernelRoute, Observed,
+    ObservedRule, UNICAST,
 };
 use atomos_network_manager::control::INTERFACE;
 use atomos_network_manager::engine::slot::Slot;
 use atomos_network_manager::hosting::Host;
+use atomos_network_manager::intended::Offload;
 use atomos_network_manager::intended::{Card, Facts, Intended, Lease, intended};
-use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made};
+use atomos_network_manager::kernel::{Action, Devices, Kernel, MAIN, Made};
 use atomos_network_manager::model::Kind;
+use atomos_network_manager::netlink::devices::DeviceFamilies;
 use atomos_network_manager::netlink::netfilter::protection;
 use atomos_network_manager::netlink::{DEVICES, Error, Rtnetlink, Socket};
 use atomos_network_manager::profile::layer::Layer;
@@ -47,11 +52,12 @@ use atomos_network_manager::program::{Keeper, Waiting};
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
 use atomos_network_manager::server::{Asked, Asking, Server};
+use atomos_network_manager::wifi::rfkill;
 use atomos_network_plan::{
     Address, Addressing, BondMode, InterfaceName, Link, LinkKind, MacvlanMode, Network,
     OrderedPlan, Place, Plan, Route, Rule, SecretReference, VlanId, WayOut, read,
 };
-use atomos_syscall::event::PollFd;
+use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall_process::Errno;
 use atomos_varlink::message::Call;
 
@@ -155,15 +161,22 @@ pub(crate) fn policy_table() {
     table(1, "atomos", false);
 }
 
+/// Where a test's kernel finds no radio switches: a name nothing makes in
+/// the test's own directory of scratch files.
+pub(crate) fn no_switches() -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-rfkill")
+}
+
 /// The kernel of the test's network namespace, as the service writes it:
 /// made by the proof that the firewall's policy table is loaded, which it
-/// loads first.
+/// loads first; with no radio switches of the machine's.
 pub(crate) fn guarded_kernel() -> Rtnetlink {
     policy_table();
     Rtnetlink::new(
         Socket::requests().expect("route netlink"),
         protection().expect("the policy table, just loaded"),
         std::path::Path::new(DEVICES),
+        DeviceFamilies::new(&no_switches()).expect("the generic families"),
     )
 }
 
@@ -257,6 +270,23 @@ pub(crate) struct Fake {
     /// test hands them on -- as the kernel announces every link set down,
     /// by a write of the reconciler's or by another.
     pub(crate) announced: Vec<u32>,
+    /// What it holds of the devices beside: each link's features, the
+    /// regulatory domain, the radios.
+    pub(crate) devices: Devices,
+    /// The kind of radios whose driver refuses a soft block, keeping its
+    /// switches as they were.
+    pub(crate) refusing_blocks: Option<rfkill::Kind>,
+}
+
+/// An atomos machine's IPv4 configuration of a link the kernel makes: the
+/// kernel's own values, but for the redirects, which the hardening module's
+/// `*` lines turn off on every link and on `default` (`hardening.rs`), so
+/// that a link made later starts so too.
+pub(crate) fn made_configuration() -> InetConfiguration {
+    InetSetting::ALL
+        .into_iter()
+        .map(|setting| (setting, 0))
+        .collect()
 }
 
 fn refused(what: &Action, errno: i32) -> Error {
@@ -306,7 +336,7 @@ impl Fake {
             carrier: false,
             state: OperationalState::Down,
             multicast: name != "lo",
-            promote_secondaries: Some(false),
+            inet: Some(made_configuration()),
             port: None,
         });
         index
@@ -477,6 +507,75 @@ impl Fake {
         Ok(())
     }
 
+    /// A write beside the route family's objects: a link's IPv4 setting, an
+    /// offload, the regulatory domain, the radios' soft blocks.
+    fn beside(&mut self, action: &Action) -> Result<(), Error> {
+        match action {
+            Action::Configure {
+                link,
+                setting,
+                value,
+            } => {
+                let found = self
+                    .link_mut(link.index)
+                    .ok_or_else(|| refused(action, ENODEV))?;
+                found
+                    .inet
+                    .get_or_insert_with(made_configuration)
+                    .insert(*setting, *value);
+                Ok(())
+            }
+            Action::Offload { link, offload, on } => {
+                let features = self
+                    .devices
+                    .features
+                    .get_mut(&link.index)
+                    .ok_or_else(|| refused(action, ENODEV))?;
+                // The driver takes what it can change, and holds it; what
+                // it cannot, it keeps -- wanted, and not so.
+                features
+                    .wanted
+                    .bits
+                    .insert(feature_bit(offload.word()), named(offload.word(), *on));
+                if features.changeable.named(offload.word()) == Some(true) {
+                    features
+                        .active
+                        .bits
+                        .insert(feature_bit(offload.word()), named(offload.word(), *on));
+                }
+                Ok(())
+            }
+            Action::Country(country) => {
+                let regulatory = self
+                    .devices
+                    .regulatory
+                    .as_mut()
+                    .ok_or_else(|| refused(action, ENOENT))?;
+                // A country the kernel's database lacks is asked, and not
+                // taken.
+                if country.code() != UNKNOWN_COUNTRY {
+                    country.code().clone_into(&mut regulatory.country);
+                }
+                Ok(())
+            }
+            Action::Radios { kind, blocked } => {
+                // A driver that refuses a block keeps its switch as it was.
+                if self.refusing_blocks == Some(*kind) {
+                    return Ok(());
+                }
+                self.devices.radios.heard(&rfkill::Event {
+                    index: 0,
+                    kind: *kind,
+                    operation: rfkill::Operation::ChangeAll,
+                    soft: *blocked,
+                    hard: false,
+                });
+                Ok(())
+            }
+            _ => Err(refused(action, EIO)),
+        }
+    }
+
     fn write(&mut self, action: &Action) -> Result<(), Error> {
         match action {
             Action::Create { name, made } => self.create(action, name, made),
@@ -502,13 +601,10 @@ impl Fake {
             Action::DeleteAddress { link, local } => {
                 self.delete_address(action, link.index, *local)
             }
-            Action::Promote(link) => {
-                let found = self
-                    .link_mut(link.index)
-                    .ok_or_else(|| refused(action, ENODEV))?;
-                found.promote_secondaries = Some(true);
-                Ok(())
-            }
+            Action::Configure { .. }
+            | Action::Offload { .. }
+            | Action::Country(_)
+            | Action::Radios { .. } => self.beside(action),
             Action::AddRoute(route, _) => self.add_route(action, *route, false),
             Action::ReplaceRoute(route, _) => self.add_route(action, *route, true),
             Action::DeleteRoute(route) => {
@@ -542,7 +638,85 @@ impl Fake {
     }
 }
 
+/// Where in what `fake` was asked the first write of these words is.
+pub(crate) fn asked_at(fake: &Fake, words: &str) -> usize {
+    fake.asked
+        .iter()
+        .position(|action| action.to_string() == words)
+        .unwrap_or_else(|| panic!("never asked: {words}"))
+}
+
+/// The country the fake kernel's regulatory database lacks.
+pub(crate) const UNKNOWN_COUNTRY: &str = "XX";
+
+/// The bit ethtool numbers the feature `name` by, as the fake's sets hold
+/// it: its place among the features the reconciler writes, past the few a
+/// card says beside them.
+pub(crate) fn feature_bit(name: &str) -> u32 {
+    [
+        Offload::GroList,
+        Offload::UdpGroForwarding,
+        Offload::VlanTagParsing,
+    ]
+    .iter()
+    .position(|offload| offload.word() == name)
+    .map_or(0, |place| 40 + u32::try_from(place).unwrap_or(0))
+}
+
+/// A bit of a verbose set, named `name`, on where `on` says.
+pub(crate) fn named(name: &str, on: bool) -> Bit {
+    Bit {
+        name: Some(name.to_owned()),
+        on,
+    }
+}
+
+/// The features of the link of `index`, named `name`, each offload the
+/// reconciler writes on where `on` says, the driver able to change those of
+/// `changeable` alone; masked sets, so that each says its offloads.
+pub(crate) fn features(index: u32, name: &str, on: bool, changeable: &[Offload]) -> Features {
+    let set = |value: &dyn Fn(Offload) -> bool| Bitset {
+        size: 64,
+        bits: [
+            Offload::GroList,
+            Offload::UdpGroForwarding,
+            Offload::VlanTagParsing,
+        ]
+        .into_iter()
+        .map(|offload| {
+            (
+                feature_bit(offload.word()),
+                named(offload.word(), value(offload)),
+            )
+        })
+        .collect(),
+        masked: true,
+    };
+    Features {
+        card: EthtoolCard {
+            index,
+            name: name.to_owned(),
+        },
+        changeable: set(&|offload| changeable.contains(&offload)),
+        wanted: set(&|_| on),
+        active: set(&|_| on),
+        fixed: set(&|offload| !changeable.contains(&offload)),
+    }
+}
+
 impl Kernel for Fake {
+    fn devices(&mut self, _: &Observed) -> Result<Devices, Error> {
+        Ok(self.devices.clone())
+    }
+
+    fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
+        Vec::new()
+    }
+
+    fn heard(&mut self) -> Result<bool, Error> {
+        Ok(false)
+    }
+
     fn observe(&mut self) -> Result<Observed, Error> {
         self.looks += 1;
         if self.unreadable {
@@ -820,6 +994,7 @@ fn links() -> Vec<Link> {
                 port: 51820,
                 key: SecretReference::try_from("vpn_key".to_owned()).expect("an entry"),
                 peers: Vec::new(),
+                beside: None,
             },
             None,
         ),

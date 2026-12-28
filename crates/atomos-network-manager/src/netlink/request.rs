@@ -1,42 +1,75 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A write of the reconciler's, as the message the kernel is asked with: one
+//! A write of the reconciler's, as the request the kernel is asked with, of
+//! the family that asks it ([`Request`]): a route family's message, one
 //! attribute group a message (research section 4.9: even one `RTM_SETLINK`
 //! can apply in part), every route, rule and address it adds marked with
 //! atomos's protocol number, and nothing made that already exists
 //! (`NLM_F_EXCL`): what another made under the same key is refused, and
 //! reported, never taken over. The one write that takes something's place
 //! is a route of atomos's own replaced (`NLM_F_REPLACE`), so that a changed
-//! router never leaves the table without the route.
+//! router never leaves the table without the route. A link's offload is
+//! ethtool's request, the regulatory domain nl80211's, and the radios' soft
+//! block an event written to the kernel's switches.
 
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 use atomos_ip_address::Prefix;
-use atomos_netlink::route::{address_family, route_message, rule_message};
-use atomos_network_plan::{BondMode, MacvlanMode};
+use atomos_netlink::attributes::Overlong;
+use atomos_netlink::ethtool::{self, Device};
+use atomos_netlink::generic::Command;
+use atomos_netlink::nl80211;
+use atomos_netlink::route::{address_family, route_message, rule_message, set_inet};
+use atomos_network_plan::{BondMode, Country, MacvlanMode};
 use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
 use netlink_packet_route::RouteNetlinkMessage;
 use netlink_packet_route::address::{
     AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage, AddressProtocol,
 };
 use netlink_packet_route::link::{
-    AfSpecInet, AfSpecUnspec, BondLacpRate, InetDevConf, InfoBond, InfoBridge, InfoData, InfoKind,
-    InfoMacVlan, InfoVlan, LinkAttribute, LinkFlags, LinkInfo, LinkMessage, MacVlanMode, VlanFlags,
+    BondLacpRate, InfoBond, InfoBridge, InfoData, InfoKind, InfoMacVlan, InfoVlan, LinkAttribute,
+    LinkFlags, LinkInfo, LinkMessage, MacVlanMode, VlanFlags,
 };
 use netlink_packet_route::route::RouteScope;
 
 use crate::kernel::{Action, Made, PROTOCOL};
+use crate::wifi::rfkill;
 
 /// How often a bond checks that each of its members has a link, in
 /// milliseconds: what Q-116 settled, for every mode.
 const LINK_CHECKED_EVERY: u32 = 100;
 
-/// The message and the flags of one write.
-pub(crate) fn of(action: &Action) -> (RouteNetlinkMessage, u16) {
+/// A write, as the kernel is asked it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Request {
+    /// A message of the route family, with its flags.
+    Route(RouteNetlinkMessage, u16),
+    /// A request of ethtool's.
+    Ethtool(Command),
+    /// The regulatory domain asked to be a country's, of nl80211.
+    Regulatory {
+        /// The country.
+        country: Country,
+        /// The request.
+        command: Command,
+    },
+    /// An event written to the kernel's radio switches.
+    Rfkill([u8; rfkill::EVENT]),
+}
+
+/// The request of one write.
+///
+/// # Errors
+///
+/// [`Overlong`] for a name longer than an attribute can hold, which no
+/// link's name is.
+pub(crate) fn of(action: &Action) -> Result<Request, Overlong> {
     let made = NLM_F_CREATE | NLM_F_EXCL;
-    match action {
+    let route = |message, flags| Request::Route(message, flags);
+    Ok(match action {
         Action::Create { name, made: kind } => {
-            (RouteNetlinkMessage::NewLink(created(name, kind)), made)
+            route(RouteNetlinkMessage::NewLink(created(name, kind)), made)
         }
         Action::Enslave { link, master } => {
             let mut message = LinkMessage::default();
@@ -44,23 +77,26 @@ pub(crate) fn of(action: &Action) -> (RouteNetlinkMessage, u16) {
             message.attributes.push(LinkAttribute::Controller(
                 master.as_ref().map_or(0, |master| master.index),
             ));
-            (RouteNetlinkMessage::SetLink(message), 0)
+            route(RouteNetlinkMessage::SetLink(message), 0)
         }
-        Action::Promote(link) => {
-            // The one value of the link's IPv4 configuration that is not
-            // zero is the one sent (`IFLA_INET_CONF`, nested): the others
-            // stay as they are.
-            let mut conf = InetDevConf::default();
-            conf.promote_secondaries = 1;
-            let mut message = LinkMessage::default();
-            message.header.index = link.index;
-            message
-                .attributes
-                .push(LinkAttribute::AfSpecUnspec(vec![AfSpecUnspec::Inet(vec![
-                    AfSpecInet::DevConfRequest(conf),
-                ])]));
-            (RouteNetlinkMessage::SetLink(message), 0)
+        Action::Configure {
+            link,
+            setting,
+            value,
+        } => route(set_inet(link.index, &[(*setting, *value)])?, 0),
+        Action::Offload { link, offload, on } => {
+            let wanted = BTreeMap::from([(offload.word().to_owned(), *on)]);
+            Request::Ethtool(ethtool::set_features(Device::Index(link.index), &wanted)?)
         }
+        Action::Country(country) => {
+            // The plan's country, two capital letters: a code nl80211 takes.
+            let code = nl80211::Country::new(country.code()).unwrap_or(nl80211::Country::WORLD);
+            Request::Regulatory {
+                country: *country,
+                command: nl80211::set_regulatory_domain(code)?,
+            }
+        }
+        Action::Radios { kind, blocked } => Request::Rfkill(rfkill::switch_all(*kind, *blocked)),
         Action::SetUp { link, up } => {
             let mut message = LinkMessage::default();
             message.header.index = link.index;
@@ -68,32 +104,34 @@ pub(crate) fn of(action: &Action) -> (RouteNetlinkMessage, u16) {
             if *up {
                 message.header.flags = LinkFlags::Up;
             }
-            (RouteNetlinkMessage::SetLink(message), 0)
+            route(RouteNetlinkMessage::SetLink(message), 0)
         }
-        Action::AddAddress { link, local } => (
+        Action::AddAddress { link, local } => route(
             RouteNetlinkMessage::NewAddress(address_message(link.index, *local)),
             made,
         ),
-        Action::DeleteAddress { link, local } => (
+        Action::DeleteAddress { link, local } => route(
             RouteNetlinkMessage::DelAddress(address_message(link.index, *local)),
             0,
         ),
-        Action::AddRoute(route, _) => (RouteNetlinkMessage::NewRoute(route_message(route)), made),
-        Action::ReplaceRoute(route, _) => (
-            RouteNetlinkMessage::NewRoute(route_message(route)),
+        Action::AddRoute(kernel, _) => {
+            route(RouteNetlinkMessage::NewRoute(route_message(kernel)), made)
+        }
+        Action::ReplaceRoute(kernel, _) => route(
+            RouteNetlinkMessage::NewRoute(route_message(kernel)),
             NLM_F_CREATE | NLM_F_REPLACE,
         ),
-        Action::DeleteRoute(route) => {
+        Action::DeleteRoute(kernel) => {
             // Asked by its key, its type and atomos's protocol, of any scope
             // (`RT_SCOPE_NOWHERE`): the kernel takes away the route of that
             // type alone, and none another made.
-            let mut message = route_message(route);
+            let mut message = route_message(kernel);
             message.header.scope = RouteScope::NoWhere;
-            (RouteNetlinkMessage::DelRoute(message), 0)
+            route(RouteNetlinkMessage::DelRoute(message), 0)
         }
-        Action::AddRule(rule) => (RouteNetlinkMessage::NewRule(rule_message(rule)), made),
-        Action::DeleteRule(rule) => (RouteNetlinkMessage::DelRule(rule_message(rule)), 0),
-    }
+        Action::AddRule(rule) => route(RouteNetlinkMessage::NewRule(rule_message(rule)), made),
+        Action::DeleteRule(rule) => route(RouteNetlinkMessage::DelRule(rule_message(rule)), 0),
+    })
 }
 
 /// A link made: its name, its kind and its kind's data, the link it is on,
@@ -220,29 +258,40 @@ fn address_message(index: u32, local: Prefix) -> AddressMessage {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::iter;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use atomos_ip_address::{Family, Prefix};
+    use atomos_netlink::ethtool::{self, Device};
+    use atomos_netlink::nl80211;
     use atomos_netlink::route::{
-        Congestion, KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule,
-        UNICAST,
+        Congestion, InetSetting, KernelAddress, KernelKind, KernelRoute, KernelRule, Observed,
+        ObservedRule, UNICAST, set_inet,
     };
-    use atomos_network_plan::{BondMode, MacvlanMode};
+    use atomos_network_plan::{BondMode, Country, MacvlanMode};
     use netlink_packet_core::{
         NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NetlinkHeader, NetlinkMessage, NetlinkPayload,
     };
     use netlink_packet_route::address::{
         AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
     };
-    use netlink_packet_route::link::{
-        AfSpecInet, AfSpecUnspec, InetDevConf, LinkAttribute, LinkFlags, LinkMessage,
-    };
+    use netlink_packet_route::link::{LinkAttribute, LinkFlags, LinkMessage};
     use netlink_packet_route::route::{RouteAttribute, RouteScope, RouteType};
     use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
-    use super::of;
+    use super::{Request, of};
+    use crate::intended::Offload;
     use crate::kernel::{Action, Made, PROTOCOL, Subject};
+    use crate::wifi::rfkill;
+
+    /// The message and flags of a write of the route family.
+    fn routed(action: &Action) -> (RouteNetlinkMessage, u16) {
+        match of(action).expect("written") {
+            Request::Route(message, flags) => (message, flags),
+            other => panic!("{action} is asked of another family: {other:?}"),
+        }
+    }
 
     /// `message`, which reads back from its bytes as it is: what the kernel
     /// is sent is what was built.
@@ -324,7 +373,7 @@ mod tests {
             ));
         }
         for (made, kind, parent) in cases {
-            let (message, flags) = of(&Action::Create {
+            let (message, flags) = routed(&Action::Create {
                 name: "made0".to_owned(),
                 made: made.clone(),
             });
@@ -339,36 +388,58 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-NET-666. Technique: partition. Oracle: specification
+    /// (`inet_set_link_af`; ethtool-netlink.rst's `FEATURES_SET`;
+    /// nl80211's `NL80211_CMD_REQ_SET_REG`; rfkill.h's
+    /// `RFKILL_OP_CHANGE_ALL`).
+    /// Each of the writes beside the links is asked of the family that owns
+    /// it: an IPv4 setting by the route family, its one value -- nought too
+    /// -- by its number in `IFLA_INET_CONF`, with no flag; an offload by
+    /// ethtool, by the link's index, the feature by its name; the regulatory
+    /// domain by nl80211; a kind of radio's soft block as the event the
+    /// kernel's switches read.
     #[test]
-    fn promotion_sends_its_one_value_and_no_other() {
-        // `IFLA_AF_SPEC`, then `AF_INET`, then `IFLA_INET_CONF` (nested),
-        // then the one value: `IPV4_DEVCONF_PROMOTE_SECONDARIES` (20) = 1.
-        let (message, flags) = of(&Action::Promote(subject(5, "lan_a")));
+    fn each_write_beside_the_links_is_asked_of_its_own_family() {
+        let (message, flags) = routed(&Action::Configure {
+            link: subject(5, "lan_a"),
+            setting: InetSetting::SendRedirects,
+            value: 0,
+        });
         assert_eq!(flags, 0);
-        let mut conf = InetDevConf::default();
-        conf.promote_secondaries = 1;
-        let mut expected = LinkMessage::default();
-        expected.header.index = 5;
-        expected
-            .attributes
-            .push(LinkAttribute::AfSpecUnspec(vec![AfSpecUnspec::Inet(vec![
-                AfSpecInet::DevConfRequest(conf),
-            ])]));
-        assert_eq!(message, RouteNetlinkMessage::SetLink(expected));
-        let mut packet = NetlinkMessage::new(
-            NetlinkHeader::default(),
-            NetlinkPayload::InnerMessage(message),
+        assert_eq!(
+            message,
+            set_inet(5, &[(InetSetting::SendRedirects, 0)]).expect("written")
         );
-        packet.finalize();
-        let mut bytes = vec![0; packet.buffer_len()];
-        packet.serialize(&mut bytes);
-        // The netlink header (16), the link's header (16), then the four
-        // nested headers and the value: 4 + 4 + 4 + 4 + 4 bytes.
-        let attributes = &bytes[32..];
-        assert_eq!(attributes.len(), 20, "{attributes:?}");
-        assert_eq!(&attributes[16..], 1_u32.to_ne_bytes());
-        assert_eq!(&attributes[12..14], 8_u16.to_ne_bytes());
-        assert_eq!(&attributes[14..16], 20_u16.to_ne_bytes());
+        let offload = of(&Action::Offload {
+            link: subject(5, "lan_a"),
+            offload: Offload::VlanTagParsing,
+            on: false,
+        })
+        .expect("written");
+        let wanted = BTreeMap::from([("rx-vlan-hw-parse".to_owned(), false)]);
+        assert_eq!(
+            offload,
+            Request::Ethtool(ethtool::set_features(Device::Index(5), &wanted).expect("written"))
+        );
+        let country = Country::try_from("DE".to_owned()).expect("a country");
+        assert_eq!(
+            of(&Action::Country(country)).expect("written"),
+            Request::Regulatory {
+                country,
+                command: nl80211::set_regulatory_domain(
+                    nl80211::Country::new("DE").expect("a code")
+                )
+                .expect("written")
+            }
+        );
+        assert_eq!(
+            of(&Action::Radios {
+                kind: rfkill::Kind::Wlan,
+                blocked: true
+            })
+            .expect("written"),
+            Request::Rfkill(rfkill::switch_all(rfkill::Kind::Wlan, true))
+        );
     }
 
     #[test]
@@ -412,7 +483,7 @@ mod tests {
             ),
         ];
         for (action, attribute, flags, mask) in cases {
-            let (message, request) = of(&action);
+            let (message, request) = routed(&action);
             assert_eq!(request, 0, "{action}");
             let mut expected = LinkMessage::default();
             expected.header.index = 5;
@@ -436,7 +507,7 @@ mod tests {
             ("2001:db8::1/64", None),
         ] {
             let local = prefix(text);
-            let (message, flags) = of(&Action::AddAddress {
+            let (message, flags) = routed(&Action::AddAddress {
                 link: subject(9, "lan"),
                 local,
             });
@@ -476,7 +547,7 @@ mod tests {
                 failed: false,
             };
             assert_eq!(read(wire(message)).addresses, [added]);
-            let (message, flags) = of(&Action::DeleteAddress {
+            let (message, flags) = routed(&Action::DeleteAddress {
                 link: subject(9, "lan"),
                 local,
             });
@@ -546,7 +617,7 @@ mod tests {
             ),
         ];
         for (route, scope) in routes {
-            let (message, flags) = of(&Action::AddRoute(route, subject(4, "wan")));
+            let (message, flags) = routed(&Action::AddRoute(route, subject(4, "wan")));
             assert_eq!(flags, NLM_F_CREATE | NLM_F_EXCL);
             // A table larger than a byte is said by its attribute alone.
             let table = if route.table > 255 { 0 } else { route.table };
@@ -556,14 +627,14 @@ mod tests {
                     if message.header.scope == scope && u32::from(message.header.table) == table
             ));
             assert_eq!(read(wire(message)).routes, [route]);
-            let (message, flags) = of(&Action::ReplaceRoute(route, subject(4, "wan")));
+            let (message, flags) = routed(&Action::ReplaceRoute(route, subject(4, "wan")));
             assert_eq!(
                 flags,
                 NLM_F_CREATE | NLM_F_REPLACE,
                 "in one write, never EXCL"
             );
             assert_eq!(read(wire(message)).routes, [route]);
-            let (message, flags) = of(&Action::DeleteRoute(route));
+            let (message, flags) = routed(&Action::DeleteRoute(route));
             assert_eq!(flags, 0);
             assert!(matches!(
                 &message,
@@ -589,7 +660,7 @@ mod tests {
             kind: u8::from(RouteType::BlackHole),
             congestion: None,
         };
-        let (message, _) = of(&Action::DeleteRoute(route));
+        let (message, _) = routed(&Action::DeleteRoute(route));
         assert!(matches!(
             &message,
             RouteNetlinkMessage::DelRoute(message)
@@ -619,11 +690,11 @@ mod tests {
                 protocol: PROTOCOL,
             },
         ] {
-            let (message, flags) = of(&Action::AddRule(rule));
+            let (message, flags) = routed(&Action::AddRule(rule));
             assert_eq!(flags, NLM_F_CREATE | NLM_F_EXCL);
             assert!(matches!(message, RouteNetlinkMessage::NewRule(_)));
             assert_eq!(read(wire(message)).rules, [ObservedRule::Marked(rule)]);
-            let (message, flags) = of(&Action::DeleteRule(rule));
+            let (message, flags) = routed(&Action::DeleteRule(rule));
             assert_eq!(flags, 0);
             assert!(matches!(message, RouteNetlinkMessage::DelRule(_)));
             assert_eq!(read(wire(message)).rules, [ObservedRule::Marked(rule)]);

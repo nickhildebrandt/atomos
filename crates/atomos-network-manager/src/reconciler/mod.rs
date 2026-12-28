@@ -11,12 +11,19 @@
 //! said is never applied as a change: it only starts the next pass.
 //!
 //! The order within a round is the research's: what is withdrawn first,
-//! then links made administratively down (T2), their membership (T3),
-//! their addresses (T4), up (T5), and their routes and rules (T6). A write
-//! that fails blocks every later write about the same link for the rest of
-//! the pass -- above all its `IFF_UP`: a link whose membership or address
-//! could not be written is never brought up on the strength of a plan the
-//! kernel refused.
+//! then links made administratively down (T2), what protects them and
+//! their membership (T3) -- each link's IPv4 settings and offloads, the
+//! regulatory domain and the radios' soft blocks --, their addresses (T4),
+//! up (T5), and their routes and rules (T6). A write that fails blocks
+//! every later write about the same link for the rest of the pass -- above
+//! all its `IFF_UP`: a link whose settings, membership or address could not
+//! be written is never brought up on the strength of a plan the kernel
+//! refused.
+//!
+//! Beside the links, every kind of object is compared by one walk (the
+//! module `objects`): addresses, routes, rules, settings, offloads, the
+//! regulatory domain and the radios, each kind saying only how it is found
+//! and written.
 //!
 //! Five rules no pass breaks:
 //!
@@ -33,7 +40,8 @@
 //!   kernel has under its name, of another kind, is a conflict -- a
 //!   departure where the link was held --, said and left as it is.
 //! - **What is not atomos's is never touched** (O6): a route, rule or
-//!   address is taken away only where it carries [`PROTOCOL`], and a link
+//!   address is taken away only where it carries
+//!   [`PROTOCOL`](crate::kernel::PROTOCOL), and a link
 //!   the plan does not declare is only read.
 //! - **Nothing is pruned before the first full pass** (Cilium's startup
 //!   hazard): after a restart the reconciler adopts what the kernel has,
@@ -51,14 +59,20 @@ use std::fmt;
 
 use atomos_ip_address::Family;
 use atomos_netlink::route::{
-    KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed, ObservedRule, UNICAST,
+    KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed,
 };
-use atomos_network_plan::{InterfaceName, LinkKind};
+use atomos_network_plan::{Country, InterfaceName, LinkKind};
 
-use crate::departure::{Departed, Departure, Ended, Ending, Held, Incarnation, Planned, Waiting};
-use crate::intended::{Intended, IntendedLink, IntendedRoute, IntendedRule};
-use crate::kernel::{Action, Controlled, Kernel, Made, PROTOCOL, Subject};
+use crate::departure::{
+    Departed, Departure, Ended, Ending, Held, Incarnation, Planned, Record, Waiting,
+};
+use crate::intended::{Intended, IntendedLink, IntendedRoute, Offload};
+use crate::kernel::{Action, Devices, Kernel, Made, Subject};
 use crate::netlink::Error;
+use crate::wifi::rfkill;
+use objects::{Look, Object, Place, Pruned};
+
+mod objects;
 
 /// The phases a round's writes are ordered by: what goes, in the order
 /// the research's T7 takes it away -- routes and rules, then `IFF_UP`, then
@@ -74,8 +88,12 @@ enum Phase {
     Unaddress,
     /// T2: links made, administratively down.
     Create,
-    /// T3: membership of bonds and bridges, and what a link keeps of its
-    /// addresses when one goes.
+    /// T3, first: what is set before a link carries frames -- its IPv4
+    /// settings and its offloads, a bond's cards' before the bond takes
+    /// them -- and before a radio is up, the regulatory domain and the
+    /// radios' soft blocks.
+    Configure,
+    /// T3, then: the membership of bonds and bridges.
     Protect,
     /// T4: addresses.
     Address,
@@ -151,6 +169,104 @@ impl fmt::Display for Conflict {
     }
 }
 
+/// What the kernel cannot hold as the plan has it, and is not written
+/// for: said once, keeping nothing from being ready.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Finding {
+    /// An offload a link's driver cannot change, or keeps as it is though
+    /// asked: written no more, never in a loop.
+    Offload {
+        /// The link.
+        link: String,
+        /// The offload.
+        offload: Offload,
+        /// Whether it is to be on.
+        on: bool,
+        /// Whether the driver says it can change it -- and kept it all the
+        /// same.
+        changeable: bool,
+    },
+    /// The regulatory domain the service asked for, which the kernel does
+    /// not hold: its regulatory core takes a country in its own time, and
+    /// one its database lacks, never.
+    Country {
+        /// What was asked.
+        asked: Country,
+        /// What the kernel holds.
+        holds: String,
+    },
+    /// The radios of a kind -- every radio, for [`rfkill::Kind::All`] --
+    /// whose soft block stays apart from what was asked of their switches:
+    /// a driver that refused it. Asked no more.
+    Radios {
+        /// The kind.
+        kind: rfkill::Kind,
+        /// Whether they are to be blocked.
+        blocked: bool,
+    },
+    /// No country the plan names, on a machine with the kernel's wireless
+    /// core: the kernel's regulatory domain is left as it is.
+    Uncountried {
+        /// What the kernel holds.
+        holds: String,
+    },
+}
+
+impl fmt::Display for Finding {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let switched = |on: bool| if on { "on" } else { "off" };
+        match self {
+            Self::Offload {
+                link,
+                offload,
+                on,
+                changeable: false,
+            } => write!(
+                formatter,
+                "the driver of {link} cannot turn the offload {offload} {}, and it is left {}",
+                switched(*on),
+                switched(!*on)
+            ),
+            Self::Offload {
+                link,
+                offload,
+                on,
+                changeable: true,
+            } => write!(
+                formatter,
+                "the driver of {link} keeps the offload {offload} {} though it was asked to turn \
+                 it {}: it is not asked again",
+                switched(!*on),
+                switched(*on)
+            ),
+            Self::Country { asked, holds } => write!(
+                formatter,
+                "the kernel was asked for the regulatory domain of {asked}, and holds {holds} \
+                 so far: it is not asked again while the plan names it"
+            ),
+            Self::Radios { kind, blocked } => {
+                let radios = if *kind == rfkill::Kind::All {
+                    "every radio".to_owned()
+                } else {
+                    format!("the {kind} radios")
+                };
+                write!(
+                    formatter,
+                    "the soft block of {radios} stays {} though it was asked {}: it is not asked \
+                     again",
+                    switched(!*blocked),
+                    switched(*blocked)
+                )
+            }
+            Self::Uncountried { holds } => write!(
+                formatter,
+                "the plan names no country: the kernel's regulatory domain, {holds}, is left as \
+                 it is (00 is the world's, the most restrictive)"
+            ),
+        }
+    }
+}
+
 /// A card the plan declares that the hardware has not brought.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing {
@@ -189,7 +305,23 @@ pub struct Comparison {
     pub missing: Vec<Missing>,
     /// How the kernel holds each link of the plan, in the plan's order.
     pub holdings: Vec<Holding>,
+    /// What the kernel cannot hold as planned, and is not written for.
+    pub findings: Vec<Finding>,
+    /// The objects of a kind the kernel may take in without holding whose
+    /// writes are among the actions: each asked once while it is intended
+    /// ([`Asked`]).
+    pub asked: Vec<Planned>,
 }
+
+/// The objects of the plan the reconciler asked of the kernel in this run
+/// of the service, of the kinds the kernel may take in without holding --
+/// the regulatory domain, which its regulatory core takes in its own time,
+/// and a kind of radio's soft block, which a driver may refuse though it
+/// took the write: each asked once while it is intended, then said as a
+/// finding where the kernel does not hold it. An intent that changes is
+/// another object, and asked again; one the plan no longer holds is
+/// forgotten.
+pub type Asked = BTreeSet<Planned>;
 
 impl Comparison {
     /// Whether the kernel has everything intended that is there to have.
@@ -281,10 +413,15 @@ struct Target {
 /// One comparison, being made.
 struct Round<'a> {
     observed: &'a Observed,
+    devices: &'a Devices,
     prune: bool,
     contained: bool,
     /// What the kernel has held as planned in this run of the service.
     held: &'a Held,
+    /// What the reconciler asked of the kernel in this run, once each.
+    asked: &'a Asked,
+    /// What this comparison asks once.
+    asking: Vec<Planned>,
     /// The links the kernel has as intended, by name: what the later
     /// phases may write about.
     usable: BTreeSet<&'a str>,
@@ -299,6 +436,11 @@ struct Round<'a> {
     holdings: Vec<Holding>,
     departed: Vec<Departed>,
     holds: Vec<(Planned, Incarnation)>,
+    findings: Vec<Finding>,
+    /// The routes that wait for another writer -- a session's engine, the
+    /// writer of a `WireGuard` link's keys --: what is under their keys is
+    /// left for when it is there.
+    deferred: Vec<IntendedRoute>,
 }
 
 impl<'a> Round<'a> {
@@ -310,9 +452,9 @@ impl<'a> Round<'a> {
     }
 
     /// Whether the kernel held `target`'s object as planned on the kernel
-    /// object it is on now: then what differs, `wanted` and `found`, is
-    /// another's change, recorded as departed in place of a write.
-    fn departs(&mut self, target: &Target, wanted: &str, found: String) -> bool {
+    /// object it is on now: then what differs, `departure`, is another's
+    /// change, recorded as departed in place of a write.
+    fn departs(&mut self, target: &Target, departure: Departure) -> bool {
         let Some(held) = self
             .held
             .get(&target.planned)
@@ -324,17 +466,97 @@ impl<'a> Round<'a> {
             planned: target.planned.clone(),
             incarnation: *held,
             on: target.on.clone(),
-            wanted: wanted.to_owned(),
-            found,
+            departure,
         });
         true
     }
 
     /// `conflict`, where `target`'s object was not held as planned before;
-    /// where it was, a departure, the object `found` as another made it.
-    fn conflict(&mut self, conflict: Conflict, target: &Target, found: String) {
-        if !self.departs(target, "there", found) {
+    /// where it was, a departure: `departure`, as another made it.
+    fn conflict(&mut self, conflict: Conflict, target: &Target, departure: Departure) {
+        if !self.departs(target, departure) {
             self.conflicts.push(conflict);
+        }
+    }
+
+    /// Every object of the kind `K` of `intended`: held where the kernel has
+    /// it as planned, a conflict or a departure where it has another's, a
+    /// departure or written over where it differs, a departure or made where
+    /// it has nothing -- a departure wherever the kernel held it as planned
+    /// before on the kernel object it is on now. The kernel's objects found
+    /// of atomos's own, which pruning keeps.
+    fn walk<K: Object>(&mut self, intended: &Intended) -> Vec<K::Found> {
+        let mut kept = Vec::new();
+        for wanted in K::wanted(intended) {
+            let link = match K::place(self, intended, wanted) {
+                Place::On(link) => Some(link),
+                Place::Nowhere => None,
+                Place::Passed => continue,
+            };
+            let target = Target {
+                planned: K::planned(wanted),
+                incarnation: Incarnation {
+                    link: link.map(|link| link.index),
+                    parent: None,
+                    master: None,
+                },
+                on: K::on(wanted).cloned(),
+            };
+            match K::look(self, wanted, link) {
+                Look::Exact(found) => {
+                    kept.extend(found);
+                    self.holds.push((target.planned, target.incarnation));
+                }
+                Look::Duplicate(conflict) => self.conflicts.push(conflict),
+                Look::Conflict(conflict, departure) => self.conflict(conflict, &target, departure),
+                Look::Differs {
+                    departure,
+                    writes,
+                    found,
+                } => {
+                    kept.extend(found);
+                    if !self.departs(&target, departure) {
+                        if K::ONCE {
+                            self.asking.push(target.planned.clone());
+                        }
+                        for (phase, action) in writes {
+                            self.plan(phase, action);
+                        }
+                    }
+                }
+                Look::Absent => {
+                    if !self.departs(&target, Departure::Gone)
+                        && let Some((phase, action)) = K::made(wanted, link)
+                    {
+                        self.plan(phase, action);
+                    }
+                }
+                // Where the kernel held it, another's change; else what the
+                // kernel cannot hold.
+                Look::Finding(finding, departure) => {
+                    if !self.departs(&target, departure) {
+                        self.findings.push(finding);
+                    }
+                }
+                Look::Vacant => {}
+            }
+        }
+        kept
+    }
+
+    /// When pruning, every object of the kind `K` of atomos's own that the
+    /// walk did not keep, and its kind does not spare, taken away.
+    fn prune<K: Pruned>(&mut self, intended: &Intended, kept: &[K::Found]) {
+        if !self.prune {
+            return;
+        }
+        let taken: Vec<(Phase, Action)> = K::own(self.observed)
+            .into_iter()
+            .filter(|found| !kept.contains(found) && !K::spared(self, intended, found))
+            .filter_map(|found| K::taken(self, found))
+            .collect();
+        for (phase, action) in taken {
+            self.plan(phase, action);
         }
     }
 
@@ -394,8 +616,7 @@ impl<'a> Round<'a> {
                 },
                 on,
             };
-            let made = format!("made again as another ({:?})", found.kind);
-            if self.departs(&gone, "there", made) {
+            if self.departs(&gone, Departure::Remade(found.kind.clone())) {
                 self.holdings.push(Holding::Departed);
             } else {
                 self.holdings.push(Holding::Conflict);
@@ -417,20 +638,6 @@ impl<'a> Round<'a> {
         };
         let (before, departed) = (self.planned.len(), self.departed.len());
         self.usable.insert(found.name.as_str());
-        // Removing a subnet's primary IPv4 address promotes the next in its
-        // place rather than taking every one of the subnet with it: a lease
-        // renewed at another address, a plan's address taken away, keeps
-        // the others (`promote_secondaries`, set here, on every link of the
-        // plan, and on no file of systemd's).
-        if found.promote_secondaries == Some(false)
-            && !self.departs(
-                &target,
-                "told to promote a subnet's next IPv4 address when its primary goes",
-                "told not to".to_owned(),
-            )
-        {
-            self.plan(Phase::Protect, Action::Promote(subject(found)));
-        }
         // Whether the link is where it is to be -- in its master, or in
         // none -- and whether it is to join one now.
         let (placed, joining) = self.placed(link, found, &target, master);
@@ -445,14 +652,8 @@ impl<'a> Round<'a> {
             Some(false)
         };
         if let Some(up) = up.filter(|up| *up != found.up) {
-            let (wanted, was) = match (up, link.master.as_ref()) {
-                (true, _) => ("up".to_owned(), "down"),
-                (false, Some(master)) if !placed => {
-                    (format!("down until its master {master} is there"), "up")
-                }
-                (false, _) => ("down".to_owned(), "up"),
-            };
-            if !self.departs(&target, &wanted, was.to_owned()) {
+            let until = link.master.clone().filter(|_| !up && !placed);
+            if !self.departs(&target, Departure::State { up, until }) {
                 self.plan(
                     if up { Phase::Up } else { Phase::Down },
                     Action::SetUp {
@@ -489,10 +690,7 @@ impl<'a> Round<'a> {
         let member = |index: Option<u32>| {
             index
                 .and_then(|index| self.observed.indexed(index))
-                .map_or_else(
-                    || "in no master".to_owned(),
-                    |master| format!("a member of {}", master.name),
-                )
+                .map(|master| master.name.clone())
         };
         let in_master = member(found.master);
         match master {
@@ -507,7 +705,11 @@ impl<'a> Round<'a> {
             // One another took out of its master is left where it is, and
             // as it is: it joins nothing, so it is brought down for nothing.
             Some((_, Some(master))) if found.master != Some(master.index) => {
-                if self.departs(target, &member(Some(master.index)), in_master) {
+                let departure = Departure::Membership {
+                    wanted: Some(master.name.clone()),
+                    found: in_master,
+                };
+                if self.departs(target, departure) {
                     (true, false)
                 } else {
                     self.plan(
@@ -521,7 +723,11 @@ impl<'a> Round<'a> {
                 }
             }
             None if found.master.is_some() => {
-                if !self.departs(target, "in no master", in_master) {
+                let departure = Departure::Membership {
+                    wanted: None,
+                    found: in_master,
+                };
+                if !self.departs(target, departure) {
                     self.plan(
                         Phase::Protect,
                         Action::Enslave {
@@ -594,7 +800,7 @@ impl<'a> Round<'a> {
             },
             on,
         };
-        if self.departs(&target, "there", "gone".to_owned()) {
+        if self.departs(&target, Departure::Gone) {
             return Holding::Departed;
         }
         self.plan(
@@ -623,358 +829,31 @@ impl<'a> Round<'a> {
         }
         found
     }
-
-    /// The addresses to add on the links the kernel has as intended, and,
-    /// when pruning, those of atomos's own to take away. An address the
-    /// kernel holds already, whoever added it, is the one intended; an IPv6
-    /// address it holds at another length is atomos's to replace, and
-    /// another's to leave.
-    fn addresses(&mut self, intended: &Intended) {
-        // What another made of a held address -- atomos's own at another
-        // length -- is its departure, left as it is, never pruned.
-        let mut departed: Vec<KernelAddress> = Vec::new();
-        for address in &intended.addresses {
-            let planned = Planned::Address(address.clone());
-            let Some(link) = self.usable(&address.link) else {
-                self.unready(
-                    &address.link,
-                    planned,
-                    format!(
-                        "the address {} for its link {}",
-                        address.local, address.link
-                    ),
-                );
-                continue;
-            };
-            let target = Target {
-                planned,
-                incarnation: Incarnation {
-                    link: Some(link.index),
-                    parent: None,
-                    master: None,
-                },
-                on: Some(address.link.clone()),
-            };
-            let on_link = |found: &&KernelAddress| found.link == link.index;
-            let mut held = self.observed.addresses.iter().filter(on_link);
-            if let Some(found) = held.clone().find(|found| found.local == address.local) {
-                if found.failed {
-                    self.conflicts.push(Conflict::Duplicate(*found));
-                } else {
-                    self.holds.push((target.planned, target.incarnation));
-                }
-                continue;
-            }
-            let other = held.find(|found| {
-                found.local.family() == Family::Ipv6
-                    && found.local.address() == address.local.address()
-            });
-            match other {
-                Some(other) if other.protocol != PROTOCOL => {
-                    self.conflict(
-                        Conflict::Address(*other),
-                        &target,
-                        format!(
-                            "held at the length {} as another added it (protocol {})",
-                            other.local.length(),
-                            other.protocol
-                        ),
-                    );
-                    continue;
-                }
-                Some(other) => {
-                    let found = format!("held at the length {}", other.local.length());
-                    if self.departs(&target, "there", found) {
-                        departed.push(*other);
-                        continue;
-                    }
-                    self.plan(
-                        Phase::Unaddress,
-                        Action::DeleteAddress {
-                            link: subject(link),
-                            local: other.local,
-                        },
-                    );
-                }
-                None if self.departs(&target, "there", "gone".to_owned()) => continue,
-                None => {}
-            }
-            self.plan(
-                Phase::Address,
-                Action::AddAddress {
-                    link: subject(link),
-                    local: address.local,
-                },
-            );
-        }
-        if !self.prune {
-            return;
-        }
-        for found in &self.observed.addresses {
-            let Some(link) = self.observed.indexed(found.link) else {
-                continue;
-            };
-            let intended_here = intended
-                .addresses
-                .iter()
-                .any(|address| address.link.word() == link.name && address.local == found.local);
-            // A learnt network's last lease, kept until it is known.
-            let held = intended
-                .held
-                .iter()
-                .any(|held| held.link.word() == link.name);
-            if found.protocol == PROTOCOL && !intended_here && !held && !departed.contains(found) {
-                self.plan(
-                    Phase::Unaddress,
-                    Action::DeleteAddress {
-                        link: subject(link),
-                        local: found.local,
-                    },
-                );
-            }
-        }
-    }
-
-    /// The routes to add; those of atomos's own to take away -- one under
-    /// the key of an intended route that differs from it at once, any other
-    /// when pruning; and those another made under an intended route's key.
-    fn routes(&mut self, intended: &Intended) {
-        let mut kept: Vec<KernelRoute> = Vec::new();
-        let mut deferred: Vec<&IntendedRoute> = Vec::new();
-        for route in &intended.routes {
-            let planned = Planned::Route(route.clone());
-            let Some(declared) = intended.links.iter().find(|link| link.name == route.link) else {
-                // A session's link, which its engine makes.
-                self.absent.push(format!(
-                    "the route to {} for the session link {}",
-                    route.destination, route.link
-                ));
-                deferred.push(route);
-                continue;
-            };
-            let found = self.usable(&route.link);
-            // A route by a link whose `IFF_UP` is another writer's -- a
-            // `WireGuard` link, brought up by the writer of its keys and
-            // peers (M21.10) -- waits for that writer, and is no wait of
-            // this reconciler's.
-            if declared.up.is_none() && !found.is_some_and(|link| link.up) {
-                deferred.push(route);
-                continue;
-            }
-            // One by a link that is not up yet waits: the kernel would
-            // refuse it (`ENETDOWN`).
-            let Some(link) = found.filter(|link| link.up) else {
-                self.unready(
-                    &route.link,
-                    planned,
-                    format!(
-                        "the route to {} for its link {}",
-                        route.destination, route.link
-                    ),
-                );
-                continue;
-            };
-            let target = Target {
-                planned,
-                incarnation: Incarnation {
-                    link: Some(link.index),
-                    parent: None,
-                    master: None,
-                },
-                on: Some(route.link.clone()),
-            };
-            if let Some(found) = self
-                .observed
-                .routes
-                .iter()
-                .find(|found| is_route(found, route, link))
-            {
-                kept.push(*found);
-                self.holds.push((target.planned, target.incarnation));
-                continue;
-            }
-            let held = self
-                .observed
-                .routes
-                .iter()
-                .find(|found| same_key(found, route));
-            if let Some(other) = held.filter(|found| found.protocol != PROTOCOL) {
-                let found = format!("made by another (protocol {})", other.protocol);
-                self.conflict(Conflict::Route(*other), &target, found);
-                continue;
-            }
-            let wanted = KernelRoute {
-                table: route.table,
-                destination: route.destination,
-                gateway: route.gateway,
-                link: Some(link.index),
-                metric: route.metric,
-                protocol: PROTOCOL,
-                kind: UNICAST,
-                congestion: route.congestion,
-            };
-            // One of atomos's own under the key, by another router or link
-            // or of another type, is replaced in one write: the table holds
-            // the old route or the new at every moment.
-            if let Some(old) = held {
-                kept.push(*old);
-                if !self.departs(&target, "there", route_words(old, route, self.observed)) {
-                    self.plan(Phase::Route, Action::ReplaceRoute(wanted, subject(link)));
-                }
-                continue;
-            }
-            if !self.departs(&target, "there", "gone".to_owned()) {
-                self.plan(Phase::Route, Action::AddRoute(wanted, subject(link)));
-            }
-        }
-        for found in &self.observed.routes {
-            if found.protocol != PROTOCOL || kept.contains(found) {
-                continue;
-            }
-            // A route of atomos's under the key of one that waits for
-            // another writer is left for when it is there.
-            if deferred.iter().any(|route| same_key(found, route)) {
-                continue;
-            }
-            if self.prune && !self.held_route(found, intended) {
-                self.plan(Phase::Unroute, Action::DeleteRoute(*found));
-            }
-        }
-    }
-
-    /// Whether `found` is a route of a learnt network's last lease, kept
-    /// until the lease is known: in its table, by its link.
-    fn held_route(&self, found: &KernelRoute, intended: &Intended) -> bool {
-        let link = found
-            .link
-            .and_then(|index| self.observed.indexed(index))
-            .map(|link| link.name.as_str());
-        intended
-            .held
-            .iter()
-            .any(|held| held.table == found.table && link == Some(held.link.word()))
-    }
-
-    /// The rules to add, those of atomos's own to take away when pruning,
-    /// and those another made like an intended one.
-    fn rules(&mut self, intended: &Intended) {
-        let observed = self.observed;
-        for rule in &intended.rules {
-            let target = Target {
-                planned: Planned::Rule(*rule),
-                incarnation: Incarnation::default(),
-                on: None,
-            };
-            match marked(observed).find(|found| is_rule(found, rule)) {
-                Some(found) if found.protocol == PROTOCOL => {
-                    self.holds.push((target.planned, target.incarnation));
-                }
-                Some(found) => {
-                    let words = format!("made by another (protocol {})", found.protocol);
-                    self.conflict(Conflict::Rule(*found), &target, words);
-                }
-                None if self.departs(&target, "there", "gone".to_owned()) => {}
-                None => self.plan(
-                    Phase::Route,
-                    Action::AddRule(KernelRule {
-                        family: rule.family,
-                        priority: rule.priority,
-                        table: rule.table,
-                        mark: rule.mark,
-                        suppress_prefix_length: rule.suppress_prefix_length,
-                        protocol: PROTOCOL,
-                    }),
-                ),
-            }
-        }
-        if self.prune {
-            for found in marked(observed) {
-                // A rule that asks a learnt network's table is kept with
-                // the routes of its last lease.
-                let held = intended.held.iter().any(|held| held.table == found.table);
-                if found.protocol == PROTOCOL
-                    && !held
-                    && !intended.rules.iter().any(|rule| is_rule(found, rule))
-                {
-                    self.plan(Phase::Unroute, Action::DeleteRule(*found));
-                }
-            }
-        }
-    }
 }
 
-/// A route the kernel has under a planned route's key, in words; its
-/// congestion control said where either names one.
-fn route_words(route: &KernelRoute, planned: &IntendedRoute, observed: &Observed) -> String {
-    let by = route
-        .link
-        .and_then(|link| observed.indexed(link))
-        .map_or_else(|| "no link".to_owned(), |link| link.name.clone());
-    let through = route
-        .gateway
-        .map_or_else(|| "no router".to_owned(), |gateway| gateway.to_string());
-    let controlled = if route.congestion.is_none() && planned.congestion.is_some() {
-        " with the kernel's congestion control".to_owned()
-    } else {
-        Controlled(route.congestion).to_string()
-    };
-    format!(
-        "replaced by one through {through} by {by} of type {}{controlled}",
-        route.kind
-    )
-}
-
-/// Whether a route the kernel has is under an intended route's key: the
-/// kernel holds one route of a table, destination and metric.
-fn same_key(found: &KernelRoute, route: &IntendedRoute) -> bool {
-    found.table == route.table
-        && found.destination == route.destination
-        && found.metric == route.metric
-}
-
-/// Whether a route the kernel has is the one intended: its congestion
-/// control too, which a route of atomos's replaced in place takes.
-fn is_route(found: &KernelRoute, route: &IntendedRoute, link: &KernelLink) -> bool {
-    same_key(found, route)
-        && found.gateway == route.gateway
-        && found.link == Some(link.index)
-        && found.kind == UNICAST
-        && found.congestion == route.congestion
-}
-
-/// The rules the kernel holds of the kind the Network Manager writes: those
-/// that ask a table by a whole mark at most. A rule that selects by more,
-/// or does other than ask a table, is none the Network Manager makes, takes
-/// away or is in conflict with; the kernel holds it beside one of atomos's
-/// at the same priority.
-fn marked(observed: &Observed) -> impl Iterator<Item = &KernelRule> {
-    observed.rules.iter().filter_map(|rule| match rule {
-        ObservedRule::Marked(rule) => Some(rule),
-        ObservedRule::Wider(_) => None,
-    })
-}
-
-/// Whether a rule the kernel has is the one intended.
-fn is_rule(found: &KernelRule, rule: &IntendedRule) -> bool {
-    found.family == rule.family
-        && found.priority == rule.priority
-        && found.table == rule.table
-        && found.mark == rule.mark
-        && found.suppress_prefix_length == rule.suppress_prefix_length
-}
-
-/// The writes that bring what the kernel has towards what is intended, in
-/// the order of their phases; what cannot be brought there; what waits;
-/// and what another changed of what the kernel `held` as planned, which is
-/// never written. `prune` says whether what atomos made and no longer
-/// intends is taken away.
+/// The writes that bring what the kernel has -- `observed`, and `devices`
+/// beside it -- towards what is intended, in the order of their phases;
+/// what cannot be brought there; what waits; what another changed of what
+/// the kernel `held` as planned, which is never written; and what the
+/// kernel cannot hold as planned. `prune` says whether what atomos made and
+/// no longer intends is taken away; what was `asked` once is not asked
+/// again.
 #[must_use]
-pub fn compare(intended: &Intended, observed: &Observed, prune: bool, held: &Held) -> Comparison {
+pub fn compare(
+    intended: &Intended,
+    observed: &Observed,
+    devices: &Devices,
+    prune: bool,
+    (held, asked): (&Held, &Asked),
+) -> Comparison {
     let mut round = Round {
         observed,
+        devices,
         prune,
         contained: intended.contained,
         held,
+        asked,
+        asking: Vec::new(),
         usable: BTreeSet::new(),
         gone: BTreeSet::new(),
         planned: Vec::new(),
@@ -985,15 +864,34 @@ pub fn compare(intended: &Intended, observed: &Observed, prune: bool, held: &Hel
         holdings: Vec::new(),
         departed: Vec::new(),
         holds: Vec::new(),
+        findings: Vec::new(),
+        deferred: Vec::new(),
     };
     // Each link after the links it is on or in: a member's master, a VLAN
     // device's parent, is known usable or not when the member is compared.
     for link in &intended.links {
         round.link(link);
     }
-    round.addresses(intended);
-    round.routes(intended);
-    round.rules(intended);
+    let addresses = round.walk::<objects::Addresses>(intended);
+    round.prune::<objects::Addresses>(intended, &addresses);
+    let routes = round.walk::<objects::Routes>(intended);
+    round.prune::<objects::Routes>(intended, &routes);
+    let rules = round.walk::<objects::Rules>(intended);
+    round.prune::<objects::Rules>(intended, &rules);
+    round.walk::<objects::Settings>(intended);
+    round.walk::<objects::Offloads>(intended);
+    round.walk::<objects::Regulatory>(intended);
+    round.walk::<objects::Radios>(intended);
+    // The kernel's own regulatory domain, where the plan names no country:
+    // said, never written.
+    if intended.country.is_none()
+        && !intended.contained
+        && let Some(regulatory) = &devices.regulatory
+    {
+        round.findings.push(Finding::Uncountried {
+            holds: regulatory.country.clone(),
+        });
+    }
     // A stable sort: within a phase, the order the links were compared in.
     round.planned.sort_by_key(|(phase, _)| *phase);
     let (waiting, taken) = taken(round.waiting, &round.departed);
@@ -1011,6 +909,8 @@ pub fn compare(intended: &Intended, observed: &Observed, prune: bool, held: &Hel
         absent: round.absent,
         missing: round.missing,
         holdings: round.holdings,
+        findings: round.findings,
+        asked: round.asking,
     }
 }
 
@@ -1025,7 +925,13 @@ fn taken(
         .iter()
         .filter_map(|departed| match &departed.planned {
             Planned::Link { name, .. } => Some((name.clone(), name.clone())),
-            Planned::Address(_) | Planned::Route(_) | Planned::Rule(_) => None,
+            Planned::Address(_)
+            | Planned::Route(_)
+            | Planned::Rule(_)
+            | Planned::Setting(_)
+            | Planned::Offload(_)
+            | Planned::Country(_)
+            | Planned::Radio(_) => None,
         })
         .collect();
     let mut taken = Vec::new();
@@ -1074,17 +980,21 @@ pub struct Pass {
     pub missing: Vec<Missing>,
     /// Every departure from the plan by another's hand, at the pass's last
     /// look.
-    pub departures: Vec<Departure>,
+    pub departures: Vec<Record>,
     /// The departures that began in this pass.
-    pub begun: Vec<Departure>,
+    pub begun: Vec<Record>,
     /// The departures that ended in this pass, and how.
     pub ended: Vec<Ended>,
     /// Whether the kernel has everything intended that is there to have:
     /// nothing left to write, nothing refused, nothing in conflict, nothing
     /// waiting -- but for what another changed.
     pub converged: bool,
+    /// What the kernel cannot hold as planned, at the pass's last look.
+    pub findings: Vec<Finding>,
     /// What the kernel had at the pass's last look.
     pub observed: Observed,
+    /// What it had of the devices beside, at the pass's last look.
+    pub devices: Devices,
 }
 
 /// The reconciler's state between passes.
@@ -1096,9 +1006,11 @@ pub struct Reconciler {
     /// What the kernel has held as planned since the start, and on which
     /// kernel object: what is never written again there.
     held: Held,
+    /// What it asked of the kernel once, while each is intended.
+    asked: Asked,
     /// The departures from the plan by another's hand, at the last pass's
     /// last look.
-    departures: Vec<Departure>,
+    departures: Vec<Record>,
     /// The indices of the links the kernel announced administratively
     /// down, until a pass finds each up again or gone.
     down: BTreeSet<u32>,
@@ -1125,10 +1037,17 @@ impl Reconciler {
         &self.held
     }
 
+    /// What it asked of the kernel once in this run, of the kinds the
+    /// kernel may take in without holding, while each is intended.
+    #[must_use]
+    pub fn asked(&self) -> &Asked {
+        &self.asked
+    }
+
     /// The departures from the plan by another's hand, at the last pass's
     /// last look.
     #[must_use]
-    pub fn departures(&self) -> &[Departure] {
+    pub fn departures(&self) -> &[Record] {
         &self.departures
     }
 
@@ -1161,11 +1080,21 @@ impl Reconciler {
         let mut held = Held::new();
         for round in 0..ROUNDS {
             let observed = kernel.observe()?;
+            let devices = kernel.devices(&observed)?;
             if round == 0 {
                 self.risen(&observed);
                 held.clone_from(&self.held);
             }
-            let mut comparison = compare(intended, &observed, self.adopted, &held);
+            let mut comparison = compare(
+                intended,
+                &observed,
+                &devices,
+                self.adopted,
+                (&held, &self.asked),
+            );
+            // Recorded as asked before it is written: what the kernel
+            // refuses or keeps is not asked again.
+            self.asked.extend(std::mem::take(&mut comparison.asked));
             if round == 0 {
                 held.retain(|planned, _| {
                     comparison
@@ -1175,6 +1104,7 @@ impl Reconciler {
                 });
             }
             pass.observed = observed;
+            pass.devices = devices;
             let settled = comparison.settled();
             let mut wrote = false;
             let mut left = false;
@@ -1225,7 +1155,13 @@ impl Reconciler {
         // A kernel that takes every write and never holds what it took: the
         // pass is given up unconverged, and the next one looks again.
         pass.converged = false;
-        let comparison = compare(intended, &pass.observed, self.adopted, &held);
+        let comparison = compare(
+            intended,
+            &pass.observed,
+            &pass.devices,
+            self.adopted,
+            (&held, &self.asked),
+        );
         self.recorded(intended, comparison, &mut pass);
         Ok(pass)
     }
@@ -1248,7 +1184,7 @@ impl Reconciler {
         // Heard down and still down: kept until it is up or gone.
         self.down
             .retain(|index| observed.indexed(*index).is_some_and(|link| !link.up));
-        let own = |departure: &Departure| {
+        let own = |departure: &Record| {
             matches!(departure.root.0, Planned::Link { .. })
                 && departure
                     .root
@@ -1267,7 +1203,12 @@ impl Reconciler {
             let flushed = match planned {
                 Planned::Route(_) => true,
                 Planned::Address(address) => address.local.family() == Family::Ipv6,
-                Planned::Link { .. } | Planned::Rule(_) => false,
+                Planned::Link { .. }
+                | Planned::Rule(_)
+                | Planned::Setting(_)
+                | Planned::Offload(_)
+                | Planned::Country(_)
+                | Planned::Radio(_) => false,
             };
             !(flushed
                 && incarnation.link.is_some_and(|link| risen.contains(&link))
@@ -1286,8 +1227,9 @@ impl Reconciler {
         }
         let every = Planned::every(intended);
         self.held.retain(|planned, _| every.contains(planned));
+        self.asked.retain(|planned| every.contains(planned));
         let previous = std::mem::take(&mut self.departures);
-        let mut departures: Vec<Departure> = Vec::new();
+        let mut departures: Vec<Record> = Vec::new();
         for departed in last.departed {
             let root = root_of(&departed, &previous, &departures);
             match departures
@@ -1295,7 +1237,7 @@ impl Reconciler {
                 .find(|departure| departure.root == root)
             {
                 Some(departure) => departure.departed.push(departed),
-                None => departures.push(Departure {
+                None => departures.push(Record {
                     root,
                     departed: vec![departed],
                     taken: Vec::new(),
@@ -1320,7 +1262,7 @@ impl Reconciler {
                 .extend(its.into_iter().map(|(_, waits)| waits));
             taken = rest;
         }
-        let open: Vec<Departure> = previous
+        let open: Vec<Record> = previous
             .iter()
             .filter(|before| {
                 carried
@@ -1363,6 +1305,7 @@ impl Reconciler {
         pass.waiting = last.waiting;
         pass.absent = last.absent;
         pass.missing = last.missing;
+        pass.findings = last.findings;
         pass.departures.clone_from(&departures);
         self.departures = departures;
     }
@@ -1376,8 +1319,8 @@ impl Reconciler {
 /// something already departed is a departure of its own, said as it begins.
 fn root_of(
     departed: &Departed,
-    previous: &[Departure],
-    departures: &[Departure],
+    previous: &[Record],
+    departures: &[Record],
 ) -> (Planned, Incarnation) {
     let open = previous.iter().find(|before| {
         before.contains(&departed.planned, departed.incarnation)
@@ -1390,8 +1333,12 @@ fn root_of(
         // An address's or a route's link is the one it was held on; a
         // link's master or parent goes by its name.
         let index = match departed.planned {
-            Planned::Address(_) | Planned::Route(_) => departed.incarnation.link,
-            Planned::Link { .. } | Planned::Rule(_) => None,
+            Planned::Address(_) | Planned::Route(_) | Planned::Setting(_) | Planned::Offload(_) => {
+                departed.incarnation.link
+            }
+            Planned::Link { .. } | Planned::Rule(_) | Planned::Country(_) | Planned::Radio(_) => {
+                None
+            }
         };
         departures
             .iter()

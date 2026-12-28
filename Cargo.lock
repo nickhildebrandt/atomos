@@ -2965,6 +2965,7 @@ name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-catalogue",
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
@@ -2980,6 +2981,7 @@ dependencies = [
  "atomos-peer",
  "atomos-pppoe",
  "atomos-secret",
+ "atomos-status",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
@@ -4855,6 +4857,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-netlink",
  "atomos-network-manager",
+ "atomos-network-plan",
  "atomos-oci",
  "atomos-output",
  "atomos-pgwire",
