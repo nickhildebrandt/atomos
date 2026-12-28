@@ -24,8 +24,8 @@
 //! device's there is to have (Q-159).
 
 use super::{
-    Addressed, Breaker, Check, Expectation, Level, LinkLayer, Origin, kernel_setting, quoted,
-    setting_written, unreachable,
+    Addressed, Breaker, Check, Expectation, Level, LinkLayer, Origin, Outcome, kernel_setting,
+    quoted, setting_written, unreachable,
 };
 use crate::error::Location;
 use crate::schema::Config;
@@ -162,7 +162,8 @@ fn written(config: &Config, (whole, project): Field, at: Option<Location>) -> Or
 /// What the prober asks as each device whose pair the build made, with the
 /// file it was handed (Q-159): that it joins, and -- where it sends
 /// everything through the tunnel -- that it reaches the world, this machine
-/// its way out (Q-197). Broken by taking the device off the tunnel `device`.
+/// its way out (Q-197). Broken by taking the device off the tunnel `device`,
+/// which then leaves its handshake unanswered.
 fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation> {
     let network = &access.network.value;
     let mut out = Vec::new();
@@ -170,6 +171,7 @@ fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation>
         let breaker = Breaker::WireguardPeerRemoved {
             device: device.to_owned(),
             key: peer.public_key().to_owned(),
+            outcome: Outcome::Silent,
         };
         out.push(Expectation {
             breaker: breaker.clone(),
@@ -214,6 +216,7 @@ fn the_tests_own(config: &Config, access: &WireGuard, device: &str) -> Option<Ex
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(device)),
             mends: again(device),
+            outcome: Outcome::Otherwise,
         },
         id: format!("wireguard:test_peer/{}", access.network.value),
         level: Level::Two,
@@ -244,6 +247,7 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(device)),
             mends: again(device),
+            outcome: Outcome::Otherwise,
         },
         id: format!("wireguard:up/{network}"),
         level: Level::Three,
@@ -269,10 +273,12 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
     // network.
     for peer in &access.peers.value {
         out.push(Expectation {
-            // The machine answering for nobody on the network.
+            // The machine answering for nobody on the network: asked for the
+            // peer, the wire hears nothing back.
             breaker: Breaker::Commands {
                 breaks: setting_written(&format!("net/ipv4/conf/{network}/proxy_arp"), "0"),
                 mends: setting_written(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
+                outcome: Outcome::Silent,
             },
             id: format!("wireguard:answered_for/{network}/{}", peer.name.value),
             level: Level::Four,

@@ -10,6 +10,7 @@ use atomos_config::expectations::{
     UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
     udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
@@ -124,9 +125,8 @@ fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
     assert_eq!(kernel.level, Level::Three);
     // Broken by blocking it again, the driver its own mount loaded taken
     // out; mended by taking the block away.
-    let Breaker::Commands { breaks, mends } = &kernel.breaker else {
-        panic!("broken by its module's commands");
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&kernel.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(
         breaks.starts_with("printf 'blacklist udf\\n' > "),
         "{breaks}"
@@ -285,9 +285,8 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
         panic!("a file claim");
     };
     assert!(KERNEL_COMMAND_LINE.contains(&format!("kfence.sample_interval={content}").as_str()));
-    let Breaker::Commands { breaks, mends } = &kfence.breaker else {
-        panic!("a breaker of its own");
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&kfence.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(breaks, &format!("echo 0 > {path}"));
     assert_eq!(mends, &format!("echo {content} > {path}"));
     // The rest are read once, as the kernel boots.
@@ -382,9 +381,8 @@ fn every_image_claims_no_snakeoil_pair_and_one_placed_breaks_it() {
         assert!(argv[2].contains(asked), "{asked:?} in {}", argv[2]);
     }
     assert!(!argv[2].contains("Package: ssl-cert"), "on every image");
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
-        panic!("broken by its module's commands: {:?}", claim.breaker);
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(breaks, "touch /etc/ssl/certs/ssl-cert-snakeoil.pem");
     assert_eq!(mends, "rm -f /etc/ssl/certs/ssl-cert-snakeoil.pem");
 }
@@ -425,9 +423,8 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
                 ),
             ]
         );
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
-            panic!("broken by a drop-in: {:?}", claim.breaker);
-        };
+        let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
+        assert_eq!(outcome, Outcome::Otherwise);
         let file = format!("'/run/systemd/system/{unit}.d/atomos-broken.conf'");
         assert!(breaks.contains(&file), "{breaks}");
         assert!(
@@ -509,6 +506,7 @@ fn every_image_holds_io_uring_s_switch_at_2_and_claims_its_refusal_to_root_and_t
             Breaker::Commands {
                 breaks: "sysctl -q -w 'kernel.io_uring_disabled=0'".to_owned(),
                 mends: "sysctl -q -w 'kernel.io_uring_disabled=2'".to_owned(),
+                outcome: Outcome::Otherwise,
             }
         );
     }
@@ -585,9 +583,8 @@ fn every_image_claims_a_unit_lets_the_helpers_its_program_confines_lay_their_lay
         ] {
             assert!(argv.iter().any(|word| word == wall), "{wall}: {argv:?}");
         }
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
-            panic!("broken by a drop-in: {:?}", claim.breaker);
-        };
+        let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
+        assert_eq!(outcome, Outcome::Otherwise);
         let file = format!("'/run/systemd/system/{unit}.service.d/atomos-broken.conf'");
         assert!(breaks.contains(&file), "{breaks}");
         assert!(
@@ -811,9 +808,8 @@ fn a_periodic_package_job_is_claimed_disabled_or_gone_with_the_tooling() {
                  \"$(systemctl is-enabled '{unit}')\" = disabled"
             )
         );
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
-            panic!("broken by commands: {:?}", claim.breaker);
-        };
+        let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
+        assert_eq!(outcome, Outcome::Otherwise);
         assert!(
             breaks.starts_with(&format!(
                 "{{ test \"$(systemctl show -P LoadState '{unit}')\" != not-found || printf"
@@ -914,9 +910,8 @@ fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_
         claim.level,
         atomos_config::expectations::Level::Three
     ));
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
-        panic!("broken by commands: {:?}", claim.breaker);
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(
         breaks.starts_with(
             "printf '%s\\n' '[Service]\nType=oneshot\nExecStart=/bin/true' > \
@@ -1010,7 +1005,7 @@ fn every_service_unit_systemd_knows_is_claimed_stopped_by_a_signal_that_reaches_
         claim.level,
         atomos_config::expectations::Level::Three
     ));
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);
     };
     assert_eq!(
@@ -1483,6 +1478,7 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
             Breaker::Commands {
                 breaks: format!("systemctl unmask --quiet {}", quoted(unit)),
                 mends: format!("systemctl mask --quiet {}", quoted(unit)),
+                outcome: Outcome::Otherwise,
             }
         );
     }
@@ -1507,9 +1503,8 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
             }
         );
         // Broken by a glob imported again, over the unit the claim asks.
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
-            panic!("a breaker of commands: {:?}", claim.breaker);
-        };
+        let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
+        assert_eq!(outcome, Outcome::Otherwise);
         assert!(
             breaks.contains(&format!("/run/systemd/system/{}.d", import.unit))
                 && breaks.contains("ImportCredential=atomos.broken.*")
@@ -1585,7 +1580,12 @@ fn every_image_claims_the_importers_it_does_not_carry_absent_with_a_breaker_each
             }
         );
         assert_eq!(claim.level, Level::Two);
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Otherwise,
+        } = &claim.breaker
+        else {
             panic!("a breaker of commands: {:?}", claim.breaker);
         };
         assert!(
@@ -1632,7 +1632,12 @@ fn every_image_claims_no_login_on_any_console_and_a_breaker_for_each() {
     };
     assert_eq!(argv.last().map(String::as_str), Some("NAutoVTs"));
     assert_eq!(needle, "u 0");
-    let Breaker::Commands { breaks, mends } = &held.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome: Outcome::Otherwise,
+    } = &held.breaker
+    else {
         panic!("{:?}", held.breaker);
     };
     assert!(
@@ -1761,7 +1766,7 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
         argv,
         &["/usr/lib/atomos/atomos-testd", "manager-out-of-reach"]
     );
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);
     };
     assert_eq!(

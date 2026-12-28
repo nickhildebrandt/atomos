@@ -55,6 +55,10 @@ pub enum Came {
     Failed,
     /// It held while broken, which proves nothing.
     Held,
+    /// It failed while broken, but not as the fault its breaker planted
+    /// makes it fail: it shows nothing of its breaker, and the claim stays
+    /// unproven (M3.226).
+    Unproven,
     /// It did not hold again once mended, or could not be broken: the
     /// breaker is wrong.
     Unmended,
@@ -68,9 +72,10 @@ pub enum Came {
 
 impl Came {
     /// Every way a claim comes out.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Failed,
         Self::Held,
+        Self::Unproven,
         Self::Unmended,
         Self::None,
         Self::Unheld,
@@ -82,6 +87,7 @@ impl Came {
         match self {
             Self::Failed => "failed",
             Self::Held => "held",
+            Self::Unproven => "unproven",
             Self::Unmended => "unmended",
             Self::None => "none",
             Self::Unheld => "unheld",

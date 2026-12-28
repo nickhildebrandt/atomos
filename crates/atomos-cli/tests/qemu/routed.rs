@@ -207,7 +207,10 @@ fn the_keas_started_again_serve(
     let leased = "networks:up/guests";
     let patience = Timeout::Scenario;
     let broke = client.broke(leased, patience);
-    assert_eq!(broke.trim_end(), format!("TESTD broke {leased}"));
+    assert!(
+        broke.starts_with(&format!("TESTD broke {leased} ")),
+        "{broke}"
+    );
     let down = client.asked_once(leased, patience);
     assert!(
         down.starts_with(&format!("TESTD failed {leased} [")),

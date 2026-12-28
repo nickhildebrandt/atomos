@@ -12,6 +12,7 @@ use atomos_config::expectations::{self, Breaker, Check};
 use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, SETTINGS, UNIT};
 use atomos_config::schema::vault::GIVE;
 use atomos_modulekit::sources::Sources;
+use atomos_test_world::answer::Outcome;
 
 use common::files::text;
 use common::sandboxes::Recording;
@@ -113,9 +114,16 @@ fn the_record_is_broken_by_an_address_the_program_says_it_kept() {
                 domain: "office.example.com".to_owned()
             }
         );
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             panic!("{claim:?}");
         };
+        // The record kept says another address: another answer.
+        assert_eq!(*outcome, Outcome::Otherwise);
         let said = format!(
             "atomos-dyndns: {}",
             atomos_dyndns::kept("office.example.com", "192.0.2.200")

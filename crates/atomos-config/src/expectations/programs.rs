@@ -390,7 +390,7 @@ const SHELL: &str = "sh";
 pub fn run_by(expectation: &Expectation) -> Result<BTreeSet<String>, Unread> {
     let mut found = BTreeSet::new();
     checked(&expectation.check, &mut found)?;
-    if let Breaker::Commands { breaks, mends } = &expectation.breaker {
+    if let Breaker::Commands { breaks, mends, .. } = &expectation.breaker {
         shell_runs(breaks, &mut found)?;
         shell_runs(mends, &mut found)?;
     }
@@ -404,7 +404,7 @@ pub fn run_by(expectation: &Expectation) -> Result<BTreeSet<String>, Unread> {
 #[must_use]
 pub fn scripts(expectation: &Expectation) -> Vec<(&'static str, Cow<'_, str>)> {
     let mut found = checked_scripts(&expectation.check);
-    if let Breaker::Commands { breaks, mends } = &expectation.breaker {
+    if let Breaker::Commands { breaks, mends, .. } = &expectation.breaker {
         found.extend([(SHELL, breaks.into()), (SHELL, mends.into())]);
     }
     found
@@ -2592,6 +2592,7 @@ mod tests {
             Breaker::Commands {
                 breaks: "mv f g".to_owned(),
                 mends: "mv g f".to_owned(),
+                outcome: super::super::Outcome::Otherwise,
             },
         );
         assert_eq!(

@@ -21,7 +21,7 @@ use common::claims::claim;
 /// What a breaker breaks with and mends with.
 fn commands(breaker: &Breaker) -> (&str, &str) {
     match breaker {
-        Breaker::Commands { breaks, mends } => (breaks, mends),
+        Breaker::Commands { breaks, mends, .. } => (breaks, mends),
         other => panic!("not the module's own breaker: {other:?}"),
     }
 }

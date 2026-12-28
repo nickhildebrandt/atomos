@@ -6,7 +6,7 @@
 //! answering every atomos program that asks it for a record -- its daemon
 //! held to the confinement systemd ships it with (decision 0317 point 6).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Why};
 
 /// The user database's multiplexer, which every atomos program asks.
 const MULTIPLEXER: &str = "/run/systemd/userdb/io.systemd.Multiplexer";
@@ -48,6 +48,7 @@ pub(super) fn derive() -> Vec<Expectation> {
                          '/^passwd:/s/ systemd//' /etc/nsswitch.conf"
                     .to_owned(),
                 mends: "cp /run/atomos-nsswitch.kept /etc/nsswitch.conf".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "nss:asked".to_owned(),
             level: Level::Two,

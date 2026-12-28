@@ -57,7 +57,7 @@ use atomos_brake::limits::Scope;
 use atomos_tpm_model::NvIndex;
 
 use super::delivery::THE_COMMAND_LINE;
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::schema::Config;
 use crate::schema::update::{
     BRAKE, BRAKE_CLOCK, FALLBACK, FLOOR, FLOOR_CLAIM, FLOOR_EPOCH_DAY, FLOOR_READ_COUNT,
@@ -208,6 +208,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: "mv /run/systemd/volatile-root /run/atomos-broken-volatile-root".to_owned(),
                 mends: "mv /run/atomos-broken-volatile-root /run/systemd/volatile-root".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "updates:slot".to_owned(),
             level: Level::Two,
@@ -232,6 +233,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 mends: ". /usr/lib/os-release && mv /efi/EFI/Linux/atomos_$IMAGE_VERSION+0-3.efi \
                         /efi/EFI/Linux/atomos_$IMAGE_VERSION.efi"
                     .to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "updates:blessed".to_owned(),
             level: Level::Three,
@@ -340,6 +342,7 @@ fn anchor_indices(origin: Origin) -> Expectation {
             mends: format!(
                 "{SETUP_PROGRAM} {SETUP_NV} {SETUP_NV_OWN} {FOREIGN_KEPT} && rm {FOREIGN_KEPT}"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "updates:anchor_indices".to_owned(),
         level: Level::Two,
@@ -689,6 +692,7 @@ fn floored(origin: Origin, settable: bool) -> Expectation {
         breaker: Breaker::Commands {
             breaks: RENAMED.to_owned(),
             mends: NAMED_AGAIN.to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: FLOOR_CLAIM.to_owned(),
         level: Level::Three,
@@ -737,6 +741,7 @@ fn recorded(origin: Origin, settable: bool) -> Expectation {
                 "if [ -e {RENAMED_INSTEAD} ]; then rm {RENAMED_INSTEAD} && {NAMED_AGAIN}; else \
                  {SETUP_PROGRAM} {SETUP_NV} {SETUP_NV_RESTORE} {RECORD_KEPT} && rm {RECORD_KEPT}; fi"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "updates:recorded".to_owned(),
         level: Level::Three,
@@ -939,6 +944,7 @@ fn pinned_to_nothing(origin: Origin) -> Expectation {
                      echo 'default @saved' > /efi/loader/loader.conf"
                 .to_owned(),
             mends: "rm /efi/loader/loader.conf".to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: "updates:unpinned".to_owned(),
         level: Level::Two,
@@ -1038,7 +1044,7 @@ mod tests {
     use atomos_brake::class::Class;
     use atomos_tpm_model::NvIndex;
 
-    use super::super::{Breaker, Check};
+    use super::super::{Breaker, Check, Outcome};
     use super::{
         Asked, Floored, Half, ON_THE_MACHINE, blessed, checks_fall_back_asked, floor_held,
         on_the_machine,
@@ -1879,9 +1885,16 @@ esac
             0o755,
         );
         let claim = super::recorded(crate::expectations::Origin::defaulted("update"), true);
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             panic!("{:?}", claim.breaker);
         };
+        // A record lowered is another answer of the floor's script.
+        assert_eq!(*outcome, Outcome::Otherwise);
         let kept = at.join("kept");
         let renamed = at.join("renamed");
         let instead = at.join("instead");
@@ -2503,9 +2516,15 @@ esac
         assert_eq!(writer.id, "updates:writer");
         assert_eq!(writer.origin.field(), "administrators");
         assert_eq!(writer.origin.line(), Some(7));
-        let Breaker::Commands { breaks, mends } = &writer.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &writer.breaker
+        else {
             panic!("{:?}", writer.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         // Its drop-in, written as every breaker's is, takes the namespace
         // back.
         assert!(
@@ -2561,9 +2580,13 @@ esac
             "{}",
             argv[4]
         );
-        let Breaker::Commands { breaks, .. } = &falls_back.breaker else {
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &falls_back.breaker
+        else {
             panic!("{:?}", falls_back.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.contains("boot-complete.target.d")
                 && breaks.contains("Requires=systemd-journald.service")
@@ -2594,9 +2617,15 @@ esac
             "{}",
             argv[4]
         );
-        let Breaker::Commands { breaks, mends } = &recorded.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &recorded.breaker
+        else {
             panic!("{:?}", recorded.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         // Lowered and written back by the test's stand-in for atomos
         // Setup; where it kept nothing, the version's day, as
         // `updates:floor`'s.
@@ -2649,6 +2678,7 @@ esac
                 mends: "/usr/lib/atomos/atomos-test-setup nv own /run/atomos-broken-anchor-index \
                         && rm /run/atomos-broken-anchor-index"
                     .to_owned(),
+                outcome: Outcome::Otherwise,
             }
         );
         // No vault opened at boot: nothing pushed to it.
@@ -2674,9 +2704,15 @@ esac
         let broken: Vec<(&str, String)> = hardware
             .iter()
             .map(|claim| {
-                let Breaker::Commands { breaks, .. } = &claim.breaker else {
+                let Breaker::Commands {
+                    breaks, outcome, ..
+                } = &claim.breaker
+                else {
                     panic!("{:?}", claim.breaker);
                 };
+                // A record the machine contradicts, or none, is another
+                // answer of the reader's.
+                assert_eq!(*outcome, Outcome::Otherwise, "{}", claim.id);
                 (claim.id.as_str(), breaks.clone())
             })
             .collect();

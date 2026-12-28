@@ -6,7 +6,7 @@
 //! whether the unit runs (decision 0224). The scan service and the print
 //! service are those.
 
-use super::{Check, Expectation, Level, Origin, Section, dropped_in};
+use super::{Check, Expectation, Level, Origin, Outcome, Section, dropped_in};
 use crate::printing::{PRINTD_SOCKET, PRINTD_UNIT};
 use crate::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
 
@@ -70,7 +70,7 @@ pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
     [
         Expectation {
             // The socket stopped, which nothing then starts the unit by.
-            breaker: super::stopped(socket.clone()),
+            breaker: super::stopped(socket.clone(), Outcome::Otherwise),
             id: format!("hardening:listening/{socket}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),

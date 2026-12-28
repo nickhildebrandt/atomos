@@ -73,7 +73,7 @@
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
 
-use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why};
+use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why};
 use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
 use crate::schema::{Config, FileCopy};
 
@@ -157,6 +157,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 breaker: Breaker::Commands {
                     breaks: format!("mv {path} {aside}"),
                     mends: format!("mv {aside} {path}"),
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("desktop:manual/{page}"),
                 level: Level::Two,
@@ -175,6 +176,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 "mount -t tmpfs -o mode=0755 atomos-broken-applications {APPLICATIONS}"
             ),
             mends: format!("umount {APPLICATIONS}"),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:opens/text/html".to_owned(),
         level: Level::Three,
@@ -190,6 +192,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         breaker: Breaker::Commands {
             breaks: format!("mount -t tmpfs -o mode=0755 atomos-broken-fonts {FONTS}"),
             mends: format!("umount {FONTS}"),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:fonts/scripts".to_owned(),
         level: Level::Three,
@@ -254,6 +257,7 @@ fn session_runs(origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("systemctl stop {unit}"),
             mends: format!("systemctl start {unit}"),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:session".to_owned(),
         level: Level::Three,
@@ -289,6 +293,7 @@ fn app_openable(
         breaker: Breaker::Commands {
             breaks: format!("systemctl --user {manager} mask --runtime --now {unit}"),
             mends: format!("systemctl --user {manager} unmask --runtime {unit}"),
+            outcome: Outcome::Otherwise,
         },
         id: format!("desktop:app/{}", crate::schema::desktop::name(app)),
         level: Level::Three,
@@ -366,6 +371,7 @@ fn undumpable_compositor(origin: Origin) -> Expectation {
                 "cp {path} {readable} && chmod 0755 {readable} && mount --bind {readable} {path}"
             ),
             mends: format!("umount {path} && rm {readable}"),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:compositor/undumpable".to_owned(),
         level: Level::Two,
@@ -393,6 +399,7 @@ fn root_s_compositor(origin: Origin) -> Expectation {
                 atomos_programs::COMPOSITOR.mode()
             ),
             mends: format!("umount {path} && rm {another_s}"),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:compositor/owner".to_owned(),
         level: Level::Two,
@@ -453,6 +460,7 @@ fn no_kiosk_login(origin: Origin) -> Expectation {
                 added.laid(&[(Section::Service, "ExecStart=/bin/true")])
             ),
             mends: format!("rm {} && systemctl daemon-reload", added.file()),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:no-kiosk".to_owned(),
         level: Level::Two,

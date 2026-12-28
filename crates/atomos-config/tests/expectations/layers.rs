@@ -7,6 +7,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{Breaker, Check, Expectation, derive};
+use atomos_test_world::answer::Outcome;
 use indoc::{formatdoc, indoc};
 
 use super::built;
@@ -67,9 +68,13 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
     // reads it to bring the journal there -- every other place's left as it
     // is (the router's and the flagship's breaker runs, 2026-12-25: the
     // pool's tenth beneath the room alone held a rotation of 16 MiB files).
-    let Breaker::Commands { breaks, .. } = &filled.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &filled.breaker
+    else {
         panic!("{:?}", filled.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     let Some(most) = breaks
         .strip_suffix(" && [ -n \"$most\" ] && zfs set reservation=$most data/atomos-journal")
         .and_then(|read| read.strip_prefix("most="))
@@ -1749,9 +1754,13 @@ fn the_memory_attacks_broken_in_the_base_are_held_to_their_own_share() {
     // still meet nothing of the workload's, and the machine lives through
     // it.
     for claim in layered("") {
-        let Breaker::Commands { breaks, .. } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &claim.breaker
+        else {
             continue;
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         let memory = [
             "exhaustion:memory_bomb",
             "exhaustion:memory_files",
@@ -2458,7 +2467,7 @@ fn the_workload_s_pressing_is_broken_by_a_refused_start_and_recorded_by_every_at
         .iter()
         .find(|claim| claim.id == "layers:workload_unpressed")
         .expect("claimed");
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("{:?}", claim.breaker);
     };
     // A unit of the workload whose start the kernel refuses for its
@@ -2600,7 +2609,7 @@ fn the_kill_order_s_breaker_gives_back_the_weight_it_took() {
         .iter()
         .find(|claim| claim.id == "layers:killed_in_order")
         .expect("claimed");
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("{:?}", claim.breaker);
     };
     let at = tempfile::tempdir().expect("a directory");

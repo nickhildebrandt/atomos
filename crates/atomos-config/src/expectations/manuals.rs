@@ -11,7 +11,7 @@
 //! firewall is on every machine this project builds (§12), so its manual page is
 //! the one that is always there to find.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, not_shipped};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Section, not_shipped};
 
 /// What every image promises about its own documentation.
 pub(super) fn derive() -> Vec<Expectation> {
@@ -21,6 +21,7 @@ pub(super) fn derive() -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: "mv /usr/share/man/man8/nft.8.gz /run/atomos-broken-nft.8.gz".to_owned(),
                 mends: "mv /run/atomos-broken-nft.8.gz /usr/share/man/man8/nft.8.gz".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "manuals:readable".to_owned(),
             level: Level::Three,

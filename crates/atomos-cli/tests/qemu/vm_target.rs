@@ -353,14 +353,15 @@ fn killed() -> [String; 2] {
 }
 
 /// The daemon's line in `said` that begins with `beginning` -- its whole
-/// line, or `beginning` with why after a tab -- once it has ended.
+/// line, `beginning` with the outcome a break plants after a space
+/// (M3.226), or with why after a tab -- once it has ended.
 fn daemon_s_line<'a>(said: &'a str, beginning: &str) -> Option<&'a str> {
     said.split_inclusive('\n').find(|line| {
         line.ends_with('\n')
             && (line.trim_end() == beginning
                 || line
                     .strip_prefix(beginning)
-                    .is_some_and(|why| why.starts_with('\t')))
+                    .is_some_and(|why| why.starts_with(['\t', ' '])))
     })
 }
 

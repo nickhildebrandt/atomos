@@ -47,7 +47,7 @@
 
 use atomos_secret::credential::NOT_GIVEN;
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::expectations::reading::{LATE, TESTD, cursor, read, says};
 use crate::expectations::{BROKEN_DROP_IN, CopiedUnit, DropIn, Section, quoted};
 use crate::schema::update::{CREDENTIALS_ASKED, ETCD_CREDENTIALS, RENEWAL};
@@ -189,6 +189,7 @@ fn breaker() -> Breaker {
     Breaker::Commands {
         breaks: drop_in.laid(&[(Section::Service, &one_missing())]),
         mends: drop_in.taken(),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -435,7 +436,7 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs the pinned bash, sh, timeout, cp, rm, rmdir, mkdir, tr, sleep and cat, and the mechanism stage runs it"]
     fn the_uncredentialed_claim_fails_naming_what_was_not_handed_and_leaves_nothing() {
-        let Breaker::Commands { breaks, mends } = breaker() else {
+        let Breaker::Commands { breaks, mends, .. } = breaker() else {
             panic!("the module's own commands");
         };
         let root = tempfile::tempdir().expect("a directory");

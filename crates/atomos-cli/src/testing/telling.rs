@@ -281,7 +281,9 @@ pub(super) fn broken_told(line: &str) -> Option<Told> {
 pub(super) fn told_broken(claim: BrokenClaim) -> Told {
     let (outcome, why) = match claim.broken {
         Broken::Failed(why) => (Outcome::Held, why),
-        Broken::Held(why) | Broken::Unmended(why) | Broken::Unheld(why) => (Outcome::Failed, why),
+        Broken::Held(why) | Broken::Unproven(why) | Broken::Unmended(why) | Broken::Unheld(why) => {
+            (Outcome::Failed, why)
+        }
         Broken::None(why) => (Outcome::Unbuilt, why),
     };
     Told {

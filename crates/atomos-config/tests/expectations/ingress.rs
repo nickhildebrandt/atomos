@@ -5,6 +5,7 @@
 
 use atomos_config::expectations::{Beside, Breaker, Check, Expectation, Flood, Level};
 use atomos_ingress_definition::attachment::Protection;
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -195,6 +196,7 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
             breaks: "rm /run/atomos-ingress/bpf/links/$(cat /sys/class/net/'lan'/iflink)"
                 .to_owned(),
             mends: restarted("lan"),
+            outcome: Outcome::Otherwise,
         }
     );
     assert_eq!(attached.origin.field(), "networks.role");
@@ -225,6 +227,7 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
              && {} && systemctl start 'atomos-kea@lan.service'",
             restarted("lan")
         ),
+        outcome: Outcome::Otherwise,
     };
     for (id, flood) in [
         ("ingress:dhcp_flood/lan", Flood::MadeUp),
@@ -261,6 +264,7 @@ fn the_verdicts_and_the_privilege_are_claimed_once_a_machine() {
         Breaker::Commands {
             breaks: "mount --bind /dev/null /usr/lib/atomos/xdp/ingress.o".to_owned(),
             mends: "umount /usr/lib/atomos/xdp/ingress.o".to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     // No process left holding the right to load a program: broken by a
@@ -276,6 +280,7 @@ fn the_verdicts_and_the_privilege_are_claimed_once_a_machine() {
                      /usr/bin/sleep infinity"
                 .to_owned(),
             mends: "systemctl stop atomos-held-bpf.service".to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
 }
@@ -312,6 +317,7 @@ fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_th
                  systemctl daemon-reload && {}",
                 restarted("lan")
             ),
+            outcome: Outcome::Otherwise,
         }
     );
     // The last VLAN moved to the first, never past the last there is.
@@ -335,9 +341,13 @@ fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_th
           unlock: passphrase
     "};
     let claims = claims_on(last, lone);
-    let Breaker::Commands { breaks, .. } = &claim(&claims, "ingress:judged/lan").breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &claim(&claims, "ingress:judged/lan").breaker
+    else {
         panic!("commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(breaks.contains(" attach 1:lan/1=early,storm\n"), "{breaks}");
 }
 
@@ -374,11 +384,13 @@ fn the_program_on_a_bond_is_taken_off_each_of_its_cards() {
     let claims = atomos_config::expectations::derive(&bonded_router());
     // The VLAN on the bond as the bond itself: each card's link.
     for network in ["lan", "servers"] {
-        let Breaker::Commands { breaks, .. } =
-            &claim(&claims, &format!("ingress:attached/{network}")).breaker
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &claim(&claims, &format!("ingress:attached/{network}")).breaker
         else {
             panic!("commands");
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert_eq!(
             breaks,
             "for card in /sys/class/net/'servers'/lower_*; do rm \
@@ -576,6 +588,7 @@ fn kea_serves_what_the_program_protects_broken_by_its_interface_taken_from_it() 
                     '/run/atomos-broken-kea-lan.made' && ip link delete 'lan'; else systemctl \
                     restart 'atomos-kea@lan.service'; fi"
                 .to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
 }
@@ -622,6 +635,7 @@ fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_each_network_s_upholdin
             restarted("servers"),
             restarted("uplink")
         ),
+        outcome: Outcome::Stopped,
     };
     assert_eq!(late.breaker, held);
     let remade = claim(&claims, "ingress:vlan_remade/lan");
@@ -839,6 +853,7 @@ fn kea_held_back_is_read_off_its_binding_and_broken_by_the_binding_taken_out() {
             mends: "mv '/run/atomos-broken-atomos-kea@lan.service' \
                     '/etc/systemd/system/atomos-kea@lan.service' && systemctl daemon-reload"
                 .to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
 }
@@ -1081,6 +1096,7 @@ fn a_kea_stopped_and_started_again_is_claimed_on_a_vlan_made_again_beside_anothe
                     '/etc/kea/kea-dhcp4-office.conf' && systemctl restart \
                     'atomos-kea@office.service' && systemctl restart 'atomos-kea@lan.service'"
                 .to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     // With neither tagged, no interface is made again: no claim.

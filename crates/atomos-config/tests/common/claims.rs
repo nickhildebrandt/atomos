@@ -2,7 +2,8 @@
 
 //! What a machine built from a file is asked.
 
-use atomos_config::expectations::{Expectation, derive};
+use atomos_config::expectations::{Breaker, Expectation, derive};
+use atomos_test_world::answer::Outcome;
 
 use super::projects::{alone, on};
 
@@ -34,4 +35,20 @@ pub(crate) fn claim<'a>(claims: &'a [Expectation], id: &str) -> &'a Expectation 
                 claims.iter().map(|claim| &claim.id).collect::<Vec<_>>()
             )
         })
+}
+
+/// The commands a module breaks a claim by, `breaker`, the one that mends
+/// it and the outcome its fault makes of the claim (M3.226): the test
+/// that asks for them panics where the breaker is no module's commands, or
+/// commands that take this server's voter.
+pub(crate) fn commands(breaker: &Breaker) -> (&str, &str, Outcome) {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = breaker
+    else {
+        panic!("no module's commands: {breaker:?}");
+    };
+    (breaks, mends, *outcome)
 }

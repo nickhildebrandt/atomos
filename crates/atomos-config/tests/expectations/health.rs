@@ -4,6 +4,7 @@
 //! records written, read and journalled (decision 0250).
 
 use atomos_config::expectations::{Breaker, Check, Level, Stopped, Why};
+use atomos_test_world::answer::Outcome;
 
 use super::check_of;
 use super::common::claims::claims;
@@ -35,7 +36,11 @@ fn the_hardware_s_claims_ask_the_running_watch_and_its_own_verdict() {
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("no claim {id}"))
             .breaker;
-        assert_eq!(*breaker, Breaker::Stopped(Stopped::units([unit])), "{id}");
+        assert_eq!(
+            *breaker,
+            Breaker::Stopped(Stopped::units([unit], Outcome::Otherwise)),
+            "{id}"
+        );
     }
     for (id, words) in [
         (
@@ -106,9 +111,15 @@ fn breaker_of(id: &str) -> (String, String) {
         .iter()
         .find(|claim| claim.id == id)
         .unwrap_or_else(|| panic!("no claim {id}"));
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &claim.breaker
+    else {
         panic!("{id} has commands that break it");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     (breaks.clone(), mends.clone())
 }
 

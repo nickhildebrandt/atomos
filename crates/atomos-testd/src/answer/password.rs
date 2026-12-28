@@ -21,11 +21,10 @@ pub(super) fn locked(shadow: &Path, account: &str) -> Answer {
     let text = match std::fs::read_to_string(shadow) {
         Ok(text) => text,
         Err(error) => {
-            return Answer::Failed(format!(
-                "{} cannot be read: {}",
-                shadow.display(),
-                said(&error)
-            ));
+            return Answer::failed_by(
+                error.kind(),
+                format!("{} cannot be read: {}", shadow.display(), said(&error)),
+            );
         }
     };
     // An entry of the name alone has no password field, and fails as an

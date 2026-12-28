@@ -6,7 +6,7 @@
 //! read here, not by a claim's script through `awk`, which the image does
 //! not carry (archreview-r26 R26-6).
 
-use crate::answer::{Answer, PATIENCE, output_within};
+use crate::answer::{Answer, PATIENCE, Unran, output_within};
 
 /// The answer to `sshd-reads <keyword> <value> ...`, or `None` where the
 /// claim is of another kind.
@@ -27,14 +27,15 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
 }
 
 /// The answer from what `sshd -T` did: whether it worked, what it printed
-/// and what it said; or why it could not be run.
-fn answered(fields: &[&str], ran: Result<(bool, String, String), String>) -> Answer {
+/// and what it said; or why it could not be run -- not started, another
+/// answer; not ended in its time, no answer (M3.226).
+fn answered(fields: &[&str], ran: Result<(bool, String, String), Unran>) -> Answer {
     match ran {
         Ok((true, printed, _)) => judged(fields, &printed),
         Ok((false, _, said)) => {
             Answer::Failed(format!("sshd -T read no configuration: {}", said.trim()))
         }
-        Err(why) => Answer::Failed(format!("sshd -T could not be run: {why}")),
+        Err(why) => Answer::from(why).reworded(|why| format!("sshd -T could not be run: {why}")),
     }
 }
 
@@ -83,7 +84,7 @@ fn judged(fields: &[&str], printed: &str) -> Answer {
 #[cfg(test)]
 mod tests {
     use super::{about, answered, judged};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, Unran};
 
     const KEY: &str = "/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key";
     const AGENT: &str = "/run/atomos-ssh-host-key-agent/socket";
@@ -159,7 +160,8 @@ mod tests {
             why,
             "sshd -T read no configuration: /etc/ssh/sshd_config: line 3: Bad"
         );
-        let Answer::Failed(why) = answered(&fields, Err("no sshd".to_owned())) else {
+        let unstarted = Err(Unran::Unstarted("no sshd".to_owned()));
+        let Answer::Failed(why) = answered(&fields, unstarted) else {
             panic!("no sshd fails");
         };
         assert_eq!(why, "sshd -T could not be run: no sshd");

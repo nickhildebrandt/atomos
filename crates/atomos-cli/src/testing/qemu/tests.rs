@@ -1896,7 +1896,7 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
     // Said before the line was: not its answer.
     let serial = at.join("serial.log");
     std::fs::write(&serial, BOOTED).expect("written");
-    say(&testd, &["TESTD broke a:b"]);
+    say(&testd, &["TESTD broke a:b otherwise"]);
     let directory = Directory::open(at).expect("the run's directory");
     let listener =
         std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))

@@ -25,8 +25,8 @@ use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Why, kernel_setting, quoted, request_taken,
-    setting_written,
+    Breaker, Check, Expectation, Level, Origin, Outcome, Why, kernel_setting, quoted,
+    request_taken, setting_written,
 };
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::schema::Config;
@@ -274,6 +274,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                 breaker: Breaker::Commands {
                     breaks: setting_written(RECEIVE_BUFFER_MOST, &LARGER_BUFFER.to_string()),
                     mends: setting_written(RECEIVE_BUFFER_MOST, &RECEIVE_BUFFER_ASKED.to_string()),
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("firewall:window_scale/{}/{}", opening.network, opening.port),
                 level: Level::Four,
@@ -341,6 +342,7 @@ fn reputation(config: &Config) -> Vec<Expectation> {
                      @blocked.broken drop"
                 ),
                 mends: PUT_BACK.to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "firewall:blocked/off".to_owned(),
             level: Level::Two,
@@ -375,6 +377,7 @@ fn reputation(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("nft flush set inet atomos {set}"),
                 mends: format!("systemctl start {}.service", crate::threats::SETS),
+                outcome: Outcome::Otherwise,
             },
             id: format!("firewall:blocked/{}", feed.word()),
             level: Level::Four,
@@ -464,6 +467,7 @@ fn narrowed_to_countries(config: &Config) -> Vec<Expectation> {
                      0.0.0.0/0 }}'"
                 ),
                 mends: format!("systemctl start {}.service", crate::threats::SETS),
+                outcome: Outcome::Otherwise,
             },
             id: format!("firewall:countries/{}", service.name.value),
             level: Level::Four,
@@ -531,6 +535,7 @@ fn floored(set: &str, service: &str, origin: Origin) -> Expectation {
                  && mount --bind {OPENED_DECLARATION} {floor}"
             ),
             mends: format!("umount {floor} && rm {OPENED_DECLARATION}"),
+            outcome: Outcome::Otherwise,
         },
         id: format!("firewall:countries/{service}/floor"),
         level: Level::Three,
@@ -710,7 +715,8 @@ fn answered_afar(config: &Config) -> Vec<Expectation> {
 /// drops what came by `way`. The first way out's as much as any: with the
 /// mark taken off instead, the check would ask the tables asked of what
 /// bears no mark, whose default route is the first's, and bite every way
-/// but the first. Mended by atomos's table put back.
+/// but the first. Mended by atomos's table put back. Its claim meets no
+/// answer: the handshake from afar is dropped as it arrives.
 fn marked_as_another(way: &str, table: u32) -> Breaker {
     Breaker::Commands {
         breaks: format!(
@@ -722,6 +728,7 @@ fn marked_as_another(way: &str, table: u32) -> Breaker {
             quoted(&format!("\"{way}\"")),
         ),
         mends: PUT_BACK.to_owned(),
+        outcome: Outcome::Silent,
     }
 }
 
@@ -730,13 +737,16 @@ fn marked_as_another(way: &str, table: u32) -> Breaker {
 const MARKING: &str = "meta mark set iifname";
 
 /// atomos's table saved and the rules of `chain` that hold `needle` taken
-/// out, by their handles -- mended by the table put back.
+/// out, by their handles -- mended by the table put back. Its claim meets
+/// another answer, as [`without_rules_of`]'s does.
 fn without_rules(chain: &str, needle: &str) -> Breaker {
     without_rules_of(&[(chain, needle)])
 }
 
 /// atomos's table saved and, of each chain, the rules that hold its needle
-/// taken out, by their handles -- mended by the table put back.
+/// taken out, by their handles -- mended by the table put back. Its claim
+/// meets another answer: a ruleset without the rules, or what a packet they
+/// would have dropped or kept from the tracker is answered with.
 fn without_rules_of(chains: &[(&str, &str)]) -> Breaker {
     let taken: Vec<String> = chains
         .iter()
@@ -752,6 +762,7 @@ fn without_rules_of(chains: &[(&str, &str)]) -> Breaker {
     Breaker::Commands {
         breaks: format!("{SAVE} && {}", taken.join(" && ")),
         mends: PUT_BACK.to_owned(),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -766,6 +777,7 @@ fn table(wanted: &str, origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("echo 65536 > {table}"),
             mends: format!("{wanted}; echo \"$entries\" > {table}"),
+            outcome: Outcome::Otherwise,
         },
         id: "firewall:connection_table".to_owned(),
         level: Level::Three,
@@ -804,6 +816,7 @@ fn accounting(origin: Origin) -> Expectation {
                 "sysctl -q -w {}",
                 ACCOUNTED.map(|key| format!("{key}=1")).join(" ")
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "firewall:tracking/accounted".to_owned(),
         level: Level::Three,
@@ -909,6 +922,7 @@ fn thresholds(wanted: &str, proxied: &[crate::filtering::Proxied], origin: Origi
                 "{SAVE} && {{ echo 'delete table inet atomos'; sed 's|^\\(\t*rate over \\)[0-9]*/second$|\\11/second|' {SAVED}; }} | nft -f -"
             ),
             mends: PUT_BACK.to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: "firewall:handshake_thresholds".to_owned(),
         level: Level::Three,
@@ -991,6 +1005,7 @@ fn before_the_network() -> Expectation {
             mends: format!(
                 "mv /run/atomos-broken-ordering.conf {ordered} && systemctl daemon-reload"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "firewall:before_the_network".to_owned(),
         level: Level::Two,
@@ -1154,6 +1169,7 @@ const BROKEN_DHCP: &str = "atomos-broken-dhcp.service";
 /// daemon's server takes port 67 on the network's device, which a Kea's own
 /// socket would share; and started again once the daemon's server is gone.
 /// A network served is one with an address, which the check step saw to.
+/// Its claim, that nothing answers there, meets another answer: the offer.
 fn pooled(target: &str, fixed: Fixed, kea: &[String]) -> Breaker {
     let own = fixed.host();
     let network = u32::from(fixed.first());
@@ -1169,10 +1185,14 @@ fn pooled(target: &str, fixed: Fixed, kea: &[String]) -> Breaker {
     );
     let mends = format!("{{ systemctl stop {BROKEN_DHCP} || :; }} && {PUT_BACK}");
     if kea.is_empty() {
-        Breaker::Commands { breaks, mends }
+        Breaker::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Otherwise,
+        }
     } else {
         Breaker::Stopped(
-            super::Stopped::units(kea.iter().cloned())
+            super::Stopped::units(kea.iter().cloned(), Outcome::Otherwise)
                 .then(breaks)
                 .mended_first_by(mends),
         )
@@ -1465,6 +1485,7 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
                          rule inet atomos input {unnarrowed}broken '{{ ip saddr }}' accept"
                     ),
                     mends: PUT_BACK.to_owned(),
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("firewall:not_beyond/{name}/{protocol}/{port}"),
                 level: Level::Two,
@@ -1510,6 +1531,7 @@ fn clients(config: &Config) -> Vec<Expectation> {
                 Isolation::Clients => Breaker::Commands {
                     breaks: format!("{SAVE} && nft insert rule inet atomos forward {needle}"),
                     mends: PUT_BACK.to_owned(),
+                    outcome: Outcome::Otherwise,
                 },
             },
             id: format!("networks:isolation/{name}"),
@@ -1602,6 +1624,7 @@ fn reached_apart(config: &Config) -> Vec<Expectation> {
                         quoted(&format!("\"{from}\""))
                     ),
                     mends: PUT_BACK.to_owned(),
+                    outcome: Outcome::Silent,
                 },
                 id: format!("networks:reached_apart/{from}/tcp/{port}"),
                 level: Level::Four,
@@ -1643,11 +1666,13 @@ const PUT_BACK: &str = "{ echo 'add table inet atomos'; echo 'delete table inet 
                         /run/atomos-broken.nft; } | nft -f -";
 
 /// A breaker that takes atomos's table away, and loads it again as it was
-/// (Q-230).
+/// (Q-230): its claim, a ruleset asked of `nft`, meets another answer, one
+/// without atomos's table.
 fn flushed() -> Breaker {
     Breaker::Commands {
         breaks: format!("{SAVE} && nft delete table inet atomos"),
         mends: PUT_BACK.to_owned(),
+        outcome: Outcome::Otherwise,
     }
 }
 

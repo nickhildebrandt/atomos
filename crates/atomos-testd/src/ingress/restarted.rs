@@ -44,7 +44,7 @@ use std::time::Duration;
 
 use super::held::throughout;
 use super::units::{Kea, PACE, Pace, Units, answered, undisturbed, within};
-use crate::answer::Answer;
+use crate::answer::{Answer, Failing, Outcome};
 
 /// The kind it answers.
 pub(crate) const KIND: &str = "dhcp-restarted";
@@ -145,35 +145,43 @@ struct Made {
 
 /// The state made, the port beside held throughout and let go, and both
 /// put back; each Kea on its own interface alone before and after -- and,
-/// where it held, what was observed.
+/// where it held, what was observed; where it did not, how ([`Failing`]):
+/// a stopped unit where a Kea it reads does not run before.
 fn restarted(
     interface: &str,
     scripts: &Scripts<'_>,
     units: &mut dyn Units,
     pace: &Pace,
-) -> Result<String, String> {
+) -> Result<String, Failing> {
     let beside = scripts.beside.network;
-    let (before, indices) = settled(units, pace, &[interface, beside], |_| None)
-        .map_err(|why| format!("before the Kea of {beside} is kept trying: {why}"))?;
+    let (before, indices) =
+        settled(units, pace, &[interface, beside], |_| None).map_err(|why| {
+            why.reworded(|why| format!("before the Kea of {beside} is kept trying: {why}"))
+        })?;
     let (Some(first), Some(index)) = (before.get(interface), indices.get(interface)) else {
-        return Err(format!(
-            "the Kea of {interface} does not run before its VLAN is made again"
+        return Err(Failing::new(
+            Outcome::Stopped,
+            format!("the Kea of {interface} does not run before its VLAN is made again"),
         ));
     };
     if !before.contains_key(beside) {
-        return Err(format!(
-            "the Kea of {beside} does not run before it is kept trying"
+        return Err(Failing::new(
+            Outcome::Stopped,
+            format!("the Kea of {beside} does not run before it is kept trying"),
         ));
     }
     if let Err(why) = units.run(scripts.beside.stopping) {
         let _ = units.run(scripts.beside.starting);
-        return Err(format!("the Kea of {beside} was not stopped: {why}"));
+        return Err(why.reworded(|why| format!("the Kea of {beside} was not stopped: {why}")));
     }
     let held = match units.hold(scripts.beside.address) {
         Ok(held) => held,
         Err(why) => {
             let _ = units.run(scripts.beside.starting);
-            return Err(format!("the port of {beside} was not held: {why}"));
+            return Err(Failing::new(
+                Outcome::Otherwise,
+                format!("the port of {beside} was not held: {why}"),
+            ));
         }
     };
     let mut made = Made::default();
@@ -190,7 +198,7 @@ fn restarted(
     // the network unserved once its own is started again.
     watched
         .map_err(|why| match put.as_ref().err() {
-            Some(then) => format!("{why}; and then {then}"),
+            Some(then) => why.reworded(|why| format!("{why}; and then {then}")),
             None => why,
         })
         .and(put)
@@ -213,7 +221,7 @@ fn make(
     scripts: &Scripts<'_>,
     (units, made): (&mut dyn Units, &mut Made),
     pace: &Pace,
-) -> Result<(), String> {
+) -> Result<(), Failing> {
     let beside = scripts.beside.network;
     let waited = Pace {
         patience: pace.patience.min(WAITED),
@@ -221,27 +229,34 @@ fn make(
     };
     units
         .run(scripts.taking_down)
-        .map_err(|why| format!("{interface} was not taken down: {why}"))?;
+        .map_err(|why| why.reworded(|why| format!("{interface} was not taken down: {why}")))?;
     made.down = true;
     within(&waited, || {
         Ok(units.index(interface).is_none().then_some(()))
     })
-    .map_err(|why| format!("{interface} was not gone once taken down: {why}"))?;
-    let cursor = units
-        .cursor()
-        .map_err(|why| format!("the journal was not read: {why}"))?;
-    units
-        .run(scripts.beside.starting)
-        .map_err(|why| format!("the Kea of {beside} was not started with its port held: {why}"))?;
+    .map_err(|why| {
+        why.reworded(|why| format!("{interface} was not gone once taken down: {why}"))
+    })?;
+    let cursor = units.cursor().map_err(|why| {
+        Failing::new(
+            Outcome::Otherwise,
+            format!("the journal was not read: {why}"),
+        )
+    })?;
+    units.run(scripts.beside.starting).map_err(|why| {
+        why.reworded(|why| format!("the Kea of {beside} was not started with its port held: {why}"))
+    })?;
     within(&waited, || {
         Ok(units.logged(beside, &cursor, TRIED)?.then_some(()))
     })
     .map_err(|why| {
-        format!("the Kea of {beside} did not try its sockets with its port held: {why}")
+        why.reworded(|why| {
+            format!("the Kea of {beside} did not try its sockets with its port held: {why}")
+        })
     })?;
-    units
-        .run(scripts.bringing_up)
-        .map_err(|why| format!("{interface} was not brought up again: {why}"))?;
+    units.run(scripts.bringing_up).map_err(|why| {
+        why.reworded(|why| format!("{interface} was not brought up again: {why}"))
+    })?;
     made.down = false;
     let (index, invocation) = within(&waited, || {
         let Some(now) = units.index(interface).filter(|now| *now != index) else {
@@ -253,10 +268,14 @@ fn make(
             .filter(|kea| kea.invocation != first.invocation)
             .map(|kea| (now, kea.invocation)))
     })
-    .map_err(|why| format!("{interface} was not brought up again with its Kea on it: {why}"))?;
-    units
-        .run(scripts.stopping)
-        .map_err(|why| format!("the Kea of {interface} was not stopped: {why}"))?;
+    .map_err(|why| {
+        why.reworded(|why| {
+            format!("{interface} was not brought up again with its Kea on it: {why}")
+        })
+    })?;
+    units.run(scripts.stopping).map_err(|why| {
+        why.reworded(|why| format!("the Kea of {interface} was not stopped: {why}"))
+    })?;
     made.stopped = Some(invocation);
     throughout(pace, || {
         let now = units.keas()?;
@@ -290,7 +309,7 @@ fn put_back(
     (before, made): (&BTreeMap<String, Kea>, &Made),
     units: &mut dyn Units,
     pace: &Pace,
-) -> Result<(), String> {
+) -> Result<(), Failing> {
     let beside = scripts.beside.network;
     let up = if made.down {
         units.run(scripts.bringing_up)
@@ -301,9 +320,13 @@ fn put_back(
         .run(scripts.beside.stopping)
         .and_then(|()| units.run(scripts.beside.starting));
     let started = units.run(scripts.starting);
-    up.map_err(|why| format!("{interface} was not brought up again: {why}"))?;
-    again.map_err(|why| format!("the Kea of {beside} was not started again: {why}"))?;
-    started.map_err(|why| format!("the Kea of {interface} was not started again: {why}"))?;
+    up.map_err(|why| why.reworded(|why| format!("{interface} was not brought up again: {why}")))?;
+    again.map_err(|why| {
+        why.reworded(|why| format!("the Kea of {beside} was not started again: {why}"))
+    })?;
+    started.map_err(|why| {
+        why.reworded(|why| format!("the Kea of {interface} was not started again: {why}"))
+    })?;
     let earlier = before.get(beside).map(|kea| kea.invocation.as_str());
     settled(units, pace, &[interface, beside], |now| {
         let anew = |network: &str, old: Option<&str>| match now.get(network) {
@@ -315,7 +338,7 @@ fn put_back(
         };
         anew(interface, made.stopped.as_deref()).or_else(|| anew(beside, earlier))
     })
-    .map_err(|why| format!("once both are put back: {why}"))?;
+    .map_err(|why| why.reworded(|why| format!("once both are put back: {why}")))?;
     undisturbed(units, before, &[interface, beside])
 }
 
@@ -334,13 +357,13 @@ type Settled = (BTreeMap<String, Kea>, BTreeMap<String, u32>);
 /// # Errors
 ///
 /// What was waited for in vain, a Kea on another's interface, or why the
-/// Keas were not seen.
+/// Keas were not seen, as it came to it ([`Failing`]).
 fn settled(
     units: &mut dyn Units,
     pace: &Pace,
     named: &[&str],
     unready: impl Fn(&BTreeMap<String, Kea>) -> Option<String>,
-) -> Result<Settled, String> {
+) -> Result<Settled, Failing> {
     let mut waiting = None;
     within(pace, || {
         let keas = units.keas()?;
@@ -349,7 +372,7 @@ fn settled(
         Ok(waiting.is_none().then_some((keas, indices)))
     })
     .map_err(|why| match waiting {
-        Some(waited) => format!("{waited}: {why}"),
+        Some(waited) => why.reworded(|why| format!("{waited}: {why}")),
         None => why,
     })
 }
@@ -500,7 +523,7 @@ mod tests {
     fn asked(machine: &mut Machine, pace: &Pace) -> String {
         match restarted("guests", &SCRIPTS, machine, pace) {
             Ok(_) => "restarted".to_owned(),
-            Err(why) => why,
+            Err(why) => why.to_string(),
         }
     }
 

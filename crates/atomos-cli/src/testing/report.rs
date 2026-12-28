@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use atomos_config::expectations::OPERATORS_TEST;
 use atomos_test_world::answer::{
-    ATTACK, Answer as Line, Said, Speaker, THE_ATTACK_ROUND, Verdict, suite_of,
+    ATTACK, Answer as Line, Outcome, Said, Speaker, THE_ATTACK_ROUND, Verdict, suite_of,
 };
 use atomos_test_world::broken::Came;
 use atomos_test_world::unescape;
@@ -365,6 +365,10 @@ pub(crate) enum Broken {
     Failed(String),
     /// It held while broken, which proves nothing, and that is why.
     Held(String),
+    /// It failed while broken, but not as the fault its breaker planted
+    /// makes it fail: what was seen, and why -- it shows nothing of its
+    /// breaker, and the claim stays unproven (M3.226).
+    Unproven(String),
     /// It did not hold again once mended, or could not be broken: the
     /// breaker is wrong, and why.
     Unmended(String),
@@ -374,6 +378,15 @@ pub(crate) enum Broken {
     /// was broken, and what it said: a red of its own, which the reds of
     /// the claims broken after it may follow from.
     Unheld(String),
+}
+
+impl Broken {
+    /// Whether the claim was not shown able to fail: it held while broken,
+    /// failed only for another reason, or was not mended -- what fails a
+    /// breaking run.
+    pub(crate) const fn wrong(&self) -> bool {
+        matches!(self, Self::Held(_) | Self::Unproven(_) | Self::Unmended(_))
+    }
 }
 
 /// One claim, and how it came out of being broken.
@@ -404,6 +417,7 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
     let broken = match said.came {
         Came::Failed => Broken::Failed(said.why),
         Came::Held => Broken::Held(said.why),
+        Came::Unproven => Broken::Unproven(said.why),
         Came::Unmended => Broken::Unmended(said.why),
         Came::None => Broken::None(said.why),
         Came::Unheld => Broken::Unheld(said.why),
@@ -489,6 +503,7 @@ pub(crate) fn broken_line(claim: &BrokenClaim) -> String {
     let (came, why) = match &claim.broken {
         Broken::Failed(why) => (Came::Failed, why),
         Broken::Held(why) => (Came::Held, why),
+        Broken::Unproven(why) => (Came::Unproven, why),
         Broken::Unmended(why) => (Came::Unmended, why),
         Broken::None(why) => (Came::None, why),
         Broken::Unheld(why) => (Came::Unheld, why),
@@ -509,6 +524,44 @@ pub(crate) fn broken_line(claim: &BrokenClaim) -> String {
         Some(at) => format!("{line}\tat={at}"),
         None => line,
     }
+}
+
+/// What the daemon said it did to a claim it was told to break (M3.226).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Broke {
+    /// Broken, its fault making this outcome of the claim.
+    To(Outcome),
+    /// Broken, and no outcome its fault makes said -- a breaker said wrong,
+    /// the claim broken all the same: why.
+    Unsaid(String),
+    /// Not broken: why.
+    Not(String),
+}
+
+/// What the daemon's line says it did to the claim `id` told to break it,
+/// where it is its answer to that: `TESTD broke <id> <outcome>` -- broken,
+/// the outcome its fault makes of the claim -- or why it was not, after a
+/// tab -- the daemon's own line, as [`done`] reads it. A line that says it
+/// broke the claim without an outcome, or with a word that names none, is a
+/// breaker said wrong: nothing tells what its fault makes of the claim.
+pub(crate) fn broke(line: &str, id: &str) -> Option<Broke> {
+    let rest = line.strip_prefix("TESTD broke ")?.strip_prefix(id)?;
+    if let Some(why) = rest.strip_prefix('\t') {
+        return Some(Broke::Not(why.to_owned()));
+    }
+    let word = match rest.strip_prefix(' ') {
+        Some(word) => word,
+        None if rest.is_empty() => "",
+        None => return None,
+    };
+    Some(Outcome::read(word).map_or_else(
+        || {
+            Broke::Unsaid(format!(
+                "the daemon said it broke it, and no outcome its fault makes: {word:?}"
+            ))
+        },
+        Broke::To,
+    ))
 }
 
 /// What the daemon's line says it did to the claim `id`, where it is its
@@ -594,12 +647,12 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::Duration;
 
-    use atomos_test_world::answer::Speaker;
+    use atomos_test_world::answer::{Outcome, Speaker};
 
     use super::{
-        Answer, Broken, BrokenClaim, Claim, Given, answered, answers, broken, broken_line,
-        could_not, done, every_broken, held, holds, left_to_the_prober, said_content, said_value,
-        summed_up, tests_in, told_by_the_run,
+        Answer, Broke, Broken, BrokenClaim, Claim, Given, answered, answers, broke, broken,
+        broken_line, could_not, done, every_broken, held, holds, left_to_the_prober, said_content,
+        said_value, summed_up, tests_in, told_by_the_run,
     };
 
     #[test]
@@ -1087,7 +1140,7 @@ mod tests {
             .skip_while(|line| !line.starts_with("TESTD broken "))
             .take_while(|line| line.starts_with("TESTD broken "))
             .collect();
-        assert_eq!(shown.len(), 5, "{shown:?}");
+        assert_eq!(shown.len(), 6, "{shown:?}");
         let said = format!("{}\n{}\n", shown.join("\n"), shown[1]);
         let claim = |id: &str, origin: &str, took: u64, broken, at| BrokenClaim {
             id: id.to_owned(),
@@ -1139,6 +1192,17 @@ mod tests {
                         1_798_134_601_123
                     )
                 },
+                claim(
+                    "system:journal/live",
+                    "journal.storage:3",
+                    65_120,
+                    Broken::Unproven(
+                        "failed, but not for this fault: no answer where its fault makes \
+                         another answer: journalctl --header did not answer within 60 seconds"
+                            .to_owned()
+                    ),
+                    1_798_134_601_300
+                ),
                 claim(
                     "system:root/no_password",
                     "(always):-",
@@ -1209,6 +1273,22 @@ mod tests {
         assert_eq!(claims[0].answer, Answer::Held);
     }
 
+    /// Requirement: M3.226 -- a claim not shown able to fail fails the
+    /// breaking run: held, failed for another reason, or not mended.
+    /// Technique: every variant. Oracle: docs/cli.md's breaking run.
+    #[test]
+    fn only_a_claim_shown_able_to_fail_or_without_a_breaker_passes_the_breaking_run() {
+        for (came, wrong) in [
+            (Broken::Failed(String::new()), false),
+            (Broken::None(String::new()), false),
+            (Broken::Held(String::new()), true),
+            (Broken::Unproven(String::new()), true),
+            (Broken::Unmended(String::new()), true),
+        ] {
+            assert_eq!(came.wrong(), wrong, "{came:?}");
+        }
+    }
+
     #[test]
     fn what_the_prober_held_is_broken_one_claim_at_a_time_and_said_as_the_breaking_run_says_it() {
         // What held, once each and only that -- each by its last answer: a
@@ -1243,7 +1323,7 @@ mod tests {
         );
         // What the image's daemon says it did: done, or not and why -- and
         // nothing about another claim whose id begins the same.
-        assert_eq!(done("TESTD broke a:b", "broke", "a:b"), Some(Ok(())));
+        assert_eq!(done("TESTD mended a:b", "mended", "a:b"), Some(Ok(())));
         assert_eq!(
             done("TESTD mended a:b\tit is not broken", "mended", "a:b"),
             Some(Err("it is not broken".to_owned()))
@@ -1253,11 +1333,40 @@ mod tests {
             None,
             "a console's line is none of the daemon's"
         );
-        assert_eq!(done("TESTD broke a:bc", "broke", "a:b"), None);
+        assert_eq!(done("TESTD mended a:bc", "mended", "a:b"), None);
         // A line of the breaking run is whole, its origin closed.
         assert_eq!(broken("TESTD broken failed a:b [a:1"), None);
         assert_eq!(broken("[ 1.0] TESTD broken failed a:b [a:1]"), None);
         assert_eq!(done("TESTD mended a:b", "broke", "a:b"), None);
+        // Broken, with the outcome its fault makes of the claim
+        // (M3.226): each of the four; why not, after a tab; an
+        // outcome said wrong or not at all, a breaker said wrong; and
+        // nothing about another claim, or another word.
+        for outcome in Outcome::ALL {
+            assert_eq!(
+                broke(&format!("TESTD broke a:b {}", outcome.word()), "a:b"),
+                Some(Broke::To(outcome))
+            );
+        }
+        assert_eq!(
+            broke("[ 3.0] TESTD broke a:b silent", "a:b"),
+            None,
+            "a console's line is none of the daemon's"
+        );
+        assert_eq!(
+            broke("TESTD broke a:b\tit could not be broken: no", "a:b"),
+            Some(Broke::Not("it could not be broken: no".to_owned()))
+        );
+        for (line, word) in [("TESTD broke a:b", ""), ("TESTD broke a:b quiet", "quiet")] {
+            assert_eq!(
+                broke(line, "a:b"),
+                Some(Broke::Unsaid(format!(
+                    "the daemon said it broke it, and no outcome its fault makes: {word:?}"
+                )))
+            );
+        }
+        assert_eq!(broke("TESTD broke a:bc silent", "a:b"), None);
+        assert_eq!(broke("TESTD mended a:b", "a:b"), None);
         // Said as the breaking run says it, and read back as it is read.
         for came in [
             Broken::Failed(String::new()),
@@ -1266,6 +1375,7 @@ mod tests {
             // tab, what it said, a backslash and a carriage return.
             Broken::Failed("timeout 180 sh -c node=$0\nroot=$1\texited 1: a\\b\r".to_owned()),
             Broken::Held("it held while it was broken".to_owned()),
+            Broken::Unproven("failed, but not for this fault: no answer".to_owned()),
             Broken::Unmended("it does not hold again: why".to_owned()),
             Broken::None("why not".to_owned()),
             Broken::Unheld("the workload could not be frozen".to_owned()),

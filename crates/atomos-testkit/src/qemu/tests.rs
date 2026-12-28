@@ -2883,7 +2883,7 @@ mod answers {
         let answering = std::thread::spawn(move || {
             let mut reading = std::io::BufReader::new(daemon);
             let mut heard = Vec::new();
-            for said in ["TESTD broke a:b", "TESTD mended a:b"] {
+            for said in ["TESTD broke a:b otherwise", "TESTD mended a:b"] {
                 let mut line = String::new();
                 reading.read_line(&mut line).expect("a line told");
                 heard.push(line);
@@ -2900,7 +2900,7 @@ mod answers {
         );
         assert_eq!(
             (&*broke, &*mended),
-            ("TESTD broke a:b\n", "TESTD mended a:b\n")
+            ("TESTD broke a:b otherwise\n", "TESTD mended a:b\n")
         );
     }
 }

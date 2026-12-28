@@ -20,7 +20,7 @@ use atomos_syscall_process::Errno;
 use atomos_test_world::answer::Verdict;
 
 use super::Answer;
-use super::running::{Ran, output_of};
+use super::running::{Ran, Unran, output_of};
 
 /// What came of a suite: the claim's own answer, and each case of the report
 /// in its order.
@@ -72,7 +72,7 @@ fn suite(
     id: &str,
     report: &Path,
     argv: &[&str],
-    run: impl Fn(&[&str]) -> Result<Ran, String>,
+    run: impl Fn(&[&str]) -> Result<Ran, Unran>,
 ) -> Suite {
     let unanswered = |why: String| Suite {
         answer: Answer::Failed(why),
@@ -91,7 +91,9 @@ fn suite(
     // which says which, is said first, and the exit where the report holds
     // no failure or none was read.
     let answer = match (ran, &read) {
-        (Err(why), _) => Answer::Failed(why),
+        // Not started, another answer; not ended in time, no answer
+        // (M3.226).
+        (Err(unran), _) => Answer::from(unran),
         (Ok(ran), Ok(read)) => match judged(read, &cases) {
             failed @ Answer::Failed(_) => failed,
             _ if !ran.worked => exited(argv, &ran),
@@ -290,7 +292,7 @@ mod tests {
     use atomos_test_world::answer::Verdict;
 
     use super::super::Answer;
-    use super::super::running::Ran;
+    use super::super::running::{Ran, Unran};
     use super::{Said, Suite, suite};
 
     /// A run of the suite that writes `report` to `at` and ends as `worked`
@@ -299,7 +301,7 @@ mod tests {
         at: &Path,
         report: Option<&'static str>,
         worked: bool,
-    ) -> impl Fn(&[&str]) -> Result<Ran, String> {
+    ) -> impl Fn(&[&str]) -> Result<Ran, Unran> {
         let at = at.to_path_buf();
         move |_| {
             if let Some(report) = report {
@@ -312,6 +314,7 @@ mod tests {
                 } else {
                     "exit status: 1".to_owned()
                 },
+                code: Some(i32::from(!worked)),
                 printed: String::new(),
                 said: if worked {
                     String::new()
@@ -515,7 +518,7 @@ mod tests {
             "the cases it said are said all the same"
         );
         let came = suite("tests:suite", &at, &["pytest"], |_| {
-            Err("no such program".to_owned())
+            Err(Unran::Unstarted("no such program".to_owned()))
         });
         assert_eq!(came.answer, Answer::Failed("no such program".to_owned()));
     }
@@ -601,7 +604,7 @@ mod tests {
         let at = directory.path().join("made");
         let why = failed(suite("tests:suite", &at, &["pytest"], |_| {
             std::fs::create_dir(&at).expect("a directory");
-            Err("ran".to_owned())
+            Err(Unran::Unstarted("ran".to_owned()))
         }));
         assert_eq!(why, "ran", "the command's own failure first");
         std::fs::remove_dir(&at).expect("taken away");
@@ -721,6 +724,8 @@ mod tests {
                         atomos_cryptography::digest::content,
                     )),
                     at: Some(1_798_134_594_000),
+                    // Failed as its report says: another answer (M3.226).
+                    outcome: Some(atomos_test_world::answer::Outcome::Otherwise),
                     ..Line::new(Speaker::Machine, Verdict::Failed, "area:facet", "field:1")
                 },
                 Line {

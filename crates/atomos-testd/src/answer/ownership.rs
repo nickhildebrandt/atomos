@@ -8,13 +8,13 @@
 use atomos_error::said;
 use atomos_user_database::Database;
 
-use super::{Answer, missing};
+use super::{Answer, missing, unread};
 
 /// Whether the user `accounts` names as `path`'s owner is `owner`.
 pub(super) fn owned_by(path: &str, owner: &str, accounts: &Database) -> Answer {
     match owner_of(path) {
-        None => missing(path),
-        Some((uid, _)) => named(uid, owner, (path, "owned by"), |uid| {
+        Err(error) => unread(path, &error),
+        Ok((uid, _)) => named(uid, owner, (path, "owned by"), |uid| {
             accounts
                 .user_by_uid(uid)
                 .map(|user| user.map(|user| user.name))
@@ -25,8 +25,8 @@ pub(super) fn owned_by(path: &str, owner: &str, accounts: &Database) -> Answer {
 /// Whether the group `accounts` names as `path`'s group is `group`.
 pub(super) fn in_group(path: &str, group: &str, accounts: &Database) -> Answer {
     match owner_of(path) {
-        None => missing(path),
-        Some((_, gid)) => named(gid, group, (path, "in group"), |gid| {
+        Err(error) => unread(path, &error),
+        Ok((_, gid)) => named(gid, group, (path, "in group"), |gid| {
             accounts
                 .group_by_gid(gid)
                 .map(|group| group.map(|group| group.name))
@@ -40,7 +40,7 @@ pub(crate) const ACL: &str = "system.posix_acl_access";
 /// Whether a path's access control list holds this entry.
 pub(super) fn acl_holds(path: &str, entry: &str, accounts: &Database) -> Answer {
     match acl_of(path, accounts) {
-        Err(why) => Answer::Failed(why),
+        Err(failed) => failed,
         Ok(entries) if entries.iter().any(|held| held == entry) => Answer::Ok(super::value(entry)),
         Ok(entries) if entries.is_empty() => {
             Answer::Failed(format!("{path} has no access control list"))
@@ -53,15 +53,21 @@ pub(super) fn acl_holds(path: &str, entry: &str, accounts: &Database) -> Answer 
 }
 
 /// A path's access control list, an entry each as `getfacl` writes it --
-/// none where it has none.
-fn acl_of(path: &str, accounts: &Database) -> Result<Vec<String>, String> {
+/// none where it has none --, or the failed answer of why it cannot be
+/// read: refused where the system denied it ([`Answer::failed_by`]).
+fn acl_of(path: &str, accounts: &Database) -> Result<Vec<String>, Answer> {
     match atomos_syscall::fs::getxattr(path, ACL) {
-        Ok(value) => entries(&value, accounts).map_err(|unread| why_unread(path, &unread)),
+        Ok(value) => {
+            entries(&value, accounts).map_err(|unread| Answer::Failed(why_unread(path, &unread)))
+        }
         Err(atomos_syscall_process::Errno::NODATA) => Ok(Vec::new()),
-        Err(atomos_syscall_process::Errno::NOENT) => Err(format!("{path} is not there")),
-        Err(error) => Err(format!(
-            "{path}'s access control list cannot be read: {}",
-            said(&error)
+        Err(atomos_syscall_process::Errno::NOENT) => Err(missing(path)),
+        Err(error) => Err(Answer::failed_by(
+            error.kind(),
+            format!(
+                "{path}'s access control list cannot be read: {}",
+                said(&error)
+            ),
         )),
     }
 }
@@ -136,11 +142,11 @@ fn entries(value: &[u8], accounts: &Database) -> Result<Vec<String>, Unread> {
         .collect()
 }
 
-/// The numeric owner and group of a path.
-fn owner_of(path: &str) -> Option<(u32, u32)> {
+/// The numeric owner and group of a path, or why they cannot be read.
+fn owner_of(path: &str) -> Result<(u32, u32), std::io::Error> {
     use std::os::unix::fs::MetadataExt as _;
-    let metadata = std::fs::metadata(path).ok()?;
-    Some((metadata.uid(), metadata.gid()))
+    let metadata = std::fs::metadata(path)?;
+    Ok((metadata.uid(), metadata.gid()))
 }
 
 /// Whether a numeric id is the one the named account or group has, as
@@ -205,7 +211,9 @@ mod tests {
         std::fs::write(&file, "x").expect("written");
         let beneath = format!("{}/x", file.display());
         let unasked = Database::at(temporary.path().join("unasked"), WITHIN);
-        let why = super::acl_of(&beneath, &unasked).expect_err("not a directory");
+        let Err(Answer::Failed(why)) = super::acl_of(&beneath, &unasked) else {
+            panic!("a list beneath a file was read");
+        };
         assert!(
             why.starts_with(&format!("{beneath}'s access control list cannot be read: "))
                 && why.ends_with("(os error 20)"),

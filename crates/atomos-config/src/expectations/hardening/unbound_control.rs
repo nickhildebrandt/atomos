@@ -5,7 +5,7 @@
 //! machine that runs the resolver is asked that nothing of Debian's client
 //! is there.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::schema::Config;
 use crate::schema::dns::Resolution;
 
@@ -49,6 +49,7 @@ pub(super) fn unbound_control_not_shipped(config: &Config) -> Option<Expectation
         breaker: Breaker::Commands {
             breaks: format!("ln -s /usr/bin/true {control}"),
             mends: format!("rm {control}"),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:not_shipped/unbound_control".to_owned(),
         level: Level::Two,

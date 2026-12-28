@@ -130,7 +130,7 @@ use atomos_ingress_definition::leases;
 use atomos_ingress_definition::units::{PROGRAM, instance, network_words, upholding};
 
 use super::networks::{KEA_SOCKETS, kea_configuration, kea_interfaces, kea_unit};
-use super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, quoted};
+use super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, Outcome, quoted};
 use crate::schema::Config;
 use crate::schema::networks::{Dhcp, Network};
 
@@ -158,6 +158,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("mount --bind /dev/null {object}"),
                 mends: format!("umount {object}"),
+                outcome: Outcome::Otherwise,
             },
         },
         Expectation {
@@ -172,6 +173,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                      /usr/bin/sleep infinity"
                 ),
                 mends: format!("systemctl stop {HOLDING}"),
+                outcome: Outcome::Otherwise,
             },
         },
     ];
@@ -244,6 +246,7 @@ fn attached(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: unlinked(config, name),
                 mends: super::restarted(&instance(name), super::Restart::Waited),
+                outcome: Outcome::Otherwise,
             },
         });
         // A frame judged as the network's is one the program records under
@@ -293,6 +296,8 @@ fn unlinked(config: &Config, name: &str) -> String {
 /// tagged `vlan` finds no entry of the network's -- judged as the port's
 /// untagged network's, or as nobody's -- told the same `cards` as the
 /// unit is. Mended by the drop-in taken away and the unit started again.
+/// Its claim meets another answer: the frame recorded under another number,
+/// or under none.
 fn misjudged(attachment: &Attachment, vlan: u16, cards: &[String]) -> Breaker {
     let mut moved = attachment.clone();
     moved.vlan = Some(vlan % 4094 + 1);
@@ -315,6 +320,7 @@ fn misjudged(attachment: &Attachment, vlan: u16, cards: &[String]) -> Breaker {
             "{mends} && {}",
             super::restarted(&unit, super::Restart::Waited)
         ),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -331,7 +337,8 @@ fn misjudged(attachment: &Attachment, vlan: u16, cards: &[String]) -> Breaker {
 /// breaking boot, on a machine without the network's card). Mended by the
 /// configuration put back and, as the break went, that Kea started again
 /// or the dummy taken away, which stops the network's unit and its Kea
-/// with it.
+/// with it. Its claim meets another answer: a Kea that holds no socket on
+/// the interface.
 fn unserved(name: &str) -> Breaker {
     let configuration = kea_configuration(name);
     let kept = format!("/run/atomos-broken-kea-{name}.conf");
@@ -357,6 +364,7 @@ fn unserved(name: &str) -> Breaker {
             quoted(&kept),
             quoted(&configuration),
         ),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -365,7 +373,9 @@ fn unserved(name: &str) -> Breaker {
 /// device's upholding drop-in -- every network the program is attached for
 /// -- systemd told. Mended by each put back, systemd told, and each
 /// network's unit started again: whichever appeared anew while they were
-/// aside, nothing started.
+/// aside, nothing started. Its claim meets a stopped unit: once the
+/// interface is back, the network's unit is not active and its Kea does not
+/// run.
 fn upholding_held_aside(networks: &[&str]) -> Breaker {
     held_aside(networks.iter().map(|network| {
         (
@@ -396,6 +406,7 @@ fn held_aside(aside: impl Iterator<Item = (String, String, String)>) -> Breaker 
             mends.join(" && "),
             restarts.join(" && ")
         ),
+        outcome: Outcome::Stopped,
     }
 }
 
@@ -480,6 +491,7 @@ fn held_back(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectatio
                 quoted(&kept),
                 quoted(&unit),
             ),
+            outcome: Outcome::Otherwise,
         },
     })
 }
@@ -569,6 +581,7 @@ fn adopting(other: &str, taken: &str) -> Breaker {
             "mv {kept} {configuration} && systemctl restart {unit} && systemctl restart \
              {taken_unit}"
         ),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -694,9 +707,12 @@ fn on_a_bond(config: &Config, name: &str) -> bool {
 /// with its attachment among `attachments` limiting no DHCP, so that the
 /// program still protects the network -- its Kea, bound to the unit,
 /// serves it -- and a flood reaches Kea unlimited. An unlimited starvation
-/// leaves the pool empty: the mend forgets the network's Kea's leases,
+/// may leave the pool empty: the mend forgets the network's Kea's leases,
 /// every file of them by its name, and starts both again. The unit is told
-/// the same `cards` as it is.
+/// the same `cards` as it is. Its claim meets another answer: the flood took
+/// more leases than the budget lets be taken -- what the fault does whatever
+/// the pool's size, and what the claim judges first; a client offered
+/// nothing after the flood follows only where the pool ran dry.
 fn unlimited(attachments: &[Attachment], name: &str, cards: &[String]) -> Breaker {
     let lifted = attachments
         .iter()
@@ -730,5 +746,6 @@ fn unlimited(attachments: &[Attachment], name: &str, cards: &[String]) -> Breake
             forgotten.join(" "),
             super::restarted(&unit, super::Restart::Waited)
         ),
+        outcome: Outcome::Otherwise,
     }
 }

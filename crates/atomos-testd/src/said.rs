@@ -955,6 +955,8 @@ mod tests {
                 atomos_cryptography::digest::content,
             )),
             at: Some(1_798_134_594_000),
+            // Failed as its report says: another answer (M3.226).
+            outcome: Some(atomos_test_world::answer::Outcome::Otherwise),
             ..line(
                 Verdict::Failed,
                 "tests:suite",

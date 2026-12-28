@@ -22,6 +22,6 @@ pub(super) fn succeeded(argv: &[&str]) -> Answer {
             argv.join(" "),
             complaint(said.trim())
         )),
-        Err(why) => Answer::Failed(why),
+        Err(why) => why.into(),
     }
 }

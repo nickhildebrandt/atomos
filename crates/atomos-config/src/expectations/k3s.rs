@@ -18,7 +18,7 @@
 use atomos_feeds::sets::TABLE;
 
 use super::{
-    Breaker, Check, Expectation, Guarded, Level, Origin, Section, Stopped, Takes, Why,
+    Breaker, Check, Expectation, Guarded, Level, Origin, Outcome, Section, Stopped, Takes, Why,
     dropped_in_sections, quoted, taking_the_voter,
 };
 use crate::layers::WORKLOAD;
@@ -94,9 +94,13 @@ const LISTENERS: [Listener; 4] = [
 /// started again. The containers it started run on (`KillMode=process`);
 /// the API server, etcd and the kubelet do not -- this server's voter goes
 /// with them, so that it is broken only while the other voters keep the
-/// quorum without it.
+/// quorum without it. Its claims, commands that ask k3s or systemd, meet
+/// another answer: the command ends failing.
 fn stopped() -> Breaker {
-    Breaker::TakesAVoter(Guarded::Stopped(Stopped::units([K3S_UNIT])))
+    Breaker::TakesAVoter(Guarded::Stopped(Stopped::units(
+        [K3S_UNIT],
+        Outcome::Otherwise,
+    )))
 }
 
 /// What an attack on the machine `config` describes takes besides the
@@ -616,6 +620,7 @@ fn warned(policy: &str, manifest: &str) -> Breaker {
             bound("Warn")
         ),
         mends: format!("rm -f {skip} && {}", bound("Deny")),
+        outcome: Outcome::Otherwise,
     })
 }
 
@@ -753,6 +758,7 @@ fn pod_sources(name: &str, origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("/usr/sbin/nft flush set inet atomos {PODS_SET}"),
             mends: format!("/usr/sbin/nft -f {PODS_FILE}"),
+            outcome: Outcome::Otherwise,
         },
         id: "k3s:pod_sources".to_owned(),
         level: Level::Three,
@@ -819,6 +825,7 @@ fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectati
                 "cp -p {KEPT_SETTINGS} {K3S_SETTINGS} && rm {KEPT_SETTINGS} && rm -f \
                  {GENERATED_RESOLVER} && systemctl restart {K3S_UNIT}"
             ),
+            outcome: Outcome::Otherwise,
         }),
         id: "k3s:pods_resolver".to_owned(),
         level: Level::Three,
@@ -997,6 +1004,7 @@ fn controllers(name: &str, origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: drop_in.laid(&[(super::Section::Service, UNDELEGATED)]),
             mends: drop_in.taken(),
+            outcome: Outcome::Otherwise,
         },
         id: "k3s:controllers".to_owned(),
         level: Level::Three,
@@ -1038,7 +1046,7 @@ fn voters(cluster: &Cluster, origin: Origin) -> Expectation {
 #[cfg(test)]
 mod tests {
     use super::derive;
-    use crate::expectations::{Breaker, Check};
+    use crate::expectations::{Breaker, Check, Outcome};
 
     #[test]
     fn a_machine_of_no_cluster_is_claimed_nothing_of_one() {
@@ -1230,8 +1238,8 @@ mod tests {
         let taking: Vec<&str> = claims
             .iter()
             .filter(|claim| match &claim.breaker {
-                Breaker::Commands { breaks, mends }
-                | Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })
+                Breaker::Commands { breaks, mends, .. }
+                | Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends, .. })
                 | Breaker::Refusing { breaks, mends, .. } => {
                     takes_k3s_away(breaks) || takes_k3s_away(mends)
                 }
@@ -1376,7 +1384,7 @@ mod tests {
         assert!(!commands(&asked).iter().any(|command| takes_k3s(command)));
         assert!(matches!(
             &claims.iter().find(|claim| claim.id == "k3s:controllers").map(|claim| &claim.breaker),
-            Some(Breaker::Commands { breaks, mends })
+            Some(Breaker::Commands { breaks, mends, outcome: Outcome::Otherwise })
                 if breaks == "mkdir -p '/run/systemd/system/k3s.service.d' && printf %s \
                     '[Service]\nDelegate=no\n' > \
                     '/run/systemd/system/k3s.service.d/atomos-broken.conf' && systemctl daemon-reload"
@@ -1530,7 +1538,7 @@ mod tests {
             _ => false,
         };
         let broken = match &claim.breaker {
-            Breaker::Commands { breaks, mends } => [breaks, mends]
+            Breaker::Commands { breaks, mends, .. } => [breaks, mends]
                 .into_iter()
                 .any(|script| scripted(script).iter().any(|command| takes_k3s(command))),
             _ => false,
@@ -1656,13 +1664,20 @@ mod tests {
         ] {
             assert!(labels[4].contains(step), "{step}");
         }
-        let Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })) = claims
+        let Some(Breaker::TakesAVoter(super::Guarded::Commands {
+            breaks,
+            mends,
+            outcome,
+        })) = claims
             .iter()
             .find(|claim| claim.id == "k3s:pod_security_labels")
             .map(|claim| &claim.breaker)
         else {
             panic!("a breaker of commands");
         };
+        // A policy that warns admits the pod the claim makes: the claim's
+        // script says so, another answer.
+        assert_eq!(*outcome, Outcome::Otherwise);
         // k3s kept from applying it again at the start the breaker makes,
         // and let again by the mend.
         let skip = "/var/lib/rancher/k3s/server/manifests/atomos-pod-security-labels.yaml.skip";
@@ -1751,7 +1766,11 @@ mod tests {
         ] {
             assert!(objects[4].contains(step), "{step}");
         }
-        let Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })) = claims
+        let Some(Breaker::TakesAVoter(super::Guarded::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Otherwise,
+        })) = claims
             .iter()
             .find(|claim| claim.id == "k3s:workload_objects")
             .map(|claim| &claim.breaker)
@@ -1789,9 +1808,10 @@ mod tests {
         }
         assert!(matches!(
             &claims.iter().find(|claim| claim.id == "k3s:pod_sources").map(|claim| &claim.breaker),
-            Some(Breaker::Commands { breaks, mends })
+            Some(Breaker::Commands { breaks, mends, outcome })
                 if breaks == "/usr/sbin/nft flush set inet atomos pods_own"
                     && mends == "/usr/sbin/nft -f /run/atomos-k3s-pods/own.nft"
+                    && *outcome == Outcome::Otherwise
         ));
     }
 
@@ -1839,7 +1859,11 @@ mod tests {
         assert_eq!(argv(&own, "k3s:pods_resolver")[7], "10.9.1.11");
         assert!(matches!(
             &own.iter().find(|claim| claim.id == "k3s:pods_resolver").map(|claim| &claim.breaker),
-            Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends }))
+            Some(Breaker::TakesAVoter(super::Guarded::Commands {
+                breaks,
+                mends,
+                outcome: Outcome::Otherwise,
+            }))
                 if breaks == "cp -p /etc/rancher/k3s/config.yaml /run/atomos-claim-k3s-settings \
                               && sed -i '/^resolv-conf: /d' /etc/rancher/k3s/config.yaml && \
                               systemctl restart k3s.service"
@@ -1912,7 +1936,7 @@ mod tests {
             assert!(granted[4].contains(step), "{step}");
         }
         // k3s started again: the breaker takes the voter (decision 0148).
-        let Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })) = claims
+        let Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends, .. })) = claims
             .iter()
             .find(|claim| claim.id == "k3s:granted_devices")
             .map(|claim| &claim.breaker)
@@ -2001,9 +2025,10 @@ mod tests {
         assert_eq!(argv[3..], ["node1", "node2", "node3"], "{argv:?}");
         assert_eq!(
             super::stopped(),
-            Breaker::TakesAVoter(super::Guarded::Stopped(super::Stopped::units([
-                "k3s.service"
-            ])))
+            Breaker::TakesAVoter(super::Guarded::Stopped(super::Stopped::units(
+                ["k3s.service"],
+                Outcome::Otherwise
+            )))
         );
     }
 }

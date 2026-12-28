@@ -13,7 +13,7 @@
 //! machine without a battery that nobody switched says `defaults`, which
 //! the claim does not ask, as the machine it runs on decides it.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 
 /// The power service's socket, `atomos-power.socket`'s (decision 0202),
 /// which the power service's own crate names as its program's; the power
@@ -39,6 +39,7 @@ fn answers() -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("systemctl stop {UNITS}"),
             mends: format!("systemctl start {UNITS}"),
+            outcome: Outcome::Otherwise,
         },
         id: "power:answers".to_owned(),
         level: Level::Three,

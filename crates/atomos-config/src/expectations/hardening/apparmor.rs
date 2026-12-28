@@ -9,7 +9,7 @@ use super::{
     CLIPBOARD_HISTORY_UNIT, DRAWING_UNIT, Debt, GREETER_SESSION_UNIT, GREETER_UNIT, POWER_UNIT,
     REALTIME_UNIT, SESSION_MANAGER_UNIT,
 };
-use crate::expectations::{Breaker, Check, Expectation, Level, Origin, Why};
+use crate::expectations::{Breaker, Check, Expectation, Level, Origin, Outcome, Why};
 use crate::printing::PRINTD_UNIT;
 use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
@@ -216,6 +216,7 @@ pub(super) fn every_process_profiled(config: &Config) -> Expectation {
         breaker: Breaker::Commands {
             breaks: "systemd-run --quiet --unit=atomos-broken-profile sleep 600".to_owned(),
             mends: "systemctl stop atomos-broken-profile.service".to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: "hardening:apparmor/every_process_profiled".to_owned(),
         level: Level::Three,

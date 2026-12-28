@@ -27,8 +27,8 @@
 //! true, the alarm where the clock keeps no time (RFC 8915, RFC 5905).
 
 use super::{
-    Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, Stopped, TlsFrom,
-    dropped_in_sections,
+    Breaker, CertFrom, Check, Expectation, Level, Origin, Outcome, Section, Speaks, Stopped,
+    TlsFrom, dropped_in_sections,
 };
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Role};
@@ -70,8 +70,11 @@ fn served(config: &Config) -> Vec<Expectation> {
                 .map(Fixed::host)
                 .map(|address| Expectation {
                     // Its sockets and the server stopped: nothing is bound to the
-                    // port, and nothing answers there.
-                    breaker: Breaker::Stopped(Stopped::units([SERVER_SOCKET, SERVER_UNIT])),
+                    // port, and the kernel turns the request away.
+                    breaker: Breaker::Stopped(Stopped::units(
+                        [SERVER_SOCKET, SERVER_UNIT],
+                        Outcome::Refused,
+                    )),
                     id: format!("time:answers/{}", network.name.value),
                     level: Level::Three,
                     origin: Origin::placed("networks.role", &network.role),
@@ -211,9 +214,13 @@ fn guest(config: &Config) -> Option<Origin> {
 /// The synchronising process held stopped while the claim is asked, with
 /// the socket its interface is at, and started again with it: stopped
 /// alone, the next question of its interface would start it again (socket
-/// activation).
+/// activation). Its claims, asked of what the process says or keeps, meet
+/// another answer.
 fn synchroniser_stopped() -> Breaker {
-    Breaker::Stopped(Stopped::units([SYNCHRONISER_SOCKET, SYNCHRONISER_UNIT]))
+    Breaker::Stopped(Stopped::units(
+        [SYNCHRONISER_SOCKET, SYNCHRONISER_UNIT],
+        Outcome::Otherwise,
+    ))
 }
 
 /// What the time service says it knows over its interface
@@ -438,6 +445,7 @@ fn synchronised_target() -> Expectation {
                 "systemctl start {SYNCHRONISED_WAITER_UNIT} && {{ {}; }}",
                 settled()
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "time:synchronised_target".to_owned(),
         level: Level::Three,
@@ -515,6 +523,7 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
                      {SYNCHRONISER_UNIT} \"IPAddressDeny=$at\" && {SYNCHRONISER_AGAIN}"
                 ),
                 mends: format!("rm {denied} && systemctl daemon-reload && {SYNCHRONISER_AGAIN}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("time:router_reached/{}", network.name.value),
             level: Level::Three,

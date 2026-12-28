@@ -11,8 +11,8 @@ use proptest::prelude::*;
 
 use super::{
     A_32_BIT_PROGRAM, Breaker, Check, GREETER_EXPOSURE, GREETER_SESSION_EXPOSURE,
-    GREETER_SESSION_UNIT, GREETER_UNIT, KernelSetting, Origin, PRINT_EXPOSURE, SCAN_EXPOSURE,
-    UNHELD, claimed, confinement_of, pattern_matches, print_service, scan_service,
+    GREETER_SESSION_UNIT, GREETER_UNIT, KernelSetting, Origin, Outcome, PRINT_EXPOSURE,
+    SCAN_EXPOSURE, UNHELD, claimed, confinement_of, pattern_matches, print_service, scan_service,
 };
 use crate::expectations::kernel_settings::kernel_settings;
 
@@ -432,7 +432,10 @@ fn socket_started_service_claimed(
     assert_eq!(listening.check, Check::unit_active(&socket));
     assert_eq!(
         listening.breaker,
-        Breaker::Stopped(crate::expectations::Stopped::units([socket.as_str()]))
+        Breaker::Stopped(crate::expectations::Stopped::units(
+            [socket.as_str()],
+            Outcome::Otherwise
+        ))
     );
     let at = claim(&format!("hardening:listening_at/{socket}"));
     assert_eq!(
@@ -444,9 +447,16 @@ fn socket_started_service_claimed(
             needle: format!("Listen={path} (Stream)"),
         }
     );
-    let Breaker::Commands { breaks, mends } = &at.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &at.breaker
+    else {
         panic!("{:?}", at.breaker);
     };
+    // A socket that listens elsewhere is another answer of systemd's.
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains(&format!(
             "[Socket]\nListenStream=\nListenStream={path}.elsewhere\n"

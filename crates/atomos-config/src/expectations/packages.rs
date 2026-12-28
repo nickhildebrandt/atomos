@@ -11,7 +11,7 @@
 
 use atomos_yaml::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin, PACKAGE_LIST, off_the_list};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, PACKAGE_LIST, off_the_list};
 
 /// The programs of the package tooling, each by its path and the package
 /// that ships it: none of them is on a machine whose list does not name its
@@ -73,6 +73,7 @@ fn tooling_absent() -> Expectation {
                 "mv /run/atomos-broken-packages {PACKAGE_LIST} && {{ test ! -L /usr/bin/dpkg || \
                  rm /usr/bin/dpkg; }}"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "packages:tooling_absent".to_owned(),
         level: Level::Two,

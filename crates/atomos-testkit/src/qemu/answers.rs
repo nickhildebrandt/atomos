@@ -116,7 +116,8 @@ impl Machine {
 
     /// The claim `id` broken by its daemon, as its breaking run breaks it
     /// (docs/boot/testd.md, "Asked on its line"): the daemon's line that
-    /// says so, `TESTD broke <id>`, with why after a tab where it was not.
+    /// says so, `TESTD broke <id> <outcome>` -- the outcome its fault makes
+    /// of the claim (M3.226) --, or with why after a tab where it was not.
     ///
     /// # Panics
     ///
@@ -505,6 +506,15 @@ fn of_the_claim<'a>(said: &'a str, word: Option<&str>, id: &str) -> Option<&'a s
             };
             let after = after.trim_end_matches(['\r', '\n']);
             match word {
+                // Broken, the daemon says the outcome its fault makes of
+                // the claim after a space (M3.226).
+                Some("broke") if said_word == "broke" => {
+                    after.starts_with('\t')
+                        || after
+                            .strip_prefix(' ')
+                            .and_then(atomos_test_world::answer::Outcome::read)
+                            .is_some()
+                }
                 Some(word) => said_word == word && (after.is_empty() || after.starts_with('\t')),
                 None => after.starts_with(" ["),
             }
@@ -1107,11 +1117,15 @@ mod tests {
         /// says" and "Asked on its line".
         #[test]
         fn what_the_daemon_says_of_one_claim_is_its_whole_line_about_that_claim_alone() {
-            let said = "TESTD broke a:bc\nTESTD mended a:b\tit is not broken\nTESTD failed x:y \
-                        [z:1]\tsaid TESTD broke a:b\nTESTD broke a:b\nTESTD ok a:bc [x:1]\nTESTD ok a:b";
+            let said = "TESTD broke a:bc otherwise\nTESTD mended a:b\tit is not broken\nTESTD \
+                        failed x:y [z:1]\tsaid TESTD broke a:b silent\nTESTD broke a:b quiet\nTESTD \
+                        broke a:b\nTESTD broke a:b silent\nTESTD ok a:bc [x:1]\nTESTD ok a:b";
+            // Broken, the line says the outcome its fault makes of the
+            // claim (M3.226): a word that names none, or none at all, is no
+            // line the daemon says of a claim broken.
             assert_eq!(
                 of_the_claim(said, Some("broke"), "a:b"),
-                Some("TESTD broke a:b\n")
+                Some("TESTD broke a:b silent\n")
             );
             assert_eq!(
                 of_the_claim(said, Some("mended"), "a:b"),
@@ -1119,7 +1133,7 @@ mod tests {
             );
             assert_eq!(
                 of_the_claim(said, Some("broke"), "a:bc"),
-                Some("TESTD broke a:bc\n")
+                Some("TESTD broke a:bc otherwise\n")
             );
             // An answer is the claim's id with its origin after it; its last
             // line has not ended.
@@ -1153,7 +1167,7 @@ mod tests {
                 let mut heard = Vec::new();
                 let mut lines = std::io::BufReader::new(daemon);
                 for answer in [
-                    "TESTD broke a:b",
+                    "TESTD broke a:b otherwise",
                     "TESTD failed a:b [x:1]\twhile broken",
                     "TESTD mended a:b",
                 ] {
@@ -1165,7 +1179,10 @@ mod tests {
                 heard
             });
             let patience = crate::timeout::Timeout::Answer;
-            assert_eq!(machine.broke("a:b", patience), "TESTD broke a:b\n");
+            assert_eq!(
+                machine.broke("a:b", patience),
+                "TESTD broke a:b otherwise\n"
+            );
             assert_eq!(
                 machine.asked_once("a:b", patience),
                 "TESTD failed a:b [x:1]\twhile broken\n"

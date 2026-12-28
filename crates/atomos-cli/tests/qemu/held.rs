@@ -106,7 +106,8 @@ fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
 
     // Broken by the daemon: held, and the same start skipped.
     let broke = machine.broke(CLAIM, patience);
-    assert_eq!(broke.trim_end(), format!("TESTD broke {CLAIM}"));
+    let planted = format!("TESTD broke {CLAIM} ");
+    assert!(broke.starts_with(&planted), "{broke}");
     let held = as_root(&format!(
         "{} && systemctl start {UNIT} && systemctl show --property=ActiveState {UNIT} && \
          systemctl show --property=DropInPaths --value {UNIT}",
@@ -190,7 +191,8 @@ fn the_swap_is_held_as_a_unit_of_atomos_s_is(
 ) {
     let patience = Timeout::Answer;
     let broke = machine.broke(SWAP_CLAIM, patience);
-    assert_eq!(broke.trim_end(), format!("TESTD broke {SWAP_CLAIM}"));
+    let planted = format!("TESTD broke {SWAP_CLAIM} ");
+    assert!(broke.starts_with(&planted), "{broke}");
     let held = as_root(&format!(
         "systemd-run --wait --quiet --property=Wants={SWAP} --property=After={SWAP} true && \
          systemctl start {SWAP} && systemctl show --property=ActiveState \

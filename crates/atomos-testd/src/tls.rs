@@ -5,8 +5,9 @@
 //! (docs/boot/testd.md, "A TLS server, audited"). Run by the prober inside
 //! the namespace it asks from, as `audit-tls`, it says each finding on a
 //! line of its own, and none where it found none -- and, where no
-//! connection to the server is made, why on its standard error, which is
-//! no audit and fails a claim either way round. Each handshake it makes is
+//! connection to the server is made, how on the line the prober reads
+//! ([`Failing::written`]) and why on its standard error, which is no audit
+//! and fails a claim either way round (M3.226). Each handshake it makes is
 //! atomos-cryptography's audit ([`atomos_cryptography::tls::audit`]),
 //! which offers what the policy refuses and says what each certificate
 //! shown says of itself; what of it is weak is said here.
@@ -51,6 +52,8 @@ use atomos_cryptography::tls::audit::{
 use atomos_error::said;
 use atomos_http::{Error, Head as _, Limits, Response};
 
+use crate::answer::Failing;
+
 /// How long one connection, and each read or write on it, may take.
 pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 
@@ -58,13 +61,13 @@ pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 /// each read and write on it, which no signal ends sooner -- a stop and a
 /// continue of the checker is no finding: a server that takes it and says
 /// nothing fails the claim then, as one that is not there fails it at once.
-pub(crate) fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, String> {
+pub(crate) fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, Failing> {
     #[expect(
         clippy::disallowed_methods,
         reason = "a server that does not answer the connection within WITHIN fails the claim, the checker's own patience"
     )]
     let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
-        .map_err(|error| format!("{address}: {}", said(&error)))?;
+        .map_err(|error| Failing::of(Some(error.kind()), format!("{address}: {}", said(&error))))?;
     Ok(Uninterrupted::new(stream, WITHIN))
 }
 
@@ -142,7 +145,9 @@ impl Served {
 
 /// `audit-tls <address> <port> <name> <root|-> <page|bare|nts>`:
 /// what the server at the address shows a client for the name, said finding
-/// by finding.
+/// by finding -- or, where its first connection was not made, how and why,
+/// on the line the prober reads it from ([`Failing::written`]): turned away
+/// or unanswered is no audit (M3.226).
 #[expect(
     clippy::disallowed_macros,
     clippy::print_stderr,
@@ -174,10 +179,12 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
                 ExitCode::FAILURE
             }
         }
-        // Not audited, said as `audit-ssh` says it: on standard error,
-        // which fails a claim either way round.
-        Err(why) => {
-            eprintln!("audit-tls: {why}");
+        // Not audited: how, on the line the prober reads it from
+        // ([`Failing::written`]), and why on standard error, as `audit-ssh`
+        // says it -- which fails a claim either way round.
+        Err(unconnected) => {
+            println!("{}", unconnected.written());
+            eprintln!("audit-tls: {}", unconnected.why);
             ExitCode::FAILURE
         }
     }
@@ -185,14 +192,14 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
 
 /// Each finding of the server at `address` for `name`, trusting `root` where
 /// one is held, met as what it `served` says -- or, where no connection to
-/// it is made, why: a server nothing reaches is not audited, so nothing is
-/// found of it, weak or not.
+/// it is made, how and why: a server nothing reaches is not audited, so
+/// nothing is found of it, weak or not.
 fn findings(
     address: SocketAddrV4,
     name: &str,
     root: Option<&Path>,
     served: Served,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Failing> {
     let offered = |offer: &Offer<'_>| -> Result<Met, String> {
         let stream = connected(address)?;
         handshake(stream, name, offer).map_err(|error| said(&error))
@@ -503,6 +510,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{Served, findings, named, strict};
+    use crate::answer::{Failing, Outcome};
 
     /// A directory of the test's own, gone when the test is.
     fn directory(name: &str) -> tempfile::TempDir {
@@ -1012,12 +1020,18 @@ mod tests {
         // No finding, weak or not, of what no connection reached: said as
         // why it was not audited, which fails a claim either way round --
         // `holds: false` as much as `holds: true` -- where a finding would
-        // let the turned-round claim hold on silence.
+        // let the turned-round claim hold on silence. A port nothing listens
+        // on, which the kernel answers with a reset: the checker was turned
+        // away, on the line the prober reads as a refusal (M3.226).
         let (_held, nobody) = listening::refusing();
-        let why = findings(nobody, "site.test", None, Served::Page)
+        let unconnected = findings(nobody, "site.test", None, Served::Page)
             .expect_err("no audit of a server that is not there");
-        assert!(why.starts_with(&format!("{nobody}: ")), "{why}");
-        // As the prober runs it, it fails, saying why on its standard error.
+        assert_eq!(unconnected.outcome, Outcome::Refused, "{unconnected:?}");
+        assert!(
+            unconnected.why.starts_with(&format!("{nobody}: ")),
+            "{unconnected:?}"
+        );
+        // As the prober runs it, it fails, saying how and why.
         assert_eq!(
             super::audit(&[
                 nobody.ip().to_string(),
@@ -1028,6 +1042,21 @@ mod tests {
             ]),
             std::process::ExitCode::FAILURE
         );
+    }
+
+    #[test]
+    fn a_connection_that_nothing_answers_is_no_answer() {
+        // Requirement: M3.226. Technique: error guessing -- an address
+        // of TEST-NET-1 (RFC 5737), which nothing answers, its wait cut to
+        // nothing. Oracle: the outcome rules: a wait run out is no answer.
+        let at = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 443);
+        let error = std::io::Error::from(std::io::ErrorKind::TimedOut);
+        let failing = Failing::of(
+            Some(error.kind()),
+            format!("{at}: {}", atomos_error::said(&error)),
+        );
+        assert_eq!(failing.outcome, Outcome::Silent);
+        assert_eq!(String::from(failing), "192.0.2.1:443: timed out");
     }
 
     #[test]

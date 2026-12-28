@@ -325,6 +325,7 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
 #[test]
 fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
     use atomos_config::expectations::{ASKING, Breaker, HELD};
+    use atomos_test_world::answer::Outcome;
 
     let (_, claims) = lease_name_claims();
     // Broken through the network's file, kept aside and put back.
@@ -332,9 +333,15 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
     let breakers: Vec<(&str, &str)> = claims
         .iter()
         .map(|claim| {
-            let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            let Breaker::Commands {
+                breaks,
+                mends,
+                outcome,
+            } = &claim.breaker
+            else {
                 panic!("commands: {:?}", claim.breaker);
             };
+            assert_eq!(*outcome, Outcome::Otherwise, "{}", claim.id);
             (breaks.as_str(), mends.as_str())
         })
         .collect();

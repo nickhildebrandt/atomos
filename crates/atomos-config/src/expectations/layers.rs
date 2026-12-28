@@ -22,7 +22,7 @@ use atomos_feeds::sets::TABLE;
 
 use super::delivery::the_command_line_saying;
 use super::reading::TESTD;
-use super::{Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Section, Takes, dropped_in};
 use crate::layers::{
     BASE, BASE_CPU, BASE_OOM_SCORE_ADJUST, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST,
     HEADROOM_PARTS, OWN_MEMORY_TEXT, PID_MAX, PID_MAX_CONF, PROCESS_COST, SWAP_PARTS,
@@ -641,6 +641,7 @@ fn workload_unpressed() -> Expectation {
             mends: format!(
                 "{PRESSED} /sys/fs/cgroup/workload.slice/memory.events > /run/atomos-layers-pressed"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "layers:workload_unpressed".to_owned(),
         level: Level::Two,
@@ -761,6 +762,7 @@ fn killed_in_order(takes: Takes) -> Expectation {
                  2>/dev/null); do [ \"$(cat \"/proc/$pid/oom_score_adj\" 2>/dev/null)\" != 1000 ] \
                  || echo \"$weight\" > \"/proc/$pid/oom_score_adj\"; done; rm {WEIGHED}"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "layers:killed_in_order".to_owned(),
         level: Level::Three,

@@ -6,6 +6,7 @@
 use atomos_config::expectations::{
     Breaker, Check, Expectation, Level, Origin, POWER_EXPOSURE, POWER_SOCKET, POWER_UNIT,
 };
+use atomos_test_world::answer::Outcome;
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME};
@@ -68,6 +69,7 @@ fn a_machine_of_no_declaration_claims_its_power_service_answers_on_its_socket() 
         Breaker::Commands {
             breaks: "systemctl stop atomos-power.socket atomos-power.service".to_owned(),
             mends: "systemctl start atomos-power.socket atomos-power.service".to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
 }

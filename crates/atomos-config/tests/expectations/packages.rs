@@ -4,6 +4,7 @@
 //! package tooling no image carries (Q-402).
 
 use atomos_config::expectations::{Breaker, Check, PACKAGE_LIST};
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::claims;
@@ -31,9 +32,15 @@ fn every_declared_package_is_claimed_on_the_image_s_list() {
             }
         );
         // Broken by taking it off the list, and the list put back.
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             panic!("broken by commands: {:?}", claim.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert_eq!(
             breaks,
             &format!(
@@ -64,9 +71,13 @@ fn a_dot_in_a_package_s_name_is_taken_as_itself_by_its_breaker() {
         .iter()
         .find(|expectation| expectation.id == "packages:installed/libapt-pkg7.0")
         .expect("the claim");
-    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &claim.breaker
+    else {
         panic!("broken by commands: {:?}", claim.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("'/^Package: libapt-pkg7\\.0$/,/^$/d'"),
         "{breaks}"
@@ -111,9 +122,15 @@ fn every_image_claims_it_carries_no_package_tooling_its_list_does_not_name() {
     }
     // Broken where the image has dpkg and where it has none: dpkg off the
     // list, and a dpkg where there is none, taken away again.
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &claim.breaker
+    else {
         panic!("broken by commands: {:?}", claim.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(breaks.contains("'/^Package: dpkg$/,/^$/d'"), "{breaks}");
     assert!(
         breaks.ends_with("{ test -e /usr/bin/dpkg || ln -s /bin/true /usr/bin/dpkg; }"),
@@ -182,9 +199,15 @@ fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken()
     )
     .expect("written");
     assert!(asked(), "Perl the list names");
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &claim.breaker
+    else {
         panic!("broken by commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     run(breaks);
     assert!(!asked(), "broken");
     run(mends);

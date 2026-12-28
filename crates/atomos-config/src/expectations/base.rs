@@ -29,7 +29,7 @@
 //! given. That the update reaches the kernel early is proved where it can be:
 //! the delivery step's own test finds both files at the start of the initrd.
 
-use super::{Breaker, Check, Expectation, FIRMWARE_RECORD, Level, Origin, Why, quoted};
+use super::{Breaker, Check, Expectation, FIRMWARE_RECORD, Level, Origin, Outcome, Why, quoted};
 use crate::schema::{Config, at};
 
 /// Where the microcode of each vendor is laid, as the record names its
@@ -50,6 +50,7 @@ fn off_the_record(needle: Option<&str>) -> Breaker {
             quoted(&script)
         ),
         mends: format!("mv /run/atomos-broken-firmware {FIRMWARE_RECORD}"),
+        outcome: Outcome::Otherwise,
     }
 }
 

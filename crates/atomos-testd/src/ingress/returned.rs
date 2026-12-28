@@ -243,7 +243,7 @@ fn returned(
     // the machine is left with its card.
     let absent = within(pace, || Ok(units.card(socket).is_none().then_some(())))
         .map_err(|why| format!("the card {socket} did not go: {why}"))
-        .and_then(|()| undisturbed(units, &keas, &[]));
+        .and_then(|()| undisturbed(units, &keas, &[]).map_err(String::from));
     let rescanned = units
         .rescan()
         .map_err(|why| format!("the buses were not looked through again: {why}"));
@@ -289,7 +289,7 @@ fn returned(
              judges it: the network went unprotected for the moment between"
         ));
     }
-    undisturbed(units, &keas, &[])
+    undisturbed(units, &keas, &[]).map_err(String::from)
 }
 
 #[cfg(test)]
@@ -299,6 +299,7 @@ mod tests {
     use atomos_ingress::xdp::loader::source;
 
     use super::{refused, returned, verb};
+    use crate::answer::Failing;
     use crate::ingress::Kernel;
     use crate::ingress::units::tests::stand::{AT_ONCE, Looks, Machine, PATIENT, kea, running};
     use crate::ingress::units::{Ended, Pace};
@@ -970,11 +971,11 @@ mod tests {
             self.machine.port(interface)
         }
 
-        fn run(&mut self, script: &str) -> Result<(), String> {
+        fn run(&mut self, script: &str) -> Result<(), Failing> {
             self.machine.run(script)
         }
 
-        fn keas(&mut self) -> Result<BTreeMap<String, crate::ingress::units::Kea>, String> {
+        fn keas(&mut self) -> Result<BTreeMap<String, crate::ingress::units::Kea>, Failing> {
             self.machine.keas()
         }
 
@@ -982,11 +983,11 @@ mod tests {
             self.machine.statement(interface)
         }
 
-        fn said(&mut self) -> Result<Vec<String>, String> {
+        fn said(&mut self) -> Result<Vec<String>, Failing> {
             self.machine.said()
         }
 
-        fn active_since(&mut self, unit: &str) -> Result<Option<u64>, String> {
+        fn active_since(&mut self, unit: &str) -> Result<Option<u64>, Failing> {
             self.looked += 1;
             if self.looked > 1 {
                 return Ok(Some(90));
