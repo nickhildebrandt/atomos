@@ -17,7 +17,8 @@
 
 use super::hardening::BASELINE_AS_SYSTEMD_SHOWS;
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections, quoted,
+    Breaker, Check, Expectation, Level, Origin, Outcome, Section, dropped_in, dropped_in_sections,
+    quoted,
 };
 use crate::schema::Config;
 use crate::schema::kiosk::{Display, Kiosk, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT, WATCHDOG};
@@ -268,6 +269,7 @@ fn kept_in_memory_of_its_own() -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("mount -o remount,size=80% {state}"),
             mends: format!("mount -o remount,size=10% {state}"),
+            outcome: Outcome::Otherwise,
         },
         id: "kiosk:kept".to_owned(),
         level: Level::Three,
@@ -395,7 +397,7 @@ fn apart(kiosk: &Kiosk, account: &str) -> Expectation {
     );
     let unit = format!("{PROGRAM_UNIT}.service");
     Expectation {
-        breaker: super::stopped(unit.clone()),
+        breaker: super::stopped(unit.clone(), Outcome::Otherwise),
         id: "kiosk:apart".to_owned(),
         level: Level::Three,
         origin,
@@ -498,9 +500,11 @@ fn hardened(origin: Origin, browser: bool, graphical: bool) -> Expectation {
     }
 }
 
-/// The kiosk stopped, and started again: nothing shown, by nobody.
+/// The kiosk stopped, and started again: nothing shown, by nobody. Its
+/// claims, commands that ask systemd and the processes, meet another
+/// answer: no kiosk there.
 fn stopped() -> Breaker {
-    super::stopped(format!("{UNIT}.service"))
+    super::stopped(format!("{UNIT}.service"), Outcome::Otherwise)
 }
 
 #[cfg(test)]

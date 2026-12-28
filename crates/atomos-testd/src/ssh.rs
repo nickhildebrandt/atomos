@@ -34,10 +34,11 @@
 //! was patched into it -- and the host key itself, which is shown only
 //! once a key is agreed: a kind outside the cut is found by its name.
 
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
 use std::process::ExitCode;
 use std::time::Instant;
 
+use atomos_cryptography::tls::Uninterrupted;
 use atomos_error::said;
 use atomos_testd::kexinit::{self, Offer};
 
@@ -73,7 +74,9 @@ const SAID_AMONG_THEM: [&str; 2] = ["ext-info-s", STRICT];
 
 /// `audit-ssh <address> <port>`: what the SSH server at the address offers
 /// a client, said finding by finding -- or, where it could not be audited,
-/// why, after `audit-ssh: `.
+/// why, after `audit-ssh: ` -- and where its connection was not made, how
+/// and why on the line the prober reads it from
+/// ([`crate::answer::Failing::written`]): turned away or unanswered.
 #[expect(
     clippy::print_stderr,
     clippy::print_stdout,
@@ -88,7 +91,17 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
         eprintln!("audit-ssh: {address}:{port} is no address and port");
         return ExitCode::FAILURE;
     };
-    match offered(SocketAddrV4::new(address, port)) {
+    let at = SocketAddrV4::new(address, port);
+    // A server that turned the connection away, or let it go unanswered,
+    // is no audit: its line says which (M3.226).
+    let stream = match connected(at) {
+        Ok(stream) => stream,
+        Err(unconnected) => {
+            println!("{}", unconnected.written());
+            return ExitCode::FAILURE;
+        }
+    };
+    match heard(at, stream) {
         Ok(offer) => {
             let found = judged(&offer);
             for finding in &found {
@@ -107,12 +120,11 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// What the server at `address` offers a client: connected to within
-/// [`WITHIN`], told this auditor's identification, and heard up to its
-/// `SSH_MSG_KEXINIT` within as long again from then, however slowly the
-/// server says it.
-fn offered(address: SocketAddrV4) -> Result<Offer, String> {
-    let mut stream = connected(address)?;
+/// What the server at `address` offers a client over `stream`, a
+/// connection made to it within [`WITHIN`]: told this auditor's
+/// identification, and heard up to its `SSH_MSG_KEXINIT` within as long
+/// again from then, however slowly the server says it.
+fn heard(address: SocketAddrV4, mut stream: Uninterrupted<TcpStream>) -> Result<Offer, String> {
     stream.set_deadline(Some(Instant::now() + WITHIN));
     kexinit::asked(stream, IDENTIFICATION)
         .map_err(|unheard| format!("{address}: {}", said(&unheard)))
@@ -187,7 +199,13 @@ mod tests {
     use atomos_cryptography::ssh::wire::{put_string, put_u32};
     use atomos_testd::kexinit::Offer;
 
-    use super::{judged, offered};
+    use super::judged;
+
+    /// What the server at `at` offers, as the auditor connects to it and
+    /// hears it -- or why not.
+    fn offered(at: SocketAddrV4) -> Result<Offer, String> {
+        super::heard(at, super::connected(at)?)
+    }
 
     fn names(list: &str) -> Vec<String> {
         list.split(',')
@@ -476,6 +494,19 @@ mod tests {
             failed
         );
         server.join().expect("the server ends");
+        // A port that turns the connection away: no audit -- the line the
+        // prober reads as a refusal is said (M3.226).
+        let (_held, at) = atomos_testkit::listening::refusing();
+        assert_eq!(
+            called(&[&at.ip().to_string(), &at.port().to_string()]),
+            exit(std::process::ExitCode::FAILURE)
+        );
+        let refused = super::connected(at).expect_err("turned away");
+        assert_eq!(
+            refused.outcome,
+            crate::answer::Outcome::Refused,
+            "{refused:?}"
+        );
     }
 
     /// A server on the loopback that says `said` to each client it accepts,

@@ -130,17 +130,7 @@ pub(super) fn kept(directory: &Path, domain: &str, target: Ipv4Addr) -> Answer {
             return Answer::Ok;
         }
         if started.elapsed() >= KEEPING {
-            return Answer::Failed(if held.is_empty() {
-                format!("the provider was never told where {domain} is; the machine is at {target}")
-            } else {
-                format!(
-                    "the provider holds {domain} at {}, and the machine is at {target}",
-                    held.iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            });
+            return unkept(domain, target, &held);
         }
         #[expect(
             clippy::disallowed_methods,
@@ -148,5 +138,60 @@ pub(super) fn kept(directory: &Path, domain: &str, target: Ipv4Addr) -> Answer {
                       record file's write, which inotify(7) reports"
         )]
         std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The answer where the provider still does not hold `domain` at `target`
+/// alone once it was waited for, holding `held`: no answer where it holds
+/// nothing -- the machine never told it, nothing arrived -- and another
+/// answer where it holds another address, or more than the one.
+fn unkept(domain: &str, target: Ipv4Addr, held: &[Ipv4Addr]) -> Answer {
+    if held.is_empty() {
+        return Answer::Silent(format!(
+            "the provider was never told where {domain} is; the machine is at {target}"
+        ));
+    }
+    Answer::Failed(format!(
+        "the provider holds {domain} at {}, and the machine is at {target}",
+        held.iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ")
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::unkept;
+    use crate::answer::Answer;
+
+    #[test]
+    fn a_record_never_told_is_no_answer_and_another_address_another_answer() {
+        // Technique: partition by what the provider holds once waited for.
+        // Oracle: the outcome rules of M3.226 -- an update that never
+        // arrived is no answer; an address the machine is not at, another.
+        let target = Ipv4Addr::new(203, 0, 113, 7);
+        assert_eq!(
+            unkept("home.example.org", target, &[]),
+            Answer::Silent(
+                "the provider was never told where home.example.org is; the machine is at \
+                 203.0.113.7"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            unkept(
+                "home.example.org",
+                target,
+                &[Ipv4Addr::new(203, 0, 113, 9), target]
+            ),
+            Answer::Failed(
+                "the provider holds home.example.org at 203.0.113.9, 203.0.113.7, and the \
+                 machine is at 203.0.113.7"
+                    .to_owned()
+            )
+        );
     }
 }

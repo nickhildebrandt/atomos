@@ -32,7 +32,8 @@ use std::fmt::Write as _;
 use atomos_yaml::Spanned;
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
+    Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why, answers, covered,
+    dropped_in, quoted,
 };
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::mounts::{HOMES_OWNED, escaped_path};
@@ -146,6 +147,7 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
                 .collect::<Vec<_>>()
                 .join(" && "),
             mends: format!("systemctl restart {}", quoted(&reserve_unit(name))),
+            outcome: Outcome::Otherwise,
         },
         id: format!("storage:reserved/{name}"),
         level: Level::Three,
@@ -340,6 +342,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("zfs set keylocation=file:///run/atomos-broken.key {first}"),
                 mends: format!("zfs set keylocation=prompt {first}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("storage:key_not_on_disk/{name}"),
             level: Level::Three,
@@ -417,6 +420,7 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("zfs set keylocation=file:///run/atomos-broken.key {journal}"),
                 mends: format!("zfs set keylocation=prompt {journal}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("storage:early_key_sealed/{name}"),
             level: Level::Three,
@@ -613,6 +617,7 @@ fn home(person: &User) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("chown root:root {0} && chmod 0755 {0}", quoted(&path)),
             mends: format!("systemd-tmpfiles --create {HOMES_OWNED}"),
+            outcome: Outcome::Otherwise,
         },
         id: format!("storage:home{path}"),
         level: Level::Three,
@@ -643,6 +648,7 @@ fn owned(made: &Made<'_>) -> Expectation {
                 quoted(&format!("{}:{}", owner.user, owner.group)),
                 owner.mode
             ),
+            outcome: Outcome::Otherwise,
         },
         id: format!("storage:owned{}", made.path),
         level: Level::Three,
@@ -696,6 +702,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                         .to_owned(),
                 mends: "cp /run/atomos-hostid.kept /etc/hostid && rm /run/atomos-hostid.kept"
                     .to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "storage:hostid".to_owned(),
             level: Level::Three,
@@ -721,6 +728,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             breaker: Breaker::Commands {
                 breaks: format!("echo $(( {wanted} + 4096 )) > {arc}"),
                 mends: format!("echo {wanted} > {arc}"),
+                outcome: Outcome::Otherwise,
             },
             id: "storage:arc".to_owned(),
             level: Level::Three,
@@ -737,6 +745,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             breaker: Breaker::Commands {
                 breaks: format!("echo 1 > {BLOCK_CLONING_PARAMETER}"),
                 mends: format!("echo 0 > {BLOCK_CLONING_PARAMETER}"),
+                outcome: Outcome::Otherwise,
             },
             id: "storage:block_cloning_off".to_owned(),
             level: Level::Three,
@@ -793,6 +802,7 @@ fn zed_runtime(origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("printf '1\\n' > {pid}"),
             mends: format!("{main} > {pid}"),
+            outcome: Outcome::Otherwise,
         },
         id: "storage:zed_runtime".to_owned(),
         level: Level::Three,
@@ -823,6 +833,7 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
                 breaks: "mv /usr/share/man/man7/zfsprops.7 /run/atomos-broken-zfsprops.7"
                     .to_owned(),
                 mends: "mv /run/atomos-broken-zfsprops.7 /usr/share/man/man7/zfsprops.7".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "storage:manual".to_owned(),
             level: Level::Three,
@@ -846,6 +857,7 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
                     .to_owned(),
                 mends: "mv /run/atomos-broken-compatibility.d /usr/share/zfs/compatibility.d"
                     .to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "storage:compatibility".to_owned(),
             level: Level::Three,
@@ -862,6 +874,7 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: "mv /usr/libexec/zfs/zpool.d /run/atomos-broken-zpool.d".to_owned(),
                 mends: "mv /run/atomos-broken-zpool.d /usr/libexec/zfs/zpool.d".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "storage:status_scripts".to_owned(),
             level: Level::Three,
@@ -962,9 +975,10 @@ fn service_runs(name: &str, what: &str) -> Check {
     }
 }
 
-/// A pool's timer stopped, and started again.
+/// A pool's timer stopped, and started again: its claim, `systemctl
+/// is-active` run as a command, meets another answer.
 fn timer_stopped(name: &str, what: &str) -> Breaker {
-    super::stopped(format!("atomos-{what}-{name}.timer"))
+    super::stopped(format!("atomos-{what}-{name}.timer"), Outcome::Otherwise)
 }
 
 #[cfg(test)]

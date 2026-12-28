@@ -13,7 +13,8 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, derive, wire};
+use atomos_config::expectations::{Breaker, Check, Expectation, Guarded, derive, wire};
+use atomos_test_world::answer::Outcome;
 
 use common::configurations;
 use common::projects::on;
@@ -30,7 +31,7 @@ fn quoted(text: &str) -> Vec<&str> {
 fn needing_no_module() -> BTreeSet<&'static str> {
     let mut kinds: BTreeSet<&str> = SPECIFIED
         .lines()
-        .skip_while(|line| *line != "| Kind | Broken by |")
+        .skip_while(|line| *line != "| Kind | Broken by | Its claim meets |")
         .skip(2)
         .take_while(|line| line.starts_with('|'))
         .flat_map(|line| quoted(line.split('|').nth(1).unwrap_or_default()))
@@ -89,6 +90,175 @@ fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_n
     );
 }
 
+/// The outcomes a claim's check can fail with, as the daemon answers it
+/// (docs/boot/testd.md, "What it says"): a command's -- the operator's
+/// tests among them -- as another answer, or as no answer where it overran
+/// its patience; a claim about the machine's ingress or its clock as any of
+/// the four, a unit of theirs found stopped among them; and every other kind
+/// as another answer, a refusal -- an address, or a file, turned away -- or
+/// no answer, never as a stopped unit. A new kind is a decision here.
+fn reachable(check: &Check) -> &'static [Outcome] {
+    use Outcome::{Otherwise, Refused, Silent, Stopped};
+    match check {
+        Check::Unbuilt { claim, .. } => reachable(claim),
+        Check::CommandOutputContains { .. }
+        | Check::CommandOutputExcludes { .. }
+        | Check::CommandSucceeds { .. }
+        | Check::CommandRefused { .. } => &[Otherwise, Silent],
+        Check::IngressVerdicts
+        | Check::IngressAttached { .. }
+        | Check::IngressJudged { .. }
+        | Check::IngressServed { .. }
+        | Check::DhcpHeldBack { .. }
+        | Check::IngressLatePort { .. }
+        | Check::IngressVlanRemade { .. }
+        | Check::IngressPrivilegeUnheld
+        | Check::ClockAnswers { .. }
+        | Check::NtsServed { .. }
+        | Check::Clocked { .. } => &[Otherwise, Refused, Silent, Stopped],
+        Check::FileEquals { .. }
+        | Check::MemoryAvailable { .. }
+        | Check::SpaceAvailable { .. }
+        | Check::ArcLimits { .. }
+        | Check::FileContains { .. }
+        | Check::PathIs { .. }
+        | Check::SymlinkTargetEndsWith { .. }
+        | Check::Attack { .. }
+        | Check::PortReachableFrom { .. }
+        | Check::PortNotReachableFrom { .. }
+        | Check::FileMode { .. }
+        | Check::FileAcl { .. }
+        | Check::FileModeFromSource { .. }
+        | Check::FileOwner { .. }
+        | Check::FileGroup { .. }
+        | Check::PasswordLocked { .. }
+        | Check::TreeMatchesSource { .. }
+        | Check::FileMatchesSource { .. }
+        | Check::RoutesFrom { .. }
+        | Check::ForwardsPort { .. }
+        | Check::EchoAnswered { .. }
+        | Check::Echoed { .. }
+        | Check::Synproxied { .. }
+        | Check::WindowScaled { .. }
+        | Check::Unspoofed { .. }
+        | Check::BogonRefused { .. }
+        | Check::HardwareSeen { .. }
+        | Check::MemoryPeak { .. }
+        | Check::DhcpFloodWithstood { .. }
+        | Check::Reflected { .. }
+        | Check::ReflectedUnderFlood { .. }
+        | Check::AnsweredAfar { .. }
+        | Check::Resolves { .. }
+        | Check::Page { .. }
+        | Check::Certified { .. }
+        | Check::Logged { .. }
+        | Check::Apart { .. }
+        | Check::NameRefused { .. }
+        | Check::Leased { .. }
+        | Check::Exposed { .. }
+        | Check::Encrypted { .. }
+        | Check::Audited { .. }
+        | Check::SshAudited { .. }
+        | Check::TlsAudited { .. }
+        | Check::Latency { .. }
+        | Check::JoinedAs { .. }
+        | Check::LogsIn { .. }
+        | Check::Kept { .. }
+        | Check::AnswersFor { .. }
+        | Check::ReachedApart { .. }
+        | Check::DoesNotRouteFrom { .. }
+        | Check::ArtefactExists { .. }
+        | Check::TimeZoneIs { .. }
+        | Check::ConsoleKeymapIs { .. }
+        | Check::MachineIdKept
+        | Check::UdfMountedReadOnly { .. }
+        | Check::WiresEncrypted { .. }
+        | Check::NoPrivateKeyMaterial { .. }
+        | Check::NoLogFiles { .. }
+        | Check::DefaultApplication { .. }
+        | Check::ManualPage { .. }
+        | Check::FontScripts { .. }
+        | Check::NeighbourTold { .. }
+        | Check::WritesDeclared { .. } => &[Otherwise, Refused, Silent],
+    }
+}
+
+/// What is wrong with the outcome `claim`'s module plants, where its check
+/// cannot fail so: said with the outcomes it can fail with.
+fn misplanted(claim: &Expectation) -> Option<String> {
+    let planted = match &claim.breaker {
+        Breaker::Commands { outcome, .. }
+        | Breaker::TakesAVoter(Guarded::Commands { outcome, .. }) => *outcome,
+        Breaker::Stopped(stopped) | Breaker::TakesAVoter(Guarded::Stopped(stopped)) => {
+            stopped.outcome
+        }
+        Breaker::OfItsKind | Breaker::Unbreakable(..) => return None,
+    };
+    let can = reachable(&claim.check);
+    (!can.contains(&planted)).then(|| {
+        format!(
+            "{} plants {}, where its check fails only as {}",
+            claim.id,
+            planted.word(),
+            can.iter()
+                .map(|outcome| outcome.word())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })
+}
+
+#[test]
+fn every_module_s_breaker_plants_an_outcome_its_claim_s_check_can_fail_with() {
+    // Requirement: M3.226 -- a breaker's outcome is one its claim's check
+    // can answer with, or the claim is unproven on every breaking run
+    // (breakreason's review, finding 3). Technique: the whole corpus, every
+    // configuration a module's page shows and every example, each claim's
+    // planted outcome against what its kind can fail with; and one planted
+    // wrong. Oracle: the daemon's answers by kind (`reachable`).
+    let mut wrong = BTreeSet::new();
+    for (name, config) in &configurations() {
+        for claim in derive(config) {
+            if let Some(why) = misplanted(&claim) {
+                wrong.insert(format!("{why}, as {name} makes it"));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} breaker(s) plant an outcome their claim cannot fail with:\n{}",
+        wrong.len(),
+        wrong.into_iter().collect::<Vec<_>>().join("\n")
+    );
+    // A refusal planted on a command's claim, which fails only as another
+    // answer or no answer, is said; another answer is not.
+    let mut claim = derive(&configurations()[0].1)
+        .into_iter()
+        .next()
+        .expect("a claim");
+    claim.check = Check::CommandSucceeds {
+        argv: vec!["true".to_owned()],
+    };
+    claim.breaker = Breaker::Commands {
+        breaks: "false".to_owned(),
+        mends: "true".to_owned(),
+        outcome: Outcome::Refused,
+    };
+    assert_eq!(
+        misplanted(&claim),
+        Some(format!(
+            "{} plants refused, where its check fails only as otherwise, silent",
+            claim.id
+        ))
+    );
+    claim.breaker = Breaker::Commands {
+        breaks: "false".to_owned(),
+        mends: "true".to_owned(),
+        outcome: Outcome::Otherwise,
+    };
+    assert_eq!(misplanted(&claim), None);
+}
+
 #[test]
 fn a_kernel_setting_is_broken_by_another_value_it_takes_and_mended_by_its_own() {
     // `sysctl -w` refuses a word for a setting that is a number, and a breaker
@@ -106,7 +276,12 @@ fn a_kernel_setting_is_broken_by_another_value_it_takes_and_mended_by_its_own() 
     let mut held = BTreeSet::new();
     for (from, config) in configurations() {
         for claim in derive(&config) {
-            let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            let Breaker::Commands {
+                breaks,
+                mends,
+                outcome,
+            } = &claim.breaker
+            else {
                 continue;
             };
             if !mends.starts_with("sysctl -q -w '") {
@@ -114,6 +289,15 @@ fn a_kernel_setting_is_broken_by_another_value_it_takes_and_mended_by_its_own() 
             }
             let ((key, broken), (again, value)) = (assigned(breaks), assigned(mends));
             assert_eq!(key, again, "{} in {from}", claim.id);
+            // Another value read back where the claim reads the setting; no
+            // answer where a host on the wire asks who answers for a peer,
+            // and the setting that had the machine answer is another.
+            let met = if matches!(claim.check, Check::AnswersFor { .. }) {
+                Outcome::Silent
+            } else {
+                Outcome::Otherwise
+            };
+            assert_eq!(*outcome, met, "{} in {from}", claim.id);
             assert_ne!(
                 broken, value,
                 "{} in {from}: broken by what it holds",
@@ -145,7 +329,12 @@ fn a_profile_s_breaker_keeps_and_puts_back_that_profile_s_own_keyfile() {
     let mut seen = 0;
     for (from, config) in configurations() {
         for claim in derive(&config) {
-            let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            let Breaker::Commands {
+                breaks,
+                mends,
+                outcome,
+            } = &claim.breaker
+            else {
                 continue;
             };
             let profile = if let Some(rest) = breaks.split("nmcli connection modify '").nth(1) {
@@ -159,6 +348,7 @@ fn a_profile_s_breaker_keeps_and_puts_back_that_profile_s_own_keyfile() {
                 continue;
             };
             seen += 1;
+            assert_eq!(*outcome, Outcome::Otherwise, "{} in {from}", claim.id);
             let file = format!("'/etc/NetworkManager/system-connections/{profile}.nmconnection'");
             assert!(
                 breaks.contains(&file) && mends.contains(&format!("nmcli connection load {file}")),
@@ -207,12 +397,18 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     let passwd = || std::fs::read_to_string(at.join("etc/passwd")).expect("readable");
     let mut seen = BTreeSet::new();
     for claim in derive(&config) {
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             continue;
         };
         if !breaks.contains("/etc/passwd") {
             continue;
         }
+        assert_eq!(*outcome, Outcome::Otherwise, "{}", claim.id);
         let _ = std::fs::remove_dir_all(at.join("etc"));
         let _ = std::fs::remove_dir_all(at.join("run"));
         std::fs::create_dir_all(at.join("etc")).expect("made");
@@ -301,9 +497,15 @@ fn a_group_s_breaker_takes_the_account_out_of_its_members_and_its_mend_puts_it_b
             }
             _ => continue,
         };
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             panic!("{}: a breaker of commands", claim.id);
         };
+        assert_eq!(*outcome, Outcome::Otherwise, "{}", claim.id);
         let _ = std::fs::remove_dir_all(at.join("etc"));
         let _ = std::fs::remove_dir_all(at.join("run"));
         std::fs::create_dir_all(at.join("etc")).expect("made");
@@ -397,7 +599,7 @@ fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
     // the activation already begun -- two of one session, both lost.
     let config = on(DIALLED, SESSION).expect("it assembles");
     let claims = derive(&config);
-    let Breaker::Commands { mends, .. } = &claims
+    let Breaker::Commands { mends, outcome, .. } = &claims
         .iter()
         .find(|claim| claim.id == "networks:configured/external")
         .expect("the profile's claim")
@@ -405,6 +607,7 @@ fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
     else {
         panic!("a breaker of its own");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     // As the stand-in is handed them, the shell's quotes taken off: once
     // NetworkManager answers, a profile of the name that is not this one
     // taken away, then this one put back.
@@ -485,7 +688,9 @@ fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
 #[test]
 fn a_profile_is_taken_away_only_once_none_of_its_name_is_left() {
     let config = on(DIALLED, SESSION).expect("it assembles");
-    let Breaker::Commands { breaks, .. } = &derive(&config)
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &derive(&config)
         .into_iter()
         .find(|claim| claim.id == "networks:configured/external")
         .expect("the profile's claim")
@@ -493,6 +698,7 @@ fn a_profile_is_taken_away_only_once_none_of_its_name_is_left() {
     else {
         panic!("a breaker of its own");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     // Taken down, then gone as it is deleted: broken, once asked whether
     // it is.
     let (asked, held, _) = broken_on(breaks, false);

@@ -14,7 +14,7 @@
 //! password is refused is asked of it, because asking the running system
 //! would need a password to try -- a stop-short, written down here.
 
-use super::{Breaker, Check, Expectation, Level, Origin, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, quoted};
 use crate::schema::User;
 
 /// What every account claims, and what a service account and a key add.
@@ -185,7 +185,8 @@ fn without_member(name: &str, group: &str) -> String {
 }
 
 /// A breaker that changes the account database with `command`, and puts the
-/// database back as it was (Q-230).
+/// database back as it was (Q-230): its claim, the account asked of the
+/// database, meets another answer.
 fn accounts(command: &str) -> Breaker {
     Breaker::Commands {
         breaks: format!(
@@ -195,6 +196,7 @@ fn accounts(command: &str) -> Breaker {
         mends: "for file in passwd shadow group gshadow; do mv /run/atomos-broken-$file \
                 /etc/$file; done"
             .to_owned(),
+        outcome: Outcome::Otherwise,
     }
 }
 

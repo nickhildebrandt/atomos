@@ -12,7 +12,9 @@
 //! claim is checked by looking, because a build that got it wrong would put the
 //! same key on every machine made from this file.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Outcome, Section, dropped_in, dropped_in_sections,
+};
 use crate::schema::firewall::Port;
 use crate::schema::{Config, SECURITY_KEY};
 
@@ -412,6 +414,7 @@ fn taken(name: &str, recorded_at: Option<u64>) -> Expectation {
                 "mv {SSH_HOST_CERTIFICATE}.aside {SSH_HOST_CERTIFICATE} && systemctl restart \
                  ssh.service"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "ssh:host_certified".to_owned(),
         level: Level::Three,
@@ -445,6 +448,7 @@ fn refused_uncertified(name: &str) -> Expectation {
                  >> {SSH_KNOWN_HOSTS}"
             ),
             mends: format!("sed -i '/^{name} ssh-ed25519 /d' {SSH_KNOWN_HOSTS}"),
+            outcome: Outcome::Otherwise,
         },
         id: "ssh:host_uncertified_refused".to_owned(),
         level: Level::Three,
@@ -481,6 +485,7 @@ fn revoked(config: &Config) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("mv {SSH_REVOKED_HOSTS} {SSH_REVOKED_HOSTS}.aside"),
             mends: format!("mv {SSH_REVOKED_HOSTS}.aside {SSH_REVOKED_HOSTS}"),
+            outcome: Outcome::Otherwise,
         },
         id: "ssh:hosts_revoked".to_owned(),
         level: Level::Two,
@@ -606,7 +611,9 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             // sign with, and a client is shown no key. A stop of the jobs of
             // its own takes no unit along that requires it; a start of sshd
             // while the agent is held would start sshd without it.
-            breaker: Breaker::Stopped(super::Stopped::units([agent.clone()]).alone()),
+            breaker: Breaker::Stopped(
+                super::Stopped::units([agent.clone()], Outcome::Otherwise).alone(),
+            ),
             id: "ssh:host_key_agent".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
@@ -639,6 +646,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: "touch /etc/ssh/ssh_host_rsa_key".to_owned(),
                 mends: "rm /etc/ssh/ssh_host_rsa_key".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "ssh:host_key_kept".to_owned(),
             level: Level::Three,
@@ -670,6 +678,7 @@ fn sealed_to_its_tpm() -> [Expectation; 2] {
             breaker: Breaker::Commands {
                 breaks: format!("mv {SSH_HOST_KEY_SEALED} {SSH_HOST_KEY_SEALED}.aside"),
                 mends: format!("mv {SSH_HOST_KEY_SEALED}.aside {SSH_HOST_KEY_SEALED}"),
+                outcome: Outcome::Otherwise,
             },
             id: "ssh:host_key_sealed".to_owned(),
             level: Level::Three,
@@ -961,9 +970,11 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             // and the check refuses a block that names none.
             for network in ssh.reachable_from.value.iter().take(1) {
                 out.push(Expectation {
+                    // No key of the account's: the server refuses the login.
                     breaker: Breaker::Commands {
                         breaks: format!("mv {authorised} {authorised}.broken"),
                         mends: format!("mv {authorised}.broken {authorised}"),
+                        outcome: Outcome::Refused,
                     },
                     id: format!("ssh:logs_in/{name}"),
                     level: Level::Four,
@@ -1025,27 +1036,32 @@ const CONFIGURED: &str = "/etc/ssh/sshd_config";
 const FIRST: &str = "/etc/ssh/sshd_config.d/00-atomos-broken.conf";
 
 /// A breaker that has sshd read `lines` before anything atomos wrote, and
-/// takes them away (Q-230).
+/// takes them away (Q-230): its claim, sshd's own reading of its
+/// configuration, meets another answer.
 fn first_said(lines: &str) -> Breaker {
     Breaker::Commands {
         breaks: format!("printf %s {} > {FIRST}", super::quoted(lines)),
         mends: format!("rm {FIRST}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
 /// How an audit of the SSH server is broken: a weak MAC offered first --
-/// SHA-1's, which an auditor warns of -- and the running server told.
+/// SHA-1's, which an auditor warns of -- and the running server told. The
+/// audit meets another answer: what it warns of.
 pub(super) fn audit_broken() -> Breaker {
     first_said_to_the_server("MACs hmac-sha2-256-etm@openssh.com,hmac-sha1\n")
 }
 
 /// [`first_said`], and the running server told, where what it offers a
-/// client is asked: it offers what it read when it started.
+/// client is asked: it offers what it read when it started. Its claim meets
+/// another answer: what the server offers then.
 fn first_said_to_the_server(lines: &str) -> Breaker {
     let reloaded = "systemctl reload ssh.service";
     Breaker::Commands {
         breaks: format!("printf %s {} > {FIRST} && {reloaded}", super::quoted(lines)),
         mends: format!("rm {FIRST} && {reloaded}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -1061,11 +1077,14 @@ const ASIDE: &str = "/run/atomos-broken-sshd.conf";
 
 /// A breaker that moves what the ssh module wrote aside, leaving
 /// [`SSH_KEPT_WHEN_SET_ASIDE`]'s lines of it in its place, and puts it back.
+/// Its claim, sshd's own reading of its configuration, meets another
+/// answer.
 fn set_aside() -> Breaker {
     let kept = SSH_KEPT_WHEN_SET_ASIDE.join("|");
     Breaker::Commands {
         breaks: format!("mv {CONFIGURED} {ASIDE} && grep -E '^({kept}) ' {ASIDE} > {CONFIGURED}"),
         mends: format!("mv {ASIDE} {CONFIGURED}"),
+        outcome: Outcome::Otherwise,
     }
 }
 

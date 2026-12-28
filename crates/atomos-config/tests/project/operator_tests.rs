@@ -82,6 +82,7 @@ fn a_project_s_test_is_refused_of_the_project_file() {
 #[test]
 fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
     use atomos_config::expectations::{Breaker, Check};
+    use atomos_test_world::answer::Outcome;
 
     let machines = office_testing(
         "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    by: desk\n  - \
@@ -131,9 +132,13 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
         asked("tests:gw-answers"),
         ["gw.office.example.com", "443", "10", "0"]
     );
-    let Breaker::Commands { breaks, .. } = &port.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &port.breaker
+    else {
         panic!("broken by commands: {:?}", port.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(breaks.contains("tcp dport 443 drop"), "{breaks}");
     assert_eq!(
         asked("tests:files-named"),
@@ -177,6 +182,7 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
 #[test]
 fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
     use atomos_config::expectations::{Breaker, Check};
+    use atomos_test_world::answer::Outcome;
 
     let machines = office_testing(
         "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    by: desk\n    holds: \
@@ -222,9 +228,13 @@ fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
         ("tests:no-files", "192.0.2.53"),
         ("tests:not-there", "192.168.10.9"),
     ] {
-        let Breaker::Commands { breaks, .. } = &claim(id).breaker else {
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &claim(id).breaker
+        else {
             panic!("{id}: {:?}", claim(id).breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise, "{id}");
         assert!(breaks.contains(at), "{id}: {breaks}");
     }
     // A certificate not to be trusted: none the test could make trusted.

@@ -19,7 +19,7 @@
 //! derivation calls it.
 
 use super::unit_files::Section;
-use super::{Breaker, Check, Expectation, Level, Origin, dropped_in, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, dropped_in, quoted};
 use crate::schema::Config;
 
 /// The engines' units' name: `atomos-network-manager-engine.socket`, and
@@ -80,6 +80,7 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
                     quoted(&format!("{ENGINE_UNIT}@*.service"))
                 ),
                 mends: format!("systemctl start {ENGINE_UNIT}.socket"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("networks:neighbour_heard/{link}"),
             level: Level::Four,
@@ -113,6 +114,7 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
                     link = quoted(link)
                 ),
                 mends: format!("tc qdisc del dev {} handle ffff: ingress", quoted(other)),
+                outcome: Outcome::Otherwise,
             },
             id: format!("networks:neighbour_apart/{link}"),
             level: Level::Four,

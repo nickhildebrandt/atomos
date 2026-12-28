@@ -13,7 +13,7 @@
 //! self-tests on their schedule (roadmap M7.92).
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections, quoted,
+    Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why, dropped_in_sections, quoted,
 };
 
 /// `smartd`'s unit, as Debian names it.
@@ -124,6 +124,7 @@ fn crashes() -> [Expectation; 4] {
             breaker: Breaker::Commands {
                 breaks: format!("rmmod {CRASH_STORE}"),
                 mends: format!("modprobe {CRASH_STORE}"),
+                outcome: Outcome::Otherwise,
             },
             id: "health:crash_store".to_owned(),
             level: Level::Two,
@@ -179,6 +180,7 @@ fn crashes() -> [Expectation; 4] {
                     quoted(&record)
                 ),
                 mends: format!("rm {}", quoted(&record)),
+                outcome: Outcome::Otherwise,
             },
             id: "health:crash_records_read".to_owned(),
             level: Level::Three,
@@ -208,6 +210,7 @@ fn crashes() -> [Expectation; 4] {
                          > /run/systemd/pstore.conf.d/zz-atomos-broken.conf"
                     .to_owned(),
                 mends: "rm /run/systemd/pstore.conf.d/zz-atomos-broken.conf".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "health:crash_records_journalled".to_owned(),
             level: Level::Two,
@@ -235,7 +238,7 @@ fn crashes() -> [Expectation; 4] {
 fn sensors() -> [Expectation; 2] {
     [
         Expectation {
-            breaker: super::stopped(SENSORS),
+            breaker: super::stopped(SENSORS, Outcome::Otherwise),
             id: "health:sensors_watched".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("health"),
@@ -291,6 +294,7 @@ fn watchdog() -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("{MANAGER} 0"),
             mends: format!("{MANAGER} 60000000"),
+            outcome: Outcome::Otherwise,
         },
         id: "health:watchdog".to_owned(),
         level: Level::Three,
@@ -318,7 +322,7 @@ fn memory() -> [Expectation; 2] {
     let timer = format!("{MEMORY_ERRORS}.timer");
     [
         Expectation {
-            breaker: super::stopped(timer.clone()),
+            breaker: super::stopped(timer.clone(), Outcome::Otherwise),
             id: "health:memory_errors_watched".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("health"),
@@ -466,7 +470,8 @@ fn self_tested(kind: &str) -> Expectation {
 /// `smartd` started where it would not have been, and failing as it starts:
 /// on a virtual machine and on hardware alike its claim no longer holds. A
 /// drop-in where systemd reads it and nothing writes, taken away again, and
-/// `smartd` started as it was.
+/// `smartd` started as it was. Its claim, a script that asks systemd and
+/// the journal, meets another answer: smartd does not run.
 fn failed_to_start() -> Breaker {
     dropped_in_sections(
         UNIT,
