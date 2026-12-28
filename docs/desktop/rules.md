@@ -2355,7 +2355,9 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
   - Battery: charge, state and time left in the top bar and Settings from
     atomos's power service (`org.atomos.Power`), read by the settings
     daemon as the session's one reader and shown by the shell's indicator
-    from it (decision 0215, point 4, which replaces UPower); warnings at
+    from it (decision 0215, point 4, which replaces UPower), the time left
+    counted down to the machine's power-off (*amended 2026-12-28*: decision
+    0202, roadmap M22.704); warnings at
     low (20 %) and critical (5 %) levels; the critical action is the power
     service's: on battery it powers the machine off at 2 %, whether anyone
     is logged in or not (decision 0202 as amended 2026-12-22, roadmap
