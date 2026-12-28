@@ -33,8 +33,7 @@
 use std::net::IpAddr;
 use std::os::fd::{AsFd, OwnedFd};
 
-use atomos_netlink::RouteNetlinkMessage;
-use atomos_netlink::route::{ROUTE_ANNOUNCEMENTS, UNICAST, route};
+use atomos_netlink::route::{ROUTE_ANNOUNCEMENTS, RouteNetlinkMessage, UNICAST, route};
 use atomos_syscall::net::netlink::{ROUTE, SocketAddrNetlink, socket};
 use atomos_syscall::net::{RecvFlags, Waiting, bind, recv};
 use atomos_syscall_process::Errno;
@@ -136,8 +135,8 @@ pub(super) fn came(socket: impl AsFd) -> Result<bool, Errno> {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use atomos_netlink::route::{KernelRoute, UNICAST, route_message};
-    use atomos_netlink::{Requests, RouteNetlinkMessage};
+    use atomos_netlink::Requests;
+    use atomos_netlink::route::{KernelRoute, RouteNetlinkMessage, UNICAST, route_message};
     use atomos_syscall::net::{AddressFamily, SocketType, Waiting, send, socketpair_waiting};
     use atomos_syscall_process::Errno;
 
@@ -155,7 +154,7 @@ pub(super) mod tests {
     /// The kernel's announcement of `message`, framed as netlink's one
     /// writer frames a message; an announcement's sequence is not read.
     pub(in crate::synchronise) fn announced(message: RouteNetlinkMessage) -> Vec<u8> {
-        Requests::default().framed(message, 0).bytes().to_vec()
+        Requests::default().framed(&message, 0).bytes().to_vec()
     }
 
     /// A route of `kind` to `destination` in the main table, as the kernel
@@ -170,7 +169,8 @@ pub(super) mod tests {
             protocol: 0,
             kind,
             congestion: None,
-        }))
+        })
+        .expect("a route's attributes are written"))
     }
 
     /// A route of IPv4 of type `kind` to 192.0.2.0/24, as the kernel says
@@ -211,7 +211,7 @@ pub(super) mod tests {
         let RouteNetlinkMessage::NewRoute(gone) = made(UNICAST) else {
             unreachable!("a route made");
         };
-        assert!(!says_a_way(&announced(RouteNetlinkMessage::DelRoute(gone))));
+        assert!(!says_a_way(&announced(RouteNetlinkMessage::DeleteRoute(gone))));
         // A default route of IPv6, which names no destination, through a
         // router of the link.
         assert!(says_a_way(&announced(made_to(

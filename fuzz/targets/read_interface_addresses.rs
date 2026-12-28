@@ -18,8 +18,7 @@ use std::net::Ipv4Addr;
 
 use atomos_dyndns::address::read;
 use atomos_netlink::Requests;
-use netlink_packet_route::RouteNetlinkMessage;
-use netlink_packet_route::address::AddressMessage;
+use atomos_netlink::route::{AddressMessage, RouteNetlinkMessage};
 
 /// The interface the seeds' addresses are asked of.
 const INDEX: u32 = 3;
@@ -29,7 +28,7 @@ const INDEX: u32 = 3;
 fn exercise(data: &[u8]) {
     let mut answer = Requests::default()
         .framed(
-            RouteNetlinkMessage::GetAddress(AddressMessage::default()),
+            &RouteNetlinkMessage::GetAddress(AddressMessage::default()),
             0,
         )
         .answer();
