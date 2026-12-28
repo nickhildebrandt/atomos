@@ -7,7 +7,9 @@
 
 //! The machine: its name, its memory, the kernel's modules, the buffers
 //! written out, and its end -- what PID 1, the build sandbox and the units
-//! that size the kernel's tables by the memory ask of the kernel.
+//! that size the kernel's tables by the memory ask of the kernel -- and
+//! whether the kernel makes an `io_uring` instance, which the test daemon
+//! asks for the claim that it makes none.
 
 use std::ffi::CStr;
 use std::os::fd::AsFd;
@@ -151,6 +153,25 @@ pub fn sync() {
     raw::system::sync();
 }
 
+/// `io_uring_setup(2)` asked for one entry with no flag, and the instance it
+/// made, if it made one, closed at once: whether the kernel lets this
+/// process create `io_uring` instances. Never an instance to use: atomos makes
+/// no use of `io_uring`, whose operations run past every seccomp filter, and
+/// refuses it to every process of every image by the kernel's own switch
+/// (`kernel.io_uring_disabled`, D-20261227-1555-9) -- the question is the
+/// one its claim on a running machine asks.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] where its switch refuses the
+/// process -- `kernel.io_uring_disabled` 2 to every process, 1 to one that
+/// holds no `CAP_SYS_ADMIN` and is not in `kernel.io_uring_group` --;
+/// [`Errno::NOSYS`] for a kernel built without `io_uring`.
+pub fn io_uring_creatable() -> Result<(), Errno> {
+    let mut params = raw::system::IoUringParams::default();
+    raw::system::io_uring_setup(1, &mut params).map(drop)
+}
+
 /// `reboot(2)`: the machine ended as `command` says -- or, called by the
 /// first process of a PID namespace, the namespace, its first process
 /// killed by `SIGHUP` for a restart and `SIGINT` for a halt. Returns only
@@ -246,6 +267,127 @@ mod tests {
         );
         // Nothing set: `modes` read back as the zero it was.
         assert_eq!(clock.modes, 0);
+    }
+
+    /// Verifies: SC-4. Technique: partition. Oracle: reference.
+    ///
+    /// The `struct io_uring_params` `io_uring_setup` is handed is the
+    /// kernel's layout, field for field, as its UAPI header declares it.
+    #[test]
+    fn io_uring_s_parameters_are_laid_out_as_the_kernel_reads_them() {
+        use std::mem::{align_of, offset_of, size_of};
+
+        use linux_raw_sys::io_uring as kernel;
+
+        use crate::raw::system::{IoUringParams, RingOffsets};
+
+        assert_eq!(
+            size_of::<IoUringParams>(),
+            size_of::<kernel::io_uring_params>()
+        );
+        assert_eq!(
+            align_of::<IoUringParams>(),
+            align_of::<kernel::io_uring_params>()
+        );
+        for (ours, theirs) in [
+            (
+                offset_of!(IoUringParams, sq_entries),
+                offset_of!(kernel::io_uring_params, sq_entries),
+            ),
+            (
+                offset_of!(IoUringParams, flags),
+                offset_of!(kernel::io_uring_params, flags),
+            ),
+            (
+                offset_of!(IoUringParams, wq_fd),
+                offset_of!(kernel::io_uring_params, wq_fd),
+            ),
+            (
+                offset_of!(IoUringParams, resv),
+                offset_of!(kernel::io_uring_params, resv),
+            ),
+            (
+                offset_of!(IoUringParams, sq_off),
+                offset_of!(kernel::io_uring_params, sq_off),
+            ),
+            (
+                offset_of!(IoUringParams, cq_off),
+                offset_of!(kernel::io_uring_params, cq_off),
+            ),
+        ] {
+            assert_eq!(ours, theirs);
+        }
+        for (size, user_addr) in [
+            (
+                size_of::<kernel::io_sqring_offsets>(),
+                offset_of!(kernel::io_sqring_offsets, user_addr),
+            ),
+            (
+                size_of::<kernel::io_cqring_offsets>(),
+                offset_of!(kernel::io_cqring_offsets, user_addr),
+            ),
+        ] {
+            assert_eq!(size_of::<RingOffsets>(), size);
+            assert_eq!(offset_of!(RingOffsets, user_addr), user_addr);
+        }
+    }
+
+    /// What the kernel's switch says a process without a capability is
+    /// answered, read from procfs: `io_uring`'s sysctl, absent from a kernel
+    /// built without it, and the one group its value 1 lets through.
+    fn switched() -> Result<(), Errno> {
+        let read = |name: &str| std::fs::read_to_string(format!("/proc/sys/kernel/{name}"));
+        let disabled = match read("io_uring_disabled") {
+            Ok(value) => value,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(Errno::NOSYS);
+            }
+            Err(error) => panic!("io_uring_disabled unread: {}", atomos_error::said(&error)),
+        };
+        match disabled.trim() {
+            "0" => Ok(()),
+            "1" => {
+                // Let through by its group alone, which -1 is none of.
+                let group = read("io_uring_group").expect("io_uring_group");
+                let status = std::fs::read_to_string("/proc/self/status").expect("status");
+                // As `in_group_p` asks: the file-system group, the fourth
+                // of `Gid:`, and the supplementary groups.
+                let held = status
+                    .lines()
+                    .filter_map(|line| {
+                        line.strip_prefix("Groups:").map(str::to_owned).or_else(|| {
+                            line.strip_prefix("Gid:")
+                                .and_then(|ids| ids.split_whitespace().nth(3))
+                                .map(str::to_owned)
+                        })
+                    })
+                    .any(|held| held.split_whitespace().any(|id| id == group.trim()));
+                if held { Ok(()) } else { Err(Errno::PERM) }
+            }
+            "2" => Err(Errno::PERM),
+            other => panic!("io_uring_disabled is {other}, which the kernel never holds"),
+        }
+    }
+
+    /// Verifies: REQ-SEC-251, SC-5. Technique: decision-table. Oracle: observation.
+    ///
+    /// The kernel's answer to a process that asks it for an `io_uring`
+    /// instance is the answer of its switch, and the instance it made,
+    /// where it made one, is closed: the switch's value as this kernel
+    /// holds it, for a process without a capability, which no value but 0
+    /// lets through but by its group. The other values are the rows of the
+    /// claims on a booted image (`hardening:io_uring/refused/*`), whose
+    /// breaker sets the switch: a test here does not change the machine's.
+    #[test]
+    fn a_process_without_capabilities_is_answered_as_the_kernel_s_switch_says() {
+        let status = forked(|| {
+            let before = std::fs::read_dir("/proc/self/fd").map(Iterator::count);
+            crate::thread::without_capabilities()
+                && super::io_uring_creatable() == switched()
+                // No descriptor left behind, whatever the answer.
+                && std::fs::read_dir("/proc/self/fd").map(Iterator::count).ok() == before.ok()
+        });
+        assert_eq!(status, 0);
     }
 
     /// The `struct utsname` `uname` writes is the kernel's layout: six names of
