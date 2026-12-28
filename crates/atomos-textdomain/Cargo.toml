@@ -20,6 +20,9 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one day count of the calendar: the oracle a locale's first weekday is
+# counted against, apart from jiff's own arithmetic.
+atomos-calendar = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The test run again in a locale of its own, and glibc's localedef, the

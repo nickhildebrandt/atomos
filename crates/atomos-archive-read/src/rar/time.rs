@@ -29,52 +29,17 @@ pub struct Time {
     pub utc: bool,
 }
 
-/// Days from 1970-01-01 to the proleptic Gregorian `year`, `month` and
-/// `day` (Howard Hinnant's `days_from_civil`).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = if year >= 0 { year } else { year - 399 } / 400;
-    let of_era = year - era * 400;
-    let from_march = (month + 9) % 12;
-    let of_year = (153 * from_march + 2) / 5 + day - 1;
-    let of_cycle = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-    era * 146_097 + of_cycle - 719_468
-}
-
-/// The proleptic Gregorian year, month and day of a day count from
-/// 1970-01-01 (Howard Hinnant's `civil_from_days`).
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    // A day count of seconds in an i64 over 86,400: no overflow.
-    let shifted = days + 719_468;
-    let era = if shifted >= 0 {
-        shifted
-    } else {
-        shifted - 146_096
-    } / 146_097;
-    let of_cycle = shifted - era * 146_097;
-    let of_era = (of_cycle - of_cycle / 1460 + of_cycle / 36_524 - of_cycle / 146_096) / 365;
-    let of_year = of_cycle - (365 * of_era + of_era / 4 - of_era / 100);
-    let from_march = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * from_march + 2) / 5 + 1;
-    let month = if from_march < 10 {
-        from_march + 3
-    } else {
-        from_march - 9
-    };
-    (of_era + era * 400 + i64::from(month <= 2), month, day)
-}
-
 impl Time {
     /// The time `seconds` after 1970-01-01 and `nanosecond` more (held
     /// below a second), in the zone `utc` names: `None` past an `i32`
     /// year.
     pub(crate) fn from_unix(seconds: i64, nanosecond: u32, utc: bool) -> Option<Self> {
         let of_day = seconds.rem_euclid(86_400);
-        let (year, month, day) = civil_from_days(seconds.div_euclid(86_400));
+        let (year, month, day) = atomos_calendar::civil_from_days(seconds.div_euclid(86_400));
         Some(Self {
             year: i32::try_from(year).ok()?,
-            month: u8::try_from(month).ok()?,
-            day: u8::try_from(day).ok()?,
+            month,
+            day,
             hour: u8::try_from(of_day / 3600).ok()?,
             minute: u8::try_from(of_day / 60 % 60).ok()?,
             second: u8::try_from(of_day % 60).ok()?,
@@ -86,11 +51,7 @@ impl Time {
     /// The seconds since 1970-01-01 of these fields, read in the zone
     /// they are in.
     pub(crate) fn to_unix(self) -> i64 {
-        days_from_civil(
-            i64::from(self.year),
-            i64::from(self.month),
-            i64::from(self.day),
-        ) * 86_400
+        atomos_calendar::days_from_civil(self.year, self.month, self.day) * 86_400
             + i64::from(self.hour) * 3600
             + i64::from(self.minute) * 60
             + i64::from(self.second)
@@ -105,12 +66,17 @@ impl Time {
         let minute = i64::from((packed >> 5) & 0x3f);
         let hour = i64::from((packed >> 11) & 0x1f);
         let day = i64::from((packed >> 16) & 0x1f);
-        let month = i64::from((packed >> 21) & 0x0f) - 1;
-        let year = i64::from((packed >> 25) & 0x7f) + 1980;
-        // mktime carries over: month 0 is December of the year before, day
-        // 0 the last day of the month before.
-        let days =
-            days_from_civil(year + month.div_euclid(12), month.rem_euclid(12) + 1, 1) + day - 1;
+        let month = u8::try_from((packed >> 21) & 0x0f).ok()?;
+        let year = 1980 + i32::try_from((packed >> 25) & 0x7f).ok()?;
+        // mktime carries over: month 0 is December of the year before, 13
+        // to 15 the months of the year after, day 0 the last day of the
+        // month before.
+        let (year, month) = match month {
+            0 => (year - 1, 12),
+            13.. => (year + 1, month - 12),
+            _ => (year, month),
+        };
+        let days = atomos_calendar::days_from_civil(year, month, 1) + day - 1;
         Self::from_unix(days * 86_400 + hour * 3600 + minute * 60 + second, 0, false)
     }
 

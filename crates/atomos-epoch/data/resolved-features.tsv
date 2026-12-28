@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	69bb5a2aabd13ffd
+inputs	b4628b47771a59f0
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -44,6 +44,7 @@ workspace	atomos-cache 0.1.0	-
 workspace	atomos-calculator 0.1.0	-
 workspace	atomos-calculator-answers 0.1.0	-
 workspace	atomos-calculator-model 0.1.0	-
+workspace	atomos-calendar 0.1.0	-
 workspace	atomos-camera 0.1.0	-
 workspace	atomos-camera-model 0.1.0	-
 workspace	atomos-cargo 0.1.0	-
@@ -299,6 +300,7 @@ workspace	atomos-tpm 0.1.0	-
 workspace	atomos-tpm-model 0.1.0	-
 workspace	atomos-tree-digest 0.1.0	-
 workspace	atomos-trial-generator 0.1.0	-
+workspace	atomos-trusted-list 0.1.0	-
 workspace	atomos-tsv 0.1.0	-
 workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
@@ -670,6 +672,7 @@ workspace-tests	atomos-cache 0.1.0	-
 workspace-tests	atomos-calculator 0.1.0	-
 workspace-tests	atomos-calculator-answers 0.1.0	-
 workspace-tests	atomos-calculator-model 0.1.0	-
+workspace-tests	atomos-calendar 0.1.0	-
 workspace-tests	atomos-camera 0.1.0	-
 workspace-tests	atomos-camera-model 0.1.0	-
 workspace-tests	atomos-cargo 0.1.0	-
@@ -925,6 +928,7 @@ workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-tpm-model 0.1.0	-
 workspace-tests	atomos-tree-digest 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
+workspace-tests	atomos-trusted-list 0.1.0	-
 workspace-tests	atomos-tsv 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
@@ -1292,6 +1296,7 @@ release	atomos-cache 0.1.0	-
 release	atomos-calculator 0.1.0	-
 release	atomos-calculator-answers 0.1.0	-
 release	atomos-calculator-model 0.1.0	-
+release	atomos-calendar 0.1.0	-
 release	atomos-camera 0.1.0	-
 release	atomos-camera-model 0.1.0	-
 release	atomos-cargo 0.1.0	-
@@ -1783,6 +1788,7 @@ atomos-cli	atomos-backup-moment 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-bus-policy 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
+atomos-cli	atomos-calendar 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
 atomos-cli	atomos-cargo-workspace 0.1.0	-
 atomos-cli	atomos-catalogue 0.1.0	-
@@ -2035,6 +2041,7 @@ atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-budget 0.1.0	-
 atomos-manual-build	atomos-bus-policy 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
+atomos-manual-build	atomos-calendar 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-cargo-workspace 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-

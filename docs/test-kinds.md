@@ -136,6 +136,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-systemd-client | yes | yes | yes | yes |
 | atomos-textdomain | yes | yes | yes | no -- it reads nothing a person or a file hands it: it hands two strings to the C library, and what it reads back of a locale is the C library's own compiled data, each convention a character or a day held against the locale's source by its oracle |
 | atomos-crc | yes | yes | yes | yes |
+| atomos-calendar | no -- one file of two functions, held through its public interface by the tests of `tests/` as its callers use it | yes | yes | no -- it reads no bytes: a date and a count of days, integers each, every one of which the property tests count over |
 | atomos-monotonic | yes | no -- a seam of two calls and its two clocks, held by its unit tests and by every wait of atomos-cli's and atomos-testd's that counts on it | no -- it computes nothing over an input: a clock read and moved | no -- it reads nothing |
 | atomos-png | yes | yes | yes | yes |
 | atomos-json | yes | yes | yes | yes |
@@ -295,6 +296,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-s3 | yes | yes | yes | yes |
 | atomos-s3-generator | yes | yes | no -- what varies is AWS's model, which it reads only as pinned, held to its SHA-256 before a byte is read, and the golden tests hold each output of a fixture model whole | no -- reads no input from outside: the one model it reads is pinned by its SHA-256 and checked in, and it runs by cargo xtask alone, never in a build or on a machine |
 | atomos-xml | yes | yes | yes | yes |
+| atomos-trusted-list | yes | yes | yes | yes |
 | atomos-xtask | no -- its `main` hands its arguments to `atomos_ci::task`, held by `atomos-ci`'s tests | yes | no -- reads nothing itself; the driver's readers are held by `atomos-ci`'s property tests | no -- reads nothing itself; the driver's parsers have their targets |
 | atomos-yaml | yes | yes | yes | yes |
 | atomos-yaml-edit | yes | yes | yes | yes |

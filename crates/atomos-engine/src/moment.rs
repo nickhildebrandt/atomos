@@ -24,8 +24,6 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use jiff::civil::DateTime;
-
 use year::Year;
 
 mod year {
@@ -56,20 +54,8 @@ mod year {
     }
 }
 
-/// The last second of the year 9999, `9999-12-31T23:59:59Z`: the last year
-/// four digits write, and the last of jiff's civil calendar.
-const LAST: u64 = 253_402_300_799;
-
-/// The first moment of POSIX time on the civil calendar, 1970-01-01
-/// 00:00:00 in UTC. The calendar's arithmetic is civil, jiff's
-/// `civil::DateTime`, never its `Timestamp`, whose range ends a day short
-/// of 9999's last second so that every offset's time of it is a date.
-const EPOCH: DateTime = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
-
-/// The seconds of 400 years of the Gregorian calendar, 146,097 days: its
-/// period, after which every date falls on the same day of the week and
-/// every leap day recurs.
-const PERIOD: u64 = 146_097 * 86_400;
+/// The seconds of a day: POSIX time has no leap second.
+const DAY: u64 = 86_400;
 
 /// The number `field` writes in ASCII digits alone, `widths` of them; none
 /// for a sign, which `u64`'s own parser takes, or any other character than
@@ -80,9 +66,10 @@ fn digits(field: &str, widths: std::ops::RangeInclusive<usize>) -> Option<u64> {
         .flatten()
 }
 
-/// The moment a date and a time of day in UTC name, by jiff's calendar
-/// (decision 0107): none for a month, a day, an hour, a minute or a second
-/// the calendar does not have -- the thirtieth of February, the second 60.
+/// The moment a date and a time of day in UTC name, by the one day count
+/// of the proleptic Gregorian calendar (`atomos_calendar`): none for a
+/// month, a day, an hour, a minute or a second the calendar does not have
+/// -- the thirtieth of February, the second 60.
 fn at(
     year: &Year,
     month: u64,
@@ -91,19 +78,19 @@ fn at(
     minute: u64,
     second: u64,
 ) -> Option<SystemTime> {
-    let field = |number: u64| i8::try_from(number).ok();
-    let civil = DateTime::new(
-        year.number(),
-        field(month)?,
-        field(day)?,
-        field(hour)?,
-        field(minute)?,
-        field(second)?,
-        0,
-    )
-    .ok()?;
-    // A Year is 1970 or later: never before the epoch.
-    Some(UNIX_EPOCH + civil.duration_since(EPOCH).unsigned_abs())
+    let year = i32::from(year.number());
+    let (month, day) = (u8::try_from(month).ok()?, u8::try_from(day).ok()?);
+    let days = atomos_calendar::days_from_civil(year, month, day);
+    // A date is one the day count gives back: the thirtieth of February
+    // counts to the 1st or the 2nd of March.
+    let date = atomos_calendar::civil_from_days(days) == (i64::from(year), month, day);
+    if !date || hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    // A Year is 1970 or later: never before the epoch, so the count is its
+    // own magnitude.
+    let days = days.unsigned_abs();
+    Some(UNIX_EPOCH + Duration::from_secs(days * DAY + hour * 3600 + minute * 60 + second))
 }
 
 /// As a person reads it in a warning: `2024-02-29 12:00 UTC`.
@@ -274,36 +261,35 @@ pub(crate) fn of_day(text: &str) -> Option<SystemTime> {
     )
 }
 
-/// The calendar parts of a moment in UTC, by jiff's calendar (decision
-/// 0107). Before 1970 is 1970: nothing this project records happened then.
+/// The calendar parts of a moment in UTC, by the one day count of the
+/// proleptic Gregorian calendar (`atomos_calendar`). Before 1970 is 1970:
+/// nothing this project records happened then.
 ///
 /// Why a year past 9999 is written with five digits: every writer here
 /// takes a `SystemTime`, the standard library's, which holds moments far
-/// past the last year of jiff's calendar, 9999, and its callers hand in
-/// what a clock, a file's time or a sum said. Clamped to 9999's last
-/// second, such a moment would be written as another, earlier one -- a
-/// signature's end, a version or a snapshot's name read back as a time it
-/// is not; refused, every writer would answer an error no caller can do
-/// anything with. So a moment past 9999 is read whole [`PERIOD`]s earlier
-/// and its year that many periods later -- the calendar repeats itself so
-/// -- and written with a fifth digit of its year: the true moment, in a
+/// past 9999, and its callers hand in what a clock, a file's time or a sum
+/// said. Clamped to 9999's last second, such a moment would be written as
+/// another, earlier one -- a signature's end, a version or a snapshot's
+/// name read back as a time it is not; refused, every writer would answer
+/// an error no caller can do anything with. So it is written as the day
+/// count gives it, with a fifth digit of its year: the true moment, in a
 /// text each reader of this module refuses ([`Year`] has four digits)
 /// rather than misreads.
 fn parts(moment: SystemTime) -> (u64, u64, u64, u64, u64, u64) {
     let seconds = moment
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let periods = seconds.saturating_sub(LAST).div_ceil(PERIOD);
-    // At most LAST, which the civil calendar has: nothing saturates.
-    let civil = EPOCH.saturating_add(Duration::from_secs(seconds - periods * PERIOD));
-    let field = |number: i8| u64::from(number.unsigned_abs());
+    // A u64 of seconds is at most 213,503,982,334,601 days, below an
+    // i64's half: its bits are the same number signed.
+    let (year, month, day) = atomos_calendar::civil_from_days((seconds / DAY).cast_signed());
+    let of_day = seconds % DAY;
     (
-        u64::from(civil.year().unsigned_abs()) + periods * 400,
-        field(civil.month()),
-        field(civil.day()),
-        field(civil.hour()),
-        field(civil.minute()),
-        field(civil.second()),
+        year.unsigned_abs(),
+        u64::from(month),
+        u64::from(day),
+        of_day / 3600,
+        of_day / 60 % 60,
+        of_day % 60,
     )
 }
 

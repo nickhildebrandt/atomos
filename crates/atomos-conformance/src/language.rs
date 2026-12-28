@@ -49,13 +49,16 @@ const ALLOWED: [&str; 2] = [
 /// releases it and pinned so (roadmap M22.74); and AWS's Smithy model of
 /// S3 and its error codes, byte for byte as AWS publishes them and pinned
 /// so (decision 0348), whose documentation quotes names in the letters
-/// they are spelled with.
-const PATTERNS: [&str; 5] = [
+/// they are spelled with; and the EU's trusted lists, byte for byte as
+/// their publishers signed them and pinned so, the names the law has them
+/// give in each language of the territory (decision 0321).
+const PATTERNS: [&str; 6] = [
     "atomos-*/po/*.po",
     "atomos-*/tests/fixtures/translation/*.po",
     "atomos-*/ATTRIBUTION.md",
     "atomos-wayland-protocols/protocols/*.xml",
     "atomos-s3/model/*.json",
+    "atomos-trusted-list/tests/fixtures/lists/*.xml",
 ];
 
 /// `path` from the directory its crate is in: the crate's folder and the
@@ -388,6 +391,8 @@ mod tests {
                 ("atomos-a/tests/fixtures/translation/de.po", true),
                 ("atomos-a/ATTRIBUTION.md", true),
                 ("atomos-wayland-protocols/protocols/a.xml", true),
+                ("atomos-trusted-list/tests/fixtures/lists/el.xml", true),
+                ("atomos-trusted-list/tests/fixtures/el.xml", false),
                 ("atomos-a/protocols/a.xml", false),
                 ("atomos-a/src/de.po", false),
                 ("other/po/de.po", false),
