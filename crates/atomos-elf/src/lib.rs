@@ -49,6 +49,11 @@
 //!   environment of its own is told from one that took the environment's
 //!   compiler (roadmap M24.5).
 //!
+//! Every one of them begins with one judgement of the file: its file
+//! header, and, of a program or a library, what [`read`] reads of it. What
+//! `read` refuses, each refuses for the same reason, and none reads a
+//! header for itself (roadmap M15.146).
+//!
 //! No other reader of ELF is written, and no `readelf` is asked
 //! (CONTRIBUTING §3): a question about a binary is a function here.
 //!
@@ -96,7 +101,7 @@ mod symbols;
 use dlopen::{Dlopen, Malformed};
 use dynamic::{
     DT_BIND_NOW, DT_FLAGS, DT_FLAGS_1, DT_NEEDED, DT_RPATH, DT_RUNPATH, DT_SONAME, DT_STRSZ,
-    DT_STRTAB, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, Dynamic, Header, PT_DYNAMIC,
+    DT_STRTAB, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, Dynamic, Entry, Header, PT_DYNAMIC,
     PT_GNU_PROPERTY, PT_GNU_RELRO, PT_GNU_STACK, PT_INTERP, PT_NOTE, program_headers, slice,
     u16_at, u32_at,
 };
@@ -146,10 +151,12 @@ pub enum Error {
     /// A big-endian binary.
     #[error("it is not a little-endian binary")]
     BigEndian,
-    /// An object file or a core dump.
-    #[error("it is not a program: an object file, or a core dump")]
+    /// A relocatable object file, which the loader loads not ([`read`] and
+    /// every reader of a program or a library).
+    #[error("it is not a program: an object file")]
     NotProgram,
-    /// A core dump, or a file of another type ([`section()`]).
+    /// A core dump, or a file of another type, which no reader of this
+    /// crate reads.
     #[error("it is not an object file, a program or a library: a core dump, or of another type")]
     NotObject,
     /// The file is shorter than its file header's 64 bytes, whatever the
@@ -333,13 +340,48 @@ const ET_DYN: u16 = 3;
 /// The size of ELF64's file header (`sizeof (Elf64_Ehdr)`).
 const HEADER: usize = 64;
 
-/// Whether `binary` is ELF64, little-endian, for x86-64, and of one of
-/// the file types `kinds`.
+/// What [`judged`] finds a file this reads to be: a relocatable object
+/// (`ET_REL`), which has no program headers to read, or a program or a
+/// library, read as the loader reads it.
+enum Judged<'a> {
+    /// A relocatable object (`ET_REL`).
+    Relocatable,
+    /// A program or a library (`ET_EXEC`, `ET_DYN`).
+    Loadable(Loadable<'a>),
+}
+
+/// A program or a library as the loader reads it, judged once
+/// ([`judged`]): its program headers, its dynamic section, and what it
+/// asks of the loader ([`Object`]). Every reader of a program or a library
+/// asks what it asks of this and never reads its program headers or its
+/// dynamic section again, so that what one refuses, every one refuses, for
+/// the one reason.
+struct Loadable<'a> {
+    binary: &'a [u8],
+    /// Of the second file type (`ET_DYN`): a shared object, which a
+    /// position-independent program is too; else a program linked at a
+    /// fixed address (`ET_EXEC`).
+    shared: bool,
+    headers: Vec<Header>,
+    /// The dynamic section's entries; `None` for a static program.
+    entries: Option<Vec<Entry>>,
+    object: Object,
+}
+
+/// The one judgement of `binary`'s file header and of the tables the
+/// loader reads -- what every reader of this crate begins with, so that no
+/// two of them can judge one file apart: ELF64, little-endian, for x86-64
+/// (the machine judged before the file type, as glibc's `open_verify`
+/// judges them), of a file type this reads, and, for a program or a
+/// library, its program headers, its interpreter and its dynamic section as
+/// [`read`] reads them.
 ///
 /// # Errors
 ///
-/// [`Error`]: what it is instead; `other` where it is of another type.
-fn identified(binary: &[u8], kinds: &[u16], other: Error) -> Result<(), Error> {
+/// [`Error`]: what it is instead -- [`Error::NotObject`] for a core dump
+/// or a file of another type -- and what is wrong with a program or a
+/// library, as [`read`] says it.
+fn judged(binary: &[u8]) -> Result<Judged<'_>, Error> {
     let magic = binary.get(..4).ok_or(Error::Short)?;
     if magic != b"\x7fELF" {
         return Err(Error::NotElf);
@@ -355,32 +397,18 @@ fn identified(binary: &[u8], kinds: &[u16], other: Error) -> Result<(), Error> {
     if header.get(5) != Some(&1) {
         return Err(Error::BigEndian);
     }
-    if !u16_at(header, 0x10).is_some_and(|kind| kinds.contains(&kind)) {
-        return Err(other);
+    // The machine before the file type, as glibc's `open_verify` judges
+    // them: a file of another machine is one the loader's search passes by
+    // ([`Error::foreign`]), whatever its type.
+    if u16_at(header, 0x12) != Some(62) {
+        return Err(Error::NotX86_64);
     }
-    if u16_at(header, 0x12) == Some(62) {
-        Ok(())
-    } else {
-        Err(Error::NotX86_64)
-    }
-}
-
-/// Whether a name is a file's: not empty, and no `/` in it.
-fn a_file_name(name: &str) -> bool {
-    !name.is_empty() && !name.contains('/')
-}
-
-/// What a program or a library asks of the loader, or why `binary` is not
-/// one for this machine that this can read.
-///
-/// # Errors
-///
-/// [`Error`]: what is wrong with it, for a message that names the file.
-pub fn read(binary: &[u8]) -> Result<Object, Error> {
-    // What the loader loads: a program, and a shared library, which a
-    // position-independent program is too; neither an object file nor a
-    // core dump.
-    identified(binary, &[ET_EXEC, ET_DYN], Error::NotProgram)?;
+    let shared = match u16_at(header, 0x10) {
+        Some(ET_REL) => return Ok(Judged::Relocatable),
+        Some(ET_EXEC) => false,
+        Some(ET_DYN) => true,
+        _ => return Err(Error::NotObject),
+    };
     let headers = program_headers(binary)?;
     let interpreter = headers
         .iter()
@@ -396,6 +424,98 @@ pub fn read(binary: &[u8]) -> Result<Object, Error> {
                 .ok_or(Error::InterpreterRelative)
         })
         .transpose()?;
+    let entries = dynamic::entries(binary, &headers)?;
+    let object = asked(
+        interpreter,
+        (entries.as_deref()).map(|entries| Dynamic::new(binary, &headers, entries)),
+    )?;
+    Ok(Judged::Loadable(Loadable {
+        binary,
+        shared,
+        headers,
+        entries,
+        object,
+    }))
+}
+
+impl<'a> Loadable<'a> {
+    /// `binary` judged ([`judged`]) a program or a library.
+    ///
+    /// # Errors
+    ///
+    /// As [`judged`], and [`Error::NotProgram`] for an object file.
+    fn read(binary: &'a [u8]) -> Result<Self, Error> {
+        match judged(binary)? {
+            Judged::Loadable(loadable) => Ok(loadable),
+            Judged::Relocatable => Err(Error::NotProgram),
+        }
+    }
+
+    /// Its dynamic section; `None` for a static program.
+    fn dynamic(&self) -> Option<Dynamic<'_>> {
+        (self.entries.as_deref()).map(|entries| Dynamic::new(self.binary, &self.headers, entries))
+    }
+
+    /// Its dynamic section where it is a shared library ([`library`]), and
+    /// none where it is not: a library's tables handed on as [`library`]
+    /// found them, so that what is asked of them is never asked of an
+    /// object without them.
+    fn library(&self) -> Option<Dynamic<'_>> {
+        if !self.shared {
+            return None;
+        }
+        let dynamic = self.dynamic()?;
+        let flags_1 = dynamic.all(DT_FLAGS_1).fold(0, |all, each| all | each);
+        let unnamed_program = self.object.interpreter.is_some() && self.object.soname.is_none();
+        (flags_1 & DF_1_PIE == 0 && !unnamed_program).then_some(dynamic)
+    }
+
+    /// The alignment of every section, by its index (`sh_addralign`, 0 and
+    /// 1 both none): what bounds the alignment of a data object a program
+    /// copies out of it, as lld and BFD take it beside the lowest set bit
+    /// of the object's address (lld's `getAlignment`, `SharedFile::parse`).
+    /// None for a binary without section headers, as a stripped-down one
+    /// may be, where the address alone says it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::SectionsOutside`] or [`Error::SectionHeaderSize`] for
+    /// section headers that cannot be read.
+    fn alignments(&self) -> Result<Vec<u64>, Error> {
+        let Some((headers, _)) = section::headers(self.binary)? else {
+            return Ok(Vec::new());
+        };
+        Ok(headers.iter().map(|header| header.alignment).collect())
+    }
+}
+
+/// Whether a name is a file's: not empty, and no `/` in it.
+fn a_file_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains('/')
+}
+
+/// What a program or a library asks of the loader, or why `binary` is not
+/// one for this machine that this can read.
+///
+/// # Errors
+///
+/// [`Error`]: what is wrong with it, for a message that names the file:
+/// [`Error::NotProgram`] for an object file, which the loader loads not,
+/// and [`Error::NotObject`] for a core dump or a file of another type.
+pub fn read(binary: &[u8]) -> Result<Object, Error> {
+    Loadable::read(binary).map(|loadable| loadable.object)
+}
+
+/// What a program or a library that names `interpreter` and has the
+/// dynamic section `dynamic` (none for a static program) asks of the
+/// loader.
+///
+/// # Errors
+///
+/// [`Error::NamesMissing`], [`Error::NamesUnloaded`] or
+/// [`Error::NamesOutside`] for a table of names that cannot be read, and
+/// [`Error::LibraryUnnamed`] for a name that is not one.
+fn asked(interpreter: Option<String>, dynamic: Option<Dynamic<'_>>) -> Result<Object, Error> {
     let mut object = Object {
         interpreter,
         soname: None,
@@ -403,7 +523,7 @@ pub fn read(binary: &[u8]) -> Result<Object, Error> {
         runpath: None,
         rpath: None,
     };
-    let Some(dynamic) = Dynamic::of(binary, &headers)? else {
+    let Some(dynamic) = dynamic else {
         // A static program: nothing to load.
         return Ok(object);
     };
@@ -450,12 +570,9 @@ pub fn read(binary: &[u8]) -> Result<Object, Error> {
 /// [`Error::NotesOutside`], [`Error::NotesCut`] or
 /// [`Error::DlopenMalformed`] for notes that cannot be read.
 pub fn dlopen(binary: &[u8]) -> Result<Vec<Dlopen>, Error> {
-    read(binary)?;
+    let loadable = Loadable::read(binary)?;
     let mut out = Vec::new();
-    for segment in program_headers(binary)?
-        .iter()
-        .filter(|header| header.kind == PT_NOTE)
-    {
+    for segment in (loadable.headers.iter()).filter(|header| header.kind == PT_NOTE) {
         for each in note::notes(binary, segment, (Error::NotesOutside, Error::NotesCut))? {
             if dlopen::is_dlopen(each.owner, each.kind) {
                 out.extend(dlopen::read(each.description)?);
@@ -473,9 +590,8 @@ pub fn dlopen(binary: &[u8]) -> Result<Vec<Dlopen>, Error> {
 /// As [`read`] for what is no program for this machine; and the errors of
 /// [`symbols()`]' own variants for tables that cannot be read.
 pub fn symbols(binary: &[u8]) -> Result<Symbols, Error> {
-    read(binary)?;
-    let headers = program_headers(binary)?;
-    match Dynamic::of(binary, &headers)? {
+    let loadable = Loadable::read(binary)?;
+    match loadable.dynamic() {
         Some(dynamic) => symbols::read(&dynamic),
         None => Ok(Symbols::default()),
     }
@@ -491,7 +607,7 @@ pub fn symbols(binary: &[u8]) -> Result<Symbols, Error> {
 /// [`Error::SectionsOutside`], [`Error::SectionHeaderSize`] or
 /// [`Error::SectionNamesOutside`] for section headers that cannot be read.
 pub fn measured(binary: &[u8]) -> Result<bool, Error> {
-    read(binary)?;
+    Loadable::read(binary)?;
     Ok(section::sections(binary)?
         .iter()
         .any(|each| each.name == COUNTERS.as_bytes()))
@@ -506,20 +622,17 @@ const COMMENT: &[u8] = b".comment";
 /// sections named `.comment`, in their order, as GCC (`.ident`), Clang, LLD
 /// and rustc write them -- none where it has no such section, as a binary
 /// stripped of it, or an object assembled from a file that says nothing,
-/// has not. A program or a library is held to [`read`] first; an object
-/// file has no program headers to read.
+/// has not. A program or a library is held to [`read`] first, as
+/// [`section()`] holds it; an object file has no program headers to read.
 ///
 /// # Errors
 ///
 /// As [`section()`] for what is no object, program or library for this
-/// machine and for section headers that cannot be read; as [`read`] for a
-/// program or a library it cannot read; and [`Error::CommentOutside`] or
+/// machine, for a program or a library [`read`] cannot read and for section
+/// headers that cannot be read; and [`Error::CommentOutside`] or
 /// [`Error::CommentNotText`] for a `.comment` section that cannot.
 pub fn comments(binary: &[u8]) -> Result<Vec<String>, Error> {
-    identified(binary, &[ET_REL, ET_EXEC, ET_DYN], Error::NotObject)?;
-    if u16_at(binary, 0x10) != Some(ET_REL) {
-        read(binary)?;
-    }
+    judged(binary)?;
     let mut out = Vec::new();
     for each in section::sections(binary)?
         .iter()
@@ -558,66 +671,28 @@ pub fn comments(binary: &[u8]) -> Result<Vec<String>, Error> {
 ///
 /// As [`read`] for what is no program for this machine.
 pub fn library(binary: &[u8]) -> Result<bool, Error> {
-    Ok(as_library(binary, |_, _| Ok(()))?.is_some())
-}
-
-/// What `then` says of `binary`'s program headers and dynamic section
-/// where it is a shared library ([`library`]), and none where it is not:
-/// a library's tables handed on as [`library`] found them, so that what is
-/// asked of them is never asked of an object without them.
-///
-/// # Errors
-///
-/// As [`library`], and `then`'s own.
-fn as_library<T>(
-    binary: &[u8],
-    then: impl FnOnce(&[Header], &Dynamic<'_>) -> Result<T, Error>,
-) -> Result<Option<T>, Error> {
-    let object = read(binary)?;
-    if u16_at(binary, 0x10) != Some(3) {
-        return Ok(None);
-    }
-    let headers = program_headers(binary)?;
-    let Some(dynamic) = Dynamic::of(binary, &headers)? else {
-        return Ok(None);
-    };
-    let flags_1 = dynamic.all(DT_FLAGS_1).fold(0, |all, each| all | each);
-    let unnamed_program = object.interpreter.is_some() && object.soname.is_none();
-    if flags_1 & DF_1_PIE != 0 || unnamed_program {
-        return Ok(None);
-    }
-    then(&headers, &dynamic).map(Some)
-}
-
-/// Whether `binary` is a shared library ([`library`]) that a linker and
-/// this reader read the same ([`views_agree`]): none where it is no
-/// library.
-///
-/// # Errors
-///
-/// As [`library`], and [`views_agree`]'s for section headers that cannot
-/// be read.
-fn library_read_alike(binary: &[u8]) -> Result<Option<bool>, Error> {
-    as_library(binary, |headers, dynamic| {
-        views_agree(binary, headers, dynamic)
-    })
+    Ok(Loadable::read(binary)?.library().is_some())
 }
 
 /// The bytes of the section named `name` of `binary` -- a relocatable
 /// object, a program or a library for this machine --, as its section
 /// headers say them: the first section of that name that holds bytes in
 /// the file, one of `SHT_NOBITS` passed by; `None` where it has none, and
-/// where it has no section headers or no table of their names.
+/// where it has no section headers or no table of their names. A program
+/// or a library is held to [`read`] first, so that what is no program or
+/// library to one reader of this crate is none to any; an object file has
+/// no program headers to read.
 ///
 /// # Errors
 ///
-/// As [`read`] for what is no ELF64 file for x86-64, and
-/// [`Error::NotObject`] for a core dump or a file of no type;
-/// [`Error::SectionsOutside`], [`Error::SectionHeaderSize`] or
-/// [`Error::SectionNamesOutside`] for section headers that cannot be read,
-/// and [`Error::SectionOutside`] for the section's bytes past the file.
+/// As [`read`] for what is no ELF64 file for x86-64, for a core dump or a
+/// file of no type ([`Error::NotObject`]) and for a program or a library
+/// it cannot read; [`Error::SectionsOutside`],
+/// [`Error::SectionHeaderSize`] or [`Error::SectionNamesOutside`] for
+/// section headers that cannot be read, and [`Error::SectionOutside`] for
+/// the section's bytes past the file.
 pub fn section<'a>(binary: &'a [u8], name: &[u8]) -> Result<Option<&'a [u8]>, Error> {
-    identified(binary, &[ET_REL, ET_EXEC, ET_DYN], Error::NotObject)?;
+    judged(binary)?;
     section::sections(binary)?
         .iter()
         .find(|each| each.name == name && each.kind != section::SHT_NOBITS)
@@ -635,12 +710,12 @@ pub fn section<'a>(binary: &'a [u8], name: &[u8]) -> Result<Option<&'a [u8]>, Er
 /// [`Error::PropertiesOutside`] or [`Error::PropertiesCut`] for a property
 /// note that cannot be read.
 pub fn hardening(binary: &[u8]) -> Result<Hardening, Error> {
-    read(binary)?;
-    let headers = program_headers(binary)?;
+    let loadable = Loadable::read(binary)?;
+    let headers = &loadable.headers;
     let mut flags = 0;
     let mut flags_1 = 0;
     let mut bind_now = false;
-    if let Some(dynamic) = Dynamic::of(binary, &headers)? {
+    if let Some(dynamic) = loadable.dynamic() {
         bind_now = dynamic.value(DT_BIND_NOW).is_some();
         flags = dynamic.all(DT_FLAGS).fold(0, |all, each| all | each);
         flags_1 = dynamic.all(DT_FLAGS_1).fold(0, |all, each| all | each);
@@ -652,7 +727,7 @@ pub fn hardening(binary: &[u8]) -> Result<Hardening, Error> {
         .transpose()?
         .unwrap_or(0);
     Ok(Hardening {
-        position_independent: u16_at(binary, 0x10) == Some(ET_DYN),
+        position_independent: loadable.shared,
         relro: headers.iter().any(|header| header.kind == PT_GNU_RELRO),
         bind_now: bind_now || flags & DF_BIND_NOW != 0 || flags_1 & DF_1_NOW != 0,
         // The last stack header, as the kernel's loader and glibc's each
@@ -706,27 +781,6 @@ fn x86_features(binary: &[u8], segment: &Header) -> Result<u32, Error> {
         }
     }
     Ok(features)
-}
-
-/// The alignment of every section of `binary`, a program or a library
-/// [`read`] reads, by its index (`sh_addralign`, 0 and 1 both none): what
-/// bounds the alignment of a data object a program copies out of it, as
-/// lld and BFD take it beside the lowest set bit of the object's address
-/// (lld's `getAlignment`, `SharedFile::parse`). None for a binary without
-/// section headers, as a stripped-down one may be, where the address alone
-/// says it.
-///
-/// # Errors
-///
-/// As [`read`] for what is no program for this machine; and
-/// [`Error::SectionsOutside`] or [`Error::SectionHeaderSize`] for section
-/// headers that cannot be read.
-fn alignments(binary: &[u8]) -> Result<Vec<u64>, Error> {
-    read(binary)?;
-    let Some((headers, _)) = section::headers(binary)? else {
-        return Ok(Vec::new());
-    };
-    Ok(headers.iter().map(|header| header.alignment).collect())
 }
 
 /// The section types of the dynamic tables a linker reads of a shared
@@ -798,7 +852,7 @@ mod tests {
 
     use super::dlopen::{Dlopen, Malformed, Priority};
     use super::{
-        COUNTERS, ET_REL, Error, Hardening, Object, Symbols, alignments, comments, dlopen,
+        COUNTERS, ET_DYN, ET_REL, Error, Hardening, Loadable, Object, Symbols, comments, dlopen,
         hardening, measured, read, symbols,
     };
 
@@ -956,6 +1010,83 @@ mod tests {
         let mut core = Builder::new();
         core.file_type(4).comment("GCC: (GNU) 16.2.0");
         assert_eq!(comments(&core.bytes()), Err(Error::NotObject));
+    }
+
+    /// What every reader of the crate answers of `binary`, but [`read`],
+    /// reduced to whether it refused it, and why.
+    fn every_reader(binary: &[u8]) -> [Result<(), Error>; 8] {
+        [
+            measured(binary).map(drop),
+            hardening(binary).map(drop),
+            dlopen(binary).map(drop),
+            symbols(binary).map(drop),
+            super::library(binary).map(drop),
+            super::interface(binary).map(drop),
+            comments(binary).map(drop),
+            super::section(binary, b".comment").map(drop),
+        ]
+    }
+
+    /// Verifies: REQ-IMAGE-1, REQ-IMAGE-4, REQ-IMAGE-325. Technique: partition. Oracle: specification.
+    /// A file of another machine is one to every reader, whatever its file
+    /// type says -- the machine judged first, as glibc's `open_verify`
+    /// judges it, so that the loader's search passes it by: the first input
+    /// of the fuzz find roadmap M15.146 mends, a whole program of type
+    /// 0x4102 for the machine 0x4141, the header AFL's `afl-tmin` minimised
+    /// both its inputs to (corpus entry `unread-file-type`), and an object
+    /// file and a core for ARM.
+    #[test]
+    fn a_file_of_another_machine_is_foreign_to_every_reader_whatever_its_type() {
+        let mut minimised = b"\x7fELF\x02\x01".to_vec();
+        minimised.resize(64, b'0');
+        let mut program = Builder::new();
+        program
+            .interpreter("/lib64/ld-linux-x86-64.so.2")
+            .named(1, "libc.so.6")
+            .section(COUNTERS, atomos_testkit::elf::SHT_PROGBITS, b"");
+        let whole = patched(program.bytes(), 0x10, &[0x02, 0x41, 0x41, 0x41]);
+        let arm = |kind: u16| {
+            let mut file = Builder::new();
+            file.file_type(kind);
+            patched(file.bytes(), 0x12, &183u16.to_le_bytes())
+        };
+        for binary in [minimised, whole, arm(ET_REL), arm(4)] {
+            assert_eq!(read(&binary), Err(Error::NotX86_64));
+            assert!(Error::NotX86_64.foreign());
+            assert_eq!(every_reader(&binary), [Err(Error::NotX86_64); 8]);
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-1, REQ-IMAGE-325. Technique: partition. Oracle: specification.
+    /// Every reader judges a file's header as one, in one order -- its
+    /// machine, then its file type, then the program headers it points to
+    /// -- walked along the second input of the fuzz find roadmap M15.146
+    /// mends: a header whose type, machine, program headers' place and size
+    /// are all 0x41 bytes, cut at 319 bytes. For another machine it is
+    /// foreign to each; for x86-64, of a type no reader reads, no object to
+    /// each, never headers outside the file to one and no object to
+    /// another; as a library, program headers of another size to each.
+    #[test]
+    fn every_reader_judges_the_machine_then_the_type_then_the_program_headers() {
+        let mut found = Builder::new().bytes();
+        for (at, bytes) in [
+            (0x10, &[0x41; 4][..]),
+            (0x20, &[0x41; 8][..]),
+            (0x36, &[0x41; 2][..]),
+        ] {
+            found = patched(found, at, bytes);
+        }
+        found.truncate(319);
+        let x86_64 = patched(found.clone(), 0x12, &62u16.to_le_bytes());
+        let library = patched(x86_64.clone(), 0x10, &ET_DYN.to_le_bytes());
+        for (binary, why) in [
+            (found, Error::NotX86_64),
+            (x86_64, Error::NotObject),
+            (library, Error::HeaderSize),
+        ] {
+            assert_eq!(read(&binary), Err(why));
+            assert_eq!(every_reader(&binary), [Err(why); 8]);
+        }
     }
 
     /// Requirement: a `.comment` section that cannot be read is refused,
@@ -1290,6 +1421,11 @@ mod tests {
         }
         // Whole, each is what it says.
         assert_eq!(read(&i386[..64]), Err(Error::Not64Bit));
+        let big_endian = patched(whole.clone(), 5, &[2]);
+        assert_eq!(
+            said(&big_endian),
+            Err("it is not a little-endian binary".to_owned())
+        );
         assert_eq!(said(&arm), Err("it is not a binary for x86-64".to_owned()));
         let object = patched(whole.clone(), 0x10, &[1]);
         assert!(said(&object).is_err_and(|why| why.contains("object file")));
@@ -1533,6 +1669,7 @@ mod tests {
             Error::Not64Bit,
             Error::BigEndian,
             Error::NotProgram,
+            Error::NotObject,
             Error::HeaderCut,
             Error::NotX86_64,
             Error::HeadersOutside,
@@ -1629,6 +1766,8 @@ mod tests {
     /// `getAlignment` reads it for a copy relocation.
     #[test]
     fn each_section_s_alignment_is_read_by_its_index() {
+        let alignments =
+            |binary: &[u8]| Loadable::read(binary).and_then(|loadable| loadable.alignments());
         // The first header, empty, then `.data`'s and the table of names'.
         let mut binary = sectioned(&[".data"], false);
         let at = headers(&binary);
