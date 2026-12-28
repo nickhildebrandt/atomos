@@ -1847,10 +1847,10 @@ mod tests {
                 service(&atomos_programs::INGRESS, 0o755)
             ]
         );
-        // A gateway whose project takes no feed of names still fetches
-        // what its firewall drops by (decision 0092); its vault opens at
-        // boot, so the keyring comes too; and it serves its network, so it
-        // sizes its connection table by its memory (measurement 0097).
+        // A gateway whose project takes no feed of names still fetches what
+        // its firewall drops by (decision 0092); its vault opens at boot, so
+        // the keyring comes too; it serves its network, so it sizes its
+        // connection table (measurement 0097), and DNS over TLS (Q-634).
         let forwarding = atomos_config::recommended::assembled(
             atomos_config::project::FILE,
             "name: club\ndomain: club.example.org\nthreats:\n  - feed: drop\nnetworks:\n  - \
@@ -1867,19 +1867,18 @@ mod tests {
         )
         .expect("the machine assembles")
         .remove(0);
-        assert_eq!(
-            atomos_config::threats::of(&forwarding)
-                .expect("it asks upstream")
-                .feeds,
-            []
-        );
+        let feeds = atomos_config::threats::of(&forwarding)
+            .expect("it asks upstream")
+            .feeds;
+        assert_eq!(feeds, []);
         assert_eq!(
             shipped(&forwarding),
             [
                 service(&atomos_programs::CONNECTION_TABLE, 0o700),
                 service(&atomos_programs::FEEDS, 0o755),
                 service(&atomos_programs::INGRESS, 0o755),
-                service(&atomos_programs::KEYRING, 0o755)
+                service(&atomos_programs::KEYRING, 0o755),
+                service(&atomos_programs::RESOLVER_TLS, 0o755)
             ]
         );
         // A machine of a project that names a receiver, whose vault opens
@@ -1924,7 +1923,8 @@ mod tests {
         // router reflects nothing. With the route it forwards, and fetches
         // what its firewall drops by (decision 0092). Either way it serves
         // its networks, and so sizes the connection table it carries their
-        // connections in by its memory (measurement 0097).
+        // connections in by its memory (measurement 0097), and serves its
+        // resolver over TLS on them under its certified names (Q-634).
         let blocks = "name: home\ndomain: home.arpa\nnetworks:\n  - name: lan\n    range: \
                       192.168.10.0/24\n    vlan: 10\n  - name: printers\n    range: \
                       192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    instances: one\n";
@@ -1947,7 +1947,8 @@ mod tests {
                 service(&atomos_programs::FEEDS, 0o755),
                 service(&atomos_programs::INGRESS, 0o755),
                 service(&atomos_programs::KEYRING, 0o755),
-                service(&atomos_programs::REFLECT, 0o755)
+                service(&atomos_programs::REFLECT, 0o755),
+                service(&atomos_programs::RESOLVER_TLS, 0o755)
             ]
         );
         assert_eq!(
@@ -1955,7 +1956,8 @@ mod tests {
             [
                 service(&atomos_programs::CONNECTION_TABLE, 0o700),
                 service(&atomos_programs::INGRESS, 0o755),
-                service(&atomos_programs::KEYRING, 0o755)
+                service(&atomos_programs::KEYRING, 0o755),
+                service(&atomos_programs::RESOLVER_TLS, 0o755)
             ]
         );
     }

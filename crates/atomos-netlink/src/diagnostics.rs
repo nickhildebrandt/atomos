@@ -333,6 +333,30 @@ impl Asked {
     }
 }
 
+/// The request that asks for the one TCP socket whose local address is
+/// `local` and whose remote one is `remote`, in any state: framed without
+/// `NLM_F_DUMP`, the kernel answers with that socket's message alone, or
+/// refuses with `ENOENT` where it has none (`inet_diag_find_one_icsk`) --
+/// or, where no connection is there, with a listener bound to `local`,
+/// whose remote address is unspecified, which a caller tells apart by it.
+#[must_use]
+pub fn exact(local: SocketAddr, remote: SocketAddr) -> InetRequest {
+    InetRequest {
+        family: if local.is_ipv4() { AF_INET } else { AF_INET6 },
+        protocol: IPPROTO_TCP,
+        extensions: ExtensionFlags::empty(),
+        states: StateFlags::from_bits_retain(u32::MAX),
+        socket_id: SocketId {
+            source_port: local.port(),
+            destination_port: remote.port(),
+            source_address: local.ip(),
+            destination_address: remote.ip(),
+            interface_id: 0,
+            cookie: NO_COOKIE,
+        },
+    }
+}
+
 /// A socket, as the kernel's diagnostics say it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KernelSocket {
@@ -545,7 +569,7 @@ mod tests {
 
     use super::{
         Asked, Diagnostics, Family, InetSocket, KernelSocket, PacketResponse, PacketSocket,
-        Transport, UnixName, UnixSocket, state_name,
+        Transport, UnixName, UnixSocket, exact, state_name,
     };
     use crate::{Error, Heard, Requests};
 
@@ -563,6 +587,41 @@ mod tests {
         bytes.extend(payload);
         bytes.resize(bytes.len().next_multiple_of(4), 0);
         bytes
+    }
+
+    #[test]
+    fn an_exact_question_names_one_connection_s_ends_in_the_kernel_s_order() {
+        // inet_diag_req_v2 after the netlink header: IPv4, TCP, no
+        // extension, every state; the socket's own port then its peer's,
+        // in the network's order; its own address then its peer's, each in
+        // sixteen bytes; no device; no cookie. Technique: equivalence
+        // partitioning, IPv4 and IPv6. Oracle: `linux/inet_diag.h`.
+        let request = crate::Requests::default().framed(
+            crate::SockDiagMessage::InetRequest(exact(
+                "127.0.0.1:8853".parse().expect("an address"),
+                "127.0.0.1:40000".parse().expect("an address"),
+            )),
+            netlink_packet_core::NLM_F_ACK,
+        );
+        let body = request.bytes().get(16..).expect("a body");
+        let mut expected = vec![2, 6, 0, 0, 0xff, 0xff, 0xff, 0xff];
+        expected.extend(8853u16.to_be_bytes());
+        expected.extend(40_000u16.to_be_bytes());
+        for _ in 0..2 {
+            expected.extend([127, 0, 0, 1]);
+            expected.extend([0; 12]);
+        }
+        expected.extend([0; 4]);
+        expected.extend([0xff; 8]);
+        assert_eq!(body, expected.as_slice());
+        let six = crate::Requests::default().framed(
+            crate::SockDiagMessage::InetRequest(exact(
+                "[::1]:8853".parse().expect("an address"),
+                "[::1]:40000".parse().expect("an address"),
+            )),
+            netlink_packet_core::NLM_F_ACK,
+        );
+        assert_eq!(six.bytes().get(16..18), Some([10, 6].as_slice()));
     }
 
     /// An attribute, `nlattr`, padded to four.

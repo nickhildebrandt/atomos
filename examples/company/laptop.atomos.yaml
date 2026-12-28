@@ -1,8 +1,9 @@
 # laptop: the image every engineer's laptop at the head office is enrolled
 # with, a class -- many devices, one image. The gateway hands each its
-# address, its resolver and its clock on the head office's network; a
-# laptop's name comes from its image at boot, the class's and its machine
-# ID, and its disks from its installation.
+# address and its clock on the head office's network, and answers every name
+# its own resolver asks it, over TLS alone; a laptop's name comes from its
+# image at boot, the class's and its machine ID, and its disks from its
+# installation.
 
 description: An engineer's laptop at the head office
 

@@ -152,7 +152,7 @@ fn every_machine_of_a_project_trusts_its_root_where_a_clock_is_of_the_internal_c
     // router's clock, served over NTS from the CA (Q-263).
     for machine in &machines {
         let trust = machine.trust.as_ref().expect("trusted");
-        assert_eq!(trust.for_clocks, ["gw"], "{}", machine.name.value);
+        assert_eq!(trust.for_servers, ["gw"], "{}", machine.name.value);
         assert_eq!(trust.entered.line, 15);
     }
 
@@ -165,7 +165,8 @@ fn every_machine_of_a_project_trusts_its_root_where_a_clock_is_of_the_internal_c
         .collect();
     assert_eq!(warned.len(), 1);
     assert!(
-        warned[0].contains("the clock of gw is served") && !warned[0].contains("  "),
+        warned[0].contains("the clock and the resolver of gw are served")
+            && !warned[0].contains("  "),
         "{}",
         warned[0]
     );
