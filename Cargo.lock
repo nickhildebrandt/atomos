@@ -1525,12 +1525,14 @@ dependencies = [
 name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-budget",
  "atomos-error",
  "atomos-gettext",
+ "atomos-pdf-syntax",
+ "atomos-pdf-write",
  "atomos-png",
  "atomos-testkit",
  "flate2",
- "hex",
  "png",
  "proptest",
  "thiserror",
@@ -3551,6 +3553,24 @@ dependencies = [
  "hex",
  "memchr",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-pdf-write"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-encoder",
+ "atomos-budget",
+ "atomos-colour",
+ "atomos-cryptography",
+ "atomos-pdf-syntax",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-xml",
+ "hex",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 
