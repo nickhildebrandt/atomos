@@ -23,6 +23,7 @@
 //! holds to be the machine's hardware is what `atomos build` binds the image
 //! by and writes beside it.
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_settings::Settings;
 
 use super::{Entry, Instances, Project};
@@ -92,7 +93,7 @@ fn cards<'a>(machines: &'a [(&Entry, String, Config)]) -> Vec<Card<'a>> {
             let written = network
                 .socket
                 .as_ref()
-                .filter(|socket| atomos_network_plan::is_hardware_address(&socket.value));
+                .filter(|socket| HardwareAddress::read_lower_case(&socket.value).is_ok());
             let derived = config
                 .derived_settings
                 .iter()
@@ -136,7 +137,7 @@ fn cards<'a>(machines: &'a [(&Entry, String, Config)]) -> Vec<Card<'a>> {
             for socket in bond
                 .sockets
                 .iter()
-                .filter(|socket| atomos_network_plan::is_hardware_address(&socket.value))
+                .filter(|socket| HardwareAddress::read_lower_case(&socket.value).is_ok())
             {
                 cards.push(Card {
                     address: &socket.value,
