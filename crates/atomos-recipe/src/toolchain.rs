@@ -199,6 +199,11 @@ pub struct Compiler {
     pub version: Version,
     /// Its archive, pinned and authenticated, unpacked into [`LLVM`].
     pub source: Source,
+    /// What its Clang writes into the `.comment` section of each object it
+    /// compiles -- its release and the commit it was built from -- read
+    /// off the release's own objects: what a file the line builds with it
+    /// may say made it (`atomos_engine::contamination`).
+    pub comment: String,
 }
 
 /// Where a pass installs what it builds.

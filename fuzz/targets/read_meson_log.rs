@@ -11,7 +11,12 @@
 //!   panic, and the same each time;
 //! - a run-check the loader refused never passes for one that ran, and a
 //!   check is never without its name: none is empty or blank, whatever its
-//!   status.
+//!   status;
+//! - what the build found outside its places, read from the same text as
+//!   the log and as `build.ninja` (`atomos_recipe::found`), is read without
+//!   a panic and the same each time; each argument is named once, by a
+//!   path that leaves the build's places, with the line it stands on, and
+//!   the hold refuses exactly where something is named.
 //!
 //! Its seeds are the run-check fixture project's log, configured on a build
 //! VM with its library laid noexec, a test holding it equal to the
@@ -22,10 +27,28 @@
 //! Checksums: none.
 
 use atomos_recipe::checks::Log;
+use atomos_recipe::found::{foreign, held};
 
 /// One run.
 fn exercise(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
+    let found = foreign(&text, &text);
+    assert_eq!(found, foreign(&text, &text), "the same paths each time");
+    for (at, each) in found.iter().enumerate() {
+        assert!(each.line >= 1, "a line is counted from 1: {each:?}");
+        assert!(
+            each.found.contains('/') || each.found.ends_with(".."),
+            "a path is named: {each:?}"
+        );
+        assert!(
+            !found
+                .iter()
+                .skip(at + 1)
+                .any(|other| other.found == each.found),
+            "each once: {each:?}"
+        );
+    }
+    assert_eq!(held(&text, &text).is_err(), !found.is_empty());
     let first = Log::Meson.read(&text);
     assert_eq!(first, Log::Meson.read(&text), "the same runs each time");
     let Ok(runs) = first else {

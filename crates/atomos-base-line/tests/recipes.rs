@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use atomos_base_line::BASE;
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
-use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
+use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
@@ -276,9 +276,26 @@ fn switch_blocks(text: &str) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// What each input `recipe` declares built into, the same for every one:
+/// what its key reads of them, so that a recipe of the line that is built
+/// from others (GLib's) is keyed as one that is not.
+fn built_inputs(recipe: &Recipe) -> std::collections::BTreeMap<String, Digests> {
+    (recipe.inputs.iter())
+        .map(|input| {
+            (
+                input.recipe.to_string(),
+                Digests {
+                    output: [7; 32],
+                    interface: [8; 32],
+                },
+            )
+        })
+        .collect()
+}
+
 /// The digest of `recipe`'s key in `line`, built in an environment whose
 /// output digest is `environment` by code that carries a plan out at
-/// `protocol`, from no input.
+/// `protocol`, from its inputs as [`built_inputs`] built them.
 fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]) -> [u8; 32] {
     let environment = Environment {
         output: *environment,
@@ -289,7 +306,7 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
         gcc: [2; 32],
         rust: [3; 32],
     };
-    let inputs = std::collections::BTreeMap::new();
+    let inputs = built_inputs(recipe);
     let given = Given {
         protocol,
         environment: &environment,
@@ -312,7 +329,7 @@ fn keys(recipe: &Recipe) -> ([u8; 32], Option<[u8; 32]>) {
         gcc: [2; 32],
         rust: [3; 32],
     };
-    let inputs = std::collections::BTreeMap::new();
+    let inputs = built_inputs(recipe);
     let given = Given {
         protocol: &[0; 32],
         environment: &environment,
@@ -1109,8 +1126,9 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
     let said = runs(&meson);
     assert!(
         said[0].starts_with(
-            "run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc \
-             --localstatedir=/var --buildtype=release --wrap-mode=nodownload \
+            "run in /source: meson setup /build --native-file=/build/atomos-machine.ini \
+             --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var \
+             --buildtype=release --wrap-mode=nodownload \
              -Dauto_features=disabled -Dall-programs=disabled"
         ),
         "{}",
@@ -1169,27 +1187,33 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
             each.environment
         );
     }
-    // Each holds its record once configured, before it compiles.
-    // Meson's run-checks held to having run their program, from its log;
+    // Each holds its record once configured, before it compiles: meson
+    // after its machine file is written and its setup run, CMake after its
+    // configuration. Meson's run-checks held to having run their program,
+    // from its log, and what it found to its places, from its build.ninja;
     // CMake's try_run is no run-check the plan reads.
-    for (each, record) in [
+    for (each, at, record) in [
         (
             &meson,
+            2,
             "/build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the \
              switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every \
-             run-check having run its program",
+             run-check having run its program, and with /build/build.ninja, meson's build.ninja, \
+             to every header and library having been found at its inputs' places or the \
+             toolchain's",
         ),
         (
             &cmake,
+            1,
             "/build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked",
         ),
     ] {
         assert!(
-            each.steps[1].to_string().starts_with(&format!(
+            each.steps[at].to_string().starts_with(&format!(
                 "hold {record}, and keep what it took as /effective/switches:\n    "
             )),
             "{}",
-            each.steps[1]
+            each.steps[at]
         );
     }
 }
@@ -2242,11 +2266,16 @@ fn a_file_from_within_the_release_is_taken_however_written() {
 /// Requirement: what each recipe's plan makes is linked as
 /// the profile asks -- position-independent, RELRO, bound at once, its stack
 /// not executable (brief: readelf-style positive checks; decision 0300).
-/// Technique: oracle over real outputs: one binary of each recipe that has
-/// one kept, built by its blessed plan on a build VM -- OpenSSL's and
+/// What it may load and name is the leak property's, which the engine holds
+/// every recipe node to (`atomos_engine::contamination`). Technique:
+/// oracle over real outputs: one binary of each recipe that has one kept,
+/// built by its blessed plan on a build VM -- OpenSSL's and
 /// util-linux's with the host's GCC 14, zlib-rs's and libbz2-rs's with the
 /// host's Clang (2026-12-24), kbd's loadkeys with it too (2026-12-26),
-/// each standing in for M24.5's toolchain --
+/// GLib's libgio and gio-launch-desktop with it, its four inputs built by
+/// their plans and laid (2026-12-28; libmount linked from the host's
+/// development files under the same soname, docs/build/recipes.md,
+/// "Caveats"), each standing in for M24.5's toolchain --
 /// kept as a header skeleton -- every byte the loader does
 /// not read for these protections zeroed and the section headers dropped;
 /// readelf said the same of each skeleton as of its binary (M24.2's
@@ -2264,6 +2293,8 @@ fn each_recipe_s_outputs_are_linked_hardened() {
         ("zlib-rs", "libz.so.1", false),
         ("libbz2-rs", "libbz2.so.1.0", false),
         ("kbd", "loadkeys", true),
+        ("glib", "libgio-2.0.so.0.9000.3", false),
+        ("glib", "gio-launch-desktop", true),
     ] {
         // The fixture is one of the outputs its recipe declares.
         let declared = recipe(recipe_name);
@@ -2408,6 +2439,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("brotli".to_owned(), 1_792_610_854),
             ("curl".to_owned(), 1_796_798_847),
             ("expat".to_owned(), 1_795_456_668),
+            ("glib".to_owned(), 1_797_606_954),
             ("gmp".to_owned(), 1_690_719_513),
             ("jemalloc".to_owned(), 1_789_669_890),
             ("kbd".to_owned(), 1_779_694_828),

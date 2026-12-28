@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use atomos_engine::contamination::Contamination;
 use atomos_engine::line::{self, Definition, Failure, Grounds, Item, Unmade};
 use atomos_engine::sandbox::{self, Access, Realisation, Realised};
 use atomos_engine::store::{Cache, RECIPES_SERVED_ONLY};
@@ -20,6 +21,10 @@ use atomos_recipe::outputs::Kind;
 use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::Toolchain;
 use atomos_recipe::{Line, Recipe};
+use atomos_testkit::elf::Builder as Elf;
+
+/// `DT_NEEDED`, as the System V ABI's dynamic section numbers it.
+const NEEDED: u64 = 1;
 
 /// The line as it is written: its definition, its toolchain and both sets
 /// of recipes.
@@ -121,11 +126,13 @@ struct Handed {
 /// `recipes` what it declares, with `salted`'s salt where it names it and
 /// `effective` as its record of its switches; a toolchain's pass its
 /// carried places as given and `passes_make` in its destination; and
-/// `debug_linked`'s debug information, a file and a hard link to it -- or
-/// refuses where `failing` names it, or unwinds where `unwinding` does.
+/// `debug_linked`'s debug information, a file and a hard link to it -- with
+/// `recipe_makes`' bytes in a recipe's file in place of what it declares --
+/// or refuses where `failing` names it, or unwinds where `unwinding` does.
 struct Builder<'a> {
     recipes: &'a [Recipe],
     salted: BTreeMap<&'a str, &'a str>,
+    recipe_makes: Vec<(&'a str, &'a str, Vec<u8>)>,
     failing: Option<&'a str>,
     unwinding: Option<&'a str>,
     passes_make: Vec<(&'a str, &'a [u8])>,
@@ -140,6 +147,7 @@ impl<'a> Builder<'a> {
         Self {
             recipes,
             salted: BTreeMap::new(),
+            recipe_makes: Vec::new(),
             failing: None,
             unwinding: None,
             passes_make: Vec::new(),
@@ -200,10 +208,16 @@ impl<'a> Builder<'a> {
         let recipe =
             (self.recipes.iter()).find(|recipe| recipe.name.as_str() == realisation.recipe);
         let destination = if let Some(recipe) = recipe {
-            as_declared(
+            let mut declared = as_declared(
                 recipe,
                 self.salted.get(realisation.recipe).copied().unwrap_or(""),
-            )
+            );
+            for (_, path, bytes) in
+                (self.recipe_makes.iter()).filter(|(made_by, _, _)| *made_by == realisation.recipe)
+            {
+                declared.write(path, bytes, 0o644).expect("a file");
+            }
+            declared
         } else {
             let mut made = Rootfs::new();
             for (path, bytes) in &self.passes_make {
@@ -633,6 +647,92 @@ fn a_toolchain_that_names_its_environment_is_refused_before_it_is_kept() {
             .all(|recipe| !asked.iter().any(|title| title == recipe.name.as_str())),
         "no recipe is built in it: {asked:?}"
     );
+}
+
+/// The coordinator's ruling of 2026-12-28 on the glib block (requirement:
+/// what a recipe of the line built is held to naming nothing of the
+/// environment before the store keeps it, as the toolchain's root is --
+/// what it may name being the toolchain's and the line's recipes'
+/// libraries and the line's official Clang; technique: equivalence
+/// partitioning -- GLib's libgio made by the line's Clang needing only
+/// what the line ships, then made by the environment's start files, then
+/// needing a library no recipe ships; oracle: the failure's node, cause
+/// and path, and the libraries and compiler the line's files declare).
+#[test]
+fn a_recipe_s_build_that_names_its_environment_is_refused_before_it_is_kept() {
+    let written = runnable();
+    let clang = written.toolchain.compiler.comment.clone();
+    let libgio = |comments: &[&str], needed: &[&str]| {
+        let mut library = Elf::new();
+        for name in needed {
+            library.named(NEEDED, name);
+        }
+        for comment in comments {
+            library.comment(comment);
+        }
+        library.bytes()
+    };
+    let shipped = [
+        "libglib-2.0.so.0",
+        "libgobject-2.0.so.0",
+        "libgmodule-2.0.so.0",
+        "libz.so.1",
+        "libmount.so.1",
+        "libc.so.6",
+    ];
+    let path = "/usr/lib/libgio-2.0.so.0.9000.3";
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder.recipe_makes = vec![("glib", path, libgio(&[clang.as_str()], &shipped))];
+    let built = run_line(&written, &cache(directory.path()), &builder)
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    assert_eq!(
+        built[&Item::Recipe("glib".to_owned())]
+            .realised
+            .destination
+            .read(path)
+            .map(<[u8]>::len),
+        Some(libgio(&[clang.as_str()], &shipped).len())
+    );
+    // The environment's start files say Debian's GCC made them; and a
+    // library no recipe of the line ships.
+    let debian = "GCC: (Debian 14.2.0-19) 14.2.0";
+    for (made, why) in [
+        (
+            libgio(&[clang.as_str(), debian], &shipped),
+            Contamination::Comment(debian.to_owned()),
+        ),
+        (
+            libgio(&[clang.as_str()], &["libc.so.6", "libpcre2-8.so.9"]),
+            Contamination::Needed("libpcre2-8.so.9".to_owned()),
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut builder = Builder::new(&written.recipes);
+        builder.recipe_makes = vec![("glib", path, made)];
+        match run_line(&written, &cache(directory.path()), &builder) {
+            Err(Failure::Unmade {
+                item: Item::Recipe(name),
+                cause,
+            }) if name == "glib" => match &*cause {
+                Unmade::Contaminated {
+                    path: named,
+                    why: said,
+                } => {
+                    assert_eq!((named.as_str(), said), (path.trim_start_matches('/'), &why));
+                    assert_eq!(
+                        atomos_error::said(&Failure::Unmade {
+                            item: Item::Recipe(name),
+                            cause,
+                        }),
+                        format!("glib was not made: {path}, which it built: {why}")
+                    );
+                }
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+    }
 }
 
 /// Roadmap M24.4 (requirement: what a node made comes back from the store

@@ -25,7 +25,7 @@
 //! use std::collections::BTreeMap;
 //!
 //! use atomos_base_line::BASE;
-//! use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
+//! use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 //! use atomos_recipe::plan::plan;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,17 +34,24 @@
 //! // A kernel trusts the certificate its modules are signed for: the
 //! // release's, issued by its signer; here a test's.
 //! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
-//! let given = Given {
-//!     protocol: &[0; 32],
-//!     environment: &environment,
-//!     compilers: &compilers,
-//!     inputs: &BTreeMap::new(),
-//!     module_certificate: Some(&certificate),
-//! };
+//! // What each recipe is built from, once each is built: its digests.
+//! let built = Digests { output: [7; 32], interface: [8; 32] };
 //! for recipe in atomos_base_line::recipes()? {
 //!     // Every command and variable of its build, before anything runs.
 //!     let planned = plan(&recipe, &BASE);
-//!     // The key its result is kept under, of what its build reads.
+//!     // The key its result is kept under, of what its build reads: its
+//!     // inputs' artefacts among it (GLib's PCRE2, libffi, zlib-rs and
+//!     // libmount).
+//!     let inputs: BTreeMap<String, Digests> = (recipe.inputs.iter())
+//!         .map(|input| (input.recipe.to_string(), built))
+//!         .collect();
+//!     let given = Given {
+//!         protocol: &[0; 32],
+//!         environment: &environment,
+//!         compilers: &compilers,
+//!         inputs: &inputs,
+//!         module_certificate: Some(&certificate),
+//!     };
 //!     let keyed = recipe.keyed(&BASE, &given)?;
 //!     assert_eq!(keyed, recipe.keyed(&BASE, &given)?);
 //!     assert!(!planned.steps.is_empty());
@@ -94,10 +101,11 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 26] = [
+const RECIPES: [(&str, &str); 27] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
+    ("glib", include_str!("../data/recipes/glib.yaml")),
     ("gmp", include_str!("../data/recipes/gmp.yaml")),
     ("jemalloc", include_str!("../data/recipes/jemalloc.yaml")),
     ("kbd", include_str!("../data/recipes/kbd.yaml")),
@@ -161,8 +169,13 @@ const LIST: &str = include_str!("../data/list.yaml");
 /// One more since the login daemon, atomos-login, ships as a program of
 /// its own (the greeter's block, the coordinator's ruling of 2026-12-27):
 /// it needs PAM's `libpam.so.0`, never counted before, and the number falls
-/// again when atomos's own login replaces PAM (D-20261227-1044).
-pub const UNBUILT: usize = 24;
+/// again when atomos's own login replaces PAM (D-20261227-1044). Three
+/// fewer since GLib is a recipe of this line (M24.22, the block 02-glib):
+/// its runtime outputs declare `libgio-2.0.so.0`, `libglib-2.0.so.0` and
+/// `libgobject-2.0.so.0`, which the list counted as replaced -- declared,
+/// as every recipe's are, though no image lays GLib's yet (its build takes
+/// three libraries from the build host, docs/build/recipes.md, "GLib").
+pub const UNBUILT: usize = 21;
 
 /// Every key the recipes name, by its file's name.
 const KEYS: [(&str, &[u8]); 21] = [

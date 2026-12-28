@@ -11,7 +11,7 @@ use atomos_recipe::input::{Undeclared, Use};
 use atomos_recipe::key::{
     Change, Compilers, Digests, Environment, Given, Issued, Keyed, ModuleCertificate, Unkeyed,
 };
-use atomos_recipe::plan::{Step, plan};
+use atomos_recipe::plan::{MESON_MACHINE, Step, plan};
 use atomos_recipe::{Recipe, read};
 use proptest::prelude::*;
 
@@ -514,7 +514,11 @@ fn a_recipe_written_otherwise_with_the_same_value_keeps_its_key() {
 /// `CMake`'s prefixes and the compile and link lines, in the order the
 /// recipe names them; and pkg-config and `CMake` look nowhere else, so
 /// that an input a recipe forgets is not found in the environment (the
-/// review of 02-recipekeys, finding 1).
+/// review of 02-recipekeys, finding 1) -- `CMake` nowhere else under meson
+/// either, by the machine file every meson plan writes (the coordinator's
+/// ruling of 2026-12-28 on the glib block; on a build VM a dependency
+/// `zlib` asked of `CMake` was found at the host's `/usr` without it, and
+/// not with it).
 #[test]
 fn each_input_is_found_at_its_own_place() {
     let planned = plan(&xz_with(INPUTS).expect("a recipe"), &BASE);
@@ -553,19 +557,35 @@ fn each_input_is_found_at_its_own_place() {
             .iter()
             .all(|(name, _)| name != "PKG_CONFIG_PATH")
     );
-    // Without inputs: no directory at all, the environment's none.
+    // Every recipe of the line: pkg-config searches its inputs' directories
+    // and nothing else -- without inputs no directory at all, the
+    // environment's none -- and no variable names a place of an input it
+    // does not declare.
+    let mut mesons = 0;
     for recipe in atomos_base_line::recipes().expect("the line's recipes") {
         let alone = plan(&recipe, &BASE);
-        let searched: Vec<&str> = (alone.environment.iter())
+        let searched: Vec<(&str, &str)> = (alone.environment.iter())
             .filter(|(name, _)| name.starts_with("PKG_CONFIG"))
-            .map(|(name, value)| {
-                assert_eq!(name, "PKG_CONFIG_LIBDIR", "{}", recipe.name);
-                value.as_str()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        let declared: Vec<String> = (recipe.inputs.iter())
+            .map(|input| input.recipe.to_string())
+            .collect();
+        let libdirs: Vec<String> = (declared.iter())
+            .map(|input| {
+                format!("/inputs/{input}/usr/lib/pkgconfig:/inputs/{input}/usr/share/pkgconfig")
             })
             .collect();
-        assert_eq!(searched, [""], "{}", recipe.name);
-        assert!(
-            (alone.environment.iter()).all(|(_, value)| !value.contains("/inputs/")),
+        let libdir = libdirs.join(":");
+        assert_eq!(
+            searched,
+            [("PKG_CONFIG_LIBDIR", libdir.as_str())],
+            "{}",
+            recipe.name
+        );
+        assert_eq!(
+            undeclared(&alone.environment, &declared),
+            Vec::<String>::new(),
             "{}",
             recipe.name
         );
@@ -580,7 +600,74 @@ fn each_input_is_found_at_its_own_place() {
                 "{configure}"
             );
         }
+        // Meson's CMake fallback is held the same way: its machine file
+        // turns the system's paths off in the toolchain file meson hands
+        // CMake, and the setup is given it (the coordinator's ruling of
+        // 2026-12-28 on the glib block).
+        let steps: Vec<String> = alone.steps.iter().map(ToString::to_string).collect();
+        if let Some(setup) = steps.iter().find(|step| step.contains(": meson setup ")) {
+            assert!(
+                setup.contains(&format!(" --native-file={MESON_MACHINE} ")),
+                "{setup}"
+            );
+            assert!(
+                steps.contains(&format!(
+                    "write {MESON_MACHINE}:\n    [cmake]\n    \
+                     CMAKE_FIND_USE_CMAKE_SYSTEM_PATH = 'OFF'"
+                )),
+                "{}: {steps:?}",
+                recipe.name
+            );
+            mesons += 1;
+        }
     }
+    assert_ne!(mesons, 0, "the line has meson recipes");
+}
+
+/// Each place of an input that a variable of `environment` names,
+/// `/inputs/<recipe>`, of a recipe not among `declared`: the variable's
+/// name and the recipe's.
+fn undeclared(environment: &[(String, String)], declared: &[String]) -> Vec<String> {
+    (environment.iter())
+        .flat_map(|(name, value)| {
+            (value.split("/inputs/").skip(1))
+                .filter_map(|after| after.split(['/', ':', ' ']).next())
+                .filter(|input| !declared.iter().any(|each| each == input))
+                .map(move |input| format!("{name}: {input}"))
+        })
+        .collect()
+}
+
+/// Verifies: REQ-BUILD-704 -- a plan's variable that names the place of an
+/// input the recipe does not declare is found, wherever in its value, so
+/// that no build is shown an input its key does not hold. Technique:
+/// breakers, one per way a variable names a place. Oracle: the places as
+/// the plan writes them.
+#[test]
+fn a_place_of_an_undeclared_input_is_found() {
+    let declared = ["pcre2".to_owned()];
+    let environment = [
+        (
+            "PKG_CONFIG_LIBDIR".to_owned(),
+            "/inputs/pcre2/usr/lib/pkgconfig:/inputs/expat/usr/lib/pkgconfig".to_owned(),
+        ),
+        (
+            "CFLAGS".to_owned(),
+            "-O2 -I/inputs/zlib-rs/usr/include".to_owned(),
+        ),
+        (
+            "CMAKE_PREFIX_PATH".to_owned(),
+            "/inputs/pcre2/usr".to_owned(),
+        ),
+    ];
+    assert_eq!(
+        undeclared(&environment, &declared),
+        ["PKG_CONFIG_LIBDIR: expat", "CFLAGS: zlib-rs"]
+    );
+    assert_eq!(
+        undeclared(&environment[2..], &declared),
+        Vec::<String>::new()
+    );
 }
 
 /// The number of libraries pkg-config lists, run with `searched` -- the

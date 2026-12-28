@@ -82,6 +82,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_recipe::checks;
 use atomos_recipe::effective;
+use atomos_recipe::found;
 use atomos_recipe::options;
 use atomos_recipe::plan::{CRATES, SOURCE, SWITCHES, Step};
 
@@ -238,6 +239,10 @@ pub enum Cause {
     /// The configuration's log of its checks does not hold.
     #[error("the configuration's checks do not hold")]
     Checks(#[from] checks::Refused),
+    /// What the build was given to compile and link against lies outside
+    /// its inputs' places and the toolchain's.
+    #[error("what the build found does not hold")]
+    Found(#[from] found::Refused),
     /// A step of a guest: a check's, which is not run.
     #[error("a guest's step is a check's, and no check runs in a build (D-20261225-0414-8)")]
     Guest,
@@ -374,7 +379,11 @@ fn taken(
             let text = read(&at(record))?;
             let effective = effective::held_to(*format, asked, &text)?;
             if let Some(logged) = log {
-                checks::ran(logged.log, &read(&at(&logged.path))?)?;
+                let said = read(&at(&logged.path))?;
+                checks::ran(logged.log, &said)?;
+                if let Some(graph) = &logged.graph {
+                    found::held(&said, &read(&at(graph))?)?;
+                }
             }
             let kept = made_for(root, SWITCHES)?;
             std::fs::write(&kept, effective.to_string()).map_err(unwritten(&kept))

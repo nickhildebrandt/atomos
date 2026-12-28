@@ -105,6 +105,39 @@ pub const TEST_MODULES: &str = "kernel-test-modules";
 /// steps after the build and the reviews of a line.
 pub const SWITCHES: &str = "/effective/switches";
 
+/// A hold step as a plan prints it: `record` of its `format` held to the
+/// switches `asked`, and the configuration's `log` where there is one.
+fn held(
+    formatter: &mut fmt::Formatter<'_>,
+    (record, format): (&str, Format),
+    log: Option<&Logged>,
+    asked: &[Requested],
+) -> Result<(), fmt::Error> {
+    write!(formatter, "hold {record}, {format}, to the switches asked")?;
+    if let Some(Logged { path, log, graph }) = log {
+        let checks = "every run-check having run its program";
+        write!(formatter, ", and {path}, {log}, to {checks}")?;
+        if let Some(graph) = graph {
+            let found = "every header and library having been found at its inputs' places or the toolchain's";
+            let said = format!(", and with {graph}, meson's build.ninja, to {found}");
+            formatter.write_str(&said)?;
+        }
+    }
+    write!(formatter, ", and keep what it took as {SWITCHES}:")?;
+    for entry in asked {
+        write!(formatter, "\n    {}", entry.said(format))?;
+    }
+    Ok(())
+}
+
+/// The machine file a meson build is configured with, in its build
+/// directory: its `[cmake]` section, which meson writes into the toolchain
+/// file of every `CMake` it runs to find a dependency (meson's "Machine
+/// files", the `cmake` section; a dependency `zlib` asked of `CMake` on a
+/// build VM, 2026-12-28: found at the host's `/usr` without it, not found
+/// with it).
+pub const MESON_MACHINE: &str = "/build/atomos-machine.ini";
+
 /// A recipe's plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
@@ -155,6 +188,11 @@ pub struct Logged {
     pub path: String,
     /// Its kind, which its one reader reads ([`Log::read`]).
     pub log: Log,
+    /// Where the build leaves what each target is compiled and linked
+    /// with, meson's `build.ninja`: held with the log to every header and
+    /// library having been found at the build's places
+    /// ([`super::found::held`]); none for another kind.
+    pub graph: Option<String>,
 }
 
 impl Record {
@@ -175,13 +213,18 @@ impl Record {
             Build::Headers(_) => return None,
         };
         let format = Format::of(build)?;
-        let log = Log::of(build).map(|log| Logged {
-            path: match log {
-                // Autoconf's record and its log are one file.
-                Log::Autoconf => path.clone(),
-                Log::Meson => format!("{BUILD}/meson-logs/meson-log.txt"),
+        let log = Log::of(build).map(|log| match log {
+            // Autoconf's record and its log are one file.
+            Log::Autoconf => Logged {
+                path: path.clone(),
+                log,
+                graph: None,
             },
-            log,
+            Log::Meson => Logged {
+                path: format!("{BUILD}/meson-logs/meson-log.txt"),
+                log,
+                graph: Some(format!("{BUILD}/build.ninja")),
+            },
         });
         Some(Self { path, format, log })
     }
@@ -225,7 +268,9 @@ pub enum Step {
     /// read is kept as the recipe's effective switches ([`SWITCHES`]). And
     /// the configuration's log of its checks, where its kind writes one,
     /// held to every run-check having run its program
-    /// ([`super::checks::ran`]).
+    /// ([`super::checks::ran`]); and meson's log with its `build.ninja` to
+    /// every header and library having been found at the build's places
+    /// ([`super::found::held`]).
     Hold {
         /// The record, where the build leaves it.
         record: String,
@@ -353,18 +398,7 @@ impl fmt::Display for Step {
                 format,
                 log,
                 asked,
-            } => {
-                write!(formatter, "hold {record}, {format}, to the switches asked")?;
-                if let Some(Logged { path, log }) = log {
-                    let checks = "every run-check having run its program";
-                    write!(formatter, ", and {path}, {log}, to {checks}")?;
-                }
-                write!(formatter, ", and keep what it took as {SWITCHES}:")?;
-                for entry in asked {
-                    write!(formatter, "\n    {}", entry.said(*format))?;
-                }
-                Ok(())
-            }
+            } => held(formatter, (record, *format), log.as_ref(), asked),
             Self::Guest {
                 directory,
                 command,
@@ -1102,20 +1136,34 @@ fn made_by(
 /// 3, and the release behaviour a project switches on it, such as
 /// `b_ndebug=if-release`), every `auto` feature disabled, so that only a
 /// switch enables one -- its record held, its compile, and its install.
+/// A dependency meson asks `CMake` for is found as a `CMake` build's
+/// packages are, under the inputs' prefixes alone: its machine file sets
+/// `CMAKE_FIND_USE_CMAKE_SYSTEM_PATH` off in the toolchain file meson hands
+/// `CMake` ([`MESON_MACHINE`]).
 fn meson(given: &Given<'_>) -> Vec<Step> {
     let layout = &given.line.layout;
-    let mut steps = vec![given.configured(&[
-        "meson".to_owned(),
-        "setup".to_owned(),
-        BUILD.to_owned(),
-        format!("--prefix={}", layout.prefix),
-        format!("--libdir={}", layout.libraries),
-        format!("--sysconfdir={}", layout.configuration),
-        format!("--localstatedir={}", layout.state),
-        MESON_RELEASE.to_owned(),
-        "--wrap-mode=nodownload".to_owned(),
-        "-Dauto_features=disabled".to_owned(),
-    ])];
+    let mut steps = vec![
+        Step::Write {
+            path: MESON_MACHINE.to_owned(),
+            lines: vec![
+                "[cmake]".to_owned(),
+                "CMAKE_FIND_USE_CMAKE_SYSTEM_PATH = 'OFF'".to_owned(),
+            ],
+        },
+        given.configured(&[
+            "meson".to_owned(),
+            "setup".to_owned(),
+            BUILD.to_owned(),
+            format!("--native-file={MESON_MACHINE}"),
+            format!("--prefix={}", layout.prefix),
+            format!("--libdir={}", layout.libraries),
+            format!("--sysconfdir={}", layout.configuration),
+            format!("--localstatedir={}", layout.state),
+            MESON_RELEASE.to_owned(),
+            "--wrap-mode=nodownload".to_owned(),
+            "-Dauto_features=disabled".to_owned(),
+        ]),
+    ];
     steps.extend(given.hold());
     steps.push(run(SOURCE, &["meson", "compile", "-C", BUILD]));
     steps.push(run(

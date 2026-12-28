@@ -32,7 +32,9 @@
 //!
 //! **Held before it is kept.** A recipe's destination is held to what it
 //! declares ([`crate::base::hold`]) before the store keeps it, so that the
-//! store holds nothing under a key its recipe refuses.
+//! store holds nothing under a key its recipe refuses; and, as the
+//! toolchain's root is, to naming nothing of the environment it was built
+//! in ([`crate::contamination`], [`Own::line`]).
 
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
@@ -44,6 +46,7 @@ use atomos_recipe::key::{self, Compilers, Digest, Digests, Environment, Given};
 use atomos_recipe::toolchain::{LLVM, Toolchain};
 use atomos_recipe::{Line, Recipe};
 
+use crate::contamination::Own;
 use crate::sandbox::{Access, Laid, Realisation, Realised, Release};
 use crate::store::Cache;
 
@@ -157,8 +160,9 @@ pub enum Unmade {
     /// Its build ended without saying how: its thread unwound.
     #[error("its build ended without a result")]
     Ended,
-    /// A file the toolchain's root holds names its build environment.
-    #[error("/{path} of the toolchain's root")]
+    /// A file it built -- the toolchain's root, or a recipe's
+    /// destination -- names its build environment.
+    #[error("/{path}, which it built")]
     Contaminated {
         /// The file.
         path: String,
@@ -368,12 +372,19 @@ pub fn run(
     releases: &(dyn Fn(&Recipe) -> Result<Releases, Unmade> + Sync),
     realise: &(dyn Fn(&Realisation<'_>) -> Result<Realised, crate::sandbox::Error> + Sync),
 ) -> Result<Built, Failure> {
+    let definition = planned.definition;
+    let own = Own::line(
+        definition.toolchain,
+        definition.toolchain_recipes,
+        definition.recipes,
+    );
     let job = Job {
-        definition: planned.definition,
+        definition,
         grounds,
         cache,
         releases,
         realise,
+        own: &own,
     };
     let toolchain = job.toolchain()?;
     let graph = &planned.graph;
@@ -480,6 +491,8 @@ struct Job<'a> {
     cache: &'a Cache,
     releases: &'a (dyn Fn(&Recipe) -> Result<Releases, Unmade> + Sync),
     realise: &'a (dyn Fn(&Realisation<'_>) -> Result<Realised, crate::sandbox::Error> + Sync),
+    /// What a file a recipe of the line built may name ([`Own::line`]).
+    own: &'a Own,
 }
 
 impl Job<'_> {
@@ -504,7 +517,7 @@ impl Job<'_> {
             .passes(definition.toolchain_recipes)
             .map_err(Failure::Toolchain)?;
         let item = Item::Toolchain;
-        let own = crate::contamination::Own::of(definition.toolchain, definition.toolchain_recipes);
+        let own = Own::of(definition.toolchain, definition.toolchain_recipes);
         let build = || -> Result<Rootfs, Unmade> {
             let mut carried: BTreeMap<String, Rootfs> = [
                 (atomos_recipe::toolchain::TOOLS, Rootfs::new()),
@@ -657,6 +670,9 @@ impl Job<'_> {
                 jobs: GRANT.min(self.grounds.jobs.max(1)),
             })
             .map_err(|error| unbuilt(recipe.name.as_str(), error))?;
+            // What it built names nothing of the environment either: the
+            // leak check, as the toolchain's root is held to it.
+            uncontaminated(&realised.destination, self.own)?;
             Ok(joined(&realised))
         };
         self.kept(&item, keyed.key().digest(), build, Some(recipe))
@@ -698,10 +714,10 @@ impl Job<'_> {
     }
 }
 
-/// `root`, the toolchain's, held to naming nothing of the environment it
-/// was built in ([`crate::contamination`]): the leak check, before the
-/// store keeps it.
-fn uncontaminated(root: &Rootfs, own: &crate::contamination::Own) -> Result<(), Unmade> {
+/// `root`, the toolchain's or a recipe's destination, held to naming
+/// nothing of the environment it was built in ([`crate::contamination`]),
+/// by what `own` lets it name: the leak check, before the store keeps it.
+fn uncontaminated(root: &Rootfs, own: &Own) -> Result<(), Unmade> {
     for (path, entry) in root.entries() {
         if let Content::File(bytes) = &entry.content
             && let Some(why) = crate::contamination::contaminations(bytes, own)

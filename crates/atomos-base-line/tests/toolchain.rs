@@ -116,6 +116,34 @@ fn the_fuzz_target_s_seed_is_the_line_s_toolchain() {
     );
 }
 
+/// Requirement: the toolchain's libraries a meson build may take from
+/// wherever its build root lays them (`atomos_recipe::found::TOOLCHAIN`)
+/// are exactly the libraries the toolchain's destination passes declare,
+/// each by its name up to `.so` -- none a hand list adds, none it forgets
+/// (the glib block's fix round, 2026-12-28). Technique: the line's own
+/// data. Oracle: the toolchain's recipes' outputs, as written.
+#[test]
+fn the_toolchain_s_libraries_a_build_may_find_are_those_its_root_declares() {
+    let toolchain = atomos_base_line::toolchain().expect("the line's toolchain");
+    let recipes = recipes();
+    let declared: std::collections::BTreeSet<String> = (toolchain.passes.iter())
+        .filter(|pass| pass.place == Place::Destination)
+        .filter_map(|pass| recipes.iter().find(|recipe| recipe.name == pass.recipe))
+        .flat_map(|recipe| recipe.outputs.all())
+        .filter_map(|output| {
+            let path = output.path.to_string();
+            let file = path.rsplit('/').next()?.to_owned();
+            let end = file.find(".so")? + ".so".len();
+            file.starts_with("lib").then(|| file[..end].to_owned())
+        })
+        .collect();
+    let listed: std::collections::BTreeSet<String> = (atomos_recipe::found::TOOLCHAIN.iter())
+        .map(|name| (*name).to_owned())
+        .collect();
+    assert_eq!(listed, declared);
+    assert!(listed.contains("libm.so") && listed.contains("libatomic.so"));
+}
+
 /// Requirement: the passes are the fewest that give a C library and
 /// runtime libraries built only from the line's sources, in this order:
 /// the kernel's headers, binutils and a GCC without a C library for the

@@ -7,6 +7,11 @@
 //! a library, a start file or a search path of that environment, or be
 //! made by its compiler.
 //!
+//! The same holds a recipe of the line built against the environment and
+//! its inputs ([`Own::line`]): what it makes may name what the toolchain's
+//! root and the line's recipes ship, and its compiler is the line's Clang
+//! as well (the brief glib, the coordinator's ruling of 2026-12-28).
+//!
 //! What a file may name is said positively, from the line's own: an ELF
 //! file's interpreter is [`INTERPRETER`] -- or [`LOADER`], the same loader
 //! where glibc installs it, for glibc's own files -- each library it needs is one the
@@ -88,6 +93,25 @@ impl Own {
             comments,
             libraries,
         }
+    }
+
+    /// What a file of a recipe of the line may name: what the toolchain's
+    /// own may ([`Own::of`]), and the official Clang the recipes are
+    /// compiled with, as it says itself ([`Toolchain::compiler`]'s
+    /// `comment`); and every file and link the runtime parts of `recipes`,
+    /// the line's, ship.
+    #[must_use]
+    pub fn line(toolchain: &Toolchain, toolchain_recipes: &[Recipe], recipes: &[Recipe]) -> Self {
+        let mut own = Self::of(toolchain, toolchain_recipes);
+        own.comments.push(toolchain.compiler.comment.clone());
+        own.libraries.extend(
+            (recipes.iter())
+                .flat_map(|recipe| recipe.outputs.shipped_names())
+                .map(str::to_owned),
+        );
+        own.libraries.sort();
+        own.libraries.dedup();
+        own
     }
 }
 

@@ -20,7 +20,7 @@ for the line's own):
 | Field | What it is |
 | --- | --- |
 | `environment` | The Debian stable packages laid besides Debian's required set -- tools, and the development files the official Clang compiles the tools against, never the line's root -- and `requires`: each least version of a tool a release's own installation notes ask, with the package that brings it and where the release says it. |
-| `compiler` | The official LLVM release, pinned by its SHA-256 and size, unpacked into `/opt/llvm`: its Clang builds the tools and proves the root. |
+| `compiler` | The official LLVM release, pinned by its SHA-256 and size, unpacked into `/opt/llvm`: its Clang builds the tools and proves the root. Its `comment` is what that Clang writes into an object's `.comment` -- `clang version 23.1.8 (https://github.com/llvm/llvm-project <commit>)`, read off the release's own objects -- which a file of a recipe of the line may say made it. |
 | `passes` | Each pass a recipe of the line built for a place -- `tools`, `sysroot` or `destination` -- with `because`, why the line needs it, and its own switches after the recipe's, each cited at the release and with its reason; a pass may leave the recipe's own switches out (`own: false`) and name the Makefile's targets it makes and installs by. |
 
 `Toolchain::plan` prints every pass's plan, each titled with its reason,
@@ -250,7 +250,13 @@ otherwise take as `gcc` from `PATH` (glibc's `configure.ac:54-56`, GCC's
   (`atomos_engine::line`, M24.4) keys the toolchain by `Toolchain::key` and
   holds its root to the leak check
   (`atomos_engine::contamination::contaminations`) before the store keeps
-  it; `atomos_engine::requirement::unmet` asks the environment's packages,
+  it, and every recipe's destination to the same check before the store
+  keeps that (`Own::line`: the root's own, the line's Clang's `comment`
+  and every library a recipe of the line ships) -- a recipe built in the
+  Debian environment whose files carry its start files' `.comment`
+  (`GCC: (Debian 14.2.0-19) 14.2.0`), whose files carry rustc's stamp (a
+  Rust recipe's, which no rule of the line's own names yet) or that need a
+  library no recipe ships is refused, naming the file; `atomos_engine::requirement::unmet` asks the environment's packages,
   which the run's grounds are to be laid from (the line's command, its
   second part).
 - **Clang searches its own directories first.** The official Clang puts

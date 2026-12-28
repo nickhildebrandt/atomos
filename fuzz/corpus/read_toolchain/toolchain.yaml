@@ -109,6 +109,10 @@ compiler:
     unsigned:
       reason: "LLVM vouches for its release binaries by a Sigstore build attestation beside each archive (LLVM-23.1.8-Linux-X64.tar.zst.jsonl), which atomos's one verifier has no kind for; the pin is atomos's own SHA-256, the digest GitHub publishes for the asset and the attestation's subject"
       announced: https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.8
+  # As the release's own clang_rt.crtbegin.o says it, and an object its
+  # clang-23 compiled on a build VM (2026-12-28): the commit is the tag
+  # llvmorg-23.1.8's (git ls-remote, 8bd1f7f0...).
+  comment: "clang version 23.1.8 (https://github.com/llvm/llvm-project 8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3)"
 passes:
   - recipe: linux-headers
     place: sysroot

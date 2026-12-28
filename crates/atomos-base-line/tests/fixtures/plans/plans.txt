@@ -210,6 +210,217 @@ output development file /usr/share/doc/expat/AUTHORS 0644
 output development file /usr/share/doc/expat/changelog 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
+== glib 2.90.3 (2.90.3, meson build, check: none: a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8))
+tuning: kept -- its project's release: meson's buildtype release with glib_debug disabled as its project advises distributions; no measurement has been made for this recipe
+switch -Dglib_debug=disabled -- meson.options:117-121@2.90.3 meson.build:376-388@2.90.3 docs/macros.md:13-14@2.90.3 -- decision 0300 -- held: glib_debug disabled
+switch -Dnls=enabled -- meson.options:106-110@2.90.3 meson.build:2828-2831@2.90.3 -- decision D-20261220-2110 -- held: nls enabled
+switch -Dlibmount=enabled -- meson.options:35-38@2.90.3 meson.build:2370-2380@2.90.3 -- row M24.22 -- held: libmount enabled
+switch -Dxattr=true -- meson.options:30-33@2.90.3 meson.build:2398-2417@2.90.3 -- row M24.22 -- held: xattr true
+switch -Dfile_monitor_backend=inotify -- meson.options:155-159@2.90.3 gio/meson.build:827-843@2.90.3 -- row M24.22 -- held: file_monitor_backend inotify
+switch -Dselinux=disabled -- meson.options:25-28@2.90.3 meson.build:2391-2396@2.90.3 -- decision Q-576 -- held: selinux disabled
+switch -Dlibelf=disabled -- meson.options:135-138@2.90.3 gio/meson.build:1002-1015@2.90.3 -- decision D-20261223-0556-4 -- held: libelf disabled
+switch -Ddtrace=disabled -- meson.options:52-56@2.90.3 meson.build:2631-2681@2.90.3 -- decision D-20261223-0556-4 -- held: dtrace disabled
+switch -Dsystemtap=disabled -- meson.options:58-62@2.90.3 meson.build:2687-2700@2.90.3 -- decision D-20261223-0556-4 -- held: systemtap disabled
+switch -Dsysprof=disabled -- meson.options:69-73@2.90.3 glib/meson.build:34-35@2.90.3 -- decision D-20261223-0556-4 -- held: sysprof disabled
+switch -Dintrospection=disabled -- meson.options:149-153@2.90.3 meson.build:2702-2717@2.90.3 -- decision D-20261223-0556-4 -- held: introspection disabled
+switch -Dman-pages=disabled -- meson.options:46-50@2.90.3 meson.build:2855-2861@2.90.3 -- decision D-20261223-0309 -- held: man-pages disabled
+switch -Ddocumentation=false -- meson.options:75-78@2.90.3 meson.build:2863-2866@2.90.3 -- decision D-20261223-0309 -- held: documentation false
+switch -Dtests=false -- meson.options:96-99@2.90.3 meson.build:178-179,2824-2826@2.90.3 -- decision D-20261225-0414-8 -- held: tests false
+switch -Dinstalled_tests=false -- meson.options:101-104@2.90.3 meson.build:172-179@2.90.3 -- decision D-20261225-0414-8 -- held: installed_tests false
+environment SOURCE_DATE_EPOCH=1797606954
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/pcre2/usr/include -I/inputs/libffi/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/util-linux-libraries/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/pcre2/usr/include -I/inputs/libffi/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/util-linux-libraries/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/pcre2/usr/lib -L/inputs/libffi/usr/lib -L/inputs/zlib-rs/usr/lib -L/inputs/util-linux-libraries/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/pcre2/usr/lib/pkgconfig:/inputs/pcre2/usr/share/pkgconfig:/inputs/libffi/usr/lib/pkgconfig:/inputs/libffi/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/util-linux-libraries/usr/lib/pkgconfig:/inputs/util-linux-libraries/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/pcre2/usr:/inputs/libffi/usr:/inputs/zlib-rs/usr:/inputs/util-linux-libraries/usr
+write /build/atomos-machine.ini:
+    [cmake]
+    CMAKE_FIND_USE_CMAKE_SYSTEM_PATH = 'OFF'
+run in /source: meson setup /build --native-file=/build/atomos-machine.ini --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dglib_debug=disabled -Dnls=enabled -Dlibmount=enabled -Dxattr=true -Dfile_monitor_backend=inotify -Dselinux=disabled -Dlibelf=disabled -Ddtrace=disabled -Dsystemtap=disabled -Dsysprof=disabled -Dintrospection=disabled -Dman-pages=disabled -Ddocumentation=false -Dtests=false -Dinstalled_tests=false
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and with /build/build.ninja, meson's build.ninja, to every header and library having been found at its inputs' places or the toolchain's, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+    glib_debug disabled
+    nls enabled
+    libmount enabled
+    xattr true
+    file_monitor_backend inotify
+    selinux disabled
+    libelf disabled
+    dtrace disabled
+    systemtap disabled
+    sysprof disabled
+    introspection disabled
+    man-pages disabled
+    documentation false
+    tests false
+    installed_tests false
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libglib-2.0.so.0.9000.3 0644
+output runtime link /usr/lib/libglib-2.0.so.0 -> libglib-2.0.so.0.9000.3
+output runtime file /usr/lib/libgobject-2.0.so.0.9000.3 0644
+output runtime link /usr/lib/libgobject-2.0.so.0 -> libgobject-2.0.so.0.9000.3
+output runtime file /usr/lib/libgio-2.0.so.0.9000.3 0644
+output runtime link /usr/lib/libgio-2.0.so.0 -> libgio-2.0.so.0.9000.3
+output runtime file /usr/lib/libgmodule-2.0.so.0.9000.3 0644
+output runtime link /usr/lib/libgmodule-2.0.so.0 -> libgmodule-2.0.so.0.9000.3
+output runtime file /usr/lib/libgthread-2.0.so.0.9000.3 0644
+output runtime link /usr/lib/libgthread-2.0.so.0 -> libgthread-2.0.so.0.9000.3
+output runtime file /usr/libexec/gio-launch-desktop 0755
+output runtime file /usr/share/locale/ab/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/af/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/am/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/an/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ar/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/as/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ast/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/az/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/be/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/be@latin/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/bg/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/bn/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/bn_IN/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/bs/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ca/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ca@valencia/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/cs/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/cy/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/da/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/de/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/dz/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/el/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/en@shaw/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/en_CA/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/en_GB/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/eo/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/es/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/et/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/eu/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/fa/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/fi/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/fr/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/fur/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ga/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/gd/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/gl/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/gu/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/he/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/hi/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/hr/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/hu/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/hy/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/id/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ie/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/is/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/it/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ja/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ka/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/kab/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/kk/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/kn/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ko/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ku/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/lt/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/lv/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/mai/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/mg/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/mk/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ml/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/mn/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/mr/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ms/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/nb/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/nds/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ne/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/nl/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/nn/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/oc/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/or/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/pa/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/pl/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ps/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/pt/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/pt_BR/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ro/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ru/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/rw/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/sat/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/si/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/sk/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/sl/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/sq/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/sr/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/sr@ije/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/sr@latin/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/sv/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ta/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/te/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/tg/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/th/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/tl/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/tr/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/tt/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/ug/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/uk/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/vi/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/wa/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/xh/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/yi/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/zh_CN/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/zh_HK/LC_MESSAGES/glib20.mo 0644
+output runtime file /usr/share/locale/zh_TW/LC_MESSAGES/glib20.mo 0644
+output development directory /usr/include/glib-2.0
+output development directory /usr/include/gio-unix-2.0
+output development directory /usr/lib/glib-2.0
+output development link /usr/lib/libglib-2.0.so -> libglib-2.0.so.0
+output development link /usr/lib/libgobject-2.0.so -> libgobject-2.0.so.0
+output development link /usr/lib/libgio-2.0.so -> libgio-2.0.so.0
+output development link /usr/lib/libgmodule-2.0.so -> libgmodule-2.0.so.0
+output development link /usr/lib/libgthread-2.0.so -> libgthread-2.0.so.0
+output development file /usr/lib/libgirepository-2.0.so.0.9000.3 0644
+output development link /usr/lib/libgirepository-2.0.so.0 -> libgirepository-2.0.so.0.9000.3
+output development link /usr/lib/libgirepository-2.0.so -> libgirepository-2.0.so.0
+output development file /usr/lib/pkgconfig/gio-2.0.pc 0644
+output development file /usr/lib/pkgconfig/gio-unix-2.0.pc 0644
+output development file /usr/lib/pkgconfig/girepository-2.0.pc 0644
+output development file /usr/lib/pkgconfig/glib-2.0.pc 0644
+output development file /usr/lib/pkgconfig/gmodule-2.0.pc 0644
+output development file /usr/lib/pkgconfig/gmodule-export-2.0.pc 0644
+output development file /usr/lib/pkgconfig/gmodule-no-export-2.0.pc 0644
+output development file /usr/lib/pkgconfig/gobject-2.0.pc 0644
+output development file /usr/lib/pkgconfig/gthread-2.0.pc 0644
+output development file /usr/bin/gdbus-codegen 0755
+output development file /usr/bin/gi-compile-repository 0755
+output development file /usr/bin/gi-decompile-typelib 0755
+output development file /usr/bin/gi-inspect-typelib 0755
+output development file /usr/bin/gio-querymodules 0755
+output development file /usr/bin/glib-compile-resources 0755
+output development file /usr/bin/glib-compile-schemas 0755
+output development file /usr/bin/glib-genmarshal 0755
+output development file /usr/bin/glib-gettextize 0755
+output development file /usr/bin/glib-mkenums 0755
+output development file /usr/share/aclocal/glib-2.0.m4 0644
+output development file /usr/share/aclocal/glib-gettext.m4 0644
+output development file /usr/share/aclocal/gsettings.m4 0644
+output development file /usr/share/gettext/its/gschema.its 0644
+output development file /usr/share/gettext/its/gschema.loc 0644
+output development directory /usr/share/glib-2.0
+output left out /usr/bin/gapplication
+output left out /usr/bin/gdbus
+output left out /usr/bin/gio
+output left out /usr/bin/gobject-query
+output left out /usr/bin/gresource
+output left out /usr/bin/gsettings
+output left out /usr/bin/gtester
+output left out /usr/bin/gtester-report
+output left out /usr/lib/gio
+output left out /usr/share/bash-completion
+output left out /usr/share/gdb
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 == gmp 6.3.0 (gmp-6.3.0, autotools build, check: make check)
 tuning: kept -- its project's release flags for its CPU, taken as they are but for the machine options the line's level sets; no measurement has been made for this recipe
 release flags -O2 -pedantic -fomit-frame-pointer -- configure.ac:221-225@gmp-6.3.0 configure.ac:468-469@gmp-6.3.0 configure.ac:1720-1723@gmp-6.3.0 configure.ac:2259@gmp-6.3.0
@@ -589,8 +800,11 @@ environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS
 environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
-run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Druntime=no -Dbuiltin=true -Ddocs=false -Dtests=true
-hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+write /build/atomos-machine.ini:
+    [cmake]
+    CMAKE_FIND_USE_CMAKE_SYSTEM_PATH = 'OFF'
+run in /source: meson setup /build --native-file=/build/atomos-machine.ini --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Druntime=no -Dbuiltin=true -Ddocs=false -Dtests=true
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and with /build/build.ninja, meson's build.ninja, to every header and library having been found at its inputs' places or the toolchain's, and keep what it took as /effective/switches:
     buildtype release
     auto_features disabled
     runtime no
@@ -1959,8 +2173,11 @@ environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS
 environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
-run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dmode=release -Dexperimental=disabled -Dsplit-bin=true -Dinitrd=false -Dcompat-sysv-interfaces=false -Ddefault-user-shell=/bin/sh -Dinstall-sysconfdir=false -Dstatus-unit-format-default=description -Dsysupdated=disabled -Dbinfmt=false -Dcoredump=false -Denvironment-d=false -Dfirstboot=false -Dhibernate=false -Dhostnamed=false -Dkernel-install=false -Dldconfig=false -Dmachined=false -Dnetworkd=false -Dnss-myhostname=false -Doomd=false -Dportabled=false -Dquotacheck=false -Dstoragetm=false -Dsysext=false -Dsysinstall=false -Dtimesyncd=false -Duserdb=false -Dutmp=false -Dvarlink-monitord=false -Dxdg-autostart=false -Dima=false -Dipe=false -Dsmack=false -Didn=false -Dresolve=true -Dmountfsd=true -Dnsresourced=true -Dacl=enabled -Dapparmor=enabled -Dblkid=enabled -Dbootloader=enabled -Dbpf-framework=enabled -Dkmod=enabled -Dlibcrypt=enabled -Dlibmount=enabled -Dmeasure=enabled -Dnss-resolve=enabled -Dopenssl=enabled -Dpam=enabled -Dpcre2=enabled -Dpolkit=enabled -Dreport=enabled -Dseccomp=enabled -Dsleep=enabled -Dtpm2=enabled -Dxkbcommon=enabled -Dzstd=enabled -Ddefault-compression=zstd -Ddns-over-tls=false -Ddefault-mdns=resolve -Ddefault-llmnr=no -Ddns-servers= -Dvmlinux-h=disabled -Dsbat-distro= -Dbashcompletiondir=no -Dzshcompletiondir=no -Drpmmacrosdir=no -Dsshconfdir=no -Dsshdconfdir=no -Dshellprofiledir=no -Ddbus-interfaces-dir=no -Dadm-gid=4 -Daudio-gid=29 -Dcdrom-gid=24 -Dclock-gid=16 -Ddialout-gid=20 -Ddisk-gid=6 -Dempower-gid=14 -Dinput-gid=17 -Dkmem-gid=15 -Dkvm-gid=18 -Dlp-gid=7 -Drender-gid=19 -Dsgx-gid=23 -Dtape-gid=26 -Dtty-gid=5 -Dusers-gid=100 -Dutmp-gid=43 -Dvideo-gid=44 -Dwheel-gid=11 -Dsystem-alloc-uid-min=100 -Dsystem-uid-max=999 -Dsystem-alloc-gid-min=100 -Dsystem-gid-max=999 -Dsystemd-journal-gid=921 -Dsystemd-resolve-uid=127
-hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+write /build/atomos-machine.ini:
+    [cmake]
+    CMAKE_FIND_USE_CMAKE_SYSTEM_PATH = 'OFF'
+run in /source: meson setup /build --native-file=/build/atomos-machine.ini --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dmode=release -Dexperimental=disabled -Dsplit-bin=true -Dinitrd=false -Dcompat-sysv-interfaces=false -Ddefault-user-shell=/bin/sh -Dinstall-sysconfdir=false -Dstatus-unit-format-default=description -Dsysupdated=disabled -Dbinfmt=false -Dcoredump=false -Denvironment-d=false -Dfirstboot=false -Dhibernate=false -Dhostnamed=false -Dkernel-install=false -Dldconfig=false -Dmachined=false -Dnetworkd=false -Dnss-myhostname=false -Doomd=false -Dportabled=false -Dquotacheck=false -Dstoragetm=false -Dsysext=false -Dsysinstall=false -Dtimesyncd=false -Duserdb=false -Dutmp=false -Dvarlink-monitord=false -Dxdg-autostart=false -Dima=false -Dipe=false -Dsmack=false -Didn=false -Dresolve=true -Dmountfsd=true -Dnsresourced=true -Dacl=enabled -Dapparmor=enabled -Dblkid=enabled -Dbootloader=enabled -Dbpf-framework=enabled -Dkmod=enabled -Dlibcrypt=enabled -Dlibmount=enabled -Dmeasure=enabled -Dnss-resolve=enabled -Dopenssl=enabled -Dpam=enabled -Dpcre2=enabled -Dpolkit=enabled -Dreport=enabled -Dseccomp=enabled -Dsleep=enabled -Dtpm2=enabled -Dxkbcommon=enabled -Dzstd=enabled -Ddefault-compression=zstd -Ddns-over-tls=false -Ddefault-mdns=resolve -Ddefault-llmnr=no -Ddns-servers= -Dvmlinux-h=disabled -Dsbat-distro= -Dbashcompletiondir=no -Dzshcompletiondir=no -Drpmmacrosdir=no -Dsshconfdir=no -Dsshdconfdir=no -Dshellprofiledir=no -Ddbus-interfaces-dir=no -Dadm-gid=4 -Daudio-gid=29 -Dcdrom-gid=24 -Dclock-gid=16 -Ddialout-gid=20 -Ddisk-gid=6 -Dempower-gid=14 -Dinput-gid=17 -Dkmem-gid=15 -Dkvm-gid=18 -Dlp-gid=7 -Drender-gid=19 -Dsgx-gid=23 -Dtape-gid=26 -Dtty-gid=5 -Dusers-gid=100 -Dutmp-gid=43 -Dvideo-gid=44 -Dwheel-gid=11 -Dsystem-alloc-uid-min=100 -Dsystem-uid-max=999 -Dsystem-alloc-gid-min=100 -Dsystem-gid-max=999 -Dsystemd-journal-gid=921 -Dsystemd-resolve-uid=127
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and with /build/build.ninja, meson's build.ninja, to every header and library having been found at its inputs' places or the toolchain's, and keep what it took as /effective/switches:
     buildtype release
     auto_features disabled
     mode release

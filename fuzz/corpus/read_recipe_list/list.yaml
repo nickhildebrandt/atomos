@@ -54,6 +54,13 @@ curl:
   recipe: [curl]
 expat:
   recipe: [expat]
+# Built for the foreign programs that link it (M24.22, the block 02-glib):
+# BlueZ and PipeWire's bluez5 plugin for good, in the images with Bluetooth
+# (decision 0226, M22.20; decision 0393), the others until each leaves;
+# atomos's own programs leave it with GTK (D-20261226-1736). Who holds it
+# in each image is for 05-imagelibraries' table, still to be written.
+glib2.0:
+  recipe: [glib]
 gmp:
   recipe: [gmp]
   development: [libgmp-dev]
@@ -153,7 +160,8 @@ libxkbcommon:
 
 # The GNOME library stack and the drawing beneath GTK, which atomos's own
 # interface library takes the place of (D-20261226-1736; M24.22 amended
-# 2026-12-27): no recipe builds them.
+# 2026-12-27): no recipe builds them. GLib, which foreign programs of an
+# image link as well, is a recipe above (M24.22, 2026-12-28).
 cairo:
   replaced:
     decision: D-20261226-1736
@@ -162,10 +170,6 @@ gdk-pixbuf:
   replaced:
     decision: D-20261226-1736
     libraries: [libgdk_pixbuf-2.0.so.0]
-glib2.0:
-  replaced:
-    decision: D-20261226-1736
-    libraries: [libgio-2.0.so.0, libglib-2.0.so.0, libgobject-2.0.so.0]
 graphene:
   replaced:
     decision: D-20261226-1736
