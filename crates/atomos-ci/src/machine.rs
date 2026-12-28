@@ -182,17 +182,15 @@ fn meminfo_field(meminfo: &str, name: &str) -> Option<u64> {
 }
 
 /// The key of the machine the kernel names `name`: the name normalised
-/// ([`atomos_dns::name::Name::normalised`], in lower case as host names
-/// compare), where it is an LDH name by the one rule of one
-/// ([`atomos_dns::name::host`]: a kernel's host name is often one label,
-/// which the domain completes, and may be a number) -- and so one
-/// directory's name, never `.`, `..` or a path.
+/// (in lower case, as host names compare), where it is an LDH name
+/// ([`atomos_dns::name::is_ldh_name`]: a kernel's host name is often one
+/// label, which the domain completes, and may be a number, which the one
+/// rule of a host's whole name refuses) -- and so one directory's name,
+/// never `.`, `..` or a path.
 #[must_use]
 pub fn key(name: &str) -> Option<String> {
     let name = name.trim_end_matches('\n');
-    atomos_dns::name::host(name)
-        .ok()
-        .map(|name| name.normalised())
+    atomos_dns::name::is_ldh_name(name).then(|| name.to_ascii_lowercase())
 }
 
 /// Where the kernel says what a machine has: its files.
