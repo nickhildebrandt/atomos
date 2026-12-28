@@ -319,7 +319,7 @@ fn every_app_of_the_desktop_opens_again_at_its_size_and_maximised_as_it_closed()
     let apps: Vec<&str> = atomos_programs::applications()
         .into_iter()
         .filter_map(|program| program.identifier)
-        .map(|name| name.word())
+        .map(atomos_namespace::ReverseDomainName::word)
         .collect();
     assert!(!apps.is_empty(), "the desktop chooses among no app");
     let mut world = world_with_a_seat();

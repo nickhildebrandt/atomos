@@ -124,6 +124,17 @@ fn pressed(world: &mut World) -> (u32, i64) {
     (serial, due)
 }
 
+/// The number of the window active, the application's.
+fn active_number(world: &World) -> u32 {
+    world
+        .session
+        .desktop()
+        .active_window()
+        .expect("the application's window active")
+        .number
+        .0
+}
+
 /// The session at `time_us`: its stepped clock moved on there, and what is
 /// due then done, as its loop does where it wakes then.
 fn reached(world: &mut World, time_us: i64) {
@@ -201,13 +212,7 @@ fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog
     let window = world.shown(100, 80, WHITE);
     world.told.silent = true;
     let (mut dialog, _shell) = close_dialog_bound(&mut world);
-    let number = world
-        .session
-        .desktop()
-        .active_window()
-        .expect("the application's window active")
-        .number
-        .0;
+    let number = active_number(&world);
     let told = told_shell(&mut world, &mut dialog);
     assert!(told.contains(&"close dialog 0".to_owned()), "{told:?}");
     // The dialog's window, the component's, is hidden while it is over
@@ -457,13 +462,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
     let _window = world.as_guest(&mut app, |world| application_titled(world, BREAKING_TITLE));
     app.told.silent = true;
     let (mut dialog, _dialog_window, shell) = close_dialog(&mut world);
-    let number = world
-        .session
-        .desktop()
-        .active_window()
-        .expect("the application's window active")
-        .number
-        .0;
+    let number = active_number(&world);
     let (_serial, due) = world.as_guest(&mut app, pressed);
     reached(&mut world, due);
     let told = told_shell(&mut world, &mut dialog);
