@@ -62,6 +62,14 @@ pub enum Error {
         /// The member.
         name: String,
     },
+    /// A regular or contiguous file whose name ends in a slash, which GNU
+    /// tar and libarchive read as a directory and Go's `archive/tar` as a
+    /// file, and `atomos-archive-read`'s reader refuses.
+    #[error("the tar archive's member {name} is a file whose name ends in a slash")]
+    Slashed {
+        /// The member.
+        name: String,
+    },
 }
 
 /// What kind of file a member is, as its header's type flag says.
@@ -113,6 +121,41 @@ impl Kind {
             b'g' => Self::GlobalHeader,
             other => Self::Other(other),
         }
+    }
+
+    /// Whether data follows its header, as many bytes as its size says:
+    /// none after a link, a device, a FIFO or a directory, whose header is
+    /// the whole member (POSIX's ustar: "no data logical records are
+    /// stored" for them, a link's size "shall be specified as zero"); a
+    /// regular or contiguous file's data, a global header's records and a
+    /// kind no format a reader knows defines after every other, as GNU tar,
+    /// Go's `archive/tar` and libarchive read them.
+    #[must_use]
+    pub fn has_data(self) -> bool {
+        !matches!(
+            self,
+            Self::HardLink
+                | Self::Symlink
+                | Self::CharacterDevice
+                | Self::BlockDevice
+                | Self::Directory
+                | Self::Fifo
+        )
+    }
+
+    /// Whether it is a link, hard or symbolic: the one kind whose header's
+    /// link field, or a pax `linkpath` or a GNU long link before it, says
+    /// something of it.
+    #[must_use]
+    pub fn is_link(self) -> bool {
+        matches!(self, Self::HardLink | Self::Symlink)
+    }
+
+    /// Whether it is a device, character or block: the one kind whose
+    /// header's major and minor numbers say something of it.
+    #[must_use]
+    pub fn is_device(self) -> bool {
+        matches!(self, Self::CharacterDevice | Self::BlockDevice)
     }
 
     /// The type flag a header writes it with; none for a kind no writer
