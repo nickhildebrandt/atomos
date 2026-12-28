@@ -13,7 +13,11 @@
 //!   it holds that the kernel cannot take back at once
 //!   (`atomos_syscall_process::control_group::Group::memory_held`, the one
 //!   reader of it), and every group from the run's to the root is read
-//!   (`atomos_syscall_process::control_group::bounded`).
+//!   (`atomos_syscall_process::control_group::bounded`), the root of a
+//!   control-group namespace among them, where the run lies in one. A
+//!   bound that cannot be read -- no group of the unified hierarchy named,
+//!   a group's files gone -- is an error, never "no bound": the run starts
+//!   nothing.
 //! - **What the host has free** is the kernel's own estimate of what it can
 //!   give a program without swapping, its reserves already kept back
 //!   (`MemAvailable`): what another run on the host holds is in it.
@@ -37,7 +41,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::control_group::{self, Group};
 
-use crate::machine::Kernel;
+use crate::machine::{Kernel, placed};
 
 /// A mebibyte, in bytes.
 const MEBIBYTE: u64 = 1 << 20;
@@ -71,7 +75,10 @@ pub enum Error {
         #[source]
         source: atomos_syscall_process::meminfo::Error,
     },
-    /// What a bounded group holds could not be read.
+    /// The bounds above the run, or what a bounded group holds, could not
+    /// be read: no group of the unified hierarchy named, a group outside
+    /// the run's control-group namespace, or a group's file gone or saying
+    /// no count.
     #[error(transparent)]
     Group(#[from] control_group::Error),
 }
@@ -83,6 +90,9 @@ pub struct Host {
     meminfo: PathBuf,
     /// `/proc`.
     processes: PathBuf,
+    /// The group the run's own process lies in: where the processes it
+    /// starts are born, but for those it lays in groups of their own.
+    group: PathBuf,
     /// The bounded groups of the run's own -- its slice and those below it
     /// -- the nearest first, each with its bound in bytes.
     own: Vec<(PathBuf, u64)>,
@@ -133,23 +143,42 @@ impl Host {
     ///
     /// # Errors
     ///
-    /// [`Error::Unread`] where this process's control group cannot be read.
+    /// [`Error::Group`] where this process's list of its control groups
+    /// cannot be read or names no group of the unified hierarchy, or a
+    /// bound above it cannot be read ([`crate::machine::placed`]): a bound
+    /// unread is never taken for none, and a run whose room is not known
+    /// starts nothing.
     pub fn of(kernel: &Kernel) -> Result<Self, Error> {
-        let cgroup = read(&kernel.cgroup)?;
-        let slice = run_slice(&kernel.groups, &cgroup);
-        let (own, shared) = control_group::listed_group(&cgroup)
-            .map_or_else(Vec::new, |listed| {
-                control_group::bounded(&kernel.groups, listed)
-            })
+        let placed = placed(kernel)?;
+        let slice = run_slice(&kernel.groups, &placed.listed);
+        let (own, shared) = placed
+            .bounds
             .into_iter()
             .map(|(group, bound)| (group.path().to_path_buf(), bound))
             .partition(|(group, _)| slice.as_ref().is_some_and(|slice| group.starts_with(slice)));
         Ok(Self {
             meminfo: kernel.meminfo.clone(),
             processes: kernel.processes.clone(),
+            group: placed.group,
             own,
             shared,
         })
+    }
+
+    /// How many processes of the run's own group and of the groups below
+    /// it the kernel's out-of-memory killer has killed, any kind of it
+    /// (`memory.events`' `oom_kill`, counted up the hierarchy,
+    /// [`crate::control_groups::killed_for_memory`]): read as every test
+    /// starts and ends, it says whether one was killed while the test ran
+    /// -- a test in no group of its own runs in it, its machines with it.
+    ///
+    /// # Errors
+    ///
+    /// Where the group's `memory.events` cannot be read -- the machine's
+    /// own root and a group the memory controller is not handed to have
+    /// none -- or holds no count.
+    pub fn killed_for_memory(&self) -> Result<u64, crate::control_groups::Error> {
+        crate::control_groups::killed_for_memory(&self.group)
     }
 
     /// The group whose bound is the tightest, its own or shared, and its
@@ -300,14 +329,11 @@ fn is_a_machine(comm: &str) -> bool {
     comm.starts_with("qemu-system") || comm == "swtpm"
 }
 
-/// The run's slice under `root`: the innermost slice the group `cgroup`
-/// names (`/proc/self/cgroup`'s line `0::`) lies in, which the run's
-/// tools gave it; none where it lies in none.
-fn run_slice(root: &Path, cgroup: &str) -> Option<PathBuf> {
-    let own = cgroup
-        .lines()
-        .find_map(|line| line.strip_prefix("0::"))?
-        .trim_start_matches('/');
+/// The run's slice under `root`: the innermost slice the group `listed`
+/// -- its path, as `/proc/self/cgroup`'s line `0::` gives it -- lies in,
+/// which the run's tools gave it; none where it lies in none.
+fn run_slice(root: &Path, listed: &str) -> Option<PathBuf> {
+    let own = listed.trim_start_matches('/');
     let parts: Vec<&str> = own.split('/').collect();
     // A unit's type is its name's suffix, exactly as systemd writes it.
     let innermost = parts.iter().rposition(|part| {
@@ -360,9 +386,22 @@ mod tests {
     }
 
     /// The files of a kernel under `at`: `available` bytes free on the
-    /// host of 251.7 GiB, the process in `cgroup`.
+    /// host of 251.7 GiB, the process in `cgroup`. Its groups' root lists
+    /// the memory controller and has no `memory.max`, as a machine's root;
+    /// every group from it to `cgroup` is handed the controller, bound at
+    /// `max` where no bound was laid.
     fn kernel(at: &Path, available: u64, cgroup: &str) -> Kernel {
-        std::fs::create_dir_all(at.join("groups")).expect("made");
+        let mut group = at.join("groups");
+        std::fs::create_dir_all(&group).expect("made");
+        std::fs::write(group.join("cgroup.controllers"), "cpu io memory pids\n").expect("written");
+        for part in cgroup.split('/').filter(|part| !part.is_empty()) {
+            group.push(part);
+            std::fs::create_dir_all(&group).expect("made");
+            std::fs::write(group.join("cgroup.controllers"), "cpu memory pids\n").expect("written");
+            if !group.join("memory.max").exists() {
+                std::fs::write(group.join("memory.max"), "max\n").expect("written");
+            }
+        }
         std::fs::write(
             at.join("meminfo"),
             format!(
@@ -461,7 +500,7 @@ mod tests {
             (227 * 1024, Said::Own(slice.as_path()))
         );
         // user.slice unbounded: the run's own left.
-        std::fs::remove_file(user.join("memory.max")).expect("removed");
+        std::fs::write(user.join("memory.max"), "max\n").expect("written");
         let host = Host::of(&kernel(at.path(), 100 * GIB, GATE)).expect("of");
         let reading = host.read().expect("read");
         assert_eq!(
@@ -477,7 +516,7 @@ mod tests {
         assert_eq!(reading.own, Some(288 * 1024));
         assert_eq!(host.room(&reading), (257_728, Said::Host));
         // Nothing bounded: the host's memory, not what it has free.
-        std::fs::remove_file(slice.join("memory.max")).expect("removed");
+        std::fs::write(slice.join("memory.max"), "max\n").expect("written");
         let host = Host::of(&kernel(at.path(), 20 * GIB, GATE)).expect("of");
         let reading = host.read().expect("read");
         assert_eq!((reading.left, reading.own), (None, None));
@@ -495,7 +534,7 @@ mod tests {
         bounded(&user, (453 * GIB / 2, 210 * GIB, 0, 0));
         let host = Host::of(&kernel(at.path(), 250 * GIB, GATE)).expect("of");
         assert_eq!(host.bounding(), Some((service.as_path(), 8 * GIB)));
-        std::fs::remove_file(user.join("memory.max")).expect("removed");
+        std::fs::write(user.join("memory.max"), "max\n").expect("written");
         // A process in no slice: every bounded group above it is shared.
         bounded(&groups.join("lone"), (64 * GIB, 4 * GIB, 0, 0));
         let lone = Host::of(&kernel(at.path(), 250 * GIB, "/lone")).expect("of");
@@ -644,6 +683,78 @@ mod tests {
         };
         assert_eq!(ledger.granted(&free).len(), 13);
         assert_eq!(ledger.waiting(), (13..15).collect::<Vec<u64>>());
+    }
+
+    /// Verifies: REQ-CI-641. Technique: fault injection (the list of the
+    /// process's groups naming none of the unified hierarchy; a bound of
+    /// the run's own and one above it gone; a group of the chain gone).
+    /// Oracle: specification: a run whose bounds cannot be read has no
+    /// room, said with the file, never the host's memory for want of a
+    /// bound.
+    #[test]
+    fn a_run_whose_bounds_cannot_be_read_has_no_room() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let groups = at.path().join("groups");
+        let slice =
+            groups.join("user.slice/user-1036.slice/user@1036.service/atomos.slice/gate.slice");
+        bounded(&slice, (239 * GIB, GIB, 0, 0));
+        let kernel = kernel(at.path(), 100 * GIB, GATE);
+        let said = || Host::of(&kernel).map_err(|error| atomos_error::said(&error));
+        assert!(said().is_ok());
+        std::fs::write(&kernel.cgroup, "1:name=systemd:/user.slice\n").expect("written");
+        assert_eq!(
+            said(),
+            Err(format!(
+                "{} names no group of the unified hierarchy: it has no line `0::<path>`",
+                kernel.cgroup.display()
+            ))
+        );
+        std::fs::write(&kernel.cgroup, format!("0::{GATE}\n")).expect("written");
+        for unread in [
+            slice.join("memory.max"),
+            groups.join("user.slice/memory.max"),
+            slice.join("gate.service/cgroup.controllers"),
+        ] {
+            let was = std::fs::read_to_string(&unread).expect("read");
+            std::fs::remove_file(&unread).expect("removed");
+            assert!(
+                said()
+                    .is_err_and(|said| said
+                        .starts_with(&format!("{} could not be read: ", unread.display()))),
+                "{:?}",
+                said()
+            );
+            std::fs::write(&unread, was).expect("written");
+        }
+        assert!(said().is_ok());
+    }
+
+    /// Verifies: REQ-CI-641. Technique: scenario (a run in a container,
+    /// in the root of its control-group namespace, its group bounded on
+    /// the machine at 64 GiB). Oracle: specification (cgroups(7), "Cgroup
+    /// namespaces"): the namespace's root, the mount, is the run's bounded
+    /// group, shared -- no slice of the run's own lies under it --, and its
+    /// room is that bound, not the host's memory.
+    #[test]
+    fn a_container_s_namespace_root_bounds_its_run() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let groups = at.path().join("groups");
+        let kernel = kernel(at.path(), 100 * GIB, "/");
+        bounded(&groups, (64 * GIB, 4 * GIB, 0, 0));
+        let host = Host::of(&kernel).expect("of");
+        let reading = host.read().expect("read");
+        assert_eq!((reading.own, reading.left), (None, Some(60 * 1024)));
+        assert_eq!(
+            host.room(&reading),
+            (64 * 1024, Said::Shared(groups.as_path(), 64 * GIB))
+        );
+        assert_eq!(host.bounding(), Some((groups.as_path(), 64 * GIB)));
+        // The machine's own root, without memory.max: the host's memory.
+        std::fs::remove_file(groups.join("memory.max")).expect("removed");
+        let host = Host::of(&kernel).expect("of");
+        let reading = host.read().expect("read");
+        assert_eq!(host.room(&reading), (257_728, Said::Host));
+        assert_eq!(host.bounding(), None);
     }
 
     /// A process `pid` under `processes`, named `comm`, resident `rss`
