@@ -1811,3 +1811,16 @@ whole:
 The acceptance of CI-6 to CI-8 that follows from it is written on the
 roadmap's rows M0.87, M0.88 and M0.89 (six points, the same note on
 each): each is done only when the six hold on develop.
+
+## Noted 2026-12-28: the image programs' build removed
+
+The pin's reader, `atomos-toolchain-file`, is linked by the driver and
+by the engine's reader of Rust's release manifests
+(`atomos_engine::programs::toolchain`, which the CI's toolchain snapshot
+believes a release by) -- no longer by "the image programs' build" this
+record names: `atomos_engine::programs::build` was removed on 2026-12-26
+(decision 0045's builder; its successor the base line's Cargo recipe,
+roadmap M2.2; the block onerelease, roadmap M2.36). Cargo's
+configuration, which the amendments above name the image programs' build
+reading in `atomos-cargo`, is read there by the `deps` stage and the
+repository's rule of the processor alone. The rest of this record stands.

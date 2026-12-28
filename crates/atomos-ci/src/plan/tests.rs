@@ -1163,8 +1163,10 @@ fn each_kind_of_test_job_is_said_in_the_plan_and_the_events() {
 }
 
 // Requirement: M0.306, a part's plan says which part it runs and what
-// divides it, and a plan of no part says none. Technique: partition,
-// a part and none. Oracle: the plan's text.
+// divides it, and a plan of no part says none; the repetition of the
+// release programs' build is the release tier's whole stage's and the
+// feature tier's affected stage's (M2.36).
+// Technique: partition, a part and none. Oracle: the plan's text.
 #[test]
 fn a_part_s_plan_says_its_part_and_what_divides_it() {
     let machine = machine(48, 256);
@@ -1195,6 +1197,42 @@ fn a_part_s_plan_says_its_part_and_what_divides_it() {
         Inputs::default(),
     );
     assert_eq!(whole.part, None);
+    // The repetition of the release programs' build is the release
+    // tier's, and a part of it runs the stage's tests alone.
+    let works = |asked: &Asked| {
+        plan(asked, &machine, Inputs::default())
+            .jobs
+            .into_iter()
+            .map(|job| job.work)
+            .collect::<Vec<_>>()
+    };
+    let release = |part| Asked {
+        stages: vec![Stage::Effect],
+        tier: Some(Tier::Release),
+        part,
+        ..Asked::default()
+    };
+    assert!(works(&release(None)).contains(&Work::Repeated));
+    // In the feature tier, beside the affected tests.
+    let feature = plan(
+        &Asked {
+            tier: Some(Tier::Feature),
+            ..Asked::default()
+        },
+        &machine,
+        Inputs::default(),
+    );
+    assert_eq!(
+        feature
+            .jobs
+            .iter()
+            .filter(|job| job.work == Work::Repeated)
+            .map(Job::id)
+            .collect::<Vec<_>>(),
+        ["affected/repeated"]
+    );
+    assert!(!works(&release(Some(part))).contains(&Work::Repeated));
+    assert!(!whole.jobs.iter().any(|job| job.work == Work::Repeated));
     // The machine's line follows the run's own at once.
     assert!(
         whole
