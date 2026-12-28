@@ -269,7 +269,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-scanner-interface | no -- every module held through its public interface, by the tests of `tests/`: the client against the real scan service and the eSCL simulator, and each reply read | yes | yes | yes |
 | atomos-ipp | yes | yes | yes | yes |
 | atomos-printd | yes | yes | yes | yes |
-| atomos-printd-interface | no -- five constants and no code: its root example holds the count of threads, and atomos-modules' test of the print service's unit holds the unit to each | no -- as for its unit tests: atomos-modules' printing test and the print service's own tests are its | no -- it reads nothing | yes -- `read_print_directory` holds every printer the directory reads to its most |
+| atomos-printd-interface | no -- five constants and no code: its root example holds the count of threads, and atomos-modules' test of the print service's unit holds the unit to each | no -- as for its unit tests: atomos-modules' printing test and the print service's own tests are its | no -- it reads nothing | yes |
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-wayland-protocols | yes | yes | no -- what varies is the XML, which the scanner's property tests and fuzz target hold | yes |
 | atomos-wayland-scanner | yes | yes | yes | yes |
