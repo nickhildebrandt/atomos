@@ -1373,6 +1373,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-disk-self-test"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-journal",
+ "atomos-pool-members",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-display-scale"
 version = "0.1.0"
 dependencies = [
@@ -3478,6 +3494,7 @@ dependencies = [
 name = "atomos-pool-members"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-hardware",
  "atomos-init",
  "atomos-testkit",

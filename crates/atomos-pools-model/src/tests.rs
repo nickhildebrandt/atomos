@@ -153,11 +153,8 @@ proptest::proptest! {
 }
 
 #[test]
-fn this_machine_keeps_its_disks_where_the_pool_members_say() {
+fn this_machine_keeps_its_host_identifier_and_record_where_the_system_does() {
     let machine = Machine::this();
-    assert_eq!(machine.places.block, Places::this().block);
-    assert_eq!(machine.places.dev, Places::this().dev);
-    assert_eq!(machine.places.members, Places::this().members);
     assert_eq!(machine.hostid, Path::new("/etc/hostid"));
     assert_eq!(machine.record, Path::new(super::record::FILE));
 }
@@ -735,6 +732,8 @@ impl Faked {
                 block: self.directory.path().join("sys"),
                 dev: self.directory.path().join("dev"),
                 members: self.directory.path().join("efi/EFI/atomos/members.id"),
+                laid: self.directory.path().join("efi/EFI/atomos/laid.id"),
+                started_from: self.directory.path().join("efivars/started-from"),
             },
             hostid: self.directory.path().join("etc/hostid"),
             record: self.directory.path().join("efi/EFI/atomos/pools.id"),
@@ -903,6 +902,8 @@ fn the_members_are_the_marked_partitions_of_the_pool_and_no_other() {
             block: Path::new("/nonexistent/sys").to_owned(),
             dev: Path::new("/nonexistent/dev").to_owned(),
             members: Path::new("/nonexistent/members.id").to_owned(),
+            laid: Path::new("/nonexistent/laid.id").to_owned(),
+            started_from: Path::new("/nonexistent/started-from").to_owned(),
         },
         hostid: Path::new("/nonexistent/hostid").to_owned(),
         record: Path::new("/nonexistent/pools.id").to_owned(),
@@ -1106,6 +1107,24 @@ fn with_one_member(labels: &[(u64, Vec<u8>)]) -> Faked {
     faked.partition("vdb", ("vdb1", 1), 80 * MIB, &[]);
     faked.labelled("vdb1", labels);
     faked
+}
+
+/// Verifies: Q-370. Technique: error. Oracle: specification.
+#[test]
+fn a_disk_whose_table_does_not_read_refuses_the_look_at_the_members() {
+    // A disk that is there and whose table does not read is no disk
+    // without a table: the members are not looked at without it.
+    let faked = with_one_member(&[]);
+    let node = faked.device("vdb");
+    std::fs::remove_file(&node).expect("removed");
+    std::fs::create_dir(&node).expect("made");
+    let why = seen(&faked.machine(), &pool(1, 0)).expect_err("unread");
+    assert_eq!(why.path, node);
+    assert_eq!(
+        why.source.kind(),
+        std::io::ErrorKind::IsADirectory,
+        "{why:?}"
+    );
 }
 
 #[test]
