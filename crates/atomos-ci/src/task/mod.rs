@@ -1348,6 +1348,11 @@ fn pipeline(
         ("JOURNAL_STREAM".to_owned(), NO_JOURNAL_STREAM.to_owned()),
     ];
     environment.extend(placing(&directory));
+    // The run's temporary directory, said once with its file system and
+    // handed to every job ([`process::temporary`]).
+    let (temporary, said) = process::temporary();
+    output.note(&said);
+    environment.push(("TMPDIR".to_owned(), temporary.display().to_string()));
     // The driver's own program, which a stage asks to judge its times; a
     // stage told none refuses to run, as it does outside the driver.
     let driver = found(std::env::current_exe())?;
