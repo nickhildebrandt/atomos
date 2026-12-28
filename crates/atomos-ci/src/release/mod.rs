@@ -17,14 +17,13 @@
 //!   that differs named and `diffoscope`'s report on it kept ([`compare`],
 //!   [`evidence`]): a test of repeatability, scheduled by no job;
 //! - `cargo xtask __release request [--keys DIRECTORY] REVISION BUILD
-//!   EXCHANGE` ([`REQUEST`]) -- the lane on the signing machine, started by
-//!   its unit: the release build checked, held to the publication's
-//!   precondition ([`held`]), handed to the signer, its answer verified
-//!   ([`sign::request`]), what the commit cites of a standard replaced or
-//!   not checked for long named ([`cited`]);
-//! - `cargo xtask __release sign EXCHANGE`
-//!   ([`atomos_task_grammar::release::SIGN`]) -- the signer, the one program
-//!   the release key is opened for, started by its unit ([`sign::sign`]);
+//!   OUTBOX` ([`REQUEST`]) -- the lane on the publishing builder, started
+//!   by its unit: the release build checked, held to the publication's
+//!   precondition ([`held`]), its request written into the outbox for the
+//!   owner to carry to his signing computer, and the answer he carries back
+//!   verified and the signed release laid out whole for the web space
+//!   ([`lane`]), what the commit cites of a standard replaced or not checked
+//!   for long named ([`cited`]);
 //! - `cargo xtask build programs [--measured] [--unchanged] [--tested]
 //!   [--target DIRECTORY] [--messages FILE]`
 //!   ([`atomos_task_grammar::release::BUILD_PROGRAMS`]) -- every program a
@@ -37,40 +36,49 @@
 //! epoch generator's root `release` and written down for the release's
 //! shell steps.
 //!
-//! Exit: 0 built, agreed or signed; 1 refused or failed; 2 attested and held
-//! (not signed, and why); 3 a usage error; 128 and the signal where a build
-//! was asked to end. No release is published here:
-//! the publication waits for the release set to be a root of the epoch
+//! The release key never comes here: it is the owner's one file on his
+//! signing computer, where the release signer, `atomos-release-signer`,
+//! answers the request he brought (decision 0115 as amended on 2026-12-28,
+//! D-20261227-1526-9). No machine fetches a request, and nothing of
+//! atomos's serves the release: the laid-out directory is copied as it is
+//! to ordinary web space.
+//!
+//! Exit: 0 built, agreed, or signed and laid out; 1 refused or failed;
+//! 2 attested and held (not signed, and why); 3 a usage error; 4 asked, and
+//! not answered yet; 128 and the signal where a build was asked to end. No
+//! release is signed while the release set is not a root of the epoch
 //! generator (the coordinator, 2026-12-22), which [`held`] reads.
 
 pub mod build;
-pub mod checks;
 pub mod cited;
 pub mod compare;
 pub mod evidence;
 pub mod held;
+pub mod lane;
 pub mod programs;
-pub mod provenance;
 pub mod set;
-pub mod sign;
-pub mod sums;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_arguments::Invocation;
 use atomos_output::Output;
+use atomos_release_record::provenance::Environment;
+use atomos_release_record::sums::valid_name;
 use atomos_task_grammar::release::{
     BUILD_RELEASE, ENVIRONMENT, EVIDENCE, KEYS, REQUEST, TESTED_BY, VERIFY,
 };
 
-use crate::release::build::{Built, Environment};
-use crate::release::sign::{Answer, Outcome};
+use crate::release::build::Built;
+use crate::release::lane::{Asked as Lane, Outcome};
 use crate::task::grammar::{DRY_RUN, INTO};
 use crate::task::{Misread, operand, optional, path_of, required};
 
 /// The status of a release build attested and held.
 pub const HELD: u8 = 2;
+
+/// The status of a release asked to be signed and not answered yet.
+pub const PENDING: u8 = 4;
 
 /// What a command of `build release`, `build programs`, `release` or
 /// `__release` is asked.
@@ -100,20 +108,15 @@ pub enum Asked {
     },
     /// `__release request`.
     Request {
-        /// The public halves' directory, the repository's `docs/` unless
+        /// The public half's directory, the repository's `docs/` unless
         /// named.
         keys: Option<PathBuf>,
         /// The revision.
         revision: String,
         /// The release build's directory.
         build: PathBuf,
-        /// The exchange directory.
-        exchange: PathBuf,
-    },
-    /// `__release sign`.
-    Sign {
-        /// The exchange directory.
-        exchange: PathBuf,
+        /// The outbox.
+        outbox: PathBuf,
     },
     /// `build programs`.
     Programs(atomos_programs::built_by::Request),
@@ -146,10 +149,10 @@ pub fn asked(invocation: &Invocation) -> Result<Result<Asked, Misused>, Misread>
         return Ok(Ok(Asked::Programs(programs::requested(invocation)?)));
     }
     if std::ptr::eq(command, &raw const BUILD_RELEASE) {
-        let environment: Environment = required(invocation, &ENVIRONMENT)?;
+        let build::Named(environment) = required(invocation, &ENVIRONMENT)?;
         let tested_by: Option<String> = optional(invocation, &TESTED_BY)?;
         let fitting = match environment {
-            Environment::Reference => tested_by.as_deref().is_some_and(sums::valid_name),
+            Environment::Reference => tested_by.as_deref().is_some_and(valid_name),
             Environment::Changed => tested_by.is_none(),
         };
         if !fitting {
@@ -170,16 +173,13 @@ pub fn asked(invocation: &Invocation) -> Result<Result<Asked, Misused>, Misread>
             second: operand(invocation, 1)?,
         }));
     }
-    if std::ptr::eq(command, &raw const REQUEST) {
-        return Ok(Ok(Asked::Request {
-            keys: optional(invocation, &KEYS)?,
-            revision: operand(invocation, 0)?,
-            build: operand(invocation, 1)?,
-            exchange: operand(invocation, 2)?,
-        }));
-    }
-    Ok(Ok(Asked::Sign {
-        exchange: operand(invocation, 0)?,
+    // The one command left of the tree's four: `__release request`.
+    debug_assert!(std::ptr::eq(command, &raw const REQUEST));
+    Ok(Ok(Asked::Request {
+        keys: optional(invocation, &KEYS)?,
+        revision: operand(invocation, 0)?,
+        build: operand(invocation, 1)?,
+        outbox: operand(invocation, 2)?,
     }))
 }
 
@@ -225,7 +225,7 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
             evidence,
             first,
             second,
-        } => match sign::compared(&first, &second, evidence.as_deref()) {
+        } => match compare::compared(&first, &second, evidence.as_deref()) {
             Ok((agreed, commit)) => {
                 output.note(&format!(
                     "the two builds agree on {} artefact(s) of {commit}",
@@ -243,35 +243,15 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
             keys,
             revision,
             build,
-            exchange,
+            outbox,
         } => match root() {
-            Ok(root) => requested(output, &root, keys, &revision, &build, &exchange),
+            Ok(root) => requested(output, &root, keys, &revision, &build, &outbox),
             Err(why) => failed(output, &why),
         },
         Asked::Programs(request) => match root() {
             Ok(root) => built_programs(output, &root, &request, &programs::stated),
             Err(why) => failed(output, &why),
         },
-        Asked::Sign { exchange } => {
-            let Some(credentials) = std::env::var_os("CREDENTIALS_DIRECTORY") else {
-                return Ok(failed(
-                    output,
-                    "no CREDENTIALS_DIRECTORY: the signer runs as its unit, which opens the release key from the TPM",
-                ));
-            };
-            match sign::sign(&exchange, Path::new(&credentials)) {
-                Ok(Answer::Nothing) => {
-                    output.note("no request to sign");
-                    ExitCode::SUCCESS
-                }
-                Ok(Answer::Signed) => {
-                    output.note("signed");
-                    ExitCode::SUCCESS
-                }
-                Ok(Answer::Refused(refusal)) => failed(output, &atomos_error::said(&refusal)),
-                Err(error) => failed(output, &atomos_error::said(&error)),
-            }
-        }
     })
 }
 
@@ -345,14 +325,15 @@ fn built_programs(
     }
 }
 
-/// `__release request`, run.
+/// `__release request`, run on the repository at `root`, the verifier the
+/// release signer of the repository's own commit ([`lane::verifier`]).
 fn requested(
     output: &Output,
     root: &Path,
     keys: Option<PathBuf>,
     revision: &str,
     build: &Path,
-    exchange: &Path,
+    outbox: &Path,
 ) -> ExitCode {
     let keys = keys.unwrap_or_else(|| root.join("docs"));
     // What the commit cites that a release should look at again: named,
@@ -360,17 +341,25 @@ fn requested(
     for line in cited::named(root, revision, crate::verdict::today()) {
         output.note(&line);
     }
-    let asked = sign::Asked {
+    let asked = Lane {
         root,
         keys: &keys,
         revision,
         build,
-        exchange,
-        within: sign::ANSWER_WITHIN,
+        outbox,
+        verifier: lane::verifier(),
     };
-    match sign::request(&asked) {
-        Ok(Outcome::Signed(answer)) => {
-            output.note(&format!("signed: {}", answer.display()));
+    said_outcome(output, lane::request(&asked))
+}
+
+/// What a run of the lane came to, said, and its status.
+fn said_outcome(output: &Output, outcome: Result<Outcome, lane::Error>) -> ExitCode {
+    match outcome {
+        Ok(Outcome::Signed(release)) => {
+            output.note(&format!(
+                "signed and laid out, to be copied to the web space as it is: {}",
+                release.display()
+            ));
             ExitCode::SUCCESS
         }
         Ok(Outcome::Held(held)) => {
@@ -379,6 +368,20 @@ fn requested(
                 atomos_error::said(&held)
             ));
             ExitCode::from(HELD)
+        }
+        Ok(Outcome::Requested(request)) => {
+            output.note(&format!(
+                "asked: carry {} to the signing computer, and its answer back beside it",
+                request.display()
+            ));
+            ExitCode::from(PENDING)
+        }
+        Ok(Outcome::Waiting(request)) => {
+            output.note(&format!(
+                "asked before, and not answered yet: {} waits to be carried to the signing computer, or its answer to be carried back",
+                request.display()
+            ));
+            ExitCode::from(PENDING)
         }
         Ok(Outcome::Refused(refusal)) => failed(output, &atomos_error::said(&refusal)),
         Err(error) => failed(output, &atomos_error::said(&error)),
@@ -399,9 +402,61 @@ mod tests {
 
     use atomos_arguments::{Environment as Variables, Refusal, Why};
     use atomos_output::Output;
+    use atomos_release_record::provenance::Environment;
 
-    use super::{Asked, Misused, asked, built_programs, programs, set};
-    use crate::release::build::Environment;
+    use super::{
+        Asked, HELD, Misused, PENDING, asked, built_programs, programs, said_outcome, set,
+    };
+    use crate::release::held::Held;
+    use crate::release::lane::{Error, Outcome, Refusal as Refused};
+
+    /// A status as it is compared: its form.
+    fn status(code: ExitCode) -> String {
+        format!("{code:?}")
+    }
+
+    /// Verifies: REQ-SIGN-204, REQ-SIGN-205. Technique: partition. Oracle:
+    /// the release command's documented statuses (0 signed and laid out,
+    /// 1 refused or failed, 2 held, 4 pending).
+    #[test]
+    fn each_outcome_of_a_run_ends_with_its_status() {
+        // Partition of the lane's outcomes and its failure, each said and
+        // ended by its status.
+        let output = Output::new(false);
+        for (outcome, expected) in [
+            (
+                Ok(Outcome::Signed(PathBuf::from("/outbox/release"))),
+                ExitCode::SUCCESS,
+            ),
+            (
+                Ok(Outcome::Held(Held::NoRoot {
+                    commit: "c".to_owned(),
+                })),
+                ExitCode::from(HELD),
+            ),
+            (
+                Ok(Outcome::Requested(PathBuf::from("/outbox/request"))),
+                ExitCode::from(PENDING),
+            ),
+            (
+                Ok(Outcome::Waiting(PathBuf::from("/outbox/request"))),
+                ExitCode::from(PENDING),
+            ),
+            (
+                Ok(Outcome::Refused(Refused::Rejected("no".to_owned()))),
+                ExitCode::FAILURE,
+            ),
+            (
+                Err(Error::Verifier {
+                    status: 9,
+                    said: "gone".to_owned(),
+                }),
+                ExitCode::FAILURE,
+            ),
+        ] {
+            assert_eq!(status(said_outcome(&output, outcome)), status(expected));
+        }
+    }
 
     /// `words`, the program's name left out, read by the driver's tree:
     /// what the reader refuses, or what `build release`, `build programs`,
@@ -582,7 +637,7 @@ mod tests {
                 keys: Some(PathBuf::from("/k")),
                 revision: "main".to_owned(),
                 build: PathBuf::from("/1"),
-                exchange: PathBuf::from("/x"),
+                outbox: PathBuf::from("/x"),
             }
         );
         assert_eq!(
@@ -591,13 +646,7 @@ mod tests {
                 keys: None,
                 revision: "main".to_owned(),
                 build: PathBuf::from("/1"),
-                exchange: PathBuf::from("/x"),
-            }
-        );
-        assert_eq!(
-            asked(&["__release", "sign", "/x"]),
-            Asked::Sign {
-                exchange: PathBuf::from("/x")
+                outbox: PathBuf::from("/x"),
             }
         );
     }
@@ -645,24 +694,27 @@ mod tests {
         );
         assert_eq!(
             refused(&["__release", "request", "main", "/1"]),
-            Refusal::MissingOperand("EXCHANGE")
+            Refusal::MissingOperand("OUTBOX")
         );
-        assert_eq!(
-            refused(&["__release", "sign"]),
-            Refusal::MissingOperand("EXCHANGE")
-        );
-        assert_eq!(
-            refused(&["__release", "sign", "/x", "/y"]),
-            Refusal::ExtraOperand("/y".into())
-        );
+        // The signer is a program of its own, on the signing computer.
+        assert!(matches!(
+            refused(&["__release", "sign", "/x"]),
+            Refusal::UnknownCommand { word, .. } if word == "sign"
+        ));
         assert!(matches!(
             refused(&["release", "verify", "--keys", "/k", "/1", "/2"]),
             Refusal::Scan(_)
         ));
-        assert!(matches!(
-            refused(&["__release", "sign", "--evidence", "/e", "/x"]),
-            Refusal::Scan(_)
-        ));
+        let scanned = [
+            "__release",
+            "request",
+            "--evidence",
+            "/e",
+            "main",
+            "/1",
+            "/x",
+        ];
+        assert!(matches!(refused(&scanned), Refusal::Scan(_)));
         assert!(matches!(
             refused(&["build", "release", "--environment", "warm", "--into", "/b", "main"]),
             Refusal::InvalidArgument { of, why: Why::Choices { .. }, .. } if of == "--environment"

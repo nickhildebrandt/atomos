@@ -178,6 +178,9 @@ atomos-task-grammar = { path = "../crates/atomos-task-grammar" }
 # (`read_crates_index`, `read_git_listing`) and its own state
 # (`read_watch_state`), each read by its library.
 atomos-watch = { path = "../crates/atomos-watch" }
+# A release's list of sums, its statement and CHECKS.txt
+# (`read_release_statements`, decision 0115).
+atomos-release-record = { path = "../crates/atomos-release-record" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
 # roadmap M3.155).

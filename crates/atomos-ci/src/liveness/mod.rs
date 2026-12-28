@@ -54,7 +54,7 @@ pub fn stands(place: Place) -> Option<Stands> {
         Place::IdleBuildMachines => Some(Stands::SomeMachine),
         Place::RouterVm => Some(Stands::WatchingMachine),
         Place::ReleaseVm | Place::GuardVm => place.machine().map(Stands::Machine),
-        Place::TestLaptop | Place::LandingPool => None,
+        Place::SigningComputer | Place::LandingPool => None,
     }
 }
 
