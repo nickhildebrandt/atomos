@@ -10,7 +10,7 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 
 use atomos_files_model::conflict::{
-    Appendix, COPY, NAME_MAX, NTH_COPY, TRIES, duplicate, for_conflict, for_copy, keep_both,
+    Appendix, COPY, NAME_MAX, NTH_COPY, TRIES, as_of, duplicate, for_conflict, for_copy, keep_both,
 };
 use atomos_files_model::naming::extension_start;
 use proptest::prelude::*;
@@ -45,6 +45,41 @@ fn every_upstream_row_names_the_copy_it_records() {
         rows += 1;
     }
     assert_eq!(rows, 57);
+}
+
+/// A copy of an earlier version is named by the moment it was kept at,
+/// where a conflict's number goes: before a file's extension, after a
+/// folder's whole name, shortened to `NAME_MAX` bytes at a character's
+/// boundary with the moment and the extension kept.
+#[test]
+fn a_copy_as_of_a_moment_carries_it_where_a_conflict_s_number_goes() {
+    let stamp = "2026-12-15 02-00";
+    assert_eq!(
+        as_of("report.txt", stamp, false),
+        "report (2026-12-15 02-00).txt"
+    );
+    assert_eq!(
+        as_of("archive.tar.gz", stamp, false),
+        "archive (2026-12-15 02-00).tar.gz"
+    );
+    assert_eq!(
+        as_of("Documents", stamp, true),
+        "Documents (2026-12-15 02-00)"
+    );
+    assert_eq!(as_of("v1.2", stamp, true), "v1.2 (2026-12-15 02-00)");
+    assert_eq!(as_of(".bashrc", stamp, false), ".bashrc (2026-12-15 02-00)");
+    assert_eq!(
+        as_of("report (2).txt", stamp, false),
+        "report (2) (2026-12-15 02-00).txt"
+    );
+    let long = format!("{}.txt", "\u{e4}".repeat(126));
+    let shortened = as_of(&long, stamp, false);
+    assert!(shortened.len() <= NAME_MAX, "{} bytes", shortened.len());
+    assert!(
+        shortened.ends_with(" (2026-12-15 02-00).txt"),
+        "{shortened}"
+    );
+    assert!(shortened.starts_with('\u{e4}'), "{shortened}");
 }
 
 #[test]

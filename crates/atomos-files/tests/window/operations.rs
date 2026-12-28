@@ -310,10 +310,7 @@ fn clipboard() {
         question.heading().as_deref(),
         Some("Permanently Delete \u{201c}notes (Copy).txt\u{201d}?")
     );
-    assert_eq!(
-        question.body(),
-        "Permanently deleted items can not be restored"
-    );
+    assert_eq!(question.body(), "It cannot be restored.");
     answered(&window, "cancel");
     assert!(folder.join("notes (Copy).txt").is_file());
     assert!(enabled(&window, "win.undo"));

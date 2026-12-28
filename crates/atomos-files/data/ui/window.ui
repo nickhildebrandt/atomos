@@ -168,7 +168,7 @@
       </item>
     </section>
     <!-- Earlier versions of a file (roadmap M22.23): its versions, offered where the -->
-    <!-- dataset it lies on keeps them; and in a version, a copy back where it is now. -->
+    <!-- dataset it lies on keeps them; and in a version, copies saved where it is now. -->
     <section>
       <item>
         <attribute name="label" translatable="yes">_Earlier Versions</attribute>
@@ -176,7 +176,7 @@
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">Restore to Current _Folder</attribute>
+        <attribute name="label" translatable="yes">Save a Copy in This _Folder</attribute>
         <attribute name="action">win.restore-version</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>

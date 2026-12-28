@@ -373,6 +373,7 @@ atomos-keyring /var/lib/atomos-keyring/vault early
 # Changes here are replaced on the next build; change the configuration instead.
 machine=files
 keep=90
+every=1
 hub=10.9.0.2
 == /etc/atomos/backup/sshd_config  file, 0644, 0:0
 # Written by atomos: the backup endpoint's SSH server, keys alone (backup, Q-454).
