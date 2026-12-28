@@ -62,7 +62,7 @@ version. There are no fixed releases, no long-term version and no support
 period per version. A weakness is mended in the next version, which is
 published as every update is, and a machine is mended by updating to it:
 its administrators build its image with the newest `atomos` and publish
-it to the machine (`atomos publish`), or write it to the installer stick
+it to the machine (`atomos publish`), or write it to the installation medium
 of a machine that takes no push. An older version receives no fix of its
 own. Until 1.0 the newest version is the newest commit of the branch
 `develop`, carried to `main`, and an image built from an older commit is

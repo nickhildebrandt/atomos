@@ -11,7 +11,7 @@ ends 2.4 to 3.8 s before the unit starts.** The ARC's sizing waits for the
 kernel's modules (OpenZFS), not for its loader. What the boots showed end
 to end -- the unit, the local file systems, `multi-user.target` -- moved
 between -42 ms and +1.8 s, within what one boot differs from the next on a
-shared build machine: three pairs show no cost the noise does not cover,
+shared build host: three pairs show no cost the noise does not cover,
 and no bound is drawn from them.
 
 ## Input
@@ -81,7 +81,7 @@ Differences, enforced less unenforced, per pair: the loader's run +273,
 - On one processor, beside the module's load, the parser's processor time
   is taken from what runs beside it; the end-to-end differences are of that
   order in pair 1 and far larger in pairs 0 and 2, where both boots of the
-  pair were slow -- a shared build machine's load. Three pairs are no
+  pair were slow -- a shared build host's load. Three pairs are no
   distribution: they show the cost is not seconds, and not where it would
   hold the unit back.
 - A router's full set (42 profiles, 0526) would be another matter: the

@@ -420,7 +420,7 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
 /// call and after the service returned, and the thread's status read at
 /// each call of fanotify's while it waits in it (`seccomp_unotify(2)`) --
 /// `CAP_SYS_ADMIN` effective there and nothing else; and `fanotify_init(2)`
-/// and `fanotify_mark(2)` of Linux 6.12, the build machines' -- a group made
+/// and `fanotify_mark(2)` of Linux 6.12, the build hosts' -- a group made
 /// by a process without `CAP_SYS_ADMIN` in the initial user namespace
 /// marks no whole file system (`EPERM`), which is said to the session as
 /// the kernel's refusal. A kernel that lets a user namespace mark a file

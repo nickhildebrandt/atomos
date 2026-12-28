@@ -391,7 +391,7 @@ fn a_setup_s_scope_is_read_from_stages_and_groups() {
 /// of the models stage alone -- `OCaml`, `ProVerif` -- is not asked for by a
 /// setup for the stages that compile, and is by one for the models (the
 /// coordinator's finding of 2026-12-31: `setup --for compile` asked a
-/// build machine for both and ended unset).
+/// build host for both and ended unset).
 #[test]
 fn a_row_of_the_models_stage_alone_is_not_asked_for_by_a_setup_to_compile() {
     let tools = super::read(

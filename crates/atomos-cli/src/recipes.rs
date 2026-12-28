@@ -3,7 +3,7 @@
 //! `atomos build --recipes-only`: a configuration's recipes -- what its
 //! steps build from source in the build facility (decision 0056): OpenZFS
 //! for the image's kernel, the XDP ingress program -- in the cache, and
-//! nothing else made. For a build machine whose cache is to hold them before
+//! nothing else made. For a build host whose cache is to hold them before
 //! the builds that need them start: a CI's, before its tests build their
 //! images at once.
 //!
