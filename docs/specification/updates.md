@@ -265,3 +265,33 @@ the levels of the modules that implement it are the README's.
 | REQ-UPDATE-224 | A rollout's course shall be kept as data -- every report, push, moment and person's act that changed it, in one text read back as itself -- and a driver started again shall take it up from the plan and that record in the state it stood in, handing out no wave pushed before. | M9.20; M16.7; [0359](../decisions/0359-the-wave-plan-as-data.md) | in force | reliability.availability | major | test: state-transition, property, syntax; analysis: fuzz target `read_rollout_record` |
 | REQ-UPDATE-225 | If a machine of a rollout says it restarts into the version only after the version's deadline, then the rollout shall halt and name it, and await no machine past the deadline and the arrival after it. | M9.63; M9.64; [0359](../decisions/0359-the-wave-plan-as-data.md) | in force | reliability.availability | major | test: boundary |
 | REQ-UPDATE-217 | The wave plan shall be one function of the version, the fleet as the inventory and the project say it, and the profile: the same inputs giving the same text byte for byte, written one way and read back as itself, its digest the SHA-256 of that text. | M9.20; [0359](../decisions/0359-the-wave-plan-as-data.md) | in force | reproducibility | major | test: property, syntax; analysis: fuzz target `read_wave_plan` |
+| REQ-UPDATE-248 | Where a site's cluster has three voters or more and no server is paused for longer than what is left of the cluster's turn's lease, at no moment shall more than one of its voters be away by a restart of atomos's that no fault keeps away already. | [0148](../decisions/0148-k3s-the-cluster-of-a-site.md), amended 2026-12-26; M5.244, M0.139 | in force; not met until M5.274 | reliability.availability | critical | test: exhaustive, property, scenario, boundary, fault-injection |
+| REQ-UPDATE-249 | Where no two members of a site's cluster reach each other and no link between two of them is cut alone, each of its voters that a restart of atomos's keeps away shall have been admitted on a look that a fault on another member began after, or within the five seconds etcd's streams take to see it before. | [0148](../decisions/0148-k3s-the-cluster-of-a-site.md), amended 2026-12-26; M5.244, M0.139 | in force; not met until M5.274 | reliability.availability | critical | test: exhaustive, property, fault-injection |
+
+## Known violation
+
+The model check of the cluster's turn (roadmap M0.139, M5.244;
+`crates/atomos-etcd/tests/model.rs`, 2026-12-28) found REQ-UPDATE-248
+and REQ-UPDATE-249 broken by the rule of decision 0148, amended
+2026-12-26, that a server whose own etcd took no connection at every
+look of its admission's wait is admitted without the turn, its voter
+"down already, and a restart takes nothing more". The restart is decided on what was, and nothing holds the
+voter down until the machine stops: where k3s answers again before the
+machine is back, the restart takes a voter the cluster counts, which no
+turn and no look of the others' admitted. The first schedule the
+exhaustive exploration met, of one fault, written out as
+`returned_before_its_stop` there: server `a`'s k3s takes no connection
+from 6 s to 262 s; `a`'s admission, begun at 20 s, finds it so at every
+look and is admitted at its bound, at 260 s, for its voter down;
+server `b`'s, begun at 60 s, holds the turn and waits for `a`'s voter. k3s
+answers again at 262 s, before `a` has stopped: `b` sees `a` reached, is
+admitted at 264 s and stops at 270 s, while `a` starts -- two voters away,
+and the cluster of three without its quorum. The exploration found the same
+where `a`'s k3s answers again only after `a` stopped and before it is
+back, a voter of the others lost already: the restart keeps away for a
+whole start a voter that would have answered. Until roadmap M5.274 mends
+the rule, the model passes over a restart admitted for its voter down at
+the moments it takes a voter, and counts them: the case above is held to
+show that this pass, and no other, covers the schedule, and that the same
+schedule with the voter down until the machine is back is passed over at
+no moment.
