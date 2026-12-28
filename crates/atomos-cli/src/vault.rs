@@ -1773,9 +1773,10 @@ mod tests {
     /// bytes are read into secret memory alone: atomos-secret's
     /// `a_whole_is_read_into_secret_memory_alone_and_kept_where_it_lies`.
     /// Technique: a secret past the first room, with a line's end and a
-    /// zero byte, read as `vault set --file` reads it, and a read that
-    /// fails, of a directory. Oracle: the bytes given; the read's error
-    /// kind.
+    /// zero byte, read as `vault set --file` reads it; a read that fails, of
+    /// a directory; and one that fails after some bytes, at the reading
+    /// function itself, so that a half-read secret is never stored. Oracle:
+    /// the bytes given; the read's error kind.
     #[test]
     fn a_secret_given_is_read_whole_and_a_failure_is_said() {
         let at = tempfile::tempdir().expect("a directory");
@@ -1793,6 +1794,21 @@ mod tests {
                 if source.kind() == std::io::ErrorKind::IsADirectory),
             "{failed:?}"
         );
+        /// A reader that gives some bytes, then fails.
+        struct FailingMidway(bool);
+        impl std::io::Read for FailingMidway {
+            fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+                if std::mem::replace(&mut self.0, true) {
+                    return Err(std::io::ErrorKind::BrokenPipe.into());
+                }
+                let half = b"half a secret";
+                into[..half.len()].copy_from_slice(half);
+                Ok(half.len())
+            }
+        }
+        let halfway = atomos_secret::whole(&mut FailingMidway(false), super::ENTRY_LONGEST)
+            .expect_err("failed midway");
+        assert_eq!(halfway.kind(), std::io::ErrorKind::BrokenPipe);
     }
 
     fn wanted(names: &[&str]) -> BTreeMap<String, Vec<Reason>> {
