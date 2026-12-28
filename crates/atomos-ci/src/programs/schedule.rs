@@ -569,9 +569,12 @@ fn watched(pid: Option<Pid>, index: usize, ended: &mpsc::Sender<usize>) -> Resul
 /// Where a recording cannot be read, the run's signals cannot be noted
 /// or its programs supervised, or a step's files cannot be written. A
 /// history is never the run's error: one that cannot be read or kept is
-/// said.
-pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
-    let output = atomos_output::Output::new(false);
+/// said, through `output`.
+pub fn run(
+    setting: &Setting,
+    steps: &[StepLine],
+    output: &atomos_output::Output,
+) -> Result<u8, Error> {
     // A history that cannot be read is said, and read as none: times order
     // and bound the programs, and are no test.
     let read = |path: &Path| {

@@ -460,13 +460,12 @@ pub fn end(scope: &Path, test: &str, patience: Duration) -> Result<(), Error> {
 
 /// `cargo xtask control-groups <lay|enter|end> ...`: the stage's shell's
 /// three steps, each said in what it answers or why it failed.
-pub fn main(arguments: &[String]) -> ExitCode {
-    answered(&Hierarchy::system(), std::process::id(), arguments)
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
+    answered(&Hierarchy::system(), std::process::id(), arguments, output)
 }
 
 /// [`main`] in `hierarchy`, the driver's own process `own`.
-fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String], output: &Output) -> ExitCode {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let done = match words.as_slice() {
         ["lay", runner, processors] => pid(runner)
@@ -484,7 +483,7 @@ fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String]) -> ExitCode {
     match done {
         Ok(answer) => {
             if let Some(answer) = answer {
-                atomos_output::answer(&format!("{answer}\n"));
+                output.answer(&format!("{answer}\n"));
             }
             ExitCode::SUCCESS
         }
@@ -857,6 +856,7 @@ mod tests {
     #[test]
     fn the_command_line_answers_each_step_or_says_why_it_failed() {
         let stand = Stand::new();
+        let (output, kept) = atomos_output::Output::kept(false);
         let words = |words: &[&str]| {
             words
                 .iter()
@@ -867,7 +867,8 @@ mod tests {
             answered(
                 &stand.hierarchy(),
                 DRIVER,
-                &words(&["lay", &SHELL.to_string(), "64"])
+                &words(&["lay", &SHELL.to_string(), "64"]),
+                &output
             ),
             ExitCode::SUCCESS
         );
@@ -878,8 +879,9 @@ mod tests {
         );
         assert_eq!(read(&scope.join(BUILDS).join("cpu.max")), "4800000 100000");
         let place = scope.display().to_string();
+        assert_eq!(kept.answered(), format!("{}\n", scope.display()));
         assert_eq!(
-            main(&words(&["enter", &place, "a_test", "4200"])),
+            main(&words(&["enter", &place, "a_test", "4200"]), &output),
             ExitCode::SUCCESS
         );
         for group in [TESTS, BUILDS] {
@@ -889,16 +891,37 @@ mod tests {
             )
             .expect("written");
         }
-        assert_eq!(main(&words(&["end", &place, "a_test"])), ExitCode::SUCCESS);
         assert_eq!(
-            main(&words(&["enter", &place, "a_test", "nought"])),
+            main(&words(&["end", &place, "a_test"]), &output),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(
+            main(&words(&["enter", &place, "a_test", "nought"]), &output),
             ExitCode::FAILURE
         );
-        assert_eq!(main(&words(&["lay", "nought", "64"])), ExitCode::FAILURE);
-        assert_eq!(main(&words(&["lay", "1", "none"])), ExitCode::FAILURE);
-        assert_eq!(main(&words(&["lay", "1", "0"])), ExitCode::FAILURE);
-        assert_eq!(main(&words(&["lay"])), ExitCode::from(crate::task::USAGE));
-        assert_eq!(main(&[]), ExitCode::from(crate::task::USAGE));
+        assert_eq!(
+            main(&words(&["lay", "nought", "64"]), &output),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            main(&words(&["lay", "1", "none"]), &output),
+            ExitCode::FAILURE
+        );
+        assert_eq!(main(&words(&["lay", "1", "0"]), &output), ExitCode::FAILURE);
+        assert_eq!(
+            main(&words(&["lay"]), &output),
+            ExitCode::from(crate::task::USAGE)
+        );
+        assert_eq!(main(&[], &output), ExitCode::from(crate::task::USAGE));
+        let shown = kept.status();
+        assert!(
+            shown.contains("error: \"nought\" is no process's ID\n"),
+            "{shown}"
+        );
+        assert!(
+            shown.ends_with(&format!("error: {}\n", super::USAGE)),
+            "{shown}"
+        );
     }
 
     #[test]

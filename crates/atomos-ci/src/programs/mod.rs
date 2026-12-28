@@ -158,8 +158,7 @@ fn named<'a, const N: usize>(words: &'a [String], names: &[&str; N]) -> Option<[
 }
 
 /// `cargo xtask programs`.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let result = match arguments {
         [part, file, program, handed @ ..] if part == "record" => {
             recorded::of_this_process(program.clone(), handed.to_vec())
@@ -179,7 +178,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
                         said.push_str(&path.display().to_string());
                         said.push('\n');
                     }
-                    atomos_output::answer(&said);
+                    output.answer(&said);
                     ExitCode::SUCCESS
                 })
                 .map_err(Error::from)
@@ -191,12 +190,12 @@ pub fn main(arguments: &[String]) -> ExitCode {
             Path::new(handing),
         ),
         [part, rest @ ..] if part == "run" => match named(rest, &RUN) {
-            Some(values) => run(values),
-            None => return usage(&output),
+            Some(values) => run(values, output),
+            None => return usage(output),
         },
-        [part, rest @ ..] if part == "enter" => return stage::enter(rest),
-        [part, rest @ ..] if part == "bond" => return stage::bond(rest),
-        _ => return usage(&output),
+        [part, rest @ ..] if part == "enter" => return stage::enter(rest, output),
+        [part, rest @ ..] if part == "bond" => return stage::bond(rest, output),
+        _ => return usage(output),
     };
     result.unwrap_or_else(|error| {
         output.error(&format!("programs: {}", atomos_error::said(&error)));
@@ -245,7 +244,8 @@ fn counted(what: &'static str, word: &str, least: u64) -> Result<u64, Error> {
         })
 }
 
-/// The `run` part, its values in the order of [`RUN`].
+/// The `run` part, its values in the order of [`RUN`], saying what it
+/// does through `output`.
 fn run(
     [
         jobs,
@@ -258,6 +258,7 @@ fn run(
         results,
         bound,
     ]: [&String; 9],
+    output: &Output,
 ) -> Result<ExitCode, Error> {
     // What its starter left open across the exec that started it -- the
     // CI's jobserver, which ci/legacy.sh is handed (decision 0200) -- is
@@ -283,7 +284,7 @@ fn run(
         driver: std::env::current_exe().map_err(Error::Driver)?,
         bound: bound::MachineBound::read(Path::new(bound))?,
     };
-    Ok(ExitCode::from(schedule::run(&setting, &steps)?))
+    Ok(ExitCode::from(schedule::run(&setting, &steps, output)?))
 }
 
 #[cfg(test)]
@@ -309,12 +310,16 @@ mod tests {
             BTreeMap::new(),
         );
         recorded::write(&path, std::slice::from_ref(&program)).expect("recorded");
+        let (output, _kept) = atomos_output::Output::kept(false);
         let part = |messages: &std::path::Path| {
-            main(&[
-                "targets".to_owned(),
-                path.display().to_string(),
-                messages.display().to_string(),
-            ])
+            main(
+                &[
+                    "targets".to_owned(),
+                    path.display().to_string(),
+                    messages.display().to_string(),
+                ],
+                &output,
+            )
         };
         // Unread, and naming no target: the recording as it was.
         assert_eq!(part(&directory.path().join("none")), ExitCode::from(1));

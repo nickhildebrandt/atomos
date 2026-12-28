@@ -563,8 +563,7 @@ fn said(output: &Output, lines: &[Result<String, Unwritten>]) -> ExitCode {
 
 /// `cargo xtask binding [<crate>...]`: the bindings of the crates named,
 /// or every binding, written again in the repository the command runs in.
-pub fn task(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn task(arguments: &[String], output: &Output) -> ExitCode {
     let bindings = match chosen(arguments) {
         Ok(bindings) => bindings,
         Err(unknown) => {
@@ -581,7 +580,7 @@ pub fn task(arguments: &[String]) -> ExitCode {
         }
     };
     on_the_machine(|installed, generate| {
-        said(&output, &written(&root, &bindings, installed, generate))
+        said(output, &written(&root, &bindings, installed, generate))
     })
 }
 
@@ -1062,7 +1061,7 @@ mod tests {
                 .is_err_and(|why| why.contains("found: old")),
             "{lines:?}"
         );
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         assert_eq!(
             said(&output, &[Ok("a".to_owned())]),
             std::process::ExitCode::SUCCESS

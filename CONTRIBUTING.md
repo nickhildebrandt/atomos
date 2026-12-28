@@ -6593,6 +6593,26 @@ no journald listens (decision 0256), and answers on its command line
 through GApplication's own `print_literal`, which the session's terminal
 shows.
 
+**A test of the CI keeps what the work it runs says** (archreview-r69
+R69-7, REQ-CI-6115). Each task of `cargo xtask` shows what it does through
+the display its caller hands it, and answers through it (`Output::answer`,
+the summary too): the entry `cargo xtask`'s program calls makes the
+process's one display (`atomos_ci::task::main`, which hands it to
+`task::dispatch`; the frame-trace harness, handed its words before any
+display is made, makes that one itself, its verbosity its command line's),
+and a test of atomos-ci or atomos-xtask that
+runs the work in its own process -- a task, a run of stages, a judging --
+hands it a display that keeps (`atomos_output::Output::kept`) and reads
+what was said from it; a program such a test starts says what it says into
+a pipe or a file the test reads. A display of the process's own streams
+writes past libtest's capture into the CI job's log, which the verdict
+reads whole: a fixture's failed test said there is read as the job's own
+red, and its lines split libtest's. A test that reads what a child of its
+own says runs it by `atomos_testkit::run::test_output`. Held by review
+until roadmap M0.544's `disallowed-methods` guard: that guard, the other
+crates' tests that hand their work `Output::new`, and the free
+`atomos_output::answer` folded into `Output::answer` are M0.544's.
+
 ### Another's text is shown escaped, and measured by one table
 
 **What another wrote reaches the terminal only escaped** (archreview R26-9). A

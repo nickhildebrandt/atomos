@@ -225,6 +225,25 @@ fn told(pipe: &Path) -> u32 {
         .expect("an ID")
 }
 
+/// Where a runner the test starts by hand says what it says: a file in
+/// `directory` for each of its two streams, so that nothing of it reaches
+/// this test program's own, which a CI job's log holds whole and its
+/// verdict reads (CONTRIBUTING §6b, REQ-CI-6115); read back by
+/// [`runner_wrote`].
+fn streams(directory: &Path) -> (std::fs::File, std::fs::File) {
+    let made = |name: &str| std::fs::File::create(directory.join(name)).expect("made");
+    (made("runner.out"), made("runner.err"))
+}
+
+/// What a runner given [`streams`] in `directory` wrote, on its standard
+/// output and then on its standard error.
+fn runner_wrote(directory: &Path) -> String {
+    ["runner.out", "runner.err"]
+        .iter()
+        .map(|name| std::fs::read_to_string(directory.join(name)).expect("read"))
+        .collect()
+}
+
 /// Whether the process `process` ends within a minute.
 fn ends(process: u32) -> bool {
     atomos_testkit::processes::ended_within(process, Timeout::Start.duration()).expect("waited")
@@ -744,6 +763,7 @@ fn the_machine_s_history_is_written_under_its_lock() {
         locked::opened(Path::new(&format!("{}.lock", history.display())), true).expect("opened"),
     )
     .expect("held");
+    let (out, errors) = streams(root.path());
     let mut writer = atomos_testkit::run::command(PROGRAM)
         .args(arguments(
             "1",
@@ -753,6 +773,8 @@ fn the_machine_s_history_is_written_under_its_lock() {
             &list,
         ))
         .stdin(Stdio::piped())
+        .stdout(out)
+        .stderr(errors)
         .spawn()
         .expect("started");
     writer
@@ -774,7 +796,11 @@ fn the_machine_s_history_is_written_under_its_lock() {
     assert_eq!(std::fs::read_to_string(&history).unwrap_or_default(), "");
     drop(lock);
     assert!(atomos_testkit::run::ended(&writer, Timeout::Start).expect("waited"));
-    assert!(writer.wait().expect("waited").success());
+    assert!(
+        writer.wait().expect("waited").success(),
+        "{}",
+        runner_wrote(root.path())
+    );
     assert_eq!(
         std::fs::read_to_string(&history)
             .expect("written")
@@ -846,6 +872,7 @@ fn a_runner_killed_outright_leaves_no_program_running() {
         let results = tempfile::tempdir_in(root.path()).expect("results");
         let list = results.path().join("machine-bound.tsv");
         std::fs::write(&list, MACHINE_BOUND).expect("the list");
+        let (out, errors) = streams(results.path());
         let mut runner = atomos_testkit::run::command(PROGRAM)
             .args(arguments(
                 "1",
@@ -855,6 +882,8 @@ fn a_runner_killed_outright_leaves_no_program_running() {
                 &list,
             ))
             .stdin(Stdio::piped())
+            .stdout(out)
+            .stderr(errors)
             .spawn()
             .expect("started");
         runner
@@ -876,7 +905,8 @@ fn a_runner_killed_outright_leaves_no_program_running() {
         runner.wait().expect("reaped");
         assert!(
             ends(program),
-            "the program outlived its runner on the {network} network"
+            "the program outlived its runner on the {network} network: {}",
+            runner_wrote(results.path())
         );
     }
 }
@@ -907,6 +937,7 @@ fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
     let history = root.path().join("history");
     // One at a time: the sleeping program first, as cargo started it,
     // and the other waits for it.
+    let (out, errors) = streams(root.path());
     let mut runner = atomos_testkit::run::command(PROGRAM)
         .args(arguments(
             "1",
@@ -916,6 +947,8 @@ fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
             &list,
         ))
         .stdin(Stdio::piped())
+        .stdout(out)
+        .stderr(errors)
         .spawn()
         .expect("started");
     runner
@@ -929,7 +962,12 @@ fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
     kill_process(pid, Signal::TERM).expect("signalled");
     assert!(atomos_testkit::run::ended(&runner, Timeout::Start).expect("waited"));
     let status = runner.wait().expect("reaped");
-    assert_eq!(status.code(), Some(128 + 15));
+    assert_eq!(
+        status.code(),
+        Some(128 + 15),
+        "{}",
+        runner_wrote(root.path())
+    );
     for number in [0, 1] {
         let done = std::fs::read_to_string(results.join(format!("{number}.done"))).expect("said");
         assert!(done.starts_with("ended "), "{done}");
@@ -1882,6 +1920,7 @@ fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_di
         .arg(&script)
         .process_group(0)
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .expect("started");
     let program = told(&pipe);
@@ -1894,7 +1933,9 @@ fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_di
             output.status.code(),
             String::from_utf8_lossy(&output.stdout).as_ref()
         ),
-        (Some(0), "asked\nended\n")
+        (Some(0), "asked\nended\n"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
     );
     assert!(ends(program), "the program outlived the stage");
 }

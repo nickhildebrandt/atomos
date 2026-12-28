@@ -26,7 +26,7 @@ use crate::times::Said;
 /// shares.
 #[test]
 fn a_run_s_tree_is_named_where_its_objects_have_a_place() {
-    let output = Output::new(false);
+    let (output, _kept) = Output::kept(false);
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = &directory.path().join("repository");
     std::fs::create_dir(root).expect("made");
@@ -56,10 +56,96 @@ fn a_run_s_tree_is_named_where_its_objects_have_a_place() {
 /// status a usage error ends with.
 #[test]
 fn the_coverage_task_is_the_driver_s() {
+    let (output, kept) = Output::kept(false);
     assert_eq!(
-        super::main(["xtask", "coverage"].map(super::OsString::from).to_vec()),
+        super::dispatch(
+            ["xtask", "coverage"].map(super::OsString::from).to_vec(),
+            &output
+        ),
         std::process::ExitCode::from(super::USAGE)
     );
+    assert!(
+        kept.status()
+            .starts_with("error: coverage takes the exports"),
+        "{}",
+        kept.status()
+    );
+}
+
+/// What [`the_entry_shows_its_task_on_the_process_s_own_streams`] starts
+/// its child with: it runs the program's entry.
+const ENTERING: &str = "ATOMOS_CI_TEST_ENTERING";
+
+/// Verifies: REQ-CI-6115. Technique: scenario, in a child of the test's
+/// own whose standard error is read. Oracle: CONTRIBUTING §6b -- the
+/// program's entry makes the process's one display, of its own streams,
+/// so a command line that names no task has its usage error there and
+/// ends with the status a usage error ends with.
+#[test]
+fn the_entry_shows_its_task_on_the_process_s_own_streams() {
+    if std::env::var_os(ENTERING).is_some() {
+        let exit = super::main(["xtask"].map(super::OsString::from).to_vec());
+        assert_eq!(exit, std::process::ExitCode::from(super::USAGE));
+        return;
+    }
+    let said = atomos_testkit::run::test_output(
+        "task::tests::the_entry_shows_its_task_on_the_process_s_own_streams",
+        ENTERING,
+        "1",
+        atomos_testkit::timeout::Timeout::Start,
+    )
+    .expect("the child ran");
+    let shown = String::from_utf8_lossy(&said.stderr);
+    assert!(said.status.success(), "{shown}");
+    assert!(shown.contains("error: no task named\n"), "{shown}");
+    let first = super::usage();
+    let first = first.lines().next().expect("the usage's first line");
+    assert!(shown.contains(first), "{shown}");
+}
+
+/// Verifies: REQ-CI-6115. Technique: partition -- the harness's task with
+/// words and without, another task, and no task. Oracle: CONTRIBUTING §6b
+/// -- the fluidity harness, which makes its own display, is handed its
+/// words before the process's one is made; every other command line is
+/// the display's.
+#[test]
+fn the_harness_alone_is_handed_its_words_before_a_display_is_made() {
+    let words = |line: &[&str]| {
+        super::harness_words(&line.iter().map(super::OsString::from).collect::<Vec<_>>())
+    };
+    assert_eq!(
+        words(&["xtask", "frametrace", "run", "--verbose"]),
+        Some(vec!["run".to_owned(), "--verbose".to_owned()])
+    );
+    assert_eq!(words(&["xtask", "frametrace"]), Some(Vec::new()));
+    assert_eq!(words(&["xtask", "ci", "frametrace"]), None);
+    assert_eq!(words(&["xtask"]), None);
+    assert_eq!(words(&[]), None);
+}
+
+/// Verifies: REQ-CI-6115. Technique: error guessing -- the harness's task
+/// handed a display. Oracle: CONTRIBUTING §6b -- the task that makes its
+/// own display is the entry's alone, so a display handed it shows it as no
+/// task, and nothing runs that would make a second.
+#[test]
+fn a_display_handed_the_harness_s_task_shows_it_as_no_task() {
+    let (output, kept) = Output::kept(false);
+    assert_eq!(
+        super::dispatch(
+            ["xtask", "frametrace", "help"]
+                .map(super::OsString::from)
+                .to_vec(),
+            &output
+        ),
+        std::process::ExitCode::from(super::USAGE)
+    );
+    assert!(
+        kept.status()
+            .starts_with("error: unknown task: frametrace\n"),
+        "{}",
+        kept.status()
+    );
+    assert_eq!(kept.answered(), "");
 }
 
 #[test]
@@ -96,7 +182,7 @@ fn done(outcome: Outcome) -> Done {
 
 #[test]
 fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
-    let output = Output::new(false);
+    let (output, _kept) = Output::kept(false);
     let directory = std::path::Path::new("/run/ci");
     let whole = planned(&Asked::default());
     let passed: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
@@ -203,7 +289,7 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
 /// and CONTRIBUTING §10's exit codes.
 #[test]
 fn a_quarantined_job_exits_2_counted_apart_and_every_failure_is_said() {
-    let output = Output::new(false);
+    let (output, _kept) = Output::kept(false);
     let directory = std::path::Path::new("/run/ci");
     let whole = planned(&Asked::default());
     let status = |plan: &plan::Plan, done: &[Done]| {
@@ -246,7 +332,7 @@ fn a_quarantined_job_exits_2_counted_apart_and_every_failure_is_said() {
 /// section counts each such red by its stage, and the run exits 1.
 #[test]
 fn a_red_of_the_base_is_counted_in_its_section_and_the_run_fails() {
-    let output = Output::new(false);
+    let (output, _kept) = Output::kept(false);
     let whole = planned(&Asked::default());
     let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
     ended[1] = Done {
@@ -347,7 +433,7 @@ fn every_failure_is_said_and_a_skip_and_a_quarantine_each_have_their_section() {
 /// the run's status.
 #[test]
 fn a_place_the_run_could_not_read_for_its_kept_cases_fails_it() {
-    let output = Output::new(false);
+    let (output, _kept) = Output::kept(false);
     let directory = std::path::Path::new("/run/ci");
     let whole = planned(&Asked::default());
     let passed: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
@@ -411,7 +497,7 @@ fn a_driver_that_cannot_find_its_own_program_fails_naming_it() {
 // is read by (crate::run's outcome of a program).
 #[test]
 fn a_job_of_the_driver_s_own_ends_with_the_status_of_its_outcome() {
-    let output = Output::new(false);
+    let (output, _kept) = Output::kept(false);
     let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
     let status =
         |outcome: Outcome| format!("{:?}", outcome_said(&output, &outcome, None, (None, None)));
@@ -536,7 +622,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
 // run is read by.
 #[test]
 fn a_job_says_how_much_work_it_did_where_its_run_asks() {
-    let output = Output::new(false);
+    let (output, _kept) = Output::kept(false);
     let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let file = directory.path().join("commit-messages.work");
@@ -1111,7 +1197,7 @@ fn the_fix_writes_through_no_linked_module_and_starts_no_rustfmt() {
         if link == "linked.rs" {
             git(root, &["add", "."]);
         }
-        let ended = fix(root, &Output::new(false));
+        let ended = fix(root, &Output::kept(false).0);
         assert_eq!(
             std::fs::read_to_string(&outside).expect("read"),
             UNFORMED,
@@ -1168,7 +1254,7 @@ fn the_fix_writes_beneath_no_linked_parent_of_a_tracked_file() {
                 "the working tree holds symbolic links among its Rust, which rustfmt follows to whatever they point at: {link}"
             )
         );
-        let ended = fix(root, &Output::new(false));
+        let ended = fix(root, &Output::kept(false).0);
         assert_eq!(
             format!("{ended:?}"),
             format!("{:?}", std::process::ExitCode::FAILURE),

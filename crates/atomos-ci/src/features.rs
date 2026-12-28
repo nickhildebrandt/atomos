@@ -258,8 +258,7 @@ fn apart(one: &str, other: &str, most: usize) -> Vec<String> {
 /// 0 written or as cargo resolves, 1 a file that differs or cargo that
 /// cannot be asked, 3 a usage error. The workspace is the repository's the
 /// driver was started in where none is named.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let (write, rest) = match arguments.split_first() {
         Some((command, rest)) if command == "regenerate" => (true, rest),
         Some((command, rest)) if command == "check" => (false, rest),

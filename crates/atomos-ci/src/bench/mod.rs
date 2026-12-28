@@ -303,9 +303,8 @@ fn count(option: &str, value: &str) -> Result<usize, Misused> {
 }
 
 /// `cargo xtask bench`: its status.
-pub fn main(arguments: &[String]) -> ExitCode {
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     process::fixed_mask();
-    let output = Output::new(false);
     match read(arguments) {
         Err(error) => {
             output.error(&atomos_error::said(&error));
@@ -313,11 +312,11 @@ pub fn main(arguments: &[String]) -> ExitCode {
             ExitCode::from(USAGE_STATUS)
         }
         Ok(Command::Help) => {
-            atomos_output::answer(USAGE);
+            output.answer(USAGE);
             ExitCode::SUCCESS
         }
         Ok(Command::List) => {
-            atomos_output::answer(&listed());
+            output.answer(&listed());
             ExitCode::SUCCESS
         }
         Ok(Command::Run(asked)) => {
@@ -326,7 +325,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             // the handlers, a signal ends the bench as it ends any program
             // (task.rs, `noted`).
             let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
-            match compare(&asked, &output) {
+            match compare(&asked, output) {
                 Ok(code) => code,
                 Err(error) => {
                     output.error(&atomos_error::said(&error));

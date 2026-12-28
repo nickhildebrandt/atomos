@@ -1005,7 +1005,7 @@ mod tests {
         let list = "package\tgit\t-\tall\tthe tree\n\
                     cargo\tcargo-deny\t0.20.2\tdeps\tlicences\n\
                     device\t/nonexistent/kvm\t-\teffect\tmachines\n";
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let (directory, look) = checkout(list, 0);
         assert!(
             !setup(directory.path(), true, &Stage::ALL, &output, &look).expect("looked"),
@@ -1102,7 +1102,7 @@ mod tests {
                     cargo\tcargo-deb\t3.8.0\tpackage\tthe package\n\
                     device\t/nonexistent/kvm\t-\teffect\tmachines\n\
                     device\t/nonexistent/vhost-net\t-\tpackage\tlinks\n";
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let (directory, look) = checkout(list, 0);
         // dpkg-dev stays lacking in this fixture, which installs Git alone.
         assert!(!setup(directory.path(), false, &[Stage::Package], &output, &look).expect("ran"));
@@ -1215,7 +1215,7 @@ mod tests {
             root,
             false,
             &Stage::ALL,
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
             &look,
         )
         .expect_err("not started");

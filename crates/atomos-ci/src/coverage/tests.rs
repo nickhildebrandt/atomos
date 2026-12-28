@@ -1095,15 +1095,27 @@ fn the_driver_refuses_what_it_cannot_judge() {
             .starts_with(&format!("{} could not be written: ", gaps.display()))
     );
     // The command line: misused, and an answer said either way.
+    let (output, kept) = atomos_output::Output::kept(false);
     assert_eq!(
-        super::main(&[]),
+        super::main(&[], &output),
         std::process::ExitCode::from(crate::task::USAGE)
     );
+    assert!(
+        kept.status()
+            .starts_with("error: coverage takes the exports"),
+        "{}",
+        kept.status()
+    );
     assert_eq!(
-        super::main(&["a".to_owned(), "elsewhere".to_owned()]),
+        super::main(&["a".to_owned(), "elsewhere".to_owned()], &output),
         std::process::ExitCode::FAILURE
     );
-    let output = atomos_output::Output::new(false);
+    assert!(
+        kept.status()
+            .contains("error: what ran is `host` or `machines`, not \"elsewhere\"\n"),
+        "{}",
+        kept.status()
+    );
     assert_eq!(
         super::answered(Ok(Vec::new()), &output),
         std::process::ExitCode::SUCCESS

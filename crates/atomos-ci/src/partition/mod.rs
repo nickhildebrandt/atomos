@@ -574,16 +574,17 @@ pub fn staged(status: &[u8]) -> bool {
 /// `cargo xtask parts select|verdict|times ...`: a target's tests of one
 /// part, the verdict over the parts' runs, or the times' file from a
 /// machine's history.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let done = match arguments {
-        [verb, part, target, times] if verb == "select" => select(part, target, Path::new(times)),
+        [verb, part, target, times] if verb == "select" => {
+            select(part, target, Path::new(times), output)
+        }
         [verb, target] if verb == "ran" => ran(target),
         [verb, runs @ ..] if verb == "verdict" && !runs.is_empty() => {
-            return verdict::verdict(runs, &output);
+            return verdict::verdict(runs, output);
         }
         [verb, history, tier, targets @ ..] if verb == "times" && !targets.is_empty() => {
-            times(Path::new(history), tier, targets)
+            times(Path::new(history), tier, targets, output)
         }
         _ => Err(Error::Usage),
     };
@@ -664,10 +665,10 @@ enum Error {
 
 /// `parts select <part> <target> <times>`: the tests on standard input, a
 /// line each, divided by the times in the file `times`; the tests of
-/// `part` answered a line each, and the division appended as a line of
+/// `part` answered through `output` a line each, and the division appended as a line of
 /// JSON to the file `ATOMOS_CI_DIVISION` names, which the run writes into
 /// its events.
-fn select(part: &str, target: &str, times: &Path) -> Result<(), Error> {
+fn select(part: &str, target: &str, times: &Path, output: &Output) -> Result<(), Error> {
     let part: Part = part.parse()?;
     if !is_target(target) {
         return Err(Error::Target(target.to_owned()));
@@ -679,7 +680,7 @@ fn select(part: &str, target: &str, times: &Path) -> Result<(), Error> {
     })?;
     let (answer, divided) = selected(part, target, &listed()?, &times)?;
     append(&into, &divided.line().map_err(|_| Error::Json)?)?;
-    atomos_output::answer(&answer);
+    output.answer(&answer);
     Ok(())
 }
 
@@ -777,11 +778,11 @@ fn append(path: &Path, line: &str) -> Result<(), Error> {
 }
 
 /// `parts times <history> <tier> <crate>/<target>...`: the file [`TIMES`]
-/// answered, from the histories of the targets named -- the effect stage's,
+/// answered through `output`, from the histories of the targets named -- the effect stage's,
 /// as `cargo xtask suites effect` lists them -- in the directory `history`,
 /// `acceptance-<crate>-<target>.tsv` as the stage keeps them, in `tier`.
 /// A target with no history yet has no times.
-fn times(history: &Path, tier: &str, targets: &[String]) -> Result<(), Error> {
+fn times(history: &Path, tier: &str, targets: &[String], output: &Output) -> Result<(), Error> {
     let mut rows = Vec::new();
     for target in targets {
         let Some((krate, name)) = target.split_once('/').filter(|_| is_target(target)) else {
@@ -791,7 +792,7 @@ fn times(history: &Path, tier: &str, targets: &[String]) -> Result<(), Error> {
             crate::history::read_file(&history.join(format!("acceptance-{krate}-{name}.tsv")))?;
         rows.push((target.clone(), kept));
     }
-    atomos_output::answer(&measured(&rows, tier).written().map_err(Error::Unwritable)?);
+    output.answer(&measured(&rows, tier).written().map_err(Error::Unwritable)?);
     Ok(())
 }
 

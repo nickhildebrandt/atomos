@@ -407,8 +407,7 @@ pub fn resolve(root: &Path, merge: Merge, path: &str) -> Result<Merged, Error> {
 }
 
 /// `cargo xtask fold ...`.
-pub fn task(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn task(arguments: &[String], output: &Output) -> ExitCode {
     let command = match read_command(arguments) {
         Ok(command) => command,
         Err(error) => {
@@ -425,8 +424,8 @@ pub fn task(arguments: &[String]) -> ExitCode {
         }
     };
     let held = match command {
-        Command::Merge(merge, paths) => resolved(&root, merge, &paths, &output),
-        Command::Check { onto, commit } => match check::check(&root, &onto, &commit, &output) {
+        Command::Merge(merge, paths) => resolved(&root, merge, &paths, output),
+        Command::Check { onto, commit } => match check::check(&root, &onto, &commit, output) {
             Ok(findings) => findings == 0,
             Err(error) => {
                 output.error(&atomos_error::said(&error));

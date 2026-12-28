@@ -148,8 +148,7 @@ pub enum Unjudged {
 }
 
 /// `cargo xtask verdict`.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     // The environment read here alone: the judging is given its base, so
     // that no test of it depends on the environment its run was given.
     let asked = match read(arguments, std::env::var(crate::repository::BASE).ok()) {
@@ -159,7 +158,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             return ExitCode::from(crate::task::USAGE);
         }
     };
-    match judging(&asked) {
+    match judging(&asked, output) {
         Ok((verdict, ended)) => {
             output.note(&said(&verdict));
             status(ended)
@@ -182,20 +181,20 @@ fn status(ended: Option<Signal>) -> ExitCode {
 /// The tests of the job `asked` names judged, and the verdict written
 /// beside its log: the verdict, and the signal that ended the judging,
 /// where one did -- its repetitions then ended early, and the verdict is
-/// not written.
+/// not written. A row of the quarantine passed over is said through
+/// `output`.
 ///
 /// # Errors
 ///
 /// [`Unjudged`]: the signals could not be noted, or the verdict could not
 /// be written.
-pub fn judging(asked: &Asked) -> Result<(Verdict, Option<Signal>), Unjudged> {
+pub fn judging(asked: &Asked, output: &Output) -> Result<(Verdict, Option<Signal>), Unjudged> {
     // Noted, so that a wait for a repetition ends at once and ends that
     // repetition's group, which the run's signal to this program's group
     // does not reach (crate::process::Waited::Interrupted).
     note_signals(&crate::reaper::HANDED_ON).map_err(Unjudged::Unnoted)?;
     let log = crate::run::named(&asked.run, &asked.job, "log");
     let (admitted, passed_over) = entries(&asked.root, asked.base.as_deref());
-    let output = Output::new(false);
     for why in &passed_over {
         output.note(why);
     }
@@ -596,9 +595,10 @@ echo 'test closes ... ok'
     }
 
     /// `cargo xtask verdict` of the job `affected/legacy` of `run`, in the
-    /// repository at `root`: its status, and the judgement it wrote.
+    /// repository at `root`, what it says kept: its status, and the
+    /// judgement it wrote.
     fn task(root: &Path, run: &Path) -> (String, Option<Judgement>) {
-        let status = crate::task::main(
+        let status = crate::task::dispatch(
             [
                 "xtask",
                 super::TASK,
@@ -609,6 +609,7 @@ echo 'test closes ... ok'
             ]
             .map(Into::into)
             .to_vec(),
+            &atomos_output::Output::kept(false).0,
         );
         (format!("{status:?}"), written(run))
     }
@@ -616,13 +617,16 @@ echo 'test closes ... ok'
     /// The judging of the job `affected/legacy` of `run`, in the
     /// repository at `root`, asked as the task asks it: what it judged.
     fn judged(root: &Path, run: &Path) -> Verdict {
-        let (verdict, ended) = super::judging(&Asked {
-            job: "affected/legacy".to_owned(),
-            root: root.to_owned(),
-            run: run.to_owned(),
-            share: Timeout::Start.duration(),
-            base: None,
-        })
+        let (verdict, ended) = super::judging(
+            &Asked {
+                job: "affected/legacy".to_owned(),
+                root: root.to_owned(),
+                run: run.to_owned(),
+                share: Timeout::Start.duration(),
+                base: None,
+            },
+            &atomos_output::Output::kept(false).0,
+        )
         .expect("judged");
         assert_eq!(ended, None);
         verdict
@@ -895,11 +899,13 @@ exit 101
         ] {
             assert_eq!(read(&words(misused), None), Err(Misused), "{misused:?}");
         }
-        let usage = crate::task::main(["xtask", super::TASK].map(Into::into).to_vec());
+        let (output, kept) = atomos_output::Output::kept(false);
+        let usage = crate::task::dispatch(["xtask", super::TASK].map(Into::into).to_vec(), &output);
         assert_eq!(
             format!("{usage:?}"),
             format!("{:?}", ExitCode::from(crate::task::USAGE))
         );
+        assert_eq!(kept.status(), format!("error: {}\n", super::Misused));
         // A run's directory that is not there: nothing to judge, and no
         // verdict written.
         let directory = tempfile::tempdir().expect("a directory of the test's own");

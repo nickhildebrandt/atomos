@@ -774,8 +774,7 @@ pub enum Asked {
 /// first where [`WRITE`] asks it, each file's lines reached said where it
 /// asks `say`. Every word a line on
 /// standard output; it fails only where it could not judge.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let [exports, ran] = arguments else {
         output
             .error("coverage takes the exports, a `:` between, and what ran: `host` or `machines`");
@@ -785,7 +784,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
     let here = std::env::current_dir().map_err(Error::Here);
     answered(
         here.and_then(|here| judged_here(exports, ran, &here, &variable)),
-        &output,
+        output,
     )
 }
 
@@ -795,7 +794,7 @@ fn answered(judged: Result<Vec<Said>, Error>, output: &Output) -> ExitCode {
     match judged {
         Ok(said) => {
             let lines: Vec<String> = said.iter().map(ToString::to_string).collect();
-            atomos_output::answer(&lines.join("\n"));
+            output.answer(&lines.join("\n"));
             ExitCode::SUCCESS
         }
         Err(why) => {
