@@ -136,6 +136,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-arguments",
  "atomos-confinement",
+ "atomos-fnmatch",
  "atomos-matching",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -325,6 +326,7 @@ name = "atomos-cargo"
 version = "0.1.0"
 dependencies = [
  "atomos-crc",
+ "atomos-fnmatch",
  "atomos-json",
  "atomos-tsv",
  "thiserror",
@@ -363,6 +365,7 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-example-operation",
+ "atomos-fnmatch",
  "atomos-frametrace",
  "atomos-hardware",
  "atomos-intake",
@@ -434,6 +437,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-epoch",
+ "atomos-fnmatch",
  "atomos-graph",
  "atomos-kernel-modules",
  "atomos-objects",
@@ -498,6 +502,7 @@ dependencies = [
  "atomos-doc-model",
  "atomos-error",
  "atomos-feeds",
+ "atomos-fnmatch",
  "atomos-grafana",
  "atomos-graph",
  "atomos-hardware",
@@ -550,6 +555,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-ecmascript-pattern",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-namespace",
  "atomos-openapi",
  "atomos-roadmap",
@@ -995,6 +1001,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-fnmatch"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-font"
 version = "0.1.0"
 dependencies = [
@@ -1119,6 +1129,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-files-model",
  "atomos-files-thumbnailer",
+ "atomos-fnmatch",
  "atomos-font",
  "atomos-forecasts",
  "atomos-forecasts-interface",
@@ -1606,6 +1617,7 @@ name = "atomos-kernel-modules"
 version = "0.1.0"
 dependencies = [
  "atomos-elf",
+ "atomos-fnmatch",
  "thiserror",
 ]
 
@@ -1837,6 +1849,7 @@ dependencies = [
  "atomos-composition",
  "atomos-config",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-graph",
  "atomos-ingress-definition",
  "atomos-objects",
@@ -3256,6 +3269,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-etcd",
+ "atomos-fnmatch",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",
