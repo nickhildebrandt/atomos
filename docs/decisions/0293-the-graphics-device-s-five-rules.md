@@ -93,7 +93,13 @@ that fails where the rule is broken.
      else -- no device of the seat, no input, no answer to anyone -- until
      the session's stop. The session's unit is bound to it (`BindsTo=`):
      the holder gone, the session ends. A text session's program still
-     holds its console itself.
+     holds its console itself. *(2026-12-28, the coordinator on
+     servicehangs' review:)* the holder is watched for no sign of life
+     (D-20261224-1434-20 item 1): its program is one blocking wait with no
+     loop of its own, and one stuck in the kernel still holds the console;
+     its unit's kind says so by this rule (`Kind::Waiting`, "decision 0293,
+     rule 2"), and a second such unit is refused until it states a decision
+     of its own.
    - The compositor on a device's screen, the console's, as the first
      thing it does -- its command line read, and before a thread, a client
      or a library that could be steered -- puts itself under a

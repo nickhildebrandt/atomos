@@ -265,7 +265,8 @@ fn services(
 /// What the keyring's and the early key's units share: root's
 /// ([`Root::Vault`] or [`Root::EarlyKey`]), ready once the vault or the key
 /// is open (`sd_notify`), never started again -- one that does not open
-/// fails as `failing` says: no other way, and no retry -- the passphrase
+/// fails as `failing` says: no other way, and no retry -- watched for a
+/// sign of life once it is ready, a hang its failure as well -- the passphrase
 /// imported from the hypervisor or asked of a
 /// person, local sockets alone and no capability, none of the calls that
 /// need one or change what the kernel grants it, a runtime directory its
@@ -277,6 +278,14 @@ fn holding_a_key(
     failing: Failing,
 ) -> ProgramManifest {
     program.kind = Kind::Notify;
+    // Watched as every service of atomos's own that runs until it is
+    // stopped: a hang is a failure, answered as `failing` declares it --
+    // the machine halted where the vault or the early key does not hold
+    // (the coordinator's ruling 3 on servicehangs' review, 2026-12-27).
+    // [`systemd::WATCHDOG`]'s two minutes, told every one by a loop that
+    // waits for nothing else, are past any wait of a loaded machine's: a
+    // minute without the processor is a hang.
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     program.user = User::Root(case);
     program.restart = Restart::Never;
     program.failing = failing;
