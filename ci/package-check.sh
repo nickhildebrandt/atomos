@@ -261,7 +261,7 @@ while read -r mode owner _ _ _ path rest; do
 done <<<"$listing"
 dated="$(awk '{ print $4 " " $5 }' <<<"$listing" | sort -u)"
 [ "$dated" = "$day" ] || failed "its entries are dated $(tr '\n' ',' <<<"$dated"), not SOURCE_DATE_EPOCH, $day"
-paths="$(awk '{ print $6 }' <<<"$listing" | grep -v '^\./usr/share/man/man1/atomos.*\.1\.gz$' | sort | tr '\n' ' ')"
+paths="$(awk '{ print $6 }' <<<"$listing" | sort | tr '\n' ' ')"
 expected="./usr/ ./usr/bin/ ./usr/bin/atomos ./usr/lib/ ./usr/lib/atomos/"
 for program in "${PROGRAMS[@]}"; do expected+=" ./usr/lib/atomos/$program"; done
 expected+=" ./usr/share/ ./usr/share/bash-completion/ ./usr/share/bash-completion/completions/"
@@ -269,8 +269,8 @@ expected+=" ./usr/share/bash-completion/completions/atomos ./usr/share/doc/ ./us
 expected+=" ./usr/share/doc/atomos/changelog.Debian.gz ./usr/share/doc/atomos/copyright"
 expected+=" ./usr/share/fish/ ./usr/share/fish/vendor_completions.d/"
 expected+=" ./usr/share/fish/vendor_completions.d/atomos.fish ./usr/share/lintian/"
-expected+=" ./usr/share/lintian/overrides/ ./usr/share/lintian/overrides/atomos ./usr/share/man/"
-expected+=" ./usr/share/man/man1/ ./usr/share/zsh/ ./usr/share/zsh/vendor-completions/"
+expected+=" ./usr/share/lintian/overrides/ ./usr/share/lintian/overrides/atomos"
+expected+=" ./usr/share/zsh/ ./usr/share/zsh/vendor-completions/"
 expected+=" ./usr/share/zsh/vendor-completions/_atomos"
 # The manual: the tree the release step built beside the programs, whole,
 # and the two links to it.
@@ -288,8 +288,6 @@ expected+=" ./usr/lib/atomos/crates/"
 for program in "${PROGRAMS[@]}" "${DESKTOP[@]}"; do expected+=" ./usr/lib/atomos/crates/$program"; done
 expected="$(tr ' ' '\n' <<<"$expected" | sort | tr '\n' ' ')"
 [ "$paths" = "$expected" ] || failed "it holds other files than declared:"$'\n'"$(diff <(tr ' ' '\n' <<<"$expected") <(tr ' ' '\n' <<<"$paths") | sed 's/^/    /')"
-pages="$(grep -c '\./usr/share/man/man1/atomos.*\.1\.gz$' <<<"$listing" || true)"
-grep -q '\./usr/share/man/man1/atomos\.1\.gz$' <<<"$listing" || failed "it has no manual page atomos(1)"
 mkdir -p "$WORK/unpacked"
 dpkg-deb --extract "$package" "$WORK/unpacked"
 for program in "${PROGRAMS[@]}"; do
@@ -374,7 +372,7 @@ manual_files="$(find "$manual" -type f | wc -l)"
 crates="$(grep -c '^Files: vendor/' "$WORK/unpacked/usr/share/doc/atomos/copyright" || true)"
 standard="$(grep -c '^Files: rust/library/' "$WORK/unpacked/usr/share/doc/atomos/copyright" || true)"
 desktop_files="$(find "$desktop" -type f | wc -l)"
-say "it holds the ${#PROGRAMS[@]} programs the effect stage built, $pages manual pages, the atomos Manual's $manual_files files, the atomos Desktop's $desktop_files files, and the licences of $crates crates and $standard of Rust's standard library"
+say "it holds the ${#PROGRAMS[@]} programs the effect stage built, the atomos Manual's $manual_files files, the atomos Desktop's $desktop_files files, and the licences of $crates crates and $standard of Rust's standard library"
 
 # 3. and 4. On a new Debian 13: installed, used, removed; then lintian. What
 # goes in is staged under one relative name, which no space in the checkout's
@@ -403,7 +401,7 @@ done && exec timeout "$MACHINE_WITHIN" mmdebstrap --mode=unshare --variant=apt -
     --customize-hook='chroot "$1" apt-get install -y --no-install-recommends lintian' \
     --customize-hook='chroot "$1" sh -c "lintian --display-info --fail-on error,warning /tmp/package/atomos_*_amd64.deb; echo lintian: \$?"' \
     trixie /dev/null http://deb.debian.org/debian) >"$machine" 2>&1 || status=$?
-grep -E '^(version|link|manual|validated|refused|removed|found|left behind|breaker|lintian): |^[EWI]: atomos' "$machine" \
+grep -E '^(version|link|completion|validated|refused|removed|found|left behind|breaker|lintian): |^[EWI]: atomos' "$machine" \
     | sed 's/^/  machine: /' || true
 if [ "$status" -ne 0 ]; then
     failed "the new Debian 13 did not install, use and remove it (mmdebstrap: $status; $machine)"

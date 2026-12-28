@@ -126,10 +126,10 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     // says why while it still can (decision 0301).
     atomos_hardware::level::held(&atomos_hardware::cpuid::Features::detected())?;
     // The velocity brake's alerts, before anything a command says (decision
-    // 0097) -- but for what only a build, the shell or a reader runs.
+    // 0097) -- but for what only a build or the shell runs.
     if !matches!(
         cli.command,
-        Command::Sandbox { .. } | Command::Completion { .. } | Command::Manual { .. }
+        Command::Sandbox { .. } | Command::Completion { .. }
     ) {
         brake::alerts_first(output);
     }
@@ -161,7 +161,6 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             completion(*shell);
             Ok(())
         }
-        Command::Manual { directory } => manual(directory),
         Command::Vault { what } => secrets(what, yes, output),
         Command::Admin { what } => administrators(what, yes, output),
         Command::Key { what } => key::command(what, yes, output),
@@ -630,36 +629,6 @@ fn tested_as_asked(
     Ok(())
 }
 
-/// The manual pages, `atomos.1` and `atomos-<command>.1` for every command
-/// and every command of a command people run, written into `directory`:
-/// made from the parser itself, as the completion scripts are, footed with
-/// this program's version and dated by the day of the commit it was built
-/// from, so that the pages of one build are the same bytes wherever and
-/// whenever they are written (decision 0071).
-fn manual(directory: &Path) -> Result<(), Error> {
-    let date = atomos_version::DAY.context(
-        "this program does not know the commit it was built from, and its manual pages are \
-         dated by that commit's day: build it with ATOMOS_COMMIT and ATOMOS_COMMIT_DATE stated, \
-         as ci/revision.py computes them (decision 0068)",
-    )?;
-    anyhow::ensure!(
-        directory.is_dir(),
-        "writing the manual pages into {}: it is no directory",
-        directory.display()
-    );
-    let pages = crate::man::pages(
-        &crate::command_line::command(),
-        env!("CARGO_PKG_VERSION"),
-        date,
-    );
-    for (name, page) in &pages {
-        let path = directory.join(name);
-        std::fs::write(&path, page)
-            .with_context(|| format!("writing the manual page {}", path.display()))?;
-    }
-    Ok(())
-}
-
 /// The completion script for a shell, on standard output -- made from the
 /// parser itself, so that it can never offer what the parser does not take.
 fn completion(shell: ShellName) {
@@ -988,8 +957,8 @@ mod tests {
         let said = format!(
             "{:#}",
             built(
-                &crate::command_line::arguments::Command::Manual {
-                    directory: std::path::PathBuf::from("manual"),
+                &crate::command_line::arguments::Command::Completion {
+                    shell: crate::command_line::arguments::ShellName::Bash,
                 },
                 false,
                 &atomos_output::Output::new(false),

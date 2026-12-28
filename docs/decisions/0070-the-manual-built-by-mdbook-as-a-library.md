@@ -9,7 +9,9 @@ decided by the coordinator); the licence exception it needs waits for Q-407
 [0200](0200-the-ci-in-rust.md);
 [0421](0421-one-picture-library-of-atomos-s-own.md) (the website's WebP
 written through `atomos-picture-write`); the owner's D-20261226-1638
-(2026-12-27: no colour held to a ratio)
+(2026-12-27: no colour held to a ratio); the owner's decision of 2026-12-27
+19:12 (D-20261227-1912-7: atomos has no manual pages), built by roadmap
+M14.64 on 2026-12-28
 
 > **Amended 2026-12-20** (reconciliation R-50): **Q-407 is answered** --
 > (a), by the owner's voice, 2026-12-13: mdBook builds the manual, and the
@@ -37,6 +39,14 @@ written through `atomos-picture-write`); the owner's D-20261226-1638
 > fence in `[bans]` (the owner table's rows) and the `deps` stage's rule
 > that held the two to each other are gone with their reason. What the
 > published manual carries and credits is unchanged.
+
+> **Amended 2026-12-28** (the owner, 2026-12-27 19:12, D-20261227-1912-7;
+> built by roadmap M14.64): atomos has no manual pages, so the section
+> "The manual pages: one generator" below holds no more: `atomos
+> __manual`, `atomos_cli::man`, `clap_mangen` and `roff` are gone, and the
+> manual's check holds the command reference alone to the grammar
+> ([0071](0071-the-command-reference-from-the-grammar.md), amended the
+> same day). The section is the record of its day.
 
 ## Context
 
