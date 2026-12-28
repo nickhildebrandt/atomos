@@ -333,38 +333,42 @@ fn nothing_is_carried_through_the_connection_but_the_session() {
     }
 }
 
+/// Verifies: REQ-SEC-253. Technique: partition. Oracle: specification.
+///
+/// Each list of algorithms `sshd` is told, as the cryptography register's
+/// SSH rows say it, whole and once:
+/// written out rather than left to the distribution -- "whatever this build
+/// of OpenSSH defaults to" is not something anybody can check, and it is
+/// not the same on two distributions.
 #[test]
-fn the_algorithms_are_written_out_rather_than_left_to_the_distribution() {
-    // "Whatever this build of OpenSSH defaults to" is not something anybody
-    // can check, and it is not the same on two distributions.
+fn the_algorithms_are_the_register_s_written_out() {
+    use atomos_cryptography::policy::SSH;
     let sandbox = OpensshPackaging::default();
     let written = text(&common::build_on(PROJECT, GRANTED, &sandbox), CONFIGURATION);
-
-    // Key exchange a quantum computer cannot read back, and AES-GCM alone
-    // (the module's page: cut to atomos).
-    assert!(
-        written.contains("KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,"),
-        "{written}"
-    );
-    assert!(!written.contains("curve25519-sha256"), "{written}");
-    assert!(
-        written.contains("Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com\n"),
-        "{written}"
-    );
-    assert!(!written.contains("chacha20"), "{written}");
-    assert!(written.contains("MACs hmac-sha2-512-etm@openssh.com"));
-    assert!(
-        written.contains("HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n"),
-        "{written}"
-    );
+    for (keyword, list) in [
+        ("KexAlgorithms", SSH.key_exchange),
+        ("Ciphers", SSH.ciphers),
+        ("MACs", SSH.macs),
+        ("HostKeyAlgorithms", SSH.host_keys),
+        ("PubkeyAcceptedAlgorithms", SSH.person_keys),
+        ("CASignatureAlgorithms", SSH.authorities),
+    ] {
+        let line = format!("{keyword} {list}");
+        assert_eq!(
+            written
+                .lines()
+                .filter(|said| said.starts_with(&format!("{keyword} ")))
+                .collect::<Vec<_>>(),
+            [line.as_str()],
+            "{written}"
+        );
+    }
     assert!(written.contains("RekeyLimit 1G 1h"), "{written}");
     // A security key only when it is touched (Q-087).
     assert!(
         written.contains("PubkeyAuthOptions touch-required"),
         "{written}"
     );
-    assert!(!written.contains("hmac-sha1"), "{written}");
-    assert!(!written.contains("cbc"), "{written}");
 }
 
 /// Verifies: REQ-SEC-15. Technique: partition. Oracle: specification.
@@ -395,10 +399,42 @@ fn the_server_and_its_client_offer_ed25519_alone() {
              ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n    CASignatureAlgorithms \
              ssh-ed25519\n    PubkeyAcceptedAlgorithms ssh-ed25519,\
              ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
-             sk-ssh-ed25519-cert-v01@openssh.com\n"
+             sk-ssh-ed25519-cert-v01@openssh.com\n    KexAlgorithms \
+             mlkem768x25519-sha256\n    Ciphers aes256-gcm@openssh.com\n    MACs \
+             hmac-sha2-512-etm@openssh.com\n"
         ),
         "{client}"
     );
+}
+
+/// Verifies: REQ-SEC-253. Technique: partition. Oracle: specification.
+///
+/// The machine's own client, in its `Host` block of the project's machines,
+/// asks for the cryptography register's key exchange, cipher and MAC alone:
+/// between atomos's machines the highest key exchange alone
+/// (D-20261227-1555-8), each list once, as the register says it.
+#[test]
+fn the_machine_s_own_client_asks_a_project_s_machine_for_the_register_s_lists() {
+    use atomos_cryptography::policy::SSH;
+    let image = common::build_config(
+        &certified(Some(CERTIFICATE), &[REVOKED]),
+        &OpensshPackaging::default(),
+    );
+    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    let block = client
+        .split_once("\nHost ")
+        .map_or_else(|| panic!("no Host block:\n{client}"), |(_, block)| block);
+    for (keyword, list) in [
+        ("KexAlgorithms", SSH.key_exchange),
+        ("Ciphers", SSH.ciphers),
+        ("MACs", SSH.macs),
+    ] {
+        let said: Vec<&str> = block
+            .lines()
+            .filter_map(|line| line.trim_start().strip_prefix(&format!("{keyword} ")))
+            .collect();
+        assert_eq!(said, [list], "{keyword} in:\n{client}");
+    }
 }
 
 #[test]
@@ -1620,6 +1656,9 @@ impl Reader {
     }
 }
 
+/// Verifies: STD-SEC-57, REQ-SEC-253, REQ-LOGIN-97. Technique: differential.
+/// Oracle: reference.
+///
 /// sshd's own reading of the file this build writes for it: the `sshd` an
 /// image installs, Debian's, pinned and laid over the machine's own in a
 /// namespace of the test's own (decision 0077).
@@ -1668,6 +1707,24 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
                 directive.value
             );
         }
+        // The cryptography register's lists, each whole as sshd reads it
+        // (oracle: the register's SSH rows, Debian's own sshd reading the
+        // file this build wrote).
+        let ssh = atomos_cryptography::policy::SSH;
+        for (keyword, list) in [
+            ("kexalgorithms", ssh.key_exchange),
+            ("ciphers", ssh.ciphers),
+            ("macs", ssh.macs),
+            ("hostkeyalgorithms", ssh.host_keys),
+            ("pubkeyacceptedalgorithms", ssh.person_keys),
+            ("casignaturealgorithms", ssh.authorities),
+        ] {
+            let line = format!("{keyword} {list}");
+            assert!(
+                read.lines().any(|said| said == line),
+                "sshd does not read {line:?}:\n{read}"
+            );
+        }
         // The one the file names, beside the one this test gave it to start.
         let keys: Vec<&str> = said
             .lines()
@@ -1712,6 +1769,205 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
             .any(|line| line == "allowusers nick" || line == "pubkeyauthoptions touch-required"),
         "{said}"
     );
+}
+
+/// Verifies: REQ-SEC-253. Technique: differential. Oracle: specification
+/// (the cryptography register's SSH rows), read against the image's own
+/// OpenSSH.
+///
+/// The register's SSH lists are those of the OpenSSH the image ships --
+/// Debian's, pinned (decision 0077) -- by its own word: `ssh -V` names the
+/// release the register says it read, every name of every list is one
+/// `ssh -Q` knows, and the key exchange is the highest of the standard's
+/// that `ssh -Q kex` lists (D-20261227-1555-8): the one the register takes
+/// next once the image's OpenSSH offers it, and below it the one it takes
+/// now.
+#[test]
+#[ignore = "an oracle: needs the pinned ssh, and the mechanism stage runs it"]
+fn the_register_s_ssh_lists_are_the_highest_the_image_s_openssh_offers() {
+    let ssh = atomos_cryptography::policy::SSH;
+    let asked = |arguments: &[&str]| -> String {
+        let read = atomos_testkit::run::pinned("ssh")
+            .args(arguments)
+            .output()
+            .expect("unshare runs");
+        assert!(read.status.success(), "ssh {arguments:?}: {read:?}");
+        // `ssh -V` says its release on its error output, `ssh -Q` its
+        // lists on its standard output.
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&read.stdout),
+            String::from_utf8_lossy(&read.stderr)
+        )
+    };
+    let release = asked(&["-V"]);
+    assert!(
+        release.starts_with(&ssh.openssh.replace(' ', "_")),
+        "the image's OpenSSH is {release:?}, the register read {}",
+        ssh.openssh
+    );
+    for (query, lists) in [
+        ("kex", vec![ssh.key_exchange]),
+        ("cipher", vec![ssh.ciphers]),
+        ("mac", vec![ssh.macs]),
+        (
+            "key-sig",
+            vec![ssh.key, ssh.host_keys, ssh.person_keys, ssh.authorities],
+        ),
+    ] {
+        let known = asked(&["-Q", query]);
+        for name in lists.iter().flat_map(|list| list.split(',')) {
+            assert!(
+                known.lines().any(|line| line == name),
+                "ssh -Q {query} does not list {name}:\n{known}"
+            );
+        }
+    }
+    let offered = asked(&["-Q", "kex"]);
+    let highest = [ssh.next, ssh.key_exchange]
+        .into_iter()
+        .find(|exchange| offered.lines().any(|line| line == *exchange));
+    assert_eq!(
+        highest,
+        Some(ssh.key_exchange),
+        "the highest key exchange of the standard's the image's OpenSSH offers:\n{offered}"
+    );
+}
+
+/// Verifies: REQ-SEC-253. Technique: differential. Oracle: specification
+/// (the cryptography register's SSH rows), read by the image's own OpenSSH.
+///
+/// The machine's own client, as the image's OpenSSH -- Debian's, pinned
+/// (decision 0077) -- reads the file this build writes for it: for a name
+/// of the project's, `ssh -G` reads the register's key exchange, cipher and
+/// MAC, each whole; and a server of that name that offers a classical key
+/// exchange alone, `curve25519-sha256`, is refused before any key is asked
+/// for, in OpenSSH's own words, by what that file says alone.
+#[test]
+#[ignore = "an oracle: needs the pinned ssh, /usr/sbin/sshd and ssh-keygen, and the mechanism stage runs it"]
+fn the_image_s_openssh_reads_the_machine_s_client_block_and_refuses_a_classical_server() {
+    let ssh = atomos_cryptography::policy::SSH;
+    let image = common::build_config(
+        &certified(Some(CERTIFICATE), &[REVOKED]),
+        &OpensshPackaging::default(),
+    );
+    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    // A name the `Host` block names: its first pattern, a wildcard's star
+    // made a machine's name.
+    let host = client
+        .lines()
+        .find_map(|line| line.strip_prefix("Host "))
+        .and_then(|patterns| patterns.split_whitespace().next())
+        .map_or_else(
+            || panic!("no Host block:\n{client}"),
+            |pattern| pattern.replace('*', "gw"),
+        );
+    let temporary = tempfile::Builder::new()
+        .prefix("ssh-client")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let configuration = at.join("10-atomos.conf");
+    std::fs::write(&configuration, &client).expect("written");
+
+    let read = atomos_testkit::run::pinned("ssh")
+        .arg("-G")
+        .arg("-F")
+        .arg(&configuration)
+        .arg(&host)
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&read.stdout);
+    assert!(
+        read.status.success(),
+        "{said}{}",
+        String::from_utf8_lossy(&read.stderr)
+    );
+    for (keyword, list) in [
+        ("kexalgorithms", ssh.key_exchange),
+        ("ciphers", ssh.ciphers),
+        ("macs", ssh.macs),
+    ] {
+        let line = format!("{keyword} {list}");
+        assert!(
+            said.lines().any(|read| read == line),
+            "{line:?} in:\n{said}"
+        );
+    }
+
+    let (mut sshd, port, log) = classical_server(at);
+    let tried = atomos_testkit::run::pinned("ssh")
+        .arg("-F")
+        .arg(&configuration)
+        .args([
+            "-o",
+            "HostName=127.0.0.1",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+        ])
+        .arg("-p")
+        .arg(port.to_string())
+        .arg(&host)
+        .arg("true")
+        .stdin(std::process::Stdio::null())
+        .output();
+    let _ = sshd.kill();
+    let _ = sshd.wait();
+    let tried = tried.expect("unshare runs");
+    let told = String::from_utf8_lossy(&tried.stderr);
+    assert!(
+        !tried.status.success()
+            && told
+                .contains("no matching key exchange method found. Their offer: curve25519-sha256"),
+        "a server of a classical key exchange alone was not refused for it:\n{told}\n{}",
+        std::fs::read_to_string(&log).unwrap_or_default()
+    );
+}
+
+/// An `sshd` of the pinned OpenSSH in `at` that offers a classical key
+/// exchange alone, `curve25519-sha256`, on a port of 127.0.0.1 proven its
+/// own: the server, its port and the file its words go to.
+fn classical_server(at: &std::path::Path) -> (std::process::Child, u16, std::path::PathBuf) {
+    use atomos_testkit::listening::{self, Transport};
+    let key = at.join("host_key");
+    let made = atomos_testkit::run::pinned("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
+        .arg(&key)
+        .output()
+        .expect("unshare runs");
+    assert!(
+        made.status.success(),
+        "a host key for the occasion: {made:?}"
+    );
+    let file = at.join("sshd_config");
+    let log = at.join("sshd.log");
+    let sshd = listening::started(
+        Transport::Tcp,
+        |port| {
+            std::fs::write(
+                &file,
+                format!(
+                    "Port {port}\nListenAddress 127.0.0.1\nHostKey {}\nPidFile {}\n\
+                     PerSourcePenalties no\nKexAlgorithms curve25519-sha256\n",
+                    key.display(),
+                    at.join("sshd.pid").display()
+                ),
+            )?;
+            atomos_testkit::run::pinned_orphanless("/usr/sbin/sshd")
+                .args(["-D", "-e", "-f"])
+                .arg(&file)
+                .stderr(std::fs::File::create(&log)?)
+                .spawn()
+        },
+        std::process::Child::id,
+    );
+    let (sshd, port) = match sshd {
+        Ok(started) => started,
+        Err(error) => panic!("{}", atomos_error::said(&error)),
+    };
+    (sshd, port, log)
 }
 
 /// Verifies: REQ-SEC-16. Technique: partition. Oracle: observation.
