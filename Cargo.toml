@@ -309,6 +309,8 @@ members = [
     "crates/atomos-quic",
     "crates/atomos-zfs-model",
     "crates/atomos-zfs",
+    "crates/atomos-clubcard",
+    "crates/atomos-revocation",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -357,6 +359,12 @@ bytes = "1.12.1"
 # CBOR read by another implementation than atomos-cbor, the differential
 # test's reference (decision 0322): a development dependency alone.
 ciborium = "0.2.2"
+# Mozilla's own CRLite query, unchanged, the differential test's reference
+# for atomos-revocation's reader and atomos-clubcard's adopted query
+# (decision 0415): a development dependency alone, without its defaults --
+# bincode (unmaintained, RUSTSEC-2025-0141) and sha2 stay out; it reads its
+# encoding 4, which the test writes beside Mozilla's encoding 3.
+clubcard-crlite = { version = "0.6.2", default-features = false }
 # Without its `color` feature: atomos-output decides alone whether a
 # terminal is coloured (NO_COLOR, TERM=dumb), and `--help` and a usage
 # error are plain text -- one colour policy, and anstream, anstyle-parse,
@@ -583,6 +591,7 @@ atomos-cargo-workspace = { path = "crates/atomos-cargo-workspace", version = "0.
 atomos-ccitt = { path = "crates/atomos-ccitt", version = "0.1.0" }
 atomos-ci = { path = "crates/atomos-ci", version = "0.1.0" }
 atomos-cli = { path = "crates/atomos-cli", version = "0.1.0" }
+atomos-clubcard = { path = "crates/atomos-clubcard", version = "0.1.0" }
 atomos-code-coverage = { path = "crates/atomos-code-coverage", version = "0.1.0" }
 atomos-compliance = { path = "crates/atomos-compliance", version = "0.1.0" }
 atomos-composition = { path = "crates/atomos-composition", version = "0.1.0" }
