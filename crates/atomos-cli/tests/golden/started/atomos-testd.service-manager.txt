@@ -1,0 +1,6 @@
+service-manager	unit	atomos-client-probe.service
+service-manager	list	active	*.timer
+service-manager	start	atomos-client-probe.service
+service-manager	unit-of	812
+service-manager	freeze	atomos-client-probe.service
+service-manager	thaw	atomos-client-probe.service
