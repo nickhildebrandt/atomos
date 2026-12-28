@@ -2,7 +2,8 @@
 
 //! The reference broker: Debian's `dbus-daemon`, started on a socket in a
 //! shallow directory of its own with a session bus's configuration that
-//! reads nothing of the machine's -- no service directory, `EXTERNAL`
+//! reads nothing of the machine's -- no service directory but one of its
+//! own a test fills ([`Reference::serving`]), `EXTERNAL`
 //! authentication alone, and every connection allowed to own every name,
 //! to send to every other and to receive from it -- which `dbus-daemon`
 //! 1.16 denies where no rule allows it -- as atomos's own session bus
@@ -58,10 +59,33 @@ pub(crate) struct Reference {
 impl Reference {
     /// The reference broker, listening once this returns.
     pub(crate) fn start() -> Self {
+        Self::serving(&[])
+    }
+
+    /// The reference broker, listening once this returns, reading the
+    /// service files `files` -- each its file's name and its text -- from a
+    /// service directory of its own (`<servicedir>`) as it starts; with
+    /// none, no service directory at all.
+    pub(crate) fn serving(files: &[(&str, &str)]) -> Self {
         let directory =
             atomos_testkit::shallow::directory("bus-reference").expect("a directory of its own");
+        let mut written = CONFIGURATION.to_owned();
+        if !files.is_empty() {
+            let services = directory.path().join("services");
+            std::fs::create_dir(&services).expect("its service directory");
+            for (name, text) in files {
+                std::fs::write(services.join(name), text).expect("a service file, written");
+            }
+            written = written.replace(
+                "</busconfig>",
+                &format!(
+                    "  <servicedir>{}</servicedir>\n</busconfig>",
+                    services.display()
+                ),
+            );
+        }
         let configuration = directory.path().join("bus.conf");
-        std::fs::write(&configuration, CONFIGURATION).expect("its configuration, written");
+        std::fs::write(&configuration, written).expect("its configuration, written");
         let mut daemon = Kept::pinned(
             DAEMON,
             [
