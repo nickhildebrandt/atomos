@@ -755,6 +755,7 @@ Before=systemd-sysctl.service nftables.service shutdown.target
 [Service]
 Type=oneshot
 Slice=base-network.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -822,6 +823,7 @@ IgnoreOnIsolate=yes
 # run as the package wrote it, placed as every unit of atomos's is.
 [Service]
 Slice=base-network.slice
+OOMScoreAdjust=-999
 == /etc/systemd/system/sysinit.target.wants/atomos-connection-table.service  link to ../atomos-connection-table.service, 0777, 0:0
 == /etc/systemd/system/sysinit.target.wants/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
