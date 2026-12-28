@@ -25,9 +25,11 @@
 //!   nothing and stays in its place, as dconf keeps it. So does one that
 //!   cannot be read, is larger than [`LARGEST`] or is damaged -- its lock
 //!   table included --, each apart: the others are read whole, and why
-//!   each is empty is said. dconf reads a database it cannot open so; one
-//!   that opens but is damaged inside, dconf still reads in part, where
-//!   this reads none of it rather than guess which values hold.
+//!   each is empty is said, the database named by the profile's line for
+//!   it (`user-db:user`), never by its path ([`File`]). dconf reads a
+//!   database it cannot open so; one that opens but is damaged inside,
+//!   dconf still reads in part, where this reads none of it rather than
+//!   guess which values hold.
 //! - **A key's value** is the first database's that has it, unless a
 //!   database after the first locks it: then the value is the first one
 //!   found from that database on. A lock in the first database counts for
@@ -52,7 +54,9 @@ use crate::gvdb;
 /// bound on what a file costs to read.
 pub const LARGEST: u64 = 16 << 20;
 
-/// Why the person's settings could not be read.
+/// Why the person's settings could not be read. A file is named as dconf
+/// names it, never by a path below the person's home, which the journal
+/// does not hold (CONTRIBUTING §12d): see [`File`].
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A source of a kind dconf has and the portal does not read.
@@ -62,29 +66,57 @@ pub enum Error {
     #[error("the dconf profile names the database {0:?}, which is no file's name")]
     Name(String),
     /// A file that could not be read.
-    #[error("{path} could not be read")]
+    #[error("{file} could not be read")]
     Unreadable {
         /// The file.
-        path: PathBuf,
+        file: File,
         /// Why.
         #[source]
         source: std::io::Error,
     },
     /// A file larger than [`LARGEST`].
-    #[error("{path} is larger than a dconf file is")]
+    #[error("{file} is larger than a dconf file is")]
     TooLarge {
         /// The file.
-        path: PathBuf,
+        file: File,
     },
     /// A database that is no GVDB file.
-    #[error("the dconf database {path} is damaged")]
+    #[error("the dconf database {database} is damaged")]
     Damaged {
-        /// The file.
-        path: PathBuf,
+        /// The database, by its source.
+        database: Source,
         /// Why.
         #[source]
         source: gvdb::Error,
     },
+}
+
+/// A file of dconf's, as an error names it: a profile the system lays by
+/// its path, the profile `DCONF_PROFILE` names by a path -- which may be
+/// one below the person's home -- by the variable, and a database by its
+/// source as the profile writes it (`user-db:user`), never by its path: the
+/// person's is below their home.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum File {
+    /// A profile under the system's places -- the mandatory ones, `/etc`'s,
+    /// the data directories' or the runtime one -- by its path.
+    Profile(PathBuf),
+    /// The profile `DCONF_PROFILE` names by a path.
+    Named,
+    /// A database, by its source.
+    Database(Source),
+}
+
+impl std::fmt::Display for File {
+    /// `the dconf profile <path>`, `the dconf profile DCONF_PROFILE names`
+    /// or `the dconf database <source>`.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Profile(path) => write!(formatter, "the dconf profile {}", path.display()),
+            Self::Named => formatter.write_str("the dconf profile DCONF_PROFILE names"),
+            Self::Database(source) => write!(formatter, "the dconf database {source}"),
+        }
+    }
 }
 
 /// One database a profile lists.
@@ -94,6 +126,16 @@ pub enum Source {
     User(String),
     /// `system-db:<name>`: the administrator's.
     System(String),
+}
+
+impl std::fmt::Display for Source {
+    /// The line a profile lists it by: `user-db:<name>`, `system-db:<name>`.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::User(name) => write!(formatter, "user-db:{name}"),
+            Self::System(name) => write!(formatter, "system-db:{name}"),
+        }
+    }
 }
 
 /// A dconf profile: its databases, the first the most important.
@@ -176,12 +218,12 @@ impl Places {
     /// [`Profile::read`] refuses.
     pub fn profile(&self) -> Result<Profile, Error> {
         let mandatory = self.mandatory.join(self.uid.to_string());
-        if let Some(text) = optional(&mandatory)? {
+        if let Some(text) = profile_text(&mandatory)? {
             return Profile::read(&text);
         }
         if let Some(named) = &self.named {
             let text = if named.starts_with('/') {
-                optional(Path::new(named))?
+                optional(Path::new(named), &File::Named)?
             } else {
                 self.named_profile(named)?
             };
@@ -189,7 +231,7 @@ impl Places {
             return text.map_or_else(|| Ok(Profile::default()), |text| Profile::read(&text));
         }
         if let Some(runtime) = &self.runtime
-            && let Some(text) = optional(&runtime.join("dconf.profile"))?
+            && let Some(text) = profile_text(&runtime.join("dconf.profile"))?
         {
             return Profile::read(&text);
         }
@@ -206,7 +248,7 @@ impl Places {
         let places = std::iter::once(self.system.join("profile"))
             .chain(self.data.iter().map(|data| data.join("dconf/profile")));
         for directory in places {
-            if let Some(text) = optional(&directory.join(&name))? {
+            if let Some(text) = profile_text(&directory.join(&name))? {
                 return Ok(Some(text));
             }
         }
@@ -223,43 +265,49 @@ impl Places {
     }
 }
 
-/// The text of the file at `path`: `None` where there is none.
-fn optional(path: &Path) -> Result<Option<String>, Error> {
-    bytes(path)?
+/// The text of the profile the system lays at `path`, named by it: `None`
+/// where there is none.
+fn profile_text(path: &Path) -> Result<Option<String>, Error> {
+    optional(path, &File::Profile(path.to_owned()))
+}
+
+/// The text of the file at `path`, an error naming it `file`: `None` where
+/// there is none.
+fn optional(path: &Path, file: &File) -> Result<Option<String>, Error> {
+    bytes(path, file)?
         .map(|bytes| {
             String::from_utf8(bytes).map_err(|error| Error::Unreadable {
-                path: path.to_owned(),
+                file: file.clone(),
                 source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
             })
         })
         .transpose()
 }
 
-/// The bytes of the file at `path`, at most [`LARGEST`]: `None` where
-/// there is none.
-fn bytes(path: &Path) -> Result<Option<Vec<u8>>, Error> {
+/// The bytes of the file at `path`, at most [`LARGEST`], an error naming
+/// it `file`: `None` where there is none.
+fn bytes(path: &Path, file: &File) -> Result<Option<Vec<u8>>, Error> {
     use std::io::Read as _;
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
+    let opened = match std::fs::File::open(path) {
+        Ok(opened) => opened,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(source) => {
             return Err(Error::Unreadable {
-                path: path.to_owned(),
+                file: file.clone(),
                 source,
             });
         }
     };
     let mut read = Vec::new();
-    file.take(LARGEST + 1)
+    opened
+        .take(LARGEST + 1)
         .read_to_end(&mut read)
         .map_err(|source| Error::Unreadable {
-            path: path.to_owned(),
+            file: file.clone(),
             source,
         })?;
     if read.len() as u64 > LARGEST {
-        return Err(Error::TooLarge {
-            path: path.to_owned(),
-        });
+        return Err(Error::TooLarge { file: file.clone() });
     }
     Ok(Some(read))
 }
@@ -280,15 +328,15 @@ pub struct Databases {
 }
 
 impl Database {
-    /// The database at `path`: empty where there is none.
-    fn read(path: &Path) -> Result<Self, Error> {
+    /// The database of `source`, at `path`: empty where there is none.
+    fn read(path: &Path, source: &Source) -> Result<Self, Error> {
         let mut database = Self::default();
-        let Some(bytes) = bytes(path)? else {
+        let Some(bytes) = bytes(path, &File::Database(source.clone()))? else {
             return Ok(database);
         };
-        let damaged = |source| Error::Damaged {
-            path: path.to_owned(),
-            source,
+        let damaged = |why| Error::Damaged {
+            database: source.clone(),
+            source: why,
         };
         let table = gvdb::read(&bytes).map_err(damaged)?;
         database.endianness = Some(table.endianness());
@@ -320,7 +368,7 @@ impl Databases {
             .sources
             .iter()
             .map(|source| {
-                Database::read(&places.database(source)).unwrap_or_else(|error| {
+                Database::read(&places.database(source), source).unwrap_or_else(|error| {
                     unread.push(error);
                     Database::default()
                 })
@@ -365,7 +413,7 @@ mod tests {
     use atomos_error::said;
     use proptest::prelude::*;
 
-    use super::{Databases, Error, Places, Profile, Source};
+    use super::{Databases, Error, File, Places, Profile, Source};
     use crate::gvdb::tests::{Entry, file};
 
     /// Places under `root`, for user 1000.
@@ -580,7 +628,7 @@ mod tests {
         let profile = Profile::read("user-db:user\nsystem-db:site").expect("a profile");
         let (databases, error) = unread(&profile, &places);
         assert!(
-            matches!(&error, Error::Damaged { path, .. } if *path == places.database(&site)),
+            matches!(&error, Error::Damaged { database, .. } if *database == site),
             "{}",
             said(&error)
         );
@@ -660,7 +708,7 @@ mod tests {
         write(&below.config, "a file");
         let (databases, error) = unread(&profile, &below);
         assert!(
-            matches!(&error, Error::Unreadable { path, .. } if path.ends_with("plain/dconf/user")),
+            matches!(&error, Error::Unreadable { file: File::Database(database), .. } if *database == user),
             "{}",
             said(&error)
         );
@@ -681,11 +729,73 @@ mod tests {
         file.set_len(super::LARGEST + 1).expect("lengthened");
         let (databases, error) = unread(&Profile::standard(), &places);
         assert!(
-            matches!(&error, Error::TooLarge { path: large } if *large == path),
+            matches!(&error, Error::TooLarge { file: File::Database(Source::User(name)) } if name == "user"),
             "{}",
             said(&error)
         );
         assert_eq!(databases.value("/a"), None);
+    }
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- a system profile, the
+    /// profile `DCONF_PROFILE` names by a path, and the person's and the
+    /// site's databases, each unreadable, too large or damaged. Oracle: the
+    /// journal's content rule (CONTRIBUTING §12d): a database is named by
+    /// the profile's line for it and the named profile by the variable,
+    /// never by a path below the person's home; a system profile by its
+    /// path.
+    #[test]
+    fn a_dconf_file_is_named_by_what_it_is_never_by_a_path_below_the_home() {
+        let root = tempfile::tempdir().expect("a directory");
+        let mut places = places(root.path());
+        let mandatory = root.path().join("run/dconf/user/1000");
+        write(&mandatory, b"\xff");
+        let error = places.profile().expect_err("unreadable");
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "the dconf profile {} could not be read",
+                mandatory.display()
+            )
+        );
+        std::fs::remove_file(&mandatory).expect("removed");
+        // A directory where the named profile's file is: opened, not read.
+        let named = root.path().join("home/profile");
+        std::fs::create_dir_all(&named).expect("a directory in its place");
+        places.named = Some(named.display().to_string());
+        let error = places.profile().expect_err("unreadable");
+        assert_eq!(
+            error.to_string(),
+            "the dconf profile DCONF_PROFILE names could not be read"
+        );
+        let profile = Profile::read("user-db:user\nsystem-db:site").expect("a profile");
+        let user = places.database(&Source::User("user".to_owned()));
+        std::fs::create_dir_all(&user).expect("a directory in its place");
+        write(
+            &places.database(&Source::System("site".to_owned())),
+            "not a database",
+        );
+        let (_, errors) = Databases::read(&profile, &places);
+        let told: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            told,
+            [
+                "the dconf database user-db:user could not be read",
+                "the dconf database system-db:site is damaged"
+            ]
+        );
+        std::fs::remove_dir(&user).expect("removed");
+        write(&user, "");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&user)
+            .expect("opened")
+            .set_len(super::LARGEST + 1)
+            .expect("lengthened");
+        let (_, error) = unread(&Profile::standard(), &places);
+        assert_eq!(
+            error.to_string(),
+            "the dconf database user-db:user is larger than a dconf file is"
+        );
     }
 
     #[test]

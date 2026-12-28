@@ -216,9 +216,8 @@ fn run() -> Result<Infallible, Error> {
     say(
         Priority::Info,
         &format!(
-            "serving {} notification(s) from {}",
-            store.notifications().len(),
-            path.display()
+            "serving {} notification(s) from the notifications' record",
+            store.notifications().len()
         ),
     );
     let mut daemon = Daemon {

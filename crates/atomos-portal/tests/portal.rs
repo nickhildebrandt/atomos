@@ -868,12 +868,9 @@ fn a_database_that_cannot_be_read_holds_nothing_the_site_s_is_kept_and_said() {
         "{journal}"
     );
     assert!(
-        journal
-            .contains("<4>atomos-portal: a dconf database is read as empty: the dconf database "),
-        "{journal}"
-    );
-    assert!(
-        journal.contains("/.config/dconf/user is damaged"),
+        journal.contains(
+            "<4>atomos-portal: a dconf database is read as empty: the dconf database user-db:user is damaged: "
+        ),
         "{journal}"
     );
 }
@@ -971,13 +968,27 @@ fn trash_file(client: &mut Connection, file: OwnedFd) -> Value {
     answer(client, &call)
 }
 
+/// The journal's lines that say a trashing, each as it is written.
+fn trashings(journal: &str) -> Vec<&str> {
+    journal
+        .lines()
+        .filter(|line| line.contains("trash"))
+        .collect()
+}
+
+/// Verifies: REQ-SEC-250. Technique: scenario -- a document of a rare
+/// word's name trashed twice, the second numbered in the trash. Oracle:
+/// the Trash specification 1.0 (its place and record), and the journal's
+/// content rule (D-20261225-0413 as the coordinator reads it): the entry
+/// says who trashed a file, and no word of the file's name stands in any
+/// entry.
 #[test]
 fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
     let mut bus = Bus::start("portal");
     let home = directory();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
-    let path = document(home.path(), "report one.pdf");
+    let path = document(home.path(), "quillwort one.pdf");
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -987,27 +998,40 @@ fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
     let trash = home.path().join(".local/share/Trash");
     assert!(!path.exists());
     assert_eq!(
-        std::fs::read_to_string(trash.join("files/report one.pdf")).expect("there"),
+        std::fs::read_to_string(trash.join("files/quillwort one.pdf")).expect("there"),
         "text"
     );
     let record =
-        std::fs::read_to_string(trash.join("info/report one.pdf.trashinfo")).expect("a record");
+        std::fs::read_to_string(trash.join("info/quillwort one.pdf.trashinfo")).expect("a record");
     let escaped = path.display().to_string().replace(' ', "%20");
     assert!(
         record.starts_with(&format!("[Trash Info]\nPath={escaped}\nDeletionDate=")),
         "{record}"
     );
     // A second of the name is numbered.
-    let again = document(home.path(), "report one.pdf");
+    let again = document(home.path(), "quillwort one.pdf");
     let file = std::fs::File::open(&again).expect("opened");
     assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(1));
-    assert!(trash.join("files/report one (2).pdf").exists());
+    assert!(trash.join("files/quillwort one (2).pdf").exists());
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    assert!(
-        journal.contains("<6>atomos-portal: the host trashed a file\n"),
+    assert_eq!(
+        trashings(&journal),
+        [
+            "<6>atomos-portal: the host trashed a file",
+            "<6>atomos-portal: the host trashed a file"
+        ],
         "{journal}"
     );
+    let named: Vec<&str> = journal
+        .lines()
+        .filter(|line| {
+            ["quillwort", ".pdf", "Documents"]
+                .iter()
+                .any(|part| line.contains(part))
+        })
+        .collect();
+    assert_eq!(named, Vec::<&str>::new(), "{journal}");
 }
 
 #[test]
@@ -1033,9 +1057,12 @@ fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
     assert_eq!(std::fs::read_to_string(&kept).expect("still there"), "text");
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    assert!(journal.contains("<5>atomos-portal: the host asked to trash a file, and it was not: the descriptor is opened for writing alone"), "{journal}");
-    assert!(
-        journal.contains("is no longer the file handed over"),
+    assert_eq!(
+        trashings(&journal),
+        [
+            "<5>atomos-portal: the host asked to trash a file, and it was not: the descriptor is opened for writing alone",
+            "<5>atomos-portal: the host asked to trash a file, and it was not: the file's name is no longer the file handed over, or its directory cannot be opened"
+        ],
         "{journal}"
     );
 }
@@ -1167,8 +1194,9 @@ fn a_program_started_from_a_terminal_is_the_host() {
     assert!(!path.exists());
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    assert!(
-        journal.contains("<6>atomos-portal: the host trashed a file\n"),
+    assert_eq!(
+        trashings(&journal),
+        ["<6>atomos-portal: the host trashed a file"],
         "{journal}"
     );
 }
