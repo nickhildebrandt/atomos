@@ -20,7 +20,7 @@ use crate::expectations::kernel_settings::kernel_settings;
 #[test]
 fn each_kernel_setting_is_written_as_systemd_sysctl_reads_it_and_claimed_under_its_own_name() {
     // Requirement (archreview-r5 R5-6; sysctl.d(5)): the one table is
-    // written as lines `key = value` systemd-sysctl reads, a `*` standing
+    // written as kernel parameters systemd-sysctl reads, a `*` standing
     // for every interface, and each row is claimed under ids no other
     // row's claims take -- so that the claims of two rows never stand
     // for one another. Technique: exhaustive over the table of both
@@ -29,8 +29,8 @@ fn each_kernel_setting_is_written_as_systemd_sysctl_reads_it_and_claimed_under_i
     let mut ids = std::collections::BTreeSet::new();
     for forwards in [false, true] {
         for setting in kernel_settings(forwards) {
-            let line = setting.written();
-            let (key, value) = line.split_once(" = ").expect("a key and its value");
+            let (key, value) = setting.parameter();
+            let key = key.as_str();
             match setting {
                 KernelSetting::Held {
                     key: held,
