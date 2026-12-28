@@ -183,6 +183,12 @@ pub enum Rule<'a> {
     /// A process of the person in front of the machine: its session in
     /// the foreground of a seat, opened at the machine.
     ActiveLocalSession,
+    /// The user of an active local session: a user one of whose sessions,
+    /// whichever -- a text console's as well as the desktop's --, is in the
+    /// foreground of a seat and opened at the machine. The person in front,
+    /// whichever session their process is placed in: a rule of the user
+    /// alone, which reads nothing of the process.
+    ActiveLocalUser,
 }
 
 impl Rule<'_> {
@@ -190,7 +196,7 @@ impl Rule<'_> {
     /// user.
     #[must_use]
     pub fn reads_the_process(&self) -> bool {
-        !matches!(self, Self::AnyUser | Self::User(_))
+        !matches!(self, Self::AnyUser | Self::User(_) | Self::ActiveLocalUser)
     }
 }
 
