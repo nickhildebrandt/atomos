@@ -40,6 +40,7 @@ use atomos_cryptography::tls::Fingerprint;
 use atomos_escl_simulator::Faults;
 use atomos_json::{Value, json};
 use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_testd::values::Named;
 
 pub(crate) use self::standing::serve;
 
@@ -53,42 +54,6 @@ const PAGE: usize = 512 * 1024;
 
 /// After how many bytes of its page a held scanner holds it in flight.
 pub(crate) const HELD_AFTER: usize = 64 * 1024;
-
-/// A scanner as the test names it: its address and prefix on the card, and
-/// whether its pages are held in flight.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Named {
-    /// Its address.
-    pub(crate) address: Ipv4Addr,
-    /// The length of its network's prefix.
-    pub(crate) prefix: u8,
-    /// Whether its pages are held after [`HELD_AFTER`] bytes.
-    pub(crate) held: bool,
-}
-
-impl Named {
-    /// The scanner `word` names: `<address>/<prefix>`, and `:held` after it
-    /// for one whose pages are held -- none for anything else, a prefix
-    /// longer than an IPv4 address's among it.
-    pub(crate) fn read(word: &str) -> Option<Self> {
-        let (place, held) = match word.strip_suffix(":held") {
-            Some(place) => (place, true),
-            None => (word, false),
-        };
-        let (address, prefix) = place.split_once('/')?;
-        let prefix: u8 = prefix.parse().ok().filter(|prefix| *prefix <= 32)?;
-        Some(Self {
-            address: address.parse().ok()?,
-            prefix,
-            held,
-        })
-    }
-
-    /// Its address as `ip` takes it: `<address>/<prefix>`.
-    pub(crate) fn on_card(self) -> String {
-        format!("{}/{}", self.address, self.prefix)
-    }
-}
 
 /// An order the test gives on the standard input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -265,21 +230,6 @@ pub(crate) fn standing(
     })
 }
 
-/// What `serve-scanners` is told: the card, and each scanner.
-///
-/// # Errors
-///
-/// How it is called, where `arguments` are not that.
-pub(crate) fn told(arguments: &[String]) -> Result<(&str, Vec<Named>), String> {
-    let usage = || "serve-scanners <card> <address>/<prefix>[:held]...".to_owned();
-    let (card, scanners) = arguments.split_first().ok_or_else(usage)?;
-    let named: Option<Vec<Named>> = scanners.iter().map(|word| Named::read(word)).collect();
-    match named {
-        Some(named) if !named.is_empty() => Ok((card.as_str(), named)),
-        _ => Err(usage()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
@@ -287,7 +237,7 @@ mod tests {
     use atomos_json::json;
     use proptest::prelude::*;
 
-    use super::{HELD_AFTER, Named, Order, faults, model, page, stamped, standing, told, uuid};
+    use super::{HELD_AFTER, Named, Order, faults, model, page, stamped, standing, uuid};
 
     // Requirement: `serve-scanners` reads each scanner as
     // `<address>/<prefix>`, `:held` after it for one whose pages are held,
@@ -329,29 +279,6 @@ mod tests {
             "",
         ] {
             assert_eq!(Named::read(not_one), None, "{not_one}");
-        }
-    }
-
-    // Requirement: `serve-scanners` is told a card and at least one
-    // scanner, and says its usage otherwise. Technique: partition -- a
-    // card and two scanners; nothing; a card alone; a scanner that does not
-    // read. Oracle: specification, the usage line.
-    #[test]
-    fn the_card_and_at_least_one_scanner_are_told() {
-        let words = |words: &[&str]| -> Vec<String> {
-            words.iter().map(|word| (*word).to_owned()).collect()
-        };
-        let arguments = words(&["scan0", "10.231.0.11/24", "10.231.0.12/24:held"]);
-        let (card, named) = told(&arguments).expect("told");
-        assert_eq!(card, "scan0");
-        assert_eq!(named.len(), 2);
-        assert!(named[1].held);
-        for not_told in [&[][..], &["scan0"], &["scan0", "10.231.0.11/24", "nowhere"]] {
-            assert_eq!(
-                told(&words(not_told)).err().as_deref(),
-                Some("serve-scanners <card> <address>/<prefix>[:held]..."),
-                "{not_told:?}"
-            );
         }
     }
 

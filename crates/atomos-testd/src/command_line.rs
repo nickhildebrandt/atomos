@@ -1,0 +1,1626 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The test daemon's command line, `atomos-testd COMMAND`: its tree in
+//! `atomos-arguments`' model, read before anything starts (the owner,
+//! 2026-12-23, D-20261223-0659-4), so that `--help` and `--version` are
+//! answered as every program of atomos answers them and a refused command
+//! line is said in GNU's words with the usage status, 2.
+//!
+//! A test image's unit starts it as `verify`, which answers the claims of
+//! the expectations file and then serves its line; every other command is
+//! the daemon run again -- by a prober inside a network's namespace, by
+//! socat for one request, by a claim's script, by a breaker, by a QEMU
+//! test -- as a server, a client, a flood or a reader of the journal. Each
+//! is described in [`docs/boot/testd.md`](../../../docs/boot/testd.md).
+//! Words handed on to another program -- `journalctl`'s, a command run
+//! after a step -- stand after `--`, GNU's end of options.
+//!
+//! The kinds of the words are read where the tree reads them: an IPv4
+//! address, a number and a frame in hexadecimal here, a closed list's word,
+//! a scanner, a device's announcement and the others in [`crate::values`].
+
+use std::ffi::OsStr;
+use std::net::Ipv4Addr;
+use std::num::{NonZeroU64, NonZeroUsize};
+use std::str::FromStr;
+
+use atomos_arguments::{
+    Argument, Arity, Command, Exit, FAILURE, Flag, FromArgument, Kind, Operand, Order, Program,
+    Relation, SUCCESS, USAGE, Unreadable,
+};
+
+use crate::values::{
+    Announcement, Exception, Flood, Layer, Listened, Method, Named, Parameters, ProcessId,
+    Protocol, Served, Started, State, Within,
+};
+
+/// The test daemon's command line.
+pub static COMMAND_LINE: Program = Program {
+    root: &ROOT,
+    usage: USAGE.status,
+    exits: &EXITS,
+};
+
+/// What every command ends with: done, and every claim, answer or step
+/// held; failed, something asked did not hold or could not be done; or its
+/// command line refused.
+static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
+
+/// The program.
+static ROOT: Command = Command {
+    description: "Answers the claims the build derived from a test machine's configuration, a \
+                  line each on its standard output, and then serves its line (verify); and is \
+                  run again as each other command, by a prober in a network's namespace, by \
+                  socat for one request, by a claim's script, a breaker or a test. It is in \
+                  test images only; their unit atomos-testd.service starts it.",
+    commands: &[
+        &VERIFY,
+        &SERVE_DHCP,
+        &LISTEN,
+        &SERVE_DNS,
+        &SERVE_UPDATE,
+        &SERVE_PROVIDER,
+        &SERVE_PAGE,
+        &ASK_TIME,
+        &ASK_NTS,
+        &SERVE_SCANNERS,
+        &ASK_SCANNER,
+        &ASK_SIGNER,
+        &JOURNAL_CURSOR,
+        &JOURNAL_SAYS,
+        &READ_JOURNAL,
+        &CONFINEMENT,
+        &SERVICE_MANAGER,
+        &SERVE_TIME,
+        &XDP_STOPPED,
+        &AUDIT_TLS,
+        &AUDIT_SSH,
+        &IDENTIFY_SSH,
+        &HORIZON,
+        &AIR,
+        &TIME_CONNECTIONS,
+        &SEND_SYN,
+        &WATCH_SEGMENTS,
+        &FLOOD_DISCOVERIES,
+        &ANNOUNCE,
+        &HEAR_REFLECTIONS,
+        &FLOOD_ANNOUNCEMENTS,
+        &READ_COST,
+        &ATTACH_PPP,
+        &HOLD_THREADS,
+        &FILL_MEMORY,
+        &FLOOD_SYNS,
+        &MARK_UNSYNCHRONISED,
+        &STEER_AHEAD,
+        &ASK_PAGE,
+        &ASK_FROM_VLAN,
+        &CARD_RETURNED,
+        &XDP_CARRY,
+        &GRANT_DEVICE,
+        &HELD_BACK,
+        &IO_URING,
+        &LOAD_PROFILES,
+        &MANAGER_OUT_OF_REACH,
+        &MANAGER_REACHED,
+        &TRACE_REST,
+        &XDP_UNCARRY,
+        &UNLINK,
+        &VXLAN,
+        &WEIGHED,
+    ],
+    exits: &EXITS,
+    ..Command::named("atomos-testd", "Answer a test machine's claims")
+};
+
+/// An IPv4 address, as `ADDRESS`.
+const fn address(name: &'static str) -> Argument {
+    Argument::new(name, Kind::Text).read_as::<Parsed<Ipv4Addr>>()
+}
+
+/// A port, a number up to 65535.
+const fn port(name: &'static str) -> Argument {
+    Argument::new(name, Kind::Number).read_as::<u16>()
+}
+
+/// `verify [CLAIMS]`.
+pub static VERIFY: Command = Command {
+    description: "Reads the claims file -- /usr/lib/atomos/expectations where none is named -- \
+                  answers each claim, a line each and a summary; breaks and mends what held \
+                  where the boot asks it; probes another machine where it was handed one; and \
+                  then serves the line protocol of docs/boot/testd.md on its standard input \
+                  and output. Ends 0 where every claim, the breaking run and the probe held.",
+    operands: &[Operand::new(
+        Argument::new("CLAIMS", Kind::Path),
+        Arity::Optional,
+        "the claims file",
+    )],
+    exits: &EXITS,
+    ..Command::named("verify", "Answer the claims, then serve the daemon's line")
+};
+
+/// `serve-dhcp DEVICE OWN ADDRESS PREFIX TAKEN [ROUTE]...`.
+pub static SERVE_DHCP: Command = Command {
+    description: "Serves DHCP on DEVICE from OWN, handing out ADDRESS with PREFIX, and writes \
+                  the lease taken to TAKEN: the network a machine joins, or a breaker's rogue \
+                  server. Where ROUTE words follow -- classless, microsoft or classful, then \
+                  each route's network -- it says those routes beside its router.",
+    operands: &[
+        Operand::new(
+            Argument::new("DEVICE", Kind::Text),
+            Arity::One,
+            "the card it serves on",
+        ),
+        Operand::new(address("OWN"), Arity::One, "the server's own address"),
+        Operand::new(address("ADDRESS"), Arity::One, "the address handed out"),
+        Operand::new(
+            Argument::new("PREFIX", Kind::Number).read_as::<u8>(),
+            Arity::One,
+            "the length of its network's prefix",
+        ),
+        Operand::new(
+            Argument::new("TAKEN", Kind::Path),
+            Arity::One,
+            "the file the lease taken is written to",
+        ),
+        Operand::new(
+            Argument::new("ROUTE", Kind::Text),
+            Arity::Any,
+            "the routes' carrier, then each route's network",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("serve-dhcp", "Serve DHCP on a card")
+};
+
+/// `listen ADDRESS [PORT]...`.
+pub static LISTEN: Command = Command {
+    description: "Listens at ADDRESS on each PORT until stopped: a TCP connection taken and \
+                  closed, a UDP datagram sent back.",
+    operands: &[
+        Operand::new(address("ADDRESS"), Arity::One, "the address listened at"),
+        Operand::new(
+            Argument::new("PORT", Kind::Text).read_as::<Listened>(),
+            Arity::Any,
+            "a port, tcp/NUMBER or udp/NUMBER",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("listen", "Listen on ports")
+};
+
+/// `serve-dns --certificate`.
+pub static CERTIFICATE: Flag =
+    Flag::long("certificate", "answer over TLS too, with this certificate")
+        .takes(Argument::new("FILE", Kind::Path));
+
+/// `serve-dns --key`.
+pub static KEY: Flag =
+    Flag::long("key", "the certificate's private key").takes(Argument::new("FILE", Kind::Path));
+
+/// `serve-dns [--certificate=FILE --key=FILE] ADDRESS ZONE`.
+pub static SERVE_DNS: Command = Command {
+    description: "Answers DNS at ADDRESS from the world's zone in ZONE, over UDP and TCP, and \
+                  over TLS too where a certificate and its key are given: the world's resolver.",
+    flags: &[&CERTIFICATE, &KEY],
+    operands: &[
+        Operand::new(address("ADDRESS"), Arity::One, "the address it answers at"),
+        Operand::new(
+            Argument::new("ZONE", Kind::Path),
+            Arity::One,
+            "the world's zone",
+        ),
+    ],
+    relations: &[
+        Relation::Requires(&CERTIFICATE, &KEY),
+        Relation::Requires(&KEY, &CERTIFICATE),
+    ],
+    exits: &EXITS,
+    ..Command::named("serve-dns", "Serve the world's resolver")
+};
+
+/// `serve-update AT DIRECTORY`.
+pub static SERVE_UPDATE: Command = Command {
+    description: "Serves the zone of the provider whose terms DIRECTORY holds over DNS over \
+                  TLS at AT, an address and a port, taking its updates.",
+    operands: &[
+        Operand::new(
+            Argument::new("AT", Kind::Text),
+            Arity::One,
+            "the address and port, ADDRESS:PORT",
+        ),
+        Operand::new(
+            Argument::new("DIRECTORY", Kind::Path),
+            Arity::One,
+            "the provider's directory",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("serve-update", "Serve a provider's zone")
+};
+
+/// `serve-provider --address`.
+pub static PROVIDER_ADDRESS: Flag = Flag::long(
+    "address",
+    "answer with the address the request came from wherever else it asks",
+);
+
+/// `serve-provider [--address] AT DIRECTORY`.
+pub static SERVE_PROVIDER: Command = Command {
+    description: "Serves the HTTPS of the provider whose terms DIRECTORY holds at AT, an \
+                  address and a port, under the world's certificate and its key written beside \
+                  the terms: dyndns2's update, and with --address the address a request came \
+                  from.",
+    flags: &[&PROVIDER_ADDRESS],
+    operands: &[
+        Operand::new(
+            Argument::new("AT", Kind::Text),
+            Arity::One,
+            "the address and port, ADDRESS:PORT",
+        ),
+        Operand::new(
+            Argument::new("DIRECTORY", Kind::Path),
+            Arity::One,
+            "the provider's directory",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("serve-provider", "Serve a provider's HTTPS")
+};
+
+/// `serve-page AT DIRECTORY`.
+pub static SERVE_PAGE: Command = Command {
+    description: "Serves the world's pages the file pages in DIRECTORY holds over HTTPS at AT, \
+                  an address and a port, under the world's certificate and its key written \
+                  beside them.",
+    operands: &[
+        Operand::new(
+            Argument::new("AT", Kind::Text),
+            Arity::One,
+            "the address and port, ADDRESS:PORT",
+        ),
+        Operand::new(
+            Argument::new("DIRECTORY", Kind::Path),
+            Arity::One,
+            "the directory of the world's pages",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("serve-page", "Serve the world's pages")
+};
+
+/// `ask-time ADDRESS`.
+pub static ASK_TIME: Command = Command {
+    description: "Asks the clock at ADDRESS for the time over NTP, as a client asks it.",
+    operands: &[Operand::new(
+        address("ADDRESS"),
+        Arity::One,
+        "the clock's address",
+    )],
+    exits: &EXITS,
+    ..Command::named("ask-time", "Ask a clock for the time")
+};
+
+/// `ask-nts ADDRESS NAME PORT ROOTS`.
+pub static ASK_NTS: Command = Command {
+    description: "Asks the clock at ADDRESS over NTS for NAME, its keys agreed on PORT, \
+                  trusting the roots ROOTS holds alone, and says what it answered.",
+    operands: &[
+        Operand::new(address("ADDRESS"), Arity::One, "the clock's address"),
+        Operand::new(
+            Argument::new("NAME", Kind::Text),
+            Arity::One,
+            "the name its certificate is for",
+        ),
+        Operand::new(port("PORT"), Arity::One, "the key exchange's port"),
+        Operand::new(
+            Argument::new("ROOTS", Kind::Path),
+            Arity::One,
+            "the roots trusted",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("ask-nts", "Ask a clock over NTS")
+};
+
+/// `serve-scanners CARD SCANNER...`.
+pub static SERVE_SCANNERS: Command = Command {
+    description: "Stands up each SCANNER on CARD, published by multicast DNS, and does the \
+                  orders standard input gives -- move N ADDRESS/PREFIX, link up, link down -- \
+                  until it ends.",
+    operands: &[
+        Operand::new(
+            Argument::new("CARD", Kind::Text),
+            Arity::One,
+            "the card they stand on",
+        ),
+        Operand::new(
+            Argument::new("SCANNER", Kind::Text).read_as::<Named>(),
+            Arity::Some,
+            "a scanner, ADDRESS/PREFIX, and :held after it for one whose pages are held",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("serve-scanners", "Stand up network scanners")
+};
+
+/// `ask-scanner --more`.
+pub static MORE: Flag = Flag::long("more", "ask for every reply, not the first alone");
+
+/// `ask-scanner --close-after`.
+pub static CLOSE_AFTER: Flag =
+    Flag::long("close-after", "close the connection after BYTES of a page")
+        .takes(Argument::new("BYTES", Kind::Number).read_as::<usize>());
+
+/// `ask-scanner [--more] [--close-after=BYTES] SOCKET METHOD [PARAMETERS]`.
+pub static ASK_SCANNER: Command = Command {
+    description: "Calls METHOD of the scan service at SOCKET as an app calls it, and says every \
+                  reply on a line, each page read from its descriptor.",
+    flags: &[&MORE, &CLOSE_AFTER],
+    operands: &[
+        Operand::new(
+            Argument::new("SOCKET", Kind::Path),
+            Arity::One,
+            "the service's socket",
+        ),
+        Operand::new(
+            Argument::new("METHOD", Kind::Text).read_as::<Method>(),
+            Arity::One,
+            "the method, by its own name",
+        ),
+        Operand::new(
+            Argument::new("PARAMETERS", Kind::Text).read_as::<Parameters>(),
+            Arity::Optional,
+            "its parameters, a JSON object",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("ask-scanner", "Ask the scan service")
+};
+
+/// The file the key `early` makes is kept in, and `late` reads.
+const KEPT: Operand = Operand::new(
+    Argument::new("KEPT", Kind::Path),
+    Arity::One,
+    "the kept key's file",
+);
+
+/// `ask-signer early KEPT`.
+pub static EARLY: Command = Command {
+    description: "Makes the journal's anchor key, keeps it in KEPT, and has this boot's start \
+                  signed by it in the moment.",
+    operands: &[KEPT],
+    exits: &EXITS,
+    ..Command::named("early", "Ask in the moment")
+};
+
+/// `ask-signer late KEPT`.
+pub static LATE: Command = Command {
+    description: "Checks the key KEPT holds and asks for a signature once the moment has ended, \
+                  which the TPM refuses.",
+    operands: &[KEPT],
+    exits: &EXITS,
+    ..Command::named("late", "Ask after the moment")
+};
+
+/// `ask-signer stranger`.
+pub static STRANGER: Command = Command {
+    description: "Asks for a key as a unit admitted to nothing, which is refused.",
+    exits: &EXITS,
+    ..Command::named("stranger", "Ask as a unit admitted to nothing")
+};
+
+/// `ask-signer (early KEPT | late KEPT | stranger)`.
+pub static ASK_SIGNER: Command = Command {
+    description: "Asks the device signer as one of the test's units asks it, each answer a \
+                  line beginning SIGNER; ends 0 where each answer is the one expected.",
+    commands: &[&EARLY, &LATE, &STRANGER],
+    exits: &EXITS,
+    ..Command::named("ask-signer", "Ask the device signer")
+};
+
+/// `journal-cursor`.
+pub static JOURNAL_CURSOR: Command = Command {
+    description: "Says the cursor of the journal's last entry, read whole, for a read of what \
+                  comes after it.",
+    exits: &EXITS,
+    ..Command::named("journal-cursor", "Say where the journal ends")
+};
+
+/// `journal-says --within`.
+pub static WITHIN: Flag = Flag::long(
+    "within",
+    "read again for SECONDS at most, a day at most; none where not given",
+)
+.takes(Argument::new("SECONDS", Kind::Number).read_as::<Within>());
+
+/// `journal-says --contains`.
+pub static CONTAINS: Flag = Flag::long(
+    "contains",
+    "a line that holds TEXT; each given, all of them",
+)
+.takes(Argument::new("TEXT", Kind::Text))
+.repeated();
+
+/// `journal-says --line`.
+pub static LINE: Flag =
+    Flag::long("line", "a line that is TEXT, whole").takes(Argument::new("TEXT", Kind::Text));
+
+/// `journal-says [--within=SECONDS] (--contains=TEXT... | --line=TEXT) [--] [ARGUMENT]...`.
+pub static JOURNAL_SAYS: Command = Command {
+    description: "Holds where journalctl with the arguments prints the line, read again until \
+                  it does: quiet where it does, saying what it read where it never did.",
+    flags: &[&WITHIN, &CONTAINS, &LINE],
+    operands: &[Operand::new(
+        Argument::new("ARGUMENT", Kind::Text),
+        Arity::Any,
+        "an argument of journalctl's, after --",
+    )],
+    relations: &[
+        Relation::Conflicts(&CONTAINS, &LINE),
+        Relation::AtLeastOne(&[&CONTAINS, &LINE]),
+    ],
+    exits: &EXITS,
+    ..Command::named("journal-says", "Wait for a line of the journal")
+};
+
+/// `read-journal [--] [ARGUMENT]...`.
+pub static READ_JOURNAL: Command = Command {
+    description: "Prints what journalctl with the arguments prints, read whole -- or nothing, \
+                  and fails, where every read left a journal file out.",
+    operands: &[Operand::new(
+        Argument::new("ARGUMENT", Kind::Text),
+        Arity::Any,
+        "an argument of journalctl's, after --",
+    )],
+    exits: &EXITS,
+    ..Command::named("read-journal", "Read the journal whole")
+};
+
+/// `confinement LAYER`.
+pub static CONFINEMENT: Command = Command {
+    description: "Lays LAYER on itself as a helper's is laid, without privileges, and says what \
+                  the kernel answered.",
+    operands: &[Operand::new(
+        Argument::choice::<Layer>("LAYER"),
+        Arity::One,
+        "the layer laid",
+    )],
+    exits: &EXITS,
+    ..Command::named("confinement", "Lay a helper's confinement")
+};
+
+/// The name of a unit a question of the manager's names.
+const NAME: Operand = Operand::new(Argument::new("NAME", Kind::Text), Arity::One, "the unit");
+
+/// `service-manager unit NAME`.
+pub static UNIT_QUESTION: Command = Command {
+    description: "Says the unit's object, the Unit interface's properties and its service's or \
+                  timer's own, as systemctl show writes them.",
+    operands: &[NAME],
+    exits: &EXITS,
+    ..Command::named("unit", "Describe a unit")
+};
+
+/// `service-manager list STATE PATTERN`.
+pub static LIST: Command = Command {
+    description: "Says each unit in STATE whose name matches PATTERN, a line each.",
+    operands: &[
+        Operand::new(
+            Argument::new("STATE", Kind::Text).read_as::<State>(),
+            Arity::One,
+            "an active state, as systemd names it",
+        ),
+        Operand::new(
+            Argument::new("PATTERN", Kind::Text),
+            Arity::One,
+            "a pattern of the units' names",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("list", "List units in a state")
+};
+
+/// `service-manager start NAME`.
+pub static START: Command = Command {
+    description: "Starts the unit and waits for its job's end.",
+    operands: &[NAME],
+    exits: &EXITS,
+    ..Command::named("start", "Start a unit")
+};
+
+/// `service-manager freeze NAME`.
+pub static FREEZE: Command = Command {
+    description: "Freezes the unit and says its freezer state after.",
+    operands: &[NAME],
+    exits: &EXITS,
+    ..Command::named("freeze", "Freeze a unit")
+};
+
+/// `service-manager thaw NAME`.
+pub static THAW: Command = Command {
+    description: "Thaws the unit and says its freezer state after.",
+    operands: &[NAME],
+    exits: &EXITS,
+    ..Command::named("thaw", "Thaw a unit")
+};
+
+/// `service-manager unit-of PID`.
+pub static UNIT_OF: Command = Command {
+    description: "Says the unit the process runs in, asked by its pidfd.",
+    operands: &[Operand::new(
+        Argument::new("PID", Kind::Number).read_as::<ProcessId>(),
+        Arity::One,
+        "the process",
+    )],
+    exits: &EXITS,
+    ..Command::named("unit-of", "Name a process's unit")
+};
+
+/// `service-manager QUESTION`.
+pub static SERVICE_MANAGER: Command = Command {
+    description: "Asks systemd's manager on the system bus through atomos's one client of it, \
+                  its answers written Name=value, as systemctl show writes them; a refusal is \
+                  said by its type first.",
+    commands: &[&UNIT_QUESTION, &LIST, &START, &FREEZE, &THAW, &UNIT_OF],
+    exits: &EXITS,
+    ..Command::named("service-manager", "Ask systemd's manager")
+};
+
+/// `serve-time ADDRESS...`.
+pub static SERVE_TIME: Command = Command {
+    description: "Hands the world's time servers' requests at each ADDRESS, NTP's and NTS key \
+                  exchange's, on to the servers once the world's clock was set.",
+    operands: &[Operand::new(
+        address("ADDRESS"),
+        Arity::Some,
+        "an address of a world's time server",
+    )],
+    exits: &EXITS,
+    ..Command::named("serve-time", "Serve the world's time")
+};
+
+/// The name of [`XDP_STOPPED`]: the daemon started again by the ingress
+/// claims, to make the runs of a frame in a process of its own.
+pub const STOPPED_RUNS: &str = "xdp-stopped";
+
+/// `xdp-stopped FRAME`.
+pub static XDP_STOPPED: Command = Command {
+    description: "Runs the ingress program on FRAME as standard input asks -- a line many or \
+                  ones -- in a process the daemon stops and continues.",
+    operands: &[Operand::new(
+        Argument::new("FRAME", Kind::Text).read_as::<Hexadecimal>(),
+        Arity::One,
+        "the frame, in hexadecimal",
+    )],
+    exits: &EXITS,
+    ..Command::named(STOPPED_RUNS, "Run the ingress program on a frame")
+};
+
+/// `audit-tls ADDRESS PORT NAME ROOT SERVED EXCEPTION`.
+pub static AUDIT_TLS: Command = Command {
+    description: "Says what the TLS server at ADDRESS and PORT shows a client for NAME, a \
+                  finding a line, a classical client let in where EXCEPTION is excepted; ends 0 \
+                  where there is none.",
+    operands: &[
+        Operand::new(address("ADDRESS"), Arity::One, "the server's address"),
+        Operand::new(port("PORT"), Arity::One, "its port"),
+        Operand::new(
+            Argument::new("NAME", Kind::Text),
+            Arity::One,
+            "the name asked for",
+        ),
+        Operand::new(
+            Argument::new("ROOT", Kind::Text),
+            Arity::One,
+            "the root trusted, or - for none",
+        ),
+        Operand::new(
+            Argument::choice::<Served>("SERVED"),
+            Arity::One,
+            "how the server is met",
+        ),
+        Operand::new(
+            Argument::choice::<Exception>("EXCEPTION"),
+            Arity::One,
+            "whether the project's declared exception lets a classical client in",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("audit-tls", "Audit a TLS server")
+};
+
+/// `audit-ssh ADDRESS PORT`.
+pub static AUDIT_SSH: Command = Command {
+    description: "Says what the SSH server at ADDRESS and PORT offers a client, a finding a \
+                  line; ends 0 where there is none.",
+    operands: &[
+        Operand::new(address("ADDRESS"), Arity::One, "the server's address"),
+        Operand::new(port("PORT"), Arity::One, "its port"),
+    ],
+    exits: &EXITS,
+    ..Command::named("audit-ssh", "Audit an SSH server")
+};
+
+/// `identify-ssh ADDRESS PORT`.
+pub static IDENTIFY_SSH: Command = Command {
+    description: "Says the identification the SSH server at ADDRESS and PORT sends every \
+                  client, where it names the software alone; where it names Debian or a \
+                  package's revision as well, each a line, and ends 1.",
+    operands: &[
+        Operand::new(address("ADDRESS"), Arity::One, "the server's address"),
+        Operand::new(port("PORT"), Arity::One, "its port"),
+    ],
+    exits: &EXITS,
+    ..Command::named("identify-ssh", "Say how an SSH server identifies itself")
+};
+
+/// `horizon --at`.
+pub static AT: Flag = Flag::long(
+    "at",
+    "from INSTANT, in seconds since the Unix epoch, not from now",
+)
+.takes(Argument::new("INSTANT", Kind::Text).read_as::<Parsed<i64>>());
+
+/// `horizon [--at=INSTANT] HOST PORT NAME ROOTS SECONDS`.
+pub static HORIZON: Command = Command {
+    description: "Holds where the certificate the server at HOST and PORT serves for NAME, \
+                  trusted by ROOTS, lasts SECONDS from now or the instant given, and prints its \
+                  end in seconds since the Unix epoch; says why not where not.",
+    flags: &[&AT],
+    operands: &[
+        Operand::new(
+            Argument::new("HOST", Kind::Text),
+            Arity::One,
+            "the server's host",
+        ),
+        Operand::new(port("PORT"), Arity::One, "its port"),
+        Operand::new(
+            Argument::new("NAME", Kind::Text),
+            Arity::One,
+            "the name its certificate is for",
+        ),
+        Operand::new(
+            Argument::new("ROOTS", Kind::Path),
+            Arity::One,
+            "the roots trusted",
+        ),
+        Operand::new(
+            Argument::new("SECONDS", Kind::Number).read_as::<NonZeroU64>(),
+            Arity::One,
+            "how long the certificate is to last",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("horizon", "Hold a certificate to its horizon")
+};
+
+/// `air LIST`.
+pub static AIR: Command = Command {
+    description: "Stands up the access point of every WLAN LIST names, bridged to the prober's \
+                  wire, and says where each is; a list that is not there names none.",
+    operands: &[Operand::new(
+        Argument::new("LIST", Kind::Path),
+        Arity::One,
+        "the list of access points",
+    )],
+    exits: &EXITS,
+    ..Command::named("air", "Stand up access points")
+};
+
+/// `time-connections ADDRESS PORT`.
+pub static TIME_CONNECTIONS: Command = Command {
+    description: "Says how long a TCP connection to ADDRESS and PORT takes, in microseconds, \
+                  the middle of several.",
+    operands: &[
+        Operand::new(address("ADDRESS"), Arity::One, "the address connected to"),
+        Operand::new(port("PORT"), Arity::One, "its port"),
+    ],
+    exits: &EXITS,
+    ..Command::named("time-connections", "Time connections")
+};
+
+/// `send-syn SOURCE SOURCE-PORT ADDRESS PORT`.
+pub static SEND_SYN: Command = Command {
+    description: "Sends one SYN from SOURCE and SOURCE-PORT, a source of its choosing, to \
+                  ADDRESS and PORT.",
+    operands: &[
+        Operand::new(address("SOURCE"), Arity::One, "the source's address"),
+        Operand::new(port("SOURCE-PORT"), Arity::One, "the source's port"),
+        Operand::new(address("ADDRESS"), Arity::One, "the address sent to"),
+        Operand::new(port("PORT"), Arity::One, "its port"),
+    ],
+    exits: &EXITS,
+    ..Command::named("send-syn", "Send a forged SYN")
+};
+
+/// `watch-segments ADDRESS PORT [--] COMMAND...`.
+pub static WATCH_SEGMENTS: Command = Command {
+    description: "Runs COMMAND once it watches the wire, and says the first TCP segment that \
+                  arrives for ADDRESS and PORT whole in hexadecimal, or none.",
+    operands: &[
+        Operand::new(address("ADDRESS"), Arity::One, "the address watched for"),
+        Operand::new(port("PORT"), Arity::One, "its port"),
+        Operand::new(
+            Argument::new("COMMAND", Kind::Text),
+            Arity::Some,
+            "the command run and its arguments, after --",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("watch-segments", "Watch for what answers a segment")
+};
+
+/// `flood-discoveries MANNER`.
+pub static FLOOD_DISCOVERIES: Command = Command {
+    description: "Floods DHCP discoveries for made-up hardware addresses, sent in MANNER, while \
+                  a client asks beside them, and says what answered.",
+    operands: &[Operand::new(
+        Argument::choice::<Flood>("MANNER"),
+        Arity::One,
+        "how the frames are sent",
+    )],
+    exits: &EXITS,
+    ..Command::named("flood-discoveries", "Flood DHCP discoveries")
+};
+
+/// A device's announcement, as a command line names it.
+const DEVICE: Argument = Argument::new("DEVICE", Kind::Text).read_as::<Announcement>();
+
+/// The protocol announced or heard by.
+const PROTOCOL: Operand = Operand::new(
+    Argument::choice::<Protocol>("PROTOCOL"),
+    Arity::One,
+    "multicast DNS or SSDP",
+);
+
+/// `announce PROTOCOL OWN DEVICE...`.
+pub static ANNOUNCE: Command = Command {
+    description: "Announces each DEVICE from OWN by PROTOCOL, and by SSDP answers each search \
+                  heard while they are there.",
+    operands: &[
+        PROTOCOL,
+        Operand::new(address("OWN"), Arity::One, "the address it announces from"),
+        Operand::new(
+            DEVICE,
+            Arity::Some,
+            "a device, LABEL,PORT,ADDRESS and ,gateway after it for a gateway",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("announce", "Announce devices")
+};
+
+/// `hear-reflections PROTOCOL OWN MACHINE MILLISECONDS`.
+pub static HEAR_REFLECTIONS: Command = Command {
+    description: "Hears at OWN, for MILLISECONDS, every datagram the machine at MACHINE sends \
+                  PROTOCOL's group, and says each.",
+    operands: &[
+        PROTOCOL,
+        Operand::new(address("OWN"), Arity::One, "the address it hears at"),
+        Operand::new(
+            address("MACHINE"),
+            Arity::One,
+            "the machine's address there",
+        ),
+        Operand::new(
+            Argument::new("MILLISECONDS", Kind::Number),
+            Arity::One,
+            "how long it hears",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("hear-reflections", "Hear what the reflector sends")
+};
+
+/// `flood-announcements OWN COUNT DEVICE`.
+pub static FLOOD_ANNOUNCEMENTS: Command = Command {
+    description: "Sends DEVICE's multicast DNS announcement from OWN COUNT times, and says how \
+                  many were sent and over how long.",
+    operands: &[
+        Operand::new(address("OWN"), Arity::One, "the address it floods from"),
+        Operand::new(
+            Argument::new("COUNT", Kind::Number).read_as::<u32>(),
+            Arity::One,
+            "how many announcements",
+        ),
+        Operand::new(DEVICE, Arity::One, "the device, LABEL,PORT,ADDRESS"),
+    ],
+    exits: &EXITS,
+    ..Command::named("flood-announcements", "Flood a device's announcements")
+};
+
+/// `read-cost UNDER READS SEED REPORT [START]...`.
+pub static READ_COST: Command = Command {
+    description: "Times what reading the files under UNDER costs, READS reads in an order SEED \
+                  draws, and each START cold -- a program to its end, a service to its \
+                  readiness, a window to its first frame -- and writes it to REPORT.",
+    operands: &[
+        Operand::new(
+            Argument::new("UNDER", Kind::Path),
+            Arity::One,
+            "where the files read are",
+        ),
+        Operand::new(
+            Argument::new("READS", Kind::Number).read_as::<NonZeroUsize>(),
+            Arity::One,
+            "how many reads",
+        ),
+        Operand::new(
+            Argument::new("SEED", Kind::Number),
+            Arity::One,
+            "the seed of the order",
+        ),
+        Operand::new(
+            Argument::new("REPORT", Kind::Path),
+            Arity::One,
+            "the report's file",
+        ),
+        Operand::new(
+            Argument::new("START", Kind::Text).read_as::<Started>(),
+            Arity::Any,
+            "PROGRAM[,ARGUMENT]..., service:UNIT or window:PERSON:PROGRAM[,ARGUMENT]...",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("read-cost", "Time reading the system from its slot")
+};
+
+/// `attach-ppp CARD`.
+pub static ATTACH_PPP: Command = Command {
+    description: "Drives the kernel's PPP as a PPPoE client drives it on CARD, up, saying each \
+                  step.",
+    operands: &[Operand::new(
+        Argument::new("CARD", Kind::Text),
+        Arity::One,
+        "the card a PPPoE session is connected on",
+    )],
+    exits: &EXITS,
+    ..Command::named("attach-ppp", "Attach PPP to a session")
+};
+
+/// `hold-threads MOST`.
+pub static HOLD_THREADS: Command = Command {
+    description: "Holds threads, up to MOST, until stopped: the thread bomb's attack.",
+    operands: &[Operand::new(
+        Argument::new("MOST", Kind::Number).read_as::<usize>(),
+        Arity::One,
+        "how many threads at most",
+    )],
+    exits: &EXITS,
+    ..Command::named("hold-threads", "Hold threads")
+};
+
+/// `fill-memory --held`.
+pub static HELD: Flag = Flag::long(
+    "held",
+    "hold MEBIBYTES of its own memory and no more, until stopped: a service's working set \
+     within its own bound, beside an attack",
+)
+.takes(Argument::new("MEBIBYTES", Kind::Number).read_as::<NonZeroUsize>());
+
+/// `fill-memory [--held=MEBIBYTES | FILE]`.
+pub static FILL_MEMORY: Command = Command {
+    description: "Fills its own memory until stopped or killed -- as much as --held says and no \
+                  more, where it is given -- or FILE, of a file system in memory, until the file \
+                  system refuses it: the memory bombs' attacks. A file and --held together are \
+                  refused.",
+    flags: &[&HELD],
+    operands: &[Operand::new(
+        Argument::new("FILE", Kind::Path),
+        Arity::Optional,
+        "the file filled",
+    )],
+    exits: &EXITS,
+    ..Command::named("fill-memory", "Fill memory")
+};
+
+/// `flood-syns OWN ADDRESS PORT`.
+pub static FLOOD_SYNS: Command = Command {
+    description: "Floods forged SYNs from OWN's network to ADDRESS and PORT while a client \
+                  connects beside them, and says what the machine answered.",
+    operands: &[
+        Operand::new(address("OWN"), Arity::One, "the address it floods from"),
+        Operand::new(address("ADDRESS"), Arity::One, "the address flooded"),
+        Operand::new(port("PORT"), Arity::One, "its port"),
+    ],
+    exits: &EXITS,
+    ..Command::named("flood-syns", "Flood forged SYNs")
+};
+
+/// `mark-unsynchronised`.
+pub static MARK_UNSYNCHRONISED: Command = Command {
+    description: "Marks the kernel's clock unsynchronised where it stands, never stepped: what \
+                  a claim that needs the clock not set has the daemon do.",
+    exits: &EXITS,
+    ..Command::named("mark-unsynchronised", "Mark the clock unsynchronised")
+};
+
+/// `steer-ahead SECONDS`.
+pub static STEER_AHEAD: Command = Command {
+    description: "Asks the time service's steerer as a synchronising process taken over would \
+                  ask it: the clock stepped the seconds ahead, marked synchronised, and its \
+                  time kept at once, each request and the steerer's answer said on a line of \
+                  its own on standard output; a steerer it cannot reach is its failure.",
+    operands: &[Operand::new(
+        Argument::new("SECONDS", Kind::Number),
+        Arity::One,
+        "how far ahead the clock is stepped, in seconds",
+    )],
+    exits: &EXITS,
+    ..Command::named(
+        "steer-ahead",
+        "Ask the steerer as a taken-over synchroniser",
+    )
+};
+
+/// The words of a command its tree does not yet declare word by word: each
+/// as it stands, read by the command's own reader in the daemon.
+const WORDS: &[Operand] = &[Operand::new(
+    Argument::new("WORD", Kind::Text),
+    Arity::Any,
+    "a word the command reads itself",
+)];
+
+/// `NAME [WORD]...`: a command of the daemon's whose words its own reader
+/// reads, declared by its name and what it does -- in POSIX's order, so
+/// that a word of its own after the first is never read as an option of
+/// the tree's. Each is a debt of declaring its words, with their kinds.
+const fn reading_itself(
+    name: &'static str,
+    about: &'static str,
+    description: &'static str,
+) -> Command {
+    Command {
+        description,
+        operands: WORDS,
+        exits: &EXITS,
+        order: Order::RequireOrder,
+        ..Command::named(name, about)
+    }
+}
+
+/// `ask-page WORD...`.
+pub static ASK_PAGE: Command = reading_itself(
+    "ask-page",
+    "Read a page by curl and atomos's client",
+    "Reads a page of the machine's by curl and again by atomos's one client, as the prober \
+     asks it from a network, and says what each read.",
+);
+
+/// `ask-from-vlan WORD...`.
+pub static ASK_FROM_VLAN: Command = reading_itself(
+    "ask-from-vlan",
+    "Ask DHCP tagged with a VLAN",
+    "Sends a DHCP discovery and request tagged with a VLAN's id, as a host on the VLAN sends \
+     them, from the card that carries the port's untagged network, and says what answered.",
+);
+
+/// `card-returned WORD...`.
+pub static CARD_RETURNED: Command = reading_itself(
+    "card-returned",
+    "Take a bond's card off its bus and back",
+    "Takes a card of a bond off its bus and has it found again, judged by its own unit -- \
+     first while the kernel refuses the unit's run.",
+);
+
+/// `xdp-carry WORD...`.
+pub static XDP_CARRY: Command = reading_itself(
+    "xdp-carry",
+    "Carry a VLAN in the live program",
+    "Makes a VLAN the port does not carry one in the live ingress program's table.",
+);
+
+/// `grant-device WORD...`.
+pub static GRANT_DEVICE: Command = reading_itself(
+    "grant-device",
+    "Grant a device to a container",
+    "Grants a device to a container as KubeVirt's virt-handler grants a hotplugged volume.",
+);
+
+/// `held-back WORD...`.
+pub static HELD_BACK: Command = reading_itself(
+    "held-back",
+    "Hold the ingress program back from Kea",
+    "Holds the ingress program back from a network's Kea, which is seen to fall silent, and \
+     releases it, which is seen to serve again.",
+);
+
+/// `io-uring WORD...`.
+pub static IO_URING: Command = reading_itself(
+    "io-uring",
+    "Ask whether io_uring is refused",
+    "Asks whether the kernel's switch refuses io_uring to a process, root's or one without \
+     privileges.",
+);
+
+/// `load-profiles WORD...`.
+pub static LOAD_PROFILES: Command = reading_itself(
+    "load-profiles",
+    "Load the services' AppArmor profiles",
+    "Compiles the system services' AppArmor profiles by the parser a test laid and loads them \
+     in complain mode, for their trace.",
+);
+
+/// `manager-out-of-reach WORD...`.
+pub static MANAGER_OUT_OF_REACH: Command = reading_itself(
+    "manager-out-of-reach",
+    "Ask whether units are kept from the manager",
+    "Asks, from inside each unit of root's that may open a local socket, whether it is kept \
+     from systemd's manager.",
+);
+
+/// `manager-reached WORD...`.
+pub static MANAGER_REACHED: Command = reading_itself(
+    "manager-reached",
+    "Say what a unit reaches of the manager",
+    "Says what a unit reaches of systemd's manager, asked from inside it.",
+);
+
+/// `trace-rest WORD...`.
+pub static TRACE_REST: Command = reading_itself(
+    "trace-rest",
+    "Trace a rest of the desktop's",
+    "Traces a rest of the desktop's through the kernel, its wakeups and its frames.",
+);
+
+/// `xdp-uncarry WORD...`.
+pub static XDP_UNCARRY: Command = reading_itself(
+    "xdp-uncarry",
+    "Take a carried VLAN away",
+    "Takes a VLAN made one in the live ingress program's table away again.",
+);
+
+/// `unlink WORD...`.
+pub static UNLINK: Command = reading_itself(
+    "unlink",
+    "Take a device away",
+    "Takes away the device whose socket no process holds.",
+);
+
+/// `vxlan WORD...`.
+pub static VXLAN: Command = reading_itself(
+    "vxlan",
+    "Make a device no process holds",
+    "Makes a VXLAN device whose socket no process holds: the breaker of sockets-attributed.",
+);
+
+/// `weighed WEIGHT PROGRAM [ARGUMENT]...`.
+pub static WEIGHED: Command = reading_itself(
+    "weighed",
+    "Become a program at a weight",
+    "Becomes the program it is given at the out-of-memory weight it is given: what the daemon \
+     starts through itself.",
+);
+
+/// A value written as its type's [`FromStr`] reads it: an IPv4 address, a
+/// signed number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Parsed<T>(pub T);
+
+impl<T: FromStr> FromArgument for Parsed<T>
+where
+    T::Err: std::error::Error + 'static,
+{
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        let text = word
+            .to_str()
+            .ok_or_else(|| Unreadable::because("not UTF-8"))?;
+        text.parse()
+            .map(Self)
+            .map_err(|error: T::Err| Unreadable::because(atomos_error::said(&error)))
+    }
+}
+
+/// Bytes written in hexadecimal: a frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hexadecimal(pub Vec<u8>);
+
+impl FromArgument for Hexadecimal {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        hex::decode(word.as_encoded_bytes())
+            .map(Self)
+            .map_err(|error| Unreadable::because(atomos_error::said(&error)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+    use std::net::Ipv4Addr;
+
+    use atomos_arguments::{FromArgument, Invocation, Unreadable, faults};
+    use atomos_testkit::command_line::started;
+
+    use super::{COMMAND_LINE, Hexadecimal, Parsed};
+
+    /// The names of the commands `invocation` reaches, the root's left out.
+    fn names(invocation: &Invocation) -> Vec<&'static str> {
+        invocation
+            .path
+            .iter()
+            .skip(1)
+            .map(|command| command.name)
+            .collect()
+    }
+
+    /// What the tree says to `words`: the commands reached, each operand
+    /// as given; or the refusal, in GNU's words.
+    fn read(words: &[&str]) -> Result<(Vec<&'static str>, Vec<String>), String> {
+        started(&COMMAND_LINE, words)
+            .map(|invocation| {
+                (
+                    names(&invocation),
+                    invocation
+                        .operands
+                        .iter()
+                        .map(|word| word.to_string_lossy().into_owned())
+                        .collect(),
+                )
+            })
+            .map_err(|why| why.to_string())
+    }
+
+    /// The refusal of `words`, after the words of [`started`]'s sentence.
+    fn refused(words: &[&str]) -> String {
+        let said = read(words).expect_err("the words are refused");
+        said.split_once(" is refused by its tree: ")
+            .map_or(said.clone(), |(_, why)| why.to_owned())
+    }
+
+    /// Verifies: REQ-ARG-6. Technique: partition -- an address's argument
+    /// and a port's. Oracle: specification (each named as given, read as
+    /// its type).
+    #[test]
+    fn an_address_and_a_port_are_arguments_of_their_names() {
+        assert_eq!(super::address("OWN").name, "OWN");
+        assert_eq!(super::port("SOURCE-PORT").name, "SOURCE-PORT");
+    }
+
+    /// Verifies: REQ-ARG-8. Technique: partition (the tree as declared).
+    /// Oracle: specification (`faults` names no fault).
+    #[test]
+    fn the_tree_has_no_fault() {
+        assert_eq!(faults(&COMMAND_LINE), Vec::<String>::new());
+    }
+
+    /// Every command's words as its starters write them, each with the
+    /// commands the tree reaches with them.
+    const REACHED: &[(&[&str], &[&str])] = &[
+        (&["verify"], &["verify"]),
+        (&["verify", "/usr/lib/atomos/expectations"], &["verify"]),
+        (
+            &["serve-dhcp", "wire", "10.0.0.1", "10.0.0.2", "24", "/run/l"],
+            &["serve-dhcp"],
+        ),
+        (&["listen", "10.0.0.1", "tcp/22", "udp/53"], &["listen"]),
+        (&["listen", "10.0.0.1"], &["listen"]),
+        (&["listen", "10.0.0.1", "tcp/22", "lldp/lan"], &["listen"]),
+        (&["serve-dns", "9.9.9.9", "/run/zone"], &["serve-dns"]),
+        (
+            &[
+                "serve-dns",
+                "--certificate=/run/c.pem",
+                "--key",
+                "/run/k.pem",
+                "9.9.9.9",
+                "/run/zone",
+            ],
+            &["serve-dns"],
+        ),
+        (
+            &["serve-update", "10.0.0.1:853", "/run/provider"],
+            &["serve-update"],
+        ),
+        (
+            &["serve-provider", "10.0.0.1:443", "/run/p"],
+            &["serve-provider"],
+        ),
+        (
+            &["serve-provider", "--address", "10.0.0.1:443", "/run/p"],
+            &["serve-provider"],
+        ),
+        (
+            &["serve-page", "198.19.0.10:443", "/run/pages"],
+            &["serve-page"],
+        ),
+        (&["ask-time", "10.0.0.1"], &["ask-time"]),
+        (
+            &["ask-nts", "192.0.2.1", "gw.home.arpa", "4460", "/run/r.pem"],
+            &["ask-nts"],
+        ),
+        (
+            &[
+                "serve-scanners",
+                "scan0",
+                "10.231.0.11/24",
+                "10.231.0.12/24:held",
+            ],
+            &["serve-scanners"],
+        ),
+        (
+            &[
+                "ask-scanner",
+                "/s",
+                "--more",
+                "--close-after",
+                "4096",
+                "Scan",
+                "{}",
+            ],
+            &["ask-scanner"],
+        ),
+        (&["ask-scanner", "/s", "ListScanners"], &["ask-scanner"]),
+        (&["ask-signer", "early", "/run/k"], &["ask-signer", "early"]),
+        (&["ask-signer", "late", "/run/k"], &["ask-signer", "late"]),
+        (&["ask-signer", "stranger"], &["ask-signer", "stranger"]),
+        (&["journal-cursor"], &["journal-cursor"]),
+        (
+            &[
+                "journal-says",
+                "--within",
+                "30",
+                "--contains",
+                "a",
+                "--",
+                "--boot",
+            ],
+            &["journal-says"],
+        ),
+        (&["read-journal", "--", "-k", "-b"], &["read-journal"]),
+        (&["read-journal"], &["read-journal"]),
+        (&["confinement", "landlock"], &["confinement"]),
+        (&["confinement", "seccomp"], &["confinement"]),
+        (
+            &["service-manager", "unit", "a.service"],
+            &["service-manager", "unit"],
+        ),
+        (
+            &["service-manager", "list", "active", "*.timer"],
+            &["service-manager", "list"],
+        ),
+        (
+            &["service-manager", "start", "a.service"],
+            &["service-manager", "start"],
+        ),
+        (
+            &["service-manager", "freeze", "a.service"],
+            &["service-manager", "freeze"],
+        ),
+        (
+            &["service-manager", "thaw", "a.service"],
+            &["service-manager", "thaw"],
+        ),
+        (
+            &["service-manager", "unit-of", "1"],
+            &["service-manager", "unit-of"],
+        ),
+        (&["serve-time", "10.0.0.1", "10.0.0.2"], &["serve-time"]),
+        (&["xdp-stopped", "00ff"], &["xdp-stopped"]),
+        (
+            &["audit-tls", "10.0.0.1", "443", "gw", "-", "page", "strict"],
+            &["audit-tls"],
+        ),
+        (&["audit-ssh", "10.0.0.1", "22"], &["audit-ssh"]),
+        (&["identify-ssh", "10.0.0.1", "22"], &["identify-ssh"]),
+        (
+            &["horizon", "gw", "443", "gw", "/r", "60", "--at", "-5"],
+            &["horizon"],
+        ),
+        (&["air", "/usr/lib/atomos/test-radios"], &["air"]),
+        (
+            &["time-connections", "10.0.0.1", "22"],
+            &["time-connections"],
+        ),
+        (
+            &["send-syn", "10.0.0.9", "4000", "10.0.0.1", "22"],
+            &["send-syn"],
+        ),
+        (
+            &["watch-segments", "10.0.0.9", "4000", "--", "send", "-x"],
+            &["watch-segments"],
+        ),
+        (&["flood-discoveries", "made-up"], &["flood-discoveries"]),
+        (
+            &[
+                "announce",
+                "mdns",
+                "10.40.0.2",
+                "seen-1,tcp/80,10.40.0.2,gateway",
+            ],
+            &["announce"],
+        ),
+        (
+            &["hear-reflections", "ssdp", "10.40.0.1", "10.40.0.2", "6000"],
+            &["hear-reflections"],
+        ),
+        (
+            &[
+                "flood-announcements",
+                "10.40.0.2",
+                "200",
+                "seen-1,tcp/80,10.40.0.2",
+            ],
+            &["flood-announcements"],
+        ),
+        (
+            &["read-cost", "/usr", "10", "7", "/run/r", "/usr/bin/x,--y"],
+            &["read-cost"],
+        ),
+        (
+            &[
+                "read-cost",
+                "/usr",
+                "10",
+                "7",
+                "/run/r",
+                "service:a.service",
+            ],
+            &["read-cost"],
+        ),
+        (&["attach-ppp", "lo"], &["attach-ppp"]),
+        (&["hold-threads", "20"], &["hold-threads"]),
+        (&["fill-memory"], &["fill-memory"]),
+        (&["fill-memory", "/dev/shm/x"], &["fill-memory"]),
+        (&["fill-memory", "--held", "64"], &["fill-memory"]),
+        (
+            &["flood-syns", "10.0.0.9", "10.0.0.1", "443"],
+            &["flood-syns"],
+        ),
+        (&["mark-unsynchronised"], &["mark-unsynchronised"]),
+        (&["steer-ahead", "94608000"], &["steer-ahead"]),
+        (
+            &["ask-page", "10.0.0.1", "443", "/", "GET", "5"],
+            &["ask-page"],
+        ),
+        (&["ask-from-vlan", "wire", "7"], &["ask-from-vlan"]),
+        (&["card-returned", "bond0"], &["card-returned"]),
+        (&["xdp-carry", "7"], &["xdp-carry"]),
+        (&["grant-device", "/dev/sdb", "-1"], &["grant-device"]),
+        (&["held-back", "lan"], &["held-back"]),
+        (&["io-uring", "privileged"], &["io-uring"]),
+        (&["load-profiles", "/run/p"], &["load-profiles"]),
+        (&["manager-out-of-reach"], &["manager-out-of-reach"]),
+        (&["manager-reached", "a.service"], &["manager-reached"]),
+        (&["trace-rest", "10"], &["trace-rest"]),
+        (&["xdp-uncarry", "7"], &["xdp-uncarry"]),
+        (&["unlink", "vx0"], &["unlink"]),
+        (&["vxlan", "vx0", "42", "4789"], &["vxlan"]),
+        (&["weighed", "0", "cat", "-A", "a file"], &["weighed"]),
+    ];
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- every command, each
+    /// with its operands and flags as its starters write them. Oracle:
+    /// specification (docs/boot/testd.md, each command's words).
+    #[test]
+    fn every_command_is_reached_with_its_words() {
+        for (words, reached) in REACHED {
+            assert_eq!(
+                read(words).map(|(names, _)| names),
+                Ok(reached.to_vec()),
+                "{words:?}"
+            );
+        }
+        let every: Vec<&str> = COMMAND_LINE
+            .root
+            .commands
+            .iter()
+            .map(|command| command.name)
+            .collect();
+        for name in every {
+            assert!(
+                REACHED
+                    .iter()
+                    .any(|(words, _)| words.first() == Some(&name)),
+                "{name} is never reached"
+            );
+        }
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- the words handed on
+    /// to another program after `--`, dash words among them, and a value
+    /// that is `--` itself. Oracle: specification (POSIX getopt: `--` ends
+    /// the options; GNU's `getopt_long`: an option's argument is the next
+    /// word, whatever it is).
+    #[test]
+    fn the_words_after_the_end_of_options_are_handed_on_whole() {
+        assert_eq!(
+            read(&["read-journal", "--", "-k", "-b", "-o", "cat", "--no-pager"]),
+            Ok((
+                vec!["read-journal"],
+                ["-k", "-b", "-o", "cat", "--no-pager"]
+                    .map(str::to_owned)
+                    .to_vec()
+            ))
+        );
+        let says = started(
+            &COMMAND_LINE,
+            &["journal-says", "--line", "--", "--", "--boot"],
+        )
+        .expect("the words are read");
+        assert_eq!(
+            says.value::<String>(&super::LINE),
+            Ok(Some("--".to_owned()))
+        );
+        assert_eq!(says.operands, ["--boot"]);
+        assert_eq!(
+            read(&["watch-segments", "10.0.0.9", "4000", "--", "ip", "-n", "x"]),
+            Ok((
+                vec!["watch-segments"],
+                ["10.0.0.9", "4000", "ip", "-n", "x"]
+                    .map(str::to_owned)
+                    .to_vec()
+            ))
+        );
+    }
+
+    /// One mistake of each kind the old reader refused, with the words the
+    /// tree refuses it in.
+    const MISTAKES: &[(&[&str], &str)] = &[
+        (&[], "missing command"),
+        (
+            &["/usr/lib/atomos/expectations"],
+            "unknown command '/usr/lib/atomos/expectations'",
+        ),
+        (&["serve-dhcp", "wire"], "missing own operand"),
+        (&["ask-time", "10.0.0.1", "more"], "extra operand 'more'"),
+        (
+            &["ask-time", "ten"],
+            "invalid argument 'ten' for 'ADDRESS': invalid IPv4 address syntax",
+        ),
+        (
+            &["audit-ssh", "10.0.0.1", "65536"],
+            "invalid argument '65536' for 'PORT': out of range",
+        ),
+        (
+            &["hold-threads", "many"],
+            "invalid argument 'many' for 'MOST': not a decimal number",
+        ),
+        (
+            &["horizon", "gw", "443", "gw", "/r", "0"],
+            "invalid argument '0' for 'SECONDS': out of range",
+        ),
+        (
+            &["confinement", "apparmor"],
+            "invalid argument 'apparmor' for 'LAYER'\nValid arguments are:\n  - \
+             'landlock'\n  - 'seccomp'",
+        ),
+        (
+            &["serve-scanners", "scan0", "10.231.0.11/33"],
+            "invalid argument '10.231.0.11/33' for 'SCANNER': no ADDRESS/PREFIX, a prefix \
+             of 32 at most, and :held or nothing",
+        ),
+        (
+            &["announce", "mdns", "10.40.0.2", "seen-1"],
+            "invalid argument 'seen-1' for 'DEVICE': no LABEL,PORT,ADDRESS and ,gateway \
+             or nothing",
+        ),
+        (
+            &["xdp-stopped", "0g"],
+            "invalid argument '0g' for 'FRAME': Invalid character 'g' at position 1",
+        ),
+        (
+            &["ask-scanner", "/s", "List-Scanners"],
+            "invalid argument 'List-Scanners' for 'METHOD': no method's name, letters and \
+             digits",
+        ),
+        (
+            &["ask-scanner", "/s", "Scan", "[]"],
+            "invalid argument '[]' for 'PARAMETERS': no JSON object",
+        ),
+        (
+            &["journal-says", "--within", "86401", "--line", "a"],
+            "invalid argument '86401' for '--within': more than a day",
+        ),
+        (
+            &["journal-says", "--line", "a", "--contains", "b"],
+            "options '--contains' and '--line' are mutually exclusive",
+        ),
+        (
+            &["journal-says", "--", "--boot"],
+            "missing one of the options '--contains', '--line'",
+        ),
+        (
+            &["journal-says", "--line", "a", "--boot"],
+            "unrecognized option '--boot'",
+        ),
+        (
+            &["serve-dns", "--certificate", "/c", "9.9.9.9", "/z"],
+            "option '--certificate' requires '--key'",
+        ),
+        (
+            &["service-manager", "stop", "a.service"],
+            "unknown command 'stop'",
+        ),
+        (
+            &["service-manager", "list", "awake", "*.timer"],
+            "invalid argument 'awake' for 'STATE': no active state of systemd's",
+        ),
+        (
+            &["service-manager", "unit-of", "0"],
+            "invalid argument '0' for 'PID': no process",
+        ),
+        (&["ask-signer", "early"], "missing kept operand"),
+        (&["mark-unsynchronised", "now"], "extra operand 'now'"),
+        (&["steer-ahead"], "missing seconds operand"),
+        (
+            &["audit-tls", "10.0.0.1", "443", "gw", "-", "page", "loose"],
+            "invalid argument 'loose' for 'EXCEPTION'\nValid arguments are:\n  - \
+             'excepted'\n  - 'strict'",
+        ),
+        (
+            &["read-cost", "/usr", "0", "7", "/run/r"],
+            "invalid argument '0' for 'READS': out of range",
+        ),
+    ];
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- one breaker of each
+    /// kind the old reader refused: no command, an unknown one, a missing
+    /// operand, an extra one, an address, a port, a number, a choice, a
+    /// scanner, a device, a frame, a method and parameters that are none, a
+    /// relation broken, and words for `journalctl` not after `--`. Oracle:
+    /// specification (coreutils' and glibc's refusals, as
+    /// `atomos-arguments` words them).
+    #[test]
+    fn each_kind_of_mistake_is_refused_in_gnu_s_words() {
+        for (words, why) in MISTAKES {
+            assert_eq!(refused(words), *why, "{words:?}");
+        }
+    }
+
+    /// Verifies: REQ-ARG-6. Technique: partition -- an address, a signed
+    /// number, a word that is no UTF-8; hexadecimal and not. Oracle:
+    /// specification (`FromStr` of each type; RFC 4648 section 8).
+    #[test]
+    fn a_parsed_value_and_a_frame_read_as_their_types_say() {
+        assert_eq!(
+            Parsed::<Ipv4Addr>::from_argument(OsStr::new("10.0.0.1")),
+            Ok(Parsed(Ipv4Addr::new(10, 0, 0, 1)))
+        );
+        assert_eq!(
+            Parsed::<i64>::from_argument(OsStr::new("-5")),
+            Ok(Parsed(-5))
+        );
+        assert_eq!(
+            Parsed::<i64>::from_argument(<OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(
+                b"\xff"
+            )),
+            Err(Unreadable::because("not UTF-8"))
+        );
+        assert_eq!(
+            Hexadecimal::from_argument(OsStr::new("00ff")),
+            Ok(Hexadecimal(vec![0, 0xff]))
+        );
+        assert!(Hexadecimal::from_argument(OsStr::new("0")).is_err());
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- every start of the daemon
+    /// another crate's tests hold (a claim's script, a test image's unit, a
+    /// QEMU test's guest), each crate's golden read where it lies. Oracle:
+    /// specification (the tree).
+    #[test]
+    fn every_start_another_crate_holds_is_read_by_the_tree() {
+        let held = atomos_testkit::command_line::unread_held(
+            &COMMAND_LINE,
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        );
+        assert_eq!(held.unread, Vec::<String>::new());
+        assert_eq!(
+            held.places,
+            [
+                "atomos-cli/read-cost",
+                "atomos-cli/scanners",
+                "atomos-cli/service-manager",
+                "atomos-cli/signer",
+                "atomos-config/attackers",
+                "atomos-config/certificate",
+                "atomos-config/confinement",
+                "atomos-config/dhcp-breaker",
+                "atomos-config/journal",
+                "atomos-config/layers",
+                "atomos-test-image/air",
+                "atomos-test-image/verify",
+                "atomos-testkit/ppp"
+            ]
+        );
+    }
+}
