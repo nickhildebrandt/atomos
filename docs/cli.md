@@ -3353,14 +3353,14 @@ Collect the release document of docs/listings/refused/unnamed/atomos.project.yam
  ✓ [1/4] Read the project and every machine of it                                              [..] s
    [2/4] Assemble each machine                                                    failed after [..] s
 error[choice-not-written]: docs/listings/refused/unnamed/atomos.project.yaml: `organisation` is not written
-                             --> docs/listings/refused/unnamed/atomos.project.yaml, after line 19
+                             --> docs/listings/refused/unnamed/atomos.project.yaml, after line 20
                               |
                               | organisation: <organisation>  # the organisation the project is of, as it names itself
                               |
                               = every choice is written where it applies (rules.md, D7); nothing is recommended here: the organisation a project is of is a fact only the project knows: the first line of the release document every version comes with (Q-504, decision 0314), which nothing derives
                               = or run, once the assistant is built (M3.61): atomos project set organisation=<organisation>
 error[choice-not-written]: docs/listings/refused/unnamed/atomos.project.yaml: `title` is not written
-                             --> docs/listings/refused/unnamed/atomos.project.yaml, after line 19
+                             --> docs/listings/refused/unnamed/atomos.project.yaml, after line 20
                               |
                               | title: <title>  # the project's title for a reader: the release document's
                               |
