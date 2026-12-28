@@ -1,0 +1,49 @@
+# Written by atomos: the atomos-consoles service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Put every console back on the screen
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+Slice=workload.slice
+StandardError=journal+console
+ExecStart=/usr/lib/atomos/atomos-init consoles-onto-the-screen
+Restart=no
+# As root (§12b): this unit puts the consoles back on the screen where a failure would leave the firmware's logo there: the framebuffer's device is root's until udev gives it to its group, which a failed boot may not have reached.
+User=root
+Group=root
+PrivatePIDs=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/fb0 w
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed

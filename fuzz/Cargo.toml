@@ -1383,6 +1383,10 @@ name = "read_exec_line"
 path = "targets/read_exec_line.rs"
 
 [[bin]]
+name = "split_unit_commands"
+path = "targets/split_unit_commands.rs"
+
+[[bin]]
 name = "read_manual_page"
 path = "targets/read_manual_page.rs"
 

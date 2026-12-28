@@ -197,14 +197,13 @@ pub(crate) trait Kernel {
 }
 
 /// [`stopped::COMMAND`]: this daemon again, making the runs it is told on
-/// the frame its arguments name, until its standard input ends.
+/// `frame`, until its standard input ends.
 ///
 /// # Errors
 ///
-/// How it is called, where `arguments` are not that, or why the runs could
-/// not be made.
-pub(crate) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
-    kernel::stopped_runs(arguments)
+/// Why the runs could not be made.
+pub(crate) fn stopped_runs(frame: &[u8]) -> Result<(), String> {
+    kernel::stopped_runs(frame)
 }
 
 /// The command [`stopped_runs`] answers to.
@@ -250,8 +249,10 @@ pub(crate) const CARRY: &str = uncarried::CARRY;
 /// That entry taken away again: the breaker's mending.
 pub(crate) const UNCARRY: &str = uncarried::UNCARRY;
 
-/// Every command of the ingress program's, [`verb`] runs each.
-pub(crate) const VERBS: [&str; 5] = [STOPPED_RUNS, HELD_BACK, CARD_RETURNED, CARRY, UNCARRY];
+/// Every command of the ingress program's that reads its own words,
+/// [`verb`] runs each; [`STOPPED_RUNS`] is handed its frame as the tree
+/// reads it.
+pub(crate) const VERBS: [&str; 4] = [HELD_BACK, CARD_RETURNED, CARRY, UNCARRY];
 
 /// The live program's table under its pins' directory.
 fn pinned() -> uncarried::Pinned<'static> {
@@ -260,7 +261,7 @@ fn pinned() -> uncarried::Pinned<'static> {
     }
 }
 
-/// The command `verb` run with `arguments`: [`STOPPED_RUNS`], [`HELD_BACK`],
+/// The command `verb` run with `arguments`: [`HELD_BACK`],
 /// [`CARD_RETURNED`], [`CARRY`] or [`UNCARRY`], each as its own function
 /// runs it.
 ///
@@ -270,7 +271,6 @@ fn pinned() -> uncarried::Pinned<'static> {
 /// said as such.
 pub(crate) fn verb(verb: &str, arguments: &[String]) -> Result<(), String> {
     match verb {
-        STOPPED_RUNS => stopped_runs(arguments),
         HELD_BACK => held_back(arguments),
         CARD_RETURNED => card_returned(arguments),
         CARRY | UNCARRY => uncarried::verb(

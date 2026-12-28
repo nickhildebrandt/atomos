@@ -61,8 +61,12 @@ atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
 # The image tree a shipped image is delivered from.
 atomos-modulekit = { workspace = true }
+# The test daemon's command line's tree, which the lines its units start it
+# with are read by, as the daemon reads them (D-20261223-0659-4).
+atomos-testd = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# beside the test (§5d rule 51); and a unit's command lines, read as
+# systemd hands them on.
 atomos-testkit = { workspace = true }
 # A digest said as hexadecimal, as the golden keeps it (decision 0053).
 hex = { workspace = true }

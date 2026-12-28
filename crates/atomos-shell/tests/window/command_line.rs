@@ -205,7 +205,7 @@ fn a_socket_not_there_is_refused() {
 /// opens a display.
 fn answered() {
     assert_eq!(
-        atomos_desktop_testkit::command_line::unanswered(
+        atomos_testkit::command_line::unanswered(
             std::path::Path::new(env!("CARGO_BIN_EXE_atomos-shell")),
             &atomos_shell::command_line::COMMAND_LINE,
         ),

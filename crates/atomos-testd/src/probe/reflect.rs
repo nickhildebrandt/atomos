@@ -37,6 +37,7 @@ use atomos_dns::message::{
     CLASS_IN, Data, Flag, Flags, MULTICAST_BIT, Message, Record, TYPE_A, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_testd::values::{Announcement, Port, Protocol, Transport};
 
 use super::dhcp;
 use super::hardware::Card;
@@ -101,45 +102,6 @@ const INTO_THE_FLOOD: Duration = Duration::from_secs(1);
 /// after the lead, and three seconds more.
 const HEARD_FOR_FLOOD: Duration = Duration::from_secs(7);
 
-/// What a reflection is of: the reflector's two protocols.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Protocol {
-    /// Multicast DNS, `mdns`.
-    Mdns,
-    /// SSDP, `ssdp`.
-    Ssdp,
-}
-
-impl Protocol {
-    /// The protocol `word` writes, where it writes one.
-    pub(crate) fn read(word: &str) -> Option<Self> {
-        match word {
-            "mdns" => Some(Self::Mdns),
-            "ssdp" => Some(Self::Ssdp),
-            _ => None,
-        }
-    }
-
-    /// How it is written.
-    fn word(self) -> &'static str {
-        match self {
-            Self::Mdns => "mdns",
-            Self::Ssdp => "ssdp",
-        }
-    }
-}
-
-/// A device the prober announces: by its label -- what names it, unique
-/// to the claim's asking -- at `port` of `address`, and by SSDP, where
-/// `gateway`, an Internet Gateway Device.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Announcement {
-    pub(crate) label: String,
-    pub(crate) port: Port,
-    pub(crate) address: Ipv4Addr,
-    pub(crate) gateway: bool,
-}
-
 /// The groups and ports of multicast DNS (RFC 6762 section 3) and of SSDP
 /// (UDA 2.0 section 1.1.2).
 const MDNS_GROUP: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(224, 0, 0, 251), 5353);
@@ -154,47 +116,6 @@ const LONGEST: usize = 9_000;
 /// 5.1, decision 0284): 20 packets a second, and 50 at once.
 const SENDER_RATE: u64 = 20;
 const SENDER_BURST: u64 = 50;
-
-/// A device's transport: how a client reaches what it announces.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Transport {
-    Tcp,
-    Udp,
-}
-
-/// A device's port, as a claim writes it: `tcp/631`, `udp/5060`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Port {
-    pub(crate) transport: Transport,
-    pub(crate) number: u16,
-}
-
-impl FromStr for Port {
-    type Err = ();
-
-    fn from_str(text: &str) -> Result<Self, ()> {
-        let (transport, number) = text.split_once('/').ok_or(())?;
-        let transport = match transport {
-            "tcp" => Transport::Tcp,
-            "udp" => Transport::Udp,
-            _ => return Err(()),
-        };
-        let number = number.parse().map_err(|_| ())?;
-        (number != 0)
-            .then_some(Self { transport, number })
-            .ok_or(())
-    }
-}
-
-impl std::fmt::Display for Port {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let transport = match self.transport {
-            Transport::Tcp => "tcp",
-            Transport::Udp => "udp",
-        };
-        write!(formatter, "{transport}/{}", self.number)
-    }
-}
 
 /// An SSDP message's kind, by its start line (UDA 2.0 sections 1.2.2,
 /// 1.3.2 and 1.3.3).
@@ -233,39 +154,35 @@ const GATEWAY: &str = "urn:schemas-upnp-org:device:InternetGatewayDevice:2";
 /// What a device of the prober's says it is (UDA 2.0 section 1.2.2).
 const SERVER: &str = "Linux/6 UPnP/2.0 atomos-testd/1";
 
-impl Announcement {
-    /// It as a command line names it: `<label>,<port>,<address>`, and
-    /// `,gateway` after it for a gateway.
-    pub(crate) fn written(&self) -> String {
-        let gateway = if self.gateway { ",gateway" } else { "" };
-        format!("{},{},{}{gateway}", self.label, self.port, self.address)
-    }
-
-    /// The announcement `text` writes, where it writes one.
-    pub(crate) fn read(text: &str) -> Option<Self> {
-        let mut parts = text.split(',');
-        let label = parts.next().filter(|label| {
-            !label.is_empty()
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })?;
-        let port = Port::from_str(parts.next()?).ok()?;
-        let address = parts.next()?.parse().ok()?;
-        let gateway = match parts.next() {
-            None => false,
-            Some("gateway") => true,
-            Some(_) => return None,
-        };
-        parts.next().is_none().then(|| Self {
-            label: label.to_owned(),
-            port,
-            address,
-            gateway,
-        })
-    }
-
+/// What the prober announces a device as: its names by multicast DNS and
+/// its unique name, type and description by SSDP.
+trait Device {
     /// Its service type's name: `_atomos-probe._tcp.local`.
+    fn service(&self) -> Result<Name, String>;
+
+    /// Its service instance's name (RFC 6763 section 4.1):
+    /// `<label>._atomos-probe._tcp.local`.
+    fn instance(&self) -> Result<Name, String>;
+
+    /// Its host's name: `<label>.local`.
+    fn host(&self) -> Result<Name, String>;
+
+    /// Its unique device name by SSDP (UDA 2.0 section 1.1.4): a UUID made
+    /// of its label's bytes, so that the label alone tells it.
+    fn uuid(&self) -> String;
+
+    /// Its SSDP device type.
+    fn device_type(&self) -> &'static str;
+
+    /// Its `LOCATION`: its description, at its port of its address.
+    fn location(&self) -> String;
+
+    /// Its unique service name: its UUID and its device type.
+    fn unique_name(&self) -> String;
+}
+
+/// A device the prober announces, named by its label.
+impl Device for Announcement {
     fn service(&self) -> Result<Name, String> {
         let transport = match self.port.transport {
             Transport::Tcp => "_tcp",
@@ -274,19 +191,14 @@ impl Announcement {
         named(&format!("{SERVICE}.{transport}.local"))
     }
 
-    /// Its service instance's name (RFC 6763 section 4.1):
-    /// `<label>._atomos-probe._tcp.local`.
     fn instance(&self) -> Result<Name, String> {
         named(&format!("{}.{}", self.label, self.service()?))
     }
 
-    /// Its host's name: `<label>.local`.
     fn host(&self) -> Result<Name, String> {
         named(&format!("{}.local", self.label))
     }
 
-    /// Its unique device name by SSDP (UDA 2.0 section 1.1.4): a UUID made
-    /// of its label's bytes, so that the label alone tells it.
     fn uuid(&self) -> String {
         let digits = format!("{:0>32}", hex::encode(self.label.as_bytes()));
         let digits = &digits[digits.len() - 32..];
@@ -300,12 +212,10 @@ impl Announcement {
         )
     }
 
-    /// Its SSDP device type.
     fn device_type(&self) -> &'static str {
         if self.gateway { GATEWAY } else { MEDIA_SERVER }
     }
 
-    /// Its `LOCATION`: its description, at its port of its address.
     fn location(&self) -> String {
         format!(
             "http://{}:{}/atomos-probe.xml",
@@ -313,7 +223,6 @@ impl Announcement {
         )
     }
 
-    /// Its unique service name: its UUID and its device type.
     fn unique_name(&self) -> String {
         format!("{}::{}", self.uuid(), self.device_type())
     }
@@ -1161,40 +1070,17 @@ fn polled(
     }
 }
 
-/// The arguments of a command the prober runs itself as, or what it says
-/// it takes.
-fn arguments<'a>(
-    command: &str,
-    arguments: &'a [String],
-    takes: &str,
-) -> Result<(Protocol, Ipv4Addr, &'a [String]), String> {
-    let wrong = || format!("{command} takes {takes}");
-    let [protocol, own, rest @ ..] = arguments else {
-        return Err(wrong());
-    };
-    Ok((
-        Protocol::read(protocol).ok_or_else(wrong)?,
-        own.parse().map_err(|_| wrong())?,
-        rest,
-    ))
-}
-
-/// `announce <mdns|ssdp> <own> <announcement>...`: each device
-/// [`Announcement::read`] reads announced from `own` on `wire`,
-/// [`ANNOUNCEMENTS`] times its `announced_every` apart -- and by SSDP each
-/// search heard while they are there, for its `there_for`, answered for
-/// every device, to the searcher alone.
-pub(crate) fn announce(given: &[String], wire: &Medium) -> Result<(), String> {
-    let takes = "mdns or ssdp, the address it announces from, and each device as \
-                 <label>,<port>,<address>[,gateway]";
-    let (protocol, own, devices) = arguments("announce", given, takes)?;
-    let devices: Vec<Announcement> = devices
-        .iter()
-        .map(|device| Announcement::read(device))
-        .collect::<Option<_>>()
-        .filter(|devices: &Vec<Announcement>| !devices.is_empty())
-        .ok_or_else(|| format!("announce takes {takes}"))?;
-    announced_by(protocol, own, &devices, wire)
+/// `announce PROTOCOL OWN DEVICE...`: each of `devices` announced from
+/// `own` on `wire` by `protocol`, [`ANNOUNCEMENTS`] times its
+/// `announced_every` apart -- and by SSDP each search heard while they are
+/// there, for its `there_for`, answered for every device, to the searcher
+/// alone.
+pub(crate) fn announce(
+    (protocol, own): (Protocol, Ipv4Addr),
+    devices: &[Announcement],
+    wire: &Medium,
+) -> Result<(), String> {
+    announced_by(protocol, own, devices, wire)
         .map_err(|error| format!("announcing from {own}: {}", atomos_error::said(&error)))
 }
 
@@ -1273,29 +1159,17 @@ fn answer_searches(
     Ok(())
 }
 
-/// `hear-reflections <mdns|ssdp> <own> <machine> <milliseconds>`: every
-/// datagram the machine at `machine` sends the protocol's group on `wire`,
+/// `hear-reflections PROTOCOL OWN MACHINE MILLISECONDS`: every datagram the
+/// machine at `machine` sends `protocol`'s group on `wire`,
 /// heard at `own` for that long, said on `out` as `heard`, a tab and its
 /// bytes in hexadecimal -- and by SSDP a search for every device sent from
 /// a port of its own at each of the wire's `searched_at`, and every answer
 /// the machine sends to it said as `answered`.
 pub(crate) fn hear_reflections(
-    given: &[String],
-    wire: &Medium,
+    (protocol, own, machine): (Protocol, Ipv4Addr, Ipv4Addr),
+    (lasting, wire): (Duration, &Medium),
     out: &mut dyn std::io::Write,
 ) -> Result<(), String> {
-    let takes = "mdns or ssdp, the address it hears at, the machine's address there and how \
-                 many milliseconds it hears";
-    let wrong = || format!("hear-reflections takes {takes}");
-    let (protocol, own, rest) = arguments("hear-reflections", given, takes)?;
-    let [machine, milliseconds] = rest else {
-        return Err(wrong());
-    };
-    let machine: Ipv4Addr = machine.parse().map_err(|_| wrong())?;
-    let lasting = milliseconds
-        .parse()
-        .map(Duration::from_millis)
-        .map_err(|_| wrong())?;
     heard_from(protocol, (own, machine), (lasting, wire), out)
         .map_err(|error| format!("hearing at {own}: {}", atomos_error::said(&error)))
 }
@@ -1351,25 +1225,17 @@ fn heard_from(
     out.flush()
 }
 
-/// `flood-announcements <own> <count> <announcement>`: the device's
-/// multicast DNS announcement sent from `own` on `wire` that many times,
+/// `flood-announcements OWN COUNT DEVICE`: `device`'s multicast DNS
+/// announcement sent from `own` on `wire` `count` times,
 /// evenly over its `flooding`, said on `out` as `sent`, how many were, and
 /// how many milliseconds from the first to the last, apart by tabs.
 pub(crate) fn flood_announcements(
-    given: &[String],
+    (own, count): (Ipv4Addr, u32),
+    device: &Announcement,
     wire: &Medium,
     out: &mut dyn std::io::Write,
 ) -> Result<(), String> {
-    let takes = "the address it floods from, how many announcements and the device as \
-                 <label>,<port>,<address>";
-    let wrong = || format!("flood-announcements takes {takes}");
-    let [own, count, device] = given else {
-        return Err(wrong());
-    };
-    let own: Ipv4Addr = own.parse().map_err(|_| wrong())?;
-    let count: u32 = count.parse().map_err(|_| wrong())?;
-    let device = Announcement::read(device).ok_or_else(wrong)?;
-    let message = mdns_announcement(&device)?;
+    let message = mdns_announcement(device)?;
     let group = wire.group(Protocol::Mdns);
     let flooded = (wire.open)(
         SocketAddrV4::new(own, group.port()),
@@ -2042,6 +1908,11 @@ mod tests {
                 ),
             ]
         );
+        // Each read by the daemon's tree as the command it starts.
+        for (line, command) in asked.iter().zip(["hear-reflections", "announce"]) {
+            let words: Vec<&str> = line.split(' ').collect();
+            assert_eq!(crate::program::tests::reached(&words, &program), [command]);
+        }
         assert_eq!(*waited.lock().expect("the list"), [LEAD]);
         // Where nothing comes back, the claim fails and says what.
         let silent = |_: &[&str]| -> Result<String, String> { Ok(String::new()) };
@@ -2205,6 +2076,14 @@ mod tests {
             ),
         ] {
             assert!(asked.contains(&expected), "{expected} in {asked:?}");
+            if let Some((_, words)) = expected.split_once(&format!("{program} ")) {
+                let words: Vec<&str> = words.split(' ').collect();
+                atomos_testkit::command_line::started(
+                    &atomos_testd::command_line::COMMAND_LINE,
+                    &words,
+                )
+                .unwrap_or_else(|why| panic!("{why}"));
+            }
         }
         assert_eq!(
             asked.last().map(String::as_str),
@@ -2289,8 +2168,14 @@ mod tests {
     }
 
     /// `words` as a command's arguments.
-    fn given(words: &[&str]) -> Vec<String> {
-        words.iter().map(|word| (*word).to_owned()).collect()
+    /// The device `written` names, as the command line reads it.
+    fn named(written: &str) -> Announcement {
+        Announcement::read(written).expect("a device")
+    }
+
+    /// An address of the loopback's.
+    fn at(written: &str) -> Ipv4Addr {
+        written.parse().expect("an address")
     }
 
     /// The next datagram `socket` receives, and its sender, within the
@@ -2357,7 +2242,8 @@ mod tests {
             let listening = UdpSocket::bind(group).expect("the group's socket");
             let written = "seen-1,tcp/80,127.0.0.3";
             announce(
-                &given(&["mdns", "127.0.0.3", written]),
+                (Protocol::Mdns, at("127.0.0.3")),
+                &[named(written)],
                 &wire(on_the_loopback, group, Duration::ZERO),
             )
             .expect("announced");
@@ -2392,7 +2278,8 @@ mod tests {
             std::thread::scope(|scope| {
                 let announcing = scope.spawn(|| {
                     announce(
-                        &given(&["ssdp", "127.0.0.3", written]),
+                        (Protocol::Ssdp, at("127.0.0.3")),
+                        &[named(written)],
                         &wire(on_the_loopback, group, Duration::from_secs(5)),
                     )
                 });
@@ -2419,7 +2306,10 @@ mod tests {
         // search as `answered`, by SSDP two searches; a stranger's is
         // never said.
         isolated(Timeout::Start, || {
-            for (protocol, group, searches) in [("mdns", MDNS_GROUP, 0), ("ssdp", SSDP_GROUP, 2)] {
+            for (protocol, group, searches) in [
+                (Protocol::Mdns, MDNS_GROUP, 0),
+                (Protocol::Ssdp, SSDP_GROUP, 2),
+            ] {
                 hears_the_machine_alone(
                     protocol,
                     SocketAddrV4::new(MACHINE, group.port()),
@@ -2431,7 +2321,7 @@ mod tests {
 
     /// The test of a client that hears the machine alone, by `protocol`: the
     /// machine's socket at `group`, the client searching `expected` times.
-    fn hears_the_machine_alone(protocol: &str, group: SocketAddrV4, expected: usize) {
+    fn hears_the_machine_alone(protocol: Protocol, group: SocketAddrV4, expected: usize) {
         let machine = UdpSocket::bind(group).expect("the machine's socket");
         let stranger = UdpSocket::bind((STRANGER, 0)).expect("a stranger's socket");
         let client = SocketAddrV4::new(CLIENT, group.port());
@@ -2443,8 +2333,8 @@ mod tests {
         std::thread::scope(|scope| {
             let hearing = scope.spawn(|| {
                 let heard = hear_reflections(
-                    &given(&[protocol, "127.0.0.4", "127.0.0.2", "300"]),
-                    &heard_by,
+                    (protocol, at("127.0.0.4"), at("127.0.0.2")),
+                    (Duration::from_millis(300), &heard_by),
                     &mut said,
                 );
                 done.store(true, Ordering::SeqCst);
@@ -2465,17 +2355,20 @@ mod tests {
         let said = String::from_utf8(said).expect("text");
         let heard = format!("heard\t{}", hex::encode(b"the machine's"));
         let answered = format!("answered\t{}", hex::encode(b"an answer"));
-        assert!(said.lines().any(|line| line == heard), "{protocol}: {said}");
+        assert!(
+            said.lines().any(|line| line == heard),
+            "{protocol:?}: {said}"
+        );
         assert!(
             said.lines().all(|line| line == heard || line == answered),
-            "{protocol}: {said}"
+            "{protocol:?}: {said}"
         );
         assert_eq!(
             said.lines().any(|line| line == answered),
             expected > 0,
             "{said}"
         );
-        assert_eq!(searched, expected, "{protocol}");
+        assert_eq!(searched, expected, "{protocol:?}");
     }
 
     #[test]
@@ -2490,7 +2383,8 @@ mod tests {
             let written = "flood-1,tcp/80,127.0.0.3";
             let mut said = Vec::new();
             flood_announcements(
-                &given(&["127.0.0.3", "5", written]),
+                (at("127.0.0.3"), 5),
+                &named(written),
                 &wire(on_the_loopback, group, Duration::ZERO),
                 &mut said,
             )
@@ -2512,82 +2406,39 @@ mod tests {
         });
     }
 
+    /// Verifies: REQ-ARG-17. Technique: error guessing -- a card that is
+    /// not there, and a label no name holds. Oracle: specification (§6:
+    /// each refusal says where it failed).
     #[test]
-    fn a_command_refuses_what_it_cannot_read_and_says_where_its_wire_failed() {
-        // Technique: equivalence partitioning of each command's arguments,
-        // and error guessing -- a card that is not there. Oracle: §6, each
-        // refusal says what the command takes or where it failed.
+    fn a_command_says_where_its_wire_failed_and_refuses_a_name_no_label_holds() {
+        // Technique: error guessing -- a card that is not there, and a label
+        // no DNS name holds. Oracle: §6, each refusal says where it failed.
         // The group's port is never bound: no card is there to bind it on.
         let broken = wire(no_card, MDNS_GROUP, Duration::ZERO);
         let mut said = Vec::new();
         let refused = |came: Result<(), String>| came.expect_err("refused");
+        let device = named("seen-1,tcp/80,127.0.0.3");
         for (came, starts) in [
             (
-                announce(&given(&["mdns", "127.0.0.3"]), &broken),
-                "announce takes",
-            ),
-            (
-                announce(&given(&["mdns", "127.0.0.3", "seen-1"]), &broken),
-                "announce takes",
-            ),
-            (
                 announce(
-                    &given(&["mdns", "127.0.0.3", "seen-1,tcp/80,127.0.0.3"]),
+                    (Protocol::Mdns, at("127.0.0.3")),
+                    std::slice::from_ref(&device),
                     &broken,
                 ),
                 "announcing from 127.0.0.3: no such card",
             ),
             (
                 hear_reflections(
-                    &given(&["mdns", "127.0.0.4", "here", "300"]),
-                    &broken,
-                    &mut said,
-                ),
-                "hear-reflections takes",
-            ),
-            (
-                hear_reflections(
-                    &given(&["mdns", "127.0.0.4", "127.0.0.2", "a while"]),
-                    &broken,
-                    &mut said,
-                ),
-                "hear-reflections takes",
-            ),
-            (
-                hear_reflections(
-                    &given(&["ssdp", "127.0.0.4", "127.0.0.2", "300"]),
-                    &broken,
+                    (Protocol::Ssdp, at("127.0.0.4"), at("127.0.0.2")),
+                    (Duration::from_millis(300), &broken),
                     &mut said,
                 ),
                 "hearing at 127.0.0.4: no such card",
             ),
             (
-                flood_announcements(&given(&["127.0.0.3"]), &broken, &mut said),
-                "flood-announcements takes",
-            ),
-            (
                 flood_announcements(
-                    &given(&["here", "5", "flood-1,tcp/80,127.0.0.3"]),
-                    &broken,
-                    &mut said,
-                ),
-                "flood-announcements takes",
-            ),
-            (
-                flood_announcements(
-                    &given(&["127.0.0.3", "many", "flood-1,tcp/80,127.0.0.3"]),
-                    &broken,
-                    &mut said,
-                ),
-                "flood-announcements takes",
-            ),
-            (
-                flood_announcements(&given(&["127.0.0.3", "5", "flood-1"]), &broken, &mut said),
-                "flood-announcements takes",
-            ),
-            (
-                flood_announcements(
-                    &given(&["127.0.0.3", "5", "flood-1,tcp/80,127.0.0.3"]),
+                    (at("127.0.0.3"), 5),
+                    &named("flood-1,tcp/80,127.0.0.3"),
                     &broken,
                     &mut said,
                 ),
@@ -2599,15 +2450,20 @@ mod tests {
         }
         // A label no name holds -- longer than a DNS label's 63 bytes --
         // is refused before anything is sent, announced or flooded.
-        let long = format!("{},tcp/80,127.0.0.3", "a".repeat(64));
-        let unannounced = refused(announce(&given(&["mdns", "127.0.0.3", &long]), &broken));
+        let long = named(&format!("{},tcp/80,127.0.0.3", "a".repeat(64)));
+        let unannounced = refused(announce(
+            (Protocol::Mdns, at("127.0.0.3")),
+            std::slice::from_ref(&long),
+            &broken,
+        ));
         assert!(
             unannounced.starts_with("announcing from 127.0.0.3: ")
                 && unannounced.contains("is no name"),
             "{unannounced}"
         );
         let refused = refused(flood_announcements(
-            &given(&["127.0.0.3", "5", &long]),
+            (at("127.0.0.3"), 5),
+            &long,
             &broken,
             &mut said,
         ));

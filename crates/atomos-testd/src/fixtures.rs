@@ -490,7 +490,7 @@ fn removed(placed: Vec<Placed>) -> Result<(), String> {
 /// image forwards to the console -- at `info`, from the line that calls it.
 #[track_caller]
 fn say(line: &str) {
-    crate::say(atomos_journal::Priority::Info, line);
+    crate::program::say(atomos_journal::Priority::Info, line);
 }
 
 #[cfg(test)]

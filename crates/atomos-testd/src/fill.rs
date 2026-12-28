@@ -25,6 +25,8 @@
 //! them.
 
 use std::io::Write as _;
+use std::num::NonZeroUsize;
+use std::path::Path;
 use std::process::ExitCode;
 
 /// The memory filled at a time: an allocation of its own, held, or one
@@ -41,24 +43,25 @@ const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 /// The error number a full file system answers a write with (`ENOSPC`).
 const NO_SPACE: i32 = 28;
 
-/// `fill-memory [<file> | --held <mebibytes>]`: with no file, the
-/// attacker's own memory filled a chunk at a time and held until the
-/// attacker is killed -- by the bound it meets -- or stopped, a chunk its
-/// memory refused asked for again at once, as
-/// [`crate::threads::held_until_stopped`] holds threads; with `--held`, as
-/// much and no more, held until stopped -- a service's working set within
-/// its own bound, beside an attack (measurement 0409); with a file, the
-/// file written until the file system refuses it, and `atomos-testd filled
-/// <n> bytes of <file>` said.
+/// `fill-memory [--held=MEBIBYTES | FILE]`: with no file, the attacker's
+/// own memory filled a chunk at a time and held until the attacker is
+/// killed -- by the bound it meets -- or stopped, a chunk its memory refused
+/// asked for again at once, as [`crate::threads::held_until_stopped`] holds
+/// threads; with `--held`, `held`, as much and no more, held until stopped
+/// -- a service's working set within its own bound, beside an attack
+/// (measurement 0409); with a file, the file written until the file system
+/// refuses it, and `atomos-testd filled <n> bytes of <file>` said. A file
+/// and `--held` together ask two things of one attacker, and are refused.
 #[expect(
     clippy::print_stdout,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
+pub(crate) fn fill_memory(file: Option<&Path>, held: Option<NonZeroUsize>) -> ExitCode {
     let mut words = Words::new(SEED);
-    match (arguments, chunks_held(arguments)) {
-        (_, Some(most)) => {
+    match (file, held) {
+        (None, held) => {
+            let most = chunks_held(held);
             // Freed before the holder ends, as a stopped holder's memory is
             // the machine's again.
             let mut held: Vec<Vec<u64>> = Vec::new();
@@ -71,51 +74,48 @@ pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
                 held.push(chunk);
                 Ok::<(), std::collections::TryReserveError>(())
             };
-            crate::exited(
+            crate::program::exited(
                 "fill-memory",
                 crate::threads::held_until_stopped((&unit, most), spawn, &crate::threads::SIGTERM),
             )
         }
-        // A lone option is a mistake, not a file's name.
-        ([file], _) if !file.starts_with('-') => match filled(file, &mut words) {
+        (Some(file), None) => match filled(file, &mut words) {
             Ok(written) => {
-                println!("atomos-testd filled {written} bytes of {file}");
+                println!("atomos-testd filled {written} bytes of {}", file.display());
                 ExitCode::SUCCESS
             }
             Err(error) => {
                 eprintln!(
-                    "fill-memory: {file} could not be written: {}",
+                    "fill-memory: {} could not be written: {}",
+                    file.display(),
                     atomos_error::said(&error)
                 );
                 ExitCode::FAILURE
             }
         },
-        _ => {
-            eprintln!("fill-memory: usage: fill-memory [<file> | --held <mebibytes>]");
+        (Some(file), Some(_)) => {
+            eprintln!(
+                "fill-memory: --held holds the attacker's own memory, and {} is a file's",
+                file.display()
+            );
             ExitCode::FAILURE
         }
     }
 }
 
-/// How many chunks `fill-memory` holds of its own memory as `arguments`
-/// ask: every one it is given for none, as many as hold `--held`'s
-/// mebibytes, rounded up to a chunk; `None` where it holds none.
-fn chunks_held(arguments: &[String]) -> Option<usize> {
-    match arguments {
-        [] => Some(usize::MAX),
-        [flag, mebibytes] if flag == "--held" => mebibytes
-            .parse::<usize>()
-            .ok()
-            .filter(|mebibytes| *mebibytes > 0)
-            .map(|mebibytes| mebibytes.div_ceil(CHUNK >> 20)),
-        _ => None,
-    }
+/// How many chunks `fill-memory` holds of its own memory with `held`, its
+/// `--held`: every one it is given for none, as many as hold the
+/// mebibytes, rounded up to a chunk.
+fn chunks_held(held: Option<NonZeroUsize>) -> usize {
+    held.map_or(usize::MAX, |mebibytes| {
+        mebibytes.get().div_ceil(CHUNK >> 20)
+    })
 }
 
 /// `file` made and written with `words` until its file system is full:
 /// how many bytes it took, the file's length then -- a refused write's
 /// part as well.
-fn filled(file: &str, words: &mut Words) -> Result<u64, std::io::Error> {
+fn filled(file: &Path, words: &mut Words) -> Result<u64, std::io::Error> {
     let mut out = std::fs::File::create(file)?;
     let mut chunk = vec![0_u8; CHUNK];
     loop {
@@ -164,29 +164,18 @@ impl Words {
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroUsize;
+    use std::path::Path;
+
     use super::{CHUNK, SEED, Words, chunks_held, filled};
 
     #[test]
     fn held_memory_is_every_chunk_unasked_and_as_many_as_hold_the_mebibytes_asked() {
-        let asked = |words: &[&str]| {
-            chunks_held(
-                &words
-                    .iter()
-                    .map(|word| (*word).to_owned())
-                    .collect::<Vec<_>>(),
-            )
-        };
-        assert_eq!(asked(&[]), Some(usize::MAX));
-        assert_eq!(asked(&["--held", "192"]), Some(192 / (CHUNK >> 20)));
-        assert_eq!(asked(&["--held", "1"]), Some(1));
-        for refused in [
-            &["--held", "0"][..],
-            &["--held", "many"],
-            &["--kept", "16"],
-            &["/tmp/x"],
-        ] {
-            assert_eq!(asked(refused), None, "{refused:?}");
-        }
+        let asked = |mebibytes: usize| chunks_held(NonZeroUsize::new(mebibytes));
+        assert_eq!(asked(0), usize::MAX);
+        assert_eq!(asked(192), 192 / (CHUNK >> 20));
+        assert_eq!(asked(1), 1);
+        assert_eq!(asked(17), 2);
     }
 
     #[test]
@@ -223,9 +212,9 @@ mod tests {
     fn a_file_is_written_until_its_file_system_is_full() {
         // /dev/full answers every write ENOSPC: a full file system at once.
         let mut words = Words::new(SEED);
-        assert_eq!(filled("/dev/full", &mut words).ok(), Some(0));
+        assert_eq!(filled(Path::new("/dev/full"), &mut words).ok(), Some(0));
         // A file where none can be made is said.
-        assert!(filled("/proc/atomos-nowhere/file", &mut words).is_err());
+        assert!(filled(Path::new("/proc/atomos-nowhere/file"), &mut words).is_err());
     }
 
     #[test]
@@ -244,7 +233,7 @@ mod tests {
             reader.read_exact(&mut taken).map(|()| taken)
         });
         let mut words = Words::new(SEED);
-        let refused = filled(&path, &mut words).expect_err("refused");
+        let refused = filled(Path::new(&path), &mut words).expect_err("refused");
         assert_eq!(
             refused.kind(),
             std::io::ErrorKind::BrokenPipe,

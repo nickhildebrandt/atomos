@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos-time` as its units call it: its role named by its first word,
-//! a call that names none refused with its usage and exit code 2, and each
-//! role reaching the work [`atomos_time::program`] does -- whose own tests
-//! hold what that work comes to.
+//! `atomos-time` as its units call it: its role named by its command, its
+//! command line answered as its tree says, and each role reaching the work
+//! [`atomos_time::program`] does -- whose own tests hold what that work
+//! comes to.
 
 use std::process::Output;
 
@@ -36,31 +36,19 @@ fn said(output: &Output) -> Vec<String> {
         .collect()
 }
 
-/// Verifies: REQ-TIME-23. Technique: partition, syntax. Oracle: specification.
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_time::command_line::COMMAND_LINE`: the help, the version line
+/// of decision 0068, GNU's refusal with the usage status).
 #[test]
-fn a_call_that_names_no_role_is_refused_with_its_usage() {
-    for words in [
-        &[][..],
-        &["serve", "a", "b"],
-        &["wait"],
-        &["trusted", "now"],
-        &["wait", "soon"],
-        &["check", "a", "b"],
-        &["retain-journal"],
-        &["retain-journal", "90", "steered"],
-        &["retain-journal", "ninety", "steered", "/var/log/journal"],
-        &["retain-journal", "90", "settable", "/var/log/journal"],
-        &["retain-journal", "-1", "unsettable", "/var/log/journal"],
-        &["retain-journal", "0", "unsettable", "/var/log/journal"],
-        &["retain-journal", "90", "sometimes", "/var/log/journal"],
-    ] {
-        let output = called(words);
-        assert_eq!(output.status.code(), Some(2), "{words:?}");
-        assert!(
-            stderr(&output).starts_with("usage: atomos-time synchronise | steer"),
-            "{words:?}"
-        );
-    }
+fn the_program_answers_its_command_line_as_its_tree_says() {
+    assert_eq!(
+        atomos_testkit::command_line::unanswered(
+            std::path::Path::new(env!("CARGO_BIN_EXE_atomos-time")),
+            &atomos_time::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
+    );
 }
 
 /// Verifies: REQ-TIME-254. Technique: scenario. Oracle: specification.
@@ -85,17 +73,6 @@ fn the_trusted_time_is_read_from_the_machine_s_record() {
         }
         other => panic!("{other:?}: {}", stderr(&output)),
     }
-}
-
-#[test]
-fn the_version_is_said_by_the_program_s_name() {
-    let output = called(&["--version"]);
-    assert!(output.status.success());
-    assert!(
-        String::from_utf8(output.stdout)
-            .expect("text")
-            .starts_with("atomos-time ")
-    );
 }
 
 /// Verifies: REQ-TIME-23, REQ-TIME-176. Technique: scenario. Oracle: specification.
@@ -130,15 +107,17 @@ fn the_machine_s_roles_read_the_machine_s_places() {
             stderr(&output)
         );
     }
-    // The retention finds no journal of the machine's in a directory of
-    // the test's own, and removes nothing: silent where the directory may
-    // be missing (`-`), said where it may not. Steered, it first names the
+    // The retention finds no journal of the machine's in directories of
+    // the test's own, and removes nothing: silent of the one that may be
+    // missing (`--optional`), said of one that may not. Steered, it first names the
     // steerer by the host's accounts (decision 0295): one outcome, as they
     // say -- the account at its number, and the run is the unsettable
     // one's; none, or another number, and it ends having judged nothing,
     // saying which.
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let path = directory.path().to_str().expect("a path of text");
+    let elsewhere = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let required = elsewhere.path().to_str().expect("a path of text");
     let kept = directory.path().join("kept");
     std::fs::write(&kept, b"").expect("a file of the directory's");
     let accounts = atomos_accounts::Database::Passwd.path();
@@ -153,7 +132,13 @@ fn the_machine_s_roles_read_the_machine_s_places() {
         )
     };
     for keeper in ["unsettable", "steered"] {
-        let output = called(&["retain-journal", "90", keeper, &format!("-{path}")]);
+        let output = called(&[
+            "retain-journal",
+            "90",
+            keeper,
+            required,
+            &format!("--optional={path}"),
+        ]);
         let said = stderr(&output);
         match (keeper, &steered) {
             ("unsettable", _) | (_, Ok(Ok(_))) => {
@@ -196,6 +181,12 @@ fn the_machine_s_roles_read_the_machine_s_places() {
         stderr(&output)
     );
     assert!(stderr(&output).contains(path), "{}", stderr(&output));
+}
+
+/// Verifies: REQ-TIME-23, REQ-TIME-88. Technique: scenario. Oracle:
+/// specification.
+#[test]
+fn the_machine_s_long_running_roles_end_without_what_systemd_hands() {
     // The steerer outside systemd was handed no socket, and ends.
     let output = called(&["steer"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));

@@ -192,7 +192,7 @@ impl Service {
 
 /// What the daemon prints for `asked` where its answer is one call that
 /// needs nothing of the round -- what the machine holds, read out from
-/// `from` (its network and its parts, as `crate::read_out` reads them), a
+/// `from` (its network and its parts, as `crate::program::read_out` reads them), a
 /// service's code coverage -- each line ended. Nothing for every command
 /// the daemon answers itself -- a round, a claim broken, mended or asked,
 /// the machine rebooted, its cluster's quorum asked, filled or taken off
@@ -205,7 +205,7 @@ pub(crate) fn answered(
     ),
 ) -> String {
     match asked {
-        Command::ReadOut(readout) => format!("{}\n", crate::read_out(*readout, from)),
+        Command::ReadOut(readout) => format!("{}\n", crate::program::read_out(*readout, from)),
         // At the end of a coverage run: the service stopped, and what its
         // runtime wrote answered (decision 0277 §9), a line of the answer
         // each.

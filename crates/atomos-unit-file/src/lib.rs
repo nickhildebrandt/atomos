@@ -3,10 +3,12 @@
 //! systemd's unit files read and written once (systemd.syntax(7),
 //! systemd.unit(5)): units, drop-ins and the managers' configuration, which
 //! share one syntax -- sections, assignments, continued lines and comments.
-//! The engine reads an image's units with it, the module kit a unit's
-//! `[Install]`, the modules check what they write by it and the repository's
-//! rules read a unit's sections by it; the modules write every unit through
-//! its typed form ([`written::Unit`]).
+//! The engine reads an image's units with it, and the programs their command
+//! lines start ([`command::unit_commands`]); the module kit a unit's
+//! `[Install]`; the modules check what they write by it, and the tests'
+//! harness reads a unit's start lines as the words its program receives;
+//! the repository's rules read a unit's sections by it; the modules write
+//! every unit through its typed form ([`written::Unit`]).
 //!
 //! ```
 //! use atomos_unit_file::UnitFile;

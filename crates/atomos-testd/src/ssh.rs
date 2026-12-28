@@ -35,7 +35,7 @@
 //! was patched into it -- and the host key itself, which is shown only
 //! once a key is agreed: a kind outside the cut is found by its name.
 
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::SocketAddrV4;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -43,9 +43,6 @@ use atomos_error::said;
 use atomos_testd::kexinit::{self, Offer};
 
 use crate::tls::{WITHIN, connected};
-
-/// The usage `audit-ssh` says when it is called otherwise.
-const USAGE: &str = "audit-ssh: <address> <port>";
 
 /// What the auditor identifies itself as (RFC 4253, section 4.2).
 const IDENTIFICATION: &[u8] = b"SSH-2.0-atomos_testd\r\n";
@@ -72,7 +69,7 @@ const STRICT: &str = "kex-strict-s-v00@openssh.com";
 /// no key exchange: RFC 8308's extension negotiation, and [`STRICT`].
 const SAID_AMONG_THEM: [&str; 2] = ["ext-info-s", STRICT];
 
-/// `audit-ssh <address> <port>`: what the SSH server at the address offers
+/// `audit-ssh ADDRESS PORT`: what the SSH server at `address` offers
 /// a client, said finding by finding -- or, where it could not be audited,
 /// why, after `audit-ssh: `.
 #[expect(
@@ -80,16 +77,8 @@ const SAID_AMONG_THEM: [&str; 2] = ["ext-info-s", STRICT];
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn audit(arguments: &[String]) -> ExitCode {
-    let [address, port] = arguments else {
-        eprintln!("{USAGE}");
-        return ExitCode::FAILURE;
-    };
-    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
-        eprintln!("audit-ssh: {address}:{port} is no address and port");
-        return ExitCode::FAILURE;
-    };
-    match offered(SocketAddrV4::new(address, port)) {
+pub(crate) fn audit(address: SocketAddrV4) -> ExitCode {
+    match offered(address) {
         Ok(offer) => {
             let found = judged(&offer);
             for finding in &found {
@@ -462,37 +451,22 @@ mod tests {
 
     /// Verifies: REQ-TEST-847. Technique: partition. Oracle: specification.
     #[test]
-    fn audit_ssh_is_called_with_an_address_and_a_port() {
+    fn audit_ssh_says_what_the_server_at_its_address_offers() {
         let exit = |code: std::process::ExitCode| format!("{code:?}");
-        let called = |words: &[&str]| {
-            let arguments: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-            exit(super::audit(&arguments))
-        };
+        let called = |at: std::net::SocketAddrV4| exit(super::audit(at));
         let failed = exit(std::process::ExitCode::FAILURE);
-        assert_eq!(called(&["10.0.0.1"]), failed);
-        assert_eq!(called(&["10.0.0.1", "ssh"]), failed);
-        assert_eq!(called(&["gateway", "22"]), failed);
         let (at, server) = serving(opening(&atomos_s()));
-        assert_eq!(
-            called(&[&at.ip().to_string(), &at.port().to_string()]),
-            exit(std::process::ExitCode::SUCCESS)
-        );
+        assert_eq!(called(at), exit(std::process::ExitCode::SUCCESS));
         server.join().expect("the server ends");
         let weak = Offer {
             compression: [names("zlib"), names("zlib")],
             ..atomos_s()
         };
         let (at, server) = serving(opening(&weak));
-        assert_eq!(
-            called(&[&at.ip().to_string(), &at.port().to_string()]),
-            failed
-        );
+        assert_eq!(called(at), failed);
         server.join().expect("the server ends");
         let (at, server) = serving(Vec::new());
-        assert_eq!(
-            called(&[&at.ip().to_string(), &at.port().to_string()]),
-            failed
-        );
+        assert_eq!(called(at), failed);
         server.join().expect("the server ends");
     }
 

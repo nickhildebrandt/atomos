@@ -77,8 +77,8 @@ mod system;
 
 pub use recording::{Recorded, Recording, Sending};
 pub use system::{
-    Journal, Process, SOCKET, STREAM, Stream, System, failed_if, failure, keep_the_stream, record,
-    say, say_to,
+    Journal, Lines, Process, SOCKET, STREAM, Stream, System, command_line_refusals, failed_if,
+    failure, keep_the_stream, record, say, say_to,
 };
 
 /// An entry to say, held until it is said: its priority, the catalogue's

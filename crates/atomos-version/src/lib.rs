@@ -4,9 +4,11 @@
 //! was built from, said one way by every program
 //! ([decision 0068](../../../docs/decisions/0068-every-program-names-its-commit.md)).
 //!
-//! `atomos --version` and each program beside it -- `atomos-testd`,
-//! `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-update`, and
-//! `atomos-init` in the first line it writes to the journal -- say the same
+//! `atomos --version`, each system program beside it -- answering
+//! `--version` as its command line's tree in `atomos-arguments`' model
+//! reads it (`atomos_output::invoked`, D-20261223-0659-4), or by
+//! [`answered`] where it reads no tree yet -- the Desktop's apps and
+//! `atomos-init` in the first line it writes to the journal say the same
 //! line, through [`Identity`]:
 //!
 //! ```text

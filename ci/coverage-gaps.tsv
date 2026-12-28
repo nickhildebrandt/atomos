@@ -81,7 +81,6 @@ crates/atomos-testd/src/breaking/mod.rs	16
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	10
-crates/atomos-testd/src/main.rs	7	open: M0.101, the daemon in a booted test image only: the breaking run after the round (186-187) breaks the units of the machine it runs on; the arms of the line from the host (202-242) run only once a command arrives on the image's serial line, and reboot, ask whether the cluster keeps its quorum, set radios, fill places, read routes, ask, break and mend claims of that machine, and print what asked.rs answers by one call; the failing exit (246) ends the image's round; ask-time's answer (659) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
 crates/atomos-testd/src/probe/audits.rs	99
 crates/atomos-testd/src/probe/crossing.rs	47
 crates/atomos-testd/src/probe/dhcp.rs	116
@@ -97,6 +96,7 @@ crates/atomos-testd/src/probe/timing.rs	71
 crates/atomos-testd/src/probe/tls.rs	63
 crates/atomos-testd/src/probe/tunnels.rs	170
 crates/atomos-testd/src/probe/world.rs	190
+crates/atomos-testd/src/program.rs	7	open: M0.101, the daemon in a booted test image only: the breaking run after the round (185) breaks the units of the machine it runs on; the arms of the line from the host (259-361) run only once a command arrives on the image's serial line, and reboot, ask whether the cluster keeps its quorum, set radios, fill places, read routes, ask, break and mend claims of that machine, and print what asked.rs answers by one call; the failing exit (219) ends the image's round; ask-time's answer (1122-1129) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
 crates/atomos-testd/src/provider.rs	10
 crates/atomos-testd/src/radios.rs	129
 crates/atomos-testd/src/tls.rs	11

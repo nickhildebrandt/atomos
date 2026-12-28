@@ -1,0 +1,27 @@
+# Written by atomos: atomos-search.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The person's search of their files' names
+ConditionUser=ada
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=de.ts13.atomos.Search
+ExecStart=/usr/lib/atomos/atomos-search serve
+# The session's infrastructure: the person's index of names, and the
+# shell's provider of file names (decision 0205, roadmap M22.48).
+Slice=session.slice
+Restart=on-failure
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+RestrictAddressFamilies=AF_UNIX
+
+# Excepted from the unprivileged baseline (§5a): this unit indexes the names of the person's files (decision 0205), and therefore has RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it walks the home with beneath a directory and following no link, ENOSYS as a whole; harmless, as a set-user-ID file of the person's grants their own rights alone, and NoNewPrivileges=yes.
+
+[Install]
+WantedBy=graphical-session.target

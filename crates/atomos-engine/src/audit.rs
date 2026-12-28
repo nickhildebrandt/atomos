@@ -1420,7 +1420,7 @@ pub fn every_ending_program_keeps_its_unit(image: &Rootfs) -> Result<(), Carries
 /// written names no program here.
 fn ran(unit: &Loaded) -> Vec<(String, String)> {
     let at = unit.path.trim_start_matches('/');
-    let of = crate::units::reader::Unit::of(at, at);
+    let of = crate::units::reader::unit_of(at, at);
     let mut out: Vec<(String, String)> = Vec::new();
     for key in crate::units::STARTS {
         for value in unit.service.assigned(key) {

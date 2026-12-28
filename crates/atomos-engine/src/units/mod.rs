@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_unit_file::Statement;
 
-use reader::{UNKNOWN, Unit, specified};
+use reader::{UNKNOWN, Unit, specified, unit_of};
 
 /// Where systemd reads the units written for this machine: its own
 /// directory, not any module's.
@@ -545,7 +545,7 @@ const DIRECTORIES: [char; 6] = ['t', 'S', 'C', 'L', 'E', 'h'];
 /// determines every specifier of it, and as written where only the machine
 /// does, a person's `%L` among them.
 fn a_path(path: &str, unit: &Unit) -> Option<String> {
-    let resolved = specified(path, unit).ok()?;
+    let resolved = specified(path, |specifier| unit.specifier(specifier)).ok()?;
     let a_directory = path
         .strip_prefix('%')
         .and_then(|rest| rest.chars().next())
@@ -673,7 +673,7 @@ impl Loaded {
     /// manager and the person's manager's own output for a person's -- and
     /// errors that inherit are where the output leads.
     pub(crate) fn streams(&self, defaults: &Defaults) -> Streams {
-        let unit = Unit::of(&self.path, &self.path);
+        let unit = unit_of(&self.path, &self.path);
         let (input, input_by) = self
             .service
             .last_read("StandardInput", |value| Input::said(value, &unit))

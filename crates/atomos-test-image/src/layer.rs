@@ -473,7 +473,7 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 10] {
          # Every line it says reaches the harness: no rate of the journal's\n\
          # drops a line of a long answer, a service's coverage.\n\
          LogRateLimitIntervalSec=0\n\
-         ExecStart={DAEMON} {CLAIMS}\n\
+         ExecStart={DAEMON} verify {CLAIMS}\n\
          {MACHINE_PIDS}=it answers claims about every process of the machine and runs breakers \
          against them\n\
          \n\
