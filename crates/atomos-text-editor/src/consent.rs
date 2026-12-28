@@ -15,7 +15,8 @@
 //!   default (GNOME Text Editor's own question before a re-read in another
 //!   encoding, commit 9383f5c of 2026-11-13, newer than the 51.0 the port
 //!   follows: its heading, then "Unsaved changes will be permanently lost.",
-//!   then Cancel and the act);
+//!   then Cancel and the act), its body the desktop's one sentence of a
+//!   final act in upstream's sentence's place;
 //! - `Consent::pressed`, the person's press of a button whose own label
 //!   says that the changes are discarded ("Discard Changes and Reload" of
 //!   the bar that says the file changed on disk), its one caller.
@@ -113,14 +114,14 @@ pub struct Question {
 /// chose, which sets its changes aside.
 pub const REOPEN: Question = Question {
     heading: messages::REOPEN_HEADING,
-    body: messages::DISCARD_LOSES,
+    body: messages::CANNOT_BE_UNDONE,
     act: messages::DISCARD_AND_REOPEN,
 };
 
 /// The question before a document's changes are discarded.
 pub const DISCARD: Question = Question {
     heading: messages::DISCARD_CHANGES_TO,
-    body: messages::DISCARD_LOSES,
+    body: messages::CANNOT_BE_UNDONE,
     act: messages::DISCARD,
 };
 

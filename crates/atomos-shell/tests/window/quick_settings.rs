@@ -27,6 +27,7 @@ use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Ending, Services};
 use atomos_desktop_testkit::wait::waited;
+use atomos_desktop_vocabulary::acts;
 use atomos_journal::message::shell::SHELL_BUS_NOT_REACHED;
 use atomos_journal::{Priority, Recording};
 use atomos_shell::application;
@@ -902,7 +903,9 @@ fn the_menu_shows_what_its_owners_say() {
     assert!(texts(&shown).contains(&"57%".to_owned()));
     looks(&window, "quick-settings");
     // The power menu opens in place, under the system row; its actions are
-    // the four, the separator above Log Out.
+    // the four, the separator above Log Out, each the desktop's session act
+    // as a command's label, with no ellipsis (oracle: the vocabulary's
+    // table, clarity round 14).
     pressed(&shown, Item::System);
     assert_eq!(shown.open_submenu(), Some(Item::System));
     assert!(opener(&shown, Item::System).is_active());
@@ -910,10 +913,20 @@ fn the_menu_shows_what_its_owners_say() {
         power_menu(&shown).is_child_revealed()
     });
     let offered: Vec<String> = texts(&power_menu(&shown));
+    let acts = [acts::SUSPEND, acts::RESTART, acts::POWER_OFF, acts::LOG_OUT];
     assert_eq!(
         offered,
-        ["Power Off", "Suspend", "Restart…", "Power Off…", "Log Out…"]
+        [
+            "Power Off",
+            "_Suspend",
+            "_Restart",
+            "_Power Off",
+            "_Log Out"
+        ]
     );
+    for (shown, act) in offered.iter().skip(1).zip(acts) {
+        assert_eq!(shown, act.command.identifier);
+    }
     looks(&window, "quick-settings-power");
     // Opening the popover asks again what the power menu may offer.
     let before = owners.session.asked_to_end().len();
@@ -1755,6 +1768,16 @@ fn the_power_menu_offers_what_its_owners_offer() {
     drop(owners);
 }
 
+/// The power menu's texts with every entry offered: its title, then the
+/// desktop's four session acts' commands.
+const ALL_OFFERED: [&str; 5] = [
+    "Power Off",
+    "_Suspend",
+    "_Restart",
+    "_Power Off",
+    "_Log Out",
+];
+
 /// The button of `menu`'s power menu whose name is `name`.
 fn power_entry(menu: &QuickSettingsMenu, name: &str) -> gtk::Button {
     descendants(power_menu(menu).upcast_ref())
@@ -1803,21 +1826,21 @@ fn an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why(
         texts(&power_menu(&menu)),
         [
             "Power Off",
-            "Suspend",
+            "_Suspend",
             "Not allowed on this computer",
-            "Restart…",
+            "_Restart",
             "Not allowed on this computer",
-            "Power Off…",
+            "_Power Off",
             "Not allowed on this computer",
-            "Log Out…"
+            "_Log Out"
         ]
     );
     // What the panel says to the journal, read of these widgets: each
     // greyed -- insensitive -- with its reason, Log Out sensitive.
     assert_eq!(
         menu.power_entries(),
-        "Suspend greyed (Not allowed on this computer), Restart… greyed (Not allowed on this \
-         computer), Power Off… greyed (Not allowed on this computer), Log Out… offered"
+        "Suspend greyed (Not allowed on this computer), Restart greyed (Not allowed on this \
+         computer), Power Off greyed (Not allowed on this computer), Log Out offered"
     );
     looks(&window, "quick-settings-power-refused");
     // Opened by its key, the power menu gives the focus to the first entry
@@ -1831,7 +1854,7 @@ fn an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why(
         .and_then(|widget| widget.ancestor(gtk::Button::static_type()));
     assert_eq!(
         focused,
-        Some(power_entry(&menu, "Log Out…").upcast::<gtk::Widget>())
+        Some(power_entry(&menu, "_Log Out").upcast::<gtk::Widget>())
     );
     // Chosen all the same, nothing is asked.
     let refused = owners.session.asked_to_end().len();
@@ -1855,13 +1878,10 @@ fn an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why(
         model.can_suspend() && model.can_restart() && model.can_power_off()
     });
     assert_eq!(model.suspend_hindrance(), "");
-    assert_eq!(
-        texts(&power_menu(&menu)),
-        ["Power Off", "Suspend", "Restart…", "Power Off…", "Log Out…"]
-    );
+    assert_eq!(texts(&power_menu(&menu)), ALL_OFFERED);
     assert_eq!(
         menu.power_entries(),
-        "Suspend offered, Restart… offered, Power Off… offered, Log Out… offered"
+        "Suspend offered, Restart offered, Power Off offered, Log Out offered"
     );
     let answered = owners.session.asked_to_end().len();
     activated(&menu, SUSPEND);
@@ -1921,12 +1941,12 @@ fn a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_question
     });
     assert_eq!(
         texts(&power_menu(&menu)),
-        ["Power Off", "Suspend", "The computer did not answer"]
+        ["Power Off", "_Suspend", "The computer did not answer"]
     );
     assert_eq!(
         menu.power_entries(),
-        "Suspend greyed (The computer did not answer), Restart… hidden, Power Off… hidden, Log \
-         Out… hidden"
+        "Suspend greyed (The computer did not answer), Restart hidden, Power Off hidden, Log Out \
+         hidden"
     );
     window.destroy();
     drop((owners, former));
@@ -2009,7 +2029,7 @@ fn the_menu_by_keyboard_alone() {
         .unwrap_or_else(|| panic!("nothing focused"));
     assert_eq!(
         texts(&first).concat(),
-        "Suspend",
+        "_Suspend",
         "the first action takes the focus"
     );
     let keys = menu

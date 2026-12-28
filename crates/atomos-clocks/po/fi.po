@@ -811,6 +811,12 @@ msgstr "Hitain"
 msgid "_Undo"
 msgstr "_Kumoa"
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
@@ -943,33 +949,12 @@ msgid "Delete the Selected Items"
 msgstr "Poista valitut kohteet"
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Maailmankellot"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Lisää maailmankello"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Herätys"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Lisää herätys"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Sekuntikello"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Nollaa"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr "Uusi sekuntikello"
+msgid "Pause"
+msgstr "Keskeytä"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -978,10 +963,6 @@ msgstr "Ajastin"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Keskeytä kaikki"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Uusi ajastin"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
+use atomos_desktop_vocabulary::key::Key;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::keys;
 use atomos_text_editor::messages::shortcuts;
@@ -38,10 +39,7 @@ pub(super) fn view_tests() -> Vec<Test> {
         Test::new("the_line_height_spaces_the_lines", line_height),
         Test::new("the_white_space_drawn_follows_its_flags", white_space),
         Test::new("vim_s_input_method_comes_and_goes_with_its_keys", vim_input),
-        Test::new(
-            "ctrl_shift_a_increments_the_number_at_the_cursor",
-            increment,
-        ),
+        Test::new("ctrl_alt_a_increments_the_number_at_the_cursor", increment),
         Test::new(
             "the_line_actions_select_delete_and_duplicate_lines",
             line_actions,
@@ -315,46 +313,45 @@ fn vim_input() {
     settings.reset(setting::KEYBINDINGS);
 }
 
-/// `Ctrl+Shift+A` increments the number at the cursor of an editable view:
-/// each key the table writes for it, read as GTK reads it, and with the
-/// Shift held its letter in either case; other keys, and a view that cannot
-/// be edited, leave it to the view.
+/// `Ctrl+Alt+A` increments the number at the cursor of an editable view:
+/// each key the table writes for it, read as GTK reads it, its letter in
+/// either case; other keys -- `Shift+Ctrl+A`, the view's Select None, among
+/// them -- and a view that cannot be edited, leave it to the view.
 fn increment() {
     let ctrl_shift = gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::SHIFT_MASK;
+    let ctrl_alt = gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK;
     let window = window();
     let page = page(&window);
     let view = page.view();
     let document = page.document();
     document.set_text("x 41 y");
     document.place_cursor(&document.iter_at_offset(3));
-    let written: Vec<&str> = keys::TABLE
+    let written: Vec<Key> = keys::TABLE
         .iter()
         .filter(|row| row.title == shortcuts::INCREMENT)
         .flat_map(|row| row.keys.iter().copied())
         .collect();
-    assert_eq!(written, vec!["<Shift><Control>a"]);
+    assert_eq!(written, vec![Key::named("a").control().alt()]);
     let mut number = 41;
     for key in written {
-        let (keyval, modifiers) =
-            gtk::accelerator_parse(key).unwrap_or_else(|| panic!("{key} is no accelerator"));
+        let (keyval, modifiers) = gtk::accelerator_parse(key.to_string())
+            .unwrap_or_else(|| panic!("{key} is no accelerator"));
         for pressed in [keyval, keyval.to_upper()] {
             assert!(key_pressed(&view, pressed, modifiers), "{key}");
             number += 1;
             assert_eq!(text_of(&document), format!("x {number} y"));
         }
     }
-    assert!(!key_pressed(
-        &view,
-        gtk::gdk::Key::a,
-        ctrl_shift | gtk::gdk::ModifierType::ALT_MASK
-    ));
+    // Shift+Ctrl+A is the view's own Select None (R23.9), Ctrl+A its
+    // Select All: the increment takes neither.
+    assert!(!key_pressed(&view, gtk::gdk::Key::a, ctrl_shift));
     assert!(!key_pressed(
         &view,
         gtk::gdk::Key::a,
         gtk::gdk::ModifierType::CONTROL_MASK
     ));
     view.set_editable(false);
-    assert!(!key_pressed(&view, gtk::gdk::Key::a, ctrl_shift));
+    assert!(!key_pressed(&view, gtk::gdk::Key::a, ctrl_alt));
     view.set_editable(true);
     assert_eq!(text_of(&document), "x 43 y");
     document.set_modified(false);

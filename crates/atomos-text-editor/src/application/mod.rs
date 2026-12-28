@@ -378,7 +378,11 @@ fn remove_recent(application: &adw::Application, session: &Session, key: &str) {
 fn confirm_clear_history(application: &adw::Application, session: &Session) {
     let dialog = adw::AlertDialog::new(
         Some(&translated(messages::CLEAR_HISTORY)),
-        Some(&translated(messages::CLEAR_HISTORY_KEEPS)),
+        Some(&format!(
+            "{} {}",
+            translated(messages::CLEAR_HISTORY_KEEPS),
+            translated(messages::CANNOT_BE_UNDONE)
+        )),
     );
     label::add_responses(
         &dialog,

@@ -533,10 +533,7 @@ fn reopen_asks() {
         question.heading().as_deref(),
         Some("Reopen With a Different Encoding?")
     );
-    assert_eq!(
-        question.body().as_str(),
-        "Unsaved changes will be permanently lost."
-    );
+    assert_eq!(question.body().as_str(), "This cannot be undone.");
     assert_eq!(question.default_response().as_deref(), Some("cancel"));
     respond(&question, "_Cancel");
     drained();

@@ -382,11 +382,11 @@ impl Row {
     /// Asks where to export the recording, and copies it there.
     fn export(&self) {
         let dialog = gtk::FileDialog::builder()
-            .title(translated(messages::EXPORT_TITLE))
+            .title(translated(messages::SAVE_AS))
             .initial_name(self.recording().file_name())
             .modal(true)
             .build();
-        label::set_accept_label(&dialog, messages::EXPORT, translated);
+        label::set_accept_label(&dialog, messages::SAVE, translated);
         let window = self.root().and_downcast::<gtk::Window>();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = row)]

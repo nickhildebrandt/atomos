@@ -23,7 +23,8 @@
 //! - Space and Delete have one meaning each, which the window carries out
 //!   itself ([`Window::play_pause`], [`Window::delete_pressed`]) rather than
 //!   GTK trying each action that shares the key (the rulebook, R7.3), and
-//!   neither takes a key typed into a text field;
+//!   neither takes a key typed into a text field, nor does Record's `R`
+//!   ([`Window::record_pressed`]);
 //! - a recording deleted while it is made is undone by a toast as any
 //!   other, where upstream asked first (the design's §2.8);
 //! - it records from the microphone the preferences choose, or from the
@@ -229,6 +230,24 @@ impl Window {
             .iter::<glib::Object>()
             .filter_map(|child| child.ok()?.downcast::<Row>().ok())
             .collect()
+    }
+
+    /// R, [`keys::RECORD`]: starts a recording where Record is enabled;
+    /// whether it did, so that a key nothing takes goes on to the focused
+    /// widget. An `r` typed into a text field -- a name, a search -- is the
+    /// field's.
+    ///
+    /// [`keys::RECORD`]: crate::keys::RECORD
+    #[must_use]
+    pub fn record_pressed(&self) -> bool {
+        if self.typing() {
+            return false;
+        }
+        let allowed = self.recorder().allows(Command::Start) && self.unavailable().is_none();
+        if allowed {
+            self.command(Command::Start);
+        }
+        allowed
     }
 
     /// Space, [`keys::PLAY_PAUSE`]: pauses or resumes the recording in

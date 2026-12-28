@@ -159,7 +159,7 @@ Press **Extract**, or Ctrl+E. The dialog chooses:
 Where a file of the same name is in the destination already, Archive
 Manager asks before it writes anything, and offers **Skip**, **Replace**,
 **Replace All** and **Replace Nothing**. When it is done, a message at the
-bottom of the window says so, and its **Show the Files** button opens the
+bottom of the window says so, and its **Show in Files** button opens the
 destination.
 
 Each file is written under a hidden name in its folder, beginning with
@@ -172,7 +172,7 @@ Manager could not remove is removed the next time it starts.
 
 ## Make and change an archive
 
-Press **New Archive**, or Ctrl+N, and give its name, its type by its
+Press **New Archive** and give its name, its type by its
 extension and its folder. Then add files with **Add Files** or Ctrl++, or
 folders with **Add Folders**, from the add button in the header bar.
 
@@ -315,7 +315,6 @@ extracted.
 | Shift+Ctrl+P | Finds a command by its name |
 | Ctrl+W | Closes the window |
 | Ctrl+Q | Quits |
-| Ctrl+N | Makes a new archive |
 | Ctrl+O | Opens an archive |
 | Ctrl+E | Extracts files from the archive |
 | Ctrl++ | Adds files to the archive |
@@ -325,7 +324,7 @@ extracted.
 | F9 | Shows or hides the sidebar |
 | Ctrl+1 | Lists every file |
 | Ctrl+2 | Shows one folder at a time |
-| Ctrl+R | Reads the archive again |
+| F5, Ctrl+R | Reads the archive again |
 | Ctrl+H | Shows or hides hidden files |
 | Ctrl+L | Lets you type the folder to go to |
 | Alt+Left | Goes back |

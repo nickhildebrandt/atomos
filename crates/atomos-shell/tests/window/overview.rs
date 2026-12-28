@@ -806,9 +806,19 @@ fn the_search_looks_as_gnome_main_s() {
     }
 }
 
+/// The dock is named by the desktop's one noun of it, never "Dash"
+/// (R23.6); then its apps launch.
 fn the_dock_activates_and_launches() {
     let (state, asked) = state();
     let overview = overview(&state);
+    assert!(gtk::test_accessible_has_property(
+        &overview.dock(),
+        gtk::AccessibleProperty::Label
+    ));
+    assert_eq!(
+        atomos_shell::messages::text(&atomos_shell::messages::DOCK),
+        "Dock"
+    );
     let mut client = Client::new();
     told_shown(&state, &mut client);
     until_undrained("the overview shown", || overview.is_visible());

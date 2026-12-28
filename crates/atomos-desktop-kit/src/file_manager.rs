@@ -3,7 +3,7 @@
 //! Show in Files: a folder, or an item in its folder, shown in the app that
 //! opens folders -- Files, on the desktop. It is the one way every app
 //! shows one: the Text Editor's "Open in Files" and "Open Folder", the
-//! Console's "Show in Files" and the Archive Manager's "Show the Files" and
+//! Console's "Show in Files" and the Archive Manager's "Show in Files" and
 //! its properties' location.
 //!
 //! The folder is handed to GTK's file launcher as a file of its type,
