@@ -332,7 +332,7 @@ $TTL 300
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: the vulnerability feeds, which atomos scan asks for
 ; www.ecb.europa.eu: the European Central Bank's reference rates, which atomos-exchange-rates asks for
-@ SOA localhost. nobody.invalid. 1153055482 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 1258781096 3600 600 86400 300
 @ NS localhost.
 api.met.no CNAME rpz-passthru.
 *.api.met.no CNAME rpz-passthru.
