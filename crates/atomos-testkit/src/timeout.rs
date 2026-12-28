@@ -31,9 +31,11 @@ pub enum Timeout {
     /// A program or a server the test starts on this machine listens, comes
     /// up or runs through: a minute.
     Start,
-    /// A machine under QEMU boots to where it says so -- its test daemon's
+    /// A program run on a software processor comes up, answers or ends: a
+    /// machine under QEMU boots to where it says so -- its test daemon's
     /// summary, a prompt, a screen -- answers over its network, or powers
-    /// off: five minutes.
+    /// off; a program under Valgrind's memcheck says it serves, or ends
+    /// (`retained::WITHIN`): five minutes.
     Boot,
     /// An image built from the cache the tests share, and written where it
     /// is installed: `atomos install`, which builds the machine before it
