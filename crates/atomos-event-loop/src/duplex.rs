@@ -97,6 +97,7 @@ impl Duplex {
         let watch = Interest {
             readable: reads,
             writable: writes,
+            exceptional: false,
         };
         if self.shared.watch.get() == watch {
             return Ok(());
