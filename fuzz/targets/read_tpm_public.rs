@@ -1,21 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A TPM's public area, `TPM2B_PUBLIC`, as the hardware test harness reads
-//! the machine's endorsement and storage root keys for its privacy check
-//! (§7: every parser boundary; decision 0263's capture): read to the key's
-//! unique part or refused, never a panic; what reads is shorter than the
-//! area, by its size's two bytes at least.
+//! A TPM's public area, `TPM2B_PUBLIC`, as atomos-attestation's one reader
+//! of the structure reads it (§7: every parser boundary; the coordinator's
+//! ruling coretech-r3): the areas a TPM answers -- an endorsement key's, an
+//! attestation key's, the storage root key's systemd writes -- and the ones
+//! a verifier is handed. Read or refused, never a panic; what reads is
+//! written again as the very bytes, its Name is its name algorithm's
+//! identifier and digest, and the hardware harness's privacy check, which
+//! reads a key's unique part through the same reader, reads the same key
+//! from it.
 //!
 //! Checksums: none.
 
+use atomos_attestation::public::{Parameters, Public};
 use atomos_hardware_harness::capture::tpm::command::read;
 
 /// One run: read the input as a public area.
 fn exercise(data: &[u8]) {
-    let Ok(unique) = read(data) else {
+    let Ok(public) = Public::read_sized(data) else {
         return;
     };
-    assert!(unique.len() + 2 <= data.len());
+    assert_eq!(public.marshalled_sized().as_deref(), Ok(data));
+    assert_eq!(
+        public.name().map(|name| name.len()),
+        Ok(2 + public.name_hash.length())
+    );
+    let unique = match &public.parameters {
+        Parameters::Rsa { modulus, .. } => Some(modulus.clone()),
+        Parameters::Ecc { x, y, .. } => Some([x.as_slice(), y.as_slice()].concat()),
+        Parameters::KeyedHash { .. } | Parameters::SymmetricCipher { .. } => None,
+    };
+    assert_eq!(read(data).ok(), unique);
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).

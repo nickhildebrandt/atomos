@@ -19,7 +19,9 @@
 //! ([`ssh`]), the cipher a time packet of NTS is sealed with ([`nts`]), a
 //! key's public half and its signatures in the forms the standards write
 //! them ([`public_key`]), QUIC's packet protection and TLS handshake for
-//! the link between two atomos devices ([`quic`]), the TPM -- built with the feature `tpm` alone (`tpm`) -- a
+//! the link between two atomos devices ([`quic`]), the TPM -- built with the feature `tpm` alone (`tpm`) -- and the
+//! credential a verifier challenges a TPM with, made without one
+//! ([`tpm_credential`]), a
 //! [`tls`] client -- or the TLS server a test stands up for one to ask --
 //! and the socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
@@ -66,6 +68,7 @@ pub mod ssh;
 pub mod tls;
 #[cfg(feature = "tpm")]
 pub mod tpm;
+pub mod tpm_credential;
 
 /// What OpenSSL said when it refused, as its words -- or what this crate
 /// refused before asking it, as the policy's: the one form an error of the

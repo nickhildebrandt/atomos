@@ -1115,7 +1115,7 @@ mod tests {
             directory.path(),
             &[("/sys/class/tpm/tpm0/tpm_version_major", b"2\n")],
         );
-        let mut public = tpm::command::Template::Rsa.public();
+        let mut public = atomos_attestation::endorsement::Template::Rsa2048.marshalled();
         let length = public.len();
         for (index, byte) in public[length - 256..].iter_mut().enumerate() {
             *byte = u8::try_from(index).expect("a byte");

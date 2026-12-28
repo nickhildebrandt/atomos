@@ -499,7 +499,7 @@ fn what_the_tpm_cannot_take_is_refused_before_it_is_asked_and_a_silent_tpm_by_th
     let template = tpm::Template {
         attributes: ATTRIBUTES,
         curve: Curve::P256,
-        policy: [0; 32],
+        policy: Some([0; 32]),
     };
     let pair = tpm.create(HANDLE, &template).expect("made");
     // Halves that are none, and parents that are none: a keyed hash salts
@@ -730,7 +730,7 @@ fn a_command_the_tpm_refuses_after_another_it_answered_is_refused_by_its_name() 
     let template = tpm::Template {
         attributes: ATTRIBUTES,
         curve: Curve::P256,
-        policy: [0; 32],
+        policy: Some([0; 32]),
     };
     let pair = tpm.create(HANDLE, &template).expect("made");
     interposed.answering(|code| (code == TPM_CC_POLICY_PCR).then_some(TPM_RC_FAILURE));

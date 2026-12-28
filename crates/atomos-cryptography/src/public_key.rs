@@ -66,7 +66,7 @@ impl Curve {
     }
 
     /// How long each coordinate of a point on it is, in bytes.
-    fn coordinate_length(self) -> usize {
+    pub(crate) fn coordinate_length(self) -> usize {
         self.digest_length()
     }
 
@@ -84,7 +84,7 @@ impl Curve {
     }
 
     /// OpenSSL's identifier.
-    fn nid(self) -> Nid {
+    pub(crate) fn nid(self) -> Nid {
         match self {
             Self::P256 => Nid::X9_62_PRIME256V1,
             Self::P384 => Nid::SECP384R1,

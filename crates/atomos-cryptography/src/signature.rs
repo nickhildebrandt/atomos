@@ -194,8 +194,11 @@ impl Namespace {
         &self.field()[1..]
     }
 
-    /// The context as M' holds it: its length, one byte, then the context.
-    fn field(self) -> &'static [u8] {
+    /// The context as M' holds it: its length, one byte, then the context;
+    /// what a signer of another scheme places before the message it signs
+    /// under the namespace (`atomos-ledger`'s ECDSA type).
+    #[must_use]
+    pub fn field(self) -> &'static [u8] {
         match self {
             Self::Ledger => b"\x10atomos/ledger/v1",
             Self::ReleaseIndex => b"\x17atomos/release-index/v1",

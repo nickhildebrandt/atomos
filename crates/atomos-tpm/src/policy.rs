@@ -43,6 +43,9 @@ const POLICY_PCR: u32 = 0x0000_017f;
 /// `TPM_CC_PolicyAuthorize`.
 const POLICY_AUTHORISE: u32 = 0x0000_016a;
 
+/// `TPM_CC_PolicyOR`.
+const POLICY_OR: u32 = 0x0000_0171;
+
 /// `TPM_ALG_SHA256`, the name algorithm.
 const SHA256_ALGORITHM: u16 = 0x000b;
 
@@ -93,6 +96,36 @@ pub fn policy_pcr(before: &[u8; 32], pcrs: &[u8], values: &[[u8; 32]]) -> [u8; 3
     digest.finish()
 }
 
+/// TPM2's `PolicyAuthorize` digest by `key` under `reference` (TPM 2.0
+/// Part 3, §23.16): `PolicyUpdate(TPM_CC_PolicyAuthorize, keyName,
+/// policyRef)` from a digest reset to noughts -- whatever came before it,
+/// which is why an approved policy can hold any steps.
+#[must_use]
+pub fn policy_authorise(key: &PolicyKey, reference: &[u8]) -> [u8; 32] {
+    let mut authorised = Hashing::standard(Standard::TpmPolicy);
+    authorised.update(&[0u8; 32]);
+    authorised.update(&POLICY_AUTHORISE.to_be_bytes());
+    authorised.update(&key.name());
+    let mut referenced = Hashing::standard(Standard::TpmPolicy);
+    referenced.update(&authorised.finish());
+    referenced.update(reference);
+    referenced.finish()
+}
+
+/// TPM2's `PolicyOR` digest of `branches` (TPM 2.0 Part 3, §23.6): SHA-256
+/// of noughts, the command and every branch's digest in order -- whatever
+/// came before it, which had to be one of them.
+#[must_use]
+pub fn policy_or(branches: &[[u8; 32]]) -> [u8; 32] {
+    let mut digest = Hashing::standard(Standard::TpmPolicy);
+    digest.update(&[0u8; 32]);
+    digest.update(&POLICY_OR.to_be_bytes());
+    for branch in branches {
+        digest.update(branch);
+    }
+    digest.finish()
+}
+
 /// The image's PCR-policy key: RSA-2048 with the exponent 65537, as
 /// `.pcrpkey` carries it and `/run/systemd/tpm2-pcr-public-key.pem` holds
 /// it on the machine.
@@ -125,6 +158,12 @@ impl PolicyKey {
             modulus: public.modulus,
             fingerprint: public.fingerprint,
         })
+    }
+
+    /// Its modulus, big-endian.
+    #[must_use]
+    pub fn modulus(&self) -> &[u8] {
+        &self.modulus
     }
 
     /// Its fingerprint, as `.pcrsig` names it.
@@ -276,17 +315,11 @@ impl Moment {
     /// moment's reference, then `PolicyPCR` over [`BOUND`] at their values.
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
-        // PolicyAuthorize: PolicyUpdate(CC, keyName, policyRef) from a
-        // digest reset to noughts.
-        let mut authorised = Hashing::standard(Standard::TpmPolicy);
-        authorised.update(&[0u8; 32]);
-        authorised.update(&POLICY_AUTHORISE.to_be_bytes());
-        authorised.update(&self.key.name());
-        let mut referenced = Hashing::standard(Standard::TpmPolicy);
-        referenced.update(&authorised.finish());
-        referenced.update(&self.reference);
-        let authorised = referenced.finish();
-        policy_pcr(&authorised, &pcrs(BOUND), &self.bound())
+        policy_pcr(
+            &policy_authorise(&self.key, &self.reference),
+            &pcrs(BOUND),
+            &self.bound(),
+        )
     }
 
     /// The same policy as a trial session takes it, every value given: what

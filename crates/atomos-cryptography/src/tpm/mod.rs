@@ -15,7 +15,13 @@
 //! policy and opened under it ([`Tpm::seal`], [`Tpm::unseal`]), a
 //! policy's digest as the TPM itself works it out in a trial session
 //! ([`Tpm::trial`]), and an NV index read, defined, written, counted and
-//! taken away, each held to its Name ([`Tpm::nv_found`]). Which parent,
+//! taken away, each held to its Name ([`Tpm::nv_found`]); the endorsement
+//! key made from a template or read where it is kept
+//! ([`Tpm::endorsement_public`], [`Tpm::public_area`]), an NV index whose
+//! Name is not known beforehand read whole -- a maker's certificate
+//! ([`Tpm::nv_contents`]) --, a credential opened
+//! ([`Tpm::activate_credential`]), an object certified and PCRs quoted
+//! by an attestation key ([`Tpm::certify`], [`Tpm::quote`]). Which parent,
 //! which attributes, which policy and which moment are `atomos-tpm`'s.
 //!
 //! No type of the binding leaves this module: what goes in and comes out is
@@ -32,12 +38,14 @@
 //! way. A PCR's value is read in the clear: `TPM2_PCR_Read` has no
 //! parameter a session encrypts.
 
+mod attestation;
 mod context;
 mod nv;
 mod object;
 mod policy;
 mod sealed;
 
+pub use attestation::{Attestation, Endorsement, EndorsementRole};
 pub use context::{Device, RANDOM, Tpm};
 pub use nv::{NvFound, NvWriter};
 pub use object::{KeyPair, Kind, ObjectPublic, Template};

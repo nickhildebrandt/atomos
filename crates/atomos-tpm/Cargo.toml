@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; over `atomos-cryptography`'s module `tpm`, the one binding"
+description = "atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; the endorsement key and its certificate, the attestation key, credential activation, Certify and Quote, and the device's usage keys under their two approvals; over `atomos-cryptography`'s module `tpm`, the one binding"
 
 [package.metadata.atomos]
 domain = "machine"
@@ -15,6 +15,10 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+# The TPM's own structures read by their one reader -- a public area, an
+# attestation --, the endorsement key's templates and a credential's halves
+# (the coordinator's ruling coretech-r3).
+atomos-attestation = { workspace = true }
 # The TPM, through its module `tpm`, the one place atomos's code talks to
 # one (decision 0074); a key's public half and its signature in DER, and
 # the digests a policy is made of.
@@ -25,6 +29,9 @@ atomos-error = { workspace = true }
 # definition, PID 1's check of a sealed secret's headers (decision 0065).
 atomos-init = { workspace = true }
 atomos-json = { workspace = true }
+# A usage key as the ledger's second signer of notes, under the ledger's
+# ECDSA type (the coordinator's ruling of 2026-12-28).
+atomos-ledger = { workspace = true }
 # The one clock a wait is counted on: Setup's provisioning waits out a TPM
 # that limits its rate of NV writes (§5d rule 28).
 atomos-monotonic = { workspace = true }

@@ -101,6 +101,110 @@ policy key of its own. Such a key is not the anchor key the journal holds
 from its first boot: what tells the two apart is that first boot's genesis,
 the identity's to prove. Nothing signed in the moment is touched by it.
 
+## The device's identity
+
+The objects that let a verifier -- the project's certificate authority, a
+peer -- know that a key lives in this machine's TPM (roadmap M18.4's key
+half; the device identity, proposed; the TCG's "TPM 2.0 Keys for Device Identity
+and Attestation" as that decision departs from it). The library is
+`atomos-tpm`'s `endorsement`, `attestation`, `credential` and `usage`
+modules; every structure the TPM answers is read by one reader,
+`atomos-attestation`'s, which a verifier without a TPM uses too.
+
+**The endorsement key** is the TPM's own, made from its seed by a template
+of the TCG's EK Credential Profile: L-1 (RSA 2048) and L-2 (P-256), whose
+USER role takes `PolicySecret` of the endorsement hierarchy, and H-3
+(P-384), H-6 (RSA 3072) and H-7 (RSA 4096), whose USER role takes the empty
+password. atomos reads every certificate the TPM's maker kept at the
+profile's NV indices, then takes the key kept at `0x81010001` -- which
+`systemd-tpm2-setup` persists from v262 on, and atomos never writes --
+where its public key is a certificate's; otherwise it makes the key from
+that certificate's template (the low range's kept template and nonce
+applied), uses it and flushes it. The certified ECC key comes first, P-384
+before P-256, then RSA. A certificate whose key the TPM does not make is
+refused naming its index. An index whose bytes are no certificate is read
+past, and its handle and why are handed to the caller, which says each
+as a warning of one line -- one unreadable index hides neither another
+nor any certificate, and every certificate is held to its key anyway. A
+TPM with no readable certificate at all is said to be uncertified, and
+Q-484 refuses such a device's admission unless its key is pinned or the
+administrator acknowledges it; its key is the one kept at `0x81010001` only where it is
+the very key the TPM makes from one of the profile's templates -- the
+endorsement seed's -- since a key of the owner's hierarchy made there from
+the same template would end with the next owner's `TPM2_Clear` and is no
+identity; otherwise the TPM's L-2 key.
+
+**The attestation key** is a child of the storage key, never persisted: its
+caller keeps its blob, so a next owner's `TPM2_Clear` ends it.
+
+| Attribute | Set | Why |
+| --- | --- | --- |
+| `fixedTPM`, `fixedParent`, `sensitiveDataOrigin` | yes | it never leaves this TPM, and the TPM chose it |
+| `restricted`, `sign` | yes | it signs only what the TPM made itself -- a quote, a certification -- each beginning with `TPM_GENERATED_VALUE`, never a digest handed in that looks like one |
+| `userWithAuth` | yes | its empty authorisation: what it signs is the TPM's own account of itself, and the verifier's qualifying data binds it to the question |
+| `noDA` | yes | a power loss counts a dictionary-attack failure; the identity must answer in lockout |
+| `adminWithPolicy`, `decrypt` | no | no policy, and it decrypts nothing |
+
+It is on P-384 where the TPM offers it, else P-256, and signs ECDSA with
+its curve's digest.
+
+**A credential** proves to a verifier that the attestation key lives in
+the TPM of a certified endorsement key (TPM 2.0 Part 1, §24). The verifier
+makes it without a TPM (`atomos_attestation::credential::make`, over
+OpenSSL): a secret encrypted to the endorsement key and bound to the
+attestation key's Name. Only that TPM opens it, and only for an object of
+that Name (`atomos_tpm::credential::activate`). An RSA endorsement key's
+credential -- its seed encrypted by RSA-OAEP -- is not made yet, and the
+refusal says so: atomos's OpenSSL binding offers no RSA-OAEP until the
+follow-up decision 0261 classifies, before Setup's bundle. The ECC key is
+preferred; a TPM whose only certified key is RSA's has no credential made
+for it until then.
+
+**A quote and a certification** are the TPM's bytes, handed on as it
+marshalled them -- for now as the TPM stack parsed and marshals them
+again, which a signature verifies only where they are the TPM's own, until
+atomos's own binding hands on the answer itself: a quote of PCRs of the SHA-256 bank, or a certification of
+another key of this TPM's, each signed by the attestation key over the
+qualifying data the verifier gave. The digest of a quote's PCRs is the
+signing scheme's -- SHA-384 under a P-384 key. A verifier checks the
+signature over those bytes and reads the fields from the same bytes; what
+the fields must be is its own question (roadmap M18.9).
+
+**A usage key** signs for the device -- a record of its own, a contact --
+only in a state its approvers approved:
+
+1. `PolicyPCR` over PCR 2, 4 and 7, the device's boot path;
+2. `PolicyAuthorize` by the verifier's boot approval key, reference
+   `atomos-boot-approval-v1`;
+3. `PolicyPCR` over PCR 11 and 12, the image's running phase;
+4. `PolicyAuthorize` by a signer's identity approval key, reference
+   `atomos-image-approval-v1`;
+
+and, where the project admits several signers, `PolicyOR` of each signer's
+branch. Both approval keys are apart from the image's PCR-policy key of the
+moment. `userWithAuth` and `adminWithPolicy` are clear, so the key's ADMIN
+role is its empty authorisation and the attestation key certifies it
+(measured: with `adminWithPolicy` set, `TPM2_Certify` asks for a policy
+naming the command). PCR 4 measured again, another signer's approval named
+as this one's, a boot approved by another key: the TPM refuses.
+
+A usage key signs atomos's notes -- a log's checkpoint -- as the ledger's
+second signer (`atomos_tpm::note::NoteSigner`), under a signature type of
+its own: `0xff`, the object identifier of ECDSA with its curve's digest,
+and the key's `SubjectPublicKeyInfo`; it signs the namespace's context and
+the note's text, so that a signature under one namespace is none under
+another. Its signature is ECDSA's alone, P-384's where the TPM offers it.
+The second, quantum-safe signature atomos asks for belongs to the proofs
+of two devices' first contact, and those carry it (the Management Plane's
+key custody, roadmap M9.25). A note is no such proof, so this type stands
+beside the composite's and never in place of it on a first contact's
+proof.
+
+The TPM's firmware version, which a key of the storage hierarchy sees
+obfuscated in each attestation, is to be read in a session the attestation
+key audits; the binding has no `TPM2_GetSessionAuditDigest` yet, and
+atomos's own binding of libtss2-esys, which replaces it, is to carry it.
+
 ## The vault's seal
 
 The machine vault's unlock key K -- 32 bytes, from which the vault's and the

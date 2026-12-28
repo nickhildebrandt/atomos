@@ -6,10 +6,10 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks"
+description = "What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks; the TPM's own structures -- a public area and its Name, an attestation and its signature -- read by one reader, the endorsement key's templates, and a credential made without a TPM"
 
 [package.metadata.atomos]
-domain = "build"
+domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"

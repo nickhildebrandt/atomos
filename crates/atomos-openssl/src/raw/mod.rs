@@ -196,6 +196,7 @@ pub mod stack;
 pub mod string;
 pub mod symm;
 pub mod thread;
+pub mod tpm_credential;
 pub mod version;
 pub mod x509;
 
@@ -352,7 +353,7 @@ mod tests {
         (
             "EVP_CIPHER_fetch",
             Offered::Standard,
-            "AES-256-GCM-SIV; AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915); AES-128-GCM and AES-256-GCM, QUIC's packets (RFC 9001 section 5), AES-256-GCM also the object seal's segments; and AES-128-ECB and AES-256-ECB inside `quic::HeaderProtection` alone, as the one-block mask of QUIC's header protection (RFC 9001 section 5.4.3); each by the crate's own name alone",
+            "AES-256-GCM-SIV; AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915); AES-128-GCM and AES-256-GCM, QUIC's packets (RFC 9001 section 5), AES-256-GCM also the object seal's segments; AES-128-ECB and AES-256-ECB inside `quic::HeaderProtection` alone, as the one-block mask of QUIC's header protection (RFC 9001 section 5.4.3); and AES-128-CFB and AES-256-CFB under an IV of noughts inside `tpm_credential` alone, the encryption of TPM 2.0's credential protection (Part 1 section 24), which its HMAC authenticates; each by the crate's own name alone",
         ),
         (
             "EVP_KDF_fetch",

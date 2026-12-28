@@ -11,7 +11,7 @@ use tss_esapi::interface_types::key_bits::RsaKeyBits;
 use tss_esapi::interface_types::resource_handles::Hierarchy;
 use tss_esapi::interface_types::session_handles::{AuthSession, PolicySession};
 use tss_esapi::structures::{
-    Digest, HashScheme, HashcheckTicket, Name, Nonce, PcrSelectionListBuilder, Public,
+    Digest, DigestList, HashScheme, HashcheckTicket, Name, Nonce, PcrSelectionListBuilder, Public,
     PublicBuilder, PublicKeyRsa, PublicRsaParametersBuilder, RsaExponent, RsaScheme, RsaSignature,
     Signature, SignatureScheme, SymmetricDefinitionObject, VerifiedTicket,
 };
@@ -59,6 +59,9 @@ pub enum Trial {
         /// The `policyRef`.
         reference: Vec<u8>,
     },
+    /// `TPM2_PolicyOR` of these branches, as [`Step::Or`]: a trial session
+    /// checks no branch against the digest so far.
+    Or(Vec<[u8; 32]>),
 }
 
 /// One step of a policy, in the order a session is walked through it.
@@ -69,6 +72,10 @@ pub enum Step {
     /// `TPM2_PolicyAuthorize`: the session's digest so far replaced by the
     /// key's name, where it is the approved policy the key signed.
     Authorise(Authorization),
+    /// `TPM2_PolicyOR` of two to eight branches, each a SHA-256 policy
+    /// digest: the session's digest so far, where it is one of them,
+    /// replaced by the digest of them all.
+    Or(Vec<[u8; 32]>),
 }
 
 /// The public area an RSA key outside the TPM is loaded as to check a
@@ -221,6 +228,7 @@ impl Tpm {
             match step {
                 Step::Pcrs(pcrs) => self.policy_pcrs(session, pcrs, Digest::default())?,
                 Step::Authorise(authorization) => self.authorised(session, authorization)?,
+                Step::Or(branches) => self.policy_or(session, branches)?,
             }
         }
         Ok(())
@@ -338,6 +346,25 @@ impl Tpm {
             .map_err(|why| refused_in_policy("TPM2_PolicyAuthorize", why))
     }
 
+    /// `TPM2_PolicyOR` of `branches` in `session`.
+    fn policy_or(&mut self, session: PolicySession, branches: &[[u8; 32]]) -> Result<(), Error> {
+        if !(2..=8).contains(&branches.len()) {
+            return Err(Error::Unfit(format!(
+                "a PolicyOR of {} branches, where it takes two to eight",
+                branches.len()
+            )));
+        }
+        let mut list = DigestList::new();
+        for branch in branches {
+            Digest::try_from(branch.to_vec())
+                .and_then(|digest| list.add(digest))
+                .map_err(|why| refused("TPM2_PolicyOR", why))?;
+        }
+        self.context
+            .execute_without_session(|context| context.policy_or(session, list))
+            .map_err(|why| refused_in_policy("TPM2_PolicyOR", why))
+    }
+
     /// The digest of the policy `steps` make, as the TPM works it out
     /// (`TPM2_PolicyGetDigest`) in a trial session (`TPM_SE_TRIAL`) walked
     /// through them: the TPM's own reckoning of a policy, which checks no
@@ -385,6 +412,7 @@ impl Tpm {
                         tpm.policy_authorised(trial, &[0; 32], reference, name, null_ticket()?)
                     })?;
                 }
+                Trial::Or(branches) => self.policy_or(trial, branches)?,
             }
         }
         let digest = self

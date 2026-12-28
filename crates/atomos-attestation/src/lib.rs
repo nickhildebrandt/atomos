@@ -8,6 +8,15 @@
 //!   again, replayed into the PCRs it yields and held to the values a TPM
 //!   reads ([`event_log::replay`]), and PCR 7 predicted after a change of
 //!   PK, KEK, db or dbx ([`event_log::prediction`]).
+//! - The TPM's own structures, by the one reader atomos has of each (the
+//!   coordinator's ruling coretech-r3): an object's public area and its
+//!   Name ([`public`]), an attestation -- a quote, a certification, a
+//!   session's audit -- and its signature ([`attest`]), read strictly and
+//!   written back as read.
+//! - The endorsement key's templates and certificate as the TCG's EK
+//!   Credential Profile defines them ([`endorsement`]), and a credential a
+//!   verifier challenges a TPM with, made for an endorsement key and an
+//!   attestation key's Name ([`credential`]).
 //!
 //! The one computation of PCR 7 atomos has (the coordinator's intake of
 //! archreview-r22, R22-3; archreview-r28, R28-3): a machine that seals a
@@ -23,4 +32,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod attest;
+pub mod credential;
+pub mod endorsement;
 pub mod event_log;
+mod marshal;
+pub mod public;
+
+pub use marshal::Malformed;

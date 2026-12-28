@@ -90,6 +90,9 @@ group and cipher (decision 0242), is atomos's own, written over
 `PEM_write_bio` and `PEM_read_bio` (RFC 10073's composite public key, which
 OpenSSL has no type of), is atomos's own too: rust-openssl reaches PEM only
 through each type's own functions.
+`raw::tpm_credential`, AES-CFB under an IV of noughts for TPM 2.0's
+credential protection (Part 1 section 24), is atomos's own as well,
+written over the crate's `cipher` and `cipher_ctx`.
 
 Changed throughout:
 
@@ -405,3 +408,4 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/raw/quic/tests.rs` -- its tests
 - own -> `src/raw/secret_service.rs`
 - own -> `src/raw/thread.rs` -- OpenSSL's thread pool, which Argon2's lanes run on; rust-openssl binds `OSSL_set_max_threads` only in `openssl-sys`, as `unsafe` code
+- own -> `src/raw/tpm_credential.rs` -- AES-CFB under an IV of noughts, the encryption of TPM 2.0's credential protection, over the crate's `cipher` and `cipher_ctx`

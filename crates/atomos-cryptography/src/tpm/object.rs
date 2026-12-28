@@ -124,15 +124,18 @@ impl ObjectPublic {
 }
 
 /// What a signing key is made to: its attributes, its curve, and the policy
-/// that alone authorises it.
+/// that alone authorises it. A key whose attributes say `restricted` signs
+/// only what the TPM made or hashed itself -- an attestation key --, one
+/// without signs any digest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Template {
     /// Its `TPMA_OBJECT`.
     pub attributes: u32,
     /// Its curve; it signs by ECDSA over the curve's digest.
     pub curve: Curve,
-    /// Its `authPolicy`, a SHA-256 policy digest.
-    pub policy: [u8; 32],
+    /// Its `authPolicy`, a SHA-256 policy digest; none for a key its
+    /// authorization value alone opens.
+    pub policy: Option<[u8; 32]>,
 }
 
 /// A key the TPM made, as it is kept outside it: its public area as a
@@ -171,7 +174,7 @@ impl Tpm {
     ///
     /// [`Error::Refused`] where the TPM did not answer at all.
     pub fn offers(&mut self, curve: Curve) -> Result<bool, Error> {
-        let parameters = signing(curve).map_err(|why| refused("TPM2_TestParms", why))?;
+        let parameters = signing(curve, false).map_err(|why| refused("TPM2_TestParms", why))?;
         match self.context.execute_without_session(|context| {
             context.test_parms(PublicParameters::Ecc(parameters))
         }) {
@@ -280,27 +283,38 @@ pub(super) fn kept_pair(
     Ok(KeyPair { public, wrapped })
 }
 
-/// The parameters of an unrestricted ECDSA signing key on `curve`.
-fn signing(curve: Curve) -> Result<tss_esapi::structures::PublicEccParameters, tss_esapi::Error> {
+/// The parameters of an ECDSA signing key on `curve`, `restricted` or not.
+fn signing(
+    curve: Curve,
+    restricted: bool,
+) -> Result<tss_esapi::structures::PublicEccParameters, tss_esapi::Error> {
     PublicEccParametersBuilder::new()
         .with_ecc_scheme(EccScheme::EcDsa(HashScheme::new(hashing(curve))))
         .with_curve(tcg(curve))
         .with_is_signing_key(true)
         .with_is_decryption_key(false)
-        .with_restricted(false)
+        .with_restricted(restricted)
         .with_key_derivation_function_scheme(KeyDerivationFunctionScheme::Null)
         .with_symmetric(SymmetricDefinitionObject::Null)
         .build()
 }
 
-/// The public area `template` describes: its name taken in SHA-256.
+/// The public area `template` describes: its name taken in SHA-256, its
+/// `authPolicy` empty where the template names none.
 fn public_of(template: &Template) -> Result<Public, tss_esapi::Error> {
+    let policy = match template.policy {
+        Some(policy) => Digest::try_from(policy.to_vec())?,
+        None => Digest::default(),
+    };
     PublicBuilder::new()
         .with_public_algorithm(PublicAlgorithm::Ecc)
         .with_name_hashing_algorithm(HashingAlgorithm::Sha256)
         .with_object_attributes(ObjectAttributes::from(template.attributes))
-        .with_auth_policy(Digest::try_from(template.policy.to_vec())?)
-        .with_ecc_parameters(signing(template.curve)?)
+        .with_auth_policy(policy)
+        .with_ecc_parameters(signing(
+            template.curve,
+            template.attributes & super::attribute::RESTRICTED != 0,
+        )?)
         .with_ecc_unique_identifier(EccPoint::default())
         .build()
 }
@@ -325,10 +339,26 @@ mod tests {
         let public = public_of(&Template {
             attributes,
             curve: Curve::P384,
-            policy: [7; 32],
+            policy: Some([7; 32]),
         })
         .expect("a public area");
         assert_eq!(u32::from(public.object_attributes()), attributes);
         assert_eq!(public.auth_policy().value(), [7; 32]);
+    }
+
+    /// Verifies: REQ-TPM-25. Technique: partition. Oracle: specification
+    /// (TPM 2.0 Part 2, §12.2.3.6: a restricted signing key's parameters say
+    /// restricted; an empty `authPolicy` is none).
+    #[test]
+    fn a_restricted_template_is_built_restricted_and_without_a_policy_where_it_names_none() {
+        let attributes = attribute::FIXED_TPM | attribute::RESTRICTED | attribute::SIGN;
+        let public = public_of(&Template {
+            attributes,
+            curve: Curve::P256,
+            policy: None,
+        })
+        .expect("a public area");
+        assert_eq!(u32::from(public.object_attributes()), attributes);
+        assert_eq!(public.auth_policy().value(), [] as [u8; 0]);
     }
 }

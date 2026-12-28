@@ -40,7 +40,10 @@ atomos-access = { path = "../crates/atomos-access" }
 # `read_authority_subject`, decision 0297).
 atomos-authority-model = { path = "../crates/atomos-authority-model" }
 # A firmware's event log, replayed and PCR 7 predicted from it
-# (`read_event_log`, archreview-r28 R28-3).
+# (`read_event_log`, archreview-r28 R28-3); the TPM's public areas,
+# attestations and signatures by their one reader (`read_tpm_public`,
+# `read_tpm_attest`, coretech-r3), and an endorsement key's certificate
+# index (`cut_ek_certificate`).
 atomos-attestation = { path = "../crates/atomos-attestation" }
 # Every compression a stream is read in, decoded within its bounds
 # (`decode_deflate`, `decode_xz`, `decode_zstd`, `decode_bzip2`), and the
@@ -502,8 +505,8 @@ atomos-compositor-interface = { path = "../crates/atomos-compositor-interface" }
 # state (`survey_kernel_tables`), a process's and a control group's memory
 # and time and the memory's pressure (`read_app_memory`); and what its
 # captures read: a display's EDID, scrubbed of its serial (`scrub_edid`),
-# and a TPM's public area (`read_tpm_public`); and a capture's archive held
-# to its privacy check (`check_capture`).
+# and a TPM's public area's unique part (`read_tpm_public`); and a
+# capture's archive held to its privacy check (`check_capture`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
 # (`read_proxy`), and the heads atomos exchanges with a proxy
@@ -2581,6 +2584,14 @@ path = "targets/check_capture.rs"
 [[bin]]
 name = "read_tpm_public"
 path = "targets/read_tpm_public.rs"
+
+[[bin]]
+name = "read_tpm_attest"
+path = "targets/read_tpm_attest.rs"
+
+[[bin]]
+name = "cut_ek_certificate"
+path = "targets/cut_ek_certificate.rs"
 
 [[bin]]
 name = "read_usb_descriptors"

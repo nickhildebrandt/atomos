@@ -293,7 +293,7 @@ impl Tpm {
 
     /// The stack's handle of the NV index at `handle`, its public area read
     /// of the TPM; none where the TPM holds none there.
-    fn nv_handle(&mut self, handle: u32) -> Result<Option<ObjectHandle>, Error> {
+    pub(super) fn nv_handle(&mut self, handle: u32) -> Result<Option<ObjectHandle>, Error> {
         let index = NvIndexTpmHandle::new(handle).map_err(|_| {
             Error::Unfit(format!(
                 "{handle:#010x} is no NV index's handle (0x01000000 to 0x01ffffff)"
@@ -334,7 +334,7 @@ impl Tpm {
 
     /// `object`, a handle of the stack's own, let go of: whatever the stack
     /// answers, as nothing more can be done with it.
-    fn closed(&mut self, object: &mut ObjectHandle) {
+    pub(super) fn closed(&mut self, object: &mut ObjectHandle) {
         // A handle the stack no longer holds needs no closing; nothing to say.
         let _closed: Result<(), _> = self.context.tr_close(object);
     }

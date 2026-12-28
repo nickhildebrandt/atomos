@@ -13,7 +13,11 @@
 //! object seal's under a key used once; and AES-SIV's two sizes, the AEADs
 //! of Network Time Security (RFC 8915). A cipher of a name the caller
 //! chooses is not: ECB or a bare CBC, which authenticate nothing, would be
-//! one argument away (decision 0261).
+//! one argument away (decision 0261). Two modules of the crate fetch a
+//! mode that authenticates nothing, each by a fixed name and inside one
+//! construction alone: `quic`'s header protection (AES-ECB, one block) and
+//! `tpm_credential` (AES-CFB under an IV of noughts, which the
+//! construction's HMAC authenticates).
 //!
 //! ```compile_fail,E0624
 //! let ecb = atomos_openssl::cipher::Cipher::fetch(c"AES-256-ECB");
