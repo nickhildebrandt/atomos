@@ -639,7 +639,14 @@ pub fn beside() -> Vec<&'static Program> {
 /// well (decision 0152).
 #[must_use]
 pub fn every_image() -> [&'static Program; 6] {
-    [&INIT, &TIME, &SETUP, &POWER, &NODE_HEALTH, &LAYERS_GENERATOR]
+    [
+        &INIT,
+        &TIME,
+        &SETUP,
+        &POWER,
+        &NODE_HEALTH,
+        &LAYERS_GENERATOR,
+    ]
 }
 
 #[cfg(test)]

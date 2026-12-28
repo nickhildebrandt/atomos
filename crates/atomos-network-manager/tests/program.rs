@@ -35,8 +35,8 @@ use atomos_network_manager::profile::layer::{Change, Layer};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Profile, Wlan};
 use atomos_network_manager::program::{
-    CardEvents, Hardware, Keeper, NET, Places, Surroundings, congestion_controls, is_card_change, run,
-    serve,
+    CardEvents, Hardware, Keeper, NET, Places, Surroundings, congestion_controls, is_card_change,
+    run, serve,
 };
 use atomos_network_manager::scope::Scope;
 use atomos_network_manager::server::{Asked, Asking, Server};
