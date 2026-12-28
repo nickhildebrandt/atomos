@@ -1002,15 +1002,15 @@ fn a_record_is_held_to_the_switches_asked() {
 
 /// Requirement: a Go build's hold step holds each program's symbols to
 /// every string its link was asked to set, and a string that names no
-/// variable of any program ends the build (brief k3srecipe, item 2).
-/// Technique: example-based, one hold kept and one refused. Oracle: `go
-/// tool nm`'s form, and the cause.
+/// variable of any program ends the build (brief k3srecipe, item 2), as
+/// does a table the build did not leave. Technique: example-based, one
+/// hold kept and two refused. Oracle: `go tool nm`'s form, and the cause.
 #[test]
 fn a_go_build_s_symbols_are_held_to_the_strings_its_link_sets() {
     use atomos_recipe::effective::{Format, Requested};
     let record = "bin/a: go1.26.12\n\tpath\tex.com/m/a\n\tmod\tex.com/m\t(devel)\t\n\
                   \tbuild\t-ldflags=\"-X main.Version=1\"\n\tbuild\tCGO_ENABLED=0\n";
-    let hold = |table: &str| {
+    let hold = |table: Option<&str>| {
         let root = root(&[]);
         std::fs::create_dir_all(below(root.path(), "/effective")).expect("the records");
         std::fs::write(
@@ -1018,7 +1018,10 @@ fn a_go_build_s_symbols_are_held_to_the_strings_its_link_sets() {
             record,
         )
         .expect("the record");
-        std::fs::write(below(root.path(), "/effective/go-symbols-a"), table).expect("the table");
+        if let Some(table) = table {
+            std::fs::write(below(root.path(), "/effective/go-symbols-a"), table)
+                .expect("the table");
+        }
         let steps = [Step::Hold {
             record: "/effective/go-build-information".to_owned(),
             format: Format::Go,
@@ -1034,13 +1037,17 @@ fn a_go_build_s_symbols_are_held_to_the_strings_its_link_sets() {
         assert!(asked.is_empty(), "no program is started for it");
         ended
     };
-    hold("00401000 D main.Version\n").expect("the string names a variable");
-    match hold("00401000 D main.Other\n") {
+    hold(Some("00401000 D main.Version\n")).expect("the string names a variable");
+    match hold(Some("00401000 D main.Other\n")) {
         Err(Failed::Step {
             index: 1,
             cause: Cause::Symbols(_),
             ..
         }) => {}
+        other => panic!("{other:?}"),
+    }
+    match hold(None) {
+        Err(Failed::Step { index: 1, .. }) => {}
         other => panic!("{other:?}"),
     }
 }

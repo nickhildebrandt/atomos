@@ -2023,6 +2023,26 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
     .expect("a cache variable");
 }
 
+/// A Go build's switch names a tag or variable of Go's grammar alone: a
+/// plus, which no other kind refuses for this reason, is refused as the
+/// build is read, before it reaches `go build`.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_go_switch_s_tag_is_held_to_go_s_grammar() {
+    let refused = build(&format!(
+        "go:\n{GO_PROGRAM}  switches:\n    - enable: a+b\n      verified_in: [a:1]\n      \
+         reason: {{row: M24.18}}\n"
+    ))
+    .expect_err("a plus in a tag");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("a go switch's tag or variable is a letter, digit or _"),
+        "{said}"
+    );
+}
+
 /// The names of a build that reach a command line besides its switches'
 /// -- OpenSSL's script and platform, a library's archive, soname and
 /// version script, each a file's name; a Makefile's targets, in every
