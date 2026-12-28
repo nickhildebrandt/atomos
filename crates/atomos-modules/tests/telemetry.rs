@@ -578,3 +578,23 @@ fn a_step_without_what_it_names_is_refused() {
     let said = atomos_error::said(&refused);
     assert!(said.contains("its part of the keyring's table"), "{said}");
 }
+
+/// Verifies: M4.9, decision 0411. Technique: model equality with the
+/// program's own places. Oracle: `atomos_node::status::readings::Places`.
+///
+/// The status agent's unit lets it read what the program opens -- the
+/// time service's record's directory and the kernel's power supplies, each
+/// with `-` -- and the device tree the supplies' links lead to, where its
+/// profile, enforced, judges the read; nothing else.
+#[test]
+fn the_status_agent_s_unit_reads_what_the_agent_opens() {
+    let read = atomos_node::status::readings::Places::machine().read();
+    assert_eq!(
+        atomos_modules::telemetry::status_unit().program.readable,
+        [
+            format!("-{}", read[0].display()),
+            format!("-{}", read[1].display()),
+            atomos_modules::subsystem::DEVICE_TREE.to_owned(),
+        ]
+    );
+}

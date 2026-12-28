@@ -770,7 +770,11 @@ is loaded: `enforced_on` is written by hand, unit by unit, and the
 observer was once missed by it.
 The image carries the parser where a
 unit is enforced and on every member of a cluster
-(`atomos_config::expectations::parser_on`): the hardening module installs
+(`atomos_config::expectations::parser_on`) -- since the status agent every
+machine runs, `atomos-node-status`, is enforced (decision 0302; the
+coordinator's ruling of 2026-12-30 that a new unit brings its own profile,
+never a row of `UNPROFILED`), that is every machine, and so is the loader:
+the hardening module installs
 `AppArmor`'s package there, and dpkg unpacks exactly the parser, the ABI and the functions its
 maintainer script reads (`apt`, "What dpkg leaves out"; held by a test of
 real dpkg). The recipe from AppArmor's release replaces the package with

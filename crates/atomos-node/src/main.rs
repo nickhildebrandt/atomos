@@ -3,7 +3,8 @@
 //! `atomos-node`: the agent every machine runs (Q-366). `atomos-node
 //! ship-journal` ships the machine's journal ([`atomos_node::program`]) and
 //! `atomos-node ship-metrics` the metrics of atomos's own programs
-//! ([`atomos_node::sampling`]), each as its unit runs it;
+//! ([`atomos_node::sampling`]) and `atomos-node serve-status` the machine's
+//! status ([`atomos_node::status`]), each as its unit runs it;
 //! `atomos-node observe-isolation` observes the networks the machine is a
 //! client of whose provider keeps their clients apart, as its unit runs it
 //! ([`atomos_node::isolation::program`]), and `atomos-node observe-overlap`
@@ -48,6 +49,7 @@ fn main() -> ExitCode {
                 None,
             )
         }
+        [command] if command == "serve-status" => serve_status(),
         [command] if command == "cluster-authorities" => cluster_authorities(),
         [command, range, seconds] if command == "cluster-pods" => {
             match (
@@ -77,11 +79,31 @@ fn main() -> ExitCode {
 )]
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
+        "usage: atomos-node ship-journal | ship-metrics | serve-status | observe-isolation | \
          observe-overlap | cluster-authorities | cluster-join \
          founder|member <address>... | cluster-pods <range> <seconds>"
     );
     ExitCode::from(2)
+}
+
+/// The machine's status served on the socket systemd hands the agent as
+/// its standard input (`atomos-node-status.socket`).
+fn serve_status() -> ExitCode {
+    use std::os::fd::AsFd as _;
+
+    use atomos_node::status::{Kernel, SystemClock, readings::Places, serve};
+    use atomos_syscall_process::process::Signal;
+    // systemd's word to stop, `SIGTERM`, is blocked by the serving loop as
+    // it is made, before any thread is started.
+    ExitCode::from(serve(
+        &Places::machine(),
+        std::io::stdin().as_fd().try_clone_to_owned(),
+        &mut atomos_journal::notify::Systemd::of_the_process(),
+        Kernel::open(),
+        &SystemClock,
+        &mut atomos_journal::Process,
+        &[Signal::TERM],
+    ))
 }
 
 /// The cluster's authorities, from the credential the keyring gave the unit,

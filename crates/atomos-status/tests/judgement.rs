@@ -7,6 +7,7 @@
 
 mod common;
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use atomos_catalogue::Entry;
@@ -21,7 +22,7 @@ use common::{Dated, ENTRY, FRESHNESS, REMEDY, Told, ago, now};
 
 fn used() -> Vec<Fact> {
     vec![Fact {
-        term: "used",
+        term: "used".into(),
         value: Value::Ratio {
             part: 83,
             whole: 100,
@@ -153,7 +154,7 @@ fn a_value_at_its_bounds_exactly_is_still_judged() {
 #[test]
 fn what_the_machine_cannot_know_has_no_verdict_and_says_where_to_look() {
     let absence = Absence {
-        because: "the restore is tested where the copies are",
+        because: "the restore is tested where the copies are".into(),
         look: "atomos status on the hub".to_owned(),
     };
     let judged = judge(
@@ -222,7 +223,7 @@ impl Rule<Vec<Fact>> for PoolHealth {
 
     fn state(&self, value: &Vec<Fact>) -> Option<&'static str> {
         value.iter().find_map(|fact| match fact.value {
-            Value::Word(word) => Some(word),
+            Value::Word(Cow::Borrowed(word)) => Some(word),
             _ => None,
         })
     }
@@ -260,8 +261,8 @@ fn said_of(word: &str) -> Option<runtime::Action> {
 fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
     let in_state = |word: &'static str| Reading::Read {
         value: vec![Fact {
-            term: "state",
-            value: Value::Word(word),
+            term: "state".into(),
+            value: Value::Word(word.into()),
         }],
         at: ago(1),
         as_of: None,
@@ -319,8 +320,8 @@ fn an_item_s_page_lays_the_command_to_run_whole_under_what_to_do() {
     let id = atomos_status::table::ItemId::read("storage.pool.tank").expect("the pool");
     let faulted = Reading::Read {
         value: vec![Fact {
-            term: "state",
-            value: Value::Word("FAULTED"),
+            term: "state".into(),
+            value: Value::Word("FAULTED".into()),
         }],
         at: ago(5),
         as_of: None,

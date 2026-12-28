@@ -1122,22 +1122,6 @@ impl Config {
         (!leased.is_empty() && !carried.is_empty()).then_some((leased, carried))
     }
 
-    /// Whether its image carries `atomos-node`, the agent every machine of
-    /// a project runs where it has a job for it: shipping the journal
-    /// ([`Self::ships_its_journal`]); observing a network kept apart
-    /// ([`Self::observed_apart`]); observing its leased ways out for an
-    /// overlap with what a tunnel carries ([`Self::observed_for_overlap`]);
-    /// or, on a member of a site's cluster, laying the cluster's
-    /// authorities down and telling k3s how it joins (decision 0148) --
-    /// whose vault opens at boot, as a member's must.
-    #[must_use]
-    pub fn runs_node(&self) -> bool {
-        self.ships_its_journal()
-            || self.cluster.is_some()
-            || !self.observed_apart().is_empty()
-            || self.observed_for_overlap().is_some()
-    }
-
     /// How many days the journal keeps an entry: the security evidence's
     /// period, as the project's `retention` says (decision 0160).
     #[must_use]

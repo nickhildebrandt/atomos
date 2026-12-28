@@ -1894,12 +1894,12 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
 /// the one loader of the enforced profiles and the unit started again; and
 /// the unit is claimed ordered after that loader, broken by a copy of the
 /// unit without that order laid above the image's. The loader is held
-/// under its ceiling, and a machine with no enforced unit claims none of
-/// it.
+/// under its ceiling, and a machine without a pool claims the status
+/// agent's alone, the one enforced unit every machine runs.
 #[test]
 fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     use atomos_config::expectations::{
-        ENFORCED, PARSER_RUN_BY_THE_LOADER_ALONE, UNPROFILED, UnitHolding, enforced_on, holding,
+        PARSER_RUN_BY_THE_LOADER_ALONE, UnitHolding, enforced_on, holding,
     };
     let pooled = indoc! {"
         pools:
@@ -1965,22 +1965,42 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     }
     let config =
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&config), ["atomos-zfs-arc.service"]);
+    assert_eq!(
+        enforced_on(&config),
+        ["atomos-node-status.service", "atomos-zfs-arc.service"]
+    );
     assert_eq!(
         holding(&config, "atomos-apparmor-profiles.service"),
         UnitHolding::Claimed
     );
-    // No enforced unit is debt.
+    debt_rows_name_no_enforced_unit_and_the_one_loader();
+    // A machine without a pool runs one enforced unit, the status agent
+    // every machine runs (decision 0302), and claims it alone.
+    assert_eq!(
+        profile_claims(""),
+        BTreeSet::from(
+            [
+                "hardening:apparmor/enforced/atomos-node-status",
+                "hardening:apparmor/loaded_before/atomos-node-status.service",
+                PARSER_RUN_BY_THE_LOADER_ALONE,
+            ]
+            .map(str::to_owned)
+        )
+    );
+}
+
+/// No enforced unit is debt; and each debt row says what is loaded as it
+/// stands: the enforced units' profiles, by the one loader (decisions-r42
+/// R42-5), and the decision in force, the owner's D-20261229-2247, which
+/// replaced his of 2026-12-06 (the coordinator, 2026-12-30 22:21, B7).
+fn debt_rows_name_no_enforced_unit_and_the_one_loader() {
+    use atomos_config::expectations::{ENFORCED, UNPROFILED};
     for unit in ENFORCED {
         assert!(
             UNPROFILED.iter().all(|row| row.unit != *unit),
             "{unit} is enforced and a debt row"
         );
     }
-    // Each debt row says what is loaded as it stands: the enforced units'
-    // profiles, by the one loader (decisions-r42 R42-5); and the decision
-    // in force, the owner's D-20261229-2247, which replaced his of
-    // 2026-12-06 (the coordinator, 2026-12-30 22:21, B7).
     for row in UNPROFILED {
         assert!(
             row.reason
@@ -1993,12 +2013,21 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
             row.decision
         );
     }
-    // A machine without a pool runs no enforced unit, and claims none.
-    assert!(claims("").iter().all(
-        |claim| !claim.id.starts_with("hardening:apparmor/enforced/")
-            && !claim.id.starts_with("hardening:apparmor/loaded_before/")
-            && claim.id != PARSER_RUN_BY_THE_LOADER_ALONE
-    ),);
+}
+
+/// The claims of the configuration of `blocks` that its enforced profiles
+/// make: each one enforced, each loaded before its unit, and the parser run
+/// by the one loader alone.
+fn profile_claims(blocks: &str) -> BTreeSet<String> {
+    claims(blocks)
+        .into_iter()
+        .map(|claim| claim.id)
+        .filter(|id| {
+            id.starts_with("hardening:apparmor/enforced/")
+                || id.starts_with("hardening:apparmor/loaded_before/")
+                || id == atomos_config::expectations::PARSER_RUN_BY_THE_LOADER_ALONE
+        })
+        .collect()
 }
 
 /// Verifies: M4.9, D-20261225-0413-3. Technique: partition -- an encrypted
@@ -2033,6 +2062,7 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
         [
             "atomos-device-vault-kept.service",
             "atomos-device-vault-record.service",
+            "atomos-node-status.service",
             "atomos-zfs-arc.service",
         ]
     );
@@ -2089,7 +2119,13 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         config
     };
     let previewed = router(Subsystem::AtomosNetworkManager);
-    assert_eq!(enforced_on(&previewed), [NETWORK_MANAGER_UNIT]);
+    assert_eq!(
+        enforced_on(&previewed),
+        [
+            atomos_config::schema::telemetry::STATUS_UNIT,
+            NETWORK_MANAGER_UNIT
+        ]
+    );
     let expectations = atomos_config::expectations::derive(&previewed);
     let enforced = claim(
         &expectations,
@@ -2122,9 +2158,13 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         }),
         "{NETWORK_MANAGER_UNIT} is enforced and a debt row"
     );
-    // NetworkManager owning the same router's links: nothing is enforced.
+    // NetworkManager owning the same router's links: the status agent
+    // every machine runs alone is enforced.
     let shipped = router(Subsystem::NetworkManager);
-    assert_eq!(enforced_on(&shipped), Vec::<String>::new());
+    assert_eq!(
+        enforced_on(&shipped),
+        [atomos_config::schema::telemetry::STATUS_UNIT]
+    );
 }
 
 /// The parser run by the one loader alone (the coordinator's ruling of
@@ -2196,7 +2236,9 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     let neither =
         alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    for (config, on) in [(&member, true), (&pooled, true), (&neither, false)] {
+    // The status agent every machine runs is enforced (decision 0302), so
+    // a machine with neither a pool nor a cluster has the parser too.
+    for (config, on) in [(&member, true), (&pooled, true), (&neither, true)] {
         let name = config.name.value.host_name();
         assert_eq!(parser_on(config), on, "{name}");
         assert_eq!(
@@ -2207,6 +2249,9 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
             "{name}"
         );
     }
-    assert_eq!(enforced_on(&pooled), ["atomos-zfs-arc.service"]);
-    assert_eq!(enforced_on(&neither), Vec::<String>::new());
+    assert_eq!(
+        enforced_on(&pooled),
+        ["atomos-node-status.service", "atomos-zfs-arc.service"]
+    );
+    assert_eq!(enforced_on(&neither), ["atomos-node-status.service"]);
 }
