@@ -10,12 +10,13 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_hardware::redundancy::Layout;
+use atomos_pool_members::tables::sectors_of;
+use atomos_pool_members::{Unread, member};
 use atomos_zfs_model::vdev::{Top, Tree};
 
-use crate::tables::sectors_of;
 use crate::{
-    Decided, Machine, Noticed, Pool, Unanswered, Unread, decided, hostid, list, listed_for, member,
-    record, takeable,
+    Decided, Machine, Noticed, Pool, Unanswered, decided, hostid, list, listed_for, record,
+    takeable,
 };
 
 /// What a creation asks of its unit once a round while it waits for
@@ -170,8 +171,8 @@ pub fn ashift(machine: &Machine, tree: &Tree) -> Result<u64, Unread> {
 ///
 /// [`Unread`] for a device sysfs does not show.
 pub(crate) fn disk_of(machine: &Machine, path: &str) -> Result<std::path::PathBuf, Unread> {
-    let here = machine.block.join(path.trim_start_matches("/dev/"));
-    let real = std::fs::canonicalize(&here).map_err(crate::at(&here))?;
+    let here = machine.places.block.join(path.trim_start_matches("/dev/"));
+    let real = std::fs::canonicalize(&here).map_err(atomos_pool_members::at(&here))?;
     Ok(if real.join("partition").exists() {
         real.parent()
             .map_or_else(|| real.clone(), Path::to_path_buf)
@@ -203,10 +204,10 @@ pub const MOST_ASHIFT: u64 = 16;
 /// [`Unread`] for a member that could not be read or written.
 pub fn unmarked(machine: &Machine, tree: &Tree) -> Result<(), Unread> {
     for path in tree.devices() {
-        let device = machine.dev.join(path.trim_start_matches("/dev/"));
+        let device = machine.places.dev.join(path.trim_start_matches("/dev/"));
         let bytes = std::fs::File::open(&device)
             .and_then(|mut file| file.seek(std::io::SeekFrom::End(0)))
-            .map_err(crate::at(&device))?;
+            .map_err(atomos_pool_members::at(&device))?;
         let places = crate::label_places(bytes).unwrap_or_default();
         crate::labels::written(
             &device,
@@ -232,7 +233,7 @@ pub fn unmarked(machine: &Machine, tree: &Tree) -> Result<(), Unread> {
 /// written on it since it was marked.
 pub fn readied(machine: &Machine, tree: &Tree) -> Result<(), Unread> {
     for path in tree.devices() {
-        let device = machine.dev.join(path.trim_start_matches("/dev/"));
+        let device = machine.places.dev.join(path.trim_start_matches("/dev/"));
         let mut file = crate::labels::alone(&device, atomos_syscall::fs::OFlags::RDONLY)?;
         crate::labels::looked(&mut file, &device, crate::labels::Holding::Readied)?;
     }
@@ -436,6 +437,7 @@ mod tests {
             std::fs::write(
                 faked
                     .machine()
+                    .places
                     .block
                     .join(disk)
                     .join("queue/physical_block_size"),

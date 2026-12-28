@@ -211,9 +211,7 @@ atomos-objects = { workspace = true }
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
 # Where the program that writes the ARC's most reads the share the storage
-# module writes: the place its model names, one name (decision 0367); and
-# how the machine finds a pool's member by its partition's name, held to the
-# image crate's and the configuration's names for it.
+# module writes: the place its model names, one name (decision 0367).
 atomos-pools-model = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit
@@ -340,6 +338,9 @@ atomos-oci = { workspace = true }
 # headers (decision 0440): the Ethernet, ARP, IPv4, IPv6, TCP and ICMPv6
 # headers and their checksums.
 atomos-packet = { workspace = true }
+# How the machine finds a pool's member by its partition's name, held to
+# the image crate's and the configuration's names for it.
+atomos-pool-members = { workspace = true }
 # The power service, whose socket and knobs the sleep module's units
 # of it name: held together with the program's own places without the build
 # linking it, as the dyndns module's are -- linked, its Varlink would turn

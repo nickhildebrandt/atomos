@@ -119,7 +119,12 @@ mod tests {
         }
         let rotational = |disk: &str, switch: &str| {
             std::fs::write(
-                faked.machine().block.join(disk).join("queue/rotational"),
+                faked
+                    .machine()
+                    .places
+                    .block
+                    .join(disk)
+                    .join("queue/rotational"),
                 switch,
             )
             .expect("written");

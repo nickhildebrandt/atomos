@@ -96,13 +96,18 @@ reader, and running no other program (§3): what libblkid would say of a
 member, it says itself, from a table of signatures of its own; what `zpool`
 and `zfs` would do, it asks ZFS's libraries.
 
-It is two crates. `atomos-pools-model` (`crates/atomos-pools-model`) decides
-— the members, the labels, the signatures, the record, the layout, the
-acts' words and what each makes of ZFS's answers — and links no ZFS.
-`atomos-pools` (`crates/atomos-pools`) is the program alone, `src/main.rs`
-and the calls of each act through `atomos-zfs` (`src/acted/`). The build,
-the installer, the engine and the fuzz targets link the model alone, for the
-members' type, names and list: `cargo xtask sysroot lay` builds
+It is three crates. `atomos-pool-members` (`crates/atomos-pool-members`)
+says which partitions are a pool's members — their type, their names, the
+list on the ESP and each partition's entry in its disk's table — and
+nothing the pools decide. `atomos-pools-model` (`crates/atomos-pools-model`)
+decides — which of them a pool takes, the labels, the signatures, the
+record, the layout, the acts' words and what each makes of ZFS's answers —
+and links no ZFS. `atomos-pools` (`crates/atomos-pools`) is the program
+alone, `src/main.rs` and the calls of each act through `atomos-zfs`
+(`src/acted/`). The build, the image's writer and the installer link the
+members' crate for the members' type, names and list, and the model where
+they need the pools' record or a member's least size, and the fuzz targets
+both, never the program: `cargo xtask sysroot lay` builds
 `atomos-manual-build`, which links `atomos-cli`, and with `atomos-zfs`,
 whose build script links ZFS's libraries from the
 [sysroot](../build/sysroot.md), beneath the library they link, the sysroot
@@ -285,7 +290,10 @@ signature of the table found on its own, in
 `crates/atomos-pools-model/src/signatures.rs`; a configuration's pairs read, and
 every malformed list refused, in `src/configuration.rs`; the record read,
 written, a line cut short written over, in `src/record.rs`; the list of
-members read, every malformed one refused, in `src/members.rs`; and the list
+members read, every malformed one refused, in
+`crates/atomos-pool-members/src/members.rs`, and each partition's entry read
+off its disk's table, a disk without one and one that does not read, in
+`crates/atomos-pool-members/src/tests.rs`; and the list
 the `vm` target and `atomos test` write read back as this reads it, in
 `crates/atomos-image/tests/disk.rs` and `atomos test`'s stand-ins. The readers of a
 table's entries, a member's name, the labels, their configuration, the

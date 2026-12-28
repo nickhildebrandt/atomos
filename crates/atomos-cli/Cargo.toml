@@ -244,8 +244,9 @@ atomos-output = { workspace = true }
 atomos-password-policy = { workspace = true }
 # The machine's view of its disks (Q-370): what carries a disk `atomos
 # install` writes is read where the machine reads it again when it takes the
-# disk's member, through atomos-hardware -- one reading on both sides.
-atomos-pools-model = { workspace = true }
+# disk's member, through atomos-hardware -- one reading on both sides; and
+# the members' type, names and list, as the machine reads them.
+atomos-pool-members = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
@@ -409,6 +410,9 @@ atomos-palette = { workspace = true }
 # writes and of a terminal's unit the Console's host starts, which the
 # desktop's acceptance reads the shell's parts and the Console's shell by.
 atomos-peer = { workspace = true }
+# The place an image carries the pools' program at, which the build's
+# test holds the checker it names to.
+atomos-pools-model = { workspace = true }
 # The waits after a refused session (quirk Q-11), which the vault's QEMU
 # test counts at the provider (decision 0032, amended 2026-12-27).
 atomos-pppoe = { workspace = true }

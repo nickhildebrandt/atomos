@@ -256,7 +256,7 @@ pub(super) fn prepared(
         [(
             device,
             external(
-                &atomos_pools_model::Machine::this(),
+                &atomos_pool_members::Places::this(),
                 (device, numbers),
                 devices,
             ),
