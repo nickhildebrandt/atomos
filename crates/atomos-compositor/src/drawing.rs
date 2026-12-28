@@ -625,8 +625,15 @@ pub fn until_opened(
         let now = Instant::now();
         if let Some(until) = kept_watch.until(supervisor, now, None) {
             let due = until.saturating_duration_since(now);
-            let mut polled = [PollFd::new(&watch, PollFlags::IN)];
-            if atomos_syscall::event::poll(&mut polled, Some(&Timespec::from(due)))? == 0 {
+            // Waited for on a loop of the wait's own, never a poll of the
+            // program's own (decision 0279 §2); a wait that could not be
+            // made is read through, and the read says what is wrong.
+            let waited = atomos_event_loop::ready_within(
+                &watch,
+                atomos_event_loop::Interest::READ,
+                Some(due),
+            );
+            if waited.is_ok_and(|ready| ready == atomos_event_loop::Readiness::EMPTY) {
                 continue;
             }
         }

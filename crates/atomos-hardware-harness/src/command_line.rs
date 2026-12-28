@@ -143,6 +143,9 @@ impl Choice for App {
 /// The flags of a claim that measures by nothing but its machine.
 static ROOT_ALONE: [&Flag; 1] = [&ROOT_DIRECTORY];
 
+/// The flags of a claim that measures in rounds.
+static ROUNDS: [&Flag; 2] = [&CYCLES, &ROOT_DIRECTORY];
+
 /// The flags of a claim that measures for a time.
 static TIMED: [&Flag; 2] = [&SECONDS, &ROOT_DIRECTORY];
 
@@ -483,9 +486,15 @@ pub static OVERVIEW_SHADERS: Command = claimed(
     &ROOT_ALONE,
     "Judge that a second start of the overview compiles none of the shaders its first kept",
 );
+/// `delay-accounting`.
+pub static DELAY_ACCOUNTING: Command = claimed(
+    Claim::DelayAccounting,
+    &ROUNDS,
+    "Measure what the kernel's delay accounting costs its scheduler and a disk's waits",
+);
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 51] = [
+pub static CLAIMS: [&Command; 52] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -537,6 +546,7 @@ pub static CLAIMS: [&Command; 51] = [
     &TYPING,
     &SCROLLING,
     &OVERVIEW_SHADERS,
+    &DELAY_ACCOUNTING,
 ];
 
 /// What a bomb of the `storm` claim describes it is.
@@ -702,7 +712,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 57] = [
+static COMMANDS: [&Command; 58] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -754,6 +764,7 @@ static COMMANDS: [&Command; 57] = [
     &TYPING,
     &SCROLLING,
     &OVERVIEW_SHADERS,
+    &DELAY_ACCOUNTING,
     &CAPTURE,
     &LIST,
     &SWEEP,

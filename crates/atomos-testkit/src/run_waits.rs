@@ -57,6 +57,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_syscall_process::control_group::{cpu_stat, listed_at};
+
 use crate::run::Counts;
 
 /// What the kernel counted of a program at a look.
@@ -244,26 +246,26 @@ pub(crate) const HIERARCHY: &str = "/sys/fs/cgroup";
 
 /// How long each control group of the process `pid` -- its own and each
 /// above it -- was throttled, by its directory, as their `cpu.stat` say:
-/// none where the process is not there.
+/// none where the process is not there. Its group is read from
+/// `/proc/<pid>/cgroup` by the one reader of that list
+/// ([`listed_at`]).
 pub(crate) fn throttled_of(pid: u32) -> BTreeMap<PathBuf, Duration> {
-    std::fs::read_to_string(format!("/proc/{pid}/cgroup")).map_or_else(
+    listed_at(Path::new(&format!("/proc/{pid}/cgroup"))).map_or_else(
         |_| BTreeMap::new(),
-        |listed| throttled_in(Path::new(HIERARCHY), &listed),
+        |group| throttled_in(Path::new(HIERARCHY), &group),
     )
 }
 
-/// How long each group a process's `cgroup` file, `listed`, names in the
-/// unified hierarchy mounted at `hierarchy` (`0::/path`) -- that group and
-/// each above it, the hierarchy's root not among them -- was throttled, as
-/// its `cpu.stat` says. A group whose count cannot be read, or that keeps
-/// none (no processor controller), is not among them; neither is any where
-/// the path climbs out of the hierarchy (`..`, a group outside the
-/// process's control group namespace).
-pub(crate) fn throttled_in(hierarchy: &Path, listed: &str) -> BTreeMap<PathBuf, Duration> {
-    let Some(own) = listed.lines().find_map(|line| line.strip_prefix("0::")) else {
-        return BTreeMap::new();
-    };
-    let own = Path::new(own);
+/// How long the group `group` -- a path from the root of the unified
+/// hierarchy mounted at `hierarchy`, as a process's `cgroup` file names it
+/// -- and each above it, the hierarchy's root not among them, was
+/// throttled, as its `cpu.stat` says it by the one reader of that file
+/// ([`cpu_stat::throttling`], `throttled_usec`). A group whose count
+/// cannot be read, or that keeps none (no processor controller), is not
+/// among them; neither is any where the path climbs out of the hierarchy
+/// (`..`, a group outside the process's control group namespace).
+pub(crate) fn throttled_in(hierarchy: &Path, group: &str) -> BTreeMap<PathBuf, Duration> {
+    let own = Path::new(group);
     if !own.components().all(|part| {
         matches!(
             part,
@@ -277,20 +279,10 @@ pub(crate) fn throttled_in(hierarchy: &Path, listed: &str) -> BTreeMap<PathBuf, 
         .filter_map(|group| {
             let directory = hierarchy.join(group.strip_prefix("/").ok()?);
             let stat = std::fs::read_to_string(directory.join("cpu.stat")).ok()?;
-            Some((directory, throttled(&stat)?))
+            let throttling = cpu_stat::throttling(&stat).ok()??;
+            Some((directory, throttling.held_back))
         })
         .collect()
-}
-
-/// How long a group was throttled, as its `cpu.stat`, `stat`, says it
-/// (`throttled_usec`, in microseconds): none where it says none.
-pub(crate) fn throttled(stat: &str) -> Option<Duration> {
-    stat.lines()
-        .find_map(|line| line.strip_prefix("throttled_usec "))?
-        .trim()
-        .parse()
-        .ok()
-        .map(Duration::from_micros)
 }
 
 #[cfg(test)]
@@ -302,7 +294,7 @@ mod tests {
     use std::process::{Child, Stdio};
     use std::time::Duration;
 
-    use super::{HIERARCHY, Throttling, throttled, throttled_in, throttled_of};
+    use super::{HIERARCHY, Throttling, throttled_in, throttled_of};
     use crate::run::{SAMPLING_PERIOD, ceiling, counts_of, ended_within, watched};
     use crate::timeout::Timeout;
 
@@ -310,48 +302,50 @@ mod tests {
     fn a_program_s_throttled_time_is_read_from_the_cpu_stat_of_its_group_and_each_above() {
         // A stand-in of the unified hierarchy: the program's group three
         // deep, the middle one with no processor controller -- a `cpu.stat`
-        // without `throttled_usec` -- and the root's count never read.
+        // without the throttling's three counts -- and the root's count
+        // never read.
         let hierarchy = tempfile::tempdir().expect("a directory of the test's own");
         let root = hierarchy.path();
         let stat = |throttled: &str| {
             format!(
-                "usage_usec 41821\nuser_usec 41821\nsystem_usec 0\nnr_periods 40\n\
-                 nr_throttled 40\n{throttled}nr_bursts 0\nburst_usec 0\n"
+                "usage_usec 41821\nuser_usec 41821\nsystem_usec 0\n{throttled}nr_bursts 0\n\
+                 burst_usec 0\n"
             )
         };
+        let counted =
+            |usec: &str| format!("nr_periods 40\nnr_throttled 40\nthrottled_usec {usec}\n");
         // Each count as its file says it, in microseconds: the program's
         // own group's, and the one above the middle one.
         let (own, above): (u64, u64) = (3_547_683, 2500);
         for (group, throttled) in [
-            ("", "throttled_usec 99\n".to_owned()),
-            ("a", format!("throttled_usec {above}\n")),
+            ("", counted("99")),
+            ("a", counted(&above.to_string())),
             ("a/b", String::new()),
-            ("a/b/c", format!("throttled_usec {own}\n")),
+            ("a/b/c", counted(&own.to_string())),
         ] {
             std::fs::create_dir_all(root.join(group)).expect("a group");
             std::fs::write(root.join(group).join("cpu.stat"), stat(&throttled))
                 .expect("its cpu.stat");
         }
         assert_eq!(
-            throttled_in(root, "0::/a/b/c\n"),
+            throttled_in(root, "/a/b/c"),
             BTreeMap::from([
                 (root.join("a"), Duration::from_micros(above)),
                 (root.join("a/b/c"), Duration::from_micros(own)),
             ])
         );
-        // A group not there, the root alone, a path out of the hierarchy, and
-        // a list with no line of the unified hierarchy: nothing.
-        for listed in [
-            "0::/gone\n",
-            "0::/\n",
-            "0::/../a\n",
-            "0::/a/../a/b/c\n",
-            "1:name=systemd:/a\n",
-            "",
-        ] {
-            assert_eq!(throttled_in(root, listed), BTreeMap::new(), "{listed:?}");
+        // A group not there, the root alone, and a path out of the
+        // hierarchy: nothing.
+        for group in ["/gone", "/", "/../a", "/a/../a/b/c"] {
+            assert_eq!(throttled_in(root, group), BTreeMap::new(), "{group:?}");
         }
-        assert_eq!(throttled(&stat("throttled_usec many\n")), None);
+        // A count that is no count: that group not among them.
+        std::fs::write(root.join("a").join("cpu.stat"), stat(&counted("many")))
+            .expect("its cpu.stat");
+        assert_eq!(
+            throttled_in(root, "/a/b/c"),
+            BTreeMap::from([(root.join("a/b/c"), Duration::from_micros(own))])
+        );
         // A process that is not there is in no group; this test's own is
         // read where the kernel keeps its count.
         assert_eq!(throttled_of(u32::MAX), BTreeMap::new());
