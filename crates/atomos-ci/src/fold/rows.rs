@@ -22,8 +22,16 @@
 //!   deleted; deleted on one side and changed on the other, a conflict; a
 //!   row the base never had, an addition, placed after the row it follows
 //!   on its side; added on both sides, once if alike and a conflict if
-//!   not. A table whose rows are in the order of their keys on every side
-//!   stays so;
+//!   not. A row of the base neither side kept, where each side holds a
+//!   row of its own at its place -- between the rows before and after it
+//!   that the side kept -- is one row changed twice as likely as two rows:
+//!   a first cell both sides changed gives three keys, and no key tells
+//!   them apart. It is a conflict, the base's row written between ours'
+//!   and theirs' as Git's `diff3` style writes it; a merge is not guessed,
+//!   and a row both put there alike, a row both added, tells nothing of
+//!   the rows each put there alone. A row deleted on one side beside a row
+//!   added on the other stays a deletion and an addition. A table whose
+//!   rows are in the order of their keys on every side stays so;
 //! - a chunk both sides inserted at one place, the base holding nothing
 //!   there: both kept, ours first, a row both added alike once;
 //! - any other chunk both changed apart: a conflict.
@@ -32,7 +40,7 @@
 //! of its own -- is a conflict too.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::cell;
 use super::merge::{self, Conflict, Element, Piece, Resolver, Unresolved};
@@ -212,6 +220,7 @@ impl Resolver for Rows {
             let texts =
                 |side: &[Element]| side.iter().map(|element| element.text.clone()).collect();
             return vec![Piece::Conflict(Conflict {
+                base: Vec::new(),
                 ours: texts(ours),
                 theirs: texts(theirs),
                 why: format!(
@@ -266,6 +275,7 @@ fn inserted(ours: &[Element], theirs: &[Element]) -> Vec<Piece> {
                     .position(|(placed_key, _)| placed_key.as_deref() == Some(key))
                     .unwrap_or_default();
                 placed[at].1 = Piece::Conflict(Conflict {
+                    base: Vec::new(),
                     ours: vec![(*text).to_owned()],
                     theirs: vec![element.text.clone()],
                     why: format!("the row {key}: both sides added it, differently"),
@@ -291,9 +301,18 @@ fn by_key(rows: Rows, base: &[Element], ours: &[Element], theirs: &[Element]) ->
             .collect()
     };
     let (base_rows, our_rows, their_rows) = (map(base), map(ours), map(theirs));
+    let replaced = replaced_twice(base, ours, theirs);
     let mut placed: Vec<(Option<String>, Piece)> = Vec::new();
-    for element in ours {
+    for (at, element) in ours.iter().enumerate() {
         let key = row_key(element).unwrap_or_default();
+        // A row of a place both sides replaced stands in that place's
+        // conflict, which its first row of ours places, keyed so.
+        if let Some(group) = replaced.iter().find(|group| group.ours.contains(&at)) {
+            if group.ours.first() == Some(&at) {
+                placed.push((Some(key.to_owned()), group.conflict([base, ours, theirs])));
+            }
+            continue;
+        }
         let ours = &element.text;
         let piece = match (base_rows.get(key), their_rows.get(key)) {
             (Some(base), Some(theirs)) => Some(match merge::settled(base, ours, theirs) {
@@ -301,6 +320,7 @@ fn by_key(rows: Rows, base: &[Element], ours: &[Element], theirs: &[Element]) ->
                 None => rows.element(base, ours, theirs).map_or_else(
                     |why| {
                         Piece::Conflict(Conflict {
+                            base: Vec::new(),
                             ours: vec![ours.clone()],
                             theirs: vec![theirs.clone()],
                             why: why.to_string(),
@@ -312,12 +332,14 @@ fn by_key(rows: Rows, base: &[Element], ours: &[Element], theirs: &[Element]) ->
             // Theirs deleted it: deleted, where ours left it as it was.
             (Some(base), None) if base == ours => None,
             (Some(_), None) => Some(Piece::Conflict(Conflict {
+                base: Vec::new(),
                 ours: vec![ours.clone()],
                 theirs: Vec::new(),
                 why: format!("the row {key}: ours changed it, and theirs deleted it"),
             })),
             (None, Some(theirs)) if theirs == ours => Some(Piece::Taken(vec![ours.clone()])),
             (None, Some(theirs)) => Some(Piece::Conflict(Conflict {
+                base: Vec::new(),
                 ours: vec![ours.clone()],
                 theirs: vec![theirs.clone()],
                 why: format!("the row {key}: both sides added it, differently"),
@@ -330,32 +352,158 @@ fn by_key(rows: Rows, base: &[Element], ours: &[Element], theirs: &[Element]) ->
     }
     for (at, element) in theirs.iter().enumerate() {
         let key = row_key(element).unwrap_or_default();
-        if our_rows.contains_key(key) {
+        if our_rows.contains_key(key) || replaced.iter().any(|group| group.theirs.contains(&at)) {
             continue;
         }
         let piece = match base_rows.get(key) {
             // Ours deleted it: deleted, where theirs left it as it was.
             Some(base) if *base == element.text => continue,
             Some(_) => Piece::Conflict(Conflict {
+                base: Vec::new(),
                 ours: Vec::new(),
                 theirs: vec![element.text.clone()],
                 why: format!("the row {key}: ours deleted it, and theirs changed it"),
             }),
             None => Piece::Taken(vec![element.text.clone()]),
         };
-        // After the row it follows on its side, where that row is placed.
-        let after = theirs[..at].iter().rev().find_map(|before| {
-            let before = row_key(before)?;
-            placed
-                .iter()
-                .position(|(placed_key, _)| placed_key.as_deref() == Some(before))
-        });
+        // After the row it follows on its side, where that row is placed:
+        // a row of a place both replaced, where that place's conflict is.
+        let after = theirs[..at]
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(before_at, before)| {
+                let before = replaced
+                    .iter()
+                    .find(|group| group.theirs.contains(&before_at))
+                    .map_or(before, |group| group.first_of_ours(ours));
+                let before = row_key(before)?;
+                placed
+                    .iter()
+                    .position(|(placed_key, _)| placed_key.as_deref() == Some(before))
+            });
         placed.insert(
             after.map_or(0, |after| after + 1),
             (Some(key.to_owned()), piece),
         );
     }
     sorted_if_ordered(placed, &[base, ours, theirs])
+}
+
+/// Rows of the base both sides replaced at their place: by their places
+/// in the chunk, the base's rows, and the rows ours and theirs each put
+/// there.
+#[derive(Debug)]
+struct Replaced {
+    /// The base's rows, neither side's any more.
+    base: BTreeSet<usize>,
+    /// The rows ours put at their place.
+    ours: BTreeSet<usize>,
+    /// The rows theirs put at their place.
+    theirs: BTreeSet<usize>,
+}
+
+impl Replaced {
+    /// Ours' first row of it, which its conflict is placed and keyed by.
+    fn first_of_ours<'a>(&self, ours: &'a [Element]) -> &'a Element {
+        &ours[self.ours.first().copied().unwrap_or_default()]
+    }
+
+    /// The conflict it is: the three versions, for a person to make one
+    /// row of -- each side's row may be the base's with its first cell
+    /// changed, which no key tells.
+    fn conflict(&self, [base, ours, theirs]: [&[Element]; 3]) -> Piece {
+        let texts = |side: &[Element], places: &BTreeSet<usize>| -> Vec<String> {
+            places.iter().map(|&at| side[at].text.clone()).collect()
+        };
+        let keys: Vec<&str> = self
+            .base
+            .iter()
+            .map(|&at| row_key(&base[at]).unwrap_or_default())
+            .collect();
+        let why = if let [key] = keys.as_slice() {
+            format!(
+                "the row {key}: neither side kept it, and each put a row of its own at its place -- one row changed twice, its three versions left between the markers"
+            )
+        } else {
+            format!(
+                "the rows {}: neither side kept them, and each put rows of its own at their place -- rows changed twice, their three versions left between the markers",
+                keys.join("; ")
+            )
+        };
+        Piece::Conflict(Conflict {
+            base: texts(base, &self.base),
+            ours: texts(ours, &self.ours),
+            theirs: texts(theirs, &self.theirs),
+            why,
+        })
+    }
+}
+
+/// The rows of the base both sides replaced at their place in a chunk of
+/// rows: a base row neither side kept, where each side holds a row of its
+/// own -- one the base and the other side lack -- between the side's
+/// places of the nearest rows before and after it that the side kept.
+/// Such a row is one row changed twice as likely as two rows, and no key
+/// tells which: a first cell both changed keys three rows. A row both
+/// sides put there alike tells nothing of the rows each put there alone,
+/// and is merged as a row both added. Base rows that share a side's row
+/// are one place.
+fn replaced_twice(base: &[Element], ours: &[Element], theirs: &[Element]) -> Vec<Replaced> {
+    let places = |side: &[Element]| -> HashMap<String, usize> {
+        side.iter()
+            .enumerate()
+            .map(|(at, element)| (row_key(element).unwrap_or_default().to_owned(), at))
+            .collect()
+    };
+    let (base_at, our_at, their_at) = (places(base), places(ours), places(theirs));
+    // The places of the rows of `side` the base and the other side lack,
+    // at the place of the base's row `at`.
+    let own_at = |at: usize,
+                  side: &[Element],
+                  side_at: &HashMap<String, usize>,
+                  other_at: &HashMap<String, usize>| {
+        let kept = |row: &Element| side_at.get(row_key(row).unwrap_or_default()).copied();
+        let from = base[..at]
+            .iter()
+            .rev()
+            .find_map(kept)
+            .map_or(0, |kept| kept + 1);
+        let to = base[at + 1..].iter().find_map(kept).unwrap_or(side.len());
+        (from..to)
+            .filter(|&place| {
+                let key = row_key(&side[place]).unwrap_or_default();
+                !base_at.contains_key(key) && !other_at.contains_key(key)
+            })
+            .collect::<BTreeSet<usize>>()
+    };
+    let mut replaced: Vec<Replaced> = Vec::new();
+    for (at, row) in base.iter().enumerate() {
+        let key = row_key(row).unwrap_or_default();
+        if our_at.contains_key(key) || their_at.contains_key(key) {
+            continue;
+        }
+        let mut place = Replaced {
+            base: BTreeSet::from([at]),
+            ours: own_at(at, ours, &our_at, &their_at),
+            theirs: own_at(at, theirs, &their_at, &our_at),
+        };
+        if place.ours.is_empty() || place.theirs.is_empty() {
+            continue;
+        }
+        let (shared, apart): (Vec<Replaced>, Vec<Replaced>) =
+            replaced.into_iter().partition(|other| {
+                !other.ours.is_disjoint(&place.ours) || !other.theirs.is_disjoint(&place.theirs)
+            });
+        for other in shared {
+            place.base.extend(other.base);
+            place.ours.extend(other.ours);
+            place.theirs.extend(other.theirs);
+        }
+        replaced = apart;
+        replaced.push(place);
+    }
+    replaced
 }
 
 /// `placed`, sorted by key where every one is a resolved row and every
@@ -451,6 +599,7 @@ pub fn twice_placed(kind: Kind, versions: [&[String]; 3], pieces: Vec<Piece>) ->
                     out.push(Piece::Taken(std::mem::take(&mut run)));
                 }
                 out.push(Piece::Conflict(Conflict {
+                    base: Vec::new(),
                     ours: Vec::new(),
                     theirs: vec![text],
                     why: format!(
@@ -757,7 +906,7 @@ mod tests {
     #[test]
     fn rows_both_changed_alike_or_both_added_alike_are_kept_once() {
         let base = table(&[("1", "a"), ("2", "b")]);
-        let ours = table(&[("1", "A"), ("3", "c"), ("5", "e")]);
+        let ours = table(&[("1", "A"), ("2", "b"), ("3", "c"), ("5", "e")]);
         let theirs = table(&[("1", "A"), ("3", "c"), ("4", "d")]);
         let (got, why) = merged(Kind::Markdown, &base, &ours, &theirs);
         assert!(why.is_empty(), "{why:?}");
@@ -947,6 +1096,7 @@ mod tests {
             [
                 Piece::Taken(vec![ours]),
                 Piece::Conflict(merge::Conflict {
+                    base: Vec::new(),
                     ours: Vec::new(),
                     theirs: vec![theirs],
                     why: "the row A: both sides added it, each at a place of its own".to_owned(),
@@ -991,6 +1141,151 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-509. Technique: decision-table. Oracle: the
+    /// specification's cases: a row neither side kept, each side's own row
+    /// at its place, is one conflict with the three versions.
+    #[test]
+    fn a_row_whose_first_cell_both_sides_changed_is_a_conflict_with_its_three_versions() {
+        let (got, why) = merged(
+            Kind::Markdown,
+            &table(&[("1", "a"), ("K", "x"), ("3", "c")]),
+            &table(&[("1", "a"), ("K1", "x"), ("3", "c")]),
+            &table(&[("1", "a"), ("K2", "y"), ("3", "c")]),
+        );
+        assert_eq!(
+            why,
+            [
+                "the row K: neither side kept it, and each put a row of its own at its place -- one row changed twice, its three versions left between the markers"
+            ]
+        );
+        assert_eq!(
+            got,
+            [
+                HEAD,
+                "| 1 | a |\n<<<<<<< ours\n| K1 | x |\n||||||| base\n| K | x |\n=======\n",
+                "| K2 | y |\n>>>>>>> theirs\n| 3 | c |\n"
+            ]
+            .concat()
+        );
+        // A row both put there alike is a row both added; the rows each
+        // put there alone are still the base's row changed twice.
+        let (got, why) = merged(
+            Kind::Markdown,
+            &table(&[("1", "a"), ("2", "b"), ("3", "c")]),
+            &table(&[("1", "a"), ("5", "e"), ("7", "g"), ("3", "c")]),
+            &table(&[("1", "a"), ("5", "e"), ("6", "f"), ("3", "c")]),
+        );
+        assert_eq!(why.len(), 1, "{why:?}");
+        assert!(
+            why[0].starts_with("the row 2: neither side kept it"),
+            "{why:?}"
+        );
+        assert_eq!(
+            got,
+            [
+                HEAD,
+                "| 1 | a |\n| 5 | e |\n<<<<<<< ours\n| 7 | g |\n||||||| base\n| 2 | b |\n",
+                "=======\n| 6 | f |\n>>>>>>> theirs\n| 3 | c |\n"
+            ]
+            .concat()
+        );
+        // A row of theirs after the place follows its conflict.
+        let (got, _) = merged(
+            Kind::Markdown,
+            &table(&[("K", "k"), ("Y", "y")]),
+            &table(&[("K1", "k")]),
+            &table(&[("K2", "k"), ("Y", "y"), ("N", "n")]),
+        );
+        assert_eq!(
+            got,
+            [
+                HEAD,
+                "<<<<<<< ours\n| K1 | k |\n||||||| base\n| K | k |\n=======\n| K2 | k |\n",
+                ">>>>>>> theirs\n| N | n |\n"
+            ]
+            .concat()
+        );
+        // Rows side by side both replaced share each side's place: one
+        // conflict, its versions in their order.
+        let (got, why) = merged(
+            Kind::Markdown,
+            &table(&[("1", "a"), ("A", "a"), ("B", "b"), ("4", "d")]),
+            &table(&[("1", "a"), ("A1", "a"), ("B1", "b"), ("4", "d")]),
+            &table(&[("1", "a"), ("A2", "a"), ("B2", "b"), ("4", "d")]),
+        );
+        assert_eq!(
+            why,
+            [
+                "the rows A; B: neither side kept them, and each put rows of its own at their place -- rows changed twice, their three versions left between the markers"
+            ]
+        );
+        assert!(
+            got.contains(
+                "<<<<<<< ours\n| A1 | a |\n| B1 | b |\n||||||| base\n| A | a |\n| B | b |\n=======\n| A2 | a |\n| B2 | b |\n>>>>>>> theirs\n"
+            ),
+            "{got}"
+        );
+        // A row each side kept where the other did not parts two places:
+        // two conflicts, and the rows one side deleted and the other left
+        // deleted.
+        let (got, why) = merged(
+            Kind::Markdown,
+            &table(&[("A", "a"), ("X", "x"), ("Y", "y"), ("B", "b")]),
+            &table(&[("A1", "a"), ("X", "x"), ("B1", "b")]),
+            &table(&[("A2", "a"), ("Y", "y"), ("B2", "b")]),
+        );
+        assert_eq!(why.len(), 2, "{why:?}");
+        assert!(
+            why[0].starts_with("the row A: neither side kept it"),
+            "{why:?}"
+        );
+        assert!(
+            why[1].starts_with("the row B: neither side kept it"),
+            "{why:?}"
+        );
+        assert_eq!(
+            got,
+            [
+                HEAD,
+                "<<<<<<< ours\n| A1 | a |\n||||||| base\n| A | a |\n=======\n| A2 | a |\n>>>>>>> theirs\n",
+                "<<<<<<< ours\n| B1 | b |\n||||||| base\n| B | b |\n=======\n| B2 | b |\n>>>>>>> theirs\n"
+            ]
+            .concat()
+        );
+    }
+
+    /// Verifies: REQ-CI-509. Technique: decision-table. Oracle: the
+    /// specification: a deletion beside an addition is no change of a row.
+    #[test]
+    fn a_row_deleted_beside_a_row_added_stays_a_deletion_and_an_addition() {
+        let base = table(&[("1", "a"), ("2", "b"), ("3", "c")]);
+        // Both deleted it, one added a row at its place.
+        let (got, why) = merged(
+            Kind::Markdown,
+            &base,
+            &table(&[("1", "a"), ("3", "c")]),
+            &table(&[("1", "a"), ("9", "z"), ("3", "c")]),
+        );
+        assert_eq!(
+            (got, why),
+            (table(&[("1", "a"), ("9", "z"), ("3", "c")]), Vec::new())
+        );
+        // One deleted it, the other kept it and added a row beside it.
+        let (got, why) = merged(
+            Kind::Markdown,
+            &base,
+            &table(&[("1", "a"), ("8", "y"), ("3", "c")]),
+            &table(&[("1", "a"), ("2", "b"), ("9", "z"), ("3", "c")]),
+        );
+        assert_eq!(
+            (got, why),
+            (
+                table(&[("1", "a"), ("8", "y"), ("9", "z"), ("3", "c")]),
+                Vec::new()
+            )
+        );
+    }
+
     #[test]
     fn a_merged_file_without_rows_has_nothing_placed_twice() {
         let pieces = vec![Piece::Taken(vec!["a".to_owned(), "a".to_owned()])];
@@ -1008,6 +1303,7 @@ mod tests {
             base in proptest::collection::btree_set(0_u8..12, 0..10),
             ours_deleted in proptest::collection::btree_set(0_u8..12, 0..4),
             theirs_deleted in proptest::collection::btree_set(0_u8..12, 0..4),
+            both_deleted_last in 0_usize..3,
             ours_added in proptest::collection::btree_set(12_u8..18, 0..4),
             theirs_added in proptest::collection::btree_set(18_u8..24, 0..4),
         ) {
@@ -1016,9 +1312,34 @@ mod tests {
                 let rows: Vec<(&str, &str)> = rows.iter().map(|(key, value)| (key.as_str(), value.as_str())).collect();
                 table(&rows)
             };
+            // Both sides delete the base's last rows as well, so that the
+            // rows they add stand at a place of a row neither kept.
+            let last: Vec<u8> = base.iter().rev().take(both_deleted_last).copied().collect();
+            let ours_deleted: std::collections::BTreeSet<u8> = ours_deleted.into_iter().chain(last.iter().copied()).collect();
+            let theirs_deleted: std::collections::BTreeSet<u8> = theirs_deleted.into_iter().chain(last.iter().copied()).collect();
             let ours: std::collections::BTreeSet<u8> = base.difference(&ours_deleted).copied().chain(ours_added.iter().copied()).collect();
             let theirs: std::collections::BTreeSet<u8> = base.difference(&theirs_deleted).copied().chain(theirs_added.iter().copied()).collect();
             let (got, why) = merged(Kind::Markdown, &text(&base), &text(&ours), &text(&theirs));
+            // The rows added sort after every row of the base: a row both
+            // deleted with no row of the base after it that a side kept has
+            // each side's additions at its place, and is a row replaced
+            // twice, a conflict; nothing else is.
+            let kept_after = |deleted: &std::collections::BTreeSet<u8>, key: u8| {
+                base.range(key + 1..).any(|later| !deleted.contains(later))
+            };
+            let replaced = !ours_added.is_empty()
+                && !theirs_added.is_empty()
+                && base.iter().any(|&key| {
+                    ours_deleted.contains(&key)
+                        && theirs_deleted.contains(&key)
+                        && !kept_after(&ours_deleted, key)
+                        && !kept_after(&theirs_deleted, key)
+                });
+            let conflicted = why.iter().any(|why| why.contains("neither side kept"));
+            prop_assert_eq!(conflicted, replaced, "{:?}", why);
+            if replaced {
+                return Ok(());
+            }
             prop_assert!(why.is_empty(), "{:?}", why);
             let want: std::collections::BTreeSet<u8> = base
                 .iter()
@@ -1028,6 +1349,68 @@ mod tests {
                 .copied()
                 .collect();
             prop_assert_eq!(got, text(&want));
+        }
+
+        /// Verifies: REQ-CI-509. Technique: property. Oracle: the
+        /// specification: a row of the base stands at most once in a merge
+        /// without a conflict -- as it was, changed, or under a first cell
+        /// a side changed at its place -- and rows no side changed both of
+        /// are merged without one.
+        #[test]
+        fn no_merge_keeps_two_rows_of_one_base_row_without_a_conflict(
+            count in 1_usize..8,
+            our_changes in proptest::collection::vec(0_u8..4, 8),
+            their_changes in proptest::collection::vec(0_u8..4, 8),
+            ours_added in proptest::collection::vec(0_usize..10, 0..3),
+            theirs_added in proptest::collection::vec(0_usize..10, 0..3),
+            alike in proptest::option::of(0_usize..10),
+        ) {
+            // Each row of the base kept, changed, deleted or given a first
+            // cell of the side's own; then the side's own rows added, and a
+            // row both add alike.
+            let side = |name: &str, changes: &[u8], added: &[usize]| -> String {
+                let mut rows: Vec<String> = Vec::new();
+                for (at, change) in changes.iter().take(count).enumerate() {
+                    match change {
+                        0 => rows.push(format!("| b{at} | v |\n")),
+                        1 => rows.push(format!("| b{at} | {name} |\n")),
+                        2 => {}
+                        _ => rows.push(format!("| {name}-b{at} | v |\n")),
+                    }
+                }
+                for (at, place) in added.iter().enumerate() {
+                    rows.insert(place % (rows.len() + 1), format!("| {name}-new{at} | v |\n"));
+                }
+                if let Some(place) = alike {
+                    rows.insert(place % (rows.len() + 1), "| alike | v |\n".to_owned());
+                }
+                rows.concat()
+            };
+            let base = (0..count).map(|at| format!("| b{at} | v |\n")).collect::<Vec<String>>().concat();
+            let (got, why) = merged(
+                Kind::Markdown,
+                &[HEAD, &base].concat(),
+                &[HEAD, &side("ours", &our_changes, &ours_added)].concat(),
+                &[HEAD, &side("theirs", &their_changes, &theirs_added)].concat(),
+            );
+            let both = (0..count).any(|at| our_changes[at] != 0 && their_changes[at] != 0);
+            // Where no row is changed by both, the one conflict there may be
+            // is the row both added alike, standing at a place of its own on
+            // each side.
+            if !both {
+                prop_assert!(
+                    why.iter().all(|why| why == "the row alike: both sides added it, each at a place of its own"),
+                    "{:?}", why
+                );
+            }
+            if why.is_empty() {
+                let keys: Vec<String> = lines(&got).iter().filter_map(|line| Kind::Markdown.key(line)).collect();
+                for at in 0..count {
+                    let of_it = [format!("b{at}"), format!("ours-b{at}"), format!("theirs-b{at}")];
+                    let standing = keys.iter().filter(|key| of_it.contains(key)).count();
+                    prop_assert!(standing <= 1, "b{} stands {} times: {}", at, standing, got);
+                }
+            }
         }
     }
 }

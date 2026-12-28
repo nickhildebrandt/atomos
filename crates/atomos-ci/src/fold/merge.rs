@@ -56,6 +56,10 @@ pub enum Piece {
 /// A place both sides changed apart, and why it could not be resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Conflict {
+    /// What the base held there, where a person needs it to tell the two
+    /// sides' changes apart -- a row both replaced at its place
+    /// ([`super::rows`]); empty elsewhere, and then not written.
+    pub base: Vec<String>,
     /// What ours holds there.
     pub ours: Vec<String>,
     /// What theirs holds there.
@@ -187,6 +191,7 @@ pub fn merged(
                     .map_or_else(
                         |why| {
                             Piece::Conflict(Conflict {
+                                base: Vec::new(),
                                 ours: vec![ours[o].text.clone()],
                                 theirs: vec![theirs[t].text.clone()],
                                 why: why.to_string(),
@@ -314,14 +319,18 @@ impl Lines {
 
 /// The first line of a conflict's marker, as Git writes it.
 pub const OURS_MARKER: &str = "<<<<<<< ours";
+/// The line before the base's version, where a conflict carries one, as
+/// Git writes it in its `diff3` style.
+pub const BASE_MARKER: &str = "||||||| base";
 /// The line between a conflict's two sides.
 pub const BETWEEN_MARKER: &str = "=======";
 /// The last line of a conflict's marker.
 pub const THEIRS_MARKER: &str = ">>>>>>> theirs";
 
-/// The text of `pieces`, each conflict between Git's markers, ending with a
-/// line feed where `terminated` -- or where a conflict is the last piece,
-/// whose marker is a line of its own.
+/// The text of `pieces`, each conflict between Git's markers -- the base's
+/// version after ours' where it carries one, as Git's `diff3` style writes
+/// it --, ending with a line feed where `terminated`, or where a conflict
+/// is the last piece, whose marker is a line of its own.
 #[must_use]
 pub fn written(pieces: &[Piece], terminated: bool) -> String {
     let mut lines: Vec<&str> = Vec::new();
@@ -331,6 +340,10 @@ pub fn written(pieces: &[Piece], terminated: bool) -> String {
             Piece::Conflict(conflict) => {
                 lines.push(OURS_MARKER);
                 lines.extend(conflict.ours.iter().map(String::as_str));
+                if !conflict.base.is_empty() {
+                    lines.push(BASE_MARKER);
+                    lines.extend(conflict.base.iter().map(String::as_str));
+                }
                 lines.push(BETWEEN_MARKER);
                 lines.extend(conflict.theirs.iter().map(String::as_str));
                 lines.push(THEIRS_MARKER);
@@ -380,6 +393,7 @@ mod tests {
 
         fn chunk(&self, _: &[Element], ours: &[Element], theirs: &[Element]) -> Vec<Piece> {
             vec![Piece::Conflict(Conflict {
+                base: Vec::new(),
                 ours: ours.iter().map(|element| element.text.clone()).collect(),
                 theirs: theirs.iter().map(|element| element.text.clone()).collect(),
                 why: "both changed".to_owned(),
@@ -440,6 +454,7 @@ mod tests {
             [
                 Piece::Taken(vec!["1".to_owned()]),
                 Piece::Conflict(Conflict {
+                    base: Vec::new(),
                     ours: vec!["ours".to_owned()],
                     theirs: vec!["theirs".to_owned()],
                     why: "both changed".to_owned(),
@@ -500,6 +515,7 @@ mod tests {
         assert_eq!(written(&taken(&["a", "b"]), false), "a\nb");
         assert_eq!(written(&[], true), "");
         let last = [Piece::Conflict(Conflict {
+            base: Vec::new(),
             ours: Vec::new(),
             theirs: vec!["x".to_owned()],
             why: String::new(),
@@ -507,6 +523,18 @@ mod tests {
         assert_eq!(
             written(&last, false),
             "<<<<<<< ours\n=======\nx\n>>>>>>> theirs\n"
+        );
+        // A conflict that carries the base's version writes it after ours',
+        // as Git's diff3 style does.
+        let three = [Piece::Conflict(Conflict {
+            base: vec!["b".to_owned()],
+            ours: vec!["o".to_owned()],
+            theirs: vec!["t".to_owned()],
+            why: String::new(),
+        })];
+        assert_eq!(
+            written(&three, true),
+            "<<<<<<< ours\no\n||||||| base\nb\n=======\nt\n>>>>>>> theirs\n"
         );
     }
 
