@@ -1288,7 +1288,7 @@ mod tests {
         };
         let dials = "networks:\n  - network: uplink\n    pppoe:\n      username: isp\n      \
                      password: vault:isp\nvault:\n  unlock: passphrase\n";
-        let pooled = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+        let pooled = "pools:\n  - name: data\n    disks: 1\n    \
                       datasets:\n      - name: srv\n        path: /srv\n";
         for source in [dials.to_owned(), format!("{dials}{pooled}")] {
             let machine = config(&source);
