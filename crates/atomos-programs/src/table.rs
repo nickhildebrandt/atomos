@@ -1013,6 +1013,24 @@ pub const SYSTEM_SETTINGS: Program = Program {
     opens_beneath: false,
 };
 
+/// `atomos-tablet-group`, built by `crates/atomos-drawing-tablets`.
+pub const TABLET_GROUP: Program = Program {
+    name: "atomos-tablet-group",
+    package: "atomos-drawing-tablets",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-tablet-group",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::BuiltOnly,
+    profile: "release",
+    undumpable: false,
+};
+
 /// `atomos-testd`, built by `crates/atomos-testd`.
 pub const TESTD: Program = Program {
     name: "atomos-testd",
@@ -1201,6 +1219,7 @@ pub const PROGRAMS: &[Program] = &[
     SOUND_RECORDER,
     SYSTEM_MONITOR,
     SYSTEM_SETTINGS,
+    TABLET_GROUP,
     TESTD,
     TEXT_EDITOR,
     TIME,
