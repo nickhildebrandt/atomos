@@ -79,7 +79,8 @@ thiserror = { workspace = true }
 atomos-activation = { workspace = true }
 # The reader's work, which the window tests' own program does when it is
 # started under the reader's name, confined as the reader confines itself:
-# the archives the windows show are read by the helper.
+# the archives the windows show are read by the helper; and its command
+# line's tree, which the engine's start of it is read by (tests/shipped.rs).
 atomos-archive-reader = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
