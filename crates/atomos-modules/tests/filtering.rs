@@ -77,10 +77,14 @@ fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_
         // on, kept from the tracker once they come faster than the port's
         // threshold.
         "iifname \"uplink\" meta nfproto ipv4 tcp dport 8080 tcp flags & (fin|syn|rst|ack) == \
-         syn fib daddr . iif type local limit name \"handshakes.uplink.tcp8080\" notrack",
-        // At the threshold of the least table, which atomos-connection-table
-        // writes again for the machine's own.
-        "limit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n",
+         syn fib daddr . iif type local limit name $handshakes.uplink.tcp8080 notrack",
+        // At the threshold of the least table: the image's, which the
+        // variable of the port's name names, and atomos-connection-table's,
+        // which it redefines it to name, where the start sized the least.
+        "limit handshakes.uplink.tcp8080.least {\n\trate over 68/second\n}\n\
+         define handshakes.uplink.tcp8080 = \"handshakes.uplink.tcp8080.least\"\n",
+        "limit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n\
+         redefine handshakes.uplink.tcp8080 = \"handshakes.uplink.tcp8080\"\n",
         // And answered with a cookie, a segment the narrowest common path
         // holds, the server's own window scale -- for that address alone too.
         "iifname \"uplink\" meta nfproto ipv4 tcp dport 8080 fib daddr . iif type local ct \
@@ -102,15 +106,21 @@ fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_
     let dialled = rules(&public(&dialling()));
     assert!(dialled.contains("synproxy mss 1380 wscale 7"), "{dialled}");
     // The image carries the limits for the least table, which the ruleset
-    // includes.
+    // includes, and then every file the start wrote under `/run`, which
+    // redefine them: where it wrote none, the least table's hold.
     let image = public(PUBLIC);
-    assert!(
-        text(&image, "/etc/nftables.conf").contains("\tinclude \"/etc/atomos/handshakes.nft\"\n")
-    );
+    assert!(text(&image, "/etc/nftables.conf").contains(
+        "\tinclude \"/etc/atomos/handshakes.nft\"\n\
+             \tinclude \"/run/atomos-connection-table/*.nft\"\n"
+    ));
     assert!(text(&image, "/etc/atomos/handshakes.nft").ends_with(
-        "# The SYN proxy's thresholds for the least table, 131072\n# entries, which \
-             atomos-connection-table writes again at every start\n# for the table it sizes \
-             (measurement 0097).\nlimit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n"
+        "# The SYN proxy's thresholds for the least table, 131072\n# entries, and the variable \
+             of each port's name, which its rule names\n# its limit by: these, until \
+             atomos-connection-table writes the\n# thresholds of the table it sizes at every \
+             start, to /run/atomos-connection-table/handshakes.nft, and\n# redefines each \
+             variable there, which the ruleset includes after\n# this file (measurement \
+             0097).\nlimit handshakes.uplink.tcp8080.least {\n\trate over 68/second\n}\n\
+             define handshakes.uplink.tcp8080 = \"handshakes.uplink.tcp8080.least\"\n"
     ));
 }
 
@@ -126,7 +136,7 @@ fn each_public_port_has_a_threshold_of_its_own_and_together_they_bound_the_flood
             format!(
                 "iifname \"uplink\" meta nfproto ipv4 tcp dport {port} tcp flags & \
                  (fin|syn|rst|ack) == syn fib daddr . iif type local limit name \
-                 \"handshakes.uplink.tcp{port}\" notrack"
+                 $handshakes.uplink.tcp{port} notrack"
             ),
             format!("limit handshakes.uplink.tcp{port} {{\n\trate over 34/second\n}}\n"),
             format!(
@@ -344,15 +354,22 @@ fn the_tracker_takes_up_no_connection_in_its_middle_only_where_the_syn_proxy_ans
             "instead.\nnet.core.rmem_max = 212992\n\
              net.ipv4.tcp_rmem = 4096 131072 6291456\n\
              net.ipv4.tcp_timestamps = 1\n\
+             net.netfilter.nf_conntrack_buckets = 131072\n\
+             net.netfilter.nf_conntrack_max = 131072\n\
              net.netfilter.nf_conntrack_tcp_loose = 0\n"
         ),
         "{proxied}"
     );
     // A router that proxies nothing leaves the tracker as the kernel has
-    // it -- every idle timeout the kernel's own -- and its table to
-    // atomos-connection-table: nothing to say.
+    // it -- every idle timeout the kernel's own -- and says its table's
+    // least size alone, which atomos-connection-table's follows.
     let routed = public(&PUBLIC.replace("reachable_from: [uplink]", "reachable_from: [private]"));
-    assert!(!routed.exists("/etc/sysctl.d/80-atomos-connections.conf"));
+    assert!(
+        text(&routed, "/etc/sysctl.d/80-atomos-connections.conf").ends_with(
+            "instead.\nnet.netfilter.nf_conntrack_buckets = 131072\n\
+             net.netfilter.nf_conntrack_max = 131072\n"
+        )
+    );
     assert!(routed.exists("/etc/atomos/connection-share"));
 }
 
@@ -372,18 +389,22 @@ fn a_machine_that_dials_has_its_tracker_count_and_stamp_each_connection() {
     );
     assert!(
         dialled.ends_with(&format!(
-            "net.ipv4.tcp_timestamps = 1\n{counted}net.netfilter.nf_conntrack_tcp_loose = \
-             0\n{stamped}"
+            "net.ipv4.tcp_timestamps = 1\n{counted}net.netfilter.nf_conntrack_buckets = \
+             131072\nnet.netfilter.nf_conntrack_max = 131072\n\
+             net.netfilter.nf_conntrack_tcp_loose = 0\n{stamped}"
         )),
         "{dialled}"
     );
-    // Alone, where nothing is proxied.
+    // After the table's least size alone, where nothing is proxied.
     let quiet = text(
         &public(&dialling().replace("reachable_from: [uplink]", "reachable_from: [private]")),
         "/etc/sysctl.d/80-atomos-connections.conf",
     );
     assert!(
-        quiet.ends_with(&format!("instead.\n{counted}{stamped}")),
+        quiet.ends_with(&format!(
+            "instead.\n{counted}net.netfilter.nf_conntrack_buckets = 131072\n\
+             net.netfilter.nf_conntrack_max = 131072\n{stamped}"
+        )),
         "{quiet}"
     );
     // A machine that does not dial counts nothing: the kernel's own.
@@ -416,19 +437,19 @@ proptest::proptest! {
             atomos_connection_table::threshold(entries, limits.len())
         );
         // The image's file as the build writes it, and as the program
-        // writes it again for a table of `entries`: the same limits.
+        // writes the thresholds of a table of `entries` from it: the same
+        // limits.
         let built = atomos_config::filtering::handshake_limits(
             u64::from(atomos_config::schema::firewall::CONNECTION_TABLE),
             &limits,
         );
-        let table = atomos_connection_table::Table { share: 6, memory: 0, entries };
-        let written = table.handshakes(&built);
+        let written = atomos_connection_table::handshakes(entries, &built);
         let limit_lines = |text: &str| -> Vec<String> {
             text.lines().filter(|line| !line.starts_with('#')).map(str::to_owned).collect()
         };
         proptest::prop_assert_eq!(
             limit_lines(&written),
-            limit_lines(&atomos_config::filtering::handshake_limits(entries, &limits))
+            limit_lines(&atomos_config::filtering::sized_handshake_limits(entries, &limits))
         );
     }
 }
@@ -440,7 +461,9 @@ fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
         FLOOD_SHARE, HANDSHAKE_SECONDS,
     };
     use atomos_config::schema::firewall::CONNECTION_TABLE;
-    use atomos_connection_table::{BUCKETS_PER_PAGE, ENTRY, LEAST, MOST, SETTINGS, SHARE};
+    use atomos_connection_table::{
+        BUCKETS_PER_PAGE, ENTRY, HANDSHAKES, LEAST, MOST, SETTINGS, SHARE,
+    };
 
     // atomos-connection-table links no configuration: the numbers it sizes
     // the table by at every start are its own, and held here to the build's
@@ -455,41 +478,48 @@ fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
         atomos_connection_table::HANDSHAKE_SECONDS,
         HANDSHAKE_SECONDS
     );
-    assert_eq!(
-        SETTINGS,
-        atomos_objects::KernelDirectory::Sysctl.file(atomos_modules::firewall::TABLE_SIZED)
-    );
     let image = public(PUBLIC);
     let share = text(&image, SHARE);
     assert_eq!(
         atomos_hardware::memory::Share::read(&share).map(atomos_hardware::memory::Share::percent),
         Ok(CONNECTION_SHARE)
     );
-    // What the program writes again, in place: the least table's, as the
-    // image carries it, which the machine keeps where the unit fails.
-    let least = text(&image, SETTINGS);
+    // The least table's size, as the image carries it before the size the
+    // program writes under `/run` -- which the machine keeps where the unit
+    // fails -- and nothing of the program's in the image.
+    let least = text(&image, LEAST_SETTINGS);
     assert!(
-        least.ends_with(&format!(
+        least.contains(&format!(
             "net.netfilter.nf_conntrack_buckets = {LEAST}\nnet.netfilter.nf_conntrack_max = {LEAST}\n"
         )),
         "{least}"
     );
+    let name = |path: &'static str| std::path::Path::new(path).file_name();
+    assert!(
+        SETTINGS.starts_with("/run/sysctl.d/") && name(LEAST_SETTINGS) < name(SETTINGS),
+        "{SETTINGS} is applied after {LEAST_SETTINGS}"
+    );
+    for written in [SETTINGS, HANDSHAKES] {
+        assert!(written.starts_with("/run/"), "{written}");
+        assert!(!image.exists(written), "{written}");
+    }
 }
 
 /// Verifies: REQ-RESOURCE-51. Technique: fault-injection -- a directory
 /// where the least table's file goes. Oracle: §11c (a write that cannot be
-/// made stops the build, said) and the unit's documentation (it rewrites
-/// that file): the file and the firewall named, and no unit laid.
+/// made stops the build, said) and the unit's documentation (it sizes the
+/// table after that file): the file and the firewall named, and no unit
+/// laid.
 #[test]
 fn a_tree_that_will_not_take_the_least_table_says_which_file_and_starts_no_unit() {
     // A directory where the least table's settings go: the build stops there,
     // naming the file, rather than a router whose table is the kernel's
-    // default until its unit has run -- and its unit, which writes that file
-    // again, is not laid.
-    let sized = atomos_objects::KernelDirectory::Sysctl.file(atomos_modules::firewall::TABLE_SIZED);
+    // default until its unit has run -- and its unit, which sizes the table
+    // after that file, is not laid.
+    let sized = LEAST_SETTINGS;
     let mut image = common::image();
     image
-        .put(&sized, atomos_modulekit::rootfs::Entry::directory(0o755))
+        .put(sized, atomos_modulekit::rootfs::Entry::directory(0o755))
         .expect("a directory");
     let why = common::try_build_into(
         &mut image,
@@ -497,7 +527,7 @@ fn a_tree_that_will_not_take_the_least_table_says_which_file_and_starts_no_unit(
         &Recording::default(),
     )
     .expect_err("no file is written over a directory");
-    assert!(why.contains(&sized) && why.contains("firewall"), "{why}");
+    assert!(why.contains(sized) && why.contains("firewall"), "{why}");
     assert!(
         !image.exists(&format!(
             "/etc/systemd/system/{}",
@@ -506,6 +536,11 @@ fn a_tree_that_will_not_take_the_least_table_says_which_file_and_starts_no_unit(
         "{why}"
     );
 }
+
+/// Where the image holds the least size of the connection table, which
+/// `systemd-sysctl` applies before the size `atomos-connection-table`
+/// writes, by its name's order (sysctl.d(5)).
+const LEAST_SETTINGS: &str = "/etc/sysctl.d/80-atomos-connections.conf";
 
 #[test]
 fn a_router_s_table_is_sized_by_a_unit_of_root_s_that_writes_two_files_and_nothing_else() {
@@ -525,11 +560,9 @@ fn a_router_s_table_is_sized_by_a_unit_of_root_s_that_writes_two_files_and_nothi
         "User=root\n".to_owned(),
         "Type=oneshot\n".to_owned(),
         "DefaultDependencies=no\n".to_owned(),
-        format!(
-            "ReadWritePaths={} -{}\n",
-            atomos_connection_table::SETTINGS,
-            atomos_connection_table::HANDSHAKES
-        ),
+        // Its two files' directories under `/run`, and nothing else.
+        "RuntimeDirectory=sysctl.d atomos-connection-table\n".to_owned(),
+        "RuntimeDirectoryPreserve=yes\n".to_owned(),
         // An early unit stops nothing of the shutdown and never starts
         // during it.
         "Conflicts=shutdown.target\n".to_owned(),
@@ -550,7 +583,11 @@ fn a_router_s_table_is_sized_by_a_unit_of_root_s_that_writes_two_files_and_nothi
         "/etc/systemd/system/{}",
         atomos_config::schema::firewall::TABLE_UNIT
     )));
-    assert!(!fixed.exists(atomos_connection_table::SETTINGS));
+    // Its table the least, as the image holds it for every machine.
+    assert!(text(&fixed, LEAST_SETTINGS).contains(&format!(
+        "net.netfilter.nf_conntrack_max = {}\n",
+        atomos_connection_table::LEAST
+    )));
 }
 
 #[test]
@@ -1211,10 +1248,8 @@ fn the_syn_proxy_s_answer_is_kept_from_the_tracker_on_each_port_it_answers() {
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_client_that_connects_again_from_its_port_is_handed_on_both_times() {
     let image = public(PUBLIC);
-    let always = rules(&image).replace(
-        " limit name \"handshakes.uplink.tcp8080\" notrack",
-        " notrack",
-    );
+    let always =
+        rules(&image).replace(" limit name $handshakes.uplink.tcp8080 notrack", " notrack");
     let said = behaviour(&image, &always, "again", &[]);
     assert!(
         said.contains("again: first greeted, second greeted"),
@@ -1491,10 +1526,7 @@ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
     // under no flood.
     let always = flooded_behaviour(
         &image,
-        &written.replace(
-            " limit name \"handshakes.uplink.tcp8080\" notrack",
-            " notrack",
-        ),
+        &written.replace(" limit name $handshakes.uplink.tcp8080 notrack", " notrack"),
         "timestamps",
         Threshold::Absent,
     );

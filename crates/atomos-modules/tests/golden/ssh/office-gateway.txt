@@ -236,15 +236,14 @@ Slice=base-agent.slice
 # An empty condition resets every condition the unit had, of every kind;
 # each one it is to ask is written again after it.
 ConditionPathExists=
-ConditionPathIsReadWrite=/etc/ssh
-ConditionPathIsSymbolicLink=!/etc/ssh
-ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+ConditionPathExists=!/run/atomos-ssh-host-key/ssh_host_ed25519_key
 ConditionPathExists=!/run/atomos-keyring/kept/ssh_host_ed25519_key
 == /etc/systemd/system/sshd-keygen.service.d/20-atomos-ed25519.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of sshd-keygen.service.
 # Changes here are replaced on the next build; change the configuration instead.
 # Ed25519 alone (Q-128): whatever a machine makes is as strong as it can
-# be, and Debian's `ssh-keygen -A` makes RSA and ECDSA keys beside it. What
+# be, and Debian's `ssh-keygen -A` makes RSA and ECDSA keys beside it --
+# under /run, where a start writes, never in /etc/ssh, the image's. What
 # systemd says when it has made one, on the console and in the journal, is
 # what keeps the key from one boot to the next.
 [Unit]
@@ -258,8 +257,8 @@ ConditionPathIsDirectory=/run/atomos-keyring/kept
 
 [Service]
 ExecStart=
-ExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key
-ExecStartPost=/usr/lib/atomos/atomos-keyring keep ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key
+ExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N "" -f /run/atomos-ssh-host-key/ssh_host_ed25519_key
+ExecStartPost=/usr/lib/atomos/atomos-keyring keep ssh_host_ed25519_key /run/atomos-ssh-host-key/ssh_host_ed25519_key
 # By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 == /etc/systemd/system/sshd-keygen.service.d/90-atomos-hardening.conf  file, 0644, 0:0
@@ -267,8 +266,9 @@ UnsetEnvironment=JOURNAL_STREAM
 # Changes here are replaced on the next build; change the configuration instead.
 [Service]
 # sshd-keygen makes this machine's host key on a boot that has none,
-# as root, in /etc/ssh, and -- where the machine keeps it -- hands it
-# to the keyring over its socket. Nothing else, and no capability.
+# as root, in a directory of root's alone under /run, and -- where the
+# machine keeps it -- hands it to the keyring over its socket. Nothing
+# else, and no capability.
 #
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
@@ -305,9 +305,11 @@ CapabilityBoundingSet=
 CapabilityBoundingSet=
 # As root (§12b): this daemon makes the machine's SSH host key in /etc/ssh, which is root's, as sshd, which reads it, is.
 ReadWritePaths=
-ReadWritePaths=/etc/ssh
 DeviceAllow=
 PrivateDevices=yes
+RuntimeDirectory=atomos-ssh-host-key
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0700
 X-AtomosExposure=1.6
 == /etc/systemd/system/sshd.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
 == /etc/systemd/system/sshd.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0

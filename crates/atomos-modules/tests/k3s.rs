@@ -70,6 +70,10 @@ fn the_binary_is_the_download_laid_down_and_the_settings_name_the_member() {
         "node-ip: 10.9.1.12\n",
         "flannel-iface: lab\n",
         &format!("token-file: {TOKEN}\n"),
+        // The administrator's kubeconfig under /run, where every `k3s
+        // kubectl` reads it: never in /etc/rancher/k3s, the image's
+        // (STD-STRUCT-27).
+        "write-kubeconfig: /run/k3s/k3s.yaml\nwrite-kubeconfig-mode: \"0600\"\n",
     ] {
         assert!(settings.contains(line), "{line:?}:\n{settings}");
     }

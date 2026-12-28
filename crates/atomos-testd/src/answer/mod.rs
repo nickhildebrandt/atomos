@@ -1371,36 +1371,6 @@ const TEXT_LIMIT: u64 = 16 * 1024 * 1024;
 /// Directories that are the kernel talking rather than the image.
 const NOT_THE_IMAGE: &[&str] = &["/proc", "/sys", "/dev", "/run"];
 
-/// What a running machine is *supposed* to have made for itself.
-///
-/// Master prompt section 25 leaves exactly two things to the first boot, and
-/// one of them is this machine's own keys: the image ships none, `sshd` makes a
-/// set the first time it starts, and by the time anything asks this question
-/// they are there. A claim that failed on them would be a claim that fails on
-/// every machine that works.
-///
-/// Both halves have to match — the directory `sshd` reads them from and the
-/// name it gives them — so that neither everything in `/etc/ssh` nor anything
-/// called `ssh_host_something` somewhere else is excused.
-///
-/// ssl-cert's snakeoil key is not among them: no machine makes one (the
-/// cryptography standard of 2026-12-13), so one found is a leak like any.
-const THE_MACHINES_OWN: &[(&str, &str)] = &[("/etc/ssh", "ssh_host_")];
-
-/// Whether this is a file the machine is supposed to have made for itself:
-/// in that directory of the tree being asked about, not in one of the same
-/// name further down -- a root filesystem kept inside this one has an
-/// `etc/ssh` of its own, and a key there is not this machine's.
-fn the_machines_own(root: &Path, path: &Path) -> bool {
-    let Some((directory, name)) = path.parent().zip(path.file_name()) else {
-        return false;
-    };
-    THE_MACHINES_OWN.iter().any(|(within, called)| {
-        directory == root.join(within.trim_start_matches('/'))
-            && name.to_string_lossy().starts_with(called)
-    })
-}
-
 /// The first file under a directory that looks like private key material,
 /// each directory's files looked at in the order of their names and its
 /// directories walked after them, in the order of theirs
@@ -1453,9 +1423,6 @@ fn private_key_under(root: &Path, own: &[&str]) -> Result<Looked, String> {
         let (files, directories) = in_walking_order(listed);
         for file in files {
             let path = directory.join(file);
-            if the_machines_own(root, &path) {
-                continue;
-            }
             files_seen += 1;
             if holds_a_private_key(&path).map_err(|error| unreadable(&path, error))? {
                 return Ok(Looked {
