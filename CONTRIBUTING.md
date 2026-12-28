@@ -2643,6 +2643,7 @@ can test.
 | `atomos-scene` | The UI's drawing primitives as one closed, serialisable type |
 | `atomos-renderer` | Draws a scene into a buffer on GLES 3 |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256 -- the files a gate reads laid there by the stage before it, and read offline -- and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; and one generator of the hostile files of the engine's bounds; never shipped |
+| `atomos-picture-lab` | The picture library's reference lab (roadmap M22.685): the corpora pinned file by file with their sources and terms, surveyed and fetched into the PDF lab's store by their SHA-256, the reference engines pinned by release, a run's readings held to both, and the measures every codec is judged by against the fastest known engines -- processor time, megapixels a second, peak memory, SSIMULACRA2, a colour transform's deviation -- with each format's target; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
 | `atomos-jpeg2000` | The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn |
 | `atomos-jbig2` | The one decoder of JBIG2 (decision 0254), adopted from hayro-jbig2: ITU-T T.88's segments, regions and dictionaries decoded to a page kept one bit a pixel, every bitmap reserved from a budget before it is allocated and every region's work fuelled, so that no stream computes without end |
@@ -4502,6 +4503,16 @@ inherited from the workspace, each by the crate it is:
   PDF engine's tests and the workspace's tasks (`atomos-manual-build`)
   depend on it, and no engine it measures against is linked or called by
   it (decision 0254 section 8).
+- `atomos-picture-lab` depends on `atomos-pdf-lab`, whose store keeps its
+  corpus files by their SHA-256 and whose listings and fetches survey its
+  sources -- one store and one fetcher of corpora for every lab -- on
+  `atomos-oci`, whose one fetch scheduler fetches every file, on
+  `atomos-statistics`, whose estimator gives a run's median and 90th
+  percentile (decision 0343), and on `atomos-tsv`, the one reader of
+  tab-separated values, which reads every table of it by its declared
+  columns. It is never shipped: the workspace's tasks
+  (`atomos-manual-build`) depend on it, and no reference engine it is
+  judged against is linked or called by it (roadmap M22.685).
 - `atomos-pdf-font` depends on nothing of this project but
   `atomos-budget`, which holds the font programs a document reads in its
   one store, and `atomos-pdf-syntax`, whose objects and streams its fonts
@@ -5921,7 +5932,9 @@ inherited from the workspace, each by the crate it is:
   the Wayland protocols' code and takes a release's XML out of its tarball
   (roadmap M22.74), with `atomos-archive` for a member's kind, on
   `atomos-pdf-lab`, whose survey writes the PDF corpus's table and whose
-  store it fills (decision 0254 section 8), on `atomos-sysroot`, whose pins
+  store it fills (decision 0254 section 8), on `atomos-picture-lab`, whose
+  survey writes the picture corpus's table, filled into a store of the same
+  kind (roadmap M22.685), on `atomos-sysroot`, whose pins
   the sysroot it lays from the build facility's results is held to (roadmap
   M24.8), on `atomos-roadmap`, the one reader of the roadmap the website's
   claims are held to (§8b), as the repository's rules read it, on

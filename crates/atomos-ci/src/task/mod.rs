@@ -386,7 +386,8 @@ fn handed_to_manual(path: &[&str]) -> bool {
         path,
         [
             "build",
-            "manual" | "desktop" | "site" | "oracles" | "corpus" | "seeds" | "sysroot",
+            "manual" | "desktop" | "site" | "oracles" | "corpus" | "picture-corpus" | "seeds"
+            | "sysroot",
         ] | ["validate", "manual" | "compliance"]
             | ["setup", "corpus"]
             | [
@@ -395,6 +396,7 @@ fn handed_to_manual(path: &[&str]) -> bool {
                     | "oracle"
                     | "protocol"
                     | "corpus"
+                    | "picture-corpus"
                     | "compliance"
                     | "sysroot"
                     | "intrusion-rules",

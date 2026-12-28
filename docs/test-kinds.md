@@ -306,6 +306,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-scene | yes | yes | yes | yes |
 | atomos-renderer | yes | yes | yes | no -- it reads no input from outside its process: it draws the scene its own application built, which `atomos-scene`'s reader and its fuzz target `read_scene` hold where a scene is read |
 | atomos-pdf-lab | yes | yes | yes | yes |
+| atomos-picture-lab | yes | yes | yes | yes |
 | atomos-directories | yes | yes | yes | yes |
 | atomos-pdf-image | yes | yes | yes | yes |
 | atomos-pdf-interpret | yes | yes | yes | yes |

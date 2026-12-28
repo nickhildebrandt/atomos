@@ -4,7 +4,7 @@
 //! `cargo xtask build manual`, `validate manual`, `manual update`, `build
 //! desktop`, `build site`, `site update`, `oracle update`, `build
 //! oracles`, `protocol update`, `corpus update`, `build corpus`, `build
-//! seeds`, `compliance update`, `validate compliance`, `intrusion-rules
+//! seeds`, `picture-corpus update`, `build picture-corpus`, `compliance update`, `validate compliance`, `intrusion-rules
 //! update`, `build sysroot`, `sysroot update`, `rust-release verify` and
 //! the hidden `__generate` and `__sandbox`, which `cargo xtask` hands to
 //! this program, built in the product's own debug profile beside the
@@ -15,7 +15,7 @@
 //! words and refuse the same (roadmap M3.221) -- the tree alone, not the
 //! CI's driver, which this program, built for a release, never links.
 //!
-//! Ten tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Eleven tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
@@ -24,17 +24,18 @@
 //! 0077); the Wayland protocols' checked-in code, updated to upstream's
 //! newest releases (roadmap M22.74); the PDF engine's corpus, surveyed
 //! from its pinned sources and fetched by its digests (decision 0254
-//! section 8, roadmap M22.193); the Grundschutz++ catalogue, pinned to a
-//! release of the BSI's and the compliance data set's rows checked against
-//! it (roadmap M14.30); the pinned ET Open rule set the intrusion
-//! detection's tests read, refreshed from Emerging Threats' archive by its
-//! published MD5 (decision 0402 §7); every file of the repository
-//! generated from the
-//! tree, written again or compared with what its generator writes
-//! (`ci/generated.tsv`, STD-STRUCT-15); and a release of Rust's verified by
-//! its signed manifest, for the CI's toolchain snapshot, whose scheduled job
-//! runs a copy of this program outside any checkout (roadmap M0.279): that
-//! task alone reads no target directory.
+//! section 8, roadmap M22.193); the picture library's corpus, surveyed and
+//! fetched the same way into a store of the same kind (roadmap M22.685);
+//! the Grundschutz++ catalogue, pinned to a release of the BSI's and the
+//! compliance data set's rows checked against it (roadmap M14.30); the
+//! pinned ET Open rule set the intrusion detection's tests read, refreshed
+//! from Emerging Threats' archive by its published MD5 (decision 0402 §7);
+//! every file of the repository generated from the tree, written again or
+//! compared with what its generator writes (`ci/generated.tsv`,
+//! STD-STRUCT-15); and a release of Rust's verified by its signed manifest,
+//! for the CI's toolchain snapshot, whose scheduled job runs a copy of this
+//! program outside any checkout (roadmap M0.279): that task alone reads no
+//! target directory.
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -50,9 +51,11 @@ mod compliance;
 mod desktop;
 mod generated;
 mod intrusion_rules;
+mod lab;
 mod manual;
 mod oracles;
 mod pdf_lab;
+mod picture_lab;
 mod pictures;
 mod rust;
 mod site;
@@ -109,6 +112,12 @@ enum WorkspaceTask {
     PdfLab {
         /// What to do with it.
         what: PdfLabTask,
+    },
+    /// The picture library's corpus,
+    /// `crates/atomos-picture-lab/data/corpus.tsv` (roadmap M22.685).
+    PictureLab {
+        /// What to do with it.
+        what: PictureLabTask,
     },
     /// The Grundschutz++ catalogue the compliance data set maps, pinned in
     /// `crates/atomos-compliance/src/grundschutz/pin.rs`.
@@ -176,6 +185,25 @@ enum WaylandTask {
     /// from freedesktop.org and its signature held to the keys pinned --
     /// take each protocol's XML from it, and generate the code again.
     Update,
+}
+
+/// What can be done with the picture library's corpus.
+#[derive(Debug, PartialEq, Eq)]
+enum PictureLabTask {
+    /// Write the corpus table again from the sources table and the files
+    /// named one by one: every source listed at its pinned version, every
+    /// file fetched for its SHA-256.
+    Survey {
+        /// The file the table is written to. Defaults to
+        /// `crates/atomos-picture-lab/data/corpus.tsv`.
+        into: Option<PathBuf>,
+    },
+    /// Fetch every file the corpus table pins into a store, each kept only
+    /// where it is that file.
+    Fill {
+        /// The store's directory. Defaults to `target/picture-corpus`.
+        into: Option<PathBuf>,
+    },
 }
 
 /// What can be done with the PDF engine's corpus.
@@ -353,6 +381,9 @@ enum Error {
     /// The PDF corpus's.
     #[error(transparent)]
     PdfLab(#[from] pdf_lab::Error),
+    /// The picture corpus's.
+    #[error(transparent)]
+    PictureLab(#[from] picture_lab::Error),
     /// The Grundschutz++ catalogue's pin's.
     #[error(transparent)]
     Compliance(#[from] compliance::Error),
@@ -510,7 +541,7 @@ fn ran(invocation: &Invocation, output: &Output) -> ExitCode {
                     &registry,
                     &download,
                     &fetcher,
-                    &pdf_lab::Lab::pinned(checked),
+                    &Labs::pinned(checked),
                     &oracles::images_own(),
                 ),
             )
@@ -643,6 +674,20 @@ fn pinned_task(invocation: &Invocation) -> Result<Option<Task>, Misread> {
     if is(&declared::BUILD_CORPUS) {
         return workspace(WorkspaceTask::PdfLab {
             what: PdfLabTask::Fill {
+                into: optional(invocation, &INTO)?,
+            },
+        });
+    }
+    if is(&declared::PICTURE_CORPUS_UPDATE) {
+        return workspace(WorkspaceTask::PictureLab {
+            what: PictureLabTask::Survey {
+                into: optional(invocation, &OUTPUT)?,
+            },
+        });
+    }
+    if is(&declared::BUILD_PICTURE_CORPUS) {
+        return workspace(WorkspaceTask::PictureLab {
+            what: PictureLabTask::Fill {
                 into: optional(invocation, &INTO)?,
             },
         });
@@ -789,21 +834,41 @@ fn target_of(program: &Path, stated: Option<&Path>) -> Result<PathBuf, manual::E
     }
 }
 
+/// The labs whose corpora the tasks survey and fetch: the PDF engine's and
+/// the picture library's.
+struct Labs {
+    /// The PDF engine's.
+    pdf: pdf_lab::Lab,
+    /// The picture library's.
+    picture: picture_lab::Lab,
+}
+
+impl Labs {
+    /// Both labs as they are pinned, fetched from where they are
+    /// published, every host's chain judged as `checked` says.
+    fn pinned(checked: Checked) -> Self {
+        Self {
+            pdf: pdf_lab::Lab::pinned(checked.clone()),
+            picture: picture_lab::Lab::pinned(checked),
+        }
+    }
+}
+
 /// A task, on the manual in `source` and the workspace above it, its output
 /// under `target` where it is not told where; what it pins pinned from the
 /// archive the modules of `registry` describe, and what it fetches fetched
-/// with `download`, or by its hash with `files`; the PDF corpus's tasks on
-/// `lab`; the oracles pinned and laid out with the image's `own` files
-/// beside their packages.
+/// with `download`, or by its hash with `files`; the corpora's tasks on
+/// their `labs`; the oracles pinned and laid out with the image's `own`
+/// files beside their packages.
 fn run(
     task: &WorkspaceTask,
     (source, target): (&Path, &Path),
     output: &Output,
-    (registry, download, files, lab, own): (
+    (registry, download, files, labs, own): (
         &Registry,
         oracles::Download<'_>,
         &dyn atomos_engine::pool::Fetcher,
-        &pdf_lab::Lab,
+        &Labs,
         &[oracles::Own],
     ),
 ) -> Result<(), Error> {
@@ -860,22 +925,47 @@ fn run(
             output,
             download,
         ),
-        WorkspaceTask::PdfLab { what } => {
-            pdf_lab::task(what, lab, (&plain(&source.join("..")), target), output)
-                .map_err(Error::from)
-        }
+        WorkspaceTask::PdfLab { what } => pdf_lab::task(
+            what,
+            &labs.pdf,
+            (&plain(&source.join("..")), target),
+            output,
+        )
+        .map_err(Error::from),
+        WorkspaceTask::PictureLab { what } => picture_lab::task(
+            what,
+            &labs.picture,
+            (&plain(&source.join("..")), target),
+            output,
+        )
+        .map_err(Error::from),
         WorkspaceTask::Compliance { what } => {
             let workspace = plain(&source.join(".."));
             compliance_task(what, &workspace, grundschutz::ROWS, output, download)
         }
-        WorkspaceTask::IntrusionRules {
-            what: IntrusionRulesTask::Refresh,
-        } => {
-            let pinned = intrusion_rules::refresh(
-                &plain(&source.join("..")),
-                download,
-                std::time::SystemTime::now(),
-            )?;
+        WorkspaceTask::IntrusionRules { what } => {
+            intrusion_rules_task(what, &plain(&source.join("..")), output, download)
+        }
+        WorkspaceTask::Generate {
+            check,
+            names,
+            driver,
+        } => generate_task((*check, names, driver), &plain(&source.join("..")), output),
+    }
+}
+
+/// `what` done with the Emerging Threats rules' pin in the workspace at
+/// `workspace`, the set fetched with `download`.
+fn intrusion_rules_task(
+    what: &IntrusionRulesTask,
+    workspace: &Path,
+    output: &Output,
+    download: oracles::Download<'_>,
+) -> Result<(), Error> {
+    match what {
+        IntrusionRulesTask::Refresh => {
+            let pinned =
+                intrusion_rules::refresh(workspace, download, std::time::SystemTime::now())?;
             output.note(&format!(
                 "ET Open {} pinned, SHA-256 {}, its MD5 Emerging Threats' {}: run the census \
                  (`ATOMOS_BLESS=1 cargo test -p atomos-intrusion-rules --test census`) and \
@@ -884,11 +974,6 @@ fn run(
             ));
             Ok(())
         }
-        WorkspaceTask::Generate {
-            check,
-            names,
-            driver,
-        } => generate_task((*check, names, driver), &plain(&source.join("..")), output),
     }
 }
 
@@ -1427,13 +1512,7 @@ mod tests {
             task,
             (source, target),
             output,
-            (
-                registry,
-                &nothing,
-                &nothing,
-                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                &[],
-            ),
+            (registry, &nothing, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[]),
         )
     }
 
@@ -1501,7 +1580,7 @@ mod tests {
                 &oracles::tests::registry(false),
                 &intrusion_rules::tests::serving(archive, digest),
                 &nothing,
-                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
+                &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)),
                 &[],
             ),
         )
@@ -1581,13 +1660,7 @@ mod tests {
                 &task(ManualTask::Pin),
                 (&pictured.path().join("manual"), target.path()),
                 &output,
-                (
-                    &registry,
-                    &nothing,
-                    &nothing,
-                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                    &[],
-                ),
+                (&registry, &nothing, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[]),
             )
         };
         pin().expect("pinned");
@@ -1766,7 +1839,7 @@ mod tests {
                 &oracles::tests::registry(false),
                 &nothing,
                 &nothing,
-                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
+                &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)),
                 &[],
             ),
         )
@@ -1795,13 +1868,7 @@ mod tests {
             &task(OraclesTask::Pin),
             places,
             &output,
-            (
-                &installing,
-                &archive,
-                &nothing,
-                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                &[],
-            ),
+            (&installing, &archive, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[]),
         )
         .expect("pinned");
         let lock = workspace.path().join(oracles::LOCK);
@@ -1817,13 +1884,7 @@ mod tests {
                 &task(OraclesTask::Pin),
                 places,
                 &output,
-                (
-                    &installing,
-                    &nothing,
-                    &nothing,
-                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                    &[]
-                )
+                (&installing, &nothing, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[])
             ),
             Err(Error::Oracles(oracles::Error::Unasked(_)))
         ));
@@ -1836,13 +1897,7 @@ mod tests {
             &lay(None, None),
             places,
             &output,
-            (
-                &installing,
-                &archive,
-                &nothing,
-                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                &[],
-            ),
+            (&installing, &archive, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[]),
         )
         .expect("laid out");
         let laid: Vec<_> = std::fs::read_dir(target.path().join(oracles::LAID))
@@ -1862,13 +1917,7 @@ mod tests {
             &lay(Some(elsewhere), Some(into.clone())),
             places,
             &output,
-            (
-                &installing,
-                &archive,
-                &nothing,
-                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                &[],
-            ),
+            (&installing, &archive, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[]),
         )
         .expect("laid out");
         assert_eq!(std::fs::read_dir(&into).expect("laid out there").count(), 1);
@@ -1877,13 +1926,7 @@ mod tests {
                 &lay(None, None),
                 places,
                 &output,
-                (
-                    &installing,
-                    &archive,
-                    &nothing,
-                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                    &[]
-                )
+                (&installing, &archive, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[])
             ),
             Err(Error::Oracles(oracles::Error::File { .. }))
         ));
@@ -1907,13 +1950,7 @@ mod tests {
                 &task(WaylandTask::Update),
                 places,
                 &output,
-                (
-                    &registry,
-                    &download,
-                    &nothing,
-                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                    &[],
-                ),
+                (&registry, &download, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[]),
             )
             .expect("updated");
         }
@@ -1953,13 +1990,7 @@ mod tests {
                 &task(WaylandTask::Update),
                 places,
                 &output,
-                (
-                    &registry,
-                    &download,
-                    &nothing,
-                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                    &[]
-                )
+                (&registry, &download, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[])
             ),
             Err(Error::Wayland(_))
         ));
@@ -1995,13 +2026,7 @@ mod tests {
                 },
                 places,
                 &output,
-                (
-                    &registry,
-                    &download,
-                    &nothing,
-                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                    &[]
-                ),
+                (&registry, &download, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[]),
             ),
             Err(Error::Compliance(crate::compliance::Error::Unheld { .. }))
         ));
@@ -2022,13 +2047,7 @@ mod tests {
                 },
                 places,
                 &output,
-                (
-                    &registry,
-                    &download,
-                    &nothing,
-                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
-                    &[]
-                )
+                (&registry, &download, &nothing, &crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority)), &[])
             ),
             Err(Error::Compliance(crate::compliance::Error::Refused { .. }))
         ));
@@ -2174,10 +2193,8 @@ mod tests {
     #[test]
     fn the_pdf_corpus_s_tasks_run_on_the_lab_they_are_handed() {
         let target = tempfile::tempdir().expect("a directory of the test's own");
-        let lab = crate::pdf_lab::Lab {
-            corpus: "not a table".to_owned(),
-            ..crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority))
-        };
+        let mut labs = crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority));
+        labs.pdf.tables.corpus = "not a table".to_owned();
         let refused = run(
             &super::WorkspaceTask::PdfLab {
                 what: super::PdfLabTask::Fill { into: None },
@@ -2188,7 +2205,7 @@ mod tests {
                 &oracles::tests::registry(false),
                 &nothing,
                 &nothing,
-                &lab,
+                &labs,
                 &[],
             ),
         )
@@ -2231,6 +2248,38 @@ mod tests {
             atomos_error::said(&refused).starts_with("ci/sysroot.lock: "),
             "{}",
             atomos_error::said(&refused)
+        );
+    }
+
+    /// Verifies: REQ-FORMAT-264. Technique: scenario. Oracle: specification.
+    /// The program's dispatch: `picture-lab` is the picture lab's task, on
+    /// the lab it is handed, its error the program's.
+    #[test]
+    fn the_picture_corpus_s_tasks_run_on_the_lab_they_are_handed() {
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let mut labs = crate::Labs::pinned(Checked::Not(Unchecked::TestAuthority));
+        labs.picture.tables.corpus = "not a table".to_owned();
+        let refused = run(
+            &super::WorkspaceTask::PictureLab {
+                what: super::PictureLabTask::Fill { into: None },
+            },
+            (&plain(Path::new(manual::SOURCE)), target.path()),
+            &Output::new(false),
+            (
+                &oracles::tests::registry(false),
+                &nothing,
+                &nothing,
+                &labs,
+                &[],
+            ),
+        )
+        .expect_err("a corpus table that does not read");
+        assert!(
+            matches!(
+                refused,
+                super::Error::PictureLab(crate::picture_lab::Error::Manifest(_))
+            ),
+            "{refused:?}"
         );
     }
 }
