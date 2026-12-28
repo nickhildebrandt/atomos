@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The machine's fonts: an index of the faces under one directory, and the
 //! choice of one for a request.
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A bold or an italic a substitute face lacks, made from its regular
 //! outlines: a stroke around each outline for the weight, a shear for the
 //! slant (the idea of hellbox's PDF renderer; the numbers are FreeType's).

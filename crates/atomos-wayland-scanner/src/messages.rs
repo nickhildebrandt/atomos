@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-scanner 0.31.11 (`src/common.rs`: the message constants,
-// the message enumerations and the bodies that read and write them) by
-// Elinor Berger and the wayland-rs contributors, under the MIT licence,
-// whose notice is in this crate's ATTRIBUTION.md; restructured for atomos.
 
+//! Follows `wayland-scanner`: `src/common.rs`; the message constants, the
+//! message enumerations and the bodies that read and write them, restructured
+//! for atomos.
+//!
 //! An interface's messages: each one's opcode and version as constants,
 //! the enumeration of what is received and of what is sent, and the bodies
 //! that read a received message from the wire's arguments and write a sent

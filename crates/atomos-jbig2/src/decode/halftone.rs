@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `decode/halftone.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the skip mask and the grey values held to the budget,
-// the fuel of every grid cell, the checked placement and the code base's
-// names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/decode/halftone.rs`; the skip mask
+//! and the grey values held to the budget, the fuel of every grid cell, the
+//! checked placement and the code base's names are atomos's own.
+//!
 //! Halftone region decoding (T.88 section 6.6) and the halftone region
 //! segment (section 7.4.5): a grid of cells, each painted with the
 //! pattern its grey value names.

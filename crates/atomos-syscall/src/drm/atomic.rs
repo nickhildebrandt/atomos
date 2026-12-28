@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI headers `drm/drm.h` and
-// `drm/drm_mode.h` and its documentation of them (Linux 6.12).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI headers `drm/drm.h` and `drm/drm_mode.h` and
+//! its documentation of them (Linux 6.12).
+//!
 //! The atomic interface of kernel mode setting: the client capabilities a
 //! program sets first, the planes and every object's properties it reads,
 //! the blobs a mode and an EDID are held in, and the atomic commit that

@@ -5,6 +5,8 @@
 // atomos-s3-generator's ATTRIBUTION.md. Never edited by hand:
 // ci/generated.tsv names the command that writes it.
 
+//! atomos's own.
+//!
 //! The operation catalogue, from AWS's Smithy model of S3: the 29 operations atomos
 //! serves, and the rule of 111 of the model's 112, served or refused by its name; the
 //! others' paths are their own, which no bucket's name is.

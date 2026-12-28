@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The one JPEG decoder of atomos (ITU-T T.81; C-FORMATS-1): every JPEG
 //! atomos shows or draws -- a picture the decode helper opens (decision
 //! 0247), an image a PDF's `DCTDecode` filter carries (decision 0254) --

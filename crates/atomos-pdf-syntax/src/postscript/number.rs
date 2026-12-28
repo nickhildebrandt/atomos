@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript's `number` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the 32-bit integers of the Reference's limits, and the grammar that
-// admits only what a real's reading accepts, are atomos's own.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/number.rs`; the 32-bit
+//! integers of the Reference's limits, and the grammar that admits only what a
+//! real's reading accepts, are atomos's own.
+//!
 //! Numbers (PostScript Language Reference, third edition, section 3.2.3).
 //!
 //! ```text

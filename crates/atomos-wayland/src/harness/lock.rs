@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The reference compositor's answers to the session lock and to security
 //! contexts: every lock accepted while none holds the session, `locked`
 //! sent at the next frame shown, each lock surface configured again at

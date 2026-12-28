@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From rar-reader 0.1.0, adopted and changed for atomos as decision 0339
-// records, which ported libarchive's archive_read_support_format_rar.c (libarchive 3.8.11): parse_filter,
-// create_filter, run_filters, compile_program, membr_* (the memory bit reader), execute_filter
-// and execute_filter_delta, _e8, _rgb and _audio.
+// The notice of the upstream code this file follows, as its source
+// carries it:
 //
 // Copyright (c) 2003-2007 Tim Kientzle
 // Copyright (c) 2011 Andres Mejia
@@ -30,6 +28,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+//! Follows `rar-reader`: `src/rar4/filters.rs`; `libarchive`:
+//! `libarchive/archive_read_support_format_rar.c`; the filters waiting and the
+//! programs bounded.
+//!
 //! RAR 3 and 4 filters. An archive carries each filter as a program for
 //! RAR's virtual machine; as libarchive does, this reader runs no program
 //! but recognises the five standard filters -- delta, x86 E8, x86 E8 and

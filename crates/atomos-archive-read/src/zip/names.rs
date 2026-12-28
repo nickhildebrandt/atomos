@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! An entry's name as text: UTF-8 where its flag says so (APPNOTE 4.4.4,
 //! bit 11) or Info-ZIP's Unicode Path field (0x7075) carries it; IBM code
 //! page 437, as APPNOTE's appendix D has it, where a system of Microsoft's

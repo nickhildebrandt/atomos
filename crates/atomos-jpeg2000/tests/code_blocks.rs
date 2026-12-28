@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/code_blocks.rs` at upstream commit
-// abc33a272 by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR
-// MIT (ATTRIBUTION.md); the names as sentences and the trace lines are
-// atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/code_blocks.rs`; the names
+//! as sentences and the trace lines are atomos's own.
+//!
 //! The code-block coding styles of T.800 Table A.19, alone and together,
 //! each against upstream's reference picture, and code-blocks whose
 //! header or data say less or more than they should. Upstream's strict

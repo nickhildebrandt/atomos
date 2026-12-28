@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/lzw_flate.rs`; the
+//! inflation on `flate2` in steps into the budgeted output is atomos's own.
+//!
 //! `FlateDecode` (ISO 32000-2 section 7.4.4) on the workspace's `flate2`,
 //! over the system's C zlib (decision 0039), until M22.198 chooses the
 //! workspace's one inflater (decision 0254).
