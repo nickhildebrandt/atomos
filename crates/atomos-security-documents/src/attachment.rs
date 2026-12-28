@@ -35,6 +35,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use atomos_cyclonedx_form::Algorithm;
+use atomos_uuid::Uuid;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
@@ -629,8 +630,9 @@ impl<'a> Subject<'a> {
             Target::Link(link) => {
                 let linked = self.documents.iter().find_map(|document| match document {
                     Document::CycloneDx(other)
-                        if serial(other).as_deref() == Some(link.serial.as_str())
-                            && other.version == link.version =>
+                        if serial(other).is_some_and(|serial| {
+                            Uuid::read_lower_case(&link.serial) == Ok(serial)
+                        }) && other.version == link.version =>
                     {
                         Some(&**other)
                     }
@@ -689,14 +691,14 @@ fn same_package(one: &Purl, other: &Purl) -> bool {
         }
 }
 
-/// A CycloneDX document's serial number as a BOM-Link names it: the UUID,
-/// in lowercase.
-fn serial(document: &cyclonedx::Document) -> Option<String> {
+/// A CycloneDX document's serial number as a BOM-Link names it: the UUID
+/// of its `urn:uuid:` URN, read by the one UUID in either case (roadmap
+/// M3.339); none where it is no such URN.
+fn serial(document: &cyclonedx::Document) -> Option<Uuid> {
     document
         .serial
         .as_deref()
-        .and_then(|serial| serial.strip_prefix("urn:uuid:"))
-        .map(str::to_ascii_lowercase)
+        .and_then(|serial| Uuid::read_urn(serial).ok())
 }
 
 /// How an OpenVEX product or subcomponent is said: its `@id`, or else the
@@ -1271,6 +1273,47 @@ mod tests {
             unscoped[0].named,
             "urn:cdx:00000000-0000-4000-8000-000000000000/2#b"
         );
+    }
+
+    /// Verifies: REQ-BOOT-232. Technique: partition over the letters' case
+    /// of a bill's serial number. Oracle: RFC 9562 (a UUID's digits in
+    /// either case) and RFC 8141 (a URN's scheme and namespace in either
+    /// case). A BOM-Link names a bill whose serial number is the same UUID
+    /// written in upper case, read by the one UUID; and none whose serial
+    /// number is no UUID's URN.
+    #[test]
+    fn a_bom_link_names_a_bill_by_its_serial_s_uuid_in_either_case() {
+        let digests = BTreeSet::from([copy()]);
+        let written = String::from_utf8(bytes(&bill(Some(copy()), &json!([])))).expect("UTF-8");
+        let linked = bytes(&json!({"bomFormat": "CycloneDX", "specVersion": "1.6",
+            "vulnerabilities": [{"id": "CVE-2025-4",
+                "analysis": {"state": "not_affected", "justification": "code_not_present"},
+                "affects": [{"ref": "urn:cdx:3e671687-395b-41f5-a30f-a58921a69b79/2#b"}]}]}));
+        for (serial, found) in [
+            ("URN:UUID:3E671687-395B-41F5-A30F-A58921A69B79", true),
+            ("urn:uuid:3e671687-395b-41f5-a30f-a58921a69b7", false),
+            ("urn:uuid:3e671687395b41f5a30fa58921a69b79", false),
+        ] {
+            let documents = vec![
+                read(
+                    written
+                        .replace("urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79", serial)
+                        .as_bytes(),
+                )
+                .expect("a bill"),
+                read(&linked).expect("a bill"),
+            ];
+            let subject = Subject {
+                digests: &digests,
+                documents: &documents,
+            };
+            let (stated, unscoped) = subject.stated();
+            assert_eq!(
+                (stated.len(), unscoped.len()),
+                if found { (1, 0) } else { (0, 1) },
+                "{serial}"
+            );
+        }
     }
 
     #[test]
