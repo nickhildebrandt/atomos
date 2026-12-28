@@ -1,2 +1,0 @@
-caller atomos-portal.service watch
-caller atomos-shell.service uses

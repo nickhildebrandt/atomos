@@ -14,7 +14,7 @@ mod common;
 use atomos_config::error::Error;
 use atomos_config::project;
 use atomos_config::schema::Config;
-use atomos_config::schema::location::Lookup;
+use atomos_config::schema::location::{self, Lookup};
 use atomos_config::warnings::CHOICE_NOT_WRITTEN;
 
 /// A person, Ada, at the machine's desktop.
@@ -174,11 +174,55 @@ fn a_machine_read_without_the_desktop_takes_the_block_its_lookup_unwritten() {
 #[test]
 fn a_lookup_where_no_machine_has_a_desktop_is_refused() {
     let (field, line, problem) =
-        refusal_of_gw(&format!("{}location:\n  lookup: none\n", site("")), "");
+        refusal_of_gw(&format!("{}location:\n  lookup: beacondb\n", site("")), "");
     assert_eq!((field.as_str(), line), ("location", 6));
     assert_eq!(problem, "a location lookup no machine of the project makes");
     // Nothing asked of a machine without one.
     assert!(taken(&site(""), "").location.is_none());
+}
+
+/// Verifies: REQ-PERM-286. Technique: syntax, golden comparison of the
+/// diagnostic `atomos validate` shows. Oracle: his words, and the two
+/// lookups that stay.
+///
+/// No project chooses that nobody is asked where its desktops are -- the
+/// person in front alone allows an application the position, and a project
+/// never sets or presupposes a person's privacy (the owner, 2026-12-22
+/// ~22:31, D-20261222-2231; decision 0274 point 2) --: `none` is refused at
+/// its line, saying the decision and what to write instead.
+#[test]
+fn no_lookup_at_all_is_refused_at_its_line_naming_the_decision() {
+    let source = format!("{}location:\n  lookup: none\n", site(""));
+    let refused = assembled_gw(&source, DESKTOP).expect_err("refused");
+    let Error::Parse {
+        location: Some(at),
+        field,
+        message,
+        ..
+    } = &refused
+    else {
+        panic!("refused otherwise: {}", atomos_error::said(&refused));
+    };
+    assert_eq!((at.line, at.column, &**field), (6, 11, "location.lookup"));
+    assert_eq!(message, location::NONE_REMOVED);
+    let file = format!(
+        "{source}name: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  \
+         - name: gw\n    instances: one\norganisation: Example Studio\ntitle: The studio's \
+         machines\nlanguage: en\n"
+    );
+    let shown: Vec<String> = refused
+        .diagnostics()
+        .iter()
+        .map(|said| {
+            let rendered = said.rendered(&|_: &str| Some(file.clone()));
+            format!("{}\n{}\n", rendered.header, rendered.body.join("\n"))
+        })
+        .collect();
+    atomos_testkit::golden::held(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/location/no-lookup-at-all.txt"),
+        shown.concat(),
+    );
 }
 
 #[test]
@@ -200,25 +244,19 @@ fn google_takes_the_project_s_key_and_nobody_else_takes_one() {
         problem,
         "google is asked with the project's own key, and none is named"
     );
-    for lookup in ["beacondb", "none"] {
-        let (field, line, problem) = refusal_of_gw(
-            &blocks(&format!("  lookup: {lookup}\n  key: vault:x\n")),
-            DESKTOP,
-        );
-        assert_eq!((field.as_str(), line), ("location.key", 7), "{lookup}");
-        assert_eq!(
-            problem,
-            format!("a key for {lookup}, which is asked with none")
-        );
-    }
+    let (field, line, problem) =
+        refusal_of_gw(&blocks("  lookup: beacondb\n  key: vault:x\n"), DESKTOP);
+    assert_eq!((field.as_str(), line), ("location.key", 7));
+    assert_eq!(problem, "a key for beacondb, which is asked with none");
     let (field, _, problem) = refusal_of_gw(&blocks("  lookup: google\n  key: hunter2\n"), DESKTOP);
     assert_eq!(field, "location.key");
     assert_eq!(problem, "a value where a vault reference belongs");
-    // A lookup the language does not have is refused as it is read.
-    assert!(matches!(
-        assembled_gw(&blocks("  lookup: mozilla\n"), DESKTOP),
-        Err(Error::Parse { .. })
-    ));
+    // A lookup the language does not have is refused as it is read, the
+    // two it has offered.
+    let unknown = assembled_gw(&blocks("  lookup: mozilla\n"), DESKTOP).expect_err("refused");
+    assert!(matches!(unknown, Error::Parse { .. }));
+    let said = atomos_error::said(&unknown);
+    assert!(said.contains("expected one of beacondb, google"), "{said}");
 }
 
 #[test]
@@ -262,7 +300,7 @@ fn google_warns_of_its_terms_where_a_desktop_asks_it() {
 fn at_berlin(more: &str, room: Option<&str>) -> String {
     let room = room.map_or_else(String::new, |room| format!("    room: {room}\n"));
     format!(
-        "{}location:\n  lookup: none\nname: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: gw\n    \
+        "{}location:\n  lookup: beacondb\nname: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: gw\n    \
          instances: one\n{room}organisation: Example Studio\ntitle: The studio's machines\nlanguage: en\n",
         site(more)
     )
