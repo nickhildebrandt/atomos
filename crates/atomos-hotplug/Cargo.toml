@@ -38,6 +38,8 @@ atomos-hardware-admission-interface = { workspace = true }
 atomos-init = { workspace = true }
 # Its journal lines' priorities, and READY told to systemd (§5d rule 27).
 atomos-journal = { workspace = true }
+# The relay's messages' JSON, by the workspace's one (roadmap M3.104).
+atomos-json = { workspace = true }
 # logind's interfaces, each held to freedesktop.org's namespace as the
 # program is compiled, and the relay's interface's name, atomos's own
 # (decision 0319).
@@ -54,7 +56,6 @@ atomos-syscall-process = { workspace = true }
 # speaks (D-20261220-2252), and its messages' JSON.
 atomos-varlink = { workspace = true }
 atomos-version = { workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

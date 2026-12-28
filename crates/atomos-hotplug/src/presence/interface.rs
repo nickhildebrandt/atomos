@@ -26,9 +26,9 @@
 
 use std::num::NonZeroU64;
 
+use atomos_json::{Map, Value, json};
 use atomos_varlink::message::{self, Call, Message};
 use atomos_varlink::service::{Failure, Interface};
-use serde_json::{Map, Value, json};
 
 use super::{Heard, Session};
 
@@ -340,9 +340,9 @@ fn path(value: Option<&Value>) -> Option<String> {
 mod tests {
     use std::num::NonZeroU64;
 
+    use atomos_json::json;
     use atomos_varlink::service::Failure;
     use proptest::prelude::*;
-    use serde_json::json;
 
     use super::{
         Called, DEFINITION, Error, HEARD, Heard, INTERFACE, LONGEST, LOST, PATH, SLEEP, Session,
@@ -375,7 +375,7 @@ mod tests {
     }
 
     /// `parameters` as a call's bytes, refused or read.
-    fn refused(parameters: &serde_json::Value) -> Failure {
+    fn refused(parameters: &atomos_json::Value) -> Failure {
         let call = json!({ "method": TELL, "parameters": parameters }).to_string();
         match read(call.as_bytes()) {
             Err(Error::Refused(failure)) => failure,
@@ -471,7 +471,7 @@ mod tests {
                 other => panic!("{call}: {other:?}"),
             }
         }
-        let tell = atomos_varlink::message::Call::new("Tell", serde_json::Map::new());
+        let tell = atomos_varlink::message::Call::new("Tell", atomos_json::Map::new());
         assert_eq!(
             called(&tell),
             Err(Failure::MethodNotFound("Tell".to_owned()))
@@ -482,7 +482,7 @@ mod tests {
 
     /// A call's parameters telling `seat0`'s person's session, changed
     /// by `change`.
-    fn told(change: impl FnOnce(&mut serde_json::Value)) -> serde_json::Value {
+    fn told(change: impl FnOnce(&mut atomos_json::Value)) -> atomos_json::Value {
         let mut parameters = json!({
             "seat": "seat0",
             "session": {
@@ -497,13 +497,13 @@ mod tests {
     }
 
     /// Whether `parameters` are read, as a call's bytes.
-    fn accepted(parameters: &serde_json::Value) -> bool {
+    fn accepted(parameters: &atomos_json::Value) -> bool {
         let call = json!({ "method": TELL, "parameters": parameters }).to_string();
         call.len() <= LONGEST && read(call.as_bytes()).is_ok()
     }
 
     /// Each of `cases` refused by the parameter it names.
-    fn each_refused(cases: Vec<(serde_json::Value, &str)>) {
+    fn each_refused(cases: Vec<(atomos_json::Value, &str)>) {
         for (parameters, named) in cases {
             assert_eq!(
                 refused(&parameters),
@@ -533,7 +533,8 @@ mod tests {
             accepted(&told(|p| p["session"]["path"] = json!(&deepest))),
             "a path of {PATH} bytes"
         );
-        let most: Vec<serde_json::Value> = (0..HEARD).map(|_| json!({ "what": "sleep" })).collect();
+        let most: Vec<atomos_json::Value> =
+            (0..HEARD).map(|_| json!({ "what": "sleep" })).collect();
         assert!(
             accepted(&told(|p| p["heard"] = json!(&most))),
             "{HEARD} heard"
@@ -552,7 +553,7 @@ mod tests {
     #[test]
     fn each_parameter_of_the_call_out_of_its_bounds_is_refused_by_its_name() {
         let over = "s".repeat(WORD + 1);
-        let too_many: Vec<serde_json::Value> =
+        let too_many: Vec<atomos_json::Value> =
             (0..=HEARD).map(|_| json!({ "what": "sleep" })).collect();
         each_refused(vec![
             (told(|p| p["seat"] = json!(&over)), "seat"),
@@ -585,7 +586,7 @@ mod tests {
     fn each_field_of_the_session_out_of_its_bounds_is_refused_by_its_name() {
         let over = "s".repeat(WORD + 1);
         let too_deep = format!("{}x", deepest());
-        let mut cases: Vec<(serde_json::Value, &str)> = [
+        let mut cases: Vec<(atomos_json::Value, &str)> = [
             too_deep.as_str(),
             "/org/freedesktop/login1/user/self",
             "/org/freedesktop/login1/session/",

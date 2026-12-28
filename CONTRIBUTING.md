@@ -2516,7 +2516,7 @@ inherited from the workspace, each by the crate it is:
   kernel's switches PID 1 makes too and whose Landlock domain it lays on
   itself; on `atomos-dbus`,
   over which its relay hears logind; on `atomos-varlink`, `atomos-namespace`
-  and `serde_json`, the interface and protocol the relay tells the service
+  and `atomos-json`, the interface and protocol the relay tells the service
   in, and `atomos-peer`, by whose credentials the service judges the
   relay's connection (roadmap M4.176); on `atomos-journal`, `atomos-error` and
   `atomos-version`; on `atomos-syscall` and `atomos-syscall-process`,

@@ -993,7 +993,7 @@ impl Relaying {
         for caller in self.relay.iter_mut().chain(self.callers.iter_mut()) {
             for answer in caller.answers.drain(..) {
                 let reply = answer.map_or_else(
-                    || Reply::new(serde_json::Map::new()),
+                    || Reply::new(atomos_json::Map::new()),
                     |failure| failure.reply(),
                 );
                 caller.connection.send(&reply.json(), Vec::new());

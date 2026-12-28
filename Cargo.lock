@@ -2006,6 +2006,7 @@ dependencies = [
  "atomos-hardware-admission-interface",
  "atomos-init",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
@@ -2015,7 +2016,6 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
