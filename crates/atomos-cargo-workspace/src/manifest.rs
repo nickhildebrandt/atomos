@@ -67,7 +67,7 @@ pub struct Manifest {
     pub binaries: Vec<String>,
     /// What `[package.metadata.atomos]` declares of the program the package
     /// builds, each fact by its key: every key of the section but its
-    /// [`PLACE`], its [`FUZZING_ONLY`] and its [`TESTING_ONLY`].
+    /// [`PLACE`] and its [`FEATURE_LISTS`].
     pub program: BTreeMap<String, Fact>,
     /// What the Debian package built from the package carries, as cargo-deb
     /// reads `[package.metadata.deb]`'s `assets`, in order: none where it
@@ -93,17 +93,29 @@ pub struct Asset {
 pub const PLACE: [&str; 2] = ["domain", "renamed"];
 
 /// The key of `[package.metadata.atomos]` that names the crate's features
-/// only the fuzz targets may turn on, each opening a keyed layer for them,
-/// which `atomos_conformance`'s rule C-CRYPTO-3 reads -- a fence of the
-/// crate's, and no fact of its program.
+/// only the fuzz targets may turn on -- a harness that opens a keyed layer,
+/// a check or a reference peer for them -- which `atomos_conformance`'s
+/// rule C-CRYPTO-3 reads: a fence of the crate's, and no fact of its
+/// program.
 pub const FUZZING_ONLY: &str = "fuzzing-only";
 
 /// The key of `[package.metadata.atomos]` that names the crate's features
-/// only the tests may turn on, each a seam no program may hold -- the
-/// replacement's `fault-injection` -- which `atomos_conformance`'s rule
-/// C-CRYPTO-3 reads as it reads [`FUZZING_ONLY`]: a fence of the crate's,
-/// and no fact of its program.
+/// only a test's build may turn on, never a program's -- a helper that does
+/// for a test what no program may, a seam a crate opens for its tests
+/// alone (the replacement's `fault-injection`), or a gate of tests on what
+/// is outside the machine -- which C-CRYPTO-3 reads as it reads
+/// [`FUZZING_ONLY`]: a fence of the crate's, and no fact of its program.
 pub const TESTING_ONLY: &str = "testing-only";
+
+/// The key of `[package.metadata.atomos]` that names the crate's features a
+/// shipped program may turn on, each feature of the crate standing in
+/// exactly one of it, [`FUZZING_ONLY`] and [`TESTING_ONLY`] (C-CRYPTO-3): a
+/// list of the crate's, and no fact of its program.
+pub const SHIPPED: &str = "shipped";
+
+/// The keys of `[package.metadata.atomos]` that list the crate's features
+/// by where they may be turned on (C-CRYPTO-3).
+pub const FEATURE_LISTS: [&str; 3] = [FUZZING_ONLY, SHIPPED, TESTING_ONLY];
 
 /// A fact `[package.metadata.atomos]` declares: one string, `true` or
 /// `false`, an array of strings, or an inline table of strings -- the four
@@ -423,8 +435,8 @@ fn header_start(text: &str, value: &Spanned<DeValue<'_>>, starts: &mut Vec<usize
 }
 
 /// What `[package.metadata.atomos]` declares of the program, into
-/// `manifest`: each fact in one of its four forms, its [`PLACE`], its
-/// [`FUZZING_ONLY`] and its [`TESTING_ONLY`] passed over. Its facts in any other
+/// `manifest`: each fact in one of its four forms, its [`PLACE`] and its
+/// [`FEATURE_LISTS`] passed over. Its facts in any other
 /// table -- by a dotted key reaching it, or an inline table holding it --
 /// are refused, which would otherwise be read as absent, and their
 /// defaults taken in their stead.
@@ -452,7 +464,7 @@ fn program(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<
     for (key, value) in facts {
         let at = key.span().start;
         let name = key.get_ref().as_ref();
-        if PLACE.contains(&name) || name == FUZZING_ONLY || name == TESTING_ONLY {
+        if PLACE.contains(&name) || FEATURE_LISTS.contains(&name) {
             continue;
         }
         let fact = match value.get_ref() {
@@ -817,15 +829,14 @@ mod tests {
         assert_eq!(workspace.name, None);
     }
 
-    /// Requirement: a library's fence of the features only the fuzz targets,
-    /// or only the tests, may turn on (`fuzzing-only`, `testing-only`,
-    /// C-CRYPTO-3) is no fact of a program, so that the crate that names it
-    /// declares no program it does not build. Technique: equivalence
-    /// classes -- the fence alone, and beside the crate's place and a
-    /// program's fact. Oracle: the facts' definitions
-    /// ([`super::FUZZING_ONLY`], [`super::TESTING_ONLY`]).
+    /// Requirement: a crate's lists of its features (`fuzzing-only`,
+    /// `testing-only` and `shipped`, C-CRYPTO-3) are no facts of a program, so
+    /// that the crate that names them declares no program it does not
+    /// build. Technique: equivalence classes -- each list alone, and all
+    /// beside the crate's place and a program's fact. Oracle: the lists'
+    /// definitions ([`super::FEATURE_LISTS`]).
     #[test]
-    fn a_fence_of_features_for_the_fuzz_targets_is_no_fact_of_a_program() {
+    fn a_crate_s_lists_of_its_features_are_no_facts_of_a_program() {
         let library = read_whole(
             "[package]\nname = \"atomos-cryptography\"\n\n\
              [package.metadata.atomos]\ndomain = \"foundation\"\nfuzzing-only = [\"harness\"]\n\n\
@@ -833,10 +844,24 @@ mod tests {
         );
         assert_eq!(library.name.as_deref(), Some("atomos-cryptography"));
         assert_eq!(library.program, BTreeMap::new());
+        let helper = read_whole(
+            "[package]\nname = \"atomos-config\"\n\n\
+             [package.metadata.atomos]\ndomain = \"config\"\ntesting-only = [\"recommended\"]\n\n\
+             [features]\nrecommended = []\n",
+        );
+        assert_eq!(helper.name.as_deref(), Some("atomos-config"));
+        assert_eq!(helper.program, BTreeMap::new());
+        let shipping = read_whole(
+            "[package]\nname = \"atomos-error\"\n\n\
+             [package.metadata.atomos]\ndomain = \"foundation\"\nshipped = [\"serde_json\"]\n\n\
+             [features]\nserde_json = []\n",
+        );
+        assert_eq!(shipping.name.as_deref(), Some("atomos-error"));
+        assert_eq!(shipping.program, BTreeMap::new());
         let program = read_whole(
             "[package]\nname = \"atomos-clocks\"\n\n\
              [package.metadata.atomos]\nfuzzing-only = [\"harness\"]\nrole = \"app\"\n\
-             testing-only = [\"fault-injection\"]\n",
+             shipped = [\"bzip2\"]\ntesting-only = [\"recommended\"]\n",
         );
         assert_eq!(
             program.program,

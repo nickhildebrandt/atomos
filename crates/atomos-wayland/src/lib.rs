@@ -51,7 +51,8 @@
 //!
 //! With the `harness` feature, its `harness` module holds a reference compositor
 //! and a client driven from bytes, which the fuzz targets drive each
-//! protocol with; no program enables it.
+//! protocol with; no build root of the main workspace turns it on
+//! (`fuzzing-only`, C-CRYPTO-3).
 //!
 //! What it does not do: draw. Pixels are the compositor's, through
 //! `atomos-graphics`; this crate holds no `unsafe` code and maps no client
@@ -80,7 +81,7 @@ pub mod descriptors;
 pub mod fifo;
 pub mod fractional_scale;
 pub mod geometry;
-#[cfg(feature = "harness")]
+#[cfg(feature = "reference")]
 pub mod harness;
 pub mod input_method;
 pub mod linux_dmabuf;

@@ -4,7 +4,10 @@
 //!
 //! A reference compositor and a wire driver, for the fuzz targets that
 //! drive each protocol of this crate from a client's side (§7: every parser
-//! boundary). Compiled only with the `harness` feature; no program has it.
+//! boundary). Compiled only with the `reference` feature, the reference
+//! compositor, which a test of another crate serves its client by too, and
+//! the wire driver only with `harness`, the fuzz targets' alone; no program
+//! has either.
 //!
 //! - [`Harness`] is a compositor state that serves every protocol of the
 //!   crate and answers as a compositor would: it configures what asks to
@@ -24,6 +27,7 @@
 //! served.
 
 mod lock;
+#[cfg(feature = "harness")]
 pub mod wire;
 
 use std::sync::Arc;
@@ -658,6 +662,7 @@ impl SessionManagementHandler for Harness {
 /// the fuzz targets drive it: its grants for the latest serial, a drag
 /// begun, refused and ended.
 #[cfg(test)]
+#[cfg(feature = "harness")]
 mod tests {
     use atomos_wayland_server::Display;
 
