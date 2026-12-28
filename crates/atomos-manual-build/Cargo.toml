@@ -126,6 +126,10 @@ atomos-sysroot = { workspace = true }
 # Every transcript of a page shown to its reader as the terminal showed it,
 # by the notation's one rendering (CONTRIBUTING §8).
 atomos-terminal-text = { workspace = true }
+# The pinned ET Open set's pin written in the form its header declares, a
+# key and its value, by the one reader and writer of the workspace's
+# tables (decision 0200, roadmap M0.296).
+atomos-tsv = { workspace = true }
 # The Wayland protocols' code generated from their pinned XML, and the pins
 # read and written (roadmap M22.74).
 atomos-wayland-scanner = { workspace = true }
