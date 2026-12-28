@@ -299,6 +299,7 @@ members = [
     "crates/atomos-roadmap",
     "crates/atomos-node-health",
     "crates/atomos-cyclonedx-form",
+    "crates/atomos-drawing-tablets",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -783,6 +784,7 @@ atomos-directories = { path = "crates/atomos-directories", version = "0.1.0" }
 atomos-font = { path = "crates/atomos-font", version = "0.1.0" }
 atomos-tree-digest = { path = "crates/atomos-tree-digest", version = "0.1.0" }
 atomos-roadmap = { path = "crates/atomos-roadmap", version = "0.1.0" }
+atomos-drawing-tablets = { path = "crates/atomos-drawing-tablets", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code
