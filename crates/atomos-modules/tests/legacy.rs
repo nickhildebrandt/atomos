@@ -20,7 +20,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use atomos_modulekit::declare::{Facts, compose};
+use atomos_modulekit::declare::{Facts, Screen, compose};
 use atomos_modulekit::material::Generated;
 
 /// The modules `ci/legacy-modules.tsv` lists, by their first column.
@@ -90,29 +90,81 @@ fn every_module_with_a_legacy_part_plans_without_an_error_and_none_without_one_p
     );
 }
 
+/// The modules of the standard library that declare their resources rather
+/// than plan legacy steps, each realised by the engine's executor
+/// (roadmap M15.79): the conversions of M3.207-M3.217 add theirs here as
+/// they leave `ci/legacy-modules.tsv`.
+const DECLARING: &[&str] = &[];
+
 /// Verifies: REQ-RESOURCE-42. Technique: combinatorial and scenario, as
-/// above. Oracle: the roadmap's row M3.137 and its carrier M15.79: until
-/// the engine's executor asks `Module::declare` and realises what it gets,
-/// no module of the standard library declares, so that no module's work
-/// is dropped from an image unseen; a module converted with the executor
-/// makes this the list of what the executor realises.
+/// above. Oracle: the roadmap's rows M3.137 and M15.79 (the executor
+/// realises what a module declares) and decision 0275 points 1 and 6: the
+/// modules that declare in any configuration are exactly the converted
+/// ones, and for each configuration that carries one, the plan the build
+/// derives has its one declared action, realising exactly the resources
+/// the composer finished for it, and the build lays every file and
+/// directory of them -- so that no module's work is dropped from an image
+/// unseen. (A converted module whose resources read downloads brings the
+/// pins and the served bytes this build needs with it: block declarefonts.)
 #[test]
-fn no_module_of_the_standard_library_declares_before_the_executor_realises() {
+fn every_module_that_declares_is_realised_by_the_executor() {
     let registry = atomos_modules::registry().expect("the registry");
-    let every = registry.instances(|_| true);
+    let mut declaring: BTreeSet<String> = BTreeSet::new();
     for (from, config) in common::projects::every_configuration() {
-        let finished = compose(
-            &registry,
-            &every,
-            &config,
-            &Facts::new(Generated::unknown()),
-        )
-        .unwrap_or_else(|error| panic!("{from}: {}", atomos_error::said(&error)));
-        assert_eq!(
-            finished.canonical(),
-            "atomos-catalogue\ndeclarations 0\nexpectations 0\n",
-            "{from}"
-        );
+        let facts = Facts::new(Generated::unknown()).with_screen(Screen::of(&config));
+        let instances = atomos_engine::plan::Answers::of(&config, &registry, &Generated::unknown())
+            .and_then(|asked| asked.modules(&registry))
+            .unwrap_or_else(|error| panic!("{from}: {}", atomos_error::said(&error)));
+        let finished = compose(&registry, &instances, &config, &facts)
+            .unwrap_or_else(|error| panic!("{from}: {}", atomos_error::said(&error)));
         assert_eq!(finished.expectations(), &[], "{from}");
+        let finished_actions = finished.actions();
+        declaring.extend(
+            finished_actions
+                .keys()
+                .map(|module| module.word().to_owned()),
+        );
+        if finished_actions.is_empty() {
+            continue;
+        }
+        let built = common::built_assembled(config);
+        let actions: Vec<_> = built
+            .plan
+            .steps
+            .iter()
+            .filter(|planned| planned.step.is_declared())
+            .map(|planned| (planned.module, planned.step.realises().to_vec()))
+            .collect();
+        assert_eq!(
+            actions,
+            finished_actions.into_iter().collect::<Vec<_>>(),
+            "{from}: one declared action for each module that declares, its resources the \
+             composer's"
+        );
+        for (module, resources) in &actions {
+            for resource in resources {
+                let laid = match resource {
+                    atomos_composition::Resource::File(file) => Some(&file.path),
+                    atomos_composition::Resource::Directory(directory) => Some(&directory.path),
+                    _ => None,
+                };
+                if let Some(path) = laid {
+                    assert!(
+                        built.image.exists(path.text()),
+                        "{from}: {module} declares {}, which the build did not lay",
+                        resource.canonical()
+                    );
+                }
+            }
+        }
     }
+    let converted: BTreeSet<String> = DECLARING.iter().map(|word| (*word).to_owned()).collect();
+    assert_eq!(
+        declaring, converted,
+        "the modules that declare in some configuration of the examples and fixtures"
+    );
+    assert!(
+        converted.is_disjoint(&legacy_debts()),
+        "a converted module is no debt of the list"
+    );
 }

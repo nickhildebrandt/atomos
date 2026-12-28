@@ -648,7 +648,10 @@ impl Prepared {
 /// in the configuration's profiles and claims, which is why the material is
 /// made by the caller, before the configuration is bound (Q-158). Nothing
 /// here reaches the network: a configuration no plan can be derived from
-/// should not cost a pull.
+/// should not cost a pull. The lock list of `locking`, where the build takes
+/// one, gives the facts a module declares from that are its: the pins of
+/// the downloads and the identities of the image's packages
+/// ([`plan::Answers::gather`]).
 ///
 /// # Errors
 ///
@@ -658,6 +661,7 @@ pub fn prepare(
     registry: &Registry,
     sources: &Sources,
     material: Material,
+    locking: Option<&crate::lock::Locking>,
 ) -> Result<Prepared, Error> {
     let started = std::time::Instant::now();
     let generated = material.generated();
@@ -665,7 +669,7 @@ pub fn prepare(
     // answers before the plan, because a plan cannot be keyed without
     // knowing what went into it, and the plan derived of the same answers.
     let asked = plan::Answers::of(config, registry, &generated)?;
-    let aux = asked.gather(sources)?;
+    let aux = asked.gather(registry, sources, locking)?;
     let plan = asked.derive(registry, &aux)?;
     event!(
         Debug,
@@ -1681,7 +1685,7 @@ pub fn assemble(
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
     let material = Material::produced(&Material::wanted(config), given)?;
-    let mut prepared = prepare(config, registry, sources, material)?;
+    let mut prepared = prepare(config, registry, sources, material, None)?;
     let stages = prepared.stages(config);
     let accounting = crate::accounting::Accounting::of_the_clock_alone(UNRECORDED);
     let waits = prepared.waits();
