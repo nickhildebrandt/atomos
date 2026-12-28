@@ -3,17 +3,25 @@
 //! A builder's list of sums, `SHA256SUMS`: a line an artefact, its SHA-256
 //! in lower-case hexadecimal, two spaces and its file's name, as GNU
 //! `sha256sum` writes it in text mode -- the form a user checks a release
-//! with (`sha256sum -c SHA256SUMS`, [the releases](../../../../docs/releases.md)).
+//! with (`sha256sum -c SHA256SUMS`, [the releases](../../../docs/releases.md)).
 //!
 //! The list is read in **one form only**: every name an artefact's file
 //! name ([`valid_name`]), the lines in the byte order of their names with no
 //! name twice, at least one line, each ended by a newline. A list in that
 //! form is written back to the very bytes it was read from ([`Sums::bytes`]),
 //! so that two lists are the same list exactly where they are the same
-//! bytes: the comparison of decision 0115 compares what it read, and what is
-//! signed is what was compared ([`crate::release::compare`]).
+//! bytes: a comparison of two builds compares what it read, and what is
+//! signed is the list that was checked.
 
 use std::fmt;
+use std::fs::File;
+use std::io;
+use std::path::Path;
+
+use atomos_cryptography::digest::{self, Hashing};
+
+/// The list's file name, in a build's directory and in a release.
+pub const SUMS: &str = "SHA256SUMS";
 
 /// The bytes of a SHA-256, as a list writes them: 64 lower-case
 /// hexadecimal digits.
@@ -31,21 +39,24 @@ impl Digest {
         .then(|| Self(text.to_owned()))
     }
 
-    /// The SHA-256 of `bytes`, one value's own, by the driver's one
-    /// ([`crate::digest`]), written as a list writes it.
+    /// The SHA-256 of `bytes`, one value's own, by atomos's one
+    /// ([`atomos_cryptography::digest::content`]), written as a list writes
+    /// it.
     #[must_use]
     pub fn of_content(bytes: &[u8]) -> Self {
-        Self(crate::digest::of_bytes(bytes))
+        Self(atomos_hexadecimal::encode(digest::content(bytes)))
     }
 
     /// The SHA-256 of the file at `path`, as [`Self::of_content`] of its
-    /// bytes, read a piece at a time.
+    /// bytes, read a piece at a time ([`Hashing::update_from`]).
     ///
     /// # Errors
     ///
     /// The file could not be opened or read.
-    pub fn of_file(path: &std::path::Path) -> Result<Self, std::io::Error> {
-        crate::digest::of_file(path).map(Self)
+    pub fn of_file(path: &Path) -> Result<Self, io::Error> {
+        let mut hashing = Hashing::content();
+        hashing.update_from(&mut File::open(path)?)?;
+        Ok(Self(atomos_hexadecimal::encode(hashing.finish())))
     }
 
     /// The digits.
@@ -203,6 +214,28 @@ mod tests {
 
     const A: &str = "0000000000000000000000000000000000000000000000000000000000000000";
     const B: &str = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+
+    #[test]
+    fn a_file_s_digest_is_its_bytes_digest_written_as_a_list_writes_it() {
+        // Specification (sha256sum's text form, FIPS 180-4's SHA-256): the
+        // digest of a file read a piece at a time is that of its bytes,
+        // read back as the same digest; boundary, an empty file; error
+        // guessing, a file that is not there.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        for bytes in [&b"abc"[..], &b""[..]] {
+            let path = directory.path().join("file");
+            std::fs::write(&path, bytes).expect("written");
+            let digest = Digest::of_file(&path).expect("digested");
+            assert_eq!(digest, Digest::of_content(bytes));
+            assert_eq!(Digest::of_text(digest.as_str()), Some(digest.clone()));
+        }
+        assert_eq!(
+            Digest::of_content(b"").as_str(),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        let gone = Digest::of_file(&directory.path().join("gone")).expect_err("not there");
+        assert_eq!(gone.kind(), std::io::ErrorKind::NotFound);
+    }
 
     fn entry(name: &str, digest: &str) -> Entry {
         Entry {

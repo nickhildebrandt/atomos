@@ -212,6 +212,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-recipe | yes | yes | yes | yes |
 | atomos-recipe-runner | yes | yes | yes | no -- the tar it unpacks is read by atomos-archive's reader, fuzzed there; what it lays of any archive is held by a property test over archives of every escaping form |
 | atomos-release-index | yes | yes | yes | yes |
+| atomos-release-record | yes | no -- a library of records alone, held by its unit tests and, as its two users read and write them, by atomos-ci's tests/release.rs and the signer's tests/released.rs, which carry a request and its answer end to end | yes | yes |
+| atomos-release-signer | yes | yes | yes | no -- every byte it reads from a request is read by atomos-release-record's readers, which read_release_statements fuzzes; the key is a fixed-length file it reads whole |
 | atomos-register | yes | yes | yes | yes |
 | atomos-secret-bundle | yes | no -- one library, held through its public functions by its unit tests, which write bundles and open them as Setup will and offer Setup's admission to the register's own writer | yes | yes |
 | atomos-revocation | yes | yes | yes | yes |
