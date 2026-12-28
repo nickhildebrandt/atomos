@@ -31,6 +31,7 @@
         "facts": [
           {
             "term": "role",
+            "kind": "word",
             "value": "file and database server"
           }
         ],
@@ -54,10 +55,12 @@
         "facts": [
           {
             "term": "version",
+            "kind": "name",
             "value": "20261216t0200z"
           },
           {
             "term": "secure boot",
+            "kind": "word",
             "value": "on"
           }
         ],
@@ -74,10 +77,12 @@
         "facts": [
           {
             "term": "offered",
+            "kind": "name",
             "value": "20261223t0130z"
           },
           {
             "term": "taken",
+            "kind": "word",
             "value": "no"
           }
         ],
@@ -97,6 +102,7 @@
         "facts": [
           {
             "term": "claims holding",
+            "kind": "count",
             "value": 198
           }
         ],
@@ -113,6 +119,7 @@
         "facts": [
           {
             "term": "failed units",
+            "kind": "count",
             "value": 1
           }
         ],
@@ -131,10 +138,12 @@
         "facts": [
           {
             "term": "state",
+            "kind": "word",
             "value": "failed"
           },
           {
             "term": "since",
+            "kind": "name",
             "value": "11:52"
           }
         ],
@@ -153,6 +162,7 @@
         "facts": [
           {
             "term": "offered",
+            "kind": "name",
             "value": "SMB, PostgreSQL, SSH"
           }
         ],
@@ -169,12 +179,13 @@
         "facts": [
           {
             "term": "networks up",
+            "kind": "count",
             "value": 1
           },
           {
             "term": "link",
-            "value": 1250000000,
-            "unit": "bytes_per_second"
+            "kind": "bytes_per_second",
+            "value": 1250000000
           }
         ],
         "read_at": "2026-12-26T14:01:55Z",
@@ -190,6 +201,7 @@
         "facts": [
           {
             "term": "clock",
+            "kind": "word",
             "value": "synchronised"
           }
         ],
@@ -206,6 +218,7 @@
         "facts": [
           {
             "term": "secure boot",
+            "kind": "word",
             "value": "on"
           }
         ],
@@ -230,6 +243,7 @@
         "facts": [
           {
             "term": "pools",
+            "kind": "count",
             "value": 1
           }
         ],
@@ -246,22 +260,25 @@
         "facts": [
           {
             "term": "state",
+            "kind": "word",
             "value": "degraded"
           },
           {
             "term": "used",
+            "kind": "ratio",
             "value": {
               "part": 83,
               "whole": 100
-            },
-            "unit": "ratio"
+            }
           },
           {
             "term": "disks faulted",
+            "kind": "count",
             "value": 1
           },
           {
             "term": "resilver",
+            "kind": "word",
             "value": "not started"
           }
         ],
@@ -271,12 +288,13 @@
         "details": [
           {
             "term": "disk",
+            "kind": "name",
             "value": "slot 4: 112 read errors"
           },
           {
             "term": "size",
-            "value": 8026324992000,
-            "unit": "bytes"
+            "kind": "bytes",
+            "value": 8026324992000
           }
         ],
         "details_withheld": 1,
@@ -290,6 +308,7 @@
         "facts": [
           {
             "term": "backups",
+            "kind": "count",
             "value": 1
           }
         ],
@@ -321,6 +340,7 @@
         "facts": [
           {
             "term": "sessions",
+            "kind": "count",
             "value": 2
           }
         ],
@@ -350,6 +370,7 @@
         "facts": [
           {
             "term": "errors in a day",
+            "kind": "count",
             "value": 14
           }
         ],

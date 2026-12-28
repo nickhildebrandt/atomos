@@ -100,20 +100,22 @@ impl Summary {
                 summary.withheld += 1;
             }
             match item.judged().assessment() {
-                Assessment::Absent(_) => summary.absent += 1,
+                Assessment::Absent(_) | Assessment::Withheld(None) => summary.absent += 1,
                 Assessment::Unknown(Cause::Unreadable(Unreadable::Agent))
                     if !summary.agent_answered =>
                 {
                     summary.unknown_for_the_agent += 1;
                 }
                 Assessment::Unknown(_) => summary.unknown += 1,
-                Assessment::Judged { verdict, .. } => match verdict {
-                    Verdict::Fault => summary.faults += 1,
-                    Verdict::Warning => summary.warnings += 1,
-                    Verdict::Unknown => summary.unknown += 1,
-                    Verdict::Notice => summary.notices += 1,
-                    Verdict::Fine => {}
-                },
+                Assessment::Judged { verdict, .. } | Assessment::Withheld(Some(verdict)) => {
+                    match verdict {
+                        Verdict::Fault => summary.faults += 1,
+                        Verdict::Warning => summary.warnings += 1,
+                        Verdict::Unknown => summary.unknown += 1,
+                        Verdict::Notice => summary.notices += 1,
+                        Verdict::Fine => {}
+                    }
+                }
             }
         }
         summary

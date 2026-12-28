@@ -26,21 +26,21 @@ use common::{Stating, ago, item, now, read};
 
 fn name(term: &'static str, value: &str) -> Fact {
     Fact {
-        term,
+        term: term.into(),
         value: Value::Name(value.to_owned()),
     }
 }
 
 fn word(term: &'static str, value: &'static str) -> Fact {
     Fact {
-        term,
-        value: Value::Word(value),
+        term: term.into(),
+        value: Value::Word(value.into()),
     }
 }
 
 fn count(term: &'static str, value: u64) -> Fact {
     Fact {
-        term,
+        term: term.into(),
         value: Value::Count(value),
     }
 }
@@ -70,7 +70,7 @@ fn laptop(tier: Tier) -> Status {
                     name("version", "20261223t0130z"),
                     word("secure boot", "on"),
                     Fact {
-                        term: "up",
+                        term: "up".into(),
                         value: Value::Duration(Duration::from_hours(3 * 24 + 2)),
                     },
                 ],
@@ -93,7 +93,7 @@ fn laptop(tier: Tier) -> Status {
                 vec![
                     word("clock", "synchronised"),
                     Fact {
-                        term: "offset",
+                        term: "offset".into(),
                         value: Value::Duration(Duration::from_micros(400)),
                     },
                 ],
@@ -104,7 +104,7 @@ fn laptop(tier: Tier) -> Status {
                 vec![
                     count("pools", 1),
                     Fact {
-                        term: "used",
+                        term: "used".into(),
                         value: Value::Ratio {
                             part: 12,
                             whole: 100,
@@ -117,7 +117,7 @@ fn laptop(tier: Tier) -> Status {
                 &BACKUP_RESTORE,
                 "",
                 &Reading::Absent(Absence {
-                    because: "a restore is tested where the copies are",
+                    because: "a restore is tested where the copies are".into(),
                     look: "atomos status on the backup hub".to_owned(),
                 }),
                 Verdict::Fine,
@@ -138,7 +138,7 @@ fn pool() -> Item {
         &read(vec![
             word("state", "degraded"),
             Fact {
-                term: "used",
+                term: "used".into(),
                 value: Value::Ratio {
                     part: 83,
                     whole: 100,
@@ -160,7 +160,7 @@ fn pool() -> Item {
         },
         Detail {
             fact: Fact {
-                term: "size",
+                term: "size".into(),
                 value: Value::Bytes(8_026_324_992_000),
             },
             tier: Tier::Anyone,
@@ -220,7 +220,7 @@ fn server(tier: Tier) -> Status {
                 vec![
                     count("networks up", 1),
                     Fact {
-                        term: "link",
+                        term: "link".into(),
                         value: Value::BytesPerSecond(1_250_000_000),
                     },
                 ],
@@ -231,7 +231,7 @@ fn server(tier: Tier) -> Status {
                 &SECURITY_CERTIFICATES,
                 "files.example.org",
                 &read(vec![Fact {
-                    term: "expires in",
+                    term: "expires in".into(),
                     value: Value::Duration(Duration::from_hours(21 * 24)),
                 }]),
                 Verdict::Warning,
@@ -243,7 +243,7 @@ fn server(tier: Tier) -> Status {
                 &BACKUP_COPIES,
                 "offsite",
                 &read(vec![Fact {
-                    term: "last good copy",
+                    term: "last good copy".into(),
                     value: Value::Moment(ago(3 * 86_400)),
                 }]),
                 Verdict::Fault,
@@ -251,7 +251,7 @@ fn server(tier: Tier) -> Status {
             common::said(
                 &BACKUP_JOURNAL,
                 &Reading::Absent(Absence {
-                    because: "the journal is shipped by the agent, which keeps its cursor",
+                    because: "the journal is shipped by the agent, which keeps its cursor".into(),
                     look: "the agent".to_owned(),
                 }),
             ),
@@ -600,23 +600,76 @@ fn a_subject_s_name_is_escaped_in_every_identifier_a_page_says() {
 /// same whether it exists or not: which ones exist is root's to know.
 #[test]
 fn a_subject_above_the_caller_s_tier_is_answered_the_same_whether_it_exists() {
-    let alert = ItemId::about(&table::HEALTH_ALERTS, "disk-full").expect("an alert");
+    let certificate = ItemId::about(&table::SECURITY_CERTIFICATES, "web").expect("a certificate");
     let mut with = laptop(Tier::Anyone);
     let without = with.clone();
     with.items.push(item(
-        &table::HEALTH_ALERTS,
-        "disk-full",
-        &read(vec![word("state", "open")]),
+        &table::SECURITY_CERTIFICATES,
+        "web",
+        &read(vec![word("state", "valid")]),
         Verdict::Fine,
     ));
-    let page = item_page(&with, &alert, 80).expect("an answer");
-    assert_eq!(Some(page.clone()), item_page(&without, &alert, 80));
+    let page = item_page(&with, &certificate, 80).expect("an answer");
+    assert_eq!(Some(page.clone()), item_page(&without, &certificate, 80));
     assert!(
         page.contains(
-            "Alert disk-full: details for root: run0 atomos status health.alerts.disk-full"
+            "Certificate web: details for root: run0 atomos status security.certificates.web"
         ),
         "{page}"
     );
+}
+
+/// Verifies: REQ-STATUS-18. Technique: partition -- an open finding on an
+/// item a person sees, and on one only root sees. Oracle: decision 0302
+/// and the coordinator's ruling 4 of 2026-12-28 (an open finding is said
+/// on its item alone, as the moment it was raised, to whoever sees that
+/// item; no row of its own).
+#[test]
+fn an_open_finding_s_moment_is_told_to_whoever_sees_its_item_alone() {
+    let raised = |moment: atomos_status::Timestamp| Detail {
+        fact: Fact {
+            term: "raised".into(),
+            value: Value::Moment(moment),
+        },
+        tier: Tier::Anyone,
+    };
+    let (seen, hidden) = (ago(617), ago(1213));
+    let mut status = laptop(Tier::Root);
+    status.items.retain(|item| item.id().to_string() != "time");
+    status.items.push(
+        item(
+            &TIME,
+            "",
+            &read(vec![word("synchronised", "no")]),
+            Verdict::Fault,
+        )
+        .with_details(vec![raised(seen)]),
+    );
+    status.items.push(
+        item(
+            &SECURITY_CERTIFICATES,
+            "web",
+            &read(vec![word("state", "ending")]),
+            Verdict::Warning,
+        )
+        .with_details(vec![raised(hidden)]),
+    );
+    let told = |status: &Status| {
+        atomos_status::wire::view(status)
+            .expect("a view")
+            .to_string()
+    };
+    let root = told(&status);
+    assert!(root.contains(&seen.to_string()), "{root}");
+    assert!(root.contains(&hidden.to_string()), "{root}");
+    // A person: the moment of the finding on the clock, which they see;
+    // of the certificate's, which is root's, neither its moment nor its
+    // name.
+    status.tier = Tier::Anyone;
+    let anyone = told(&status);
+    assert!(anyone.contains(&seen.to_string()), "{anyone}");
+    assert!(!anyone.contains(&hidden.to_string()), "{anyone}");
+    assert!(!anyone.contains("security.certificates.web"), "{anyone}");
 }
 
 /// Verifies: REQ-STATUS-11, REQ-STATUS-12. Technique: partition. Oracle: specification.
@@ -634,7 +687,7 @@ fn a_build_finding_s_kind_is_said_in_its_own_words() {
             .expect("a row of the build"),
         "",
         &read(vec![Fact {
-            term: "finding",
+            term: "finding".into(),
             value: Value::Finding(atomos_catalogue::Kind::Held),
         }]),
         Verdict::Warning,
@@ -645,7 +698,7 @@ fn a_build_finding_s_kind_is_said_in_its_own_words() {
         atomos_json::from_str(&json(&status).expect("the JSON")).expect("JSON");
     let fact = &answer["result"]["items"][0]["facts"][0];
     assert_eq!(fact["value"], "held until acknowledged");
-    assert_eq!(fact["unit"], "finding");
+    assert_eq!(fact["kind"], "finding");
 }
 
 /// Verifies: REQ-STATUS-9. Technique: boundary. Oracle: specification.

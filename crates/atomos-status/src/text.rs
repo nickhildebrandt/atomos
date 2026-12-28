@@ -163,25 +163,25 @@ fn cause_text(cause: &Cause) -> String {
 /// the tier sees it.
 fn statement(item: &Item, tier: Tier, lead: bool) -> Statement {
     let lead = lead.then(|| name(item, tier));
-    let parts = if item.seen_by(tier) {
-        match item.judged().assessment() {
-            Assessment::Judged { facts, .. } => facts.iter().map(Fact::text).collect(),
-            Assessment::Unknown(cause) => vec!["unknown".to_owned(), cause_text(cause)],
-            Assessment::Absent(absence) => vec![
-                "not known here".to_owned(),
-                absence.because.to_owned(),
-                format!("see {}", Foreign::from(absence.look.as_str()).escaped()),
-            ],
+    let parts = match (item.seen_by(tier), item.judged().assessment()) {
+        (true, Assessment::Judged { facts, .. }) => facts.iter().map(Fact::text).collect(),
+        (true, Assessment::Unknown(cause)) => vec!["unknown".to_owned(), cause_text(cause)],
+        (true, Assessment::Absent(absence)) => vec![
+            "not known here".to_owned(),
+            Foreign::from(absence.because.as_ref()).escaped(),
+            format!("see {}", Foreign::from(absence.look.as_str()).escaped()),
+        ],
+        // Above the caller's tier, or only its verdict told.
+        _ => {
+            let said = match item.verdict() {
+                None => "not known here",
+                Some(Verdict::Fine | Verdict::Notice) => "well",
+                Some(Verdict::Warning) => "a warning",
+                Some(Verdict::Unknown) => "unknown",
+                Some(Verdict::Fault) => "a fault",
+            };
+            vec![format!("{said}; details for {}", item.tier().word())]
         }
-    } else {
-        let said = match item.verdict() {
-            None => "not known here",
-            Some(Verdict::Fine | Verdict::Notice) => "well",
-            Some(Verdict::Warning) => "a warning",
-            Some(Verdict::Unknown) => "unknown",
-            Some(Verdict::Fault) => "a fault",
-        };
-        vec![format!("{said}; details for {}", item.tier().word())]
     };
     Statement { lead, parts }
 }
@@ -463,7 +463,7 @@ pub fn item_page(status: &Status, id: &ItemId, columns: usize) -> Option<String>
     let (details, withheld) = item.details_for(tier).unwrap_or_default();
     let mut rows: Vec<(String, String)> = details
         .iter()
-        .map(|detail| (detail.fact.term.to_owned(), detail.fact.value.text()))
+        .map(|detail| (detail.fact.term_text(), detail.fact.value.text()))
         .collect();
     if let (true, Assessment::Judged { at, as_of, .. }) =
         (item.seen_by(tier), item.judged().assessment())

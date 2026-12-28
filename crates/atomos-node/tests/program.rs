@@ -3,7 +3,8 @@
 //! What `atomos-node` answers as a program: `--version`, the one line every
 //! atomos program says (decision 0068); its usage, asked anything else; and
 //! `ship-journal` and `ship-metrics` where their unit gave them nothing,
-//! and `observe-isolation` without its settings, none of which starts.
+//! `observe-isolation` without its settings, and `serve-status` where
+//! systemd handed it no socket, none of which starts.
 
 use atomos_testkit::run::Run;
 
@@ -35,6 +36,7 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
         &["ship-journal", "now"],
         &["ship-metrics", "now"],
         &["observe-isolation", "now"],
+        &["serve-status", "now"],
         &["cluster-authorities", "now"],
         &["cluster-join"],
         &["cluster-join", "leader"],
@@ -49,9 +51,9 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
         assert_eq!(out.status.code(), Some(2), "{arguments:?}");
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
-            "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
-             cluster-authorities | cluster-join \
-             founder|member <address>... | cluster-pods <range> <seconds>\n"
+            "usage: atomos-node ship-journal | ship-metrics | serve-status | observe-isolation | \
+             cluster-authorities | cluster-join founder|member <address>... | \
+             cluster-pods <range> <seconds>\n"
         );
     }
 }
@@ -64,6 +66,24 @@ fn a_shipper_its_unit_gave_nothing_does_not_start_and_says_why() {
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(said.starts_with("<3>atomos-node: "), "{said}");
     }
+}
+
+/// Verifies: REQ-STATUS-18. Technique: partition. Oracle: specification
+/// (systemd hands the socket as the standard input; anything else is no
+/// socket to serve).
+#[test]
+fn the_status_service_handed_no_socket_does_not_start_and_says_why() {
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-node"))
+        .args(["serve-status"])
+        .stdin("")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("atomos-node: systemd's socket was not handed as the standard input"),
+        "{said}"
+    );
 }
 
 #[test]

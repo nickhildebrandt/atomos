@@ -27,6 +27,7 @@ from ([how a configuration is checked](../../manual/src/concepts/how-a-configura
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
 | `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
 | `smartmontools` | `smartd`, which watches every disk that answers SMART, on real hardware | [`health`](../modules/health.md) |
+| `libssl3t64`, `libzstd1`, `liblzma5` | What `atomos-node`, every machine's agent, is linked against | [`telemetry`](../modules/telemetry.md) |
 | `console-setup` | The console's keymap; Debian leaves it to this package | [`keyboard`](../modules/keyboard.md) |
 | `dbus` | The system bus every service talks over (Q-165) | [`bus`](../modules/bus.md) |
 | `libnss-systemd` | An account systemd makes up for a service, `DynamicUser=`, found by name while it runs; its script writes `systemd` into `/etc/nsswitch.conf` (Q-232) | [`nss`](../modules/nss.md) |
@@ -122,6 +123,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `dbus.service` | as Debian ships and enables it, on every image now | [`bus`](../modules/bus.md) |
 | `smartmontools.service` | enabled, under a hardening drop-in; skipped by its own condition on a virtual machine | [`health`](../modules/health.md) |
 | `atomos-node-health.service` | enabled: the temperatures, the fans and the memory controllers' error counters watched, each change said once, by `atomos-node-health`, a user of the moment granted nothing | [`health`](../modules/health.md) |
+| `atomos-node-status.service`, `atomos-node-status.socket` | enabled, on every machine: the machine judged by the runtime catalogue's checks once a minute and as soon as the time service's record is written, and its status answered as `de.ts13.atomos.Status` on systemd's socket, every user's, each caller told its tier | [`telemetry`](../modules/telemetry.md#the-machines-status) |
 | `atomos-power.socket`, `atomos-power.service` | enabled, on every machine whatever its image: the power service, `/usr/lib/atomos/atomos-power`, at boot and on its socket -- the power profiles, the low battery's hold of power-saver and the empty battery's power-off, each where the hardware has it; elsewhere it writes nothing and says `defaults` (Q-631) | [`sleep`](../modules/sleep.md) |
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | enabled, as Debian enables it: the root's own line in the preset | [`apt`](../modules/apt.md) |
@@ -165,6 +167,10 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the time service, whose units keep the clock on every machine and serve
   it where the machine runs a network, and whose `wait` is how a unit that judges by the clock waits
   for it to be set ([decision 0207](../decisions/0207-the-time-service.md)).
+- **`atomos-node`**, as `/usr/lib/atomos/atomos-node`, on every machine:
+  the agent, which judges the machine and answers its status
+  ([decision 0302](../decisions/0302-what-a-machine-says-of-itself.md)),
+  and ships its journal where the project names a receiver.
 - **`atomos-setup`**, as `/usr/lib/atomos/atomos-setup`, in every image:
   atomos Setup's install program, which installs the image the machine
   started from onto the disks its settings name, run by

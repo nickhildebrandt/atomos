@@ -1,0 +1,34 @@
+# What the machine says of itself (decision 0302), as atomos-node
+# evaluates it: every item of its status, each read and judged by the
+# runtime catalogue's checks, and since when a problem is open. Read-only:
+# nothing here changes the machine. Any account may connect and reads its
+# tier's view -- every verdict, and a value only where its tier sees it;
+# root sees every value, and alone has the checks made now.
+#
+# A status is the result `atomos status --json` writes (one format, Q-473):
+# an object of the machine, its version, the caller's tier, when it was
+# read, its summary and its items. A category is a word of the first page
+# (machine, image, ..., messages); an item is an item's identifier, or a
+# row's up to its subject, which names every item of the row -- and is
+# all a caller below a row's tier may name of it.
+interface de.ts13.atomos.Status
+
+# The status, or one category's items, or one item's, as the last
+# evaluation found it.
+method Get(category: ?string, item: ?string) -> (status: object)
+
+# The same and, with more, again whenever an item of it changes for the
+# caller's tier -- its verdict, or a value the tier sees -- each change once,
+# in the order the evaluations found them; changed names, as the tier may,
+# the items that changed since the reply before, none in the first reply.
+method Subscribe(category: ?string, item: ?string) -> (status: object, changed: []string)
+
+# Root's: every check evaluated anew, once for all the calls waiting, and
+# never sooner than ten seconds after the evaluation before: a call that
+# comes sooner waits until then. Anyone else: the last evaluation, at once.
+# checked says whether the status answered is an evaluation made for the
+# call; its age is the status's read_at. The agent reads anew what it
+# reads and starts nothing: starting what is due of the root oneshots and
+# the claims runner, and waiting for them before this is called, is the
+# caller's -- `run0 atomos status --check`'s.
+method Check() -> (status: object, checked: bool)

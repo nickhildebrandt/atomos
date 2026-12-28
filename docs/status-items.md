@@ -29,9 +29,8 @@ Every item a machine's status says, by its identifier -- the argument of `atomos
 | `project.acknowledged` | project | Acknowledged | the project record the image carries | root |
 | `project.recovery` | project | Recovery key | the project record the image carries | anyone |
 | `project.recommendations` | project | Recommendations | the agent, the runtime catalogue | root |
-| `health`* | health | Health | systemd over D-Bus, the agent's open alerts | anyone |
+| `health`* | health | Health | systemd over D-Bus, the agent's open findings | anyone |
 | `health.units.<unit>` | health | Failed unit | systemd | anyone |
-| `health.alerts.<alert>` | health | Alert | the agent, the runtime catalogue | root |
 | `health.crashes` | health | Crashes | the journal by the catalogue's identifiers | anyone |
 | `health.pressure` | health | Pressure | the resource library | anyone |
 | `health.brake` | health | Velocity brake | the brake's ledger (the root record) | root |
