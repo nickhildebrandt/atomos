@@ -504,6 +504,35 @@ fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
     assert!(made.is_empty(), "{made:?}");
 }
 
+/// The program's first word in `said` that is no record it was asked for:
+/// with `records`, what `--frame-records` asks to be said at the journal's
+/// debug priority -- a frame drawn, its record, a client's end -- passed
+/// over, since a frame drawn between SIGTERM's sending and its handling is
+/// said before the stop; every other line counts, a switch's among them.
+fn first_word_but_the_records(said: &str, records: bool) -> Option<&str> {
+    said.lines()
+        .find(|line| !(records && line.starts_with("<7>")))
+}
+
+/// Verifies: the coordinator's ruling of 2026-12-28 on the test below.
+/// Technique: fault-injection -- a switch's line planted after a frame's
+/// record, as a signal that switched something would say it. Oracle: the
+/// ruling: only a frame's records at debug priority are passed over; a
+/// switch said is the first word, and the test is red.
+#[test]
+fn a_switch_said_after_a_frame_s_record_is_the_first_word_and_no_stop() {
+    let frame = "<7>a frame of HEADLESS-1 drawn in 11832 us: 2073600 pixel(s) damaged, \
+                 2073600 drawn, 0 element(s)";
+    let switched = "<5>the check of every frame against it drawn whole is on";
+    let stop = "<5>stopping, as SIGTERM asked";
+    let said = format!("{frame}\n{stop}\n");
+    assert_eq!(first_word_but_the_records(&said, true), Some(stop));
+    // Without the records asked, a frame's line before the stop is a word.
+    assert_eq!(first_word_but_the_records(&said, false), Some(frame));
+    let planted = format!("{frame}\n{switched}\n{stop}\n");
+    assert_eq!(first_word_but_the_records(&planted, true), Some(switched));
+}
+
 /// Verifies: the coordinator's ruling of 2026-12-27 (D-20261224-1421: no
 /// signal turns work on while a program runs). Technique: decision table
 /// -- each test ask by its word at the start, then every signal that once
@@ -511,14 +540,16 @@ fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
 /// switches it, and the program runs on until SIGTERM stops it.
 #[test]
 fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_them() {
-    for (ask, said) in [
+    for (ask, said, records) in [
         (
             "--check-every-frame",
             "<5>the check of every frame against it drawn whole is on",
+            false,
         ),
         (
             "--frame-records",
             "<5>each frame's record and each client's end are said at debug priority",
+            true,
         ),
     ] {
         let mut command = atomos_testkit::run::command(PROGRAM);
@@ -559,9 +590,11 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
         let (succeeded, said, _runtime) = stopped(program);
         assert!(succeeded, "{said}");
         // Nothing switched, and nothing ended it before SIGTERM: its first
-        // word after the ask is its stop.
+        // word after the ask -- past the frames' records it was asked for,
+        // a frame drawn before SIGTERM was handled among them -- is its
+        // stop.
         assert_eq!(
-            said.lines().next(),
+            first_word_but_the_records(&said, records),
             Some("<5>stopping, as SIGTERM asked"),
             "{said}"
         );
