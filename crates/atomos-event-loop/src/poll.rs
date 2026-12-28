@@ -36,6 +36,9 @@ pub(crate) enum Watch {
     /// A hang-up or a failure alone: what it has to read does not make it
     /// ready.
     HangUp,
+    /// Something exceptional (`EPOLLPRI`), a hang-up or a failure: what it
+    /// has to read does not make it ready.
+    Priority,
 }
 
 /// How many ready descriptors one wait takes in: a compositor has a handful
@@ -216,6 +219,7 @@ impl Poll {
                 // epoll reports a hang-up and a failure however little it
                 // is asked: asked nothing, it reports only those.
                 Watch::HangUp => EventFlags::empty(),
+                Watch::Priority => EventFlags::PRI,
             },
             data: token.data(),
         }
