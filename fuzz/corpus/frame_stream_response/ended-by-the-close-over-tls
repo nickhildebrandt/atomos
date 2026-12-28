@@ -1,0 +1,7 @@
+HTTP/1.1 200 OK
+Server: BaseHTTP/0.6 Python/3.13.5
+Date: Mon, 28 Dec 2026 12:03:06 GMT
+Content-Type: application/json
+Connection: close
+
+{"feed": "fuzzed", "entries": [1, 2, 3]}

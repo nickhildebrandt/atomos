@@ -319,6 +319,36 @@ impl Connection {
             SocketAddrUnix::new(format!("/proc/self/fd/{}/{name}", directory.as_raw_fd()))
                 .map_err(|_| Error::Name(name.to_owned()))?;
         let socket = connected(&address, deadline).map_err(Error::Connect)?;
+        Self::greeted(socket, properties, deadline)
+    }
+
+    /// A connection on `socket` -- a stream socket connected to the daemon,
+    /// or to what stands in for it, and set not to block -- greeted as
+    /// [`Connection::open`] greets the one it connects, within `within`:
+    /// the fuzz targets' way in (`harness`, CONTRIBUTING §7), which
+    /// hands the daemon's side a socket pair's other end instead of a
+    /// socket in a directory.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for what failed first.
+    #[cfg(feature = "harness")]
+    pub fn greeted_on(
+        socket: OwnedFd,
+        properties: &Properties,
+        within: Duration,
+    ) -> Result<Self, Error> {
+        Self::greeted(socket, properties, Deadline::after(within))
+    }
+
+    /// A connection on `socket`, connected and not blocking, greeted, its
+    /// client given `properties` and its registry read whole, by
+    /// `deadline`.
+    fn greeted(
+        socket: OwnedFd,
+        properties: &Properties,
+        deadline: Deadline,
+    ) -> Result<Self, Error> {
         let mut connection = Self::of(socket);
         connection.send_core(&CoreMethod::Hello, deadline)?;
         connection.send_client(
@@ -1479,6 +1509,22 @@ mod tests {
     fn a_send_the_kernel_refuses_fails_as_the_socket_s_error() {
         let mut connection = on_a_file();
         let failed = connection.send_core(&CoreMethod::Hello, Deadline::after(Duration::ZERO));
+        assert!(
+            matches!(failed, Err(Error::Socket(Errno::NOTSOCK))),
+            "{failed:?}"
+        );
+    }
+
+    /// Verifies: REQ-PIPEWIRE-8. Technique: fault-injection. Oracle: observation.
+    #[cfg(feature = "harness")]
+    #[test]
+    fn the_harness_s_greeting_on_no_socket_fails_as_the_socket_s_error() {
+        let file = std::fs::File::open("/dev/null").expect("a file every Linux has");
+        let failed = Connection::greeted_on(
+            OwnedFd::from(file),
+            &crate::properties::Properties::new(),
+            Duration::ZERO,
+        );
         assert!(
             matches!(failed, Err(Error::Socket(Errno::NOTSOCK))),
             "{failed:?}"

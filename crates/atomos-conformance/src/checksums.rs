@@ -470,13 +470,15 @@ fn paragraphs(file: &syn::File) -> Vec<(String, usize)> {
     paragraphs
 }
 
-/// The functions a file defines and those it calls, by their last name.
+/// The functions a file defines and those it calls, by their last name:
+/// what this rule reads of a target, and what the rule over the outermost
+/// readers ([`crate::outermost`]) reads of a raw target's calls.
 #[derive(Debug, Default)]
-struct Functions {
+pub(crate) struct Functions {
     /// Every function defined, at any depth.
     defined: BTreeSet<String>,
     /// Every function called, by a path or as a method.
-    called: BTreeSet<String>,
+    pub(crate) called: BTreeSet<String>,
 }
 
 impl<'a> Visit<'a> for Functions {
