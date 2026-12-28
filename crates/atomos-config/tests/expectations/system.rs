@@ -700,6 +700,8 @@ fn said_under(script: &str, file: &std::path::Path) -> String {
     let ran = atomos_testkit::run::command("timeout")
         .args(["60", "sh", "-c", script])
         .env("OPENSSL_CONF", file)
+        // `timeout` ends it within 60 s, past the testkit's strictest bound.
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .expect("the script run");
     String::from_utf8_lossy(&ran.stdout).into_owned()
