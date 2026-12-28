@@ -7,8 +7,8 @@
 //! repeated exactly, and nothing here may serve a real client --, each
 //! identifier proved by the challenges its kind admits, every order
 //! admitted -- and a software account key that signs as a client's would.
-//! Compiled for the tests and under the feature `harness`, which no
-//! program enables.
+//! Compiled for the tests and under the feature `harness`, which no build
+//! root of the main workspace turns on (`fuzzing-only`, C-CRYPTO-3).
 
 use std::collections::BTreeMap;
 use std::error::Error;

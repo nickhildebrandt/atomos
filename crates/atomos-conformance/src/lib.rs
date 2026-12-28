@@ -640,7 +640,7 @@ pub const RULES: &[Rule] = &[
     generated::RULE,
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
-    cryptography::fuzzing::FUZZING,
+    cryptography::test_surface::TEST_SURFACE,
     formats::versions::RULE,
     rule_ids::RULE,
     blessing::RULE,

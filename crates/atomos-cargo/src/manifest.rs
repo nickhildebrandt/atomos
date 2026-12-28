@@ -63,7 +63,7 @@ pub struct Manifest {
     pub binaries: Vec<String>,
     /// What `[package.metadata.atomos]` declares of the program the package
     /// builds, each fact by its key: every key of the section but its
-    /// [`PLACE`] and its [`FUZZING_ONLY`].
+    /// [`PLACE`] and its [`FEATURE_LISTS`].
     pub program: BTreeMap<String, Fact>,
 }
 
@@ -74,10 +74,28 @@ pub struct Manifest {
 pub const PLACE: [&str; 2] = ["domain", "renamed"];
 
 /// The key of `[package.metadata.atomos]` that names the crate's features
-/// only the fuzz targets may turn on, each opening a keyed layer for them,
-/// which `atomos_conformance`'s rule C-CRYPTO-3 reads -- a fence of the
-/// crate's, and no fact of its program.
+/// only the fuzz targets may turn on -- a harness that opens a keyed layer,
+/// a check or a reference peer for them -- which `atomos_conformance`'s
+/// rule C-CRYPTO-3 reads: a fence of the crate's, and no fact of its
+/// program.
 pub const FUZZING_ONLY: &str = "fuzzing-only";
+
+/// The key of `[package.metadata.atomos]` that names the crate's features
+/// only a test's build may turn on, never a program's -- a helper that does
+/// for a test what no program may, or a gate of tests on what is outside
+/// the machine -- which C-CRYPTO-3 reads as it reads [`FUZZING_ONLY`]: a
+/// fence of the crate's, and no fact of its program.
+pub const TEST_ONLY: &str = "test-only";
+
+/// The key of `[package.metadata.atomos]` that names the crate's features a
+/// shipped program may turn on, each feature of the crate standing in
+/// exactly one of it, [`FUZZING_ONLY`] and [`TEST_ONLY`] (C-CRYPTO-3): a
+/// list of the crate's, and no fact of its program.
+pub const SHIPPED: &str = "shipped";
+
+/// The keys of `[package.metadata.atomos]` that list the crate's features
+/// by where they may be turned on (C-CRYPTO-3).
+pub const FEATURE_LISTS: [&str; 3] = [FUZZING_ONLY, SHIPPED, TEST_ONLY];
 
 /// A fact `[package.metadata.atomos]` declares: one string, `true` or
 /// `false`, an array of strings, or an inline table of strings -- the four
@@ -295,7 +313,7 @@ fn described(
             let [fact] = key else {
                 return Err(refused("a program's fact under a dotted key"));
             };
-            if PLACE.contains(&fact.as_str()) || fact == FUZZING_ONLY {
+            if PLACE.contains(&fact.as_str()) || FEATURE_LISTS.contains(&fact.as_str()) {
                 return Ok(());
             }
             let read = fact_of(value).ok_or_else(|| refused("a program's fact of another form"))?;
@@ -499,14 +517,14 @@ mod tests {
         assert_eq!(workspace.name, None);
     }
 
-    /// Requirement: a library's fence of the features only the fuzz targets
-    /// may turn on (`fuzzing-only`, C-CRYPTO-3) is no fact of a program, so
-    /// that the crate that names it declares no program it does not build.
-    /// Technique: equivalence classes -- the fence alone, and beside the
-    /// crate's place and a program's fact. Oracle: the fact's definition
-    /// ([`super::FUZZING_ONLY`]).
+    /// Requirement: a crate's lists of its features (`fuzzing-only`,
+    /// `test-only` and `shipped`, C-CRYPTO-3) are no facts of a program, so
+    /// that the crate that names them declares no program it does not
+    /// build. Technique: equivalence classes -- each list alone, and all
+    /// beside the crate's place and a program's fact. Oracle: the lists'
+    /// definitions ([`super::FEATURE_LISTS`]).
     #[test]
-    fn a_fence_of_features_for_the_fuzz_targets_is_no_fact_of_a_program() {
+    fn a_crate_s_lists_of_its_features_are_no_facts_of_a_program() {
         let library = read_whole(
             "[package]\nname = \"atomos-cryptography\"\n\n\
              [package.metadata.atomos]\ndomain = \"foundation\"\nfuzzing-only = [\"harness\"]\n\n\
@@ -514,9 +532,24 @@ mod tests {
         );
         assert_eq!(library.name.as_deref(), Some("atomos-cryptography"));
         assert_eq!(library.program, BTreeMap::new());
+        let helper = read_whole(
+            "[package]\nname = \"atomos-config\"\n\n\
+             [package.metadata.atomos]\ndomain = \"config\"\ntest-only = [\"recommended\"]\n\n\
+             [features]\nrecommended = []\n",
+        );
+        assert_eq!(helper.name.as_deref(), Some("atomos-config"));
+        assert_eq!(helper.program, BTreeMap::new());
+        let shipping = read_whole(
+            "[package]\nname = \"atomos-error\"\n\n\
+             [package.metadata.atomos]\ndomain = \"foundation\"\nshipped = [\"serde_json\"]\n\n\
+             [features]\nserde_json = []\n",
+        );
+        assert_eq!(shipping.name.as_deref(), Some("atomos-error"));
+        assert_eq!(shipping.program, BTreeMap::new());
         let program = read_whole(
             "[package]\nname = \"atomos-clocks\"\n\n\
-             [package.metadata.atomos]\nfuzzing-only = [\"harness\"]\nrole = \"app\"\n",
+             [package.metadata.atomos]\nfuzzing-only = [\"harness\"]\nrole = \"app\"\n\
+             shipped = [\"bzip2\"]\ntest-only = [\"recommended\"]\n",
         );
         assert_eq!(
             program.program,

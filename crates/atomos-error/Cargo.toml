@@ -10,6 +10,9 @@ description = "An error said whole, as one line, each cause under it once (§5d 
 
 [package.metadata.atomos]
 domain = "foundation"
+# The features a shipped program may turn on (C-CRYPTO-3): the classifier
+# of a JSON document's faults, asked for by the crates that read JSON.
+shipped = ["serde_json"]
 
 [package.metadata.atomos.origin]
 kind = "own"

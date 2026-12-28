@@ -10,6 +10,10 @@ description = "The one engine for every recovery code of atomos: its kinds as ty
 
 [package.metadata.atomos]
 domain = "foundation"
+# The features only the fuzz targets may turn on: no build root of the
+# main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
+# holds over what cargo resolves.
+fuzzing-only = ["harness"]
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -34,8 +38,8 @@ atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
 [features]
-# The fuzz target's way past the three check words (`harness`): no
-# program enables it.
+# The fuzz target's way past the three check words (`harness`):
+# `fuzzing-only` above (C-CRYPTO-3).
 harness = []
 
 [lints]

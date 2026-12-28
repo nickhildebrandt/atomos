@@ -10,6 +10,10 @@ description = "Test harness, QEMU driver, the level hierarchy and the configurat
 
 [package.metadata.atomos]
 domain = "test"
+# The features only a test's build turns on, never a program's: gates of
+# tests on what is outside the machine (§5d rule 33), which the `deps`
+# stage's rule C-CRYPTO-3 holds every other build root to leave off.
+test-only = ["network", "qemu"]
 
 [package.metadata.atomos.origin]
 kind = "own"
