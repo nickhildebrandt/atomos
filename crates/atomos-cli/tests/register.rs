@@ -33,7 +33,7 @@ use atomos_syscall_process::replacement::{self, Existing, Name};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{Day, PublicKey, RecoveryKey};
 
-use common::{PHRASE, Workspace, opened, run};
+use common::{PHRASE, Workspace, opened, run, says_whole};
 
 /// A project of two machines at one site: `gw`, its router, and `laptop`.
 const PROJECT: &str = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
@@ -291,6 +291,32 @@ fn an_infrastructure_machine_is_locked_only_by_its_name_once_its_site_is_said() 
         "{said}"
     );
     assert_eq!(standing_of(&at, "gw"), Standing::Admitted);
+    // Rehearsed, the name given is checked as the run checks it, none is
+    // asked for -- nothing on standard input -- and with neither a terminal
+    // nor --yes the lock is refused as its run is.
+    for (arguments, refusal) in [
+        (
+            &["--yes", "device", "lock", "gw", "-n"][..],
+            "under --yes as well: --yes=gw",
+        ),
+        (
+            &["--yes=laptop", "device", "lock", "gw", "-n"],
+            "names another machine than gw",
+        ),
+        (
+            &["device", "lock", "gw", "-n"],
+            "typed on a terminal or given as --yes=gw where nobody is asked",
+        ),
+    ] {
+        let (ok, said) = run(&at, arguments, &[]);
+        assert!(
+            !ok && said.contains(refusal) && said.contains("Nothing was locked"),
+            "{arguments:?}: {said}"
+        );
+    }
+    let (ok, said) = run(&at, &["--yes=gw", "device", "lock", "gw", "-n"], &[]);
+    assert!(ok && says_whole(&said, "Standing locked"), "{said}");
+    assert_eq!(standing_of(&at, "gw"), Standing::Admitted);
 
     let (ok, said) = run(&at, &["--yes=gw", "device", "lock", "gw"], &[PHRASE]);
     assert!(ok && said.contains("locked"), "{said}");
@@ -312,6 +338,41 @@ fn an_infrastructure_machine_is_locked_only_by_its_name_once_its_site_is_said() 
     assert_eq!(standing_of(&at, "laptop"), Standing::Admitted);
     let (ok, said) = run(&at, &["--yes", "device", "lock", "laptop"], &[PHRASE]);
     assert!(ok, "{said}");
+}
+
+/// Verifies: CLI-060, CLI-055. Technique: partition. Oracle: specification.
+///
+/// At a terminal, a rehearsed lock of an infrastructure machine says what
+/// stands at its site and that its run asks for the machine's name, and
+/// asks for nothing itself: it ends by itself with nothing typed, says the
+/// standing the lock would leave, and locks nothing.
+#[test]
+fn a_rehearsed_lock_at_a_terminal_says_what_its_run_asks_and_asks_nothing() {
+    let at = administered_project("rehearsed-terminal", "");
+    for (machine, role) in [("gw", "infrastructure"), ("laptop", "endpoint")] {
+        let (ok, said) = admit_machine(&at, machine, role);
+        assert!(ok, "{said}");
+    }
+    let ran = common::at_a_terminal(
+        &at,
+        &common::administrator_key(&at),
+        &["device", "lock", "gw", "-n"],
+    );
+    let shown = ran.shown.as_str();
+    assert!(
+        ran.ended && ran.ok && says_whole(&ran.said, "Standing locked"),
+        "{}{shown}",
+        ran.said
+    );
+    assert!(
+        says_whole(shown, "gw serves others: at the site berlin stand laptop")
+            && says_whole(
+                shown,
+                "A run is confirmed by its name, typed on this terminal"
+            ),
+        "{shown}"
+    );
+    assert_eq!(standing_of(&at, "gw"), Standing::Admitted);
 }
 
 /// The bytes of the project's file and of its vault in `at`.
@@ -524,11 +585,21 @@ fn a_renewal_the_register_missed_is_finished_by_the_next_run_and_not_made_again(
     assert!(ok, "{said}");
 }
 
+/// Verifies: CLI-060. Technique: state-transition. Oracle: specification.
+///
+/// A rehearsal before the register is founded and after: judged by the
+/// register's rule as the administrator's key would sign it -- known by its
+/// public half, nothing on standard input, so nothing asked and nothing
+/// signed -- and nothing written; an act the rule refuses refused.
 #[test]
-fn a_rehearsed_act_is_signed_and_judged_and_writes_nothing() {
+fn a_rehearsed_act_is_judged_as_the_key_would_sign_it_and_asks_and_writes_nothing() {
     let at = administered_project("rehearsed", "");
     let vault = at.join("atomos.project.vault");
     let sealed = std::fs::read(&vault).expect("the vault");
+    let fingerprint = opened(&common::administrator_key(&at))
+        .public()
+        .expect("public")
+        .fingerprint();
 
     // Before the register is founded: the founding said, and nothing made
     // -- no register, no seed in the vault.
@@ -536,10 +607,12 @@ fn a_rehearsed_act_is_signed_and_judged_and_writes_nothing() {
     let (ok, said) = run(
         &at,
         &["device", "admit", "laptop", "--identity", &file, "-n"],
-        &[PHRASE],
+        &[],
     );
     assert!(
-        ok && said.contains("would be founded") && said.contains("nothing written"),
+        ok && said.contains("would be founded")
+            && says_whole(&said, "Act would be logged in the admission register")
+            && says_whole(&said, &format!("Would be signed by ada, key {fingerprint}")),
         "{said}"
     );
     assert!(said.contains("admitted"), "{said}");
@@ -557,14 +630,14 @@ fn a_rehearsed_act_is_signed_and_judged_and_writes_nothing() {
         elsewhere,
         &key,
         &["device", "lock", "laptop", "--dry-run", "-p", project],
-        &[PHRASE],
+        &[],
     );
     assert!(ok && said.contains(Standing::Locked.word()), "{said}");
     let (ok, said) = common::run_as(
         elsewhere,
         &key,
         &["device", "wipe", "laptop", "-n", "--project", project],
-        &[PHRASE],
+        &[],
     );
     assert!(!ok && said.contains("is admitted"), "{said}");
     assert_eq!(register(&at).entries.len(), 2);
