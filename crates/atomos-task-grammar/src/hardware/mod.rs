@@ -150,7 +150,9 @@ pub static MACHINE_VERIFY: Command = Command {
                   /srv/work for --seconds, at most --samples MiB, and reads it back past the \
                   cache. undriven-graphics holds an NVIDIA card no driver takes asleep and \
                   cut from its power. overview-shaders starts the overview anew twice: the \
-                  second start compiles none of the shaders the first kept. dmabuf reads \
+                  second start compiles none of the shaders the first kept. delay-accounting \
+                  measures the scheduler's cost of kernel.task_delayacct, written 0 and 1 in \
+                  turn and written back, --cycles the rounds of each, 15 to 60. dmabuf reads \
                   the Calculator as the person opened it, drawing on the GPU into buffers \
                   it shares as DMA-BUFs: it starts nothing. \
                   boot-authority, unlock-policy and tpm-parameters are \
@@ -261,7 +263,7 @@ pub static MACHINE: Command = Command {
 };
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 48] = [
+pub const CLAIMS: [&str; 49] = [
     "suspend",
     "power",
     "thermal",
@@ -310,6 +312,7 @@ pub const CLAIMS: [&str; 48] = [
     "typing",
     "scrolling",
     "overview-shaders",
+    "delay-accounting",
 ];
 
 /// The apps the at-once claims open (the driver's `AT_ONCE`), by the words

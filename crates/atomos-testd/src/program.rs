@@ -19,7 +19,7 @@ use crate::{
     accessibility_bus, alone, answer, asked, attacks, breaking, claim, confinement, credentials,
     devices, dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures, full, horizon,
     ingress, io_uring, journal, manager, mapping, measured, memory, network_state, nts,
-    opened_beneath, opening, page, page_asked, probe, profiles, provider, quorum, radios,
+    opened_beneath, opening, page, page_asked, pressed, probe, profiles, provider, quorum, radios,
     read_cost, reloaded, resident_pages, resolver, rest_trace, scanners, service_manager, settling,
     signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units,
     unsynchronised, usurped, warned, way, woken, write_execute, written,
@@ -1023,6 +1023,10 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // lays them, and the attack named made under them (decision 0139
         // as amended 2026-12-30).
         confinement::WITHIN => exited(verb, confinement::within_asked(&rest)),
+        // Each time a trigger armed on the machine's own pressure over a
+        // span woke, what a QEMU test holds the node's trigger to (roadmap
+        // M7.93).
+        "pressed" => pressed::pressed(&rest),
         // Whether every unit of root's that may open a local socket is kept
         // from systemd's manager, asked from inside each (decision 0327),
         // and what it reaches, asked there.
@@ -2317,6 +2321,12 @@ pub(crate) mod tests {
             ran(&["listen", "127.0.0.1"]),
             exit(std::process::ExitCode::SUCCESS)
         );
+        // A trigger of the machine's own pressure waited on for no span:
+        // armed, said, and done.
+        assert_eq!(
+            ran(&["pressed", "memory", "full", "2000000", "2", "0"]),
+            exit(std::process::ExitCode::SUCCESS)
+        );
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition -- each command whose
@@ -2329,6 +2339,7 @@ pub(crate) mod tests {
             &["mapping"],
             &["opened-beneath"],
             &["confinement-within"],
+            &["pressed"],
             &["set-kernel-setting"],
             &["draft-writes"],
             &["vxlan"],

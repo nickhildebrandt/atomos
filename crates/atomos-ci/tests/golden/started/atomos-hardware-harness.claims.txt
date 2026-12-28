@@ -50,5 +50,6 @@ dmabuf
 typing
 scrolling
 overview-shaders
+delay-accounting
 rollback-trial
 script	--seconds	60

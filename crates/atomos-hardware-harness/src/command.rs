@@ -191,11 +191,14 @@ pub enum Claim {
     /// A second start of the overview compiles none of the shaders its
     /// first compiled ([`crate::claims::overview_shaders`]).
     OverviewShaders,
+    /// What the kernel's delay accounting costs its scheduler: a hand-over
+    /// between two threads timed with it off and on.
+    DelayAccounting,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 51] = [
+    pub const ALL: [Self; 52] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -247,6 +250,7 @@ impl Claim {
         Self::Typing,
         Self::Scrolling,
         Self::OverviewShaders,
+        Self::DelayAccounting,
     ];
 
     /// The word the claim is asked by.
@@ -304,6 +308,7 @@ impl Claim {
             Self::Typing => crate::claims::typing::CLAIM,
             Self::Scrolling => crate::claims::scrolling::CLAIM,
             Self::OverviewShaders => crate::claims::overview_shaders::CLAIM,
+            Self::DelayAccounting => crate::claims::delay_accounting::CLAIM,
         }
     }
 }
@@ -405,6 +410,7 @@ impl Claim {
             Self::UndrivenGraphics => &["awake-functions"],
             Self::Dmabuf => &["shared-buffers"],
             Self::OverviewShaders => &["second-start-added"],
+            Self::DelayAccounting => &["hand-over-cost-per-mille"],
         }
     }
 }
@@ -413,7 +419,8 @@ impl Claim {
 /// it was not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Settings {
-    /// How many times to repeat what the claim does: sleep cycles.
+    /// How many times to repeat what the claim does: sleep cycles, or
+    /// `delay-accounting`'s rounds a setting.
     pub cycles: Option<u32>,
     /// How long to measure, in seconds: a sleep, an idle or a load.
     pub seconds: Option<u32>,

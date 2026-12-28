@@ -988,6 +988,7 @@ const fn interest(reads: bool, writes: bool) -> Interest {
     Interest {
         readable: reads,
         writable: writes,
+        exceptional: false,
     }
 }
 
