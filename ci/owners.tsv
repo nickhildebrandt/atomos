@@ -1039,3 +1039,26 @@ method	atomos_yaml::read	-	product of atomos-engine,atomos-modulekit,atomos-modu
 method	atomos_yaml::events::read	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
 method	atomos_yaml::events::prefix	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
 method	atomos_config::edit::read	-	product of atomos-engine,atomos-modulekit,atomos-modules	the operator's file is read by the CLI, which hands the build its Config: a module says what it needs of another through that module's types (CONTRIBUTING §5a, roadmap M0.266)
+# The Wayland client that leaves, and the reader of OpenType under
+# atomos-font (the owner's D-20261226-2249, ct-1 (a): anything newly
+# doubled is refused at once; D-20261226-2153: every core technology once):
+# each is refused to every crate but those that depend on it on the line's
+# tip of 2026-12-30 (784b39f70f5), so that no new user is written beside the
+# one technology; from then on a row only shrinks. wayland-client leaves
+# for atomos's own core client (roadmap M22.132): 00-coreclient drops it
+# from every manifest; four of its users are debts to 2027-02-15 (the
+# coordinator's ruling of 2026-12-28), four its tests. skrifa stays
+# (D-20261227-1953), read for atomos by atomos-font alone, and by
+# atomos-pdf-font for PDF's own programs (decision 0254 section 5). Each row
+# names its users as the resolved graphs of the workspace and the fuzz
+# targets have them (and read-fonts harfrust beside them). kurbo,
+# vello_cpu, vello_common and peniko are refused to every crate by the
+# plane geometry's row of ci/technologies.tsv (C-TECHNOLOGIES-1), and
+# 02-onetechnology3 takes a row out where that table refuses the same.
+crate	skrifa	atomos-font,atomos-pdf-font	-	the reader of OpenType, which atomos-font alone reads fonts through (D-20261226-2153; kept by D-20261227-1953): atomos-font's, and atomos-pdf-font's for PDF's own programs (decision 0254 section 5)
+# read-fonts, the tables beneath skrifa: skrifa's, and harfrust's, the
+# shaper the owner keeps beside it (D-20261227-1953), which reads them
+# directly where a line brings it; no other crate reads OpenType's tables
+# beside atomos-font. 02-onetechnology3's row of fonts takes this row in.
+crate	read-fonts	harfrust,skrifa	-	OpenType's tables, read for atomos through skrifa under atomos-font (D-20261226-2153; kept by D-20261227-1953): skrifa's, and harfrust's, the shaper kept beside it, until 02-onetechnology3's row of fonts holds them
+crate	wayland-client	atomos-clipboard-history,atomos-compositor,atomos-desktop-testkit,atomos-notifications,atomos-settingsd,atomos-shell,atomos-wayland,atomos-wayland-protocols	-	the Wayland client that atomos's own core client replaces (M22.132; D-20261226-2153): the tests of atomos-compositor, atomos-desktop-testkit, atomos-notifications and atomos-wayland, and four debts to 2027-02-15 (the coordinator's ruling of 2026-12-28; D-20261226-2249), until 00-coreclient drops it from every manifest
