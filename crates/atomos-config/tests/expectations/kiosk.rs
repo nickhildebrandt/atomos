@@ -44,7 +44,8 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
             "kiosk:compositor/as-shipped",
             "kiosk:hardened",
             "kiosk:kept",
-            "kiosk:devices"
+            "kiosk:devices",
+            "kiosk:cards"
         ]
     );
     // What it is shown on: the atomos Desktop's compositor, in its kiosk
@@ -136,10 +137,9 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
     };
     // What it can open, asked inside the session's own mount namespace: no
     // block device, and -- drawing -- no console, which its holder's unit
-    // holds (decision 0293), and neither the input nor the graphics card,
-    // which logind hands the compositor; and the program's unit
-    // granted no device under its closed policy, as the machine names no
-    // card.
+    // holds (decision 0293), no input, which logind hands the compositor;
+    // and the program's unit granted no device under its closed policy, as
+    // the machine names no card.
     let devices = said("kiosk:devices");
     let Check::CommandSucceeds { argv } = &devices.check else {
         panic!("a script: {:?}", devices.check);
@@ -153,7 +153,8 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
         argv[2].contains(
             "--value atomos-kiosk.service) && [ \"$pid\" -gt 0 ] && nsenter --target \"$pid\" \
              --mount sh -c '[ -z \"$(find /dev -type b)\" ] && [ ! -e /dev/mem ] && [ ! -e \
-             /dev/kmsg ] && [ ! -e /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]'"
+             /dev/kmsg ] && [ ! -e /dev/tty1 ] && [ ! -e /dev/input ]' && [ \"$(systemctl show \
+             --property=DevicePolicy"
         ),
         "{}",
         argv[2]
@@ -232,6 +233,48 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
 }
 
 #[test]
+fn a_drawing_kiosk_s_compositor_is_claimed_refused_every_card_as_it_runs() {
+    let shown = claims(&a_kiosk_of("kiosk", "https://example.com/lobby"));
+    let said = |id: &str| {
+        shown
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    // Every card's primary node in the compositor's namespace refused to it
+    // as it runs: its user, group and supplementary groups read from the
+    // kernel, never the account's groups in `/etc/group`, which a drop-in's
+    // `SupplementaryGroups=` does not change -- broken by that drop-in
+    // giving it `video`, which owns the cards.
+    let cards = said("kiosk:cards");
+    let Check::CommandSucceeds { argv } = &cards.check else {
+        panic!("a script: {:?}", cards.check);
+    };
+    assert_eq!(
+        argv[2],
+        "pid=$(systemctl show --property=MainPID --value atomos-kiosk.service) && [ \"$pid\" -gt \
+         0 ] && uid=$(awk '/^Uid:/ { print $2 }' /proc/$pid/status) && gid=$(awk '/^Gid:/ { \
+         print $2 }' /proc/$pid/status) && groups=$(awk '/^Groups:/ { $1 = \"\"; print }' \
+         /proc/$pid/status | xargs | tr ' ' ',') && if [ -n \"$groups\" ]; then set -- \
+         --groups=\"$groups\"; else set -- --clear-groups; fi && nsenter --target \"$pid\" \
+         --mount setpriv --reuid=\"$uid\" --regid=\"$gid\" \"$@\" sh -c 'set -- \
+         /dev/dri/card*; [ -c \"$1\" ] && for card; do case \"$( (: 3<>\"$card\") 2>&1 )\" in \
+         *\"Permission denied\"*) ;; *) exit 1 ;; esac; done'"
+    );
+    assert!(!argv[2].contains("--init-groups"), "{}", argv[2]);
+    assert_eq!(cards.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &cards.breaker else {
+        panic!("commands: {:?}", cards.breaker);
+    };
+    assert!(
+        breaks.contains("SupplementaryGroups=video")
+            && breaks.ends_with("&& systemctl restart atomos-kiosk.service")
+            && mends.ends_with("&& systemctl restart atomos-kiosk.service"),
+        "{breaks} / {mends}"
+    );
+}
+
+#[test]
 fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_service() {
     let shown = |kiosk: &str| -> Vec<(String, String)> {
         claims(&format!(
@@ -268,7 +311,7 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
         "{}",
         said("kiosk:as")
     );
-    for graphical in ["kiosk:apart", "kiosk:watched"] {
+    for graphical in ["kiosk:apart", "kiosk:watched", "kiosk:cards"] {
         assert!(
             !console.iter().any(|(claim, _)| claim == graphical),
             "one unit on the console: {console:?}"

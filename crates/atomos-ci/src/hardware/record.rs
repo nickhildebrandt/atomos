@@ -550,7 +550,7 @@ mod tests {
     /// with the export's own fields before it and an empty line after it.
     const GPU: &str = "__CURSOR=s=1\n__REALTIME_TIMESTAMP=1\nMESSAGE_ID=9b46257fa9d644dcaea644799095ce78\n\
                        ATOMOS_COMPOSITOR_RENDERER=Mesa Intel(R) Graphics (ADL GT2)\n\
-                       ATOMOS_COMPOSITOR_NODE=/dev/dri/renderD128\n\n";
+                       ATOMOS_COMPOSITOR_NODE=/dev/dri/card0\n\n";
     const SOFTWARE: &str = "__CURSOR=s=2\nMESSAGE_ID=1b93588ec870468681fcd53150ee436b\n\
                             ATOMOS_COMPOSITOR_RENDERER=softpipe\n\
                             ATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n";
@@ -567,7 +567,7 @@ mod tests {
     fn the_renderer_is_the_compositor_s_last_word_or_unknown() {
         assert_eq!(
             renderer(&format!("__CURSOR=s=0\n\n{GPU}")),
-            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU"
         );
         assert_eq!(
             renderer(SOFTWARE),
@@ -575,7 +575,7 @@ mod tests {
         );
         assert_eq!(
             renderer(&format!("{SOFTWARE}{GPU}{OTHER}")),
-            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU"
         );
         assert_eq!(
             renderer(&format!(
@@ -709,8 +709,7 @@ mod tests {
             image: Some("5ad98194".to_owned()),
             harness: None,
             status: Some(0),
-            renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
-                .to_owned(),
+            renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU".to_owned(),
             record: read(WRITTEN.lines().next().expect("a line")).expect("read"),
         }
     }

@@ -53,8 +53,14 @@ there is no `useradd` to run, because the image is assembled as data and nothing
 in it is executing ([decision 0010](../decisions/0010-the-tree-is-data.md)).
 
 Every group in `groups` has to be in the image when the step runs. Debian's
-root brings the usual ones — `adm`, `video`, `audio` and their
-neighbours — and every account brings its own. A group a package creates is
+root brings the usual ones — `adm`, `audio` and their neighbours — and
+every account brings its own; `video`, which opens every graphics card's
+primary node, is refused to every account, a person's and a service's
+alike: a process of it becomes DRM's master whenever no session holds the
+card ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
+rule 1). The same group opens every camera's V4L2 node and every
+framebuffer device; a service that records from a camera takes it from
+PipeWire, never from `/dev/video*` (Q-593). A group a package creates is
 there too: the step reads the account files a package's scripts write, so every
 step that installs packages comes before it
 ([the plan](../build/plan.md#the-order-is-worked-out)).
@@ -204,7 +210,7 @@ users:
   - name: kiosk
     service: false
     shell: /usr/sbin/nologin
-    groups: [video, audio]
+    groups: [audio]
 ```
 
 A gateway with a person who brings their own key, a colleague whose key the

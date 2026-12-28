@@ -19,7 +19,10 @@
 //! grew on a driver of a GPU. A compositor that draws in software holds no
 //! client of a GPU's driver, or its render engine stands still; a driver
 //! whose render engine the claim does not know leaves it unmet, never
-//! failed.
+//! failed. And every DRM node the compositor holds is a card's primary
+//! node: it draws on the card logind hands it, the one path for every GPU
+//! (decision 0293's amendment of 2026-12-28), never on a render node
+//! beside it.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -33,7 +36,7 @@ use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// The requirements the claim traces to.
-pub const REQUIREMENTS: [&str; 3] = ["R22.57", "M22.33", "0263"];
+pub const REQUIREMENTS: [&str; 4] = ["R22.57", "M22.33", "0263", "0293"];
 
 /// The pointer's motions made between the two readings, where the run
 /// names no other number of samples.
@@ -286,6 +289,13 @@ pub fn measured(machine: &Machine, motions: u32, drive: &mut impl Pointing) -> R
     judged(motions, &pids, &nodes, &before, &after)
 }
 
+/// Whether `node` is a card's primary node, `/dev/dri/card<N>`, as DRM
+/// names them.
+fn is_primary_node(node: &str) -> bool {
+    node.strip_prefix("/dev/dri/card")
+        .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// The claim judged from the compositor's clients `before` and `after`
 /// `motions` of the pointer, the compositor running as `pids` and holding
 /// `nodes`.
@@ -350,6 +360,14 @@ fn judged(
             nodes.join(", ")
         }
     )];
+    if !nodes.iter().all(|node| is_primary_node(node)) {
+        evidence.push(
+            "it holds a DRM node that is no card's primary node: its frames are not drawn on the \
+             card logind hands it alone"
+                .to_owned(),
+        );
+        return record(Verdict::Failed, measures, evidence);
+    }
     if gpus.is_empty() {
         evidence.push(
             "no descriptor of the compositor is a GPU driver's client: it draws in software"
@@ -444,7 +462,8 @@ mod tests {
     }
 
     /// A machine whose compositor 2999 holds the card twice -- one client,
-    /// 4 -- and an input device.
+    /// 4: logind's open and the renderer's descriptor of it -- and an input
+    /// device.
     fn machine(render_ns: u64) -> (tempfile::TempDir, Machine) {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = Machine::under(directory.path());
@@ -456,7 +475,6 @@ mod tests {
             ("10", "/dev/input/event3"),
             ("20", "/dev/dri/card0"),
             ("21", "/dev/dri/card0"),
-            ("22", "/dev/dri/renderD128"),
         ] {
             std::os::unix::fs::symlink(
                 target,
@@ -546,7 +564,7 @@ mod tests {
         assert_eq!(grown.value, 2_500_000, "one client, counted once");
         assert_eq!(
             held.evidence[0],
-            "the compositor (2999) holds /dev/dri/card0, /dev/dri/renderD128"
+            "the compositor (2999) holds /dev/dri/card0"
         );
         assert_eq!(
             held.evidence[1],
@@ -583,7 +601,7 @@ mod tests {
             "no descriptor of the compositor is a GPU driver's client: it draws in software"
         );
         // A compositor that holds no DRM node at all.
-        for descriptor in ["20", "21", "22"] {
+        for descriptor in ["20", "21"] {
             std::fs::remove_file(machine.path(&format!("/proc/2999/fd/{descriptor}")))
                 .expect("removed");
         }
@@ -642,7 +660,33 @@ mod tests {
         machine.write("/proc/2999/fd/99", "").expect("written");
         let (found, nodes) = clients(&machine, &[2999, 4000]);
         assert_eq!(found.len(), 1);
-        assert_eq!(nodes, ["/dev/dri/card0", "/dev/dri/renderD128"]);
+        assert_eq!(nodes, ["/dev/dri/card0"]);
+    }
+
+    /// Requirement: decision 0293's amendment of 2026-12-28, the frames
+    /// drawn on the card logind hands the compositor. Technique:
+    /// equivalence partitioning of the DRM nodes a compositor holds -- a
+    /// render node beside the card, a control node, a name that is no
+    /// card's. Oracle: DRM's names of its nodes; any but a card's primary
+    /// node fails the claim, however much the GPU drew.
+    #[test]
+    fn a_compositor_that_holds_a_node_beside_the_card_does_not_draw_on_it_alone() {
+        for beside in [
+            "/dev/dri/renderD128",
+            "/dev/dri/controlD64",
+            "/dev/dri/card",
+        ] {
+            let (_directory, machine) = machine(1_000);
+            std::os::unix::fs::symlink(beside, machine.path("/proc/2999/fd/22")).expect("linked");
+            let failed = measured(&machine, 10, &mut rendering(&machine, 250_000));
+            assert_eq!(failed.verdict, Verdict::Failed, "{beside}: {failed:?}");
+            assert_eq!(
+                failed.evidence[1],
+                "it holds a DRM node that is no card's primary node: its frames are not drawn on \
+                 the card logind hands it alone",
+                "{beside}"
+            );
+        }
     }
 
     #[test]
