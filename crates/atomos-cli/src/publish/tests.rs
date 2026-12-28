@@ -2059,14 +2059,14 @@ fn a_machine_by_stick_or_without_a_vault_is_pushed_nothing() {
             "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: nick\n    service: false\n\
              vault:\n  unlock: passphrase\nupdates:\n  reachable_from: []\nacknowledge:\n  - \
              warning: updates-by-stick-alone\n    because: nobody reaches this machine\n",
-            "gw takes its versions by an installer stick alone -- no network reaches its \
+            "gw takes its versions by an installation medium alone -- no network reaches its \
              receiver (updates.reachable_from) -- and nothing is pushed to it",
         ),
         (
             "networks:\n  - network: lan\nusers:\n  - name: nick\n    service: false\nupdates:\n  \
              reachable_from: [lan]\n",
             "gw has no vault to give its receiver the key its project made for it, so it runs \
-             no receiver, and nothing is pushed to it: update it by its installer stick",
+             no receiver, and nothing is pushed to it: update it by its installation medium",
         ),
     ] {
         let project = Project::new();
@@ -2084,7 +2084,7 @@ fn a_machine_by_stick_or_without_a_vault_is_pushed_nothing() {
         assert_eq!(atomos_error::said(unaccepted.as_ref()), said);
         assert_eq!(machine.written(), []);
     }
-    // A class: its devices would share the key, and none is pushed to.
+    // A class: its machines would share the key, and none is pushed to.
     let project = Project::new();
     let file = project.at.join("atomos.project.yaml");
     let text = std::fs::read_to_string(&file).expect("the project");
@@ -2108,7 +2108,7 @@ fn a_machine_by_stick_or_without_a_vault_is_pushed_nothing() {
         .expect_err("none");
     assert!(
         atomos_error::said(refused.as_ref())
-            .starts_with("gw is a class, whose devices would answer with one key between them"),
+            .starts_with("gw is a class, whose machines would answer with one key between them"),
         "{}",
         atomos_error::said(refused.as_ref())
     );

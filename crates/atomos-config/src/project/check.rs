@@ -318,7 +318,7 @@ impl Project {
                         "a single machine, whose name its network's provider answers",
                     ),
                     format!("{:?}, a class", on.value),
-                    "a class's devices are any number of machines and no one name: ask a \
+                    "a class's machines are any number of machines and no one name: ask a \
                      single machine's port",
                 ));
             }
@@ -481,7 +481,7 @@ impl Project {
             .collect();
         crate::schema::once(path, &names, "machines.name", "machine")?;
         for machine in &self.machines {
-            // A class's devices each add their own digits to its name: it
+            // A class's machines each add their own digits to its name: it
             // leaves room for them.
             let (longest, becomes) = match machine.instances.value {
                 Instances::One => (

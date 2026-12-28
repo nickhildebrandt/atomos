@@ -801,7 +801,7 @@ fn run() -> Result<(), Failure> {
     // On the ESP just mounted, before systemd: atomos Setup's start gives
     // back the boot-counting try systemd-boot took for it (roadmap M8.32).
     setup_try::give_back(Path::new(MERGED), options.setup);
-    // A class's device named of it, before systemd reads its name.
+    // A class's machine named of it, before systemd reads its name.
     machine_id::name(Path::new(MERGED));
     // And its host ID, before a pool is imported (decision 0054).
     machine_id::hostid(Path::new(MERGED));

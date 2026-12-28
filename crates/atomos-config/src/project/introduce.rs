@@ -128,7 +128,7 @@ pub struct NamedBy {
     pub hardware: Option<String>,
     /// The domain the names on the network live under, where it hands
     /// addresses out ([`crate::schema::networks::Network::names_domain`]):
-    /// what a lease's name is qualified with, the name a class's device
+    /// what a lease's name is qualified with, the name a class's machine
     /// asks for among them (decision 0076). None where it has none.
     pub domain: Option<String>,
     /// Its name on the network, where it serves the network NTS (Q-263) and
@@ -165,7 +165,7 @@ impl Neighbour {
 /// Each machine that runs a network told of the others on it: their names
 /// and their addresses there.
 ///
-/// A class is not among them: its devices are told apart by the installer,
+/// A class is not among them: its machines are told apart by the installer,
 /// and a name that is any number of machines is no name to answer.
 ///
 /// # Errors
@@ -178,7 +178,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
     let mut named: Vec<(usize, usize, NamedBy)> = Vec::new();
     for (index, (runs, _, provider)) in machines.iter().enumerate() {
         // Each network it runs, at the address its resolver answers there:
-        // every one has a fixed address by now, as each machine alone was
+        // every one has a static address by now, as each machine alone was
         // admitted only so (`providers_have_a_fixed_address`).
         for (attached, network, resolver) in
             provider
@@ -194,7 +194,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
         {
             let on = network.name.value.as_str();
             // Every other machine on it, and whether it is a single one --
-            // which the router answers by name; a class's devices it
+            // which the router answers by name; a class's machines it
             // answers by their leases alone.
             let neighbours: Vec<(usize, usize, bool, Neighbour)> = machines
                 .iter()
@@ -354,7 +354,7 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
         }
     }
     for (index, attached) in derived {
-        // A fixed address on it -- from the machine's name -- comes with no
+        // A static address on it -- from the machine's name -- comes with no
         // router, as one a DHCP server hands out does: the provider is it.
         let network = &machines[index].2.networks[attached];
         let router = (network.written_address() && network.gateway.is_none())
@@ -584,7 +584,7 @@ pub(super) fn told_what_they_open(machines: &mut [(&Entry, String, Config)]) -> 
 
 /// Refuse a machine that opens something to a network whose clients are
 /// kept apart (Q-492), where it has no address of its own there: a class's
-/// devices, and a machine that takes its address by DHCP. Its peers reach
+/// machines, and a machine that takes its address by DHCP. Its peers reach
 /// it only through the network's provider, which lets a client through to
 /// an address -- and one it cannot name at build time it cannot let
 /// through, so the opening would answer nobody.
@@ -621,7 +621,7 @@ fn unreachable_apart(machines: &[(&Entry, String, Config)]) -> Result<(), Error>
                     "{} opens {protocol}/{} to {on:?} ({}), whose clients its provider keeps \
                      apart, and has no address of its own there to be reached at",
                     if class {
-                        "a class's device"
+                        "a class's machine"
                     } else {
                         "this machine"
                     },
@@ -631,7 +631,7 @@ fn unreachable_apart(machines: &[(&Entry, String, Config)]) -> Result<(), Error>
                 expected: "an address of its own on the network, or nothing opened to it"
                     .to_owned(),
                 found: if class {
-                    "a class, whose devices take their addresses by DHCP".to_owned()
+                    "a class, whose machines take their addresses by DHCP".to_owned()
                 } else {
                     format!("address: {}", attachment.address.value)
                 },

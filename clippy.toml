@@ -82,15 +82,15 @@ disallowed-methods = [
     { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's and the greeter's tests as their units start them, the tests of the testkit's watched wait, the processes test program's children, each a test's process of its own, and the hardware harness's storm, never installed (§3, decisions 0139 and 0263)", allow-invalid = true },
     # atomos-syscall's `fchmodat2`, Linux 6.6's call, which no fallback
     # answers on an older kernel: the image's own commands alone, which run
-    # on the image's kernel; nothing that runs on a build machine, whose
+    # on the image's kernel; nothing that runs on a build host, whose
     # kernel may be older, calls it. Its own crate's tests call it unrefused,
     # and the processes test program's child asks it of a kernel a seccomp
     # filter makes lack it, to see `ENOSYS` handed on and no emulation made.
-    { path = "atomos_syscall::fs::fchmodat2", reason = "changes a file's bits by Linux 6.6's call, which the image's kernel has and a build machine's may not: the image's own commands alone (roadmap M24.31, decision 0125)", allow-invalid = true },
+    { path = "atomos_syscall::fs::fchmodat2", reason = "changes a file's bits by Linux 6.6's call, which the image's kernel has and a build host's may not: the image's own commands alone (roadmap M24.31, decision 0125)", allow-invalid = true },
     # The userfaultfd of atomos-syscall, which holds atomos-syscall-process's
     # SC-20 to the kernel -- a shared mapping of a memory file sealed against
     # writing is refused registration -- and which no program of an image opens:
-    # its crate's process test asks it on the build machines' kernel, and the
+    # its crate's process test asks it on the build hosts' kernel, and the
     # test daemon's claim `desktop:fonts/mapped` is to ask it on the image's own
     # (the coordinator's ruling of 2026-12-29 on SC-20).
     { path = "atomos_syscall::userfaultfd::Userfaultfd::open", reason = "opens a userfaultfd, through which a process fills the pages of the ranges it registers: the tests that hold atomos-syscall-process's SC-20 to the kernel alone, never a program of an image but the test daemon (§3)", allow-invalid = true },

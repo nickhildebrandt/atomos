@@ -65,7 +65,7 @@ fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts(
 fn a_processor_without_sha_extensions_reads_its_system_hashed_by_the_best_it_has() {
     // Roadmap M15.87, stage 3: the machine's processor without SHA-NI, on
     // a host that has it. `sha256_ssse3` loads and registers what the
-    // processor runs -- on the build machines AVX2 -- and the kernel hands
+    // processor runs -- on the build hosts AVX2 -- and the kernel hands
     // dm-verity the best of it. VIA's hash engine's driver (`padlock_sha`),
     // carried beside it, refuses to load on this processor as on every one
     // but VIA's and Zhaoxin's, and the boot goes on: the machine starts,

@@ -12,7 +12,7 @@ that carries payload stops being readable at a glance. Each entry is one step.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `files[].from` | path | — | yes | The source on the build machine, relative to the configuration file. No `..` component: a configuration and the files it ships travel together |
+| `files[].from` | path | — | yes | The source on the build host, relative to the configuration file. No `..` component: a configuration and the files it ships travel together |
 | `files[].to` | absolute path | — | yes | Where it goes in the image. Absolute and normalised: no `.` or `..`, no doubled or trailing slash |
 | `files[].mode` | string | Git's: `0644`, or `0755` where the source's owner may execute it | for a source outside the project or private on disk | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The symbolic form `ls` prints, `rw-r--r--`, and relative forms such as `u+x` are refused |
 | `files[].owner` | name | `root` | no | A name has to be an account the image will have: one declared under `users`, one every Debian image has, or one a package creates ([below](#pitfalls)). A number is refused (Q-337) |
@@ -29,7 +29,7 @@ What a copy carries:
 | --- | --- |
 | Contents | Byte for byte, including a file nothing can read as text |
 | Mode | The declared one, or Git's: `0755` where the source's owner may execute it, `0644` otherwise — never the umask of whoever checked the project out |
-| Owner and group | The declared ones, resolved against the **image's** accounts rather than the build machine's, or `root` |
+| Owner and group | The declared ones, resolved against the **image's** accounts rather than the build host's, or `root` |
 | Directories on the way | Those missing between the owner's home and the copy, the owner's with their own group and `0700`, as the home is, whatever the copy's `group` -- a copy into `~/.ssh` leaves `~/.ssh` the person's; elsewhere root's and `0755` |
 | Links | As links. Following one would let a tree pull in whatever it points at |
 
@@ -44,7 +44,7 @@ group apply to files and directories alike.
 
 **A reproducible image does not depend on the builder's umask.** Git records
 one bit of a file's mode, its owner's executable bit, and nothing of a
-directory's; every other bit on the build machine is the umask of whoever
+directory's; every other bit on the build host is the umask of whoever
 checked the project out. The same `motd` is `0664` under umask 002 and `0644`
 under 022, and an image that carried those bits would differ by who built it
 ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)). So a copy takes
@@ -59,7 +59,7 @@ raises a privilege ([decision
 **declare their mode**, or the check refuses them before anything is built:
 
 - **One outside the project.** A source at an absolute path is not in the
-  project and not Git's to describe; its mode on the build machine is
+  project and not Git's to describe; its mode on the build host is
   somebody's decision -- `0600` for a token -- that Git's rule would widen
   without a word. A relative `from` whose links lead out of the
   configuration's directory -- a directory on the way, or a tree's root,
@@ -195,7 +195,7 @@ Nothing here loosens anything on its own:
 
 - **No privilege bit at all.** A copy without a `mode` takes only the
   owner's executable bit from its source, so a setuid or setgid bit on the
-  build machine never reaches the image — anywhere in a tree either. A mode
+  build host never reaches the image — anywhere in a tree either. A mode
   that writes the bit, `"4755"`, is refused at its line, a test's file's as
   well: no file of an atomos image raises the privilege of whoever runs it
   ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md));
@@ -247,7 +247,7 @@ bytes are the bytes, a file that is not text survives, a mode not declared is
 Git's whatever umask the source was checked out under (0664, 0600, setuid
 4755 and the rest, written in the test's own directory) and a declared one
 wins, a copy belongs to `root` unless given to somebody, an
-owner is resolved in the image rather than on the build machine, a numeric id
+owner is resolved in the image rather than on the build host, a numeric id
 is refused, a tree arrives with its shape and only the dot files it was
 told to bring, its directories take a declared mode as `chmod X` does (every
 one of the 4096 modes, in `atomos-modulekit`'s tests), and an owner the image does not have is refused rather than
@@ -308,7 +308,7 @@ files:
 under `users`; one every Debian image has — `www-data`, `backup`, base-passwd's
 whole list, with the ids it always has; or one a package creates when it is
 installed — `postgres`, `redis`, `unbound` (Q-090). The check step knows both of
-Debian's lists, copied into atomos rather than read off the build machine
+Debian's lists, copied into atomos rather than read off the build host
 ([accounts](../build/accounts.md)), and refuses any other name with the ones it
 was probably meant to be. Whether the package that creates an account is
 installed is the build's to find out, in the image: it resolves the name there,

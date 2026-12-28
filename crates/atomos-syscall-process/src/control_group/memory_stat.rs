@@ -42,7 +42,7 @@ pub fn reclaimable(text: &str) -> Result<u64, Error> {
 #[cfg(test)]
 mod tests {
     //! The reader held to the kernel's documented format, by partition, by
-    //! a group's file as a build machine wrote it, and by property.
+    //! a group's file as a build host wrote it, and by property.
 
     use proptest::prelude::*;
 

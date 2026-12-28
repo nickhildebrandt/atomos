@@ -33,7 +33,7 @@
   - [Add a module](guides/building/add-a-module.md)
   - [Give accounts their subordinate ids](guides/building/give-accounts-subordinate-ids.md)
 - [Installing and delivering](guides/installing/index.md)
-  - [Write a boot medium](guides/installing/write-a-boot-medium.md)
+  - [Write an installation medium](guides/installing/write-an-installation-medium.md)
   - [Install on a machine](guides/installing/install-on-a-machine.md)
   - [Install beside another system](guides/installing/install-beside-another-system.md)
   - [Deliver a virtual machine](guides/installing/deliver-a-virtual-machine.md)

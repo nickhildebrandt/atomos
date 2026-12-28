@@ -967,7 +967,7 @@ mod tests {
     const CAMERA: &[u8] = include_bytes!("../../tests/fixtures/fold/camera.pot");
 
     /// The 51 messages train D's pick of ddb9b55090c lost, as clarity
-    /// round 15 counted them on a build machine with a reader of its own
+    /// round 15 counted them on a build host with a reader of its own
     /// (~/tcc/offload-logs/clarity-r15/own-captures/lost2-run.log).
     const LOST_AT_D: [(Option<&str>, &str); 51] = [
         (Some("quality step"), "Best"),

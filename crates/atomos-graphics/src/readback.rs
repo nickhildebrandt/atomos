@@ -42,7 +42,7 @@
 //! **Why a thread and not a sync file.** `EGL_ANDROID_native_fence_sync`
 //! turns a fence into a descriptor the loop could poll itself, but Mesa's
 //! software rasteriser does not have it (measured on Mesa 25.0.7's
-//! llvmpipe, which every build machine and the desktop's QEMU machine
+//! llvmpipe, which every build host and the desktop's QEMU machine
 //! draw with, 2026-12-24), while `EGL_KHR_fence_sync`, core in EGL 1.5,
 //! which this crate already requires, every driver has. One way, on every
 //! machine.

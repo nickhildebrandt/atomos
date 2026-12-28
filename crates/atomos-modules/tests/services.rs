@@ -380,7 +380,7 @@ fn each_port_of_a_service_is_opened_from_its_network_alone_with_a_ceiling_per_cl
 }
 
 /// `built`'s unit for `name`, in a directory of its own for systemd to
-/// read, its program `program` -- the build machine's own, where systemd
+/// read, its program `program` -- the build host's own, where systemd
 /// asks that the program is there: the directory, and the unit's file.
 fn unit_file(
     built: &common::Built,

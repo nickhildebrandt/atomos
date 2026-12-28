@@ -1,5 +1,5 @@
 # office -- a project whose builds alone may keep eighty gibibytes of the
-# build machine's cache.
+# build host's cache.
 
 name: office
 

@@ -275,7 +275,7 @@ pub fn managed(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<M
 
 impl Project {
     /// The plane's place on its own terms: a single machine of the
-    /// project's -- never a class, whose devices are any number, nor a
+    /// project's -- never a class, whose machines are any number, nor a
     /// router pair, whose two members would be two planes.
     pub(super) fn check_plane(&self, path: &str) -> Result<(), Error> {
         let Some(plane) = &self.plane else {
@@ -308,7 +308,7 @@ impl Project {
                 ),
                 format!("{:?}, a class", named.value),
                 "the plane runs on one machine, with its own keys in its own TPM: a class's \
-                 devices are any number",
+                 machines are any number",
             )),
             Instances::Pair => Err(refused(
                 path,

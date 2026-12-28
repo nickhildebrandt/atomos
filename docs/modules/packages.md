@@ -37,7 +37,7 @@ installs packages writes anywhere, so a file copied into a directory a package
 made, or a service running a program a package installed, comes after it.
 
 What it needs at build time is what apt needs: the Debian mirror, reachable from
-the build machine, and a sandbox to run in.
+the build host, and a sandbox to run in.
 
 ## Declared ports
 

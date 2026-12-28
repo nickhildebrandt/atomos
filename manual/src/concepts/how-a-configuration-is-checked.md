@@ -28,7 +28,7 @@ configuration
 language](the-configuration-language.md#variables-filled-before-the-file-is-read)
 explains.
 
-The checks then run at three levels:
+The checks then run in three passes:
 
 - **Syntax**: each declaration is valid on its own terms. The file reads,
   every field exists, and every value is of its field's kind.
@@ -250,7 +250,7 @@ machine is bound by the file that names it.
 
 A class binds its networks in its file by the PCI slot its network cards
 are in, as udev names the slot, such as `pci-0000:00:10.0`, which every
-device of the class has alike. It never binds one by a card's hardware
+machine of the class has alike. It never binds one by a card's hardware
 address, which belongs to one device alone. A machine that is installed
 leaves what its file does not bind to its settings file, which the
 installer writes.

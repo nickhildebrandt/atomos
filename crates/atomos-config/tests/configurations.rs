@@ -417,7 +417,7 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
             acknowledged(
                 &machine(&finding.path),
                 &finding.warning,
-                "versions reach it by its installer stick alone, the test's own answer",
+                "versions reach it by its installation medium alone, the test's own answer",
             );
         }
         as_admitted(&name, &shown, &left);

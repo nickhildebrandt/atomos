@@ -344,7 +344,7 @@ console. Read what its console says, then:
 2. Start the version before from the boot menu, where the machine took an
    update: the previous version is still there, unchanged.
 3. Build the configuration with its network corrected, and install the
-   machine again from its installer medium.
+   machine again from its installation medium.
 
 ## The vault belongs to the owners
 

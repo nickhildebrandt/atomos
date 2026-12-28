@@ -23,7 +23,7 @@ written while one stands (`updates:unpinned`). systemd-boot 257 folds such a
 name to small letters and keeps a counted file's case in its entry, so a
 version written in capitals could not be named while on trial
 ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
-amended 2026-12-25). Without a Management Server, an administrator's
+amended 2026-12-25). Where the project has no Management Plane, an administrator's
 [`atomos publish`](../../manual/src/concepts/updates-and-boot-assessment.md#writing-an-update) pushes it to the machine over mutual TLS, hop by hop
 along its chain of generations, each hop waited for until the machine runs
 it and marked it good. What it hands the machine's writer, file by
@@ -278,7 +278,7 @@ is warned of
 Written empty, `updates.reachable_from: []`, is a machine that must not
 be reachable: nothing of the push is built -- no receiver, no socket, no
 writer started for one, no report, no account, no opening
--- and a version reaches it by its installer stick alone. That weakens it,
+-- and a version reaches it by its installation medium alone. That weakens it,
 every fix waiting for somebody at it: the warning
 [`updates-by-stick-alone`](../warnings/updates-by-stick-alone.md), until
 the configuration acknowledges it with why. Where nothing could be
@@ -290,7 +290,7 @@ A class (`instances: many`) runs no receiver: its devices would answer with
 one key between them, which a stolen one would give away for every other
 ([`unbuilt-receiver`](../warnings/unbuilt-receiver.md)), and
 `updates.reachable_from` is refused there. Its devices take their versions
-by their installer stick, or from a Management Server once there is one,
+by their installation medium, or from a Management Server once there is one,
 until each has a key of its own (M18.32).
 
 With a Management Server (M9.2), a machine runs no receiver at all --
@@ -695,7 +695,7 @@ one, which waits as a machine whose servers do not answer.
 **A machine without a vault is pushed nothing.** Nothing gives its receiver
 the key the project made, so no receiver runs, and `atomos publish` refuses
 it, naming why ([`unbuilt-receiver`](../warnings/unbuilt-receiver.md)).
-Update it by its installer stick. A vault opens at boot however it opens,
+Update it by its installation medium. A vault opens at boot however it opens,
 the TPM's too ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
 
 **Nothing is written while the boot loader is pinned.** Where

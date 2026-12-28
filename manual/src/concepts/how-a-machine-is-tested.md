@@ -127,7 +127,7 @@ elsewhere the test says that it boots one.
 
 Some of the project's own tests need content from the project: a request's
 `body`, or the `files` a test places on the machine. The test reads each
-from the build machine before anything boots, relative to the file that
+from the build host before anything boots, relative to the file that
 names the test: the machine's file, or the project file for a test the
 project file holds.
 
@@ -216,7 +216,7 @@ The machine under test gets the hardware its image expects:
   that runs the atomos Management Plane, gets that floor's memory, and a
   blank NVMe disk of the floor's size beside its own.
   `--memory` sets another amount.
-- **The processor of the build machine**, with KVM.
+- **The processor of the build host**, with KVM.
 - **The screen and the serial lines a machine of its kind has.** Every
   machine of the project gets a display adapter, whatever shows on its
   screen, as the machine it stands for has a screen. Its first serial line
@@ -363,7 +363,7 @@ wrapped with, under another wrapping.
 The copy is laid over the vault the image carries, in the test's archive.
 The machine is handed the run's passphrase as its hypervisor would hand it
 the operator's: as the credential `atomos.vault`, from a file only you can
-read and never on QEMU's command line, which every user of the build machine
+read and never on QEMU's command line, which every user of the build host
 can read. Or the passphrase is typed at its console each time the machine
 asks. Which of the two the image expects, it carries in what it expects of
 the world.
@@ -576,7 +576,7 @@ what it disturbs:
 
 | Disturbance | What is done | To which machine |
 | --- | --- | --- |
-| `time` | The long run: the machine is left to itself for 45 minutes of the build machine's time, which is some eight hours of its own; then every claim is asked again (see [the long run](#the-long-run-on-the-virtual-clock)) | A machine on the virtual clock |
+| `time` | The long run: the machine is left to itself for 45 minutes of the build host's time, which is some eight hours of its own; then every claim is asked again (see [the long run](#the-long-run-on-the-virtual-clock)) | A machine on the virtual clock |
 | `delay` | Every frame on every wired segment it is on is held 75 ms and up to 50 ms more while every claim is asked; then the links are cleared and every claim is asked again (see [a degraded link](#a-degraded-link)) | A machine on a wire; its WLANs are not degraded |
 | `loss` | Every frame on every wired segment it is on is lost with a chance of one in a hundred while every claim is asked; then the links are cleared and every claim is asked again | A machine on a wire; its WLANs are not degraded |
 | `cables` | Every cable is pulled out, and plugged back after ten seconds | Every machine |
@@ -653,7 +653,7 @@ segment of it where other machines of the project share the network, one
 of two ports where only the prober is beside the machine, and a port
 patched into the provider's end where a provider stands on the network.
 `delay` and `loss` degrade the links of all of them at once, inside that
-switch, with no `tc netem` and no other program of the build machine's.
+switch, with no `tc netem` and no other program of the build host's.
 
 Every claim of both machines, the project's own tests among them, is asked
 **while** the links are degraded, as after any other disturbance. Then the
@@ -735,12 +735,12 @@ as leaving the variable out, and any other value is refused.
 The prober keeps the real clock whatever is chosen. On the virtual clock no
 clock outside the machine keeps its time, which leaps while it idles, so the
 world keeps the machine's time: the test reads from the machine's QEMU how
-far the machine is behind the build machine, and gives the prober that
+far the machine is behind the build host, and gives the prober that
 time, which its time servers serve and by which a DHCP flood's budget is
 counted.
 
 The `time` disturbance runs only on the virtual clock. It leaves the machine
-to itself for 45 minutes of the build machine's time, which is some eight
+to itself for 45 minutes of the build host's time, which is some eight
 hours of the machine's own, with the periods of what it renews shortened,
 so that its keyring renews its intermediate certificate every hour. Then
 every claim is asked again.
@@ -815,8 +815,8 @@ of its code ran. Once every claim was asked, the machine's daemon stops
 each service -- the runtimes write as their process exits -- and what the
 runtime wrote of the scripts at the places the machine's `files:` entries
 fill is converted in the machine, where its sources are, and read on the
-build machine by atomos's own LCOV reader. atomos runs no coverage tool on
-the build machine.
+build host by atomos's own LCOV reader. atomos runs no coverage tool on
+the build host.
 
 Of what a service ran, the **project's own files** count. Each path on the
 machine is mapped to the project's by the machine's `files:` entries -- a

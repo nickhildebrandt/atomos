@@ -293,7 +293,7 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
             ])
             // The image's programs laid over the machine's first; /var/log
             // its own as well: a journal kept on a pool is written there,
-            // and never into the build machine's.
+            // and never into the build host's.
             .arg(format!(
                 "{}; mount -t tmpfs atomos /run && mount -t tmpfs atomos /var/log && mount -t \
                  tmpfs atomos /etc/systemd && mkdir /etc/systemd/journald.conf.d && cp \

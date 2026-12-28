@@ -1207,7 +1207,7 @@ mod tests {
 
     #[test]
     fn a_renderer_says_whether_it_draws_in_software_as_its_name_says() {
-        // The build machines have no GPU: the surfaceless display draws with
+        // The build hosts have no GPU: the surfaceless display draws with
         // Mesa's software rasteriser, which its name says.
         let renderer = renderer();
         let name = renderer.name().to_owned();
@@ -1218,7 +1218,7 @@ mod tests {
         );
         assert!(
             renderer.is_software(),
-            "a build machine draws in software: {name}"
+            "a build host draws in software: {name}"
         );
     }
 

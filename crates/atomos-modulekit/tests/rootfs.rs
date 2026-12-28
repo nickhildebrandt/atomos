@@ -1043,7 +1043,7 @@ fn an_empty_image_is_empty() {
 )]
 fn a_tree_from_outside_is_held_to_what_a_module_is_held_to() {
     // A layer is somebody else's tar file, and the tree is written out onto
-    // the build machine as it stands: a name with `..` in it, a file below a
+    // the build host as it stands: a name with `..` in it, a file below a
     // link, a hard link to something that is not there would each be written
     // somewhere the tree does not describe.
     let link = |target: &str| Entry {

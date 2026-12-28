@@ -13,7 +13,7 @@ bound, and for handing the disk back.
 
 ## Before you begin
 
-- atomos on the build machine, and the cache it builds with: `~/.cache/atomos`,
+- atomos on the build host, and the cache it builds with: `~/.cache/atomos`,
   or `$XDG_CACHE_HOME/atomos`, or the directory you give `--cache`. It is on
   a disk of the machine's own -- ext4, XFS, Btrfs, ZFS or tmpfs, never NFS or
   a FUSE filesystem -- and belongs to the account that builds: atomos
@@ -49,7 +49,7 @@ $ atomos cache show --cache cache
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-On a build machine each place says how much is **kept**, because a root
+On a build host each place says how much is **kept**, because a root
 reaches it or a running build holds it; how much was **used lately**, within
 the hour, and is kept for that; and what **the next collection takes**.
 Each root is a record a build wrote, with how many entries it reaches, how

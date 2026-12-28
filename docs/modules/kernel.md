@@ -71,7 +71,7 @@ each release under `/usr/lib/modules`:
   blocklist names every module that depends on one it names, and a kernel
   that grew a new one is found at the build, not on a machine that cannot
   load it. The reader (`atomos_kernel_modules::modinfo`) is held to kmod's
-  `modinfo` over every module of the build machine's kernel, and fuzzed
+  `modinfo` over every module of the build host's kernel, and fuzzed
   (`read_modinfo`).
 
 - **No blocked module is built into the kernel**, as `modules.builtin` lists
@@ -179,7 +179,7 @@ is asked and, in one case, plays the hook that makes an initramfs anyway:
 | `a_list_of_modules_built_in_that_is_not_depmod_s_refuses_the_image` | L1 | A `modules.builtin` not of depmod's form, read by the one reader of the kernel's module files, stops it, naming the file and the line |
 | `a_module_s_name_and_needs_are_read_from_its_modinfo`, `what_is_no_module_s_object_is_refused_for_what_it_lacks` | L1 | The `.modinfo` reader: names and needs, extended section numbering, and every way an object is cut short or lies |
 | two property tests | L1 | No bytes, and no changed byte of a module, make the reader panic or name an empty module |
-| `every_module_of_the_running_kernel_is_read_as_modinfo_reads_it` | L2 oracle | Every module of the build machine's kernel read as kmod's `modinfo` reads it |
+| `every_module_of_the_running_kernel_is_read_as_modinfo_reads_it` | L2 oracle | Every module of the build host's kernel read as kmod's `modinfo` reads it |
 
 The claims made about this, answered on the booted machine -- the
 revision on every machine, the packages where the machine takes them, said

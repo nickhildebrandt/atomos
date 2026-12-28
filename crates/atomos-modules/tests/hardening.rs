@@ -1234,7 +1234,7 @@ fn udf_is_laid_under_every_signature_libblkid_finds_a_filesystem_as() {
 /// it and so never refuses it by name (`module_blacklist=`) -- its own
 /// `modules.builtin` says what is.
 ///
-/// Against the build machine's own kernel, which is only meaningful on a machine
+/// Against the build host's own kernel, which is only meaningful on a machine
 /// that is Debian stable itself (§12c), like the package-name oracle.
 #[test]
 #[ignore = "an oracle: needs a Debian kernel's module tree, and the mechanism stage runs it"]

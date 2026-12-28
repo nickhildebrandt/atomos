@@ -415,7 +415,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             image: "gw".to_owned(),
             mode: asked.mode,
         }))
-        // The build machine names the test archive its mirror of Debian's.
+        // The build host names the test archive its mirror of Debian's.
         .reaching(Setting {
             named: [("debian".to_owned(), asked.root)].into(),
             country: None,

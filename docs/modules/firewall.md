@@ -147,7 +147,7 @@ Fields elsewhere in the configuration reach the ruleset too:
 | `networks[].name` | The interface name every rule matches on. A settings file, a `socket:` or the installer binds it to a device ([Q-034](../QUESTIONS.md), Q-119) |
 | `networks[].role: provider` | The resolver and the clock are reachable from that network |
 | `networks[].dhcp` | DHCP is reachable from that network as well — only where there is a pool to hand out |
-| `networks[].internet` | `outbound` or `exposed`: a route *to* this network masquerades on the way out. `outbound`: every opening on it is accepted from the network's own subnet -- its `range`, or a fixed address's -- and, where IPv6 is on, IPv6 link-local alone (Q-330). `exposed`: IPv6 is never on there (F06) |
+| `networks[].internet` | `outbound` or `exposed`: a route *to* this network masquerades on the way out. `outbound`: every opening on it is accepted from the network's own subnet -- its `range`, or a static address's -- and, where IPv6 is on, IPv6 link-local alone (Q-330). `exposed`: IPv6 is never on there (F06) |
 | `networks[].role: consumer`, no route from or to it, `internet` not `exposed` | IPv6 is taken on it, as IPv4 is (A-6, [below](#ipv6-where-the-machine-joins-a-network)); on every other interface it is dropped |
 | `networks[].range` | The subnet an opening on a network whose `internet` is `outbound` is accepted from, where the machine takes its address by DHCP |
 | `networks[].rate`, `networks[].upload`, `networks[].download` | A named limit each way, `network.<network>.<way>`, on what every route from the network carries taken together, on its provider (roadmap M5.64) |
@@ -312,7 +312,7 @@ iifname "private" oifname "private" update @network.private.peer_attempts { ip s
   through to it (`atomos_config::openings::hairpins`,
   the one list the ruleset and its claims are written from). A machine that
   opens something to such a network with no address of its own there -- a
-  class's devices, a machine on DHCP -- is refused: the provider could not
+  class's machines, a machine on DHCP -- is refused: the provider could not
   name it, and the opening would answer nobody.
 - **The rest is dropped and counted.** Each client that sends a peer what
   nothing lets through is kept in `network.<network>.peer_attempts`, with a
@@ -385,7 +385,7 @@ And what the rest of the ruleset holds to:
 
 - **No rule names a public address of this machine.** A rule that named one
   would be stale the moment the address moved. Rules name interfaces; the
-  fixed address a network has on this machine is written down where a tunnel
+  static address a network has on this machine is written down where a tunnel
   shares it -- one
   beside the network's wire, or a link between sites, whose other end's echo
   is let in from its address there to this end's.
@@ -1082,7 +1082,7 @@ divides it, a set's addresses in ascending order.
   would be a second way of segmenting beside the networks. A device is on the
   network its 802.1X certificate or its port puts it on; a class of devices
   that needs other rules is a network of its own, as the printers are below.
-  A fixed address or a reservation for a device that runs no atomos image is
+  A static address or a reservation for a device that runs no atomos image is
   the device directory's, at run time, and not this file's: `atomos device`
   assigns it ([roadmap M18.33](../planning/roadmap.md)), which is not built
   yet. Until it is, such a device takes an address outside the network's pool

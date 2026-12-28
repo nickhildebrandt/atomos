@@ -6,7 +6,7 @@
 //! in `crates/atomos-accounts/data/sssd/debian-13.tsv` and read
 //! there by the reader's tests and the fuzz target's seeds.
 //!
-//! A throwaway machine, never a build machine itself (the coordinator,
+//! A throwaway machine, never a build host itself (the coordinator,
 //! 2026-12-28): Debian 13's own cloud image as Debian publishes it -- its
 //! digest pinned, fetched through the engine's own verified download --
 //! under Secure Boot with Microsoft's UEFI CAs in its db. What the test

@@ -207,7 +207,7 @@ fn cluster(config: &Config) -> Vec<Decision> {
             .to_owned()
         } else {
             "the site's `cluster` block names this machine, and every member is on that network \
-             at a fixed address"
+             at a static address"
                 .to_owned()
         },
     }];
@@ -265,10 +265,10 @@ fn velocity_brake(config: &Config) -> Option<Decision> {
         ),
         because: if published.brake == atomos_brake::limits::Limits::default() {
             "the machine takes updates, and the project's file writes no brake limits: atomos's \
-             defaults (decision 0097)"
+             standard limits (decision 0097)"
         } else {
-            "the machine takes updates, under the project's brake block over atomos's defaults \
-             (decision 0097)"
+            "the machine takes updates, under the project's brake block over atomos's standard \
+             limits (decision 0097)"
         }
         .to_owned(),
     })
@@ -297,7 +297,7 @@ fn plane(config: &Config) -> Option<Decision> {
 }
 
 /// The machine's host name, which no file writes: its name in the project,
-/// and for a class's device the digits of its machine ID after it (Q-273).
+/// and for a class's machine the digits of its machine ID after it (Q-273).
 fn host_name(config: &Config) -> Decision {
     let host = config.host_name();
     match config.device_of() {
@@ -305,7 +305,7 @@ fn host_name(config: &Config) -> Decision {
             about: "host name",
             decided: format!("{class}-<the first eight digits of its machine ID>"),
             because: format!(
-                "{class} is a class, `instances: many`: each device is named at its first boot, \
+                "{class} is a class, `instances: many`: each machine is named at its first boot, \
                  apart from the others"
             ),
         },
@@ -380,7 +380,7 @@ fn way_out(config: &Config) -> Option<Decision> {
             .as_ref()
             .is_some_and(|internet| crate::schema::at(internet) == derived.at)
     })?;
-    // A fixed address there is given its router, the provider, with it.
+    // A static address there is given its router, the provider, with it.
     let router = network
         .gateway
         .as_ref()
@@ -885,8 +885,9 @@ fn persistence(config: &Config) -> Decision {
         about: "persistence",
         decided: "none: a stateless image".to_owned(),
         because: format!(
-            "{named} declares no pool, so {kept}, no installer is needed, and the checks an \
-             installer makes of the hardware do not run"
+            "{named} declares no pool, so {kept}, and {} creates none when it installs the \
+             machine (Q-370 as amended)",
+            atomos_terms::ATOMOS_SETUP
         ),
     }
 }
