@@ -108,6 +108,7 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
             "atomos-power",
             "atomos-node-health",
             "atomos-hotplug",
+            "atomos-resident",
         ],
     );
     let keys = at.join("atomos.project.keys/gw");
