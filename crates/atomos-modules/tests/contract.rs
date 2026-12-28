@@ -756,22 +756,38 @@ const ROWS: &[Row] = &[
 /// beside their code too, where a program a module writes is run by its
 /// tests -- the settings', the acceptance tests'.
 fn sources() -> String {
-    // Each by its path, which ci/affected.py reads (M0.27).
+    // Each by its path, which ci/affected.py reads (M0.27). The crate's own
+    // tests are read whole, every directory below `tests` with them, so
+    // that a test file split into a directory of its own stays read.
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = String::new();
-    for directory in [
+    let mut directories: Vec<std::path::PathBuf> = [
         "src",
         "src/backup",
         "src/backup/programs",
-        "tests",
-        "tests/common",
         "../atomos-settings/tests",
         // The cluster's authorities, held to OpenSSL where they are made.
         "../atomos-vault/tests",
         "../atomos-cli/tests",
         "../atomos-cli/tests/qemu",
-    ] {
-        for entry in std::fs::read_dir(here.join(directory))
+    ]
+    .into_iter()
+    .map(|directory| here.join(directory))
+    .collect();
+    let mut below = vec![here.join("tests")];
+    while let Some(directory) = below.pop() {
+        for entry in std::fs::read_dir(&directory)
+            .expect("a directory of tests")
+            .flatten()
+        {
+            if entry.file_type().expect("its type").is_dir() {
+                below.push(entry.path());
+            }
+        }
+        directories.push(directory);
+    }
+    for directory in directories {
+        for entry in std::fs::read_dir(&directory)
             .expect("a directory of tests")
             .flatten()
         {
