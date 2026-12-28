@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The verbs a claim's script reads the journal by, run as a script runs
+//! The commands a claim's script reads the journal by, run as a script runs
 //! them -- `atomos-testd journal-cursor`, `journal-says` and `read-journal`
 //! -- each over a stand-in for `journalctl`, first on the path, that says
-//! what a journal of the test's says: never the machine's own.
+//! what a journal of the test's says: never the machine's own. Words its
+//! tree refuses are refused in GNU's words with the usage status, 2.
 
 use atomos_testkit::run::Run;
 
@@ -44,17 +45,33 @@ impl Journal {
     /// `atomos-testd` run with `arguments`: whether it ended with 0, and
     /// what it printed and complained of.
     fn asked(&self, arguments: &[&str]) -> (bool, String, String) {
-        let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
+        let (status, printed, said) = self.ended(arguments);
+        (status == Some(0), printed, said)
+    }
+
+    /// `atomos-testd` run with `arguments`: its exit status, and what it
+    /// printed and complained of.
+    fn ended(&self, arguments: &[&str]) -> (Option<i32>, String, String) {
+        let out = Run::new(PROGRAM)
             .args(arguments)
             .env("PATH", &self.path)
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         (
-            out.status.success(),
+            out.status.code(),
             String::from_utf8_lossy(&out.stdout).into_owned(),
             String::from_utf8_lossy(&out.stderr).into_owned(),
         )
     }
+}
+
+/// The program.
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-testd");
+
+/// What the program says to words of `command` its tree refuses for
+/// `why`: GNU's line, and its pointer to the command's help.
+fn refused(command: &str, why: &str) -> String {
+    format!("{PROGRAM}: {why}\nTry '{PROGRAM} {command} --help' for more information.\n")
 }
 
 #[test]
@@ -77,9 +94,14 @@ fn journal_cursor_prints_where_the_journal_ends_and_fails_where_it_cannot_say() 
         late.asked(&["journal-cursor"]),
         (true, "after the late line\n".to_owned(), String::new())
     );
-    let (worked, printed, said) = journal.asked(&["journal-cursor", "--boot"]);
-    assert!(!worked && printed.is_empty(), "{printed}");
-    assert_eq!(said, "journal-cursor: journal-cursor takes no arguments\n");
+    assert_eq!(
+        journal.ended(&["journal-cursor", "--boot"]),
+        (
+            Some(2),
+            String::new(),
+            refused("journal-cursor", "unrecognized option '--boot'")
+        )
+    );
 
     let none = Journal::saying("echo 'a line'");
     let (worked, printed, said) = none.asked(&["journal-cursor"]);
@@ -107,11 +129,14 @@ fn journal_says_holds_quietly_where_the_line_is_there_and_says_why_where_it_is_n
         ),
         "{said}"
     );
-    let (worked, _, said) = journal.asked(&["journal-says", "--line", "kept 1234", "--boot", "-o"]);
-    assert!(!worked);
-    assert!(
-        said.contains("no -- before journalctl's arguments"),
-        "{said}"
+    // journalctl's words not after `--` are read as the daemon's own.
+    assert_eq!(
+        journal.ended(&["journal-says", "--line", "kept 1234", "--boot", "-o"]),
+        (
+            Some(2),
+            String::new(),
+            refused("journal-says", "unrecognized option '--boot'")
+        )
     );
 }
 
@@ -119,7 +144,7 @@ fn journal_says_holds_quietly_where_the_line_is_there_and_says_why_where_it_is_n
 fn read_journal_prints_a_whole_read_as_journalctl_did_and_nothing_of_one_that_never_was() {
     let journal = Journal::saying("echo \"read with $*\"; echo 'a warning' >&2");
     assert_eq!(
-        journal.asked(&["read-journal", "--boot", "--output=cat"]),
+        journal.asked(&["read-journal", "--", "--boot", "--output=cat"]),
         (
             true,
             "read with --boot --output=cat\n".to_owned(),
@@ -131,7 +156,7 @@ fn read_journal_prints_a_whole_read_as_journalctl_did_and_nothing_of_one_that_ne
         "[ \"$1\" = --sync ] && exit 0; echo 'No journal files were found.' >&2; exit 1",
     );
     assert_eq!(
-        failing.asked(&["read-journal", "--boot"]),
+        failing.asked(&["read-journal", "--", "--boot"]),
         (
             false,
             String::new(),
@@ -144,7 +169,7 @@ fn read_journal_prints_a_whole_read_as_journalctl_did_and_nothing_of_one_that_ne
     let unsynchronised = Journal::saying(
         "[ \"$1\" = --sync ] && { echo 'Failed to connect' >&2; exit 1; }; echo 'a line'",
     );
-    let read = unsynchronised.asked(&["read-journal", "--boot"]);
+    let read = unsynchronised.asked(&["read-journal", "--", "--boot"]);
     if atomos_syscall::process::geteuid().is_root() {
         assert_eq!(
             read,
@@ -160,7 +185,7 @@ fn read_journal_prints_a_whole_read_as_journalctl_did_and_nothing_of_one_that_ne
         assert_eq!(read, (true, "a line\n".to_owned(), String::new()));
     }
 
-    let (worked, printed, said) = Journal::nowhere().asked(&["read-journal", "--boot"]);
+    let (worked, printed, said) = Journal::nowhere().asked(&["read-journal", "--", "--boot"]);
     assert!(!worked && printed.is_empty(), "{printed}");
     assert!(
         said.starts_with("read-journal: journalctl could not be run: "),
@@ -169,7 +194,7 @@ fn read_journal_prints_a_whole_read_as_journalctl_did_and_nothing_of_one_that_ne
 
     let skipping =
         Journal::saying("echo 'a line'; echo 'Journal file x is truncated, ignoring file.' >&2");
-    let (worked, printed, said) = skipping.asked(&["read-journal", "--boot"]);
+    let (worked, printed, said) = skipping.asked(&["read-journal", "--", "--boot"]);
     assert!(!worked && printed.is_empty(), "{printed}");
     assert!(
         said.starts_with(
