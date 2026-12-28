@@ -103,7 +103,11 @@ convertible devices' are, is shown and recorded upright.
 
 Choose the third mode at the bottom, the QR code. Hold a code in front of
 the camera: once it is read, a panel shows what it says. The copy button
-beside it copies it as it is, such as the details of a Wi-Fi network. The
+beside it copies it as it is, such as the details of a Wi-Fi network. A
+Wi-Fi network's code holds its password, and a code for a sign-in app
+(`otpauth:`) holds the key that makes its one-time codes, so Camera
+copies these marked as secret: they paste as any text but are never kept
+in a clipboard history ([Copying a secret](shell.md#copying-a-secret)). The
 button that opens a link is offered only for a web address (`http` or
 `https`), and opens it in your browser only when you press it: nothing a code says is
 ever opened by itself, since anyone can print a code. A web address with
