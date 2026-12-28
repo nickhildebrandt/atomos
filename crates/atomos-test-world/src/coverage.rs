@@ -19,7 +19,7 @@
 //! An answer is either the service's coverage as an LCOV tracefile, a line
 //! of it after each `+`, and then how many lines and bytes it said, or no
 //! coverage and why. Each line of the tracefile and each reason is escaped as
-//! a field of the claims file is ([`crate::escape`]), so that no path or
+//! a field of the claims file is ([`atomos_tsv::escape`]), so that no path or
 //! function's name breaks the line. Its count lets a reader tell an answer
 //! whole from one a line of which is missing or not the one written -- a
 //! line the daemon's writer left out, say (`TESTD unsent`) -- what a
@@ -90,7 +90,7 @@ pub fn asked(unit: &str, places: &[String]) -> String {
     let mut line = format!("{WORD} {unit}");
     for place in places {
         line.push('\t');
-        line.push_str(&crate::escape(place));
+        line.push_str(&atomos_tsv::escape(place));
     }
     line
 }
@@ -107,7 +107,7 @@ pub fn read_ask(line: &str) -> Option<Ask> {
     }
     let places = fields
         .map(|field| {
-            let place = crate::unescape(field);
+            let place = atomos_tsv::unescape(field).ok()?.into_owned();
             place.starts_with('/').then_some(place)
         })
         .collect::<Option<Vec<_>>>()?;
@@ -130,7 +130,7 @@ pub fn recorded(unit: &str, tracefile: &str) -> Vec<String> {
             format!(
                 "{}{WORD} {unit} {LINE}{}",
                 crate::answer::PREFIX,
-                crate::escape(line)
+                atomos_tsv::escape(line)
             )
         })
         .collect();
@@ -149,7 +149,7 @@ pub fn unrecorded(unit: &str, why: &str) -> String {
     format!(
         "{}{WORD} {unit} {UNRECORDED}{}",
         crate::answer::PREFIX,
-        crate::escape(why)
+        atomos_tsv::escape(why)
     )
 }
 
@@ -244,12 +244,25 @@ fn said<'a>(line: &'a str, unit: &str) -> Option<Said<'a>> {
     let begins = format!("{}{WORD} {unit} ", crate::answer::PREFIX);
     let rest = line.strip_prefix(&begins)?;
     if let Some(text) = rest.strip_prefix(LINE) {
-        Some(Said::Line(crate::unescape(text)))
+        atomos_tsv::unescape(text)
+            .ok()
+            .map(|text| Said::Line(text.into_owned()))
     } else if let Some(count) = rest.strip_prefix(RECORDED) {
         Some(Said::Recorded(count))
     } else {
-        rest.strip_prefix(UNRECORDED)
-            .map(|why| Said::Unrecorded(crate::unescape(why)))
+        // A reason whose escape does not read is said as written, never
+        // taken for an answer not given yet.
+        rest.strip_prefix(UNRECORDED).map(|why| {
+            Said::Unrecorded(atomos_tsv::unescape(why).map_or_else(
+                |unknown| {
+                    format!(
+                        "{why} (as written: its escape {} is none of the one escape's four)",
+                        unknown.written()
+                    )
+                },
+                std::borrow::Cow::into_owned,
+            ))
+        })
     }
 }
 
@@ -323,6 +336,14 @@ mod tests {
             ))
         );
         assert_eq!(read(&said, "c.service"), None, "never asked");
+        // A reason whose escape does not read: the answer, said as written.
+        let garbled = unrecorded("d.service", "none").replace("none", "n\\qone");
+        assert_eq!(
+            read(&garbled, "d.service"),
+            Some(Answered::Unrecorded(
+                "n\\qone (as written: its escape \\q is none of the one escape's four)".to_owned()
+            ))
+        );
         assert_eq!(read(&said[..40], "a.service"), None, "not ended yet");
         // A line is the answer's where it begins with its words: the same
         // words after the journal's, as a console showed them, are none.
@@ -443,6 +464,8 @@ mod tests {
             "coverage a.service\tsrv",
             "coverages a.service",
             "ask a.service",
+            // An escape none of the one escape's four: no place guessed.
+            "coverage a.service\t/srv/\\q",
         ] {
             assert_eq!(read_ask(line), None, "{line:?}");
         }

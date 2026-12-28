@@ -46,7 +46,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_tsv::{Fields, Form, Refused};
+use atomos_tsv::{Fields, Form};
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_rust, is_test, place};
@@ -397,7 +397,7 @@ fn listed(tree: &Tree) -> Result<(BTreeMap<String, Row>, Vec<Finding>), Finding>
         .map_err(|why| whole(format!("is no text the rule can read ({why})")))?;
     LISTED
         .declared(text)
-        .map_err(|undeclared| whole(atomos_error::said(&undeclared)))?;
+        .map_err(|undeclared| Finding::undeclared(LIST, ID, &undeclared))?;
     let mut crates: BTreeMap<String, Row> = BTreeMap::new();
     let mut findings = Vec::new();
     for row in LISTED.rows(text) {
@@ -415,7 +415,7 @@ fn listed(tree: &Tree) -> Result<(BTreeMap<String, Row>, Vec<Finding>), Finding>
                     .then(|| (directory.to_owned(), types));
                 (line, read)
             }
-            Err(Refused { line, .. }) => (line, None),
+            Err(refused) => (refused.line(), None),
         };
         match read {
             Some((directory, types)) => crates
@@ -576,7 +576,7 @@ fn unbounded(tree: &Tree) -> Result<(Unbounded, Vec<Finding>), Finding> {
         .map_err(|why| at(0, format!("is no text the rule can read ({why})")))?;
     UNBOUNDED_LISTED
         .declared(text)
-        .map_err(|undeclared| at(0, atomos_error::said(&undeclared)))?;
+        .map_err(|undeclared| Finding::undeclared(UNBOUNDED, ID, &undeclared))?;
     for row in UNBOUNDED_LISTED.rows(text) {
         match row {
             Ok(Fields {
@@ -591,8 +591,8 @@ fn unbounded(tree: &Tree) -> Result<(Unbounded, Vec<Finding>), Finding> {
                     line,
                 );
             }
-            Ok(Fields { line, .. }) | Err(Refused { line, .. }) => findings.push(at(
-                line,
+            unread => findings.push(at(
+                unread.map_or_else(|refused| refused.line(), |fields| fields.line),
                 "is no row of the list: a crate's directory, a tab, `<Type>::<function>`, a tab, \
                  then why"
                     .to_owned(),
@@ -1143,7 +1143,8 @@ mod tests {
                 ),
             ]),
             [format!(
-                "{UNBOUNDED}:0:0: declares the columns `crate name why`, where its reader reads \
+                "{UNBOUNDED}:2:12: line 2, column 12 declares the columns `crate name why`, where \
+                 its reader reads \
                  `crate function why` {rule}"
             )]
         );
@@ -1249,10 +1250,11 @@ mod tests {
             ]),
             [row(
                 0,
-                "line 0 declares no kind: write `# kind: data` (each row a fact a rule needs, \
+                "the table declares no kind: write `# kind: data` (each row a fact a rule needs, \
                  with why) or `# kind: exceptions` (each row a breach: a debt or the owner's \
                  grant) before its first row, with `# columns:` beside it, and in its prose why \
-                 (CONTRIBUTING \u{a7}10); line 0 declares no columns: write `# columns:` and its \
+                 (CONTRIBUTING \u{a7}10); the table declares no columns: write `# columns:` and \
+                 its \
                  rows' columns, a tab before each -- a name, `#<unit>` for a figure, `[key:]` for \
                  one a row may have, and `why` -- before its first row, as \
                  `# columns:<TAB>path<TAB>why` (CONTRIBUTING \u{a7}10)"

@@ -803,9 +803,9 @@ pub enum Unlisted {
     Misread {
         /// The line, from one.
         line: usize,
-        /// Why.
+        /// Why, where in the line.
         #[source]
-        why: atomos_tsv::list::Misread,
+        why: atomos_tsv::Refused,
     },
     /// A row that is no debt.
     #[error(
@@ -838,8 +838,11 @@ pub fn listed(text: &str, prefix: &str) -> Result<Vec<String>, Unlisted> {
     let declaration =
         atomos_tsv::list::declaration(text, &GAPS_COLUMNS).map_err(Unlisted::Undeclared)?;
     let (rows, misread) = atomos_tsv::list::rows(text, &declaration);
-    if let Some((line, why)) = misread.into_iter().next() {
-        return Err(Unlisted::Misread { line, why });
+    if let Some(why) = misread.into_iter().next() {
+        return Err(Unlisted::Misread {
+            line: why.line(),
+            why,
+        });
     }
     let mut identifiers = BTreeSet::new();
     let mut departures = Vec::with_capacity(rows.len());
