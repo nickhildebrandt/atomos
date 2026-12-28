@@ -943,6 +943,7 @@ fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
         module: Some("files"),
         outcome: "ran",
         microseconds,
+        spent: None,
     };
     let measured = [
         step("a", None),
@@ -1418,7 +1419,7 @@ fn a_record_is_placed_with_its_root_registered_by_its_bytes_before_it() {
     // M11.8).
     std::fs::write(named.settings(), "hostname: gw\n").expect("written");
     super::placed_with_record(
-        (&route, &BTreeMap::new()),
+        (&route, &BTreeMap::new(), &super::Spending::new()),
         steps,
         (placing::Placing::default(), &caching, (None, None)),
         (&named, &mut built),
@@ -1465,9 +1466,18 @@ fn the_record_keeps_each_step_that_ended_with_the_time_its_line_said() {
             key: "5f1d".to_owned(),
         },
     );
+    // What the engine's stage spent, heard by its place on the route: the
+    // engine's first stage is the route's step of the packages.
+    let engine = atomos_engine::spent::Spent {
+        wall: std::time::Duration::from_millis(5),
+        user: std::time::Duration::from_millis(3),
+        ..atomos_engine::spent::Spent::default()
+    };
+    atomos_engine::progress::Progress::spent(&leg, 0, &engine);
+    let spent = atomos_engine::manifest::Spent::from(&engine);
     route.begin(recording);
 
-    let durations = super::durations(&route, &leg.keys());
+    let durations = super::durations(&route, &leg.keys(), &leg.spending());
     let said = route.timings();
     assert_eq!(
         durations
@@ -1477,17 +1487,19 @@ fn the_record_keeps_each_step_that_ended_with_the_time_its_line_said() {
                 timing.key.as_deref(),
                 timing.phase,
                 timing.module,
-                timing.outcome
+                timing.outcome,
+                timing.spent
             ))
             .collect::<Vec<_>>(),
         [
-            ("Read configuration", None, "check", None, "ran"),
+            ("Read configuration", None, "check", None, "ran", None),
             (
                 "Install packages: vim",
                 Some("5f1d"),
                 "step",
                 Some("packages"),
-                "cached"
+                "cached",
+                Some(spent)
             ),
         ],
         "the record's own step, still running, is not among them; the plan's under its key"
@@ -1537,7 +1549,7 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
         route.begin(read);
         route.end(read, atomos_output::Ended::Done);
         super::placed_with_record(
-            (&route, &BTreeMap::new()),
+            (&route, &BTreeMap::new(), &super::Spending::new()),
             steps,
             (
                 placing::Placing::default(),

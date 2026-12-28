@@ -1563,7 +1563,7 @@ mod tests {
                 lay(
                     machine,
                     pressure::FILE,
-                    &format!("some avg10=0.00 total={pid}\n"),
+                    &format!("some avg10=0.00 avg60=0.00 avg300=0.00 total={pid}\n"),
                 );
             }
             match self.missing {

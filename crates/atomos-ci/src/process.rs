@@ -1587,19 +1587,11 @@ mod tests {
         );
         let account = started.account().expect("its account");
         assert!(account.starts_with(&format!("{pid} (sh) Z ")), "{account}");
-        let after = &account[account.rfind(')').expect("its name's end") + 1..];
-        let ticks: Vec<u64> = after
-            .split_whitespace()
-            .skip(11)
-            .take(4)
-            .map(|word| word.parse().expect("a count"))
-            .collect();
-        let [user, system, children_user, children_system] = ticks[..] else {
-            panic!("utime, stime, cutime and cstime: {account}");
-        };
-        assert!(user + system > 0, "its own: {account}");
+        let times = atomos_syscall_process::accounting::Times::said(account)
+            .expect("utime, stime, cutime and cstime");
+        assert!(!times.processor().is_zero(), "its own: {account}");
         assert!(
-            children_user + children_system > 0,
+            !(times.children_user + times.children_system).is_zero(),
             "its child's: {account}"
         );
     }
@@ -2259,8 +2251,8 @@ mod tests {
     /// gone.
     fn state(pid: u32) -> char {
         std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or('-', |stat| {
-            stat.rsplit_once(") ")
-                .and_then(|(_, rest)| rest.chars().next())
+            atomos_syscall_process::proc_pid::stat_field(&stat, 3)
+                .and_then(|state| state.chars().next())
                 .unwrap_or('?')
         })
     }

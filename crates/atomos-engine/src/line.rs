@@ -580,7 +580,7 @@ pub fn run(
                     .collect();
                 let (ended, toolchain, compilers) = (&ended, &toolchain, &compilers);
                 out += 1;
-                scope.spawn(atomos_journal::event::inherited(move || {
+                scope.spawn(crate::spent::accounted(move || {
                     let result =
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match work {
                             Work::Recipe(recipe) => job.recipe(recipe, compilers, &made),

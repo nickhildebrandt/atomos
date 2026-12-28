@@ -32,17 +32,13 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::accounting::{self, Stall};
+
 /// What names the group of this test's builds, where its run laid one.
 pub const VARIABLE: &str = "ATOMOS_ACCEPTANCE_BUILDS";
 
 /// Where the kernel says the host's pressure.
 const PRESSURE: &str = "/proc/pressure";
-
-/// Where the unified hierarchy of control groups is mounted.
-const HIERARCHY: &str = "/sys/fs/cgroup";
-
-/// This process's control groups, as the kernel lists them.
-const OWN_GROUPS: &str = "/proc/self/cgroup";
 
 /// The group of this test's builds, where its run names one in
 /// [`VARIABLE`].
@@ -57,57 +53,16 @@ fn group_named(named: Option<OsString>) -> Option<PathBuf> {
     named.filter(|group| !group.is_empty()).map(PathBuf::from)
 }
 
-/// How much something was wanted and waited for, as the kernel's pressure
-/// stall information says it: the share of time at least one task waited
-/// (`some`), in per cent, over the last ten and sixty seconds.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Pressure {
-    /// Over the last ten seconds.
-    pub ten: f64,
-    /// Over the last sixty.
-    pub sixty: f64,
-}
-
-impl Pressure {
-    /// The `some` line of a pressure file: `some avg10=1.00 avg60=0.50
-    /// avg300=0.10 total=123`. None where it has none, or its averages are
-    /// not numbers.
-    #[must_use]
-    pub fn read(file: &str) -> Option<Self> {
-        let line = file.lines().find_map(|line| line.strip_prefix("some "))?;
-        let average = |name: &str| {
-            line.split_whitespace()
-                .find_map(|field| field.strip_prefix(name)?.strip_prefix('='))?
-                .parse::<f64>()
-                .ok()
-        };
-        Some(Self {
-            ten: average("avg10")?,
-            sixty: average("avg60")?,
-        })
-    }
-}
-
-impl fmt::Display for Pressure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{:.2} % of the last 10 s, {:.2} % of the last 60 s",
-            self.ten, self.sixty
-        )
-    }
-}
-
 /// What a test met in its run: its own group's pressure, and what ran
 /// beside it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Beside {
     /// How long the test and its machines waited for a processor.
-    pub processors: Option<Pressure>,
+    pub processors: Option<Stall>,
     /// How long they waited for the disks.
-    pub disks: Option<Pressure>,
+    pub disks: Option<Stall>,
     /// How long they waited for memory.
-    pub memory: Option<Pressure>,
+    pub memory: Option<Stall>,
     /// The run's other tests still running.
     pub tests: usize,
     /// The run's other tests' builds running.
@@ -118,11 +73,11 @@ pub struct Beside {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Contention {
     /// How long the host's tasks waited for a processor.
-    pub processors: Option<Pressure>,
+    pub processors: Option<Stall>,
     /// How long they waited for the disks.
-    pub disks: Option<Pressure>,
+    pub disks: Option<Stall>,
     /// How long they waited for memory: reclaimed or compacted for them.
-    pub memory: Option<Pressure>,
+    pub memory: Option<Stall>,
     /// What the test met in its run: none outside one.
     pub beside: Option<Beside>,
 }
@@ -132,9 +87,7 @@ impl Contention {
     /// group this process is in -- and what ran beside it.
     #[must_use]
     pub fn now() -> Self {
-        let own = std::fs::read_to_string(OWN_GROUPS)
-            .ok()
-            .and_then(|listed| own_group(Path::new(HIERARCHY), &listed));
+        let own = atomos_syscall_process::accounting::own_group();
         Self::read(Path::new(PRESSURE), own.as_deref(), group().as_deref())
     }
 
@@ -186,22 +139,13 @@ impl fmt::Display for Contention {
 }
 
 /// A pressure said, or that it could not be read.
-fn said(pressure: Option<&Pressure>) -> String {
-    pressure.map_or_else(|| "(unread)".to_owned(), Pressure::to_string)
+fn said(pressure: Option<&Stall>) -> String {
+    pressure.map_or_else(|| "(unread)".to_owned(), Stall::to_string)
 }
 
-/// The pressure in `file`, where it can be read.
-fn pressure_in(file: &Path) -> Option<Pressure> {
-    Pressure::read(&std::fs::read_to_string(file).ok()?)
-}
-
-/// The group of the unified hierarchy mounted at `hierarchy` that a
-/// process's `cgroup` file, `listed`, names (`0::/path`).
-fn own_group(hierarchy: &Path, listed: &str) -> Option<PathBuf> {
-    listed
-        .lines()
-        .find_map(|line| line.strip_prefix("0::"))
-        .map(|group| hierarchy.join(group.trim_start_matches('/')))
+/// The pressure in `file`, where it can be read: its `some` line.
+fn pressure_in(file: &Path) -> Option<Stall> {
+    accounting::Pressure::read(file).map(|pressure| pressure.some)
 }
 
 /// How many groups beside `group`, under the same parent, hold a process,
@@ -230,31 +174,13 @@ mod tests {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
-    use super::{Beside, Contention, Pressure, group_named, own_group};
+    use atomos_syscall_process::accounting::{self, Stall};
+
+    use super::{Beside, Contention, group_named};
 
     /// A pressure file as the kernel writes one.
     const PRESSED: &str = "some avg10=72.40 avg60=65.00 avg300=20.00 total=123456\n\
                            full avg10=10.00 avg60=9.00 avg300=1.00 total=4567\n";
-
-    #[test]
-    fn a_pressure_is_read_from_its_some_line() {
-        assert_eq!(
-            Pressure::read(PRESSED),
-            Some(Pressure {
-                ten: 72.4,
-                sixty: 65.0
-            })
-        );
-        assert_eq!(
-            Pressure::read(PRESSED).map(|pressure| pressure.to_string()),
-            Some("72.40 % of the last 10 s, 65.00 % of the last 60 s".to_owned())
-        );
-        // No `some` line, an average that is no number, one missing.
-        assert_eq!(Pressure::read("full avg10=1.00 avg60=1.00\n"), None);
-        assert_eq!(Pressure::read("some avg10=many avg60=1.00\n"), None);
-        assert_eq!(Pressure::read("some avg10=1.00\n"), None);
-        assert_eq!(Pressure::read(""), None);
-    }
 
     #[test]
     fn a_group_is_named_by_its_variable_and_none_by_an_empty_one() {
@@ -266,17 +192,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_process_s_group_is_the_unified_hierarchy_s_line() {
-        let hierarchy = Path::new("/sys/fs/cgroup");
-        assert_eq!(
-            own_group(
-                hierarchy,
-                "1:name=systemd:/\n0::/user.slice/a.scope/tests/t\n"
-            ),
-            Some(hierarchy.join("user.slice/a.scope/tests/t"))
-        );
-        assert_eq!(own_group(hierarchy, "1:name=systemd:/\n"), None);
+    /// The `some` line of a pressure file.
+    fn some(file: &str) -> Option<Stall> {
+        accounting::Pressure::said(file).map(|pressure| pressure.some)
     }
 
     /// A run's tree as `atomos_ci::control_groups` lays it, under
@@ -340,15 +258,9 @@ mod tests {
         assert_eq!(
             contention.beside,
             Some(Beside {
-                processors: Pressure::read(PRESSED),
-                disks: Some(Pressure {
-                    ten: 0.0,
-                    sixty: 0.5
-                }),
-                memory: Some(Pressure {
-                    ten: 4.25,
-                    sixty: 1.0
-                }),
+                processors: some(PRESSED),
+                disks: some("some avg10=0.00 avg60=0.50 avg300=0 total=1\n"),
+                memory: some("some avg10=4.25 avg60=1.00 avg300=0 total=1\n"),
                 tests: 20,
                 builds: 17,
             })

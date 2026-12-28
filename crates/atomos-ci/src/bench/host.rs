@@ -33,8 +33,7 @@
 
 use std::time::Duration;
 
-/// A hundredth of a second: the unit of `/proc/stat` and of
-/// `/proc/self/stat`'s times (`USER_HZ`).
+/// A hundredth of a second: the unit of `/proc/stat`'s times (`USER_HZ`).
 const TICK: f64 = 0.01;
 
 /// The kernel's accounts at one moment.

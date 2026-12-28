@@ -24,11 +24,23 @@ use crate::watchdog::Bound;
 /// times the slowest measured, never under 30 seconds -- and where a phase
 /// downloads, one request lost on the way besides ([`fetching`])
 /// ([measurement 0082]). A wait for a file of the build's is no part of
-/// any phase's clock ([`crate::watchdog`]).
+/// any phase's clock ([`crate::watchdog`]). And what each limit counts, by
+/// what the phase is (the decision's amendment of 2026-12-27): the clock
+/// for a phase that waits on what is outside the build's process -- a
+/// sandbox's programs, the network, a file written out -- or that works on
+/// every processor; the processor time its own thread used for one that
+/// works in memory on the thread that began it, which a full host
+/// stretches on the clock and not in its work ([measurement 0459]).
 ///
 /// [measurement 0082]: ../../../docs/measurements/0082-how-long-a-step-takes.md
+/// [measurement 0459]: ../../../docs/measurements/0459-a-stage-under-six-builds-at-once.md
 mod limits {
     use atomos_modulekit::limit::Limit;
+
+    use crate::watchdog::Counted::{self, Clock, Processor};
+
+    /// A phase's limit, and what it counts.
+    pub(super) type Held = (Limit, Counted);
 
     /// A phase that fetches, its own work as `limit` sizes it, and besides
     /// one request the network loses -- a name not looked up, no
@@ -41,12 +53,15 @@ mod limits {
     /// waited ([measurement 0082], 2026-12-24).
     ///
     /// [measurement 0082]: ../../../docs/measurements/0082-how-long-a-step-takes.md
-    pub(super) fn fetching(limit: Limit) -> Limit {
-        limit.and(atomos_oci::fetch::Settings::default().unanswered())
+    pub(super) fn fetching(limit: Limit) -> Held {
+        (
+            limit.and(atomos_oci::fetch::Settings::default().unanswered()),
+            Clock,
+        )
     }
 
     /// One sandbox started and asked a question: under a second.
-    pub(super) const SANDBOX: Limit = Limit::seconds(30);
+    pub(super) const SANDBOX: Held = (Limit::seconds(30), Clock);
     /// The release file, a few hundred kilobytes.
     pub(super) const RELEASE: Limit = Limit::seconds(30);
     /// The indexes, about ten mebibytes compressed and fifty-six unpacked.
@@ -55,31 +70,35 @@ mod limits {
     /// each one's fetches take at the longest ([`crate::download::within`]).
     pub(super) const DOWNLOADS: Limit = Limit::seconds(30);
     /// The kernel taken out of the tree.
-    pub(super) const KERNEL: Limit = Limit::seconds(30);
+    pub(super) const KERNEL: Held = (Limit::seconds(30), Processor);
     /// The programs of atomos's own the modules run written in, each read
     /// once for what it needs to start.
-    pub(super) const PROGRAMS: Limit = Limit::seconds(30);
+    pub(super) const PROGRAMS: Held = (Limit::seconds(30), Processor);
     /// The vault written in.
-    pub(super) const VAULT: Limit = Limit::seconds(30);
-    /// Every path of the tree read once.
-    pub(super) const AUDIT: Limit = Limit::minutes(1);
-    /// The package database read.
-    pub(super) const INVENTORY: Limit = Limit::seconds(30);
+    pub(super) const VAULT: Held = (Limit::seconds(30), Processor);
+    /// Every path of the tree read once, on every processor: the clock's,
+    /// as its threads' time is many times its own.
+    pub(super) const AUDIT: Held = (Limit::minutes(1), Clock);
+    /// The package database read, and the tree's files hashed on every
+    /// processor: the clock's, as the audit's.
+    pub(super) const INVENTORY: Held = (Limit::seconds(30), Clock);
     /// The package tooling taken out by its lists, and every program left
     /// read once for the interpreter it names.
-    pub(super) const TOOLING: Limit = Limit::seconds(30);
+    pub(super) const TOOLING: Held = (Limit::seconds(30), Processor);
     /// The tree laid out in the sandbox at the times it ships with and the
     /// image's cache builders run over it once (CONTRIBUTING §15.18), then
     /// the journal's catalogue files read and the stamps laid: the
     /// desktop's builders took 3.4 s at most (measurement 0082), five times
     /// which is under the floor.
-    pub(super) const CACHES: Limit = Limit::seconds(30);
-    /// The tree compressed: half a gibibyte for a desktop.
-    pub(super) const PACK: Limit = Limit::minutes(5);
-    /// The initramfs and the unified kernel image put together, and signed.
-    pub(super) const BOOT: Limit = Limit::minutes(2);
+    pub(super) const CACHES: Held = (Limit::seconds(30), Clock);
+    /// The tree compressed: half a gibibyte for a desktop, each block kept
+    /// in the build's cache as it is made -- written out.
+    pub(super) const PACK: Held = (Limit::minutes(5), Clock);
+    /// The initramfs and the unified kernel image put together, and signed
+    /// by whatever signs: a key of the build machine's, or a device.
+    pub(super) const BOOT: Held = (Limit::minutes(2), Clock);
     /// One file written: a disk image of the size of the image.
-    pub(super) const OUTPUT: Limit = Limit::minutes(2);
+    pub(super) const OUTPUT: Held = (Limit::minutes(2), Clock);
 }
 
 /// How a stage ended: a step of the plan by its key, whichever way it
@@ -122,6 +141,12 @@ pub trait Progress: Sync {
     /// packages, by what they weigh (decision 0051).
     fn allows(&self, stage: usize, more: std::time::Duration) {
         let _ = (stage, more);
+    }
+
+    /// What a stage that ended spent, just before it is said to have ended
+    /// ([`crate::spent`]): what a build keeps of each stage in its record.
+    fn spent(&self, stage: usize, spent: &crate::spent::Spent) {
+        let _ = (stage, spent);
     }
 }
 
@@ -256,8 +281,9 @@ impl Stages {
             ("Verify signed Debian archive release", limits::RELEASE),
             ("Read package indexes", limits::INDEXES),
         ]
-        .map(|(name, limit)| next(name, Kind::Fetch, limit));
-        let downloads = pinned(plan).map(|(name, limit)| next(&name, Kind::Fetch, limit));
+        .map(|(name, limit)| next(name, Kind::Fetch, limits::fetching(limit)));
+        let downloads =
+            pinned(plan).map(|(name, limit)| next(&name, Kind::Fetch, limits::fetching(limit)));
         // Once the archive and the pins say which steps the cache holds, and
         // before a package is fetched.
         let sandbox = plan
@@ -272,8 +298,10 @@ impl Stages {
                 .map_or_default(|declared| format!(", from {declared}"));
             listed.add(
                 (step.summary.clone(), Kind::Step(planned.module)),
-                format!("step {:?} (module {}{from})", step.summary, planned.module),
-                step.limit,
+                Bound::clock(
+                    format!("step {:?} (module {}{from})", step.summary, planned.module),
+                    step.limit,
+                ),
             );
         }
         let mut next = |name: &str, kind, limit| listed.phase(name.to_owned(), kind, limit);
@@ -371,24 +399,22 @@ struct Listed {
 }
 
 impl Listed {
-    /// One more stage, of a kind, which a report calls `what`: its place.
-    fn add(&mut self, (name, kind): (String, Kind), what: String, limit: Limit) -> usize {
-        self.bounds.push(Bound { what, limit });
+    /// One more stage, of a kind, held as `bound` says: its place.
+    fn add(&mut self, (name, kind): (String, Kind), bound: Bound) -> usize {
+        self.bounds.push(bound);
         self.kinds.push(kind);
         self.names.push(name);
         self.names.len() - 1
     }
 
-    /// One more of the build's own phases: one that fetches allowed a
-    /// request lost on the way besides ([`limits::fetching`]).
-    fn phase(&mut self, name: String, kind: Kind, limit: Limit) -> usize {
-        let what = format!("stage {name:?}");
-        let limit = if kind == Kind::Fetch {
-            limits::fetching(limit)
-        } else {
-            limit
+    /// One more of the build's own phases, held as `held` says.
+    fn phase(&mut self, name: String, kind: Kind, (limit, counted): limits::Held) -> usize {
+        let bound = Bound {
+            what: format!("stage {name:?}"),
+            limit,
+            counted,
         };
-        self.add((name, kind), what, limit)
+        self.add((name, kind), bound)
     }
 }
 
@@ -411,6 +437,10 @@ impl Progress for Shifted<'_> {
 
     fn allows(&self, stage: usize, more: std::time::Duration) {
         self.to.allows(self.first + stage, more);
+    }
+
+    fn spent(&self, stage: usize, spent: &crate::spent::Spent) {
+        self.to.spent(self.first + stage, spent);
     }
 }
 
@@ -465,6 +495,13 @@ mod tests {
                 .expect("not poisoned")
                 .push(format!("allows {stage} {}s", more.as_secs()));
         }
+
+        fn spent(&self, stage: usize, spent: &crate::spent::Spent) {
+            self.0
+                .lock()
+                .expect("not poisoned")
+                .push(format!("spent {stage} {}s", spent.wall.as_secs()));
+        }
     }
 
     #[test]
@@ -476,6 +513,7 @@ mod tests {
         };
         shifted.began(1);
         shifted.allows(1, Duration::from_secs(30));
+        shifted.spent(1, &crate::spent::Spent::default());
         shifted.ended(
             1,
             Ended::FromTheCache {
@@ -487,6 +525,7 @@ mod tests {
             [
                 "began 6",
                 "allows 6 30s",
+                "spent 6 0s",
                 "ended 6 FromTheCache { key: \"a key\" }"
             ]
         );
@@ -527,6 +566,40 @@ mod tests {
             ]
         );
         assert_eq!(unanswered, seconds(71), "the fetcher's own patience");
+    }
+
+    #[test]
+    fn a_phase_that_works_in_memory_is_held_to_its_processor_time_and_the_rest_to_the_clock() {
+        // Measurement 0459, 2026-12-27: six builds at once ended "Remove
+        // package tooling", which works in memory, at its thirty seconds on
+        // the clock. A phase that waits on what is outside the build's
+        // process -- a sandbox's programs, the network, a file written --
+        // or that works on every processor keeps the clock.
+        use crate::watchdog::Counted::{Clock, Processor};
+        let plan = crate::plan::Plan { steps: Vec::new() };
+        let stages = Stages::of(&plan, (&["atomos-time"], true));
+        let counted: Vec<(&str, crate::watchdog::Counted)> = stages
+            .names()
+            .iter()
+            .zip(stages.bounds())
+            .map(|(name, bound)| (name.as_str(), bound.counted))
+            .collect();
+        assert_eq!(
+            counted,
+            [
+                ("Verify signed Debian archive release", Clock),
+                ("Read package indexes", Clock),
+                ("Extract kernel for boot image", Processor),
+                ("Install atomos's programs: atomos-time", Processor),
+                ("Install the vault", Processor),
+                ("Audit root filesystem for shipping", Clock),
+                ("Record installed packages", Clock),
+                ("Remove package tooling", Processor),
+                ("Compress root filesystem (squashfs, zstd)", Clock),
+                ("Assemble initramfs and unified kernel image", Clock),
+                ("Write unified kernel image", Clock),
+            ]
+        );
     }
 
     /// A download's address that names the month, and one that names none.
