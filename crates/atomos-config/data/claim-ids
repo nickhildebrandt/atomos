@@ -22,6 +22,7 @@ boot:machine_id_kept
 bus:answers
 bus:running
 desktop:app/{}
+desktop:fonts/mapped
 desktop:fonts/scripts
 desktop:manual/{page}
 desktop:no-kiosk
