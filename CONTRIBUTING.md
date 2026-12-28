@@ -9249,6 +9249,28 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     condition's replacement caught. None of the three is MC/DC alone,
     and none is called it.
 
+    **A decision table enumerated whole is judged by
+    `atomos_testkit::decision_table`**, the one judge of every such
+    table: each condition a partition of the verdict's input, every
+    combination of their levels a rule -- at most 2^24 of them; beyond, a
+    `property` over the same partitions -- decided by the code under test
+    and by an oracle written from the requirement, every rule on which
+    they disagree counted and the first named. Where the requirement
+    leaves the code a choice -- which of two refusals that both apply it
+    says -- the oracle answers with every outcome it allows
+    (`judge_by`). Each condition's pair of rules is named by the judge
+    (`Judged::pairs`), and a condition the requirement says decides
+    nothing is held to have none (`Judged::pair`). A pair counts where
+    both the code's answer and the oracle's outcome differ. A verdict
+    whose decision is mixed with what it reads -- a file, the kernel, a
+    peer -- is split first, wherever that is possible at a fair price, so
+    that the decision is a function of what was read. Where it is not, the
+    verdict is judged through its reads only if three conditions hold:
+    the exchange is deterministic, the table runs in stage 2, and a
+    flipped branch of the verdict was shown caught by it. Every security
+    verdict whose domain is enumerable is tested so (roadmap M0.140,
+    whose row carries those not yet under a table).
+
 ### Every quality characteristic
 
 13. **Each characteristic of ISO/IEC 25010:2023, and what the owner added

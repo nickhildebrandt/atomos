@@ -25,7 +25,8 @@
 //! clock the time service set and stepped, [`stepped`]. And systemd
 //! [`credentials`] sealed every way systemd seals one. And a program a test
 //! [`run`]s to its end, typed its input, what it says kept, within a
-//! timeout of its own time that ends its whole process group.
+//! timeout of its own time that ends its whole process group. And a
+//! verdict's [`decision_table`] judged whole against its specification.
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`]. And an IPP Everywhere printer a test stands up, scripted
@@ -140,6 +141,7 @@ pub mod claims;
 pub mod contention;
 pub mod credentials;
 pub mod dbus_daemon;
+pub mod decision_table;
 pub mod descriptors;
 pub mod disks;
 pub mod driver_run;

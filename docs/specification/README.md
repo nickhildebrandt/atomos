@@ -256,7 +256,7 @@ at the rates that measurement assumes.
 | crates/atomos-attestation/ | major | [0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md); M11.10 | PCR 7 predicted from a verified event log, which every sealer and verifier asks; a wrong prediction fails a seal or an unseal before the reboot, visibly |
 | crates/atomos-authority-model/ | major | [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 4 | the authority's model: the action table, the packages' rules, who may check for whom |
 | crates/atomos-authority-model/src/action.rs | major | [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 4 | an action as polkit declares it, data only |
-| crates/atomos-authority-model/src/decide.rs | critical | [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 4; REQ-SEC-4 | the one fail-closed entry composing a check; a fault authorises what it should refuse |
+| crates/atomos-authority-model/src/decide.rs | critical | [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 4; REQ-SEC-4; REQ-SEC-254 | the one fail-closed entry composing a check; a fault authorises what it should refuse |
 | crates/atomos-authority-model/src/lib.rs | major | [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 4 | the crate's root and its modules, no code of its own |
 | crates/atomos-authority-model/src/policy.rs | major | [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 4; REQ-SEC-8 | a package's action file read as polkit's DTD; a fault fails the build, visibly |
 | crates/atomos-authority-model/src/rights.rs | critical | D-20261223-0818; REQ-SEC-7 | which actions grant root and who holds them; a fault makes root reachable for whoever is no administrator |
@@ -2667,6 +2667,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/dbus_daemon.rs | minor | CONTRIBUTING §7 | `dbus-daemon`, the reader a shipped bus policy is held on until atomos's broker reads it |
+| crates/atomos-testkit/src/decision_table.rs | critical | REQ-TEST-883; REQ-TEST-884 | the one judge of a decision table enumerated whole: a wrong comparison passes a security verdict that should fail |
 | crates/atomos-testkit/src/descriptors.rs | minor | CONTRIBUTING §7 | room for a test's open descriptors: the soft limit raised to the hard one, whatever limit the test was started with |
 | crates/atomos-testkit/src/disks.rs | minor | CONTRIBUTING §7 | a disk of the machine a test runs on, which a test is refused to write |
 | crates/atomos-testkit/src/dyndns2.rs | minor | CONTRIBUTING §7 | a dyndns2 provider a test stands up, under an authority of its own |
