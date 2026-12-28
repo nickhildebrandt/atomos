@@ -27,6 +27,7 @@ use atomos_wayland_server::Resource;
 
 use super::responsiveness::Awaited;
 use super::{Changed, Desktop, Press, Suspension, Window, WindowNumber};
+use crate::input::composition::Composed;
 use crate::input::keyboard::Resolution;
 use crate::input::milliseconds;
 
@@ -207,25 +208,21 @@ impl Desktop {
     }
 
     /// The key `code` pressed or released at `time_us`, meaning
-    /// `resolution`, told to the input method uncomposed where it takes
-    /// keys, else
-    /// composed by the seat's composer to the client with the keyboard's
-    /// focus.
+    /// `resolution`, composed by the seat's composer and told to the client
+    /// with the keyboard's focus.
     pub fn key(&mut self, time_us: i64, code: u32, pressed: bool, resolution: &Resolution) {
-        if !self.key_to_input_method(time_us, code, pressed, resolution) {
-            self.type_to_client(milliseconds(time_us), code, pressed, resolution);
-        }
+        let composed = self.text_composer.key(code, pressed, resolution);
+        self.key_to_client(
+            milliseconds(time_us),
+            code,
+            pressed,
+            &resolved(resolution, composed),
+        );
     }
 
     /// The key `code` pressed or released at `time`, meaning `resolved`,
     /// told to the client with the keyboard's focus.
-    pub(super) fn key_to_client(
-        &mut self,
-        time: u32,
-        code: u32,
-        pressed: bool,
-        resolved: &ResolvedKey,
-    ) {
+    fn key_to_client(&mut self, time: u32, code: u32, pressed: bool, resolved: &ResolvedKey) {
         let client = self
             .seat
             .keyboard_focus()
@@ -247,19 +244,23 @@ impl Desktop {
         }
     }
 
-    /// The modifiers as they are now, told to the input method where it
-    /// takes keys, else to the client with the focus, where they changed.
+    /// The modifiers as they are now, told to the client with the focus
+    /// where they changed. A composition pending ends with the layout it
+    /// was begun in.
     pub fn set_modifiers(&mut self, modifiers: Modifiers) {
-        self.modifiers_changed(modifiers);
+        let layout_changed = modifiers.group != self.modifiers.group;
+        self.modifiers = modifiers;
+        if layout_changed && self.text_composer.reset() {
+            self.seat.set_composing("");
+        }
+        self.seat.set_modifiers(modifiers);
     }
 
     /// Forgets the keys held, whose releases will not come: the session's
-    /// keyboards were taken away. The input method is told the keys it took
-    /// went up.
+    /// keyboards were taken away.
     pub fn forget_keys(&mut self) {
         self.seat.forget_keys();
         self.text_composer.forget_keys();
-        self.input_method_keys_lost();
     }
 
     /// The window of the surface `window` stopped being shown, or went: it
@@ -319,7 +320,7 @@ impl Desktop {
         if !self.away && self.is_prompting() {
             let question = self.prompt_keyboard();
             self.give_keyboard_from_prompt(question.as_ref(), true);
-            self.text_focus_moved();
+            self.text_input_focus_moved();
             return;
         }
         let target = if self.holding || self.away {
@@ -346,7 +347,16 @@ impl Desktop {
                 })
         };
         self.give_keyboard_from_prompt(target.as_ref(), false);
-        self.text_focus_moved();
+        self.text_input_focus_moved();
+    }
+
+    /// The text inputs' focus moved with the keyboard's: each field of the
+    /// surface the focus left is told it left, each of the surface it went
+    /// to that it entered (decision 0303, item 7, reads the one enabled
+    /// there).
+    fn text_input_focus_moved(&self) {
+        self.text_input
+            .set_focus(self.seat.keyboard_focus().as_ref());
     }
 
     /// The index in the stack of the window of the surface `window`.
@@ -385,5 +395,19 @@ impl Desktop {
         if toplevel.is_configure_sent() {
             let _serial = toplevel.send_configure();
         }
+    }
+}
+
+/// `resolution` as the composer made it `composed`: what the client is
+/// told of a key.
+fn resolved(resolution: &Resolution, composed: Composed) -> ResolvedKey {
+    ResolvedKey {
+        keysym: resolution.keysym.raw(),
+        latin_keysym: resolution.latin_keysym.raw(),
+        modifiers: resolution.modifiers,
+        consumed: resolution.consumed,
+        handling: composed.handling,
+        text: composed.text,
+        composing: composed.composing,
     }
 }

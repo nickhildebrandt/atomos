@@ -341,7 +341,7 @@ pub enum Event {
     ///
     /// ```text
     /// The text of the composition pending, which a field shows in place
-    /// of the text to come, as an input method's preedit is shown: a dead
+    /// of the text to come, as a preedit is shown: a dead
     /// key as its spacing character (^ for the dead circumflex), the
     /// compose key as a middle dot (U+00B7) where it is the only key so
     /// far, is not the first or is one of several, as GTK shows it, every
@@ -352,8 +352,7 @@ pub enum Event {
     ///
     /// Sent when the composition changes: immediately before the key
     /// event of the key that changed it, or alone, where it ended without
-    /// a key -- an input method took the keyboard, or the layout
-    /// changed. A client the keyboard's focus leaves drops what it shows;
+    /// a key -- the layout changed. A client the keyboard's focus leaves drops what it shows;
     /// the composer starts anew for the client the focus goes to.
     /// ```
     Composing {

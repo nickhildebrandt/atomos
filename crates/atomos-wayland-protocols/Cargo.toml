@@ -26,12 +26,6 @@ name = "wayland-protocols"
 source = "git+https://gitlab.freedesktop.org/wayland/wayland-protocols"
 version = "1.50"
 
-[[package.metadata.atomos.origin.upstream]]
-licence = "MIT"
-name = "wlroots"
-source = "git+https://gitlab.freedesktop.org/wlroots/wlroots"
-version = "0.20.3"
-
 [dependencies]
 # The server side's objects, connections and dispatch, which the generated
 # server code is written on (roadmap M22.5).
