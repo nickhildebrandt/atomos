@@ -103,7 +103,7 @@ entered by the block that adds it.
 | [0082](../decisions/0082-no-compatibility-before-1-0.md) | - | in force | REQ-SERVICES-12, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-123, REQ-SIGN-124, REQ-SIGN-125, REQ-SIGN-143, REQ-TESTIMAGE-10, REQ-VAULT-36, REQ-VAULT-168, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-179, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-247, REQ-VAULT-272; owed: CONFIG |
 | [0083](../decisions/0083-the-incident-assistant.md) | - | in force | REQ-FIREWALL-172, REQ-FIREWALL-173, REQ-VAULT-154, REQ-VAULT-189; owed: OBSERVE, FLEET |
 | [0084](../decisions/0084-the-continuity-model.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0127](../decisions/0127-volumes-replicated-by-atomos.md) | REQ-MIGRATIONS-64; owed: CLUSTER, BACKUP, CONFIG |
-| [0085](../decisions/0085-atomos-as-a-switch.md) | amended 2026-12-20 | in force | REQ-FIREWALL-150, REQ-FIREWALL-151, REQ-NET-11, REQ-NET-809; owed: NET, IDENTITY |
+| [0085](../decisions/0085-atomos-as-a-switch.md) | amended by [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | in force | REQ-FIREWALL-150, REQ-FIREWALL-151, REQ-NET-11, REQ-NET-809; owed: NET, IDENTITY |
 | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | amended 2026-12-25 | in force | REQ-FIREWALL-87, REQ-FIREWALL-98, REQ-FIREWALL-124, REQ-FIREWALL-126, REQ-FIREWALL-127, REQ-FIREWALL-128, REQ-FIREWALL-129, REQ-FIREWALL-130, REQ-FIREWALL-131, REQ-FIREWALL-132, REQ-FIREWALL-133, REQ-FIREWALL-134, REQ-FIREWALL-135, REQ-FIREWALL-136, REQ-FIREWALL-137, REQ-FIREWALL-138, REQ-FIREWALL-139, REQ-FIREWALL-140, REQ-FIREWALL-141, REQ-FIREWALL-142, REQ-FIREWALL-143, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-146, REQ-FIREWALL-147, REQ-FIREWALL-148, REQ-FIREWALL-149, REQ-FIREWALL-150, REQ-FIREWALL-152, REQ-FIREWALL-214, REQ-SYSCALL-105, REQ-TEST-869; owed: NET |
 | [0087](../decisions/0087-the-documentation-explains-the-principles.md) | amended 2026-12-21 | in force | owed: DOCS |
 | [0088](../decisions/0088-the-norms-atomos-follows.md) | amended 2026-12-20 | in force | REQ-COMPLIANCE-1, REQ-COMPLIANCE-5, REQ-COMPLIANCE-6, REQ-COMPLIANCE-9, REQ-COMPLIANCE-11, REQ-COMPLIANCE-12; owed: SEC, DOCS |
@@ -199,9 +199,9 @@ entered by the block that adds it.
 | [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | - | in force | REQ-PERM-110, REQ-PERM-111, REQ-PERM-112, REQ-PERM-113, REQ-PERM-114, REQ-PERM-268; owed: BUS |
 | [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | amended 2026-12-24 | in force | owed: DESKTOP, FORMAT |
 | [0242](../decisions/0242-atomos-s-own-secret-service.md) | - | in force | REQ-SECRETS-1, REQ-SECRETS-76; owed: SECRETS |
-| [0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md) | amended 2026-12-22 | in force | REQ-PERM-65, REQ-TESTIMAGE-6, REQ-TESTIMAGE-9, REQ-WIFI-1, REQ-WIFI-2, REQ-WIFI-3; owed: NET |
+| [0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md) | amended by [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | in force | REQ-PERM-65, REQ-TESTIMAGE-6, REQ-TESTIMAGE-9, REQ-WIFI-1, REQ-WIFI-2, REQ-WIFI-3; owed: NET |
 | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md) | amended 2026-12-22 | in force | REQ-LOGIN-51, REQ-LOGIN-75, REQ-LOGIN-76, REQ-LOGIN-77, REQ-LOGIN-78, REQ-LOGIN-79, REQ-LOGIN-80, REQ-LOGIN-81, REQ-LOGIN-82, REQ-LOGIN-83, REQ-LOGIN-84, REQ-LOGIN-85, REQ-LOGIN-86, REQ-PERM-47, REQ-PERM-117, REQ-PERM-118, REQ-PERM-119 |
-| [0245](../decisions/0245-a-person-s-network-profiles.md) | - | in force | owed: NET |
+| [0245](../decisions/0245-a-person-s-network-profiles.md) | amended by [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | in force | owed: NET |
 | [0246](../decisions/0246-the-document-scanner-s-pages-decoded-in-process-encoded-by-gdkpixbuf.md) | - | in force | owed: DESKTOP, PDF |
 | [0247](../decisions/0247-the-decode-helper.md) | amended 2026-12-25 | in force | REQ-PAINT-8, REQ-PAINT-9, REQ-PAINT-10, REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126; owed: DESKTOP, SEC |
 | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | - | in force | owed: FORMAT, DESKTOP |
@@ -249,6 +249,7 @@ entered by the block that adds it.
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | owed: VM, CLUSTER, IDENTITY |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | owed: CLUSTER, CONFIG, STORAGE |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
+| [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | - | in force | REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829; owed: IMAGE |
 
 ## Settled questions
 
@@ -601,7 +602,7 @@ entered by the block that adds it.
 | Q-345 | amended by Q-485 | in force | REQ-PLANE-13; owed: IDENTITY |
 | Q-346 | amended 2026-12-20 | in force | owed: IDENTITY, DEP, CRYPTO |
 | Q-347 | amended 2026-12-20 | in force | owed: IDENTITY, DATABASE, CLUSTER |
-| Q-348 | amended by Q-487 | in force | owed: NET, IDENTITY |
+| Q-348 | amended by [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | in force | owed: NET, IDENTITY |
 | Q-349 | amended by Q-482, Q-491 | in force | REQ-LOGIN-128, REQ-LOGIN-138, REQ-LOGIN-139, REQ-PERM-127, REQ-PERM-162, REQ-VAULT-193, REQ-VAULT-208 |
 | Q-350 | amended by Q-491 | in force | REQ-PERM-136, REQ-VAULT-168, REQ-VAULT-170, REQ-VAULT-175, REQ-VAULT-181, REQ-VAULT-183, REQ-VAULT-185 |
 | Q-351 | amended by Q-471 | in force | none: carried by 0057 |
@@ -701,7 +702,7 @@ entered by the block that adds it.
 | Q-445 | amended by Q-570 | in force | none: carried by 0085 |
 | Q-446 | - | in force | none: carried by 0085 |
 | Q-447 | - | in force | none: carried by 0085 |
-| Q-448 | - | in force | none: carried by 0085 |
+| Q-448 | amended by [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | in force | none: carried by 0085 |
 | Q-449 | amended by Q-487, Q-493 | in force | none: carried by 0085 |
 | Q-450 | amended 2026-12-20 | in force | none: carried by 0085 |
 | Q-451 | amended 2026-12-20 | in force | none: carried by 0088 |
@@ -788,7 +789,7 @@ entered by the block that adds it.
 | Q-543 | - | in force | none: carried by 0141 |
 | Q-540 | - | in force | none: carried by 0138 |
 | Q-545 | - | in force | none: carried by 0143 |
-| Q-560 | - | in force | owed: NET, CRYPTO |
+| Q-560 | amended by [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | in force | owed: NET, CRYPTO |
 | Q-561 | - | in force | REQ-FIREWALL-73, REQ-FIREWALL-74, REQ-FIREWALL-75, REQ-FIREWALL-76, REQ-SERVICES-16, REQ-SERVICES-18 |
 | Q-562 | - | in force | none: carried by 0160 |
 | Q-563 | - | in force | REQ-FIREWALL-77 |
@@ -1276,7 +1277,7 @@ entered by the block that adds it.
 | M4.25 | - | in force | owed: CRYPTO, IMAGE |
 | M4.26 | - | in force | REQ-SIGN-59 |
 | M4.27 | 2026-12-22 | in force | REQ-SIGN-84, REQ-SIGN-144 |
-| M4.28 | 2026-12-20 | in force | owed: NET |
+| M4.28 | amended 2026-12-28 | in force | owed: NET |
 | M4.29 | 2026-12-20 | in force | REQ-PPPOE-9; owed: NET |
 | M4.30 | 2026-12-15 | superseded by Q-454 | owed: BACKUP |
 | M4.31 | - | in force | owed: IDENTITY, CRYPTO |
@@ -1422,11 +1423,11 @@ entered by the block that adds it.
 | M5.69 | - | in force | REQ-FIREWALL-72; owed: DOCS |
 | M5.70 | - | in force | REQ-FIREWALL-181, REQ-FIREWALL-182 |
 | M5.71 | - | in force | REQ-FIREWALL-71; owed: NET |
-| M5.72 | amended 2026-12-22 | in force | owed: NET, IDENTITY |
-| M5.73 | - | in force | owed: IDENTITY, NET, DOCS |
+| M5.72 | amended 2026-12-28 | in force | REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829; owed: NET, IDENTITY |
+| M5.73 | amended 2026-12-28 | in force | owed: IDENTITY, NET, DOCS |
 | M5.74 | - | in force | REQ-FIREWALL-190; owed: IDENTITY |
 | M5.75 | - | in force | REQ-FIREWALL-72; owed: TEST |
-| M5.76 | amended 2026-12-20 | in force | none: spikes whose findings inform other rows |
+| M5.76 | amended 2026-12-28 | in force | none: spikes whose findings inform other rows |
 | M5.77 | - | in force | REQ-FIREWALL-183; owed: SCAN |
 | M5.78 | - | in force | REQ-FIREWALL-82, REQ-FIREWALL-184, REQ-FIREWALL-185, REQ-FIREWALL-186 |
 | M5.79 | amended 2026-12-22 | in force | REQ-FIREWALL-188; owed: SCAN |
@@ -1516,6 +1517,7 @@ entered by the block that adds it.
 | M5.216 | - | in force | owed: SECRETS, CLUSTER |
 | M5.217 | - | in force | owed: SECRETS, CLUSTER |
 | M5.218 | amended 2026-12-26 | in force | owed: TEST, CLUSTER |
+| M5.275 | - | in force | owed: NET |
 | M6.1 | amended 2026-12-12 | superseded by M6.5 | owed: IDENTITY, BUILD |
 | M6.2 | amended 2026-12-12 | superseded by M6.9 | owed: IDENTITY, CLUSTER |
 | M6.3 | amended 2026-12-12 | superseded by M6.14 | owed: IDENTITY |
@@ -1564,7 +1566,7 @@ entered by the block that adds it.
 | M7.16 | - | in force | owed: OBSERVE |
 | M7.17 | amended 2026-12-15 | in force | REQ-FIREWALL-120; owed: OBSERVE |
 | M7.18 | - | in force | REQ-OBSERVE-369, REQ-OBSERVE-370, REQ-OBSERVE-371, REQ-OBSERVE-372, REQ-OBSERVE-373, REQ-OBSERVE-374, REQ-OBSERVE-375; owed: CLI |
-| M7.19 | amended 2026-12-22 | in force | REQ-PERM-161; owed: OBSERVE, SEC |
+| M7.19 | amended 2026-12-28 | in force | REQ-PERM-161; owed: OBSERVE, SEC |
 | M7.20 | - | in force | owed: OBSERVE |
 | M7.21 | - | in force | owed: OBSERVE |
 | M7.22 | - | in force | owed: OBSERVE |
@@ -2161,12 +2163,12 @@ entered by the block that adds it.
 | M21.23 | - | in force | owed: NET, OBSERVE |
 | M21.24 | - | in force | REQ-FIREWALL-3, REQ-FIREWALL-4, REQ-FIREWALL-6, REQ-FIREWALL-160, REQ-FIREWALL-161, REQ-FIREWALL-162; owed: NET |
 | M21.25 | - | in force | REQ-VAULT-138; owed: NET, TEST |
-| M21.26 | amended 2026-12-21 | in force | owed: NET |
+| M21.26 | amended 2026-12-28 | in force | owed: NET |
 | M21.27 | amended 2026-12-26 | in force | REQ-BUILD-718; owed: NET, IMAGE |
 | M21.28 | - | in force | owed: NET |
 | M21.29 | amended 2026-12-20 | in force | REQ-FIREWALL-158 |
-| M21.30 | - | in force | REQ-FIREWALL-195; owed: NET |
-| M21.31 | amended 2026-12-21 | in force | owed: NET, DESKTOP |
+| M21.30 | 2026-12-28 | superseded by [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | REQ-FIREWALL-195; owed: NET |
+| M21.31 | amended 2026-12-28 | in force | owed: NET, DESKTOP |
 | M21.32 | amended 2026-12-20 | in force | owed: NET, OBSERVE |
 | M21.33 | - | in force | owed: NET |
 | M21.35 | amended 2026-12-25 | in force | owed: NET, DESKTOP |

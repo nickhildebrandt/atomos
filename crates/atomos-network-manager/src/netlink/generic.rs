@@ -10,8 +10,8 @@
 //! by the number the controller says then.
 //!
 //! What the reconciler's offloads and regulatory domain (roadmap M21.3),
-//! the ways out's `WireGuard` writer (M21.10) and the laptop's hotspot ask
-//! of ethtool, nl80211 and `wireguard` goes through [`Generic`]; nothing in
+//! and the ways out's `WireGuard` writer (M21.10) ask of ethtool, nl80211
+//! and `wireguard` goes through [`Generic`]; nothing in
 //! the service asks it yet.
 
 use atomos_netlink::generic::controller::{self, Controller, Families, NOTIFY, Resolved};
