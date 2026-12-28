@@ -34,6 +34,8 @@ After=atomos-pool-import-system.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools health system
 Restart=no
 DynamicUser=yes
@@ -101,6 +103,8 @@ ConditionPathExists=/run/atomos-early/give
 Type=oneshot
 Slice=base-storage.slice
 StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm system/atomos-journal system/atomos-timesync system/atomos-timers system/atomos-keyring
 Restart=no
 KillSignal=SIGKILL
@@ -159,6 +163,8 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools create system 1 0 internal cachefile=none compatibility=openzfs-2.4
 Restart=no
@@ -225,6 +231,8 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools import system internal compression=lz4 atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off
 Restart=no
@@ -291,6 +299,8 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm system/srv
 Restart=no
 KillSignal=SIGKILL
@@ -346,6 +356,8 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools lost system
 Restart=no
 DynamicUser=yes
@@ -399,6 +411,8 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools reserve system 4294967296 100 134217728 536870912 133447680 system/atomos-journal journal system/atomos-keyring 67108864 system/atomos-timesync 67108864 system/atomos-timers 67108864
 Restart=no
 DynamicUser=yes
@@ -450,6 +464,8 @@ After=atomos-pool-import-system.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools room system 90
 Restart=no
 DynamicUser=yes
@@ -509,6 +525,8 @@ After=atomos-pool-import-system.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools scrub system
 Restart=no
 DynamicUser=yes
@@ -569,6 +587,8 @@ After=atomos-pool-import-system.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools trim system
 Restart=no
 DynamicUser=yes
@@ -632,6 +652,8 @@ Before=atomos-pool-create-system.service atomos-pool-import-system.service shutd
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools arc
 Restart=no

@@ -212,6 +212,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-kiosk-program-connected`](#compositor-kiosk-program-connected) | `atomos-compositor` | The kiosk's program connected |
 | [`compositor-kiosk-program-left`](#compositor-kiosk-program-left) | `atomos-compositor` | The kiosk's program left |
 | [`compositor-kiosk-first-frame`](#compositor-kiosk-first-frame) | `atomos-compositor` | The kiosk's program showed its first frame |
+| [`compositor-uevent-unread`](#compositor-uevent-unread) | `atomos-compositor` | A message of udev's about the card could not be read |
 | [`helper-not-confined`](#helper-not-confined) | `atomos-confinement` | A helper could not confine itself and ended |
 | [`helper-work-ended`](#helper-work-ended) | `atomos-confinement` | A confined helper's work ended before its parent ended it |
 | [`connection-table-least`](#connection-table-least) | `atomos-connection-table` | The connection table keeps its least size |
@@ -309,8 +310,11 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`lease-holders-told`](#lease-holders-told) | `atomos-ingress` | The ingress program knows the clients that hold a lease |
 | [`lease-holders-not-told`](#lease-holders-not-told) | `atomos-ingress` | The ingress program is not told every client that holds a lease |
 | [`leases-not-watched`](#leases-not-watched) | `atomos-ingress` | Kea's leases cannot be watched |
-| [`ingress-bond-card-missing`](#ingress-bond-card-missing) | `atomos-ingress` | A card of a network's bond is not the bond's |
-| [`ingress-bond-not-waited`](#ingress-bond-not-waited) | `atomos-ingress` | The cards of a network's bond were not waited for |
+| [`ingress-card-attached`](#ingress-card-attached) | `atomos-ingress` | A bond's card is judged by the ingress program |
+| [`ingress-card-not-attached`](#ingress-card-not-attached) | `atomos-ingress` | A bond's card could not be judged by the ingress program |
+| [`ingress-card-detached`](#ingress-card-detached) | `atomos-ingress` | A bond's card is no longer judged |
+| [`ingress-card-not-detached`](#ingress-card-not-detached) | `atomos-ingress` | A bond's card could not be let go by the ingress program |
+| [`ingress-card-absent`](#ingress-card-absent) | `atomos-ingress` | A card of a network's bond is not here |
 | [`instance-listener-misused`](#instance-listener-misused) | `atomos-instance-listener` | The instance channel's listener was given arguments it does not take, and ended |
 | [`instance-listener-not-handed`](#instance-listener-not-handed) | `atomos-instance-listener` | The instance channel's listener was handed no one socket, and ended |
 | [`instance-socket-failed`](#instance-socket-failed) | `atomos-instance-listener` | The instance channel's socket takes no connection, and the listener ended |
@@ -321,18 +325,22 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`instance-issuer-not-reached`](#instance-issuer-not-reached) | `atomos-instance-listener` | An instance was not answered, for the node's issuer was not reached |
 | [`instance-thread-not-made`](#instance-thread-not-made) | `atomos-instance-listener` | An instance was not answered, for no thread could be made for its exchange |
 | [`keyring-stopped`](#keyring-stopped) | `atomos-keyring` | The keyring stopped, and gives no secret |
+| [`keyring-vault-not-opened`](#keyring-vault-not-opened) | `atomos-keyring` | The vault did not open, and the machine runs without its secrets |
+| [`keyring-early-key-not-opened`](#keyring-early-key-not-opened) | `atomos-keyring` | The early key did not open, and the pool's first datasets stay shut |
+| [`keyring-gate-open`](#keyring-gate-open) | `atomos-keyring` | The vault is open, and what needs a secret of it starts |
+| [`keyring-gate-shut-by-the-machine`](#keyring-gate-shut-by-the-machine) | `atomos-keyring` | The vault is shut by the machine's Secure Boot state, and nothing failed |
+| [`keyring-gate-shut`](#keyring-gate-shut) | `atomos-keyring` | The vault is not open, and what needs a secret of it does not start |
 | [`keyring-early-key-failed`](#keyring-early-key-failed) | `atomos-keyring` | The early key was not opened or given |
 | [`keyring-handed-over`](#keyring-handed-over) | `atomos-keyring` | A secret a unit made is kept, and taken from its file |
 | [`keyring-handed-over-left-behind`](#keyring-handed-over-left-behind) | `atomos-keyring` | A secret a unit made is kept, and its file is still there |
 | [`keyring-not-handed-over`](#keyring-not-handed-over) | `atomos-keyring` | A secret a unit made was not handed to the keyring |
-| [`keyring-passphrase-left-to-seal`](#keyring-passphrase-left-to-seal) | `atomos-keyring` | The vault's passphrase is left to be sealed to the TPM in full |
-| [`keyring-passphrase-not-left-to-seal`](#keyring-passphrase-not-left-to-seal) | `atomos-keyring` | The vault's passphrase could not be left to be sealed in full |
-| [`keyring-tpm-passphrase-unread`](#keyring-tpm-passphrase-unread) | `atomos-keyring` | The passphrase the TPM opened could not be read |
-| [`keyring-vault-opened-by-staged-seal`](#keyring-vault-opened-by-staged-seal) | `atomos-keyring` | The vault is opened by the passphrase atomos Setup sealed |
-| [`keyring-vault-opened-by-tpm`](#keyring-vault-opened-by-tpm) | `atomos-keyring` | The vault is opened by the passphrase its TPM keeps |
+| [`keyring-vault-opened-by-tpm`](#keyring-vault-opened-by-tpm) | `atomos-keyring` | The TPM opened the vault's passphrase from its seal |
+| [`keyring-device-key`](#keyring-device-key) | `atomos-keyring` | The vault is opened with this device's own key |
+| [`keyring-seal-lacking`](#keyring-seal-lacking) | `atomos-keyring` | An ESP of the boot set lacks the vault's seal |
+| [`keyring-device-key-wrap-lacking`](#keyring-device-key-wrap-lacking) | `atomos-keyring` | An ESP of the boot set lacks the device key's wraps |
+| [`keyring-device-key-from-wraps`](#keyring-device-key-from-wraps) | `atomos-keyring` | The device's key is opened from its wraps |
 | [`keyring-passphrase-refused`](#keyring-passphrase-refused) | `atomos-keyring` | A passphrase typed does not open the vault |
-| [`keyring-early-passphrase-refused`](#keyring-early-passphrase-refused) | `atomos-keyring` | A passphrase typed does not open the early key |
-| [`keyring-early-passphrase-opens-no-vault`](#keyring-early-passphrase-opens-no-vault) | `atomos-keyring` | The passphrase the early key opened with does not open the vault |
+| [`keyring-handed-key-opens-no-vault`](#keyring-handed-key-opens-no-vault) | `atomos-keyring` | The device's key the early unit reached opens no master wrap |
 | [`keyring-early-not-asked-for`](#keyring-early-not-asked-for) | `atomos-keyring` | The early key was not asked for in time, and is given to nobody |
 | [`keyring-early-given`](#keyring-early-given) | `atomos-keyring` | The early key or its passphrase was given to a unit |
 | [`keyring-early-refused`](#keyring-early-refused) | `atomos-keyring` | Nothing of the early key was given to who asked |
@@ -341,12 +349,16 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-entry-kept`](#keyring-entry-kept) | `atomos-keyring` | An entry a unit handed over is kept |
 | [`keyring-entry-not-kept`](#keyring-entry-not-kept) | `atomos-keyring` | Something a unit handed over was not kept |
 | [`keyring-device-vault-in-memory`](#keyring-device-vault-in-memory) | `atomos-keyring` | The device vault is kept in memory, as its pool is not mounted |
+| [`keyring-device-vault-made`](#keyring-device-vault-made) | `atomos-keyring` | The device vault was not there, and a new one was made |
+| [`keyring-device-vault-write-unfinished`](#keyring-device-vault-write-unfinished) | `atomos-keyring` | The device vault was written, and something was left undone |
 | [`keyring-network-secret-given`](#keyring-network-secret-given) | `atomos-keyring` | NetworkManager was given a network's secret |
 | [`keyring-bus-messages-let-go`](#keyring-bus-messages-let-go) | `atomos-keyring` | Messages of the system bus were let go, and NetworkManager is asked for again |
 | [`keyring-agent-not-taken`](#keyring-agent-not-taken) | `atomos-keyring` | NetworkManager did not take the keyring as its secret agent |
+| [`keyring-dial-held`](#keyring-dial-held) | `atomos-keyring` | A PPPoE session is not dialled, as the vault is not open |
 | [`keyring-dial-let`](#keyring-dial-let) | `atomos-keyring` | A PPPoE session is let dial, its password being there |
 | [`keyring-dial-not-let`](#keyring-dial-not-let) | `atomos-keyring` | A PPPoE session could not be let dial |
 | [`keyring-agent-ended`](#keyring-agent-ended) | `atomos-keyring` | NetworkManager is no longer answered |
+| [`keyring-agent-bus-ended`](#keyring-agent-bus-ended) | `atomos-keyring` | The system bus ended its connection to the keyring in order |
 | [`keyring-intermediate-issued`](#keyring-intermediate-issued) | `atomos-keyring` | The internal CA's servers' intermediate is issued |
 | [`keyring-intermediate-not-issued`](#keyring-intermediate-not-issued) | `atomos-keyring` | The internal CA's servers' intermediate could not be issued |
 | [`keyring-pair-certificate-not-kept`](#keyring-pair-certificate-not-kept) | `atomos-keyring` | A router pair member's certificate was issued and could not be kept |
@@ -358,6 +370,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-root-ending`](#keyring-root-ending) | `atomos-keyring` | A root of the machine's certificates ends soon |
 | [`keyring-root-ended`](#keyring-root-ended) | `atomos-keyring` | A root of the machine's certificates has ended |
 | [`keyring-periods`](#keyring-periods) | `atomos-keyring` | The periods the keyring keeps the internal CA's certificates by |
+| [`keyring-refusing-ended`](#keyring-refusing-ended) | `atomos-keyring` | Hand-overs to a shut vault are answered no more |
+| [`keyring-agent-waits-for-bus`](#keyring-agent-waits-for-bus) | `atomos-keyring` | The keyring waits for the system bus to answer NetworkManager |
+| [`keyring-agent-taken`](#keyring-agent-taken) | `atomos-keyring` | NetworkManager took the keyring as its secret agent |
 | [`location-service-not-started`](#location-service-not-started) | `atomos-location` | The location service could not start |
 | [`location-service-started`](#location-service-started) | `atomos-location` | The location service started |
 | [`location-offset-drawn-afresh`](#location-offset-drawn-afresh) | `atomos-location` | The location service drew its offset afresh |
@@ -421,6 +436,38 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`pool-member-passed-over`](#pool-member-passed-over) | `atomos-pools` | A partition marked as a pool's member was passed over |
 | [`pool-member-external`](#pool-member-external) | `atomos-pools` | A pool's member was taken from a disk anybody can take out |
 | [`pool-not-answered`](#pool-not-answered) | `atomos-pools` | A pool's members could not be settled |
+| [`pool-create-waiting`](#pool-create-waiting) | `atomos-pools` | A pool waits for its member |
+| [`pool-create-stopped`](#pool-create-stopped) | `atomos-pools` | A pool was not created, its unit stopped while it waited |
+| [`pool-guid-kept-late`](#pool-guid-kept-late) | `atomos-pools` | A pool created at an earlier start was kept as the machine's now |
+| [`pool-creating`](#pool-creating) | `atomos-pools` | A pool is being created on its members |
+| [`pool-created-after-stop`](#pool-created-after-stop) | `atomos-pools` | A pool was created and kept while a stop waited for it |
+| [`pool-asked-again`](#pool-asked-again) | `atomos-pools` | A step of a pool's creation was asked again |
+| [`pool-not-imported`](#pool-not-imported) | `atomos-pools` | A pool was refused at its import, or is unwell |
+| [`pool-act-failed`](#pool-act-failed) | `atomos-pools` | A pool's act failed |
+| [`pool-room-not-reserved`](#pool-room-not-reserved) | `atomos-pools` | A dataset of a pool was given no room of its own |
+| [`pool-scrubbed`](#pool-scrubbed) | `atomos-pools` | A pool was scrubbed |
+| [`pool-trimmed`](#pool-trimmed) | `atomos-pools` | A pool's disks were trimmed |
+| [`pool-disk-not-writable`](#pool-disk-not-writable) | `atomos-pools` | A pool's disk cannot be written to |
+| [`pool-not-trimmed`](#pool-not-trimmed) | `atomos-pools` | No disk of a pool could be trimmed |
+| [`pool-healthy`](#pool-healthy) | `atomos-pools` | A pool is healthy |
+| [`pool-unhealthy`](#pool-unhealthy) | `atomos-pools` | A pool is not healthy |
+| [`pool-room`](#pool-room) | `atomos-pools` | How full a pool is |
+| [`pool-full`](#pool-full) | `atomos-pools` | A pool is nearly full |
+| [`pool-room-unread`](#pool-room-unread) | `atomos-pools` | A pool's room could not be read |
+| [`dataset-missing`](#dataset-missing) | `atomos-pools` | A dataset of a pool is missing |
+| [`dataset-not-asked`](#dataset-not-asked) | `atomos-pools` | A dataset of a pool was not asked whether it is there |
+| [`dataset-not-made`](#dataset-not-made) | `atomos-pools` | A dataset of a pool is not made |
+| [`dataset-below-lost`](#dataset-below-lost) | `atomos-pools` | A dataset of a pool is not made below one lost |
+| [`dataset-record-not-read`](#dataset-record-not-read) | `atomos-pools` | The record of a pool's datasets was not read |
+| [`dataset-record-absent`](#dataset-record-absent) | `atomos-pools` | A pool carries no record of its datasets |
+| [`dataset-held`](#dataset-held) | `atomos-pools` | A dataset a pool lost is held |
+| [`dataset-recorded-late`](#dataset-recorded-late) | `atomos-pools` | A dataset made at a start cut short is recorded |
+| [`dataset-making`](#dataset-making) | `atomos-pools` | A dataset of a pool is made |
+| [`dataset-found`](#dataset-found) | `atomos-pools` | A dataset atomos did not make is recorded as found |
+| [`dataset-record-not-written`](#dataset-record-not-written) | `atomos-pools` | The record of a pool's datasets was not written |
+| [`dataset-hold-not-laid`](#dataset-hold-not-laid) | `atomos-pools` | The fact that a dataset is held was not laid |
+| [`dataset-none-lost`](#dataset-none-lost) | `atomos-pools` | A pool lost none of its datasets |
+| [`dataset-holds-not-read`](#dataset-holds-not-read) | `atomos-pools` | What a pool lost was not read |
 | [`portal-ended`](#portal-ended) | `atomos-portal` | The portal ended |
 | [`portal-settings-not-served`](#portal-settings-not-served) | `atomos-portal` | The Settings portal is not served |
 | [`portal-settings-defaults`](#portal-settings-defaults) | `atomos-portal` | The person's settings are served as the schemas' defaults |
@@ -474,7 +521,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`secret-service-not-started`](#secret-service-not-started) | `atomos-secret-service` | The person's Secret Service could not start |
 | [`secret-service-serving`](#secret-service-serving) | `atomos-secret-service` | The person's Secret Service serves their secrets |
 | [`secret-service-ended`](#secret-service-ended) | `atomos-secret-service` | The person's Secret Service stopped serving |
-| [`secret-service-connection-refused`](#secret-service-connection-refused) | `atomos-secret-service` | A connection to the Secret Service's socket was refused |
 | [`secret-service-connection-not-authenticated`](#secret-service-connection-not-authenticated) | `atomos-secret-service` | A connection to the Secret Service's socket did not authenticate |
 | [`secret-service-change-undone`](#secret-service-change-undone) | `atomos-secret-service` | A change of the person's secrets could not be kept, and was undone |
 | [`secret-service-secret-given`](#secret-service-secret-given) | `atomos-secret-service` | A secret of the person's was given to a program |
@@ -652,6 +698,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`steerer-account-unread`](#steerer-account-unread) | `atomos-time` | The steerer's account could not be read, and the journal was not judged |
 | [`time-routes-unheard`](#time-routes-unheard) | `atomos-time` | The kernel's routes are heard no more, so servers wait their full waits |
 | [`time-servers-asked-again`](#time-servers-asked-again) | `atomos-time` | A route was made, and the servers waiting are asked again at once |
+| [`time-clock-jumped`](#time-clock-jumped) | `atomos-time` | The clock jumped ahead in this boot |
+| [`time-not-trusted`](#time-not-trusted) | `atomos-time` | No time is trusted |
 | [`update-mode-unknown`](#update-mode-unknown) | `atomos-update` | The updater was started in no mode it has |
 | [`update-answer-not-written`](#update-answer-not-written) | `atomos-update` | The updater's answer could not be written |
 | [`update-connection-unusable`](#update-connection-unusable) | `atomos-update` | A push's connection could not be held |
@@ -678,7 +726,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`admitted-by-its-moment`](#admitted-by-its-moment) | `atomos-update` | The version that runs passes by its own moment |
 | [`marked-good-record-unread`](#marked-good-record-unread) | `atomos-update` | The record of the last version marked good could not be read |
 | [`marked-good-recorded`](#marked-good-recorded) | `atomos-update` | The version that runs is recorded as the last marked good |
-| [`marked-good-asked`](#marked-good-asked) | `atomos-update` | The version that runs is to be recorded as the last marked good |
 | [`marked-good-not-recorded`](#marked-good-not-recorded) | `atomos-update` | The version that runs is not recorded as the last marked good |
 | [`brake-unread`](#brake-unread) | `atomos-update` | What the velocity brake counts could not be read |
 | [`brake-ledger-put-aside`](#brake-ledger-put-aside) | `atomos-update` | The velocity brake's ledger was put aside |
@@ -741,6 +788,12 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`update-network-absent`](#update-network-absent) | `atomos-update` | A network the machine is administered or updated on has no card here |
 | [`update-network-unreached`](#update-network-unreached) | `atomos-update` | A network of the version is not up for a reason of the network's |
 | [`update-networks-check-failed`](#update-networks-check-failed) | `atomos-update` | The boot's check fails: NetworkManager does not bring up the version's networks |
+| [`floor-not-left`](#floor-not-left) | `atomos-update` | What was read of the minimum version could not be handed on |
+| [`minimum-not-raised`](#minimum-not-raised) | `atomos-update` | The minimum version was not raised |
+| [`brake-anchor-unasked`](#brake-anchor-unasked) | `atomos-update` | The brake's ledger asks nothing of its anchor |
+| [`brake-anchor-kept`](#brake-anchor-kept) | `atomos-update` | The brake's anchor in the TPM is kept as its ledger asks |
+| [`brake-anchor-refused`](#brake-anchor-refused) | `atomos-update` | The TPM refused the brake's anchor |
+| [`brake-anchor-not-left`](#brake-anchor-not-left) | `atomos-update` | The brake's anchor could not be handed to its pass |
 | [`weather-date-menu-not-served`](#weather-date-menu-not-served) | `atomos-weather` | The Weather's entry of the date menu could not be served |
 | [`weather-date-menu-not-updated`](#weather-date-menu-not-updated) | `atomos-weather` | A change of the Weather's date-menu entry could not be signalled |
 | [`weather-places-unread`](#weather-places-unread) | `atomos-weather` | The Weather's table of places could not be read |
@@ -764,6 +817,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`entries-left-out`](#entries-left-out) | every program | Entries left out for their number |
 | [`connection-not-accepted`](#connection-not-accepted) | every program | A connection could not be accepted |
 | [`accepting-again`](#accepting-again) | every program | Connections are accepted again |
+| [`socket-shut`](#socket-shut) | every program | A listening socket was shut and accepts no more |
+| [`connection-closed-as-it-came`](#connection-closed-as-it-came) | every program | A connection was closed as it came |
+| [`holding-again`](#holding-again) | every program | Connections are held again |
 | [`gstreamer-not-started`](#gstreamer-not-started) | every program on GStreamer | GStreamer could not start |
 | [`microphones-not-listed`](#microphones-not-listed) | the Camera and the Sound Recorder | The microphones could not be listed |
 
@@ -3239,6 +3295,18 @@ A frame of the primary monitor showed the kiosk's program's window the first tim
 
 Nothing.
 
+## compositor-uevent-unread
+
+**A message of udev's about the card could not be read.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ae76765531514eeb89c3a3ac7ec89eb6`
+
+### What it says
+
+A message root's udev sent about the graphics card does not read as the compositor reads udev's messages, for the reason the entry says: udev's form departs from the one the reader takes. The card's monitors are read again all the same, so nothing a hot plug changed is missed; each kind of refusal is said once.
+
+### What to do
+
+Report it as a fault of atomos, with the entry: a release of udev's changed its messages' form.
+
 ## helper-not-confined
 
 **A helper could not confine itself and ended.** · Said by `atomos-confinement` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dfbc3be1a8f14b7fba2f50113d2e830a`
@@ -4265,7 +4333,7 @@ Nothing.
 
 ### What it says
 
-A network's unit could not attach the ingress program for it: its interface was not there or on no port, the pins could not be locked, the kernel refused an entry or a link, or the statement that it is protected could not be written -- the entry names the network's interface and the cause. The unit fails, the network's Kea, bound to it, does not serve the network, and the firewall still holds every rule. systemd starts the unit again as the interface appears. Where a card of a network that runs came back and the network could not be attached anew, the entry says so: its Kea serves on, the firewall still holds every rule, and a frame on a card the program is not linked to goes unjudged.
+A network's unit could not attach the ingress program for it: its interface was not there or on no port, the pins could not be locked, the kernel refused an entry or a link, or the statement that it is protected could not be written -- the entry names the network's interface and the cause. The unit fails, the network's Kea, bound to it, does not serve the network, and the firewall still holds every rule. systemd starts the unit again as the interface appears.
 
 ### What to do
 
@@ -4403,29 +4471,65 @@ The writer of the ingress program's clients could not watch Kea's state director
 
 Read the cause. Kea's state directory, /var/lib/kea, has to be readable by Kea's group, _kea, which the writer is a member of.
 
-## ingress-bond-card-missing
+## ingress-card-attached
 
-**A card of a network's bond is not the bond's.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c3824be6043e4fefb0f57b82c4b32346`
+**A bond's card is judged by the ingress program.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e12ff45590944ec59a3c194971bb30d1`
 
 ### What it says
 
-Before a network on a bond is attached for, its join waits for each card the machine's binding names to be the bond's, for 30 seconds at most. The card the entry names was not the bond's when the wait ended: a fault of the hardware, or of the cabling. The network is protected on the bond's other cards now, and on this one once it is the bond's.
+A card of a bond has a unit of its own, started as the card appears: it entered every network on the bond for the card, made a link on the card where none ran the program there, and took away the networks' entries on an interface that went. The entry names the card, the networks, the link and whether the bond held the card already.
+
+### What to do
+
+Nothing.
+
+## ingress-card-not-attached
+
+**A bond's card could not be judged by the ingress program.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=99dc7133385746a9a4a5ffb8d7e056ba`
+
+### What it says
+
+A card's unit could not judge the card for the networks on its bond: no card is yet the socket the machine's binding names -- the unit is started again -- or the pins could not be locked, or the kernel refused an entry or a link, and the refusal is stated by the card's name until the card goes and comes back. What the card takes in for those networks reaches the bond unjudged; the firewall still holds every rule. The entry names the card, the networks and the cause.
+
+### What to do
+
+Read the cause. A card not there is the hardware's or its wiring's; a refusal of the kernel's is a fault of the version, which the boot's assessment says.
+
+## ingress-card-detached
+
+**A bond's card is no longer judged.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cc9273eb86cf41d9aadcfdf6aa8a06cc`
+
+### What it says
+
+A card's unit stopped: the networks' entries for the card and its link went. The entry names the card and the networks.
+
+### What to do
+
+Nothing.
+
+## ingress-card-not-detached
+
+**A bond's card could not be let go by the ingress program.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ec777e86b8214800800e3ca1edd517cc`
+
+### What it says
+
+A card's unit stopped, and what the ingress program judged of the networks on the card could not all be taken away: the entry says what stays and why. A card that comes back is judged anew by its unit.
+
+### What to do
+
+Read the cause; a refusal of the kernel's is a fault of the version, which the boot's assessment says.
+
+## ingress-card-absent
+
+**A card of a network's bond is not here.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=42593262f47044f08e5171789f423ad5`
+
+### What it says
+
+The machine's binding gives a bond the card the entry names, and the boot's assessment found it nowhere: a fault of the machine's hardware or its wiring, which no restart mends and no other version would. The version is not faulted for it; the bond's networks are served on its other cards, and the card is judged by its own unit once it is here.
 
 ### What to do
 
 Look at the card the entry names: its cable, its link, and whether the kernel sees it at all. Where the binding names a card the machine no longer has, bind the machine again.
-
-## ingress-bond-not-waited
-
-**The cards of a network's bond were not waited for.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1b5019dd564a48b48e393356eb6ab3c1`
-
-### What it says
-
-A network on a bond waits, before it is attached for, for the cards the machine's binding names to be the bond's, by hearing the kernel's links on route netlink. That could not be done -- the entry gives the cause -- and the join's unit failed. The network is attached for on the cards the bond holds; a card that joins it later is judged once the network is attached again.
-
-### What to do
-
-Read the cause. Route netlink needs no capability; a refusal there is a fault of the version or of the unit's sandbox: report it.
 
 ## instance-listener-misused
 
@@ -4541,11 +4645,75 @@ See what holds the machine's threads or memory, and let the instance ask again.
 
 ### What it says
 
-The keyring could not open the machine's vault, or could not serve what it holds, and stopped: the entry says why -- the vault the image carries could not be read, the passphrase did not open it or asking for one was given up, the passphrase the TPM keeps was not there, a socket could not be made, a table of credentials could not be read, or an entry a table names is not in the vault. The machine runs on without its secrets: every unit that needs one fails and says why, and nothing the vault holds is handed out. The unit hands this entry to the console as well.
+The keyring could not serve what it holds, and stopped: the entry says why -- a socket could not be made, a table of credentials could not be read, an entry a table names is not in the vault, or the unit names a way to open the vault the keyring does not know. A vault that does not open stops nothing (`keyring-vault-not-opened`); this is the image built wrong or the machine's runtime broken. Every unit that needs a secret fails and says why, and nothing the vault holds is handed out. The unit hands this entry to the console as well.
 
 ### What to do
 
-Mend what the entry names. A vault the TPM no longer opens is recovered through atomos Setup; a passphrase that was given up is typed at the next start. Start the machine again once it is mended.
+Mend what the entry names, and start the machine again.
+
+## keyring-vault-not-opened
+
+**The vault did not open, and the machine runs without its secrets.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=68a46ea2c5e848e19cd70e22849df201`
+
+The build says the same state as the finding [`vault-not-opened`](../vault-not-opened.md).
+
+### What it says
+
+The keyring could not open the machine's vault at this start, for the cause the entry names, and stays up without it (Q-499): what needs a secret of the vault waits on atomos-vault-opened.service and does not start, and everything else runs. It says so at every start until the vault opens. The unit hands this entry to the console as well.
+
+### What to do
+
+Take the way back the entry names for its cause.
+
+## keyring-early-key-not-opened
+
+**The early key did not open, and the pool's first datasets stay shut.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f8699b9cc16346a981012af5eba129f6`
+
+The build says the same state as the finding [`vault-not-opened`](../vault-not-opened.md).
+
+### What it says
+
+The early unit could not open the vault, and so derived no early key, for the cause the entry names: the device vault's and the journal's datasets stay shut, the device vault kept in memory and the journal in /run, so this entry is on the console and in the journal of this start alone.
+
+### What to do
+
+Take the way back the entry names for its cause.
+
+## keyring-gate-open
+
+**The vault is open, and what needs a secret of it starts.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1a6f5d023fc9444d83abadefe7b3144e`
+
+### What it says
+
+atomos-vault-opened.service found the keyring's socket that gives secrets, which it makes once the vault opened: what needs a secret of the vault starts after it.
+
+### What to do
+
+Nothing.
+
+## keyring-gate-shut-by-the-machine
+
+**The vault is shut by the machine's Secure Boot state, and nothing failed.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=573f7a35c3a94b1bb4cf2126cf9b1c4b`
+
+### What it says
+
+atomos-vault-opened.service found the keyring's mark that this machine's measured Secure Boot state is not the one the vault was sealed in: nothing that needs a secret of it starts, and the gate ends declaring its success, so that a version on trial is not held to blame for the machine's state.
+
+### What to do
+
+Read the keyring's `keyring-vault-not-opened` entry of this start, which says how the state changed, and recover the vault through atomos Setup.
+
+## keyring-gate-shut
+
+**The vault is not open, and what needs a secret of it does not start.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f1005ae8bce44ee2891ec92f4f4f81cf`
+
+### What it says
+
+atomos-vault-opened.service found no socket of the keyring's that gives secrets: the vault did not open at this start, nothing that needs a secret of it starts, and the gate fails -- a version on trial falls back to the one before.
+
+### What to do
+
+Read the keyring's `keyring-vault-not-opened` entry of this start, which says why and the way back.
 
 ## keyring-early-key-failed
 
@@ -4595,61 +4763,61 @@ Take the file the entry names away by hand, and mend what kept it there.
 
 Read the entries of atomos-keyring before this one, which say why the keyring refused or did not answer, and mend that.
 
-## keyring-passphrase-left-to-seal
+## keyring-vault-opened-by-tpm
 
-**The vault's passphrase is left to be sealed to the TPM in full.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a8857564c02448b595e6017b5e3caa92`
+**The TPM opened the vault's passphrase from its seal.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=87d168fe0dc042fd9576c72c98b6da43`
 
 ### What it says
 
-The vault was opened by the passphrase atomos Setup sealed to the TPM, and the keyring left it where the unit that seals it again takes it, so that from the next start on the TPM opens the vault by a seal of the machine's own.
+The keyring opened the vault's passphrase through the TPM itself, from the seal on the ESP the entry names, as atomos sealed it at the installation: the keyring's unit opens the vault with it, and the early unit the early key. The passphrase crosses no file.
 
 ### What to do
 
 Nothing.
 
-## keyring-passphrase-not-left-to-seal
+## keyring-device-key
 
-**The vault's passphrase could not be left to be sealed in full.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ed1546b230ec487aaf9cca7b98703577`
+**The vault is opened with this device's own key.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9ff9d69b4067400b964cd6cde8e1fd79`
 
 ### What it says
 
-The vault was opened by the passphrase atomos Setup sealed to the TPM, and the keyring could not leave it where the unit that seals it again takes it: the next start opens the vault by what Setup staged once more. The entry names the place and why.
+The TPM, or a passphrase through the key's wraps on the boot set, opened this device's own unlock key, made at random at the installation, and the vault's master key wrapped under it, and the vault is open (D-20261224-0120). The entry names the key by its fingerprint, which the key's escrow says the same and which tells nothing of the key: it names the installation.
 
 ### What to do
 
-Mend what the entry names -- the place is a directory of the machine's runtime -- and start the machine again.
+Nothing.
 
-## keyring-tpm-passphrase-unread
+## keyring-seal-lacking
 
-**The passphrase the TPM opened could not be read.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9c341757bf7d4acfaeb4d603e03e5e79`
+**An ESP of the boot set lacks the vault's seal.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5c9a3cd9ea0141c1a8420c0e3fb37f92`
 
 ### What it says
 
-The unit that opens the vault's passphrase with the TPM left it where the keyring takes it, and the keyring could not read what it left. Nothing else opens a vault the TPM opens: the keyring stops after this entry, or the early key stays closed. The entry names the place and why.
+The boot set keeps the vault's seal on each of its ESPs, and the one the entry names keeps none that reads: the entry says why. The TPM opened the passphrase from another, so the machine starts as ever; were that one lost too, the vault would open only through atomos Setup's recovery (M8.24).
 
 ### What to do
 
-Read the entries of the unit that opens the passphrase, which say what it left, and start the machine again.
+Read why the entry gives. Where the ESP's disk was replaced or its file removed, recover the seal through atomos Setup before the other copy is lost.
 
-## keyring-vault-opened-by-staged-seal
+## keyring-device-key-wrap-lacking
 
-**The vault is opened by the passphrase atomos Setup sealed.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8470925a8e114f828dec67530f920592`
+**An ESP of the boot set lacks the device key's wraps.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bebe0c50f15a46b4a8bc38ca4b340e59`
 
 ### What it says
 
-The TPM opened the vault's passphrase by the seal atomos Setup staged when it installed the machine, and the vault is open; the passphrase is sealed again in full now, by the machine's own seal.
+The boot set keeps the wrap of this device's own key under the passphrase, and the vault's master key wrapped under that key, on each of its ESPs, and the one the entry names keeps none that reads: the entry says why. A passphrase reaches the key from another, so the machine starts as ever; were that one lost too, the vault would open only through atomos Setup's recovery (M8.24).
 
 ### What to do
 
-Nothing, after an installation. Later, it means the machine's own seal was not kept: read the entries of the unit that seals it.
+Read why the entry gives. Where the ESP's disk was replaced or its file removed, recover the wraps through atomos Setup before the other copy is lost.
 
-## keyring-vault-opened-by-tpm
+## keyring-device-key-from-wraps
 
-**The vault is opened by the passphrase its TPM keeps.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=87d168fe0dc042fd9576c72c98b6da43`
+**The device's key is opened from its wraps.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=548d742cf1304182b51f3b075e1d8405`
 
 ### What it says
 
-The TPM opened the vault's passphrase by the machine's own seal, and the vault is open.
+A passphrase -- a person's, or the hypervisor's credential -- opened this device's own key from its wrap at the place of the boot set the entry names, and the vault's master key from the wrap beside it (D-20261224-0120).
 
 ### What to do
 
@@ -4667,29 +4835,17 @@ A person was asked for the vault's passphrase, and the one typed does not open i
 
 Type the vault's passphrase. Where nobody typed one, find who is at the machine.
 
-## keyring-early-passphrase-refused
+## keyring-handed-key-opens-no-vault
 
-**A passphrase typed does not open the early key.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a1667e1666054fa2abf01bb521bd16a6`
-
-### What it says
-
-A person was asked for the passphrase that opens the machine's early key, and the one typed does not open it; it is asked for again. Each try costs the derivation's time. Many of these in a row, at a machine nobody should be at, are somebody guessing.
-
-### What to do
-
-Type the vault's passphrase. Where nobody typed one, find who is at the machine.
-
-## keyring-early-passphrase-opens-no-vault
-
-**The passphrase the early key opened with does not open the vault.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=557b86cadcb5416993586221b9b4cc5c`
+**The device's key the early unit reached opens no master wrap.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=05f0963c1e2b472b97fa344701500c39`
 
 ### What it says
 
-The early unit handed the keyring the passphrase a person typed for the early key, so that nobody types it twice, and it does not open the vault: the early key was sealed with a passphrase the vault no longer has. The vault's passphrase is asked for again.
+The early unit reached this device's own key with the passphrase a person typed, or with the hypervisor's credential, and handed it to the keyring so that the start derives it once; no master wrap of the boot set opens with it. The keyring opens it by its own way instead, as the entry says: the passphrase is asked for again, or the credential read.
 
 ### What to do
 
-Type the vault's passphrase. Seal the early key again with it, by building the machine's image anew, so that one passphrase opens both.
+Nothing where the vault opened after it. Where it recurs, the early unit opened another vault than the keyring's: read the entries of atomos-early-unlock.service before this one.
 
 ## keyring-early-not-asked-for
 
@@ -4757,7 +4913,7 @@ Where the entry names a unit of the machine, give it the credential in the confi
 
 ### What it says
 
-An audit record: the unit the entry names handed the keyring something it made, as the entry the configuration lets it keep, and the keyring kept it in the machine's device vault. Said whole however many there are.
+An audit record: the unit the entry names handed the keyring something it made, as the entry the configuration lets it keep, and the keyring kept it in the machine's device vault. Said whole however many there are -- as a warning where it was written and held, and the flush of the vault's directory to the disk or a mark was left undone, which the entry says.
 
 ### What to do
 
@@ -4786,6 +4942,30 @@ The machine keeps what it makes -- its SSH host key among it -- in a device vaul
 ### What to do
 
 Read the entries of the pool's units, which say why it was not mounted, mend that, and start the machine again.
+
+## keyring-device-vault-made
+
+**The device vault was not there, and a new one was made.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=18e70f2b102d4ee79e46c02023b13bb8`
+
+### What it says
+
+The keyring found no device vault in the file the entry names, and made a new one, empty. On the machine's first start that is as planned (decision 0033). A machine that has run before has lost what it kept there -- its SSH host key, its router pair's certificates -- and makes them anew; the keyring cannot tell the two apart, so it says this at every start that makes one.
+
+### What to do
+
+Nothing on a first start. On a machine that has run before, restore the file the entry names from its backup, and start the machine again.
+
+## keyring-device-vault-write-unfinished
+
+**The device vault was written, and something was left undone.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4ca55007862d41cab91d7d9cb02d6295`
+
+### What it says
+
+The keyring wrote the device vault's file whole and holds what it kept -- a vault it made, or a router pair member's certificate -- and then could not flush the file's directory to the disk, or could not mark an entry: the entry says which. A crash before the directory reaches the disk may undo the write; the next start says so then.
+
+### What to do
+
+Read the entries before this one, which say why the pool refused -- full, or failing -- and mend that.
 
 ## keyring-network-secret-given
 
@@ -4823,6 +5003,18 @@ The keyring asked NetworkManager to take it as the agent that gives its networks
 
 Read NetworkManager's entries, and restart it (`systemctl restart NetworkManager`).
 
+## keyring-dial-held
+
+**A PPPoE session is not dialled, as the vault is not open.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c5748608b9af480ca936f2148af2475e`
+
+### What it says
+
+The PPPoE session the entry names has its password in the vault, which did not open at this start: the keyring does not let it dial, as its provider would refuse a session without a password and it would dial again at once, without end. Its profile stays as it was written, off.
+
+### What to do
+
+Open the vault by the way back the keyring's `keyring-vault-not-opened` entry names; the session dials at the next start.
+
 ## keyring-dial-let
 
 **A PPPoE session is let dial, its password being there.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9b6dec90a0d7496e895507d18e106e86`
@@ -4858,6 +5050,18 @@ The keyring's connection to the system bus could not be made, or ended: NetworkM
 ### What to do
 
 Read why in the entry, and start the machine again (`systemctl reboot`), which answers NetworkManager again.
+
+## keyring-agent-bus-ended
+
+**The system bus ended its connection to the keyring in order.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=93a763b5bf3f4752b3d873e97d9ce84e`
+
+### What it says
+
+The system bus closed the keyring's connection between two whole messages, as a bus that is stopped does -- at the machine's shutdown, say: NetworkManager is no longer answered until the keyring starts anew. No fault.
+
+### What to do
+
+Nothing at a shutdown. Where the machine runs on, start it again (`systemctl reboot`), which answers NetworkManager again.
 
 ## keyring-intermediate-issued
 
@@ -4990,6 +5194,42 @@ The keyring said at its start which periods it keeps. ATOMOS_PERIODS is shipped 
 ### What to do
 
 Nothing, where it says shipped, or short on a machine under test. Short anywhere else means the machine carries a keyring configuration no build of its image writes: install the image as its build made it.
+
+## keyring-refusing-ended
+
+**Hand-overs to a shut vault are answered no more.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b47c239cd14147d9ae3ffd8f814d5cfe`
+
+### What it says
+
+The vault did not open at this start, and the keyring answers each unit that hands it something to keep with a refusal that says why. That answering ended: the loop that waits on the keep socket failed, as the entry says. A unit that hands something over now waits until its own time runs out, and fails.
+
+### What to do
+
+Mend why the vault did not open (the entries before say it), and restart atomos-keyring.service.
+
+## keyring-agent-waits-for-bus
+
+**The keyring waits for the system bus to answer NetworkManager.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a9f0432068244f29b95d4839a60d2483`
+
+### What it says
+
+The keyring answers NetworkManager for its networks' secrets on the system bus, whose socket does not listen yet -- the TPM opened the vault before the bus's socket was made at boot. It waits for the socket by its event, and registers with NetworkManager once the bus is there. Said once, with why it could not connect.
+
+### What to do
+
+Nothing; where NetworkManager is never answered, see whether the system bus started (`systemctl status dbus.socket`).
+
+## keyring-agent-taken
+
+**NetworkManager took the keyring as its secret agent.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ac47fbcc53c342898327c3c3c1ceaef0`
+
+### What it says
+
+NetworkManager registered the keyring as the agent it asks for its networks' secrets -- at the keyring's start, and again each time NetworkManager came back.
+
+### What to do
+
+Nothing.
 
 ## location-service-not-started
 
@@ -5749,6 +5989,390 @@ The helper that tells a pool's units which partitions to create the pool on or i
 
 Mend what the entry names -- put the missing disk in, take the foreign one out -- and start the machine again; the units ask again at the next start. Where a member holds another pool, keep or wipe that disk's data first: atomos never writes over it.
 
+## pool-create-waiting
+
+**A pool waits for its member.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6a05b6e295034ab59b68e40e2220866d`
+
+### What it says
+
+The machine creates the pool at its first start, and a member the list on its ESP names is not there yet: the creation waits for it, as a pool is never created without one of its disks, and says so each time the members it waits for change. The entry names the pool and the members.
+
+### What to do
+
+Put in the disk the entry names, or wait for it to come up.
+
+## pool-create-stopped
+
+**A pool was not created, its unit stopped while it waited.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=353933f5d0be4e418ab3c26435bc298c`
+
+### What it says
+
+The unit that creates the pool was stopped while the creation waited for a member: nothing was written to any disk, and the next start creates the pool.
+
+### What to do
+
+Nothing.
+
+## pool-guid-kept-late
+
+**A pool created at an earlier start was kept as the machine's now.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b6c9801a37fb4b1db2785e64b8c662c4`
+
+### What it says
+
+The pool was created at a start that ended before its GUID was kept on the ESP -- the machine stopped or lost power just after the creation. The pool found is the one it made, and its GUID is kept now, so that it is imported as this machine's from now on.
+
+### What to do
+
+Nothing.
+
+## pool-creating
+
+**A pool is being created on its members.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=36ee623a37e6457a9ed5a2faffdf2ed0`
+
+### What it says
+
+The machine creates the pool at its first start on the members the entry names, laid out as the entry says.
+
+### What to do
+
+Nothing.
+
+## pool-created-after-stop
+
+**A pool was created and kept while a stop waited for it.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=315c8ef632ef45f59192584f23cd22d3`
+
+### What it says
+
+The machine was asked to stop while it created the pool; the stop waited for the creation to end, and the pool is created and its GUID kept, so the next start imports it.
+
+### What to do
+
+Nothing.
+
+## pool-asked-again
+
+**A step of a pool's creation was asked again.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=419b6753f3c441e0bfc25263d2992103`
+
+### What it says
+
+ZFS refused a step of the pool's creation for a reason that passes -- a device still busy, say -- and the step is asked again after a pause: said once, at the debug level, with the first refusal.
+
+### What to do
+
+Nothing, unless the creation then fails; its entry says why.
+
+## pool-not-imported
+
+**A pool was refused at its import, or is unwell.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bae4690ea3dd46108b322f74202dcbf3`
+
+### What it says
+
+The pool's unit refused to import the pool -- another host used it last and did not export it, its members are not this machine's pool, or its disks did not come in time -- or imported it in a state that is not well. The unit fails. The entry says which.
+
+### What to do
+
+Where another host used the pool last, taking it over is a person's act. Otherwise mend what the entry names and start the machine again.
+
+## pool-act-failed
+
+**A pool's act failed.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0f8d2f1c7dfb4cde9b82baef4c81296b`
+
+### What it says
+
+The program that does a pool unit's act through ZFS's libraries -- its creation, its import, its room, its keys or its upkeep -- could not do it, and the unit fails. The entry says what failed and ZFS's answer.
+
+### What to do
+
+Mend what the entry names and start the unit again.
+
+## pool-room-not-reserved
+
+**A dataset of a pool was given no room of its own.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1d01d3cc4a064999aec437517cbdcda5`
+
+### What it says
+
+A dataset of the pool was to keep room of its own -- the journal's, or a service's -- and ZFS refused the reservation: the pool has not that much left, or it refused it otherwise. The dataset shares what the pool has left with the rest, and the unit fails.
+
+### What to do
+
+Give the pool more room, or keep less on it.
+
+## pool-scrubbed
+
+**A pool was scrubbed.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=166f731e3f18400ba54edb8c5130282a`
+
+### What it says
+
+ZFS read every block of the pool and checked it against its checksum, repairing from another copy where the pool keeps one. What it found, the next health check says.
+
+### What to do
+
+Nothing.
+
+## pool-trimmed
+
+**A pool's disks were trimmed.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=773cd7c3b99b4c8ca59ae317db3371c0`
+
+### What it says
+
+The disks of the pool that take a discard were told which blocks are free; a disk that takes none is named, and trims nothing.
+
+### What to do
+
+Nothing.
+
+## pool-disk-not-writable
+
+**A pool's disk cannot be written to.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2151d280caa2428984d7bc900818d427`
+
+### What it says
+
+A disk of the pool is not online, and ZFS cannot write to it: it is not trimmed, and the health check fails for it. The entry names the disk and its state.
+
+### What to do
+
+Read the health check's entries, and replace or bring back the disk.
+
+## pool-not-trimmed
+
+**No disk of a pool could be trimmed.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9304fd0dc6944c9899aa6808b6b2a454`
+
+### What it says
+
+No disk of the pool can be written to, so nothing is trimmed, and the unit fails.
+
+### What to do
+
+Read the health check's entries, and bring back the pool's disks.
+
+## pool-healthy
+
+**A pool is healthy.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c8670273e5e94a268158361382efae6b`
+
+### What it says
+
+The check of the pool's health found it online, every device without an error, and nothing that ZFS counts as wrong.
+
+### What to do
+
+Nothing.
+
+## pool-unhealthy
+
+**A pool is not healthy.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0d7ff4c1e35240e9955422fc6bf4eb28`
+
+### What it says
+
+The check of the pool's health found something wrong: the pool's state, a device not online or with errors, data it lost and could not repair, or ZFS's own status and the article of its knowledge base that explains it -- one entry each. The unit fails.
+
+### What to do
+
+Read the entries: replace a failing disk, bring back one that is away, and restore what was lost from a backup.
+
+## pool-room
+
+**How full a pool is.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9149bd851cda4039865c1eb40ca69ed1`
+
+### What it says
+
+The watch over the pool's room says how full its root dataset is.
+
+### What to do
+
+Nothing.
+
+## pool-full
+
+**A pool is nearly full.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=09c2b8ce91584b35b99d018ee9c670c3`
+
+### What it says
+
+The pool is as full as the share its configuration warns from, or fuller: the watch fails. A pool that fills stops taking writes, and ZFS slows before it does.
+
+### What to do
+
+Free room on the pool, or give it more.
+
+## pool-room-unread
+
+**A pool's room could not be read.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7a9d0245ee0a4c2ca27731a6fab29793`
+
+### What it says
+
+ZFS said the pool's root dataset has no room, used or available, which it never says of a pool imported: the watch fails. The entry says what ZFS said.
+
+### What to do
+
+Read the pool's other entries; report it as a fault of atomos where the pool is well.
+
+## dataset-missing
+
+**A dataset of a pool is missing.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c8a605f16778f8c10fa9ed48d0591b5e`
+
+### What it says
+
+The pool's record of its datasets -- the user property atomos:made of its root dataset -- says that ATOMOS_DATASET was made or found on the pool ATOMOS_POOL, and the pool does not have it: what it kept was lost, or a person destroyed it. atomos does not make it again, empty, which would start its services on nothing: its mount is held, and every service that keeps its state there is not started. Everything else on the machine starts.
+
+### What to do
+
+Bring the data back by a restore of the pool from its backups: atomos restore orders it, and the machine's next image carries the order. Where no backup holds it and its data is given up, it cannot be made anew, empty, by atomos yet. Where the dataset is there under another name, it was renamed by hand: give it back its name.
+
+## dataset-not-asked
+
+**A dataset of a pool was not asked whether it is there.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=543dae4d2b0945198b16a1bbbf965e5d`
+
+### What it says
+
+ZFS was not asked whether a dataset the image gives the pool is there: the entry says why. Nothing is made on the pool at this start, as nothing tells a dataset never made from one lost, and the act fails.
+
+### What to do
+
+Read the pool's other entries and ZFS's: where the pool is well, report it as a fault of atomos.
+
+## dataset-not-made
+
+**A dataset of a pool is not made.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9a4eb20e81964d848102c0d1bf3bcde2`
+
+### What it says
+
+The pool's record plans a dataset the image gives it, and ZFS did not make it: the entry says why. Nothing is mounted from it, and the act fails; the record keeps it planned, so that the next start makes it.
+
+### What to do
+
+Read why the entry gives; where the pool is full, free room on it or give it more.
+
+## dataset-below-lost
+
+**A dataset of a pool is not made below one lost.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e4eeb606267c45c9a75849abd4a3c412`
+
+### What it says
+
+The image gives the pool a dataset that is not there, inside a dataset the pool lost (said before it as dataset-missing): it is not made, as it would be made into the lost one's place. Its mount is held with the lost one's.
+
+### What to do
+
+Bring the lost dataset back, as its own entry says: this one is made at the start after.
+
+## dataset-record-not-read
+
+**The record of a pool's datasets was not read.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=53448e38338b471c9a418827389e28d8`
+
+### What it says
+
+The pool's record of the datasets it was given -- the user property atomos:made of its root dataset -- could not be read, or does not read as one: the entry says why. Nothing is made on the pool at this start, as nothing tells a dataset never made from one lost; each that is there is used as it is.
+
+### What to do
+
+Read why the entry gives. Where the property was changed by hand, set it back from the pool's backups.
+
+## dataset-record-absent
+
+**A pool carries no record of its datasets.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=88aa09cffd9143488ffba25049d66699`
+
+### What it says
+
+The pool's root dataset carries no record of the datasets it was given (the user property atomos:made), which atomos writes as it creates a pool: the pool was made otherwise, or the property removed. Nothing is made on it, as nothing tells a dataset never made from one lost; each that is there is used as it is.
+
+### What to do
+
+Restore the pool from its backups, or have atomos create it anew.
+
+## dataset-held
+
+**A dataset a pool lost is held.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f5d39a6ac2fc4aab9c1fde4d0e6a5c5b`
+
+### What it says
+
+The pool's record says a dataset the image gives it was made or found, and it is not there: it is not made again, empty, and its mount is held. The pool's unit that says what it lost says it as dataset-missing.
+
+### What to do
+
+Read the entry dataset-missing of the same dataset.
+
+## dataset-recorded-late
+
+**A dataset made at a start cut short is recorded.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3035f4077c91478987a9ca9d637a11f0`
+
+### What it says
+
+A start made a dataset of the pool and ended before it recorded it as made: it is recorded now, and used as it is.
+
+### What to do
+
+Nothing.
+
+## dataset-making
+
+**A dataset of a pool is made.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=518375ee74dc4ac7bb9b0bdba8c49472`
+
+### What it says
+
+The image gives the pool a dataset its record never had, or one a start planned and ended, or was refused, before it was made: it is made now, and recorded as made.
+
+### What to do
+
+Nothing.
+
+## dataset-found
+
+**A dataset atomos did not make is recorded as found.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=339089c63eb844f59fa7a72df406c0d8`
+
+### What it says
+
+The image gives the pool a dataset that is there, and that the pool's record never had: atomos did not make it. It is used as it is, and recorded as found, so that it is never made again, empty, once it is lost.
+
+### What to do
+
+Nothing, where the dataset is the one meant. Where it is not, rename it and restart the machine.
+
+## dataset-record-not-written
+
+**The record of a pool's datasets was not written.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7e5d63327bf14c38aa846d306cec7b82`
+
+### What it says
+
+The pool's record of the datasets it was given could not be written: ZFS refused it, or it would be longer than ZFS keeps of a property. Nothing more is made on the pool at this start, and the act fails.
+
+### What to do
+
+Read why the entry gives. Where the record is too long, give the pool fewer datasets.
+
+## dataset-hold-not-laid
+
+**The fact that a dataset is held was not laid.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bb36741b4cff4a8cb2c27b9a58a914af`
+
+### What it says
+
+The act that gives a pool its datasets lays a file for each it holds -- lost, or below one lost -- which the dataset's mount asserts is not there, and takes it away when the dataset is there again; that file could not be laid or taken away: the entry says why. The dataset's mount is not held as it should be, and the act fails.
+
+### What to do
+
+Read why the entry gives: /run/atomos-pools/held is in memory, so it is a fault of atomos where the machine is well.
+
+## dataset-none-lost
+
+**A pool lost none of its datasets.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5db2a2a50ffe40148d6e5617f091e7a4`
+
+### What it says
+
+The pool's unit that says what the pool lost found none of the datasets it was given lost.
+
+### What to do
+
+Nothing.
+
+## dataset-holds-not-read
+
+**What a pool lost was not read.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e9f787669dc94f438139a0549cd513f1`
+
+### What it says
+
+The pool's unit that says what the pool lost could not read the facts the acts that give it datasets laid: the entry says why, and the unit fails.
+
+### What to do
+
+Read why the entry gives; where the machine is well, report it as a fault of atomos.
+
 ## portal-ended
 
 **The portal ended.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dc4bb9998b694030a5d804998e04a168`
@@ -6384,18 +7008,6 @@ The provider ended: the session bus it served on went away, or its loop could no
 ### What to do
 
 Nothing, where the person logged out. Otherwise read the entries of the session bus before this one, which say why it went, and log in again.
-
-## secret-service-connection-refused
-
-**A connection to the Secret Service's socket was refused.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c05576eefa52413494700e6e503e47ce`
-
-### What it says
-
-A process connected to the provider's own socket and was refused before it was answered: it runs as another user than the person, the kernel could not say who it is, or as many connections are open as there may be. Nothing was handed out. The entry says which.
-
-### What to do
-
-Nothing, where a program of the person's opened that many connections at once and closes them. A process of another user that reaches the socket was given a way into the person's runtime directory: find which, and take it away.
 
 ## secret-service-connection-not-authenticated
 
@@ -8521,6 +9133,30 @@ The kernel made a route, and every time server whose key exchange had failed -- 
 
 Nothing.
 
+## time-clock-jumped
+
+**The clock jumped ahead in this boot.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=89604eb0297a4b2ea244abd1821c2ccd`
+
+### What it says
+
+The clock ran ahead of the time that passed since the time service last trusted it in this boot by more than its steering moves the clock: something set it ahead. Until the next boot nothing is destroyed by the clock -- a backup's thinning keeps every backup -- though what is dated may still take the time. The time service says it once, as it finds it; `atomos-time trusted` says it to each program that asks.
+
+### What to do
+
+Find what set the clock: the journal of this boot says each step the time service made, and a program or a person with CAP_SYS_TIME may have set it besides. The next boot trusts the time anew.
+
+## time-not-trusted
+
+**No time is trusted.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7b56c15a5a5245dab4e9396b4a8313ba`
+
+### What it says
+
+A program asked the time service for the trusted time -- the backup before it thins its backups or dates what it receives -- and none is trusted, as the entry says why: the clocks or the status record could not be read, the record's clock keeps no time, or the time service trusted no time in this boot yet. Nothing is destroyed by the clock.
+
+### What to do
+
+Nothing, where the time service has yet to synchronise: the next run thins. Where it never does, read the time service's entries of this boot.
+
 ## update-mode-unknown
 
 **The updater was started in no mode it has.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1b41815acf0d493fb0c84d675022ba7b`
@@ -8837,25 +9473,13 @@ The version that runs, marked good, is recorded in the TPM beside the minimum as
 
 Nothing.
 
-## marked-good-asked
-
-**The version that runs is to be recorded as the last marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a4ff3e6d45684ae88dcdf3247c102108`
-
-### What it says
-
-The version that runs, marked good, is asked to be recorded in the TPM beside the minimum as the last version this machine marked good: the record is written after this entry, and an entry of marked-good-recorded says it once it is read back. The entry names the version.
-
-### What to do
-
-Nothing.
-
 ## marked-good-not-recorded
 
 **The version that runs is not recorded as the last marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b6d76b4b42af4208b7074c4d2b28cb92`
 
 ### What it says
 
-The version that runs, marked good, is not recorded in the TPM as the last version marked good: it is of no day or a day after tomorrow, the record or the version did not read, or the record was not left for the TPM. A version is held to the earlier record while the minimum is ahead of the clock; the raise goes on. The entry says why.
+The version that runs, marked good, is not recorded in the TPM as the last version marked good: it is of no day or a day after tomorrow, the record or the version did not read, or the TPM did not take the write. A version is held to the earlier record while the minimum is ahead of the clock; the raise goes on. The entry says why.
 
 ### What to do
 
@@ -9593,6 +10217,78 @@ The boot's check of the version's own networks ends failed, naming the networks 
 
 Read the networks' entries before this one, and mend the configuration they name.
 
+## floor-not-left
+
+**What was read of the minimum version could not be handed on.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b0fe76417c0e4fe3a1aa4b86b8188c2c`
+
+### What it says
+
+`atomos-update floor read` reads the minimum version's counter and the record of the last version marked good from the TPM, and leaves what it read for the units after it, which reach no TPM. That could not be written, as the entry says: the start's check of the version against the minimum fails.
+
+### What to do
+
+Mend what the entry names -- the room or the permissions of the directory it names -- and start the machine again.
+
+## minimum-not-raised
+
+**The minimum version was not raised.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c5de9f4a9ef44ba88bc30b409f7d3ebb`
+
+### What it says
+
+The version that runs is marked good, and the minimum version the TPM holds was to be raised to its day, but was not: the version could not be read, the TPM could not be opened, or it refused or was busy. The entry says which. An earlier version is still taken until a start raises it.
+
+### What to do
+
+Nothing, where the TPM was busy: the next start marked good raises it. Where the TPM refuses, its response code is in the entry: see the TPM's own entries of this start.
+
+## brake-anchor-unasked
+
+**The brake's ledger asks nothing of its anchor.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7053b23d92174014be1bca1f22782a49`
+
+### What it says
+
+Before each writer's pass the velocity brake keeps its ledger's anchor in the TPM as the ledger asks. The ledger did not read, as the entry says, so it asks nothing: the pass puts the ledger aside and begins it anew.
+
+### What to do
+
+Nothing; where it comes at every pass, read the entries of the brake's ledger before it.
+
+## brake-anchor-kept
+
+**The brake's anchor in the TPM is kept as its ledger asks.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=71627554707340a99659fc08f33e67af`
+
+### What it says
+
+The velocity brake's ledger asked its anchor in the TPM to be begun or raised, and it was. The entry says what was read before and what was asked.
+
+### What to do
+
+Nothing.
+
+## brake-anchor-refused
+
+**The TPM refused the brake's anchor.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c1c7af66dce5457c821440788fa956d2`
+
+### What it says
+
+The velocity brake's ledger anchor in the TPM could not be read, begun or raised: the TPM refused or was busy, as the entry says with its response code. The pass keeps its ledger's last anchor.
+
+### What to do
+
+Nothing, where the TPM was busy: the next pass asks again. Where it refuses at every pass, see the TPM's own entries.
+
+## brake-anchor-not-left
+
+**The brake's anchor could not be handed to its pass.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6648a82093514986a1a4b89dc8b16091`
+
+### What it says
+
+What an earlier run left of the velocity brake's anchor could not be taken away, or what was read of it now could not be left for the writer's pass, which reaches no TPM, as the entry says.
+
+### What to do
+
+Mend what the entry names -- the room or the permissions of the directory it names.
+
 ## weather-date-menu-not-served
 
 **The Weather's entry of the date menu could not be served.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=43d416a18b4b4d4592ca449ee2e88a10`
@@ -9864,6 +10560,42 @@ At the error level, see what holds the program's descriptors or the machine's me
 ### What it says
 
 The program accepted a connection after a run of failures to accept, whose number the entry says: the run is over.
+
+### What to do
+
+Nothing.
+
+## socket-shut
+
+**A listening socket was shut and accepts no more.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e0263b0dd80340d4b2561ee8060908fe`
+
+### What it says
+
+The program serves a socket that was shut for reading -- by the program's own code or by whoever holds the socket with it -- and accepts no connection on it any more: the socket left the program's loop. The program goes on with its other sources.
+
+### What to do
+
+Where nothing meant to shut the socket, restart the service the entry names, and report it with the entries before.
+
+## connection-closed-as-it-came
+
+**A connection was closed as it came.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b10148650c60473abcb8495be1725b53`
+
+### What it says
+
+The program serves a socket and closed a connection as soon as it accepted it, as many times in a row as the entry says, and why: its peer could not be named, the service's rule refused it, or a cap of connections held at once -- in all or of the peer's user -- was full. A run is said at its first, second, fourth and eighth connection and on.
+
+### What to do
+
+Where a cap is full, see which user's programs hold the connections (`ss -xp`); a client that connects and never closes is the one to mend. Where the rule refused it, the entry names whom: a process of another user that reaches a socket of the person's was given a way into it -- find which, and take it away.
+
+## holding-again
+
+**Connections are held again.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=406721fda1d6469ea07528e963a2ebc4`
+
+### What it says
+
+The program held a connection after a run of connections it closed as they came, whose number the entry says: the run is over.
 
 ### What to do
 
