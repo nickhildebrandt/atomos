@@ -363,6 +363,13 @@ confirms or corrects the reading):
   values, never prose: the texts come from the catalogue, in English for
   the command line and translated for Settings. The command, Settings, the
   bundle and the attested report render it.
+  **Read 2026-12-27** with
+  [decision 0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+  point 6 (the owner, D-20261227-1936-3: the command line is English
+  throughout, whatever the person's language; the desktop multilingual):
+  this stands as written, English for `atomos status` in a terminal and the
+  person's language for Settings, the person's now rather than the
+  machine's.
 - **One runtime catalogue** ([decision 0042](0042-the-warnings-catalogue.md)'s
   one catalogue, beside the build's findings; M7.18) holds every check's
   threshold, verdicts and what to do. Status has no threshold of its own;

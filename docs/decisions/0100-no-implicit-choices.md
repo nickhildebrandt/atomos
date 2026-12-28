@@ -9,7 +9,9 @@ the owner may overrule) · **Amends:**
 [0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md) · rulebook
 rewritten (M3.53); the reader, its contract and every example to follow
 (M3.54-M3.57) · **Paragraphs:** §6a, §11b, §11c · **Amended by:**
-[0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md)
+[0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md),
+[0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+(the zone's recommended value)
 
 ## Context
 
@@ -119,7 +121,7 @@ choice whose home is the project refused in a machine's file:
 | `vault.unlock` | machine | where a vault is carried | none until M8.4 seals to the TPM (D2, rung 5) |
 | `networks.wireguard.peers.tunnel` | project | each peer | `split` |
 | `users.shell` | machine | a person's account | `/bin/bash` |
-| `sites`, with a `timezone` | project | at least one, always | the computer's zone; `UTC` for a cloud project |
+| `sites`, with a `timezone` | project | at least one, always | the computer's zone; `UTC` for a cloud project. **Amended 2026-12-27 by 0413:** `automatic` where it is valid (a desktop session) and the machine provides nothing others depend on; the computer's zone with a desktop session where `automatic` is not valid; the site's zone, with both reasons, for a machine with a desktop session that provides something; `UTC` without a desktop session (see the amendment at the end) |
 | **`time.servers`** | project, moved from the machine | where a machine takes time from the internet | PTB's two, Netnod's two and TimeNL's two, over NTS (decision 0207) |
 | **`threats`** | project | where a machine resolves upstream or forwards | every free feed, each with its licence as its comment; a keyed feed names its vault entry |
 | `backup.every`, `backup.keep` | project | where a pool of the project holds backups | `1d`, `90d` |
@@ -280,3 +282,32 @@ becomes "What follows from a configuration".
 > M7.87). The claim
 > `journal:files_at_most` holds that the size is in effect, broken by
 > journald's own 128 MiB.
+
+> **Amended 2026-12-27** ([decision 0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+> point 5; the owner's D-20261227-1555-3: "The time zone is set in the
+> YAML, either dynamic or fixed; where a machine provides services, atomos
+> recommends a fixed one"; the coordinator's ruling of 2026-12-28 02:47
+> on 0413's review: "A person's clock is not a log"): the zone's
+> recommended value is `automatic` where it is valid -- the image has a
+> desktop session -- and
+> the machine provides nothing others depend on (atomos-config's
+> `provided`, the predicate `sleep` reads); the computer's zone where the
+> image has a desktop session, `automatic` is not valid and the machine
+> provides nothing; the zone of its site for a machine with a desktop
+> session that also provides something, `validate` saying both reasons (a
+> person's clock is not a log; a machine that provides services keeps a
+> fixed zone); and `UTC` for a machine without a desktop session -- so
+> that `choice-not-written` has a line for every machine; `validate`
+> advises a value against the recommendation, never refuses it. Its
+> consequence, said with the advice: on a machine on UTC a schedule
+> written in local time runs in UTC, and people read its times in UTC.
+> Where the zone is chosen moves with 0282 L5 (the installation's choice
+> among the project's `timezones`, M3.180). The old reason, kept: "the
+> computer's zone" was what a person running `init` most likely meant, and
+> `UTC` was named for a cloud project alone; 0413 keeps the computer's
+> zone for a desktop machine that provides nothing and cannot follow its
+> place, as a person's clock is not a log, and recommends `UTC` for a
+> machine without a desktop session, by the owner's "a fixed one" and the
+> practice of Fedora CoreOS and Flatcar ("keep UTC"), since a fixed UTC
+> has no daylight-saving gaps and repeats and logs compare across sites.
+> `locale`'s recommendation is unchanged.

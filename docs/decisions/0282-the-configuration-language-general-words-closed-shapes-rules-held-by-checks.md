@@ -9,7 +9,10 @@ E1, G1, C1, D9; the glossary's rows for `socket`, `way_out`, `range`,
 `routes`, `target`), Q-270's `${name}` (made precise, roadmap M3.1),
 [decision 0017](0017-the-whole-template-language.md) (marked reversed for
 the YAML by Q-270) · **Rows:** M3.176-M3.180, M3.183, M3.1 amended, M3.292 (the layout) ·
-**Paragraphs:** §5b, §5d, §6a, §11b, §11c, §14b
+**Paragraphs:** §5b, §5d, §6a, §11b, §11c, §14b · **Amended by:**
+[0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
+(L5: a person's own language, region and keyboards decided; `timezones`
+may hold `automatic`)
 
 ## Context
 
@@ -639,11 +642,33 @@ image file. Built with this amendment.
   every image ships every language whose translation covers every
   message, as today, and the project's `languages` choose among the
   locales, not among the translations.
+  **Amended 2026-12-27 by 0413** (point 8; the owner, written, 20:16,
+  D-20261227-2016; the coordinator's ruling of 2026-12-28 02:47): an atomos
+  program's catalogue holds exactly the 25 languages of 0413's table, each
+  complete in every atomos program, and no other; Debian's packages keep
+  their catalogues (Q-055, Q-519 stand); the project's `languages` and
+  `regions` take their values from that table.
+  The old reason, kept: no bound had been set, so every language whose
+  translation was complete shipped.
 - **A person's own choice** -- whether a person may choose a language or
   a keyboard layout of their own among the project's, beside the
   machine's -- is not decided here: 20:23 says nothing on it, and the
   layout needs no answer to place the project's lists and the machine's
   choice. It is the owner's question, named in this amendment's report.
+  **Answered 2026-12-27 by
+  [decision 0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)**
+  (points 1, 2 and 4; the owner left it to the study languagestudy at
+  15:26): a person's language and region are the person's attributes,
+  `language:` and `region:` on a person the YAML fixes or Identity's for a
+  person it holds, values of these lists, and reach every session of the
+  person's, a command-line session's messages alone English (0413 point
+  6); a person's keyboard layouts are the desktop's `Person` setting
+  among the project's `keyboards`. The machine's choice above stays the
+  machine's: services, the login screen, the kiosk and persons without
+  their own. A person changes them in the Settings, and the project may
+  preset or lock them (the owner, 2026-12-27 22:53, D-20261227-2253-6).
+  The old reason, kept: 20:23 said nothing
+  of a person's own choice, and the layout of the lists needed no answer.
 - **Q-088** (one keyboard layout per machine) read with 20:23: the
   project's `keyboards` is the offer, and a machine holds the one chosen
   at its installation; Q-088 stands.
@@ -652,6 +677,12 @@ image file. Built with this amendment.
   20:23 list names time zones), and the regulatory domain a site's radios
   obey is its `country`, then written wherever a radio is at it rather
   than derived from the zone.
+  **Amended 2026-12-27 by 0413** (point 5; D-20261227-1555-3, the owner:
+  "either dynamic or fixed"): the project's `timezones` may hold
+  `automatic` beside IANA names, and a machine's chosen zone may be it --
+  valid only where the image has a desktop session, the place followed only while a person signed in has
+  allowed it. The old reason, kept: the owner's 20:23 list named time
+  zones, all of them fixed names, and none was then set from the place.
 - Built by 03-yamlchoices on this layout (M3.180); the Setup screen and the
   settings file's field are its own, its addendum says so.
 
