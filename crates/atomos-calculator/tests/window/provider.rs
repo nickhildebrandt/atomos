@@ -108,7 +108,7 @@ fn linked(name: &str) -> PathBuf {
             std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
         }
         let binary = std::env::current_exe().unwrap_or_else(|error| panic!("{}", said(&error)));
-        match std::fs::hard_link(binary, &path) {
+        match atomos_testkit::links::hard(binary, &path) {
             Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
                 panic!("linked: {}", said(&error))
             }

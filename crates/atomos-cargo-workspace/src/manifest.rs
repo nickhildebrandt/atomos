@@ -67,7 +67,7 @@ pub struct Manifest {
     pub binaries: Vec<String>,
     /// What `[package.metadata.atomos]` declares of the program the package
     /// builds, each fact by its key: every key of the section but its
-    /// [`PLACE`] and its [`FUZZING_ONLY`].
+    /// [`PLACE`], its [`FUZZING_ONLY`] and its [`TESTING_ONLY`].
     pub program: BTreeMap<String, Fact>,
     /// What the Debian package built from the package carries, as cargo-deb
     /// reads `[package.metadata.deb]`'s `assets`, in order: none where it
@@ -97,6 +97,13 @@ pub const PLACE: [&str; 2] = ["domain", "renamed"];
 /// which `atomos_conformance`'s rule C-CRYPTO-3 reads -- a fence of the
 /// crate's, and no fact of its program.
 pub const FUZZING_ONLY: &str = "fuzzing-only";
+
+/// The key of `[package.metadata.atomos]` that names the crate's features
+/// only the tests may turn on, each a seam no program may hold -- the
+/// replacement's `fault-injection` -- which `atomos_conformance`'s rule
+/// C-CRYPTO-3 reads as it reads [`FUZZING_ONLY`]: a fence of the crate's,
+/// and no fact of its program.
+pub const TESTING_ONLY: &str = "testing-only";
 
 /// A fact `[package.metadata.atomos]` declares: one string, `true` or
 /// `false`, an array of strings, or an inline table of strings -- the four
@@ -416,8 +423,8 @@ fn header_start(text: &str, value: &Spanned<DeValue<'_>>, starts: &mut Vec<usize
 }
 
 /// What `[package.metadata.atomos]` declares of the program, into
-/// `manifest`: each fact in one of its four forms, its [`PLACE`] and its
-/// [`FUZZING_ONLY`] passed over. Its facts in any other
+/// `manifest`: each fact in one of its four forms, its [`PLACE`], its
+/// [`FUZZING_ONLY`] and its [`TESTING_ONLY`] passed over. Its facts in any other
 /// table -- by a dotted key reaching it, or an inline table holding it --
 /// are refused, which would otherwise be read as absent, and their
 /// defaults taken in their stead.
@@ -445,7 +452,7 @@ fn program(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<
     for (key, value) in facts {
         let at = key.span().start;
         let name = key.get_ref().as_ref();
-        if PLACE.contains(&name) || name == FUZZING_ONLY {
+        if PLACE.contains(&name) || name == FUZZING_ONLY || name == TESTING_ONLY {
             continue;
         }
         let fact = match value.get_ref() {
@@ -810,12 +817,13 @@ mod tests {
         assert_eq!(workspace.name, None);
     }
 
-    /// Requirement: a library's fence of the features only the fuzz targets
-    /// may turn on (`fuzzing-only`, C-CRYPTO-3) is no fact of a program, so
-    /// that the crate that names it declares no program it does not build.
-    /// Technique: equivalence classes -- the fence alone, and beside the
-    /// crate's place and a program's fact. Oracle: the fact's definition
-    /// ([`super::FUZZING_ONLY`]).
+    /// Requirement: a library's fence of the features only the fuzz targets,
+    /// or only the tests, may turn on (`fuzzing-only`, `testing-only`,
+    /// C-CRYPTO-3) is no fact of a program, so that the crate that names it
+    /// declares no program it does not build. Technique: equivalence
+    /// classes -- the fence alone, and beside the crate's place and a
+    /// program's fact. Oracle: the facts' definitions
+    /// ([`super::FUZZING_ONLY`], [`super::TESTING_ONLY`]).
     #[test]
     fn a_fence_of_features_for_the_fuzz_targets_is_no_fact_of_a_program() {
         let library = read_whole(
@@ -827,7 +835,8 @@ mod tests {
         assert_eq!(library.program, BTreeMap::new());
         let program = read_whole(
             "[package]\nname = \"atomos-clocks\"\n\n\
-             [package.metadata.atomos]\nfuzzing-only = [\"harness\"]\nrole = \"app\"\n",
+             [package.metadata.atomos]\nfuzzing-only = [\"harness\"]\nrole = \"app\"\n\
+             testing-only = [\"fault-injection\"]\n",
         );
         assert_eq!(
             program.program,

@@ -1350,6 +1350,10 @@ fn manufactured(tpm: &Tpm, patience: Duration) -> Result<(), Error> {
 /// # Errors
 ///
 /// Where it cannot be opened.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
+)]
 fn logged(tpm: &Tpm) -> Result<File, Error> {
     File::options()
         .create(true)

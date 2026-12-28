@@ -575,6 +575,10 @@ pub struct Asked<'a> {
 /// A build failed, or with `unchanged` compiled anything anew
 /// ([`Error::Anew`]); the messages could not be kept; the tree could not be
 /// gathered, or the Manual built.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own record of a release build's messages, appended on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
     let inherited: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
     let cargo = || {

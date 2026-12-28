@@ -248,6 +248,10 @@ mod tests {
     /// Oracle: the file system read back by std, and the kernel's refusal
     /// of a name that is taken.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "linkat's own test: a second name made and a taken one refused"
+    )]
     fn each_call_reaches_the_name_it_is_handed() {
         let scratch = tempfile::tempdir().expect("a directory");
         let directory = std::fs::File::open(scratch.path()).expect("opened");

@@ -38,6 +38,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_vault::authority::{Cluster, ClusterFile};
 
 /// Where k3s keeps its data on a member: its own default, on a dataset of
@@ -263,45 +264,19 @@ fn written(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
 }
 
 /// `contents` laid at `path` with `mode` durably, and never over a file
-/// there: written whole beside it as [`BESIDE`] and synced, then linked
-/// into place -- link(2) refuses a name that is taken -- and the directory
-/// synced. A loss of power leaves either no file or the whole one, never
-/// one cut short, which [`lay_down`] would take for another cluster's at
-/// every start after.
+/// there, by the one replacement (CONTRIBUTING.md §5d rule 52): a loss of
+/// power leaves either no file or the whole one, never one cut short,
+/// which [`lay_down`] would take for another cluster's at every start
+/// after.
 fn durably(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
-    let mut beside = path.as_os_str().to_owned();
-    beside.push(BESIDE);
-    let beside = PathBuf::from(beside);
-    // One a start that lost its power left is taken away first: a new
-    // file is made with `mode`, where one there would keep its own.
-    match std::fs::remove_file(&beside) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        removed => removed,
-    }
-    .and_then(|()| {
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(mode)
-            .open(&beside)
-    })
-    .and_then(|mut file| {
-        file.write_all(contents)?;
-        file.sync_all()
-    })
-    .and_then(|()| std::fs::hard_link(&beside, path))
-    .and_then(|()| std::fs::remove_file(&beside))
-    .and_then(|()| {
-        path.parent().map_or(Ok(()), |directory| {
-            std::fs::File::open(directory)?.sync_all()
-        })
-    })
+    replace(
+        path,
+        Attributes::mode(mode),
+        Existing::Refused,
+        |mut file| file.write_all(contents),
+    )
     .map_err(failed("writing", path))
 }
-
-/// What a file of the authorities is written as beside its place, before
-/// it is linked there.
-const BESIDE: &str = ".new";
 
 /// An [`Error::File`] of `doing` at `path`.
 fn failed<'a>(doing: &'static str, path: &'a Path) -> impl Fn(std::io::Error) -> Error + 'a {
@@ -620,6 +595,7 @@ mod tests {
     use std::path::Path;
     use std::time::SystemTime;
 
+    use atomos_syscall_process::replacement::{Step, injected};
     use atomos_vault::authority::{Cluster, ClusterFile};
 
     use super::{
@@ -842,48 +818,78 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FILE-1. Technique: fault injection -- a crash before
+    /// each step of the write of the first file of the authorities, both
+    /// stagings, through the replacement's `fault-injection`. Oracle: the
+    /// invariant -- the start ends at its error, and the next lays every
+    /// file whole with its mode, nothing beside it but a whole copy under a
+    /// name of the replacement's own.
     #[test]
-    fn a_file_cut_short_by_a_lost_power_is_laid_whole_and_nothing_is_left_beside() {
-        let directory = scratch();
-        let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
-        let (cluster, entry) = entry();
-        // What a start that lost its power while writing left: a key cut
-        // short beside its place, never in it.
-        let tls = data.join("server/tls");
-        std::fs::create_dir_all(&tls).expect("made");
-        // Readable, as a file there keeps its mode: the key laid is root's
-        // alone all the same.
-        std::fs::write(tls.join("server-ca.key.new"), "-----BEGIN").expect("written");
-        std::fs::set_permissions(
-            tls.join("server-ca.key.new"),
-            std::fs::Permissions::from_mode(0o644),
-        )
-        .expect("readable");
-        assert_eq!(
-            lay_down(&entry, &data, &token).expect("laid"),
-            Laid {
-                written: 11,
-                kept: 0
+    fn a_power_cut_at_any_step_of_a_write_leaves_the_next_start_every_file_whole() {
+        for unnamed_refused in [false, true] {
+            for step in Step::ALL {
+                let directory = scratch();
+                let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
+                let (cluster, entry) = entry();
+                let staging = unnamed_refused.then(injected::unnamed_files_refused);
+                let crash = injected::crash_before(step);
+                let first = lay_down(&entry, &data, &token);
+                let case =
+                    format!("a crash before {step:?}, unnamed files refused: {unnamed_refused}");
+                // A file that refuses what is there is linked by its name at
+                // once, without a name of its own first.
+                assert_eq!(first.is_err(), step != Step::Link, "{case}");
+                drop((crash, staging));
+                let laid = lay_down(&entry, &data, &token).expect("laid");
+                assert_eq!(laid.written + laid.kept, 11, "{case}");
+                let tls = data.join("server/tls");
+                for (file, contents) in cluster.files() {
+                    let path = tls.join(file.word());
+                    assert_eq!(
+                        std::fs::read_to_string(&path).expect("laid"),
+                        contents.expose_secret(),
+                        "{case}: {}",
+                        file.word()
+                    );
+                    assert_eq!(
+                        mode_of(&path),
+                        if file.secret() { 0o600 } else { 0o644 },
+                        "{case}: {}",
+                        file.word()
+                    );
+                }
+                for entry in walked(&tls) {
+                    let name = entry
+                        .file_name()
+                        .expect("a name")
+                        .to_string_lossy()
+                        .into_owned();
+                    if name.starts_with(atomos_syscall_process::replacement::STAGING_PREFIX) {
+                        let left = std::fs::read(&entry).expect("read");
+                        assert!(
+                            cluster
+                                .files()
+                                .any(|(_, contents)| contents.expose_secret().as_bytes() == left),
+                            "{case}: {name} is a whole copy"
+                        );
+                    }
+                }
             }
-        );
-        for (file, contents) in cluster.files() {
-            let path = tls.join(file.word());
-            assert_eq!(
-                std::fs::read_to_string(&path).expect("laid"),
-                contents.expose_secret(),
-                "{}",
-                file.word()
-            );
-            assert_eq!(
-                mode_of(&path),
-                if file.secret() { 0o600 } else { 0o644 },
-                "{}",
-                file.word()
-            );
-            let mut beside = path.into_os_string();
-            beside.push(".new");
-            assert!(!std::path::Path::new(&beside).exists(), "{beside:?}");
         }
+    }
+
+    /// Every file below `directory`.
+    fn walked(directory: &Path) -> Vec<std::path::PathBuf> {
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(directory).expect("listed") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                files.extend(walked(&path));
+            } else {
+                files.push(path);
+            }
+        }
+        files
     }
 
     #[test]

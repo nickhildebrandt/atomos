@@ -1067,6 +1067,10 @@ impl Site {
         clippy::print_stderr,
         reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
     )]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+    )]
     pub(crate) fn kept(&self, title: &str, text: &str) {
         use std::io::Write as _;
         let held = self.held();

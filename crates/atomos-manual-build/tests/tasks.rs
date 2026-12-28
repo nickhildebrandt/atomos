@@ -74,7 +74,7 @@ fn the_manual_is_never_built_over_its_own_sources() {
 fn laid_out(directory: &Path) -> std::path::PathBuf {
     let program = directory.join("target/debug/atomos-manual-build");
     std::fs::create_dir_all(program.parent().expect("its directory")).expect("made");
-    std::fs::hard_link(PROGRAM, &program).expect("linked");
+    atomos_testkit::links::hard(PROGRAM, &program).expect("linked");
     std::fs::write(program.with_file_name(".cargo-lock"), "").expect("written");
     let rendered = directory.join("target/manual/diagrams");
     std::fs::create_dir_all(&rendered).expect("made");

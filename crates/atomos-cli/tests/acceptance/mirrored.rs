@@ -114,6 +114,10 @@ impl Start {
     }
 
     /// `text` added to the start's evidence under `title`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+    )]
     pub(crate) fn kept(&self, title: &str, text: &str) {
         use std::io::Write as _;
         let mut evidence = std::fs::OpenOptions::new()

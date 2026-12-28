@@ -50,18 +50,18 @@ atomos-secret = { workspace = true }
 atomos-serving = { workspace = true }
 # The process's user, and its memory undumpable.
 atomos-syscall = { workspace = true }
-# The store replaced whole, the one way
+# The store replaced whole and its key laid once, the one way
 # (atomos_syscall_process::replacement::replace).
 atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# The random suffix of the file a key is written to before it is linked,
-# as hexadecimal (§5d rule 28).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The crashes of a power cut, injected at each step of the writers' one
+# replacement (CONTRIBUTING.md §5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # How long a test waits for the service (§5d rule 35), and what the
 # program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }

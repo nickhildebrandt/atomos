@@ -694,6 +694,10 @@ fn made(path: &Path) -> Result<PathBuf, Error> {
 /// the kernel takes one process a write. The file is the group's own, there
 /// from the group's making; opened to be made where it is not, so that a
 /// test's stand-in of the hierarchy keeps every ID written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a process moved into a control group by a write the kernel's cgroup.procs takes as an append: no file of atomos's (§5d rule 52)"
+)]
 fn moved(group: &Path, pid: u32) -> Result<(), Error> {
     let path = group.join("cgroup.procs");
     OpenOptions::new()

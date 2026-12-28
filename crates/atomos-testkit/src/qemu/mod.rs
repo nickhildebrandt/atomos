@@ -1471,6 +1471,10 @@ fn waited(mut program: Child, patience: Duration) -> Option<std::process::ExitSt
 }
 
 /// The log of `tpm`, open to be added to.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+)]
 fn logged(tpm: &Tpm) -> std::fs::File {
     std::fs::File::options()
         .create(true)

@@ -770,7 +770,7 @@ pub(crate) fn tampered_copy(image: &Path, copy: &Path, (from, to): (&[u8], &[u8]
         atomos_image::read::image(image).unwrap_or_else(|why| panic!("{}: {why}", image.display()));
     if read.format == atomos_image::read::Format::Uki {
         for ending in ["root.raw", "root-verity.raw", "loader.efi"] {
-            std::fs::hard_link(image.with_extension(ending), copy.with_extension(ending))
+            atomos_testkit::links::hard(image.with_extension(ending), copy.with_extension(ending))
                 .unwrap_or_else(|why| panic!("the {ending} beside the copy: {why}"));
         }
     }
@@ -991,7 +991,7 @@ fn installer_writing(
             std::fs::remove_file(&linked).expect("the link of an earlier build removed");
         }
         if file.exists() {
-            std::fs::hard_link(&file, &linked)
+            atomos_testkit::links::hard(&file, &linked)
                 .unwrap_or_else(|why| panic!("{} linked: {why}", file.display()));
         }
     }

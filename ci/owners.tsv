@@ -138,6 +138,28 @@ method	tempfile::NamedTempFile::persist	-	where-depended	a file's content is rep
 method	tempfile::NamedTempFile::persist_noclobber	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
 method	tempfile::TempPath::persist	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
 method	tempfile::TempPath::persist_noclobber	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
+# A file is given a name by the same module alone, which links the new
+# content -- by linkat(2), refusing a name taken -- only once it is synced,
+# and syncs its directory after: a hand-written write beside, sync and
+# link says neither, nor what a cut power leaves. A second name of what
+# exists is a hard link laid as data -- a build's or a kept tree's, an
+# archive's extracted or unpacked, an oracle's tree -- each a lift with its
+# reason, and a test's fixture is the test kit's one place that links
+# (atomos_testkit::links). The one call of linkat is
+# atomos-syscall-process's.
+method	std::fs::hard_link	crates/atomos-cache/src/content/tree.rs,crates/atomos-engine/src/sandbox/kept.rs,crates/atomos-engine/src/sandbox/tree.rs,crates/atomos-manual-build/src/oracles.rs,crates/atomos-recipe-runner/src/unpack.rs,crates/atomos-testkit/src/links.rs	everywhere	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason
+method	libc::link	-	where-depended	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason
+method	libc::linkat	crates/atomos-syscall-process/src/raw/file.rs	where-depended	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason; its one call is atomos-syscall-process's
+method	atomos_syscall_process::file::linkat	crates/atomos-syscall-process/src/file.rs,crates/atomos-syscall-process/src/replacement.rs,crates/atomos-syscall/src/fs/mod.rs	where-depended	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason
+method	atomos_syscall::fs::linkat	crates/atomos-archive-manager-model/src/destination.rs,crates/atomos-syscall/src/fs/mod.rs	where-depended	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason
+# A program's state is appended in one form alone, the append form of rule
+# 52: records framed by their length and their CRC-32C, each appended and
+# its data synced before the step it records counts, a torn tail cut where
+# it is read -- the operations journal's (atomos-operations), once its
+# train lands. What else appends is no state -- the CI's records, the test
+# kits' and the tests' logs and fixtures, a measurement's report -- or a
+# process's own record, each a lift with its reason.
+method	std::fs::OpenOptions::append	crates/atomos-archive-manager-model/src/register.rs,crates/atomos-ci/src/admission/mod.rs,crates/atomos-ci/src/continuous/mod.rs,crates/atomos-ci/src/control_groups.rs,crates/atomos-ci/src/evidence/mod.rs,crates/atomos-ci/src/hardware/record.rs,crates/atomos-ci/src/history.rs,crates/atomos-ci/src/obsolete.rs,crates/atomos-ci/src/partition/mod.rs,crates/atomos-ci/src/programs/kept.rs,crates/atomos-ci/src/programs/recorded.rs,crates/atomos-ci/src/release/programs.rs,crates/atomos-ci/src/run.rs,crates/atomos-ci/src/sanitizers/mod.rs,crates/atomos-ci/src/snapshot/adopted.rs,crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-cli/src/testing/qemu/tests.rs,crates/atomos-cli/tests/acceptance/mirrored.rs,crates/atomos-cli/tests/acceptance/restored.rs,crates/atomos-desktop-testkit/src/harness.rs,crates/atomos-desktop-testkit/src/picture.rs,crates/atomos-engine/src/sandbox/tree.rs,crates/atomos-engine/tests/facility.rs,crates/atomos-files-model/tests/operation.rs,crates/atomos-frametrace/src/tracefs.rs,crates/atomos-hardware-harness/src/capture/suspend.rs,crates/atomos-hardware-harness/src/machine.rs,crates/atomos-testd/src/read_cost.rs,crates/atomos-testd/src/sockets/mod.rs,crates/atomos-testkit/src/executable.rs,crates/atomos-testkit/src/qemu/mod.rs,crates/atomos-testkit/src/qemu/tests.rs,crates/atomos-testkit/src/run.rs,crates/atomos-testkit/tests/card.rs	everywhere	a program's state is appended in rule 52's append form alone -- length and CRC-32C framed records, each synced before its step counts, a torn tail cut at read (§5d rule 52); what appends no state, or none the next start needs whole, is a lift with its reason
 # §6b, the command line speaks one way: a handle to standard output or
 # standard error is taken only where a reason is written -- the output
 # crates, a daemon inside an image answering its unit, a channel handed

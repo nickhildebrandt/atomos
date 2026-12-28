@@ -62,7 +62,7 @@ impl Laid {
             .unwrap_or_else(|error| panic!("{key}: {}", atomos_error::said(&error)));
         }
         for (file, name) in names {
-            std::fs::hard_link(&file, &name).expect("another name");
+            atomos_testkit::links::hard(&file, &name).expect("another name");
         }
         let descriptor = fs::open(&root, OFlags::PATH | OFlags::DIRECTORY, Mode::empty())
             .expect("the root opened");

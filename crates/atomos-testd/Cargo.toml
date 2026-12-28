@@ -241,6 +241,9 @@ atomos-modules = { workspace = true }
 # ports and flood budget checked against the reflector's, written apart so
 # that the oracle never agrees with a fault by sharing it.
 atomos-reflect = { workspace = true }
+# The crashes of a power cut, injected at each step of a fixture's one
+# replacement (CONTRIBUTING.md §5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # What a test image is told to trust of the world, laid as `atomos test`
 # lays it, for the resolver the oracles stand in it (RFC 7858).
 atomos-test-image = { workspace = true }

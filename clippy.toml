@@ -114,6 +114,28 @@ disallowed-methods = [
     { path = "tempfile::NamedTempFile::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
     { path = "tempfile::TempPath::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
     { path = "tempfile::TempPath::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
+    # A file is given a name by the same module alone, which links the new
+    # content -- by linkat(2), refusing a name taken -- only once it is synced,
+    # and syncs its directory after: a hand-written write beside, sync and
+    # link says neither, nor what a cut power leaves. A second name of what
+    # exists is a hard link laid as data -- a build's or a kept tree's, an
+    # archive's extracted or unpacked, an oracle's tree -- each a lift with its
+    # reason, and a test's fixture is the test kit's one place that links
+    # (atomos_testkit::links). The one call of linkat is
+    # atomos-syscall-process's.
+    { path = "std::fs::hard_link", reason = "a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason" },
+    { path = "libc::link", reason = "a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason", allow-invalid = true },
+    { path = "libc::linkat", reason = "a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason; its one call is atomos-syscall-process's", allow-invalid = true },
+    { path = "atomos_syscall_process::file::linkat", reason = "a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason", allow-invalid = true },
+    { path = "atomos_syscall::fs::linkat", reason = "a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason", allow-invalid = true },
+    # A program's state is appended in one form alone, the append form of rule
+    # 52: records framed by their length and their CRC-32C, each appended and
+    # its data synced before the step it records counts, a torn tail cut where
+    # it is read -- the operations journal's (atomos-operations), once its
+    # train lands. What else appends is no state -- the CI's records, the test
+    # kits' and the tests' logs and fixtures, a measurement's report -- or a
+    # process's own record, each a lift with its reason.
+    { path = "std::fs::OpenOptions::append", reason = "a program's state is appended in rule 52's append form alone -- length and CRC-32C framed records, each synced before its step counts, a torn tail cut at read (§5d rule 52); what appends no state, or none the next start needs whole, is a lift with its reason" },
     # §6b, the command line speaks one way: a handle to standard output or
     # standard error is taken only where a reason is written -- the output
     # crates, a daemon inside an image answering its unit, a channel handed

@@ -2793,6 +2793,103 @@ mod tests {
             }
         }
     }
+
+    /// Verifies: REQ-FILE-1, REQ-CI-57. Technique: specification-based.
+    /// Oracle: specification (CONTRIBUTING §5d rule 52) -- the repository's
+    /// table refuses every way to give a file a name by a link and to
+    /// append to one, each granted to the one replacement, its call of
+    /// `linkat(2)` and the places that lay hard links as data or append no
+    /// state alone; the generated `clippy.toml`, which this rule holds to the
+    /// table, refuses them in every crate.
+    #[test]
+    fn a_name_is_given_by_the_replacement_and_its_named_lifts_alone() {
+        let text =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+                .expect("the table read");
+        let (table, unread) = read(&text);
+        assert_eq!(unread, []);
+        let granted = |item: &str| {
+            table
+                .rows
+                .iter()
+                .find(|row| row.kind == Kind::Method && row.item == item)
+                .map(|row| row.owners.clone())
+        };
+        assert_eq!(
+            granted("std::fs::hard_link"),
+            Some(
+                [
+                    "crates/atomos-cache/src/content/tree.rs",
+                    "crates/atomos-engine/src/sandbox/kept.rs",
+                    "crates/atomos-engine/src/sandbox/tree.rs",
+                    "crates/atomos-manual-build/src/oracles.rs",
+                    "crates/atomos-recipe-runner/src/unpack.rs",
+                    "crates/atomos-testkit/src/links.rs",
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            )
+        );
+        assert_eq!(granted("libc::link"), Some(Vec::new()));
+        assert_eq!(
+            granted("libc::linkat"),
+            Some(vec![
+                "crates/atomos-syscall-process/src/raw/file.rs".to_owned()
+            ])
+        );
+        assert_eq!(
+            granted("atomos_syscall_process::file::linkat"),
+            Some(
+                [
+                    "crates/atomos-syscall-process/src/file.rs",
+                    "crates/atomos-syscall-process/src/replacement.rs",
+                    "crates/atomos-syscall/src/fs/mod.rs",
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            )
+        );
+        assert_eq!(
+            granted("atomos_syscall::fs::linkat"),
+            Some(
+                [
+                    "crates/atomos-archive-manager-model/src/destination.rs",
+                    "crates/atomos-syscall/src/fs/mod.rs",
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            )
+        );
+        // Appends: granted file by file, each lift with its reason, the
+        // append form named as the one an appended state takes.
+        let appends = table
+            .rows
+            .iter()
+            .find(|row| row.kind == Kind::Method && row.item == "std::fs::OpenOptions::append")
+            .expect("a row of appends");
+        assert!(appends.everywhere);
+        assert!(
+            appends
+                .reason
+                .starts_with("a program's state is appended in rule 52's append form alone"),
+            "{}",
+            appends.reason
+        );
+        let clippy =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../clippy.toml"))
+                .expect("Clippy's configuration read");
+        for item in [
+            "std::fs::hard_link",
+            "libc::link",
+            "libc::linkat",
+            "atomos_syscall_process::file::linkat",
+            "atomos_syscall::fs::linkat",
+            "std::fs::OpenOptions::append",
+        ] {
+            assert!(clippy.contains(&format!("path = \"{item}\"")), "{item}");
+        }
+    }
+
     /// Verifies: REQ-CI-609, C-FUZZ-1. Technique: equivalence classes of a
     /// target's `main`. Oracle: the rule -- a main that is one call of
     /// `atomos_fuzz::run`, `run_with` or `run_on` passes; one that reads its

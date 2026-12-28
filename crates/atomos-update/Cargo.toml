@@ -105,6 +105,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # A Varlink call's parameters.
 atomos-json = { workspace = true }
+# The crashes of a power cut, injected at each step of the writers' one
+# replacement (CONTRIBUTING.md §5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # A reader's calls of `brake metrics`, as atomos-node makes them.

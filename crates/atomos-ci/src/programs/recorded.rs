@@ -246,6 +246,10 @@ pub fn of_this_process(program: String, arguments: Vec<String>) -> Result<Record
 /// # Errors
 ///
 /// [`Error::File`] where it could not be written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 pub fn noted(path: &Path, recorded: &Recorded) -> Result<(), Error> {
     std::fs::OpenOptions::new()
         .append(true)

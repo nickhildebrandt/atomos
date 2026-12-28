@@ -956,6 +956,10 @@ fn placed(
 /// machine, handed `jobserver` as the job's program was: the cargo it
 /// starts to build the base draws its cores from the run's tokens
 /// (decision 0200).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 fn ended(
     work: &Work,
     slot: &mut Slot,

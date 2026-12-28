@@ -51,6 +51,32 @@ pub const RUNNING_OPTIONS: &str = "umask=0077";
 /// not an eight-and-three name in capitals, and found again in any case.
 pub const ID_FILE: &str = "EFI/atomos/machine.id";
 
+/// atomos's own directory on the ESP, which [`ID_FILE`] is in: what the
+/// machine keeps of itself before a pool is imported -- its ID, the GUID of
+/// each pool it created, the versions an update does not try again.
+pub const DIRECTORY: &str = "EFI/atomos";
+
+/// What the name of a file the running machine writes into [`DIRECTORY`]
+/// begins with until it takes its own: the one replacement's name of its
+/// own (CONTRIBUTING.md §5d rule 52), which a FAT volume, without unnamed
+/// files, always writes under -- a name atomos's own FAT writer writes too,
+/// no dot before it. A rename that a cut power stopped leaves it
+/// on the clusters of the name it was given, so it is never taken away
+/// through the kernel's driver, which would give those clusters back while
+/// the other name still holds them (decision 0067): PID 1 forgets every
+/// name of this form before the volume is mounted, its clusters kept where
+/// another name holds them, given back where none does.
+pub const STAGING_PREFIX: &str = "atomos-staging-";
+
+/// Whether `name`, in [`DIRECTORY`], is a file the running machine was
+/// writing when it stopped: one of [`STAGING_PREFIX`]'s form, matched as
+/// FAT matches names, in any case.
+#[must_use]
+pub fn staged(name: &str) -> bool {
+    name.get(..STAGING_PREFIX.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(STAGING_PREFIX))
+}
+
 /// The most of [`ID_FILE`] that is read: a machine ID's 32 characters and
 /// its newline, as [`machine_id`] takes one. A larger file is no machine ID,
 /// and nothing of it is read -- on another volume it may say any size.
@@ -459,8 +485,8 @@ pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
 mod tests {
     use super::{
         Entries, Started, a_try_left, alias_of_a_uki, entries, forgotten, fresh_machine_id, guid,
-        holds_storage, is_version, machine_id, partition_guid, partition_number, staged_version,
-        stray,
+        holds_storage, is_version, machine_id, partition_guid, partition_number, staged,
+        staged_version, stray,
     };
 
     /// `names` as the directory lists them.
@@ -489,6 +515,20 @@ mod tests {
         ] {
             assert!(!is_version(none), "{none}");
         }
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: equivalence partitioning -- a name
+    /// of the replacement's own in either case, its prefix alone, a file of
+    /// the directory's own, a name shorter than the prefix. Oracle:
+    /// specification -- the prefix, matched as FAT matches names.
+    #[test]
+    fn a_name_of_a_write_s_own_is_told_by_its_prefix_in_any_case() {
+        assert!(staged("atomos-staging-0123456789abcdef"));
+        assert!(staged("ATOMOS-STAGING-0123456789ABCDEF"));
+        assert!(staged("atomos-staging-"));
+        assert!(!staged("machine.id"));
+        assert!(!staged("atomos"));
+        assert!(!staged("pools.id"));
     }
 
     #[test]

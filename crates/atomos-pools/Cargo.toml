@@ -47,6 +47,9 @@ atomos-zfs = { workspace = true }
 atomos-zfs-model = { workspace = true }
 
 [dev-dependencies]
+# The crashes of a power cut, injected at each step of the writers' one
+# replacement (CONTRIBUTING.md §5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 

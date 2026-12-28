@@ -1295,7 +1295,7 @@ mod tests {
         // it -- a hard link: written twice, the second would be written over
         // the first.
         let hard = at.join("hard.raw");
-        std::fs::hard_link(&first, &hard).expect("a hard link");
+        atomos_testkit::links::hard(&first, &hard).expect("a hard link");
         for second in [&first, &hard] {
             let why = installed(second).expect_err("named twice");
             assert!(

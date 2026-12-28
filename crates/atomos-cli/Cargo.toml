@@ -387,6 +387,9 @@ atomos-statistics = { workspace = true }
 # The synthetic heavy user project, planned by atomos itself (decision
 # 0279 section 4).
 atomos-synthetic = { workspace = true }
+# The crashes of a power cut, injected at each step of the project's
+# name written by the one replacement (CONTRIBUTING.md §5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # A client's name the compositor's attribution of frames says, read back
 # whole from atomos's one quoted form of another's text (roadmap M22.616);
 # and a transcript of a page read into its commands, their statuses and

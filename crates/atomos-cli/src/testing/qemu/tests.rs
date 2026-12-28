@@ -79,6 +79,10 @@ pub(in crate::testing) fn said_on(
 /// # Errors
 ///
 /// Either file cannot be written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a stand-in machine's console and transcript on the build host, appended as its daemon says them: no state of a machine (§5d rule 52)"
+)]
 pub(in crate::testing) fn said_after(serial: &Path, text: &str) -> Result<(), std::io::Error> {
     use std::io::Write as _;
     std::fs::OpenOptions::new()
@@ -90,6 +94,10 @@ pub(in crate::testing) fn said_after(serial: &Path, text: &str) -> Result<(), st
 
 /// Each whole line of the daemon's in `text` written as a record of the
 /// transcript beside `serial`, numbered on from those there.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a stand-in machine's console and transcript on the build host, appended as its daemon says them: no state of a machine (§5d rule 52)"
+)]
 fn transcribed(serial: &Path, text: &str) -> Result<(), std::io::Error> {
     use std::io::Write as _;
     let file = transcript_beside(serial);
@@ -135,6 +143,16 @@ pub(in crate::testing) fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> R
         ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     }
+}
+
+/// A stand-in machine's log at `path`, opened to append to as its
+/// daemon or its programs write it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a stand-in machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
+)]
+fn appended(path: &Path) -> Result<std::fs::File, std::io::Error> {
+    std::fs::OpenOptions::new().append(true).open(path)
 }
 
 /// A machine running in `at` whose daemon answers each line said to it
@@ -1843,10 +1861,7 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
             std::io::BufReader::new(stream)
                 .read_line(&mut heard)
                 .expect("a line");
-            let mut log = std::fs::OpenOptions::new()
-                .append(true)
-                .open(&transcript)
-                .expect("the transcript");
+            let mut log = appended(&transcript).expect("the transcript");
             // A record QEMU has written part of, and then the rest.
             log.write_all(b"2 42 TESTD broke a:b\tit could not be broken: ")
                 .expect("written");

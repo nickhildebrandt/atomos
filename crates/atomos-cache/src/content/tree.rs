@@ -576,6 +576,10 @@ fn given_mode(at: &Path, mode: u32) -> Result<(), Refused> {
 }
 
 /// [`lay`]'s work, into `root`, made already.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a laid tree's files of several names linked as data, as its manifest records them (§5d rule 52)"
+)]
 fn laid<'s>(
     tree: &Tree,
     root: &Path,

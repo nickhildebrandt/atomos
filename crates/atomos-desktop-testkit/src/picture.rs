@@ -652,6 +652,10 @@ fn kept_place(
 /// are within `bound`; else nothing, the comparison counted beyond it by
 /// a line of [`BEYOND`]. Processes that keep at once may each pass the
 /// bound by one comparison: the bound is the gate's, not a lock.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+)]
 fn within(bound: Bound, evidence: &Path, place: &Path, keep: impl FnOnce() -> Kept) -> Kept {
     let (kept, bytes) = held(evidence);
     if kept < bound.comparisons && bytes < bound.bytes {

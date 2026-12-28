@@ -151,6 +151,9 @@ atomos-roadmap = { workspace = true }
 # its fingerprint while it was armed (measurement 0413); and statvfs(3),
 # the size of the tmpfs a bench's test holds below its seeds.
 atomos-syscall = { workspace = true }
+# The crashes of a power cut, injected at each step of the import's one
+# replacement (CONTRIBUTING.md §5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # A program a test starts, written by a process of its own (§5d rule 36),
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).

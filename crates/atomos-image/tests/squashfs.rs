@@ -1448,7 +1448,9 @@ fn theirs(items: &[Item], at: &Path) -> PathBuf {
             Made::Directory => std::fs::create_dir_all(&path).expect("a directory"),
             Made::File(data) => std::fs::write(&path, data).expect("a file"),
             Made::Symlink(target) => std::os::unix::fs::symlink(target, &path).expect("a link"),
-            Made::HardLink(target) => std::fs::hard_link(tree.join(target), &path).expect("a link"),
+            Made::HardLink(target) => {
+                atomos_testkit::links::hard(tree.join(target), &path).expect("a link");
+            }
         }
         if let Some((name, value)) = item.attribute {
             write_xattr(&path, name, value);

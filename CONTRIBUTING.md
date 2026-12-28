@@ -1386,7 +1386,11 @@ holds, each with its breakers:
   manifest's text. A name of the list that is no feature of the crate's
   is a finding, and a crate that names one where the resolution cannot be
   read fails closed. `fuzz/`, no root of the file, alone turns it on.
-  Such a feature hands out what the crate exists to keep.
+  Such a feature hands out what the crate exists to keep. The same fence, one mechanism, holds a seam a crate opens for
+  its tests alone, which its manifest names `testing-only = [...]` --
+  `atomos-syscall-process`'s `fault-injection`, the replacement's crashes
+  (§5d rule 52): every build root leaves it off but the workspace with its
+  tests' dependencies, where the tests that inject through it are built.
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
@@ -7045,7 +7049,36 @@ group) and fails the step that left a process running
     crash, a power cut (REQ-FILE-1 to REQ-FILE-4,
     `docs/specification/files.md`). There is no third durability: what a
     program writes is worth one of these syncs or is not written to a
-    file. A move of what exists already -- a file renamed by a person, a
+    file. State that grows by appending -- a journal of steps -- is
+    appended in one form, the append form of this rule, not a third
+    durability: records framed by their length and their CRC-32C
+    (`atomos_crc::CASTAGNOLI`), each appended and its data synced
+    (`fdatasync(2)`) before the step it records counts, and a torn tail
+    cut where it is read -- the form of the operations journal,
+    `atomos-operations`, once its train lands; what appends no state --
+    the CI's records, a test's logs, a measurement's report -- and a
+    record whose loss costs the next start nothing it needs -- the archive
+    manager's mark of a process's hidden files, which the next start
+    sweeps, a mark cut short leaving a folder's hidden files hidden and
+    never under a name that looks complete -- is a lift with its reason. A file
+    written on the ESP -- the machine's ID, the pools' record, the
+    versions an update refuses -- is replaced the same way, under
+    `atomos_init::esp::STAGING_PREFIX` and with the mode the volume's
+    mount gives (`Permissions::Masked`: FAT keeps no mode of its own, and
+    the driver drops one set that it cannot show); a rename on FAT that a
+    cut power stops leaves both names on one chain of clusters, so a name
+    of that prefix is never taken away through the kernel's driver, which
+    would give the clusters back while the other name holds them, but
+    forgotten by PID 1 before the volume is mounted, by atomos's own FAT
+    code ([decision
+    0067](docs/decisions/0067-atomos-writes-its-own-updates.md)); and the
+    module syncs a file on FAT once more after its name is given, as FAT's
+    rename leaves the new name's clusters and length to the file's own
+    write-back. The file
+    a replacement holds is the file its name is given, on each way the
+    name is given, so that a writer that answers for what it laid reads
+    its device and inode from the replacement's file before the commit.
+    A move of what exists already -- a file renamed by a person, a
     directory into the trash, a laid tree into its name, a folder an
     operation made under a hidden name -- is the same module's `moved`,
     `Existing::Refused` where nothing may be overwritten; a laid tree that
@@ -7087,7 +7120,25 @@ rule 17 of §7a) refuse, by `disallowed-methods` in `clippy.toml`,
 `std::fs::rename`, the C library's `rename`, `renameat` and `renameat2`,
 and `tempfile`'s `persist` and `persist_noclobber` in every crate: no crate
 calls them but the module's one call of `renameat2(2)`, in
-`atomos-syscall-process`'s `raw` module, under its `expect`. The `deps`
+`atomos-syscall-process`'s `raw` module, under its `expect`. A name is
+given a file by a link the same way: `std::fs::hard_link`, the C
+library's `link` and `linkat`, and the two `linkat`s of the workspace
+(`atomos_syscall_process::file::linkat`, `atomos_syscall::fs::linkat`) are
+refused but at the module's one call of `linkat(2)` and its own two
+links, and the places that lay hard links as data -- a build's and a kept
+tree, an unpacked and an extracted archive, the manual's oracles -- each
+under its `expect`; a test's fixture is the test kit's one place that
+links (`atomos_testkit::links::hard`). `std::fs::OpenOptions::append` is
+refused but where its file's row names it -- the append form's journal,
+once its train lands, and what appends no state or none the next start
+needs whole, each with its reason.
+A writer's own crashes are tested through the module's feature
+`fault-injection` (`replacement::injected`): a test asks for a crash
+before a step of its thread's next commit, and for the staging of a file
+system without unnamed files, then asks the writer's next start what it
+reads; the feature is a development dependency's, in no program: the
+manifest names it `testing-only`, and C-CRYPTO-3 holds every build root
+but the tests' to leave it off. The `deps`
 stage's graph job holds the second half over the resolved graph
 (REQ-DEP-11): `tempfile` is a development dependency, or a dependency of
 the test kits, the CI's driver and the manual's build alone, which no

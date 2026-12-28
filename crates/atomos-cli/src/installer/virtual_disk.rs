@@ -800,7 +800,7 @@ mod tests {
         assert!(said.contains("linked.vmdk is a link"), "{said}");
         assert!(!at.join("linked.img").exists());
         std::fs::write(at.join("twice.img"), b"held").expect("written");
-        std::fs::hard_link(at.join("twice.img"), at.join("twice.vmdk")).expect("a link");
+        atomos_testkit::links::hard(at.join("twice.img"), at.join("twice.vmdk")).expect("a link");
         let said = refused(written(at, &at.join("twice.img"), None, (true, None)));
         assert!(
             said.contains("twice.vmdk is the file")

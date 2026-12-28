@@ -126,6 +126,9 @@
 //! it: [`udev`].
 //! And whether two files hold the same bytes, a raw disk of twenty
 //! gigabytes compared a mebibyte at a time for what it holds: [`sparse`].
+//! And a second name a test gives a file -- a program run under another
+//! name, a hard link laid as data -- the one place of the kit's that
+//! links: [`links`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -163,6 +166,7 @@ pub mod journal_files;
 pub mod kernel_module;
 pub mod line;
 pub mod linked;
+pub mod links;
 pub mod listening;
 pub mod logind;
 pub mod machine_code;

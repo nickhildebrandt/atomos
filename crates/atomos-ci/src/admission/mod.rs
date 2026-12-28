@@ -936,6 +936,10 @@ fn killed(run: &Run, running: &Running) -> Killed {
 /// what is said: the stage prints what the test said above its red. A
 /// count that cannot be read is said through `output`, and the test is
 /// not known to be spared.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's log appended a sentence on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 fn said_killed(
     run: &Run,
     test: &str,
