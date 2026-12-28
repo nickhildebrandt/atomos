@@ -698,6 +698,7 @@ dependencies = [
  "atomos-palette",
  "atomos-password-policy",
  "atomos-peer",
+ "atomos-pool-members",
  "atomos-pools-model",
  "atomos-programs",
  "atomos-provider-simulator",
@@ -2216,7 +2217,7 @@ dependencies = [
  "atomos-error",
  "atomos-fat",
  "atomos-init",
- "atomos-pools-model",
+ "atomos-pool-members",
  "atomos-syscall",
  "atomos-testkit",
  "atomos-update-interface",
@@ -2315,6 +2316,7 @@ dependencies = [
  "atomos-init",
  "atomos-mounts",
  "atomos-output",
+ "atomos-pool-members",
  "atomos-pools-model",
  "atomos-settings",
  "atomos-syscall",
@@ -2948,6 +2950,7 @@ dependencies = [
  "atomos-objects",
  "atomos-oci",
  "atomos-peer",
+ "atomos-pool-members",
  "atomos-pools-model",
  "atomos-power",
  "atomos-program-manifest",
@@ -3618,6 +3621,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pool-members"
+version = "0.1.0"
+dependencies = [
+ "atomos-hardware",
+ "atomos-init",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-pooler"
 version = "0.1.0"
 dependencies = [
@@ -3655,8 +3670,8 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-hardware",
- "atomos-init",
  "atomos-journal",
+ "atomos-pool-members",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
