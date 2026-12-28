@@ -799,7 +799,7 @@ pub(crate) fn build(
     };
     let lock = crate::lock::updated(&route, steps.locking, built.lock.as_ref())?;
     let earlier = placed_with_record(
-        (&route, &leg.keys()),
+        (&route, &leg.keys(), &leg.spending()),
         (steps.recording, steps.placing),
         (placing, &cache),
         (&named, &mut built.manifest, &built.system),
@@ -908,9 +908,10 @@ struct Done<'a> {
 /// record's bytes before the record is put in place: a build killed between
 /// the two leaves the record before it, and its root, as they were. The
 /// record is laid with the [`durations`] of every step `route` ended before
-/// it, each step of the plan's under its key in `keys`.
+/// it, each step of the plan's under its key in `keys`, and what each of
+/// the engine's stages among them `spent`.
 fn placed_with_record(
-    (route, keys): (&Route, &BTreeMap<usize, String>),
+    (route, keys, spent): (&Route, &BTreeMap<usize, String>, &Spending),
     (recording, placing_step): (usize, usize),
     (mut placing, cache): (placing::Placing, &Caching),
     (named, manifest, system): (
@@ -919,7 +920,7 @@ fn placed_with_record(
         &atomos_engine::build::System,
     ),
 ) -> Result<Option<atomos_engine::recorded::Recorded>, Error> {
-    manifest.durations = durations(route, keys);
+    manifest.durations = durations(route, keys, spent);
     let earlier = std::fs::read_to_string(named.record())
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
@@ -937,10 +938,12 @@ fn placed_with_record(
 /// How long each step of `route` that ended took, as the record keeps it
 /// (docs/build/manifest.md): the times the steps' lines said, measured once,
 /// in the route's order, each step of the plan's under the key `keys` hold
-/// for its place -- the one clock of a build (REQ-BUILD-17).
+/// for its place -- the one clock of a build (REQ-BUILD-17) -- and for a
+/// stage of the engine's what it `spent`.
 fn durations(
     route: &Route,
     keys: &BTreeMap<usize, String>,
+    spent: &Spending,
 ) -> Vec<atomos_engine::manifest::Timing> {
     route
         .timings()
@@ -952,6 +955,7 @@ fn durations(
             module: timing.timed.module,
             // A step of more than half a million years is no step.
             microseconds: u64::try_from(timing.took.as_micros()).unwrap_or(u64::MAX),
+            spent: spent.get(&timing.at).copied(),
             step: timing.name,
         })
         .collect()
@@ -1077,7 +1081,13 @@ pub(crate) struct Leg<'a> {
     /// route: what its time in the record is joined with its row by
     /// (REQ-BUILD-17).
     keys: Mutex<BTreeMap<usize, String>>,
+    /// What each stage that ended spent, by its place on the route: what
+    /// the record keeps of it.
+    spent: Mutex<Spending>,
 }
+
+/// What each of the engine's stages spent, by its place on the route.
+type Spending = BTreeMap<usize, atomos_engine::manifest::Spent>;
 
 impl<'a> Leg<'a> {
     /// The stages on `route`, the first of them its step `first`: none
@@ -1088,6 +1098,7 @@ impl<'a> Leg<'a> {
             first,
             running: Mutex::new(Vec::new()),
             keys: Mutex::new(BTreeMap::new()),
+            spent: Mutex::new(Spending::new()),
         }
     }
 
@@ -1095,6 +1106,14 @@ impl<'a> Leg<'a> {
     /// route.
     fn keys(&self) -> BTreeMap<usize, String> {
         self.keys
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// What each stage that ended spent, by its place on the route.
+    fn spending(&self) -> Spending {
+        self.spent
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -1131,6 +1150,13 @@ impl Progress for Leg<'_> {
     fn began(&self, stage: usize) {
         self.running().push(stage);
         self.route.begin(self.first + stage);
+    }
+
+    fn spent(&self, stage: usize, spent: &atomos_engine::spent::Spent) {
+        self.spent
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(self.first + stage, spent.into());
     }
 
     fn ended(&self, stage: usize, how: Ended) {
