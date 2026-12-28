@@ -1,46 +1,100 @@
-# The atomos command-line standard
+# The command-line standard of atomos's programs
 
-One written standard for the `atomos` command line, modelled on the
-command lines of renowned projects (cargo, git, gh, kubectl,
-systemctl) and on the written guidelines behind them: the Command Line
-Interface Guidelines (clig.dev), POSIX.1-2024's Utility Syntax Guidelines
-(XBD 12.2), the GNU Coding Standards on `--help` and `--version`,
-no-color.org and force-color.org, and the XDG Base Directory
-Specification. The owner asked for it on 2026-12-13
-([Q-422](../QUESTIONS.md): one uniform command line, a written standard and
-a check in CI, `admin` the one abbreviation, every irreversible act
-confirmed by the typed name of what is lost) and adopted the review that
-completes it on 2026-12-16 ([Q-501](../QUESTIONS.md): central verbosity,
-`--yes`, a global `--json`, one exit-code table, checked continuously, the
-enforcement first). The roadmap rows are [M3.39 and
-M3.40](../planning/roadmap.md); the record is [decision
-0285](../decisions/0285-the-command-line-standard.md).
+One written standard for every program atomos makes that a person or a
+script runs by its name: the `atomos` tool, the commands that do what an
+app's window does (`archive`, `transcode`, `metadata`, `pdf` and the rest
+of [decision 0409](../decisions/0409-what-a-window-can-do-a-command-can-do.md)),
+the status tools (`lsnetwork`, `resmon`, `atomos status`), and the commands
+compatible with GNU's and other established tools. Where a program's
+name below is one of atomos's own commands outside `atomos`, the later
+ruled tree holds (D-20261229-2331, [CLI-174](#c4-the-tree-as-ruled)):
+the command is `atomos ...`, by the row of its old name in that part's
+synonyms answered (`transcode` is `atomos media convert`, `lsnetwork` is
+`atomos network`); the names of decision 0409, recorded 2026-12-28,
+stand as its functions, not as programs' names. It is modelled on the
+command lines of renowned projects (cargo, git, gh, kubectl, systemctl,
+GNU coreutils) and on the written guidelines behind them: the Command
+Line Interface Guidelines (clig.dev), POSIX.1-2024's Utility Syntax
+Guidelines (XBD 12.2) and Utility Description Defaults (XCU 1.4), the GNU
+Coding Standards on command-line interfaces, `--help` and `--version`,
+no-color.org and force-color.org, JSON Lines and the XDG Base Directory
+Specification. Part A is written so that another project's program can
+follow it as it follows clig.dev; atomos's own means of following it are
+the [annex](#annex-atomoss-bindings).
 
-**Status.** Written 2026-12-22. The grammar is held to it by the tree test
-from this day on; what the grammar departs from today is the gaps list, a
-schedule the roadmap's blocks M3.41 to M3.45 work down. A rule whose check
-is not built yet binds review until it is, and its row names the block that
-builds it. Since 2026-12-24 the rules name the model of `atomos-arguments`,
-atomos's one reader of command lines, which reads every word as GNU's
-getopt_long does (the owner's decision of 2026-12-23, D-20261223-0659-4;
-[decision 0071](../decisions/0071-the-command-reference-from-the-grammar.md)
-as amended); `atomos` keeps its grammar declared to clap, and the tree test
+The owner asked for it on 2026-12-13 ([Q-422](../QUESTIONS.md): one
+uniform command line, a written standard and a check in CI, `admin` the
+one abbreviation, every irreversible act confirmed by the typed name of
+what is lost), adopted the review that completes it on 2026-12-16
+([Q-501](../QUESTIONS.md): central verbosity, `--yes`, a global `--json`,
+one exit-code table, checked continuously, the enforcement first), and
+made it every program's on 2026-12-27 (D-20261227-1526-25: what a window
+can do and makes sense on a command line, a command does too; "the
+commands follow our standard, which follows the industry's"). The
+roadmap rows are [M3.39, M3.40 and M3.324](../planning/roadmap.md); the
+records are [decision 0285](../decisions/0285-the-command-line-standard.md)
+and decision 0409, which amends it.
+
+**Status.** Written 2026-12-22 for `atomos`; made every program's
+2026-12-28 (decision 0409): Parts A and B, the scope of every rule, and
+the one verb vocabulary of every command suite. `atomos`'s grammar is held
+to it by the tree test from 2026-12-22 on; what the grammar departs from
+today is the gaps list, a schedule the roadmap's blocks M3.41 to M3.45
+work down. A rule whose check is not built yet binds review until it is,
+and its row names the block that builds it. Every other program's
+grammar is held by the same checks, each read over the rules of the
+program's family, once 03-everyprogramstandard gives each program its
+family in its model and runs the tree test and the surface over every
+program; until then Parts A and B bind those programs by review. Since
+2026-12-24 the rules name the model of `atomos-arguments`, atomos's one
+reader of command lines, which reads every word as GNU's getopt_long does
+(the owner's decision of 2026-12-23, D-20261223-0659-4; [decision
+0071](../decisions/0071-the-command-reference-from-the-grammar.md) as
+amended); `atomos` keeps its grammar declared to clap, and the tree test
 reads that grammar, until 25-climove (roadmap M3.220) moves it onto the
 model. Since 2026-12-29 the command line's whole tree is ruled
 (D-20261229-2331; written 2026-12-30, roadmap M3.371): the part [The tree, as
-ruled](#the-tree-as-ruled) holds its rules, CLI-174 to CLI-180, and every
+ruled](#c4-the-tree-as-ruled) holds its rules, CLI-174 to CLI-180, and every
 word the tree is to have, each with the block that builds it; the lists of
 the parts before it stay what the grammar is today.
 
 ## How to read this standard
 
 Each rule has a stable identifier, `CLI-<n>`, never reused or renumbered: a
-rule withdrawn keeps its row and says why (decision 0279, draft, §1). The
-level is RFC 2119's: **MUST**, **MUST NOT**, **SHOULD**. The last column
-names the check that holds the rule, and its class (decision 0279, draft,
-§2: **P** positive, a property of the whole thing; **C** construction, the
-wrong state unrepresentable; **T** a property of the tests' inventory;
-**S** a security invariant, with its reason):
+rule withdrawn keeps its row and says why (decision 0279, draft, §1). An
+identifier keeps the narrowest meaning its text had: where a rule written
+for `atomos` holds for more programs in a wider form, the wider form is a
+rule of its own with a new identifier, from CLI-100 upward (Part A 100 to
+132, B2 140 to 145, B3 150 to 153, B4 160 to 165, B1 170 to 173), so that
+a test's `Verifies: CLI-021` keeps meaning what it meant. The level is
+RFC 2119's: **MUST**, **MUST NOT**, **SHOULD**.
+
+The **Scope** column says which programs a rule binds; a program follows
+Part A and the part of its family, and declares its family in its model:
+
+| Scope | Programs | Today and planned |
+| --- | --- | --- |
+| A | Every program | -- |
+| B1 | A command suite: `<program> <verb>` or `<program> <noun> <verb>` | `atomos`; `archive`, `metadata`, `pdf`, `qr`, `calculator`, `scanner`, `drive`, `credentials`, the session's and the Settings' commands |
+| B2 | A utility on files and streams: `<program> [OPTION]... [FILE]...` | `transcode`; the file operands of a suite's commands |
+| B3 | A status tool: says how something is, and changes nothing | `lsnetwork`, `resmon`'s views, `atomos status`; `search`, an answer from the person's index of names (its `--content` a flag, CLI-005) |
+| B4 | A compatible program: an established program is its reference | the Core Commands (GNU's coreutils, findutils, grep, sed, tar and the rest of the domain's list); `trash` and its siblings (trash-cli); `xdg-open` (xdg-utils); `lp`, `lpstat`, `cancel` (POSIX) |
+| C | The `atomos` tool alone | -- |
+
+A command of a suite may be a status tool too (`atomos status` is B1 and
+B3). An **own program** is one of families B1 to B3: a program whose
+form atomos decides, where a compatible program's form is its
+reference's. Where a family's rule and Part A differ, the family's rule names the
+Part A rule it narrows; a compatible program's departures from Parts A
+and C are the closed list of CLI-161, each declared in its model, never a
+gap.
+
+The last column names the check that holds the rule, and its class
+(decision 0279, draft, §2: **P** positive, a property of the whole thing;
+**C** construction, the wrong state unrepresentable; **T** a property of
+the tests' inventory; **S** a security invariant, with its reason). It
+names what holds the rule for `atomos` today, and for another program the
+block that builds its check:
 
 | Check | What it is | Where it runs |
 | --- | --- | --- |
@@ -58,26 +112,309 @@ wrong state unrepresentable; **T** a property of the tests' inventory;
 > after it is created (CLI-090).
 
 The list is `ci/cli-standard-gaps.tsv`, and the rule's identifier here is
-CLI-095 (below). It lists every departure the tree test finds today, a row
-each, in the form of the debt rows of decision 0279 §5: an identifier, the
-departure (`CLI-022 atomos vault set`), why, the decision or question, the
-roadmap row that mends it, and the day it is mended by. The tree test fails
-a departure the list does not name -- naming the rule, the command and what
-to build, never a row to add -- and a row no departure needs any longer. That
-no row is added is held by the debt table of decision 0279 §5, which
-compares every debt list with its base by one mechanism (standardsdebt
-builds it); until it lands, by the intake's review.
+CLI-095 (Part C). It lists every departure the tree test finds today, a
+row each, in the form of the debt rows of decision 0279 §5: an
+identifier, the departure (`CLI-022 atomos vault set`), why, the decision
+or question, the roadmap row that mends it, and the day it is mended by.
+The tree test fails a departure the list does not name -- naming the
+rule, the command and what to build, never a row to add -- and a row no
+departure needs any longer. That no row is added is held by the debt
+table of decision 0279 §5, which compares every debt list with its base by
+one mechanism (standardsdebt builds it); until it lands, by the intake's
+review. Today the list holds `atomos`'s departures; a program's grammar
+held to the standard later (03-everyprogramstandard) comes with no
+departure, since a program that is new to the check is built to it.
 
-## Grammar
+**What a window can do, a command can do** (decision 0409). A function
+of an app's window gets a command where its input can be named without
+seeing it, its result means something without a window, and it is no act
+of looking or of the hand; [the parity table](parity.md) lists every
+function of every app with its command, or with the reason it has none.
+A block that adds such a function to a window adds its command and its
+row there in the same block (CONTRIBUTING §10).
 
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-001 | MUST | A command is `atomos <verb>` for a verb of the top-level list, or `atomos <noun> <verb>`: nothing deeper. | gh, az, kubectl's groups; API-102 | tree (P) |
-| CLI-002 | MUST | The top-level list is closed (the table below) and acts on the project, or on the tool, as its implicit object; a new entry is a change to this page, argued. | cargo, git; Q-501 | tree (P) |
-| CLI-003 | MUST | A noun names a kind of thing, singular, as the configuration or the API names it, from the closed noun list below; `admin` (the owner, Q-422) and `doc` (the owner's `atomos doc`, Q-318, R-69) are the two abbreviations. | Rulebook "Words"; API-103 | tree (P) |
-| CLI-004 | MUST | Every name -- command, verb, flag -- is lower-case ASCII words joined by single hyphens, each a word of the vocabulary below: whole words, the acronyms the configuration and the API write, and the two abbreviations, `admin` and `doc`. | POSIX 12.2; Rulebook "Words" | tree (P) |
-| CLI-005 | MUST | A subcommand where the effect differs; a flag where the same effect differs in its input, target or detail. No switch turns a command into another; a flag may add a dependent act that must happen with the command's own, said in its help. | git 2.23 (`switch`, `restore`) | review |
-| CLI-006 | MUST | A command not for people begins with `__` and is hidden; nothing else is hidden. | builder | tree (P) |
+## Part A. Every program
+
+What every program holds, whatever its family. Part A names no crate of
+atomos's; the annex says how atomos's own programs meet it.
+
+### A.1 Names and syntax
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-100 | MUST | A | Every name -- the program's, a command word, a long option -- is lower-case ASCII words joined by single hyphens, the words whole (no length rule bends a word). A command word or an option has one name and no alias (B4: the reference's names and synonyms, CLI-161). | POSIX XBD 12.2 guidelines 1 and 2; GNU Coding Standards, the table of long options | review; for `atomos` the tree's CLI-004 and CLI-082 |
+| CLI-113 | MUST | A | Options are read as glibc's `getopt_long` reads them: clustered short options, `-oARG` and `-o ARG`, `--name=ARG` and `--name ARG`, an optional option-argument only in the stuck form (`--yes=sdc`), operands and options in any order unless `POSIXLY_CORRECT` is set or the program needs the order (`env`), `--` ending the options; a long name taken by any prefix that names it alone, except an option that confirms an irreversible act or lifts a safeguard, which is taken only whole (GNU `rm`'s `--no-preserve-root`); whatever a program writes for another program to run names every option whole. A program whose words are an expression keeps its language (`find`, `test`, `expr`, `echo`, `printf`, `dd`). | the owner, D-20261223-0659-4; GNU Coding Standards 4.8; POSIX XBD 12.1 item 2.2, guideline 10; gitcli | construction (C): the reader of every program's command line (annex) |
+| CLI-131 | MUST | A | What a program does never depends on the name it was started by, but where a declared multi-call program's name chooses among its programs. | GNU Coding Standards, User Interfaces | review |
+| CLI-006 | MUST | A | A command not for people begins with `__` and is hidden; nothing else is hidden. | builder | tree (P) |
+| CLI-027 | MUST | A | A structured value -- an enumeration, `KEY=VALUE`, a right -- is read by the program's typed reading of its option, and a choice as gnulib's argmatch reads it, so that a wrong one exits with the program's usage status (2 in the table of A.5), `--help` lists the choices and completion offers them; a boolean is one switch, or one flag taking `true` or `false` where "unchanged" is a third state. | gnulib argmatch; Rulebook "Yes, no, or one of several" | review; run (P): 26-clicontract for `--right` and `--disk` |
+| CLI-029 | MUST | A | A quantity carries its unit in its value, written as the program's configuration writes it (`--memory 4GiB`, `--valid-for 365d`); no long name ends in a unit. A count is a bare number. | Rulebook "Values"; API-209; coreutils' `--block-size=1M` | review: a word entering the vocabulary (CLI-004) |
+| CLI-107 | SHOULD | A | A switch names its property positively: a new program's long name does not begin with `no-`, `not-`, `disable-`, `enable-` or `is-` (CLI-028 makes it a MUST for `atomos` and every suite; B4 keeps the reference's negations). | API-204; systemd's move from `--no-legend` to `--legend=BOOL` | review |
+
+### A.2 Operands and files
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-103 | MUST | A | An operand is what the program acts on; a file the program writes is named by `-o/--output` (B4: the reference's forms, `cp SOURCE... DEST`). | GNU Coding Standards 4.8; clig "Prefer flags to args" | review |
+| CLI-104 | MUST | A | A program, or a command of a suite, takes at most one kind of operand, which may repeat (`FILE...`), or one ordered pair; a repeated or optional operand stands last; two operands are never told apart by their content. | POSIX XBD 12.1 item 9; 12 Factor CLI, factor 2; clig | review |
+| CLI-105 | MUST | A | No option reads a file in one command and writes one in another. | CLI-025's clause | review |
+| CLI-106 | MUST | A | An operand or a path option of `-` is standard input, or standard output where it names an output; at most one `-` reads standard input in a run (B4: the reference's). | POSIX XBD 12.2 guideline 13; XCU 1.4 OPERANDS | review |
+| CLI-109 | MUST | A | What a program keeps goes under the XDG base directories -- `$XDG_CACHE_HOME`, `$XDG_CONFIG_HOME`, `$XDG_STATE_HOME`, `$XDG_DATA_HOME`, a relative value ignored -- in a directory named for the program or its package. | XDG Base Directory 0.8; 12 Factor CLI, factor 12 | review |
+| CLI-128 | MUST | A | Names and other text the program did not write: what it reads from its command line is bytes, never required to be UTF-8; in its human form such text is escaped before it reaches a terminal; under `--json` a string is UTF-8 and a name that is not UTF-8 is written in one declared form (journald's: an array of its byte values); a list of names meant for a script has a NUL-terminated form, `-z/--null` (B4: the reference's spelling, `-0`, `-z`, `--null`, `-print0`). | systemd's journal export format; coreutils' `--zero`; git `-z`; CONTRIBUTING §6b | review |
+| CLI-030 | MUST NOT | A | A flag or a variable carries a secret's value: a flag naming a passphrase, password, secret or token names its file (`--passphrase-file`), and a secret comes from a terminal, a file or `-`. | clig; Rulebook "Secrets" | tree (S): a value on the command line is read by every user of the machine from `/proc/<pid>/cmdline` and kept in the shell's history; the variables and the protocol run (P): 15-clisecrets |
+
+### A.3 Standard streams
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-040 | MUST | A | Standard output carries the answer and nothing else -- the summary, a listing, a rendered file, a script, a secret asked for with `--reveal`, or under `--json` one JSON document; the route, the log, notes, warnings, questions and errors go to standard error, through the program's one writer (annex). | decision 0028; clig | run (P): the contract stage's print check; 29-findingsmodel for every command's answer |
+| CLI-044 | MUST | A | A secret the program made and keeps nowhere -- a recovery key -- is written only to a terminal or to the file its `--<noun>-output` names; otherwise the command refuses before its first step. | clig | run (P): 15-clisecrets |
+| CLI-125 | MUST | A | Whether a stream is a terminal changes only how the answer looks -- colour, drawing, the whitespace of JSON, cutting to the terminal's width, the quoting of names -- never what it says (B4: the reference's terminal defaults, `ls`'s columns). | GNU Coding Standards, User Interfaces; clig; busctl `-j` | review |
+| CLI-126 | MUST | A | Progress goes to standard error alone: drawn -- a bar, an activity indicator, a line written over -- only where standard error is a terminal; without one, at most one line for each step finished, or none. A filter shows no progress unless asked (`--progress`). | clig; GNU `dd status=progress` | run (P): the progress writer's tests (annex) |
+| CLI-127 | MUST NOT | A | A program starts a pager. The person pipes into one. | CVE-2023-26604 (a pager run with its caller's privileges); GNU, POSIX, cargo, kubectl | review |
+
+### A.4 Machine output
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-114 | MUST | A | `--json` answers one JSON document on standard output -- UTF-8, compact on one line ending in a newline, pretty only where standard output is a terminal -- of a schema published with the program; the exit status is the run's, unchanged by `--json`. An own program's document has the one shape of CLI-041 (annex). | gh `--json`; util-linux `--json`; busctl `-j`; RFC 8259 §8.1 | run (P): 26-clicontract for `atomos`; 05-clijson |
+| CLI-115 | MUST | A | A command whose answer is a stream -- following, watching, an unbounded listing, each item's result of a long run -- answers under `--json` in JSON Lines: one JSON value a line, each written whole when it is complete, nothing else on standard output; its help says so. | jsonlines.org; journalctl `-o json`; cargo's messages | review; 05-clijson |
+| CLI-116 | MUST | A | The machine forms -- `--json`, JSON Lines, a `-z` list -- are the interface; from 1.0 they change compatibly within their version. The human form -- tables, wording, widths, colour -- is no interface. | git's porcelain; lsblk(8); kubectl's conventions | not before 1.0 (decision 0082) |
+
+### A.5 Errors and exit status
+
+| Code | Means |
+| --- | --- |
+| 0 | Done, and what was asked holds; a no-op is 0 (`lock update` with nothing to raise says so in `--json`) |
+| 1 | Failed: the program could not do what was asked -- the environment, the network, a fault of its own |
+| 2 | Usage: the command line is wrong or lacks what a run without a person needs; nothing was done |
+| 3 | Incomplete: a check that reached no verdict on all it was given -- never a pass, never a failure (decisions 0075, 0095) |
+| 4 | Done, and the subject does not hold: a configuration error at its line, a claim that failed, a signature or seal that does not verify, a finding that holds an image back |
+| 130 | ~~Interrupted (SIGINT), after cleaning up~~ Withdrawn as an exit status 2026-12-28 (decision 0409, CLI-118), a departure from the review Q-501 adopted, whose table had it, in the mechanism alone: an interrupted program cleans up and then ends by SIGINT itself, so that the shell running it stops the script it is in (POSIX XCU 1.4, Cracauer); the shell still says 130 in `$?`. A caller that is no shell sees a child ended by a signal -- in Rust `ExitStatus::code()` is `None` and `ExitStatusExt::signal()` is `Some(2)` -- and reads it as interrupted, never as a status. |
+| 141 | ~~The reader of standard output went away (SIGPIPE)~~ Withdrawn as an exit status 2026-12-28 (decision 0409, CLI-118; Q-501's table had it, as 130): a program whose reader went away ends by SIGPIPE, silently; the shell says 141 in `$?`, a caller that is no shell sees signal 13, `code()` `None`. |
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-117 | MUST | A | Every exit status is of one of five classes -- done (0), failed, usage (nothing was done), no verdict, the subject does not hold -- and a program's table, declared once in its model, names its numbers and what each means, its help's "Exit status" and its surface written from it. An own program's table is the one above; a compatible program's is its reference's (B4: grep's 1 for no line selected, `cp`'s usage 1). Where several outcomes meet, the program's table says which wins (above: the highest of 4, 3 and 1). No program exits with a status above 125: 126 and 127 are the shell's, 128 and above a signal's. | POSIX XCU 1.4 CONSEQUENCES OF ERRORS; grep(1); coreutils "Exit status"; gh; sysexits(3) | construction (C): the model's exit table (annex); 26-clicontract for `atomos` |
+| CLI-118 | MUST | A | A program interrupted by SIGINT, SIGTERM or SIGHUP starts no new work, says on standard error once and at once what it leaves, cleans up within a bound, then restores the signal's default action and raises it again; a second SIGINT ends it at once. A program that writes its answer to standard output has SIGPIPE at its default action from its first instruction, so that a reader going away ends it silently; it never reports `EPIPE` on standard output as an error, and another failure to write it (`ENOSPC`, `EIO`) is a failure, exit 1, never a reader gone. Its callers read a child ended by a signal as such (the table above, 130 and 141), and pass it on by ending by the same signal, never as a number. A service the service manager starts and stops ends as its unit says; this rule is a command's. | POSIX XCU 1.4 ASYNCHRONOUS EVENTS; Cracauer, "Proper handling of SIGINT/SIGQUIT"; clig | run (P): 03-everyprogramstandard, the program entry (annex), with a run test (`prog`, piped into a reader that closes, ends by SIGPIPE) |
+| CLI-123 | MUST | A | An error says what is wrong, where, and what to do; one a script may act on carries a stable code, the same in the human message and under `--json`. Where standard error is no terminal, each diagnostic line begins `PROGRAM: ` (`PROGRAM:FILE:LINE:COLUMN: ` where a place in a file is the point). | GNU Coding Standards, Formatting Error Messages; 12 Factor CLI, factor 5; CONTRIBUTING §6 | review; 26-clicontract for `atomos` |
+| CLI-102 | MUST | A | One finding has one identifier and one wording in every program that reports it. | CLI-015 widened; decision 0042 | review |
+
+### A.6 Environment and language
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-108 | MUST | A | A program's own environment variable is the counterpart of a declared flag, `<PROGRAM>_<LONG_NAME>` in upper snake case, declared with the flag so that its help names it; the flag wins over the variable, the variable over the configuration, the configuration over the default. The standard variables are read without a flag: `NO_COLOR`, `FORCE_COLOR`, `TERM`, `COLUMNS`, `TZ`, `TMPDIR`, `HOME`, `XDG_*`, `POSIXLY_CORRECT` (and, by a compatible program, the reference's own, `LS_COLORS`, `TIME_STYLE`, `LANG`, `LC_*`). No program defines a variable another program owns. | clig (precedence, "Avoid commandeering widely used names"); kubectl; coreutils | review; for `atomos` CLI-031 |
+| CLI-120 | MUST | A | Every program's text for people -- its help, prompts, messages, warnings and errors -- is English, whatever the person's or the machine's language: no message catalogue, no look-up by `LANGUAGE` or `LC_MESSAGES` (the owner, D-20261227-1936-3). An own program's output depends on no locale variable: numbers with a `.`, times in RFC 3339 or in the form B3 says, sizes as CLI-029 writes them, the same bytes under every locale. A compatible program keeps its reference's behaviour by the person's locale in sorting, numbers and dates (B4, CLI-160); only its messages are English: of the locale's categories, `LC_MESSAGES` alone is not the person's (the coordinator's R89-11, the record 0413 point 6). The line "no locale-dependent output for a command" (the coordinator, 2026-12-27 20:28) says the language of messages, which this row keeps for every program. Never translated or formed by a locale in any program: the machine forms, exit statuses, codes, command and option names, the first line of `--version`. | the owner, D-20261227-1936-3; git's po/README ("Plumbing strings should not be translated"); journalctl's locale-independent `short-full` | review; the contract stage's language check |
+| CLI-043 | MUST | A | Colour where standard error (for status) or standard output (for the summary) is a terminal; never under `NO_COLOR` set and not empty, nor `TERM=dumb`; where no terminal, under `FORCE_COLOR` set and not empty, colour only, never drawing; `NO_COLOR` wins over `FORCE_COLOR`; colour never carries meaning alone. | no-color.org; force-color.org; decision 0156 | run (P): the writer's tests (annex); `FORCE_COLOR` with M3.45 |
+| CLI-112 | MUST | A | An own program has no flag for colour: CLI-043's conditions alone decide (Q-501), and colour is never written into a machine form (`--json`, JSON Lines, a `-z` list). A compatible program keeps the reference's `--color[=WHEN]`, read by argmatch, which wins over the variables as the reference lets it (B4). | Q-501; git (`color.ui`, porcelain "color will always be off"); ip(8) | review; for `atomos` CLI-037 |
+
+### A.7 Asking and rehearsal
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-055 | MUST | A | A command asks only where standard input and standard error are terminals and `--yes` is not given, and only before its first step; what it would ask is checked before the first step (B4: the reference's questions during the run, `rm -i`). | decision 0028; §6b | run (P): `tests/says.rs` |
+| CLI-101 | MUST | A | A program or command that changes nothing never asks, and writes nothing but the outputs its own options name and its cache. | CLI-012 widened; clig | review; for `atomos` CLI-012 |
+| CLI-111 | MUST NOT | A | An own program has a counted flag, a level of verbosity, `--quiet`, `--silent` or `--no-input`: detail is added by one switch, `--verbose`; nobody being there is `--yes`; a script that wants less writes standard error elsewhere, and reads the exit status (Q-501, decision 0028). A compatible program keeps the reference's `-q`, `--quiet` and `--silent` (B4). | Q-501; decision 0028; GNU's table of long options (for B4) | review; for `atomos` CLI-037 |
+| CLI-119 | MUST | A | Where a program rehearses, the option is `--dry-run`: every check made, nothing written, nothing asked, what would be done said; `-n` only where the program has no other `-n` (B4: none of its own, since GNU's `cp -n`, `ln -n` and `head -n` mean other things). B1 makes it a MUST for every command that changes state (CLI-060). | GNU's table of long options; kubectl; systemctl | review |
+
+### A.8 Help, version and completion
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-121 | MUST | A | `--help` on every program and every command of it, `--version` on every program, at its top: on standard output, exit 0, every other argument left, the program's work not done. `-h` is `--help`, the whole help, in a suite, a utility and a status tool (B1-B3); a compatible program's `-h` is its reference's, and nothing where its reference has none (B4, CLI-164). A usage error says on standard error `PROGRAM: <what is wrong>` and `Try 'PROGRAM --help' for more information.`, and exits with the usage status. | GNU Coding Standards 4.8.1, 4.8.2; clig ("Display help when passed -h or --help"); gitcli; systemctl; cargo; kubectl; gh | review; the help of the reader of every command line (annex), whose `-h` and built-in texts by family 03-everyprogramstandard brings (annex) |
+| CLI-122 | MUST | A | `--version` names the program by a constant, never by the name it was started with, then its version, then what identifies its build. An own program answers decision 0068's one line (`NAME VERSION (COMMIT DAY)`); a compatible program's first line is CLI-165's. | GNU Coding Standards 4.8.1; decision 0068 | construction (C): the one version helper (annex) |
+| CLI-070 | MUST | A | Every command says what it does in one line of at most 72 columns, beginning with a capital and with no full stop -- an imperative for a command, a noun phrase for a noun -- and every argument has help. No internal identifier (a question's, a decision's, a roadmap row's) stands in help. | cargo; gh; GNU | tree (P); the identifiers by review until M14.15 rewrites the help |
+| CLI-132 | MUST | A | An option's and an operand's help is written as a command's line is (CLI-070): a phrase that begins with a capital and ends with no full stop -- "Open a tab in the view VIEW", never "open a tab in the view VIEW." -- its parts, where it has several, joined by a semicolon, never a second sentence; its constant default, its choices and its variable are the model's (CLI-072), which the help writes after it, never words in the phrase. A compatible program keeps its reference's words, GNU's lower-case phrases among them (B4). | cargo; gh; systemctl's `--help`; GNU (for B4); the clarity round's finding of three help grammars (A17-10) | review; 25-climove for `atomos`, 05-uiapplication1 for the apps |
+| CLI-071 | MUST | A | A program's long help ends with `Examples:` and at least one example line, and every command line of the program that its help, the README, `docs/` and the manual show is one its grammar takes. | clig "Lead with examples"; gh | documented (P) for `atomos`'s lines (`$ atomos ...`); the examples' presence 01-standardsdocs (T) with M14.15 |
+| CLI-072 | MUST | A | A constant default is declared in the model, so that help, completion and the manual show it; a default worked out at run time is said in the help. | GNU Coding Standards | review |
+| CLI-075 | MUST | A | Options for developing the program -- where its own parts are, any test hook -- stand under the heading "Development options", declared in the model, and are shown by `--help` and completion. ~~The short help `-h`, which hides them today, leaves with 25-climove, since GNU's programs have `--help` alone.~~ Withdrawn 2026-12-28 (decision 0409): `-h` is the whole `--help` (CLI-121), which shows the heading; the sentence read D-20261223-0659-4, "one way to read options, GNU's", as a ban on `-h`, which GNU's way of reading does not say and GNU's standards do not ask. | §5b; GNU Coding Standards | construction (C): `--programs` is one definition, `arguments::Programs`, under `arguments::DEVELOPMENT`; every option under that heading hidden from `-h`, its test over every command (P) |
+| CLI-129 | MUST | A | Completion is written from the model and installed with the program at its shell's own place. On an image the one shell is the atomos Shell, `aosh`, with no bash or zsh (the owner, D-20261223-0301, D-20261223-0426): a program installs `NAME.fish` in the atomos Shell's `vendor_completions.d` alone. A program for the Debian host, `atomos`, installs it for bash, zsh and fish, each at its own place: a file named for the program in bash-completion's `completionsdir`, which loads it when the program's name is first completed; zsh's `_NAME`, beginning `#compdef NAME`, in a `site-functions` directory; fish's `NAME.fish` in `vendor_completions.d`. Names the program knows are completed by asking the program through its hidden completion entry. Only a suite has a `completion <SHELL>` command (CLI-076). | bash-completion's README; fish's and zsh's completion systems; the owner, D-20261223-0301, D-20261223-0426 | review; 02-commandrole carries the scripts with each program |
+| CLI-130 | MUST | A | A program's help in the terminal is its `--help`, whole; it installs no manual page. Its reference -- every command, option, operand, exit status and example -- is written from its model into the documentation on the web, never by hand (the owner, D-20261227-1912-7: "there are no manual pages; --help is the only help in the terminal"). | the owner, D-20261227-1912-7; Q-421; decision 0071 | review; the manual pages gone with M14.64 (05-manpagesout) |
+
+### A.9 The common long options
+
+The long options every program spells and means alike. A program has
+the ones it needs; their short letters are common only where the
+program's family has no other use for the letter (B4: the reference's
+letters).
+
+| Long name | Meaning | Short, where the family allows |
+| --- | --- | --- |
+| `--help` | The whole help, and exit 0 (CLI-121) | `-h` |
+| `--version` | The program's identity, and exit 0 (CLI-122) | -- |
+| `--verbose` | Everything logged, between the steps; a switch, never a count (CLI-111) | `-v` |
+| `--json` | The answer as one JSON document, or JSON Lines for a stream (CLI-114, CLI-115) | -- |
+| `--dry-run` | Check everything, change nothing, say what would be done (CLI-119) | `-n` |
+| `--output` | Where the one file written goes (CLI-103) | `-o` |
+| `--yes` | Nobody is there: every confirmation given; `--yes=<NAME>` the typed name of what is lost (CLI-056) | `-y` |
+| `--null` | A list of names for a script, each ended by NUL (CLI-128) | `-z` |
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-110 | MUST | A | A long option of the table above means in every program what the table says, and no other option has its meaning; within one program, two options of one long name anywhere in its tree are one option (CLI-035). | GNU's table of long options ("consistent from program to program"); clig | review; for `atomos` CLI-035 |
+| CLI-035 | MUST | A | Two flags of one long name anywhere in the tree are identical -- short name, value, help and action -- as one `static` item of the model, so that identity holds by construction; a flag of the table is spelled as its row. | GNU's table of long options; az's shared arguments | tree (P); by construction once 25-climove moves `atomos` onto the model |
+
+### A.10 The surface
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-124 | MUST | A | Every program's whole surface -- every command, operand and option with its short name, value, type, default, variable and tier, and its exit table -- is written by the program from its model into a surface file checked in beside this page, and held golden; a change to the surface is a change to that file, read in review as such. | CLI-095 widened | surface (P) for `atomos`; 03-everyprogramstandard for every program |
+
+## Part B. The families
+
+### B1. Command suites
+
+A suite is a program of commands: `<program> <verb>` or `<program> <noun>
+<verb>`. Everything of Part A, and:
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-170 | MUST | B1 | A suite's command is `<program> <verb>` or `<program> <noun> <verb>`, nothing deeper; its top-level words and its nouns are closed lists on its page of this standard (Part C for `atomos`), a noun singular, the thing's own name. | gh; kubectl; clig ("Be consistent across subcommands"); CLI-001 to CLI-003 widened | review; for `atomos` CLI-001 to CLI-003 |
+| CLI-171 | MUST | B1 | Every verb of every suite is a row of the one verb vocabulary below: its meaning, whether it changes state, its inverse and the words it forbids for its meaning, and the suites that use it; a new verb is a row added, argued against the rows there, and a word has one meaning in every suite. | PowerShell's approved verbs ("Synonyms to avoid"); CLI-010 widened | review; for `atomos` CLI-010 |
+| CLI-172 | MUST | B1 | A context a suite finds by itself -- a project found from the working directory upward -- is said on the run's first line and named explicitly by an option, which a script gives. | kubectl's conventions ("Don't rely on context"); CLI-022 widened | review; for `atomos` CLI-022 |
+| CLI-173 | MUST | B1 | Global options are taken before or after the command words, and only `--verbose`, `--yes` and `--json` of A.9 are global (CLI-038 for `atomos`). | gh; kubectl; CLI-038 widened | review; for `atomos` CLI-038 |
+| CLI-005 | MUST | B1 | A subcommand where the effect differs; a flag where the same effect differs in its input, target or detail. No switch turns a command into another; a flag may add a dependent act that must happen with the command's own, said in its help. | git 2.23 (`switch`, `restore`) | review |
+| CLI-013 | MUST | B1 | `create` of a name that exists is refused, never taken as `set`. | API-135 | run (P): with the first `create` |
+| CLI-014 | MUST | B1 | Inverse verbs pair as `create`/`delete`, `add`/`remove`, `rotate`/`retire`: a noun that removes adds, and one that retires rotates. | builder | tree (P) |
+| CLI-056 | MUST | B1 | Confirmation by what is lost. **T0**, a change the project's history undoes, or the cache: no question. **T1**, a change that reaches beyond it -- a key vouched for, rotated or retired, an approval signed, a version pushed: the consequence said, then `yes`. **T2**, what cannot be undone -- a disk written, a machine's data replaced or destroyed: what is lost named, then that name typed (Q-422), and under `--yes` given as `--yes=<NAME>` -- the device's name for `installer write`, the machine's for `install` (decision 0133, amended 2026-12-22 with this standard's acceptance). With neither a terminal nor `--yes`, the command refuses before its first step. | clig; Q-422; decision 0133 | run (P): 26-clicontract declares each command's tier in the grammar and the tree test reads it; review |
+| CLI-060 | MUST | B1 | Every command whose verb changes state takes `-n/--dry-run`, and so does one whose verb is no row of the tables until it has its row: every check it would make made, what it would do said as its route and summary, nothing written, nothing asked, the exit the run's. `validate --plan` is `build --dry-run`. | clig; git; kubectl; API-143 | tree (P) |
+| CLI-076 | MUST | B1 | The completion command is `completion <SHELL>`; where the object is a machine, an entry or an administrator, completion offers the project's names. | gh; kubectl | the top-level list (CLI-002) for the name; the names with M3.45 |
+
+**The one verb vocabulary.** A verb means one thing in every suite. Its
+row says whether it changes state, its inverse, the words it forbids for
+its meaning (a synonym is never a second verb), and the suites whose
+commands use it; the API method column is `atomos`'s (CLI-011). The tree
+test holds `atomos`'s verbs to the rows that name `atomos`.
+
+| Verb | Changes state | Meaning | Inverse | Not | Suites | API method |
+| --- | --- | --- | --- | --- | --- | --- |
+| `list` | no | The members of a collection, one row each | -- | `ls`, `get`, `enumerate` | `atomos`, `archive`, `scanner`, `drive` | `list_<kind>s` |
+| `show` | no | One thing in full; a secret only with `--reveal` | -- | `get`, `describe`, `info`, `cat`, `display` | `atomos`, `metadata`, `pdf`, `weather` | `get_<kind>` |
+| `verify` | no | Hold an existing thing to what it must be: it decrypts, its signature and digests hold, a drive passes its own self-test | -- | `check`, `test`, `validate` | `atomos`, `archive`, `pdf`, `drive` | `:verify` |
+| `why` | no | Explain a decision atomos made, from its inputs | -- | `explain` | `atomos` | -- |
+| `create` | yes | Make a thing that does not exist; refused where it does | `delete` | `new`, `make`, `generate` | `atomos`, `archive`, `qr` | `create_<kind>` |
+| `delete` | yes | Destroy a thing and what belongs to it | `create` | `rm`, `destroy`, `erase`, `purge` | `atomos` | `delete_<kind>` |
+| `set` | yes | Give named fields of a thing their value, the rest left; a keyed value made or replaced | `unset` | `edit`, `modify`, `put`, `change` | `atomos`, `metadata` | `update_<kind>` |
+| `unset` | yes | Take named fields of a thing their value, the rest left | `set` | `strip`, `clear`, `scrub`, `erase` | `metadata` | -- |
+| `rename` | yes | Give a thing whose name is local data another name | -- | `mv`, `move` | `atomos` | -- |
+| `add` | yes | Put an existing thing into a collection it does not own | `remove` | `attach`, `insert`, `append`, `join` | `atomos`, `archive` | `create` of the membership |
+| `remove` | yes | Take a thing out of a collection it does not own | `add` | `detach`, `drop` | `atomos`, `archive` | `delete` of the membership |
+| `init` | yes | Make the first, only thing of its kind in this scope | -- | `setup`, `bootstrap` | `atomos` | -- |
+| `rotate` | yes | Replace key material by new, the identity kept, the old one recorded as replaced | `retire` | `renew`, `regenerate`, `roll` | `atomos` | `:rotate` |
+| `retire` | yes | Remove a replaced key once nothing needs it | `rotate` | `expire`, `discard` | `atomos` | `:retire` |
+| `confirm` | yes | Record a person's signed confirmation that something that happened was right | -- | `acknowledge`, `ack` | `atomos` | `:confirm` |
+| `update` | yes | Move what is pinned to the newest that upstream allows | -- | `upgrade`, `bump`, `refresh` | `atomos` | -- |
+| `write` | yes | Put an artefact onto a device | `read` | `flash`, `burn`, `dd` | `atomos`, `drive` | -- |
+| `read` | no | Take what a source holds out of it, as data, into a named file or standard output, the source unchanged: a drive's bytes, a picture's codes, a document's text, a scanner's pages | `write` | `scan`, `decode`, `dump`, `text`, `acquire` | `qr`, `pdf`, `scanner`, `drive` | -- |
+| `render` | no | Draw the pages or frames of a thing as pictures into named files, the thing unchanged | -- | `rasterise`, `export`, `draw` | `pdf` | -- |
+| `extract` | yes | Take members out of an archive into files, placed as Files places them, the archive unchanged | -- | `unpack`, `unzip`, `expand`, `decompress` | `archive` | -- |
+| `solve` | no | Work out the value of an expression, or the solutions of an equation, in the Calculator's language | -- | `eval`, `evaluate`, `calc`, `compute` | `calculator` | -- |
+| `sign` | yes | Put a signature by a key of the person's into a document | -- | `seal`, `certify` | `pdf` | -- |
+| `mount` | yes | Attach a medium's file system to the person's tree of files | `unmount` | `attach`, `open` | `drive` | -- |
+| `unmount` | yes | End a `mount` | `mount` | `umount`, `detach` | `drive` | -- |
+| `eject` | yes | End every `mount` of a medium and let it go from its drive | -- | `safely-remove`, `release` | `drive` | -- |
+| `measure` | no | Measure how fast a thing reads and writes by using it, what it holds kept | -- | `benchmark`, `bench`, `profile` | `drive` | -- |
+| `clean` | yes | Empty what can be made again | -- | `clear`, `purge` | `atomos` | -- |
+| `prune` | yes | Collect what nothing reaches any longer | -- | `gc`, `collect` | `atomos` | -- |
+| `keep` | yes | Register a root that keeps what it reaches | -- | `pin`, `hold` | `atomos` | -- |
+| `restore` | yes | Put a backup's data in place of a machine's | -- | `recover`, `rollback` | `atomos` | -- |
+| `accept` | yes | Make a restore final, destroying what it replaced | -- | `commit`, `finalise` | `atomos` | -- |
+| `admit` | yes | Record a thing as admitted, by its public identity, in a signed act | `revoke` | `enrol`, `register` | `atomos` | -- |
+| `lock` | yes | Hold a thing back from everything it is given, until `unlock` | `unlock` | `freeze`, `suspend` | `atomos` | -- |
+| `unlock` | yes | End a `lock` | `lock` | `thaw`, `resume` | `atomos` | -- |
+| `revoke` | yes | Withdraw a thing's admission: refused everywhere until `lift` | `lift` | `ban`, `block` | `atomos` | -- |
+| `lift` | yes | End a `revoke`, the admission standing again | `revoke` | `unban`, `reinstate` | `atomos` | -- |
+| `wipe` | yes | Order a locked machine to destroy what it holds | -- | `erase`, `shred` | `atomos` | -- |
+
+The verbs the app commands brought (decision 0409, 2026-12-28), each
+argued against the rows above: `read` is the one verb for taking data out
+of a source, whatever the source -- a drive's bytes into an image, the
+codes a picture holds, a document's text, the pages on a scanner -- since
+the four are one act with one inverse, `write`; `scan` is `atomos`'s
+top-level verb (holding a bill of materials to the advisories) and cannot
+mean a scanner's pages too. `render` makes pictures of pages and is not
+`read` (its result is a drawing, not what the source holds). `extract` is
+an archive's own act, in every archiver's word (`tar -x`, `7z x`, "Extract
+All"), and writes files where Files would place them, so it changes
+state. `unset` is `set`'s inverse for fields a file holds, such as a
+picture's place and camera; a field is no member of a collection, so it is
+not `remove`. An archive's members are copies of files the archive does
+not own, so `add` and `remove` keep their meaning there. An archive's
+integrity is `verify`, never `test` (`atomos test` tests images); so is a
+drive's own self-test. `measure` is a drive's speed, never `benchmark`. A
+picture of a code is `create`d, refused where its file exists (CLI-013).
+`solve` is the Calculator's own word for what its window does. `sign`
+puts a person's signature into a document; `atomos approve` signs a
+statement for a second administrator and is a top-level verb. `mount`,
+`unmount` and `eject` are the words every system uses for a person's
+media; `umount` is no word. The session's commands (alarms, timers,
+the weather, the operations of a person's long work) and the Settings'
+commands bring their verbs with their blocks (08-sessioncommands,
+07-settingscommand), each argued here.
+
+`check` is not a verb: `validate` checks a project, `verify` holds an
+existing thing to what it must be, and a third word for the one idea is the
+clutter the review found (`vault check` became `vault verify`, `settings
+check` became `validate --settings`, roadmap M3.44).
+
+### B2. Utilities on files and streams
+
+For `transcode`, every filter, and a suite's commands that take files.
+Everything of Part A, and:
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-140 | MUST | B2 | The synopsis is `NAME [OPTION]... [FILE]...`, or `NAME [OPTION]... FILE...` where a file is needed; a filter given no file reads standard input, whether or not it is a terminal. | POSIX XCU 1.4 STDIN and INPUT FILES; grep(1); coreutils' `sort -` | review |
+| CLI-141 | MUST | B2 | Each operand is done in turn; a failure on one is said on standard error and the next is done; the exit status says the worst outcome. | POSIX XCU 1.4 CONSEQUENCES OF ERRORS | review |
+| CLI-142 | MUST | B2 | A utility says nothing on standard error when it succeeds, but under `--verbose`, and asks nothing; CONTRIBUTING §6b's route first is a suite's and a long run's. | POSIX XCU 1.4 STDERR | review |
+| CLI-143 | MUST | B2 | A file a utility writes is written whole or not at all -- beside its place, then renamed into it -- and never over an input it still reads. | atomos's own (the practice of `sed -i` and `sort -o`) | review |
+| CLI-144 | SHOULD | B2 | Binary data is not written to a terminal unless asked (`-o -`). | GNU Coding Standards, User Interfaces | review |
+| CLI-145 | MUST | B2 | A utility for an app's function says what the app's window says, in the window's English words: the same name for the same thing -- a preset, a format, a field -- from the same library, so that a person who knows the window knows the command. | decision 0409; the owner, D-20261227-1936-3 | review; 05-actionparity's differential tests hold the result to the window's |
+
+### B3. Status tools
+
+For `lsnetwork`, `resmon`'s views and `atomos status` (decision 0302;
+no `lshardware`, D-20261228-0305-7: the hardware is the resource
+monitor's and its terminal form's). Everything of Part A, and:
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-150 | MUST | B3 | A status tool changes nothing and asks nothing (CLI-101), and needs no privilege it can do without: what it cannot read without one it says it left out. | the owner, D-20261223-0444; journalctl `-q` | review |
+| CLI-151 | MUST | B3 | Its human form is a table or a laid-out block; its script form is `--json`, and a watching mode JSON Lines (CLI-115). Columns are chosen by `--columns=LIST`, never `-o`, which names the output file (CLI-103); no table borders in a form meant for `grep`. | 12 Factor CLI, factor 8; lsblk(8) | review |
+| CLI-152 | MUST | B3 | Sizes in the human form are binary-prefixed as the configuration writes them, in the machine form bytes; times in the human form in the local zone, in the machine form RFC 3339 with its offset. | lsblk `-b`; journalctl `short-iso`; CLI-029 | review |
+| CLI-153 | MUST | B3 | Asked for a named thing that is not there, a status tool says so and exits 1, failed; 4 is a subject that does not hold. | lsblk's and systemctl's own "not found" statuses show the need; the five classes of CLI-117 kept | review |
+
+### B4. Compatible programs
+
+For the Core Commands and every program whose reference is another
+established program: GNU's coreutils, findutils, grep and sed, tar and the
+archivers of the commands domain; trash-cli's `trash`; xdg-utils'
+`xdg-open`; POSIX `lp`. What util-linux builds for an image is
+util-linux's own program, no program of this family (D-20261227-2310).
+Everything of Part A but what CLI-161 lists, and:
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-160 | MUST | B4 | A compatible program does what its reference, at the version it replaces, does in everything a script or a person can observe: option letters, long names with their synonyms and prefixes, argument forms, operands' order and defaults, standard output byte for byte, exit statuses, the form of diagnostics (`prog: message`, in English, CLI-120), `POSIXLY_CORRECT`, its environment variables, its behaviour by the person's locale in sorting, numbers and dates (its messages alone English, by `LC_MESSAGES` alone, CLI-120), its questions, its terminal-dependent defaults, and its end by SIGPIPE. A difference is a defect, held by the reference's own behaviour as the oracle, compared under `LC_ALL=C` and under `de_DE.UTF-8`; and it is never slower or worse than its reference (D-20261227-0946-3). | uutils ("Differences with GNU are treated as bugs"); coreutils' manual; the owner, D-20261223-0251, D-20261227-0946-3 | run (P): 42-commandsoracle, the differential oracle against the reference |
+| CLI-161 | MUST | B4 | Where Part A or C says otherwise, CLI-160 wins, and only for these: CLI-004's vocabulary and CLI-100 (names, synonyms); CLI-020, CLI-021, CLI-024, CLI-026, CLI-103, CLI-104 and CLI-106 (operands); CLI-028 and CLI-107 (negations); CLI-029 (units in names, `--bytes`); CLI-035, CLI-036 and CLI-110 (letters, and long names GNU gives another meaning, `df --output`); CLI-037, CLI-111 and CLI-112 (`--force`, `--quiet`, `--color`); CLI-055 (questions during the run); CLI-060 and CLI-119 (`-n`); CLI-070, CLI-071 and CLI-132 (help's words, no `Examples:`); CLI-117 (the reference's numbers, `timeout`'s 124 and 137 among them); CLI-121 (`--help` and `--version` as the reference takes them: GNU's `test --help` an operand, `false --help` exiting 1); CLI-122's first line; CLI-123 (the reference's diagnostics, no code); CLI-126 (progress); CLI-128's spelling of the NUL list; and CONTRIBUTING §6b's route and summary. Each departure is declared in the program's model, by its rule, so that the tree test reads it as the reference's, never as a gap. | -- | construction (C): 03-everyprogramstandard, the model's declared departures |
+| CLI-162 | MUST | B4 | Its answer is the bytes its reference writes: the escaping of text another wrote (§6b) applies to its diagnostics and to nothing on standard output, which carries the data as it is; where the reference quotes (`ls` on a terminal), it quotes as the reference does. | coreutils, quoting styles | review |
+| CLI-163 | MUST | B4 | What Part A asks and the reference leaves open is done the atomos way: the model and its reader, help and completion written from it, the surface file, secrets never in arguments, signals raised again after cleaning up. | -- | review |
+| CLI-164 | MUST | B4 | An extension over the reference -- an option it lacks, `--json`, `--progress` -- is declared as one, takes a long name the reference's project uses in none of its programs, never a short letter, and is listed in the program's help under "Extensions". | uutils' extensions | review |
+| CLI-165 | MUST | B4 | `--version`'s first line names the program and atomos as its package, `NAME (atomos) VERSION` -- never the reference's package, which would be a false claim to a script that tests for it -- and decision 0068's line, with the build's commit and day, follows on the second. | GNU Coding Standards 4.8.1 (the package in brackets); uutils | review; 41-commandsbase |
+
+## Part C. The `atomos` tool
+
+The rules of the one program `atomos`, its lists and its own words. Its
+verbs are the rows of B1's vocabulary that name `atomos`.
+
+### C.1 Grammar
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-001 | MUST | C | A command is `atomos <verb>` for a verb of the top-level list, or `atomos <noun> <verb>`: nothing deeper. | gh, az, kubectl's groups; API-102 | tree (P) |
+| CLI-002 | MUST | C | The top-level list is closed (the table below) and acts on the project, or on the tool, as its implicit object; a new entry is a change to this page, argued. | cargo, git; Q-501 | tree (P) |
+| CLI-003 | MUST | C | A noun names a kind of thing, singular, as the configuration or the API names it, from the closed noun list below; `admin` (the owner, Q-422) and `doc` (the owner's `atomos doc`, Q-318, R-69) are the two abbreviations. | Rulebook "Words"; API-103 | tree (P) |
+| CLI-004 | MUST | C | Every name -- command, verb, flag -- is lower-case ASCII words joined by single hyphens, each a word of the vocabulary below: whole words, the acronyms the configuration and the API write, and the two abbreviations, `admin` and `doc`. | POSIX 12.2; Rulebook "Words" | tree (P) |
 
 The top-level verbs and the nouns fit together as cargo's do: the project
 is the object every top-level verb works on, so it is not repeated
@@ -145,40 +482,17 @@ a unit.
 | acronym | `dns`, `json`, `sha256`, `ssh` |
 | word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `programs`, `project`, `proprietary`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `wipe`, `write`, `yes` |
 
-## Verbs
+### C.2 Verbs
 
-| Verb | Changes state | Meaning | API method |
-| --- | --- | --- | --- |
-| `list` | no | The members of a collection, one row each | `list_<kind>s` |
-| `show` | no | One thing in full; a secret only with `--reveal` | `get_<kind>` |
-| `verify` | no | Hold an existing thing to what it must be: it decrypts, its signature and digests hold | `:verify` |
-| `why` | no | Explain a decision atomos made, from its inputs | -- |
-| `create` | yes | Make a thing that does not exist; refused where it does | `create_<kind>` |
-| `delete` | yes | Destroy a thing and what belongs to it | `delete_<kind>` |
-| `set` | yes | Give named fields of a thing their value, the rest left; a keyed value made or replaced | `update_<kind>` |
-| `rename` | yes | Give a thing whose name is local data another name | -- |
-| `add` | yes | Put an existing thing into a collection it does not own | `create` of the membership |
-| `remove` | yes | Take a thing out of a collection it does not own | `delete` of the membership |
-| `init` | yes | Make the first, only thing of its kind in this scope | -- |
-| `rotate` | yes | Replace key material by new, the identity kept, the old one recorded as replaced | `:rotate` |
-| `retire` | yes | Remove a replaced key once nothing needs it | `:retire` |
-| `confirm` | yes | Record a person's signed confirmation that something that happened was right | `:confirm` |
-| `update` | yes | Move what is pinned to the newest that upstream allows | -- |
-| `write` | yes | Put an artefact onto a device | -- |
-| `clean` | yes | Empty what can be made again | -- |
-| `prune` | yes | Collect what nothing reaches any longer | -- |
-| `keep` | yes | Register a root that keeps what it reaches | -- |
-| `restore` | yes | Put a backup's data in place of a machine's | -- |
-| `accept` | yes | Make a restore final, destroying what it replaced | -- |
-| `admit` | yes | Record a thing as admitted, by its public identity, in a signed act | -- |
-| `lock` | yes | Hold a thing back from everything it is given, until `unlock` | -- |
-| `unlock` | yes | End a `lock` | -- |
-| `revoke` | yes | Withdraw a thing's admission: refused everywhere until `lift` | -- |
-| `lift` | yes | End a `revoke`, the admission standing again | -- |
-| `wipe` | yes | Order a locked machine to destroy what it holds | -- |
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-010 | MUST | C | Every verb is one word of the vocabulary's rows that name `atomos` (B1), with its meaning; a new verb is a row added, argued; a compound (`write-image`) is no verb. | az standard verbs | tree (P) |
+| CLI-011 | MUST | C | A command generated from the API takes its verb from the `operationId` by the vocabulary's API method column and nothing else (`get_person` is `atomos person show`, `update_person` is `atomos person set`). | API-014; M6.19 | construction (C): M6.19 generates the commands from the table |
+| CLI-012 | MUST | C | A verb that does not change state never asks, and writes nothing but the cache and the outputs its own flags name (`test --report`). | clig; API-400 | run (P): 26-clicontract, with the tiers |
+| CLI-015 | MUST | C | Two commands that report one thing report it from the same code and catalogue (`validate` and `scan` show one finding with one identifier). | Rulebook "One thing, one spelling"; decision 0042 | review |
 
 The words planned beyond these are the ruled tree's ([The tree, as
-ruled](#the-tree-as-ruled), D-20261229-2331): each becomes a row of these
+ruled](#c4-the-tree-as-ruled), D-20261229-2331): each becomes a row of these
 tables with the block that builds its command, and not before; a row
 without a command is a word nobody can check.
 
@@ -197,21 +511,7 @@ by its name. The flags' words came with them: `--identity`, the file of
 the public identity an admission names; `--subject`, what kind of thing it
 is; `--role`, what it serves; `--site`, where it stands.
 
-`check` is not a verb: `validate` checks a project, `verify` holds an
-existing thing to what it must be, and a third word for the one idea is the
-clutter the review found (`vault check` became `vault verify`, `settings
-check` became `validate --settings`, roadmap M3.44).
-
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-010 | MUST | Every verb is one word of the table above, with its meaning; a new verb is a row added, argued; a compound (`write-image`) is no verb. | az standard verbs | tree (P) |
-| CLI-011 | MUST | A command generated from the API takes its verb from the `operationId` by the table's last column and nothing else (`get_person` is `atomos person show`, `update_person` is `atomos person set`). | API-014; M6.19 | construction (C): M6.19 generates the commands from the table |
-| CLI-012 | MUST | A verb that does not change state never asks, and writes nothing but the cache and the outputs its own flags name (`test --report`). | clig; API-400 | run (P): 26-clicontract, with the tiers |
-| CLI-013 | MUST | `create` of a name that exists is refused, never taken as `set`. | API-135 | run (P): with the first `create` |
-| CLI-014 | MUST | Inverse verbs pair as `create`/`delete`, `add`/`remove`, `rotate`/`retire`: a noun that removes adds, and one that retires rotates. | builder | tree (P) |
-| CLI-015 | MUST | Two commands that report one thing report it from the same code and catalogue (`validate` and `scan` show one finding with one identifier). | Rulebook "One thing, one spelling"; decision 0042 | review |
-
-## Arguments
+### C.3 Arguments
 
 | Object | What it names |
 | --- | --- |
@@ -233,23 +533,20 @@ check` became `validate --settings`, roadmap M3.44).
 | --- | --- |
 | `<FROM> <TO>` | `rename` |
 
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-020 | MUST | A positional is the verb's object and nothing else, named for its kind from the objects above; scope, inputs, outputs and options are named flags. | Heroku, 12 Factor CLI | tree (P) |
-| CLI-021 | MUST | One positional, or two as an ordered pair of the table above (`rename <FROM> <TO>`); none hidden, and the usage the model writes is the one shown; an optional or repeated one last. | POSIX 12.2; GNU Coding Standards | tree (P); the last clause by clap, which refuses to build another order, until 25-climove (M3.220) moves `atomos` onto the model, and then by the standard's tree test read over the model -- the model itself takes GNU cp's `SOURCE... DEST`, so it cannot hold the clause for every program |
-| CLI-022 | MUST | The project is scope: `-p/--project <PATH>`, its file or directory; absent, the project found from the working directory upward to the repository's root, and said on the route's first line. | cargo, git | tree (P): no positional and no other flag's value is the project, `CONFIG`; the search upward with M3.41 |
-| CLI-023 | MUST | A machine is named by its name, never by a path: positional `[MACHINE]...` where machines are the object (none meaning all), `-m/--machine <NAME>` where one is scope. | API-132 | review, and the common table's `--machine` (CLI-035) |
-| CLI-024 | MUST | An artefact is a path flag named for its kind (`--image`, `--settings`, `--record`, `--journal`), never a positional told apart by its content. | builder; §6a | review, and the objects (CLI-020) |
-| CLI-025 | MUST | A path the command reads is `--<noun>` or `--<noun>-file`; one it writes is `-o/--output`, or `--<noun>-output` where it writes several; no flag reads in one command and writes in another. | builder | run (P): 15-clisecrets for the recovery key's file; review |
-| CLI-026 | MUST | `-` is standard input or output for a path flag, at most one `-` per run; nothing reads standard input otherwise. | POSIX 12.2 guideline 13 | run (P): 15-clisecrets |
-| CLI-027 | MUST | A structured value -- an enumeration, `KEY=VALUE`, a right -- is read by the model's typed reading, `FromArgument`, and a choice as gnulib's argmatch reads it, so that a wrong one exits 2, `--help` lists the choices and completion offers them; a boolean is one switch, or one flag taking `true` or `false` where "unchanged" is a third state. | gnulib argmatch; Rulebook "Yes, no, or one of several" | review; run (P): 26-clicontract for `--right` and `--disk` |
-| CLI-028 | MUST | A switch names its property positively: no long name begins with `no-`, `not-`, `disable-`, `enable-` or `is-`. | API-204 | review: a word entering the vocabulary (CLI-004) |
-| CLI-029 | MUST | A quantity is written as the configuration writes it (`--memory 4GiB`, `--valid-for 365d`); no long name ends in a unit. A count is a bare number. | Rulebook "Values"; API-209 | review: a word entering the vocabulary (CLI-004) |
-| CLI-030 | MUST NOT | A flag or a variable carries a secret's value: a flag naming a passphrase, password, secret or token names its file (`--passphrase-file`), and a secret comes from a terminal, a file or `-`. | clig; Rulebook "Secrets" | tree (S): a value on the command line is read by every user of the machine from `/proc/<pid>/cmdline` and kept in the shell's history; the variables and the protocol run (P): 15-clisecrets |
-| CLI-031 | MUST | An environment variable is a flag's counterpart, `ATOMOS_` and the flag's long name in upper snake case, declared in the model as the flag's `variable` so that `--help` and `atomos(1)` name it; the flag wins over the variable, the variable over the default; no variable without a flag, and a test hook is a flag of the development heading. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): there is no `atomos(1)`; `--help` and the manual's command reference name it. | 12 Factor CLI; GNU | construction (C): the model's `variable`, declared for each with 25-climove (M3.220); until then no variable can be declared |
-| CLI-033 | MUST | What can be made again goes under `$XDG_CACHE_HOME/atomos` (default `~/.cache/atomos`, relative values ignored); the administrator's key beside OpenSSH's, `~/.ssh/id_atomos`; everything else a command keeps is the project's. atomos has no configuration file of its own. | XDG 0.8; §11b | review |
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-020 | MUST | C | A positional is the verb's object and nothing else, named for its kind from the objects above; scope, inputs, outputs and options are named flags. | Heroku, 12 Factor CLI | tree (P) |
+| CLI-021 | MUST | C | One positional, or two as an ordered pair of the table above (`rename <FROM> <TO>`); none hidden, and the usage the model writes is the one shown; an optional or repeated one last. | POSIX 12.2; GNU Coding Standards | tree (P); the last clause by clap, which refuses to build another order, until 25-climove (M3.220) moves `atomos` onto the model, and then by the standard's tree test read over the model -- the model itself takes GNU cp's `SOURCE... DEST`, so it cannot hold the clause for every program |
+| CLI-022 | MUST | C | The project is scope: `-p/--project <PATH>`, its file or directory; absent, the project found from the working directory upward to the repository's root, and said on the route's first line. | cargo, git | tree (P): no positional and no other flag's value is the project, `CONFIG`; the search upward with M3.41 |
+| CLI-023 | MUST | C | A machine is named by its name, never by a path: positional `[MACHINE]...` where machines are the object (none meaning all), `-m/--machine <NAME>` where one is scope. | API-132 | review, and the common table's `--machine` (CLI-035) |
+| CLI-024 | MUST | C | An artefact is a path flag named for its kind (`--image`, `--settings`, `--record`, `--journal`), never a positional told apart by its content. | builder; §6a | review, and the objects (CLI-020) |
+| CLI-025 | MUST | C | A path the command reads is `--<noun>` or `--<noun>-file`; one it writes is `-o/--output`, or `--<noun>-output` where it writes several; no flag reads in one command and writes in another. | builder | run (P): 15-clisecrets for the recovery key's file; review |
+| CLI-026 | MUST | C | `-` is standard input or output for a path flag, at most one `-` per run; nothing reads standard input otherwise. | POSIX 12.2 guideline 13 | run (P): 15-clisecrets |
+| CLI-028 | MUST | B1, C | A switch names its property positively: no long name begins with `no-`, `not-`, `disable-`, `enable-` or `is-`. | API-204 | review: a word entering the vocabulary (CLI-004) |
+| CLI-031 | MUST | C | An environment variable is a flag's counterpart, `ATOMOS_` and the flag's long name in upper snake case, declared in the model as the flag's `variable` so that `--help` and `atomos(1)` name it; the flag wins over the variable, the variable over the default; no variable without a flag, and a test hook is a flag of the development heading. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): there is no `atomos(1)`; `--help` and the manual's command reference name it. | 12 Factor CLI; GNU | construction (C): the model's `variable`, declared for each with 25-climove (M3.220); until then no variable can be declared |
+| CLI-033 | MUST | C | What can be made again goes under `$XDG_CACHE_HOME/atomos` (default `~/.cache/atomos`, relative values ignored); the administrator's key beside OpenSSH's, `~/.ssh/id_atomos`; everything else a command keeps is the project's. atomos has no configuration file of its own. | XDG 0.8; §11b | review |
 
-## The tree, as ruled
+### C.4 The tree, as ruled
 
 **Ruled 2026-12-29 at 23:31** by the coordinator, under the owner's delegation of
 2026-12-29 21:52 -- no heap of commands, a command line simple, easy to
@@ -284,21 +581,21 @@ in the commit of the block that builds its command, and not before; each
 ruled row names that block in its last column. A word the lists above
 hold and this part does not leaves with the block named for it here.
 
-### Its rules
+#### Its rules
 
 R2, one grammar, is kept as it stands: CLI-001, the closed verb table and
 CLI-010, a new verb a row argued against the synonyms it forbids. The
 other seven are these:
 
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-174 | MUST | **One name** (R1). Every command of atomos's own is `atomos ...`. An image carries another name only for (a) a program whose interface a standard or the platform's reference tool defines -- GNU's core commands, `tar`, `zip`, `unzip`, `gzip`, POSIX `lp`, `lpstat` and `cancel`, freedesktop's `xdg-open`, OpenSSH's, OpenZFS's `zfs` and `zpool` (D-20261223-0422); (b) an app, as its window or, for a full-screen terminal app, by its name (`resmon`, D-20261223-0415); (c) a name a foreign program calls by name or path: a credential helper, an askpass, a desktop entry's `Exec=`. A tool that is neither a standard nor the platform's reference is not shipped under names of its own (trash-cli's five: GNOME's own is `gio trash`). | GNOME's `gio`, which replaced 17 `gvfs-*` tools (GLib 2.50); Fuchsia's command-line guidelines ("a single point of discovery"); git, cargo, kubectl | review; the names an image lays with 02-commandrole's program table |
-| CLI-175 | MUST | **A noun names a thing** (R3): a kind the configuration or the management API names (CLI-090), or a thing an app's window shows -- a file, an archive, a document, an alarm, a forecast; where an app's function has no thing of its own, the app's word (`calculator`). A state (`out-of-service`), an activity (`release`, `export`, `debug`), or a service's or a product's name (`identity`, `plane`) is no noun: it is a verb, a flag, a category of `status`, or its thing's noun. The project is no noun either: it is the top-level verbs' object (CLI-002). No noun is a verb of the table but `lock`, argued below; a new function is a verb or a flag of a noun that exists. | API-103; the study clistructure, R3 | review; that no noun but `lock` is a verb of the table, tree (P) with 25-climove (M3.220) |
-| CLI-176 | MUST | **Values are preferences** (R4): every value a person or the machine chooses at run time -- a declared preference at its level, a program's own, and the machine's two selections: its keyboard and its time zone -- is a name of `atomos preference`, shown with its level and its source (atomos's default, the project's, locked by it, the person's own). A noun of the area *This machine* exists only for acts on things (`wifi join`, `bluetooth pair`), and a value that belongs to a thing attached and comes and goes with it -- a display's mode, a sound device's level -- is set on its noun (`display set`, `sound set`); no command is made per page of the Settings. | gsettings; macOS `defaults`; nmcli's `setting.property`; Windows' Policy CSP | review |
-| CLI-177 | MUST | **One live view** (R5): how a machine stands -- its health, what is wrong and what is to be done -- is `atomos status [CATEGORY]`, of this computer, of a machine with `-m/--machine <NAME>`, of the project's machines or a site's from the source Grafana reads, without an evaluation of its own (D-20261229-2312-7); what happened on it is `atomos logs` at the same targets. A noun's `list` and `show` read its things -- a register's entries, the configuration, or a thing of this machine as it is now (`network`, `wifi`, `disk`) -- and judge nothing. | D-20261223-0322, -0343, -0423 (the owner); talosctl's `-n`, systemd's `-H` | review |
-| CLI-178 | MUST | **Areas, listed as usable and as carried** (R6): every command people see belongs to one of the eight areas of the table below; `--help` lists in full the areas usable where it runs, and every other area in one line of its words and what it needs; a command whose program the image does not carry does not exist there, and its word answers with that line, naming where it is carried; `atomos --help --json` writes the whole model -- commands, areas, operands, flags, types, choices, examples -- as one document. The model is the one source of `--help`, completion and the manual's command reference. | gh's and cargo's groups in help; Fuchsia's guidelines; D-20261227-1912-7 (`--help` alone) | review, until 01-commandareas builds the areas into `atomos-arguments`' model |
-| CLI-179 | MUST | **A wrong word is answered, never aliased** (R7): an unknown command exits 2 naming the nearest commands, by spelling and by the table of synonyms below, which is held with the vocabulary; no synonym is ever taken (CLI-082). | Furnas et al., CACM 1987: people choose the same word for a thing less than 20 % of the time; fish's answers to familiar commands (D-20261223-0338) | review, until 01-commandareas builds the answer |
-| CLI-180 | MUST | **One verb for one act** (R8): an act has one verb across every noun -- the verbs below, each forbidding its synonyms -- and a verb one sense: a noun's verb spelt as a top-level verb does that verb's act on its noun (`lock update`, `self install`, `doc diff`), and an act on a noun that is another takes its own verb (`disk verify`, never `disk test`; `scanner read`, never `scanner scan`). | Kubernetes' `drain` and `out-of-service`; OpenStack Nova's `evacuate`; the mobile device managers' `lock` and `wipe` | review; that each is a word of the verb table, tree (P) by CLI-010 |
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-174 | MUST | C | **One name** (R1). Every command of atomos's own is `atomos ...`. An image carries another name only for (a) a program whose interface a standard or the platform's reference tool defines -- GNU's core commands, `tar`, `zip`, `unzip`, `gzip`, POSIX `lp`, `lpstat` and `cancel`, freedesktop's `xdg-open`, OpenSSH's, OpenZFS's `zfs` and `zpool` (D-20261223-0422); (b) an app, as its window or, for a full-screen terminal app, by its name (`resmon`, D-20261223-0415); (c) a name a foreign program calls by name or path: a credential helper, an askpass, a desktop entry's `Exec=`. A tool that is neither a standard nor the platform's reference is not shipped under names of its own (trash-cli's five: GNOME's own is `gio trash`). | GNOME's `gio`, which replaced 17 `gvfs-*` tools (GLib 2.50); Fuchsia's command-line guidelines ("a single point of discovery"); git, cargo, kubectl | review; the names an image lays with 02-commandrole's program table |
+| CLI-175 | MUST | C | **A noun names a thing** (R3): a kind the configuration or the management API names (CLI-090), or a thing an app's window shows -- a file, an archive, a document, an alarm, a forecast; where an app's function has no thing of its own, the app's word (`calculator`). A state (`out-of-service`), an activity (`release`, `export`, `debug`), or a service's or a product's name (`identity`, `plane`) is no noun: it is a verb, a flag, a category of `status`, or its thing's noun. The project is no noun either: it is the top-level verbs' object (CLI-002). No noun is a verb of the table but `lock`, argued below; a new function is a verb or a flag of a noun that exists. | API-103; the study clistructure, R3 | review; that no noun but `lock` is a verb of the table, tree (P) with 25-climove (M3.220) |
+| CLI-176 | MUST | C | **Values are preferences** (R4): every value a person or the machine chooses at run time -- a declared preference at its level, a program's own, and the machine's two selections: its keyboard and its time zone -- is a name of `atomos preference`, shown with its level and its source (atomos's default, the project's, locked by it, the person's own). A noun of the area *This machine* exists only for acts on things (`wifi join`, `bluetooth pair`), and a value that belongs to a thing attached and comes and goes with it -- a display's mode, a sound device's level -- is set on its noun (`display set`, `sound set`); no command is made per page of the Settings. | gsettings; macOS `defaults`; nmcli's `setting.property`; Windows' Policy CSP | review |
+| CLI-177 | MUST | C | **One live view** (R5): how a machine stands -- its health, what is wrong and what is to be done -- is `atomos status [CATEGORY]`, of this computer, of a machine with `-m/--machine <NAME>`, of the project's machines or a site's from the source Grafana reads, without an evaluation of its own (D-20261229-2312-7); what happened on it is `atomos logs` at the same targets. A noun's `list` and `show` read its things -- a register's entries, the configuration, or a thing of this machine as it is now (`network`, `wifi`, `disk`) -- and judge nothing. | D-20261223-0322, -0343, -0423 (the owner); talosctl's `-n`, systemd's `-H` | review |
+| CLI-178 | MUST | C | **Areas, listed as usable and as carried** (R6): every command people see belongs to one of the eight areas of the table below; `--help` lists in full the areas usable where it runs, and every other area in one line of its words and what it needs; a command whose program the image does not carry does not exist there, and its word answers with that line, naming where it is carried; `atomos --help --json` writes the whole model -- commands, areas, operands, flags, types, choices, examples -- as one document. The model is the one source of `--help`, completion and the manual's command reference. | gh's and cargo's groups in help; Fuchsia's guidelines; D-20261227-1912-7 (`--help` alone) | review, until 01-commandareas builds the areas into `atomos-arguments`' model |
+| CLI-179 | MUST | C | **A wrong word is answered, never aliased** (R7): an unknown command exits 2 naming the nearest commands, by spelling and by the table of synonyms below, which is held with the vocabulary; no synonym is ever taken (CLI-082). | Furnas et al., CACM 1987: people choose the same word for a thing less than 20 % of the time; fish's answers to familiar commands (D-20261223-0338) | review, until 01-commandareas builds the answer |
+| CLI-180 | MUST | C | **One verb for one act** (R8): an act has one verb across every noun -- the verbs below, each forbidding its synonyms -- and a verb one sense: a noun's verb spelt as a top-level verb does that verb's act on its noun (`lock update`, `self install`, `doc diff`), and an act on a noun that is another takes its own verb (`disk verify`, never `disk test`; `scanner read`, never `scanner scan`). | Kubernetes' `drain` and `out-of-service`; OpenStack Nova's `evacuate`; the mobile device managers' `lock` and `wipe` | review; that each is a word of the verb table, tree (P) by CLI-010 |
 
 **`lock`, argued once.** `lock` is the one word that is a noun and a verb:
 the noun is the project's lock list of pinned versions, the word of cargo's
@@ -309,7 +606,7 @@ field's word, and neither has a synonym as plain. A noun and a verb of one
 spelling never meet in one command: the noun `lock` takes `update` alone,
 and `lock` the verb belongs to `device` and `admin`.
 
-### Areas
+#### Areas
 
 | Area | Its words | Where it is usable |
 | --- | --- | --- |
@@ -337,7 +634,7 @@ with it. The root reaches each by replacing itself with it (CONTRIBUTING
 program is compiled once and laid identically wherever it is laid
 (D-20261223-0852-2).
 
-### The top-level verbs
+#### The top-level verbs
 
 Sixteen: `init`, `format`, `validate`, `diff`, `build`, `test`, `run`,
 `scan`, `publish`, `install`, `set`, `status`, `logs`, `login`, `update`,
@@ -379,7 +676,7 @@ none, a machine it names -- over SSH (D-20261230-0028) or by a receiver
 of atomos's own -- is open, the owner's question sshc-1; 05-updatehandin
 waits for it.
 
-### The nouns
+#### The nouns
 
 The verbs after each noun are its ruled verbs; *italic* ones are argued by
 the block that builds them, by CLI-180, before they are built. A noun the
@@ -479,7 +776,7 @@ coordinator on 2026-12-30: `clear` erases nothing). **Two writers of a stick:**
 0133), `disk write` puts an image on it as it is; one verb, "put an
 artefact onto a device", two objects, each help saying so.
 
-### The verbs
+#### The verbs
 
 **Verbs of one act** (CLI-180), already rows of the verb table, and what
 each forbids:
@@ -554,7 +851,7 @@ verify`. `why` leaves with `dns why`.
 preference is named by `<NAME>`, never `<KEY>`, which names key material
 alone.
 
-### Words the briefs left to this record
+#### Words the briefs left to this record
 
 Each planned form a brief left to the tree, spelt by its rules: an
 existing verb where the act is one already named, a new row where it is
@@ -578,7 +875,7 @@ not, argued against its synonyms.
 | `project recover` | 06-storeoffsite | `backup restore` of the project's store | The off-site copy is a backup, and putting it in place is `restore` (CLI-180); `project` is no noun; its object's flag is 06-storeoffsite's, by CLI-020 and CLI-024 |
 | the assistant's edits | 47-assistantcommands (M3.61) | `machine create`, `machine set`, `machine delete`, `site create`, `site set`, `site delete`, `module add`, `module remove`; a network's edits as `machine set` or `site set` of the machine or site that holds it | The YAML's own things with the table's verbs (CLI-011's meanings); `network` stays read only (D-20261229-2312-8). `project set`: the project is no noun, so the project's own fields are written by a sixteenth top-level verb, `set`, as cargo's `add` and `remove` edit its implicit package, the function kept (Q-518); confirmed by the coordinator on 2026-12-30 |
 
-### Synonyms, answered
+#### Synonyms, answered
 
 The words people type for a command atomos says otherwise, and the
 commands they are answered with; never taken. A word typed after `atomos`
@@ -616,7 +913,7 @@ table extends.
 | `mount`, `eject`, `udisksctl` (after `atomos`) | `disk mount`, `disk eject` |
 | `uninstall` | `self delete` |
 
-## Common flags: one meaning, one spelling
+### C.5 Common flags: one meaning, one spelling
 
 | Flag | Short | Value | Global | Meaning |
 | --- | --- | --- | --- | --- |
@@ -636,43 +933,23 @@ under the development heading, CLI-075), `--cache <DIRECTORY>` and
 `--fingerprint <SHA256:...>` (a key vouched for), `--because <TEXT>` (a
 reason, as the YAML's `because`).
 
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-035 | MUST | Two flags of one long name anywhere in the tree are identical -- short name, value, help and action -- as one `static` item of the model, so that identity holds by construction; a flag of the table is spelled as its row. | GNU's table of long options; az's shared arguments | tree (P); by construction once 25-climove moves `atomos` onto the model |
-| CLI-036 | MUST | The short names are the table's, and no others. | builder | tree (P) |
-| CLI-037 | MUST NOT | A flag is counted or a switch unsets: there is no `--force`, `--quiet`, level of verbosity, `--color` or `--no-input`; `--yes` is the one answer to "nobody is there", and a refusal a person may override is a named flag for that condition. | decision 0028; §11b | tree (P) |
-| CLI-038 | MUST | `-v/--verbose`, `-y/--yes[=<NAME>]` and `--json` are global, given once at the top for every command, before or after its words; nothing else is global, at the top or below it. `--yes` takes its name only with `=`, so that the word after it is never taken for one. | decision 0028, decision 0133; gh, kubectl | tree (P) |
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-036 | MUST | C | The short names are the table's, and no others. | builder | tree (P) |
+| CLI-038 | MUST | C | `-v/--verbose`, `-y/--yes[=<NAME>]` and `--json` are global, given once at the top for every command, before or after its words; nothing else is global, at the top or below it. `--yes` takes its name only with `=`, so that the word after it is never taken for one. | decision 0028, decision 0133; gh, kubectl | tree (P) |
+| CLI-037 | MUST NOT | B1, C | A flag is counted or a switch unsets: there is no `--force`, `--quiet`, level of verbosity, `--color` or `--no-input`; `--yes` is the one answer to "nobody is there", and a refusal a person may override is a named flag for that condition. | decision 0028; §11b | tree (P) |
 
-## Output
+### C.6 Output and exit
 
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-040 | MUST | Standard output carries the answer and nothing else -- the summary, a listing, a rendered file, a script, a secret asked for with `--reveal`, or under `--json` one JSON document; the route, the log, notes, warnings, questions and errors go to standard error, through `atomos-output`. | decision 0028; clig | run (P): the contract stage's print check; 29-findingsmodel for every command's answer |
-| CLI-041 | MUST | Under `--json` every command answers one document, `{"command", "result", "warnings", "notices"}` or `{"command", "problem": {"code", "title", "detail", "location"}}`, the exit code unchanged; names and values as the API standard's; a warning by its catalogue identifier; the schema of each `result` generated from its Rust type and published. Before 1.0 the document has no version member. | M3.19; API standard | run (P): 26-clicontract |
-| CLI-042 | MUST | From 1.0, `--json`'s schema changes compatibly within its version; the human form is no interface. | API-10xx; gh | not before 1.0 (decision 0082) |
-| CLI-043 | MUST | Colour where standard error (for status) or standard output (for the summary) is a terminal; never under `NO_COLOR` set and not empty, nor `TERM=dumb`; where no terminal, under `FORCE_COLOR` set and not empty, colour only, never drawing; `NO_COLOR` wins over `FORCE_COLOR`; colour never carries meaning alone. | no-color.org; force-color.org; decision 0156 | run (P): `atomos-output`'s tests; `FORCE_COLOR` with M3.45 |
-| CLI-044 | MUST | A secret atomos made and keeps nowhere -- the recovery key -- is written only to a terminal or to the file its `--<noun>-output` names; otherwise the command refuses before its first step. | clig | run (P): 15-clisecrets |
-| CLI-049 | MUST | A table in a command's answer names its columns from the moment it is begun, in sentence case as every title of a summary; each column before the last is as wide as its widest cell wherever the table then takes fewer lines than with the room shared by need -- "crowd" is measured in lines (decision 0028, 2026-12-28) -- and shares the room by need where it does not; nothing is cut, and a command to copy is a block of its own, never wrapped (decision 0028). | go-gh's and systemd's tables; decision 0028 | construction (C): `atomos-output`'s `Summary::table` -- a row of more than a name and its value compiles only in a table begun with its columns' names (a `compile_fail` doc test and its compiling twin) |
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-042 | MUST | C | From 1.0, `--json`'s schema changes compatibly within its version; the human form is no interface. | API-10xx; gh | not before 1.0 (decision 0082) |
+| CLI-049 | MUST | C | A table in a command's answer names its columns from the moment it is begun, in sentence case as every title of a summary; each column before the last is as wide as its widest cell wherever the table then takes fewer lines than with the room shared by need -- "crowd" is measured in lines (decision 0028, 2026-12-28) -- and shares the room by need where it does not; nothing is cut, and a command to copy is a block of its own, never wrapped (decision 0028). | go-gh's and systemd's tables; decision 0028 | construction (C): `atomos-output`'s `Summary::table` -- a row of more than a name and its value compiles only in a table begun with its columns' names (a `compile_fail` doc test and its compiling twin) |
+| CLI-050 | MUST | C | Every exit is a variant of one `enum` of `atomos-cli`, the table of A.5; where several outcomes meet, the highest of 4, 3 and 1 wins. ~~Nothing else exits but `atomos-output`'s 141.~~ Struck 2026-12-28 (decision 0409): 141 is no exit status of atomos's (CLI-118). | sysexits(3)'s separation; Terraform, gh | construction (C): 26-clicontract (M3.42) |
+| CLI-051 | MUST | C | The table is written once, in the code, and `atomos(1)`'s EXIT STATUS, the manual and the surface file are generated from it; a command's help says which codes it gives, never what they mean. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): there is no `atomos(1)`; the manual and the surface file are generated from it. | GNU; clig | construction (C): 26-clicontract (M3.42) |
+| CLI-052 | -- | -- | Withdrawn 2026-12-16 (Q-501): exit 3 for "nothing changed" was a non-zero success; 3 is "no verdict" alone. | -- | -- |
 
-## Exit codes
-
-| Code | Means |
-| --- | --- |
-| 0 | Done, and what was asked holds; a no-op is 0 (`lock update` with nothing to raise says so in `--json`) |
-| 1 | Failed: atomos could not do what was asked -- the environment, the network, a fault of atomos |
-| 2 | Usage: the command line is wrong or lacks what a run without a person needs; nothing was done |
-| 3 | Incomplete: a check that reached no verdict on all it was given -- never a pass, never a failure (decisions 0075, 0095) |
-| 4 | Done, and the subject does not hold: a configuration error at its line, a claim that failed, a signature or seal that does not verify, a finding that holds an image back |
-| 130 | Interrupted (SIGINT), after cleaning up |
-| 141 | The reader of standard output went away (SIGPIPE) |
-
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-050 | MUST | Every exit is a variant of one `enum` of `atomos-cli`, the table above; where several outcomes meet, the highest of 4, 3 and 1 wins; nothing else exits but `atomos-output`'s 141. | sysexits(3)'s separation; Terraform, gh | construction (C): 26-clicontract (M3.42) |
-| CLI-051 | MUST | The table is written once, in the code, and `atomos(1)`'s EXIT STATUS, the manual and the surface file are generated from it; a command's help says which codes it gives, never what they mean. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): there is no `atomos(1)`; the manual and the surface file are generated from it. | GNU; clig | construction (C): 26-clicontract (M3.42) |
-| CLI-052 | -- | Withdrawn 2026-12-16 (Q-501): exit 3 for "nothing changed" was a non-zero success; 3 is "no verdict" alone. | -- | -- |
-
-## Outcomes
+### C.7 Outcomes
 
 A person in a hurry reads how something came out in one vocabulary,
 wherever atomos says it: each claim of `atomos test` as its answer
@@ -720,60 +997,47 @@ with the verdict and what to do; a service's results, which no check
 judges, in a table of their meanings alone. A word a table does not
 name is "a word atomos does not know", never guessed.
 
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-045 | MUST | Every outcome a person reads -- of a check, a run of checks or a step -- is a word of the one vocabulary (`atomos_output::Outcome`, `Concluded`, `StepOutcome`) with the meaning the table at the end of this page states; a format's own words are mapped onto it where they are read, by one total `match` each, and a word the mark alone does not say is written beside it (`- vault:sealed: not built: ...`). | decision 0028; decision 0277 §6; the clarity review, round 1 (S-6) | construction (C): the types and their total matches, which hold the maps named above -- a word written by hand outside them is held by review and the tests alone; run (P): `atomos-output`'s and `atomos-cli`'s tests; the table by `cargo xtask generate outcomes --check` |
-| CLI-046 | MUST | One word, one sense: a word said of a check, a run and a step means one thing (`failed`: what rests on it does not hold), and no word of the vocabulary is a word of the status's verdicts; the scan's rating nobody gave is `not rated`. | decision 0028; decision 0302; the clarity review, round 6 (T6) | run (P): `atomos-output`'s `every_word_a_person_reads_names_one_sense_and_no_verdict`, `atomos-scan`'s rating test |
-| CLI-047 | MUST | A step that asked another and got nothing it could use, while the command goes on without it and says so in its answer, ends `no answer after` its time, in the colour of a warning; `failed` and the colour of a failure stand only where the command fails with the step. | the clarity review, round 6 (O12); CONTRIBUTING §6b as amended 2026-12-28 | construction (C): `Route::ask`; run (P): `atomos-output`'s and `atomos dns why`'s tests |
-| CLI-048 | MUST | A state another program says is shown in what it means, as its documentation defines it, its own word beside it (`(systemd: failed)`, `(ZFS: DEGRADED)`); a word the list does not name is said as a word atomos does not know, never guessed. | the clarity review, rounds 1 (S-3) and 12 (X5) | construction (C): `atomos_catalogue::runtime::Meant`, made by `States::of` and `results::Meanings::of`, a state's `meaning` a field every state has; run (P): its tests against systemd's and OpenZFS's documentation |
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-045 | MUST | C | Every outcome a person reads -- of a check, a run of checks or a step -- is a word of the one vocabulary (`atomos_output::Outcome`, `Concluded`, `StepOutcome`) with the meaning the table at the end of this page states; a format's own words are mapped onto it where they are read, by one total `match` each, and a word the mark alone does not say is written beside it (`- vault:sealed: not built: ...`). | decision 0028; decision 0277 §6; the clarity review, round 1 (S-6) | construction (C): the types and their total matches, which hold the maps named above -- a word written by hand outside them is held by review and the tests alone; run (P): `atomos-output`'s and `atomos-cli`'s tests; the table by `cargo xtask generate outcomes --check` |
+| CLI-046 | MUST | C | One word, one sense: a word said of a check, a run and a step means one thing (`failed`: what rests on it does not hold), and no word of the vocabulary is a word of the status's verdicts; the scan's rating nobody gave is `not rated`. | decision 0028; decision 0302; the clarity review, round 6 (T6) | run (P): `atomos-output`'s `every_word_a_person_reads_names_one_sense_and_no_verdict`, `atomos-scan`'s rating test |
+| CLI-047 | MUST | C | A step that asked another and got nothing it could use, while the command goes on without it and says so in its answer, ends `no answer after` its time, in the colour of a warning; `failed` and the colour of a failure stand only where the command fails with the step. | the clarity review, round 6 (O12); CONTRIBUTING §6b as amended 2026-12-28 | construction (C): `Route::ask`; run (P): `atomos-output`'s and `atomos dns why`'s tests |
+| CLI-048 | MUST | C | A state another program says is shown in what it means, as its documentation defines it, its own word beside it (`(systemd: failed)`, `(ZFS: DEGRADED)`); a word the list does not name is said as a word atomos does not know, never guessed. | the clarity review, rounds 1 (S-3) and 12 (X5) | construction (C): `atomos_catalogue::runtime::Meant`, made by `States::of` and `results::Meanings::of`, a state's `meaning` a field every state has; run (P): its tests against systemd's and OpenZFS's documentation |
 
-## Interactivity, confirmation, rehearsal
+### C.8 Help and the manual
 
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-055 | MUST | A command asks only where standard input and standard error are terminals and `--yes` is not given, and only before its first step; what it would ask is checked before the first step. | decision 0028; §6b | run (P): `tests/says.rs` |
-| CLI-056 | MUST | Confirmation by what is lost. **T0**, a change the project's history undoes, or the cache: no question. **T1**, a change that reaches beyond it -- a key vouched for, rotated or retired, an approval signed, a version pushed: the consequence said, then `yes`. **T2**, what cannot be undone -- a disk written, a machine's data replaced or destroyed: what is lost named, then that name typed (Q-422), and under `--yes` given as `--yes=<NAME>` -- the device's name for `installer write`, the machine's for `install` (decision 0133, amended 2026-12-22 with this standard's acceptance). With neither a terminal nor `--yes`, the command refuses before its first step. | clig; Q-422; decision 0133 | run (P): 26-clicontract declares each command's tier in the grammar and the tree test reads it; review |
-| CLI-060 | MUST | Every command whose verb changes state takes `-n/--dry-run`, and so does one whose verb is no row of the tables until it has its row: every check it would make made, what it would do said as its route and summary, nothing written, nothing asked, the exit the run's. `validate --plan` is `build --dry-run`. | clig; git; kubectl; API-143 | tree (P) |
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-073 | MUST | C | The manual pages and the manual's command reference are generated from the grammar (decision 0071); no table of options is written by hand anywhere. **Amended 2026-12-24** (M3.46): there is no command reference written by hand beside them -- `docs/cli.md` is gone. What a command is, does and takes is said once, in its help in the grammar (`atomos_cli::command_line`) and its examples (`atomos_cli::examples`), from which `--help`, its manual page `atomos-<command>(1)` (`atomos __manual`), its page of the manual's command reference (`atomos-manual-build`) and `surface.txt` (CLI-095) are made; a concept or a walk through a task is said once, in the manual's explanation and guide pages. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): atomos has no manual pages, and `atomos __manual` is gone; `--help` is the help at a terminal, and it, the shell completion, the manual's command reference and `surface.txt` are what is made from the grammar. | decision 0071; D-20261223-0311; D-20261227-1912-7 | run (P): the manual's own tests -- every command people see has a page, every option and operand on it (`atomos-manual-build`'s `commands::missing`) |
+| CLI-074 | MUST | C | British English, ASCII, the glossary's words, in help as in code. | §1; §5d | review; the contract stage's language check |
 
-## Help, manual and completion
+### C.9 Renames
 
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-070 | MUST | Every command says what it does in one line of at most 72 columns, beginning with a capital and with no full stop -- an imperative for a command, a noun phrase for a noun -- and every argument has help. No internal identifier (a question's, a decision's, a roadmap row's) stands in help. | cargo; gh; GNU | tree (P); the identifiers by review until M14.15 rewrites the help |
-| CLI-071 | MUST | A command's long help ends with `Examples:` and at least one `$ atomos ...` line, and every `$ atomos ...` line of the help, the README, `docs/` and the manual is one the grammar takes. | clig "Lead with examples"; gh | documented (P) for the lines; the examples' presence 01-standardsdocs (T) with M14.15 |
-| CLI-072 | MUST | A constant default is declared in the model, so that help, completion and the manual show it; a default worked out at run time is said in the help. | GNU Coding Standards | review |
-| CLI-073 | MUST | The manual pages and the manual's command reference are generated from the grammar (decision 0071); no table of options is written by hand anywhere. **Amended 2026-12-24** (M3.46): there is no command reference written by hand beside them -- `docs/cli.md` is gone. What a command is, does and takes is said once, in its help in the grammar (`atomos_cli::command_line`) and its examples (`atomos_cli::examples`), from which `--help`, its manual page `atomos-<command>(1)` (`atomos __manual`), its page of the manual's command reference (`atomos-manual-build`) and `surface.txt` (CLI-095) are made; a concept or a walk through a task is said once, in the manual's explanation and guide pages. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): atomos has no manual pages, and `atomos __manual` is gone; `--help` is the help at a terminal, and it, the shell completion, the manual's command reference and `surface.txt` are what is made from the grammar. | decision 0071; D-20261223-0311; D-20261227-1912-7 | run (P): the manual's own tests -- every command people see has a page, every option and operand on it (`atomos-manual-build`'s `commands::missing`) |
-| CLI-074 | MUST | British English, ASCII, the glossary's words, in help as in code. | §1; §5d | review; the contract stage's language check |
-| CLI-075 | MUST | Options for developing atomos -- `--programs`, and any test hook -- stand under the heading "Development options", declared in the model, and are shown by `--help`, the manual's command reference and completion. The short help `-h`, which hides them today, leaves with 25-climove, since GNU's programs have `--help` alone. | §5b; GNU Coding Standards | construction (C): `--programs` is one definition, `arguments::Programs`, under `arguments::DEVELOPMENT`; every option under that heading hidden from `-h`, its test over every command (P) |
-| CLI-076 | MUST | The completion command is `completion <SHELL>`; where the object is a machine, an entry or an administrator, completion offers the project's names. | gh; kubectl | the top-level list (CLI-002) for the name; the names with M3.45 |
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-080 | -- | -- | Withdrawn 2026-12-16 (Q-452, decision 0082): no former spelling is kept or translated before 1.0; a rename is plain. | -- | -- |
+| CLI-081 | -- | -- | Withdrawn with CLI-080. | -- | -- |
+| CLI-082 | MUST | C | A command or a flag has one name and no alias. A command word is taken only whole. A long name is taken by any prefix that names one flag alone, as GNU's getopt_long takes it, except a flag that confirms an irreversible act or lifts a safeguard -- `--yes`, and every flag of an irreversible tier -- which is taken only whole, as GNU's rm takes `--no-preserve-root`; everything atomos writes names every flag whole. | GNU getopt_long; GNU rm; the owner, 2026-12-23 (D-20261223-0659-4) | tree (P): aliases, and command words taken by a prefix; the long names' prefixes, `whole` and the transcript check that everything atomos writes names each flag whole by `atomos-arguments`' reader once 25-climove (M3.220) moves `atomos` onto it |
 
-## Renames
+### C.10 One language with the configuration and the API
 
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-080 | -- | Withdrawn 2026-12-16 (Q-452, decision 0082): no former spelling is kept or translated before 1.0; a rename is plain. | -- | -- |
-| CLI-081 | -- | Withdrawn with CLI-080. | -- | -- |
-| CLI-082 | MUST | A command or a flag has one name and no alias. A command word is taken only whole. A long name is taken by any prefix that names one flag alone, as GNU's getopt_long takes it, except a flag that confirms an irreversible act or lifts a safeguard -- `--yes`, and every flag of an irreversible tier -- which is taken only whole, as GNU's rm takes `--no-preserve-root`; everything atomos writes names every flag whole. | GNU getopt_long; GNU rm; the owner, 2026-12-23 (D-20261223-0659-4) | tree (P): aliases, and command words taken by a prefix; the long names' prefixes, `whole` and the transcript check that everything atomos writes names each flag whole by `atomos-arguments`' reader once 25-climove (M3.220) moves `atomos` onto it |
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-090 | MUST | C | A noun is the configuration's block or the API's kind; a flag that sets a field the YAML has carries the field's name kebab-cased; a value is in the rulebook's form. | Q-331; API-200..209 | review |
+| CLI-091 | MUST | C | An error is §6's, with its catalogue code once errors have codes, the same code the API's problem carries. | §6; API-502 | review |
+| CLI-092 | MUST | C | The command line on a device (M9.14) is the one tree; what a place carries and shows of it is its image's (CLI-178). A verb that would make persistent local state outside configuration and runtime data is refused there; a person's own preferences and the machine's selections, which the window writes at the device too, are no such state. **Amended 2026-12-30** (D-20261229-2331): "the same tree" read as one tree, listed by what each place carries. | Q-354; D-20261229-2331 | run (P): with M9.14 |
 
-## One language with the configuration and the API
+### C.11 The surface is reviewed as a whole
 
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-090 | MUST | A noun is the configuration's block or the API's kind; a flag that sets a field the YAML has carries the field's name kebab-cased; a value is in the rulebook's form. | Q-331; API-200..209 | review |
-| CLI-091 | MUST | An error is §6's, with its catalogue code once errors have codes, the same code the API's problem carries. | §6; API-502 | review |
-| CLI-092 | MUST | The command line on a device (M9.14) is the one tree; what a place carries and shows of it is its image's (CLI-178). A verb that would make persistent local state outside configuration and runtime data is refused there; a person's own preferences and the machine's selections, which the window writes at the device too, are no such state. **Amended 2026-12-30** (D-20261229-2331): "the same tree" read as one tree, listed by what each place carries. | Q-354; D-20261229-2331 | run (P): with M9.14 |
-
-## The surface is reviewed as a whole
-
-| Id | Level | Rule | Source | Check |
-| --- | --- | --- | --- | --- |
-| CLI-095 | MUST | The whole surface -- every command, positional and flag with its short name, value name, type, default, environment variable and tier, and the exit table -- is written by the program from the model into [`surface.txt`](surface.txt) and checked in; a change to the surface is a change to that file, read in review as such. | builder; Q-501 | surface (P) for the commands, positionals and flags with their short names, value names, defaults and choices; the type from the model's kinds and `FromArgument`, and the variables, with 25-climove (M3.220), the tier (26-clicontract) and the exit table (M3.42) when each exists in the grammar |
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-095 | MUST | C | The whole surface -- every command, positional and flag with its short name, value name, type, default, environment variable and tier, and the exit table -- is written by the program from the model into [`surface.txt`](surface.txt) and checked in; a change to the surface is a change to that file, read in review as such. | builder; Q-501 | surface (P) for the commands, positionals and flags with their short names, value names, defaults and choices; the type from the model's kinds and `FromArgument`, and the variables, with 25-climove (M3.220), the tier (26-clicontract) and the exit table (M3.42) when each exists in the grammar |
 
 The identifier CLI-095 is new: the review of 2026-12-16 gave the surface
 the number CLI-090, which the standard of 2026-12-13 had given to the
 language rule above, and an identifier names one rule.
 
-## What the tree cannot see, and who holds it
+### C.12 What the tree cannot see, and who holds it
 
 Four rules are properties of a run, not of the grammar, and are held by
 run tests of the blocks named, never by a row of the gaps list:
@@ -789,27 +1053,116 @@ Two departures stand outside the grammar and are named here rather than
 in the gaps list: `atomos` reads `ATOMOS_ADMIN_KEY`, `ATOMOS_CACHE_SIZE`,
 `ATOMOS_BUILD_VERSION` and `ATOMOS_TEST_CLOCK` from its environment with
 no flag declared beside them (CLI-031, M3.41); and `atomos lock update`
-exits 3 when nothing changed (`lock::UNCHANGED`), where the exit table
-above, adopted with Q-501, has a no-op exit 0 (CLI-052 withdrawn) -- M3.42
-makes it 0 with the exit enum.
+exits 3 when nothing changed (`lock::UNCHANGED`), where the exit table,
+adopted with Q-501, has a no-op exit 0 (CLI-052 withdrawn) -- M3.42 makes
+it 0 with the exit enum.
+
+## Annex: atomos's bindings
+
+How atomos's own programs meet Part A. Part A names none of these, so
+that another project can follow it with its own.
+
+- **One reader of command lines, `atomos-arguments`** (D-20261223-0659-4):
+  the model -- `Program` with its tree, its usage status (`Program::usage`)
+  and its exit table (`Program::exits`); a flag's `Abbreviation::Whole`,
+  its `Heading::Development`, its typed reading `FromArgument` and
+  argmatch -- from which the reader (CLI-113), the help (CLI-121,
+  CLI-132), the completion -- the atomos Shell's on an image; bash's,
+  zsh's and fish's on the Debian host (CLI-129) -- and the surface
+  (CLI-124) are written. The family a program declares (`Program::family`),
+  with it the reader's `-h` and its built-in help texts by family
+  (CLI-121, CLI-132), and the program entry -- the signals' default
+  actions, SIGPIPE's from the first instruction, the signal raised again
+  after cleaning up (CLI-118) -- are 03-everyprogramstandard's.
+- **One writer, `atomos-output`** (CONTRIBUTING §6b): the answer on
+  standard output and everything else on standard error (CLI-040), the
+  route and its progress (CLI-126), colour by CLI-043's conditions, and
+  another's text escaped (CLI-128). `atomos-commands-common` is the
+  compatible family's writer alone, for its reference's forms (B4).
+- **One version helper, `atomos-version`** (decision 0068): every own
+  program's `--version` (CLI-122).
+- **The exit table** of A.5 is every own program's (CLI-117); a
+  compatible program declares its reference's in its model.
+- **The one shape of `--json`.** Every own program's document is one
+  envelope, CLI-041's, below. `atomos-output`'s `envelope` module writes
+  `{"result", "findings"}` today (roadmap M3.19), which is not CLI-041's
+  shape: which of the two is the one, and the other's removal, is
+  05-clijson's, which builds JSON Lines (CLI-115) beside it.
+
+| Id | Level | Scope | Rule | Source | Check |
+| --- | --- | --- | --- | --- | --- |
+| CLI-041 | MUST | B1, B2, B3 of atomos's | Under `--json` every command answers one document, `{"command", "result", "warnings", "notices"}` or `{"command", "problem": {"code", "title", "detail", "location"}}`, the exit code unchanged; names and values as the API standard's; a warning by its catalogue identifier; the schema of each `result` generated from its Rust type and published. Before 1.0 the document has no version member. Every own program answers in this one shape (decision 0409), and a compatible program's `--json` extension too (CLI-164). | M3.19; API standard | run (P): 26-clicontract; 05-clijson |
+
+## Where this standard departs from its sources
+
+- **Kept against a source, on the owner's adopted Q-501:** no `--quiet`
+  and no `--color` in an own program (CLI-111, CLI-112), though GNU's
+  table, systemd, cargo and clig have them -- one switch for detail, and
+  colour by the person's and the job's variables; `NO_COLOR` wins over
+  `FORCE_COLOR` (CLI-043), where force-color.org's sample lets the job's
+  variable win; one envelope for every own program's `--json` (CLI-041).
+- **Decided here** (decision 0409): a compatible program's `--version`
+  names atomos as its package (CLI-165); a status tool's "not found"
+  exits 1, as a failure, with no sixth class (CLI-153); names are whole
+  words with no length rule (CLI-100), where POSIX's guideline 1 asks for
+  two to nine characters; the help of an option is a capitalised phrase
+  with no full stop (CLI-132); no manual page, the help being `--help`
+  and the reference on the web (CLI-130, the owner's D-20261227-1912-7),
+  where man-pages(7) and GNU expect one; an own program's `--version`
+  keeps decision 0068's line (CLI-122), which puts the build after the
+  version, where GNU's 4.8.1 wants the version after the last space.
+- **The owner's, against the industry's mixed practice:** English,
+  without a catalogue, for every program's messages (CLI-120,
+  D-20261227-1936-3), where GNU's programs translate. A compatible
+  program keeps its reference's behaviour by the person's locale in
+  sorting, numbers and dates, its messages alone English (CLI-120,
+  CLI-160, the coordinator's ruling of 2026-12-28): the line "no
+  locale-dependent output for a command" (2026-12-27 20:28) was the
+  coordinator's for the language of messages, and a GNU-compatible
+  `sort` or `ls` that ignored `LC_COLLATE` or `LC_TIME` would differ from
+  GNU's; the oracle compares under `LC_ALL=C` and under `de_DE.UTF-8`.
+- **The study's verbs renamed** to keep one word one meaning (B1): `archive
+  test` and a drive's `test` are `verify`, `metadata remove --personal`
+  is `unset`, `pdf text` is `read`, `qr write` is `create`, `scanner scan`
+  is `read`, a drive's `benchmark` is `measure`.
+- **Withdrawn:** the exit statuses 130 and 141 (A.5, CLI-118), which a
+  program must not fake -- a departure from the table of the review the
+  owner adopted (Q-501), in the mechanism alone: a shell still says 130
+  and 141, and only a caller that is no shell sees the signal; `-h` leaving (CLI-075), which GNU does not ask.
+- **atomos's own, ahead of the sources:** the tree test with breakers,
+  the gaps list that only shrinks, the golden surface (CLI-124), every
+  documented command line parsed (CLI-071), the typed name of what is lost
+  (CLI-056), secrets never in arguments or variables (CLI-030), "no
+  verdict" apart from "failed" and "does not hold" (A.5), another's text
+  escaped before a terminal (CLI-128).
 
 ## The review checklist
 
-What no check holds yet, asked of every change to the command line:
+What no check holds yet, asked of every change to a program's command
+line:
 
-1. Is the verb's meaning the table's, and the noun the configuration's or
-   the API's word for the thing?
-2. Does a flag change the effect (CLI-005)? Then it is a command.
-3. Is the positional the verb's object (CLI-020)?
-4. Is the confirmation's tier right (CLI-056), and does `--dry-run` say
+1. Which family is the program, and does it follow Part A and its
+   family's part? A compatible program: is each departure one of
+   CLI-161's, declared?
+2. Is the verb a row of the vocabulary (B1), with this suite named, and
+   the noun the configuration's or the API's word for the thing?
+3. Does a flag change the effect (CLI-005)? Then it is a command.
+4. Is the operand what the command acts on (CLI-103, CLI-104; for
+   `atomos` CLI-020)?
+5. Is the confirmation's tier right (CLI-056), and does `--dry-run` say
    the whole effect?
-5. Does every error say where, what and what to do (§6), and exit with its
-   code?
-6. Are the examples the ones a person types?
-7. Is the surface file's diff the change meant, and the roadmap row honest?
-8. Is every word the ruled tree's -- the command in its area (CLI-178), a
-   noun a thing (CLI-175), the verb the one of its act (CLI-180) -- or
-   argued as a new row of [The tree, as ruled](#the-tree-as-ruled)?
+6. Does every error say where, what and what to do (CLI-123), and exit
+   with its class's status (CLI-117)?
+7. Are the examples the ones a person types?
+8. Is the surface file's diff the change meant, and the roadmap row
+   honest?
+9. Does the change add a function to an app's window? Then it adds the
+   function's command and its row of [the parity table](parity.md), or
+   the row's reason why no command makes sense (decision 0409; CONTRIBUTING
+   §10).
+10. Is every word the ruled tree's -- the command in its area (CLI-178), a
+    noun a thing (CLI-175), the verb the one of its act (CLI-180) -- or
+    argued as a new row of [The tree, as ruled](#c4-the-tree-as-ruled)?
 
 <!-- @generated by `cargo xtask generate outcomes` from atomos_output's vocabulary of outcomes, from here to the end; never edited by hand. -->
 
