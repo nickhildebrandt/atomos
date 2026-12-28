@@ -483,6 +483,41 @@ impl X509Ref {
         Some(unsafe { Stack::from_ptr(names.cast()) })
     }
 
+    /// The one extension of the identifier `object`, or `None` where the
+    /// certificate has none (`X509_get_ext_by_OBJ`, `X509_get_ext`): an
+    /// extension OpenSSL has no type of is read by its value's DER
+    /// ([`X509ExtensionRef::data`]).
+    ///
+    /// # Errors
+    ///
+    /// An error where the certificate carries the extension more than
+    /// once, which RFC 5280 section 4.2 forbids.
+    pub fn extension_by_object(
+        &self,
+        object: &Asn1ObjectRef,
+    ) -> Result<Option<&X509ExtensionRef>, ErrorStack> {
+        // SAFETY: OS-3: the certificate and the object are live for the
+        // call; -1 searches from the first extension on, and a negative
+        // answer says no extension is of the object.
+        let first = unsafe { ffi::X509_get_ext_by_OBJ(self.as_ptr(), object.as_ptr(), -1) };
+        if first < 0 {
+            return Ok(None);
+        }
+        // SAFETY: OS-3: as above; the search goes on after the first.
+        let second = unsafe { ffi::X509_get_ext_by_OBJ(self.as_ptr(), object.as_ptr(), first) };
+        if second >= 0 {
+            return Err(ErrorStack::internal_error(
+                "a certificate that carries an extension more than once",
+            ));
+        }
+        // SAFETY: OS-3: the certificate is live for the call, and `first`
+        // an index of its extensions OpenSSL just found.
+        let extension = unsafe { ffi::X509_get_ext(self.as_ptr(), first) };
+        // SAFETY: OS-4: the extension is checked for null; it is held in the
+        // certificate, and borrowed with it.
+        Ok(unsafe { X509ExtensionRef::from_const_ptr_opt(extension) })
+    }
+
     /// The subject's public key (`X509_get_pubkey`).
     ///
     /// # Errors
@@ -831,6 +866,29 @@ impl X509Extension {
         // not kept; the extension is checked for null before it is owned.
         let extension = cvt_p(unsafe { ffi::X509V3_EXT_i2d(nid.as_raw(), critical, value) })?;
         Ok(X509Extension(extension))
+    }
+}
+
+impl X509ExtensionRef {
+    /// Whether the extension is marked critical
+    /// (`X509_EXTENSION_get_critical`): a reader that does not know it must
+    /// refuse the certificate (RFC 5280 section 4.2).
+    #[must_use]
+    #[doc(alias = "X509_EXTENSION_get_critical")]
+    pub fn critical(&self) -> bool {
+        // SAFETY: OS-3: the extension is live for the borrow.
+        unsafe { ffi::X509_EXTENSION_get_critical(self.as_ptr()) > 0 }
+    }
+
+    /// The extension's value, `extnValue`: the DER of the extension's own
+    /// type, as the bytes of an OCTET STRING (`X509_EXTENSION_get_data`).
+    #[must_use]
+    #[doc(alias = "X509_EXTENSION_get_data")]
+    pub fn data(&self) -> &Asn1OctetStringRef {
+        // SAFETY: OS-3, OS-10: the extension is live for the borrow, and its
+        // value, a required field it holds in itself (`&ex->value`), is not
+        // null and lives with it.
+        unsafe { Asn1OctetStringRef::from_ptr(ffi::X509_EXTENSION_get_data(self.as_ptr())) }
     }
 }
 
@@ -1245,6 +1303,20 @@ impl GeneralNameRef {
     pub fn ipaddress(&self) -> Option<&[u8]> {
         self.string(ffi::GEN_IPADD)
     }
+
+    /// The name's X.500 name, where it is a `directoryName` (RFC 5280
+    /// section 4.2.1.6): what a TPM's certificate names its manufacturer,
+    /// model and version in (TCG EK Credential Profile section 3.2.9).
+    #[must_use]
+    pub fn directory_name(&self) -> Option<&X509NameRef> {
+        if self.form() != ffi::GEN_DIRNAME {
+            return None;
+        }
+        // SAFETY: OS-3, OS-10: the name is live for the borrow; the union's
+        // member of a `directoryName` is `directoryName`, an `X509_NAME` the
+        // form's template requires, not null, which lives with the name.
+        Some(unsafe { X509NameRef::from_ptr((*self.as_ptr()).d.directoryName) })
+    }
 }
 
 impl fmt::Debug for GeneralNameRef {
@@ -1452,15 +1524,28 @@ mod tests {
     /// A certificate of no field but the extension of `oid`, its value the
     /// DER `value`.
     fn with_extension(oid: &str, value: &[u8]) -> X509 {
-        let extension = X509Extension::new_from_der(
-            &Asn1Object::from_str(oid).expect("an identifier"),
-            false,
-            &Asn1OctetString::new_from_bytes(value).expect("a value"),
-        )
-        .expect("an extension");
+        with_extensions(&[(oid, false, value)])
+    }
+
+    /// A certificate of no field but its validity, which DER cannot leave
+    /// out, and `extensions`, in their order: each its object identifier,
+    /// whether it is critical, and its value's DER.
+    fn with_extensions(extensions: &[(&str, bool, &[u8])]) -> X509 {
         let key = key();
         let mut builder = X509Builder::new().expect("a builder");
-        builder.append_extension(&extension).expect("added");
+        let start = Asn1Time::from_unix(START).expect("the start");
+        let end = Asn1Time::from_unix(END).expect("the end");
+        builder.set_not_before(&start).expect("the start");
+        builder.set_not_after(&end).expect("the end");
+        for (oid, critical, value) in extensions {
+            let extension = X509Extension::new_from_der(
+                &Asn1Object::from_str(oid).expect("an identifier"),
+                *critical,
+                &Asn1OctetString::new_from_bytes(value).expect("a value"),
+            )
+            .expect("an extension");
+            builder.append_extension(&extension).expect("added");
+        }
         builder.set_pubkey(&key).expect("the key");
         builder.sign(&key, MessageDigest::sha256()).expect("signed");
         builder.build()
@@ -1591,6 +1676,75 @@ mod tests {
         let certificate = with_extension("2.5.29.17", b"\x05\x00");
         assert!(certificate.subject_alt_names().is_none());
         assert!(crate::error::ErrorStack::get().errors().is_empty());
+    }
+
+    /// Pins OS-10 for `X509_EXTENSION_get_data`: an extension is found by
+    /// its identifier, critical or not, with its value's DER, in a
+    /// certificate built and in one read back from DER; one it does not
+    /// carry is none, and one it carries twice is refused (RFC 5280
+    /// section 4.2).
+    #[test]
+    fn an_extension_is_found_once_by_its_identifier_with_its_criticality_and_value() {
+        let aaguid = "1.3.6.1.4.1.45724.1.1.4";
+        let value: &[u8] =
+            b"\x04\x10\x00\x11\x22\x33\x44\x55\x66\x77\x88\x99\xaa\xbb\xcc\xdd\xee\xff";
+        let built = with_extensions(&[(aaguid, false, value), ("1.2.3.4", true, &b"\x05\x00"[..])]);
+        let read = X509::from_der(&built.to_der().expect("DER")).expect("read back");
+        let object = |oid: &str| Asn1Object::from_str(oid).expect("an identifier");
+        for certificate in [&built, &read] {
+            let found = certificate
+                .extension_by_object(&object(aaguid))
+                .expect("once")
+                .expect("found");
+            assert!(!found.critical());
+            assert_eq!(found.data().as_slice(), value);
+            let critical = certificate
+                .extension_by_object(&object("1.2.3.4"))
+                .expect("once")
+                .expect("found");
+            assert!(critical.critical());
+            assert_eq!(critical.data().as_slice(), b"\x05\x00");
+            assert!(
+                certificate
+                    .extension_by_object(&object("2.5.29.17"))
+                    .expect("not twice")
+                    .is_none()
+            );
+        }
+        let twice = with_extensions(&[(aaguid, false, value), (aaguid, false, value)]);
+        let refused = twice
+            .extension_by_object(&object(aaguid))
+            .expect_err("refused");
+        assert_eq!(
+            refused.errors()[0].data(),
+            Some("a certificate that carries an extension more than once")
+        );
+        assert!(crate::error::ErrorStack::get().errors().is_empty());
+    }
+
+    /// A `directoryName` is read as the X.500 name it holds, its entries'
+    /// attributes and values as written; a name of another form has none,
+    /// and a directory name is no name of another form.
+    #[test]
+    fn a_directory_name_is_read_as_its_name_and_no_other_form() {
+        // GeneralNames { directoryName [4] { RDNSequence { SET { SEQUENCE {
+        // 2.23.133.2.1, UTF8String "AB" } } } }, dNSName [2] "a" }
+        let certificate = with_extension(
+            "2.5.29.17",
+            b"\x30\x16\xa4\x11\x30\x0f\x31\x0d\x30\x0b\x06\x05\x67\x81\x05\x02\x01\
+              \x0c\x02AB\x82\x01a",
+        );
+        let names = certificate.subject_alt_names().expect("alternative names");
+        let names: Vec<_> = names.iter().collect();
+        let directory = names[0].directory_name().expect("a directory name");
+        let entries: Vec<_> = directory.entries().collect();
+        assert_eq!(entries.len(), 1);
+        let manufacturer = Asn1Object::from_str("2.23.133.2.1").expect("an identifier");
+        assert_eq!(*entries[0].object(), *manufacturer);
+        assert_eq!(entries[0].data().to_string().expect("text"), "AB");
+        assert_eq!(names[0].dnsname(), None);
+        assert_eq!(names[1].dnsname(), Some("a"));
+        assert!(names[1].directory_name().is_none());
     }
 
     /// Pins OS-10: every required field a reader returns borrowed is there,
