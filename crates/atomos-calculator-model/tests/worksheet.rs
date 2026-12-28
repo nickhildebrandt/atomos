@@ -564,6 +564,9 @@ fn damaged_entries_are_refused_by_their_line() {
         "calculation\t1\u{f7}3\t1\u{2044}3\timproper-fraction\tapproximate\t1/3",
         "calculation\t1\u{f7}3\t1\u{2044}3\timproper-fraction\texact\t",
         "calculation\t7\u{f7}4\t1\u{2009}3\u{2044}4\tmixed-number\texact\t",
+        "calculation\t1\u{f7}3\t0.3\u{305}\trecurring-decimal\tapproximate\t1/3",
+        "calculation\t1\u{f7}3\t0.3\u{305}\trecurring-decimal\texact\t",
+        "calculation\t1\u{f7}3\t0.3\u{305}\trecurring\texact\t1/3",
         "calculation\t1+1\t2\tdecimal\texact\t2\textra",
         "view\tadvanced",
         "view\tkeyboard",
@@ -790,6 +793,17 @@ fn every_form_and_marker_of_an_answer_survives_the_format() {
         calculation_in(-7, 4, Form::MixedNumber),
         calculation_in(1, 3, Form::Decimal),
         Calculation::new("\u{3c0}", rounded, None),
+        calculation_in(-1, 6, Form::RecurringDecimal),
+        calculation_in(7, 4, Form::ContinuedFraction),
+        Calculation::new(
+            "cfrac(\u{3c0})",
+            Shown {
+                text: "[3; 7, 15, 1, 292, \u{2026}]".to_owned(),
+                form: Form::ContinuedFraction,
+                approximate: true,
+            },
+            None,
+        ),
     ];
     let forms: Vec<(Form, bool)> = calculations
         .iter()
@@ -803,6 +817,9 @@ fn every_form_and_marker_of_an_answer_survives_the_format() {
             (Form::MixedNumber, false),
             (Form::Decimal, true),
             (Form::Decimal, true),
+            (Form::RecurringDecimal, false),
+            (Form::ContinuedFraction, false),
+            (Form::ContinuedFraction, true),
         ]
     );
     let sheet = Worksheet {
@@ -818,6 +835,16 @@ fn every_form_and_marker_of_an_answer_survives_the_format() {
         sheet
             .text()
             .contains("calculation\t\u{3c0}\t3.141592654\tdecimal\tapproximate\t\n")
+    );
+    assert!(
+        sheet.text().contains(
+            "calculation\t-1\u{f7}6\t\u{2212}0.16\u{305}\trecurring-decimal\texact\t-1/6\n"
+        )
+    );
+    assert!(
+        sheet
+            .text()
+            .contains("calculation\t7\u{f7}4\t[1; 1, 3]\tcontinued-fraction\texact\t7/4\n")
     );
 }
 
