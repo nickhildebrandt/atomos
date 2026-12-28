@@ -24,11 +24,11 @@ use atomos_wayland_protocols::pointer_gestures::client::zwp_pointer_gesture_swip
 };
 use atomos_wayland_protocols::pointer_gestures::client::zwp_pointer_gestures_v1::ZwpPointerGesturesV1;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
+use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_pointer::{self, WlPointer};
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_server::Resource as _;
 
 use common::World;
 use common::client::Event;
@@ -263,12 +263,12 @@ fn objects(
 #[test]
 fn the_global_is_served_at_version_three() {
     let mut world = World::new();
-    let display = wayland_server::Display::<Server>::new().expect("a display");
+    let display = atomos_wayland_server::Display::<Server>::new().expect("a display");
     let state = PointerGesturesState::new::<Server>(&display.handle(), &world.server.seat);
     let info = display
         .handle()
         .backend_handle()
-        .global_info(state.global())
+        .global_info(&state.global())
         .expect("the global");
     assert_eq!(
         (info.interface.name, info.version),

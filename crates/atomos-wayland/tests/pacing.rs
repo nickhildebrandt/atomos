@@ -90,7 +90,7 @@ fn shown_buffer(world: &World, surface: &WlSurface) -> Option<u32> {
         &world.on_server::<ServerSurface>(surface),
         |state| match &state.buffer {
             Some(BufferAssignment::New(held)) => {
-                Some(wayland_server::Resource::id(held.buffer()).protocol_id())
+                Some(atomos_wayland_server::Resource::id(held.buffer()).protocol_id())
             }
             _ => None,
         },

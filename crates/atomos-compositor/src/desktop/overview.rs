@@ -98,8 +98,8 @@ use atomos_motion::Curve;
 use atomos_wayland::compositor::surface_tree;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::Resource;
-use wayland_server::backend::ObjectId;
+use atomos_wayland_server::ObjectId;
+use atomos_wayland_server::Resource;
 
 use super::chrome::CLOSE_DIAMETER;
 use super::expose;

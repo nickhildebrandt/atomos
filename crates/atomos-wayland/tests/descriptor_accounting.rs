@@ -23,12 +23,12 @@ use atomos_wayland::clients::{Clients, Unserved};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::Display;
 use proptest::prelude::*;
 use wayland_client::protocol::wl_shm::WlShm;
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
 use wayland_client::{Connection, EventQueue};
-use wayland_server::Display;
-use wayland_server::backend::ClientId;
 
 use common::client::Heard;
 use common::server::{Served as _, Server};

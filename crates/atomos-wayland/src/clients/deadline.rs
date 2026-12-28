@@ -5,7 +5,7 @@
 //! [`crate::quota::DISPATCH_TIME`] of the processor.
 //!
 //! The protocol's backend reads a client until its socket is empty
-//! (`wayland-backend` 0.3.17's `dispatch_events_for`), so a client that
+//! (`atomos_wayland_server::Display::dispatch_client`), so a client that
 //! writes faster than the compositor handles -- a loop of any request, even
 //! one the backend answers itself, such as `wl_display.get_registry` --
 //! holds the compositor's one thread for as long as it writes, and every
@@ -17,11 +17,11 @@
 //! the kernel closing the descriptors sent with it. The backend then reads
 //! the end of the file at once and disconnects the client, having handled
 //! no more than what its own buffer already held, 4 KiB
-//! (`wayland-backend` 0.3.17's `DEFAULT_MAX_BUFFER_SIZE`); the client's
-//! next write fails with `EPIPE`. libwayland reads a client once per
-//! wake-up and has no such loop; the bound belongs in the backend's own
-//! read once the backend is atomos's (roadmap M22.5), and this thread goes
-//! then.
+//! (`atomos_wayland_server::bounds::INCOMING_BYTES`); the client's next
+//! write fails with `EPIPE`. libwayland reads a client once per wake-up
+//! and has no such loop; the bound belongs in the backend's own read, now
+//! that the backend is atomos's (roadmap M22.5) -- still open -- and this
+//! thread goes then.
 //!
 //! The deadline counts the processor time the dispatching thread used, as
 //! the kernel keeps it for that thread (`clock_gettime(2)` of the thread's
@@ -41,11 +41,13 @@
 //! 286 ms on a thrashing machine, 250 ms of it the kernel's reclaim -- the
 //! dispatch ends by itself long before its own time comes near.
 //!
-//! The deadline watches more than the client's requests: the backend
-//! destroys the objects of clients gone at the end of a dispatch, on the
-//! same thread and within the same call (`wayland-backend` 0.3.17's
-//! `dispatch_client`), work that is no client's ([`super::account`]). The
-//! first such destruction releases the dispatch ([`Dispatch::release`]):
+//! The deadline watches more than the client's requests: the display runs
+//! the clean-up -- the objects the compositor was done with, and those of
+//! a client its dispatch ended -- at the end of a dispatch, on the same
+//! thread and within the same call
+//! (`atomos_wayland_server::Display::dispatch_client`), work that is no
+//! client's ([`super::account`]). The first handler of that clean-up
+//! releases the dispatch ([`Dispatch::release`]):
 //! what the client dispatched is charged ends there, and its socket is
 //! never shut for the time after. A call that is only such a clean-up is
 //! watched without a client to charge ([`Deadline::watch`]).
