@@ -32,6 +32,9 @@ name = "stopped"
 # databases (decision 0290): the steerer's account's number, which the
 # retention takes its records by (decision 0295).
 atomos-accounts = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # NTS's AEAD, and the TLS its key exchange is made over: OpenSSL's, the
 # hybrid key exchange, `ntske/1` and the exporter (decision 0074); and the
 # TPM the steerer keeps the latest time the machine vouches for in, named
@@ -56,6 +59,10 @@ atomos-netlink = { workspace = true }
 # The Network Time Protocol it keeps time by, adopted from ntp-proto
 # (decision 0153).
 atomos-ntp = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # A caller named as decision 0216 names every one: the steerer's peer.
 atomos-peer = { workspace = true }
 # The Public Suffix List's one reader: an operator is the registrable
