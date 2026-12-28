@@ -24,6 +24,13 @@
 //! information file, a terminal's working directory -- keeps its own rules
 //! on top: which bytes it leaves bare, and what the decoded bytes may be.
 //!
+//! [`form`] reads the form encoding on that one decoder,
+//! `application/x-www-form-urlencoded` -- an HTML form's body and a
+//! request's query -- where alone a `+` is a space: strictly and within
+//! its caller's limits, refusing at its byte what two readers in use read
+//! differently, so that an inspection and the application behind it read
+//! one form's fields alike.
+//!
 //! A leaf on nothing of this project, Apache-2.0, so that every program --
 //! the one client, the build, the programs inside an image and the
 //! desktop's GPL models -- reads one grammar and reaches one codec.
@@ -31,7 +38,7 @@
 //! ```
 //! use std::path::Path;
 //!
-//! use atomos_uri::{Reference, file, percent};
+//! use atomos_uri::{Reference, file, form, percent};
 //!
 //! let base = Reference::read("http://a/b/c/d;p?q")?;
 //! let location = Reference::read("../g?y#s")?;
@@ -50,12 +57,19 @@
 //! assert_eq!(percent::read(b"p%40ss")?, b"p@ss");
 //! assert_eq!(percent::read(b"100%"), Err(percent::Error { offset: 3 }));
 //! assert_eq!(percent::write(b"a b/c", percent::UNRESERVED), "a%20b%2Fc");
+//!
+//! let limits = form::Limits { fields: 255, name: 256, value: 4096 };
+//! let fields = form::read(b"q=1%2B1+is+2&q=", &limits)?;
+//! assert_eq!((fields[0].name.as_str(), fields[0].value.as_str()), ("q", "1+1 is 2"));
+//! assert_eq!(fields[1].value, "");
+//! assert_eq!(form::read(b"a=1;b=2", &limits), Err(form::Error::Semicolon { offset: 3 }));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 #![forbid(unsafe_code)]
 
 pub mod file;
+pub mod form;
 pub mod percent;
 mod reference;
 

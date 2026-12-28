@@ -877,6 +877,7 @@ version = "0.1.0"
 name = "atomos-escl"
 version = "0.1.0"
 dependencies = [
+ "atomos-http",
  "atomos-http-agent",
  "atomos-xml",
  "thiserror",
@@ -1385,6 +1386,7 @@ dependencies = [
 name = "atomos-http"
 version = "0.1.0"
 dependencies = [
+ "memchr",
  "thiserror",
 ]
 
@@ -2344,6 +2346,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-ipp",

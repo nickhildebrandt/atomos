@@ -1652,6 +1652,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-escl-simulator",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-testkit",
@@ -2113,6 +2114,7 @@ dependencies = [
  "atomos-error",
  "atomos-testkit",
  "httparse",
+ "memchr",
  "proptest",
  "thiserror",
 ]
@@ -3611,6 +3613,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-ip-address",

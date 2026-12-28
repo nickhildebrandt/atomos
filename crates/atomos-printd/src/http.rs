@@ -22,6 +22,8 @@
 use std::fmt::Write as _;
 use std::io::{BufRead, Read, Write};
 
+use atomos_http::MediaType;
+
 /// The longest head read, request line and fields together, in bytes.
 pub const LONGEST_HEAD: usize = 16 * 1024;
 
@@ -168,8 +170,11 @@ pub fn read_head(reader: &mut impl BufRead) -> Result<Option<Head>, Refused> {
                 }
             }
             "content-type" => {
-                let kind = value.split(';').next().unwrap_or_default().trim();
-                head.content_type = Some(kind.to_ascii_lowercase());
+                // Read by the one reader of a media type; one it does not
+                // read names no type the service serves.
+                head.content_type = MediaType::read(&value).ok().map(|media| {
+                    format!("{}/{}", media.top_level(), media.subtype()).to_ascii_lowercase()
+                });
             }
             _ => {}
         }
@@ -515,6 +520,18 @@ mod tests {
         assert_eq!(read.framing, Framing::Length(12));
         assert!(read.closes);
         assert_eq!(head(""), Ok(None));
+        for (said, kind) in [
+            ("Application/IPP ;charset=\"a;b\"", Some("application/ipp")),
+            ("application/ipp x", None),
+            ("application/ipp, text/html", None),
+        ] {
+            let read = head(&format!(
+                "POST / HTTP/1.1\r\nContent-Type: {said}\r\nContent-Length: 0\r\n\r\n"
+            ))
+            .expect("read")
+            .expect("a head");
+            assert_eq!(read.content_type.as_deref(), kind, "{said}");
+        }
     }
 
     /// Verifies: RFC 9112 section 6.1 (a body framed two ways, or in a way

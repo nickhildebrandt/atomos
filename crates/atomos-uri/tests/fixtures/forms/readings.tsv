@@ -1,0 +1,121 @@
+case	reader	reading
+form-plain	werkzeug	read	61:-:31	62:-:32
+form-plain	starlette	read	61:-:31	62:-:32
+form-plain	go	read	61:-:31	62:-:32
+form-plain	php	read	61:-:31	62:-:32
+form-plain	busboy	read	61:-:31	62:-:32
+form-plain	urlsearchparams	read	61:-:31	62:-:32
+form-empty-elements	werkzeug	read	61:-:31	62:-:32
+form-empty-elements	starlette	read	61:-:31	62:-:32
+form-empty-elements	go	read	61:-:31	62:-:32
+form-empty-elements	php	read	61:-:31	62:-:32
+form-empty-elements	busboy	read	61:-:31	62:-:32
+form-empty-elements	urlsearchparams	read	61:-:31	62:-:32
+form-no-equals	werkzeug	read	61:-:
+form-no-equals	starlette	read
+form-no-equals	go	read	61:-:
+form-no-equals	php	read	61:-:
+form-no-equals	busboy	read	61:-:
+form-no-equals	urlsearchparams	read	61:-:
+form-equals-in-value	werkzeug	read	61:-:623d63
+form-equals-in-value	starlette	read	61:-:623d63
+form-equals-in-value	go	read	61:-:623d63
+form-equals-in-value	php	read	61:-:623d63
+form-equals-in-value	busboy	read	61:-:623d63
+form-equals-in-value	urlsearchparams	read	61:-:623d63
+form-plus	werkzeug	read	6669727374206e616d65:-:416461204c6f76656c616365
+form-plus	starlette	read	6669727374206e616d65:-:416461204c6f76656c616365
+form-plus	go	read	6669727374206e616d65:-:416461204c6f76656c616365
+form-plus	php	read	66697273745f6e616d65:-:416461204c6f76656c616365
+form-plus	busboy	read	6669727374206e616d65:-:416461204c6f76656c616365
+form-plus	urlsearchparams	read	6669727374206e616d65:-:416461204c6f76656c616365
+form-escapes	werkzeug	read	71:-:312b313d32	c3a974c3a9:-:e282ac
+form-escapes	starlette	read	71:-:312b313d32	c3a974c3a9:-:e282ac
+form-escapes	go	read	71:-:312b313d32	c3a974c3a9:-:e282ac
+form-escapes	php	read	71:-:312b313d32	c3a974c3a9:-:e282ac
+form-escapes	busboy	read	71:-:312b313d32	c3a974c3a9:-:e282ac
+form-escapes	urlsearchparams	read	71:-:312b313d32	c3a974c3a9:-:e282ac
+form-decoded-once	werkzeug	read	61:-:253235
+form-decoded-once	starlette	read	61:-:253235
+form-decoded-once	go	read	61:-:253235
+form-decoded-once	php	read	61:-:253235
+form-decoded-once	busboy	read	61:-:253235
+form-decoded-once	urlsearchparams	read	61:-:253235
+form-twice	werkzeug	read	61:-:31	61:-:32
+form-twice	starlette	read	61:-:31	61:-:32
+form-twice	go	read	61:-:31	61:-:32
+form-twice	php	read	61:-:32
+form-twice	busboy	read	61:-:31	61:-:32
+form-twice	urlsearchparams	read	61:-:31	61:-:32
+form-percent-alone	werkzeug	read	61:-:25
+form-percent-alone	starlette	read	61:-:25
+form-percent-alone	go	refused
+form-percent-alone	php	read	61:-:25
+form-percent-alone	busboy	refused
+form-percent-alone	urlsearchparams	read	61:-:25
+form-percent-u	werkzeug	read	61:-:31	62:-:257530303431
+form-percent-u	starlette	read	61:-:31	62:-:257530303431
+form-percent-u	go	refused
+form-percent-u	php	read	61:-:31	62:-:257530303431
+form-percent-u	busboy	refused
+form-percent-u	urlsearchparams	read	61:-:31	62:-:257530303431
+form-percent-one-digit	werkzeug	read	61:-:2534
+form-percent-one-digit	starlette	read	61:-:2534
+form-percent-one-digit	go	refused
+form-percent-one-digit	php	read	61:-:2534
+form-percent-one-digit	busboy	refused
+form-percent-one-digit	urlsearchparams	read	61:-:2534
+form-semicolon	werkzeug	read	61:-:313b623d32
+form-semicolon	starlette	read	61:-:31	62:-:32
+form-semicolon	go	refused
+form-semicolon	php	read	61:-:313b623d32
+form-semicolon	busboy	read	61:-:313b623d32
+form-semicolon	urlsearchparams	read	61:-:313b623d32
+form-unnamed	werkzeug	read	:-:32	78:-:31
+form-unnamed	starlette	read	:-:32	78:-:31
+form-unnamed	go	read	:-:32	78:-:31
+form-unnamed	php	read	78:-:31
+form-unnamed	busboy	read	:-:32	78:-:31
+form-unnamed	urlsearchparams	read	:-:32	78:-:31
+form-zero-escaped	werkzeug	read	61:-:620063
+form-zero-escaped	starlette	read	61:-:620063
+form-zero-escaped	go	read	61:-:620063
+form-zero-escaped	php	read	61:-:620063
+form-zero-escaped	busboy	read	61:-:620063
+form-zero-escaped	urlsearchparams	read	61:-:620063
+form-zero-raw	werkzeug	read	6100:-:31
+form-zero-raw	starlette	read	6100:-:31
+form-zero-raw	go	read	6100:-:31
+form-zero-raw	php	read	61:-:31
+form-zero-raw	busboy	read	6100:-:31
+form-zero-raw	urlsearchparams	read	6100:-:31
+form-utf8-cut	werkzeug	read	61:-:254333
+form-utf8-cut	starlette	read	61:-:efbfbd
+form-utf8-cut	go	read	61:-:c3
+form-utf8-cut	php	read	61:-:c3
+form-utf8-cut	busboy	read	61:-:efbfbd
+form-utf8-cut	urlsearchparams	read	61:-:efbfbd
+form-utf8-overlong	werkzeug	read	61254330254146:-:31	78:-:31
+form-utf8-overlong	starlette	read	61efbfbdefbfbd:-:31	78:-:31
+form-utf8-overlong	go	read	61c0af:-:31	78:-:31
+form-utf8-overlong	php	read	61c0af:-:31	78:-:31
+form-utf8-overlong	busboy	read	61efbfbdefbfbd:-:31	78:-:31
+form-utf8-overlong	urlsearchparams	read	61efbfbdefbfbd:-:31	78:-:31
+form-utf8-raw-invalid	werkzeug	refused
+form-utf8-raw-invalid	starlette	read	61:-:c3bf
+form-utf8-raw-invalid	go	read	61:-:ff
+form-utf8-raw-invalid	php	read	61:-:ff
+form-utf8-raw-invalid	busboy	read	61:-:c3bf
+form-utf8-raw-invalid	urlsearchparams	read	61:-:efbfbd
+form-utf8-surrogate	werkzeug	read	61:-:254544254130253830
+form-utf8-surrogate	starlette	read	61:-:efbfbdefbfbdefbfbd
+form-utf8-surrogate	go	read	61:-:eda080
+form-utf8-surrogate	php	read	61:-:eda080
+form-utf8-surrogate	busboy	read	61:-:efbfbdefbfbdefbfbd
+form-utf8-surrogate	urlsearchparams	read	61:-:efbfbdefbfbdefbfbd
+form-php-brackets	werkzeug	read	612064:-:33	612e63:-:32	615b625d:-:31
+form-php-brackets	starlette	read	612064:-:33	612e63:-:32	615b625d:-:31
+form-php-brackets	go	read	612064:-:33	612e63:-:32	615b625d:-:31
+form-php-brackets	php	read	615b625d:-:31	615f63:-:32	615f64:-:33
+form-php-brackets	busboy	read	612064:-:33	612e63:-:32	615b625d:-:31
+form-php-brackets	urlsearchparams	read	612064:-:33	612e63:-:32	615b625d:-:31

@@ -535,6 +535,19 @@ fn a_page_is_streamed_into_its_sink_never_more_than_64_kib_a_write() {
     );
     let read = said(scanner.next(&job, &mut Kept::default(), &endless())).expect("a page");
     assert_eq!(read.format, "application/octet-stream");
+    for (said_type, format) in [
+        ("Image/JPEG ; quality=\"a;b\"", "image/jpeg"),
+        ("image/jpeg x", "application/octet-stream"),
+        ("image/jpeg, image/png", "application/octet-stream"),
+    ] {
+        let (_simulated, scanner, job) = started(
+            Device::lide_400().with_pages(1, b"raw", said_type),
+            Faults::default(),
+            Quirks::default(),
+        );
+        let read = said(scanner.next(&job, &mut Kept::default(), &endless())).expect("a page");
+        assert_eq!(read.format, format, "{said_type}");
+    }
 }
 
 #[test]
