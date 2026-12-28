@@ -37,6 +37,7 @@ crates/atomos-modules/src/unbound.rs	unit rendering, a base module -- `unbound` 
 crates/atomos-modules/src/kea.rs	unit rendering, a base module -- `kea` — the addresses every network this machine runs hands out
 crates/atomos-modules/src/networks.rs	unit rendering, a base module -- `networks` — what this machine is on each network
 crates/atomos-modules/src/firewall/mod.rs	unit rendering, a base module -- `firewall` — closed, and then opened in single places
+crates/atomos-modules/src/firewall/browse.rs	unit rendering, a base module -- `firewall` — the scan service's browse in its ruleset, its answers let in and nothing else
 crates/atomos-modules/src/time.rs	unit rendering, a base module -- `time` — the clock, which nobody should have to configure
 crates/atomos-modules/src/account.rs	unit rendering, a base module -- `account` — the one place a user or a group comes into existence
 crates/atomos-modules/src/users.rs	unit rendering, a base module -- `users` — the people who may log in
@@ -99,6 +100,7 @@ crates/atomos-config/src/expectations/delivery.rs	expectation derivation, which 
 crates/atomos-config/src/expectations/hardening/mod.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Kernel hardening, claimed rather than assumed
 crates/atomos-config/src/expectations/hardening/command_line.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- the kernel's command line, claimed rather than assumed
 crates/atomos-config/src/expectations/hardening/media.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- the media's mounts and the graphics devices' rules, claimed rather than assumed
+crates/atomos-config/src/expectations/hardening/debts.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- the units no exposure ceiling holds yet, each a debt row with what ends it
 crates/atomos-config/src/expectations/firewall.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `firewall` block
 crates/atomos-config/src/expectations/files.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `files` block
 crates/atomos-image/src/initramfs.rs	the image's layout on disk -- The initramfs

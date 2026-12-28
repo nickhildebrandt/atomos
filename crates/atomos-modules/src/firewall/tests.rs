@@ -155,7 +155,8 @@ mod browsing {
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::Legacy as _;
 
-    use super::super::{Browse, Firewall, browse, rendered};
+    use super::super::browse::{Browse, browse};
+    use super::super::{Firewall, rendered};
 
     /// A desktop session for Ada, which runs the scan service once the
     /// Desktop root takes it.
