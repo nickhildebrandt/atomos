@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_recipe::list::{Disposition, Package, RecipeList};
+use atomos_recipe::list::{Disposition, Library, Package, RecipeList};
 use atomos_testkit::golden;
 use proptest::prelude::*;
 
@@ -164,6 +164,55 @@ fn a_program_that_needs_a_library_no_source_provides_is_named_with_it() {
         list.provider("libgtk-4.so.1").map(Package::as_str),
         Some("gtk4")
     );
+}
+
+/// Requirement: a module entry's libraries are not written a second time
+/// by hand: they are what the module's recipe ships, and a change to
+/// either fails here (the coordinator's ruling of 2026-12-28 on
+/// C-RECIPES-1). Technique: the repository's data. Oracle: the sysroot's
+/// pin of each module's recipe, read by its one reader -- every file and
+/// link it lays whose name is a library's, as the build made it
+/// (`atomos_sysroot::laid::lay` lays only what the pin names) -- of the
+/// release the recipe is registered with.
+#[test]
+fn a_module_entry_names_what_its_recipe_ships_as_the_pin_records_it() {
+    let pins = atomos_sysroot::components().expect("the sysroot's pins");
+    let list = list();
+    let modules: Vec<(&str, &str, Vec<&str>)> = list
+        .entries()
+        .iter()
+        .filter_map(|(source, entry)| match &entry.disposition {
+            Disposition::Module { recipe, libraries } => Some((
+                source.as_str(),
+                recipe.as_str(),
+                libraries.iter().map(Library::as_str).collect(),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        modules
+            .iter()
+            .map(|(source, _, _)| *source)
+            .collect::<Vec<_>>(),
+        ["atomos-openzfs"]
+    );
+    for (source, recipe, listed) in modules {
+        let pin = pins
+            .iter()
+            .find(|pin| pin.component == recipe)
+            .unwrap_or_else(|| panic!("{source}: no pin of {recipe}"));
+        assert_eq!(pin.version, atomos_zfs_model::pin::VERSION);
+        let shipped: BTreeSet<&str> = pin
+            .entries
+            .keys()
+            .filter_map(|path| path.rsplit('/').next())
+            .filter(|name| Library::try_from((*name).to_owned()).is_ok())
+            .collect();
+        let listed: BTreeSet<&str> = listed.into_iter().collect();
+        assert_eq!(listed, shipped, "{source}: the entry and {recipe}'s pin");
+        assert!(shipped.contains("libzfs.so.7"), "{shipped:?}");
+    }
 }
 
 proptest! {
