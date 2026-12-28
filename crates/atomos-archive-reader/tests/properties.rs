@@ -33,7 +33,7 @@ use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::time::Utc;
 use proptest::prelude::*;
 
-use common::{Node, created, entry_path, opened, scratch, tar_at, tree};
+use common::{Node, created, member_name, opened, scratch, tar_at, tree};
 
 /// The names the archives of duplicates draw from: two at the top, two in
 /// one folder.
@@ -241,7 +241,7 @@ proptest! {
         prop_assert_eq!(archive.listing.entries().len(), members.len());
         prop_assert_eq!(archive.listing.files().len(), latest.len());
         for (name, (at, _)) in &latest {
-            let item = archive.listing.item(&entry_path(name));
+            let item = archive.listing.item(&member_name(name));
             let shown = item
                 .and_then(|item| item.entry)
                 .map(|index| archive.listing.entries()[index].position);

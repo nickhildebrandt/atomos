@@ -76,6 +76,9 @@ pub enum Unpacked {
         name: String,
         /// The folder.
         outer: String,
+        /// Why its name is none below the folder.
+        #[source]
+        refusal: atomos_archive::name::Refusal,
     },
     /// A member's bytes do not read.
     #[error("{name} does not read: {why}")]
@@ -166,7 +169,19 @@ pub(crate) fn tarball(
     outer: &str,
     left: &mut u64,
 ) -> Result<Vec<(String, Entry)>, Unpacked> {
+    use atomos_archive::name::{Bounds, Form, Name};
     use atomos_archive::tar::Kind;
+    let outside = |name: &str, refusal| Unpacked::Outside {
+        name: name.to_owned(),
+        outer: outer.to_owned(),
+        refusal,
+    };
+    // The folder every member lies in, named before any member is read, as
+    // a release's one top directory is by the one checked name.
+    let mut top = Some(
+        Name::read(outer.as_bytes(), Form::Canonical, Bounds::default())
+            .map_err(|refusal| outside(outer, refusal))?,
+    );
     let mut tar = atomos_archive_read::tar::Reader::new(archive);
     let mut members = Vec::new();
     while let Some(member) = tar
@@ -174,18 +189,14 @@ pub(crate) fn tarball(
         .map_err(|why| Unpacked::Unreadable(Box::new(why)))?
     {
         let name = String::from_utf8(member.name.clone()).map_err(|_| Unpacked::NameNotText)?;
-        let trimmed = name.trim_end_matches('/');
-        if trimmed == outer {
+        let path = Name::read_below_top(&member.name, &mut top)
+            .map_err(|refusal| outside(&name, refusal))?;
+        // The folder itself.
+        if path.is_root() {
             continue;
         }
-        let path = trimmed
-            .strip_prefix(outer)
-            .and_then(|path| path.strip_prefix('/'))
-            .filter(|path| path.split('/').all(|part| !["", ".", ".."].contains(&part)))
-            .ok_or_else(|| Unpacked::Outside {
-                name: name.clone(),
-                outer: outer.to_owned(),
-            })?;
+        // Text, as the name it lies in is.
+        let path = path.to_string();
         let mode = member.mode & 0o777;
         let entry = match member.kind {
             Kind::Directory => Entry::directory(mode),
@@ -210,7 +221,7 @@ pub(crate) fn tarball(
             }
             _ => return Err(Unpacked::Kind { name }),
         };
-        members.push((path.to_owned(), entry));
+        members.push((path, entry));
     }
     Ok(members)
 }
@@ -304,20 +315,51 @@ mod tests {
             Content::Symlink("src/lib.rs".to_owned())
         );
         assert_eq!(left, (1 << 20) - 13);
-        for (outside, why) in [
-            ("b-1/x", "b-1/x is no path below a-1"),
-            ("a-1/../x", "a-1/../x is no path below a-1"),
-            ("a-10/x", "a-10/x is no path below a-1"),
+        for (outside, why, refusal) in [
+            (
+                "b-1/x",
+                "b-1/x is no path below a-1",
+                atomos_archive::name::Refusal::Outside,
+            ),
+            (
+                "a-1/../x",
+                "a-1/../x is no path below a-1",
+                atomos_archive::name::Refusal::Parent,
+            ),
+            (
+                "a-10/x",
+                "a-10/x is no path below a-1",
+                atomos_archive::name::Refusal::Outside,
+            ),
+            (
+                "a-1//x",
+                "a-1//x is no path below a-1",
+                atomos_archive::name::Refusal::NonCanonical,
+            ),
+            (
+                "/a-1/x",
+                "/a-1/x is no path below a-1",
+                atomos_archive::name::Refusal::Absolute,
+            ),
         ] {
             let archive = tar(&[(outside, b'0', b"", "")]);
             let refused = tarball(archive.as_slice(), "a-1", &mut 1024).expect_err("outside");
             assert_eq!(refused.to_string(), why);
             assert!(
-                matches!(&refused, Unpacked::Outside { name, outer } if name == outside && outer == "a-1"),
+                matches!(&refused, Unpacked::Outside { name, outer, refusal: found }
+                    if name == outside && outer == "a-1" && *found == refusal),
                 "{}",
                 atomos_error::said(&refused)
             );
         }
+        // A folder that is no name refuses every member.
+        let refused = tarball(archive.as_slice(), "../a-1", &mut 1024).expect_err("no folder");
+        assert!(
+            matches!(&refused, Unpacked::Outside { name, refusal: atomos_archive::name::Refusal::Parent, .. }
+                if name == "../a-1"),
+            "{}",
+            atomos_error::said(&refused)
+        );
         let device = tar(&[("a-1/dev", b'3', b"", "")]);
         let refused = tarball(device.as_slice(), "a-1", &mut 1024).expect_err("a device");
         assert_eq!(refused.to_string(), "a-1/dev is no file, folder or link");
