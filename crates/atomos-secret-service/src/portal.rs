@@ -67,7 +67,7 @@ pub const RETRIEVE: &str = "RetrieveSecret";
 /// The unit of the person's service manager the portal's front end runs
 /// in: the one caller the back end answers (decision 0227 names it so for
 /// the compositor's portals too).
-pub const FRONT_END: atomos_peer::UserUnit<'static> = atomos_peer::UserUnit::Manager {
+pub const FRONT_END: atomos_peer::UserUnit<'static> = atomos_peer::UserUnit {
     slice: FRONT_END_SLICE,
     name: "atomos-portal.service",
 };

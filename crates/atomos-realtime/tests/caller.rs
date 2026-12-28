@@ -70,7 +70,7 @@ fn the_sound_server_of_the_person_at_a_seat_s_screen_may_ask() {
     let pid = std::process::id();
     // PipeWire, and its server of PulseAudio's protocol.
     for unit in [SOUND_SERVER, PULSE_SERVER] {
-        let roots = rooted(directory.path(), &group_of(uid, &unit), SEATED);
+        let roots = rooted(directory.path(), &&unit.group(uid), SEATED);
         assert_eq!(
             asker(&own_pidfd(), pid, uid, &roots).ok(),
             Some(Asker::SoundServer),
@@ -82,20 +82,20 @@ fn the_sound_server_of_the_person_at_a_seat_s_screen_may_ask() {
     assert_eq!(
         [SOUND_SERVER, PULSE_SERVER],
         [
-            atomos_peer::UserUnit::Session(atomos_peer::unit::PIPEWIRE),
-            atomos_peer::UserUnit::Session(atomos_peer::unit::PIPEWIRE_PULSE),
+            atomos_peer::SessionUnit::Person(atomos_peer::unit::PIPEWIRE),
+            atomos_peer::SessionUnit::Person(atomos_peer::unit::PIPEWIRE_PULSE),
         ]
     );
     assert_eq!(Asker::SoundServer.who(), "the sound server");
     assert_eq!(Asker::SoundServer.most_priority(), 20);
     assert_eq!(
-        group_of(uid, &PULSE_SERVER),
+        PULSE_SERVER.group(uid),
         format!(
             "/user.slice/user-{uid}.slice/user-{uid}-session.slice/pipewire-pulse@{uid}.service"
         )
     );
     assert_eq!(
-        group_of(uid, &SOUND_SERVER),
+        SOUND_SERVER.group(uid),
         format!("/user.slice/user-{uid}.slice/user-{uid}-session.slice/pipewire@{uid}.service")
     );
 }
@@ -105,7 +105,7 @@ fn the_sound_server_of_a_person_at_no_screen_is_refused_and_said() {
     let directory = tempfile::tempdir().expect("a directory");
     let uid = own_uid();
     let pid = std::process::id();
-    let roots = rooted(directory.path(), &group_of(uid, &SOUND_SERVER), REMOTE);
+    let roots = rooted(directory.path(), &SOUND_SERVER.group(uid), REMOTE);
     let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
     assert_eq!(
         atomos_error::said(&refused),
@@ -125,22 +125,22 @@ fn anybody_else_is_refused_and_said() {
     let directory = tempfile::tempdir().expect("a directory");
     let uid = own_uid();
     let pid = std::process::id();
-    let other = atomos_peer::UserUnit::Manager {
+    let other = atomos_peer::UserUnit {
         slice: "app.slice",
         name: "app-org.example.Player.service",
     };
     // WirePlumber, which asks as well and moves no sound.
-    let wireplumber = atomos_peer::UserUnit::Session(atomos_peer::unit::WIREPLUMBER);
+    let wireplumber = atomos_peer::SessionUnit::Person(atomos_peer::unit::WIREPLUMBER);
     let neither = format!(
         "process {pid} of user {uid} is neither the compositor of a session at a seat's screen \
          nor that person's sound server"
     );
     // A process of another unit of the person's, and a process in a
     // session of another PAM service's -- a login over SSH.
-    for unit in [wireplumber, other] {
-        let roots = rooted(directory.path(), &group_of(uid, &unit), SEATED);
+    for group in [wireplumber.group(uid), group_of(uid, &other)] {
+        let roots = rooted(directory.path(), &group, SEATED);
         let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
-        assert_eq!(atomos_error::said(&refused), neither, "{unit:?}");
+        assert_eq!(atomos_error::said(&refused), neither, "{group}");
     }
     let roots = rooted(directory.path(), &group_of(uid, &other), SEATED);
     in_a_session(&roots, "sshd", pid, true);
@@ -193,7 +193,7 @@ fn a_unit_named_as_the_sound_server_outside_its_root_owned_group_is_refused() {
             let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
             assert_eq!(atomos_error::said(&refused), neither, "{group}");
         }
-        let roots = rooted(directory.path(), &group_of(uid, &server), SEATED);
+        let roots = rooted(directory.path(), &server.group(uid), SEATED);
         assert_eq!(
             asker(&own_pidfd(), pid, uid, &roots).ok(),
             Some(Asker::SoundServer),
@@ -252,7 +252,7 @@ fn a_caller_that_cannot_be_told_is_refused() {
     let directory = tempfile::tempdir().expect("a directory");
     let uid = own_uid();
     let pid = std::process::id();
-    let roots = rooted(directory.path(), &group_of(uid, &SOUND_SERVER), SEATED);
+    let roots = rooted(directory.path(), &SOUND_SERVER.group(uid), SEATED);
     // A descriptor that is no pidfd names no process.
     let file = std::fs::File::open("/dev/null").expect("a file");
     let refused = asker(&file, pid, uid, &roots).expect_err("refused");
@@ -278,7 +278,7 @@ fn a_caller_that_cannot_be_told_is_refused() {
     std::fs::write(
         roots
             .groups
-            .join(group_of(uid, &SOUND_SERVER).trim_start_matches('/'))
+            .join(SOUND_SERVER.group(uid).trim_start_matches('/'))
             .join("cgroup.procs"),
         "not a number\n",
     )

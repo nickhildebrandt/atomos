@@ -677,7 +677,7 @@ fn accepted(
         .callers
         .iter()
         .map(|caller| {
-            atomos_peer::Rule::PersonUnit(atomos_peer::UserUnit::Manager {
+            atomos_peer::Rule::PersonUnit(atomos_peer::UserUnit {
                 slice: SLICE,
                 name: &caller.unit,
             })

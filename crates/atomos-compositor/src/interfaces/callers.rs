@@ -56,7 +56,7 @@ use atomos_systemd_client::{Answer, Error as Refusal};
 /// session's infrastructure (rulebook R22.46): atomos's own portal front
 /// end (roadmap M22.42), which alone asks the compositor for pictures of
 /// the screen, each on a person's consent it asked for.
-pub const PORTAL: UserUnit<'static> = UserUnit::Manager {
+pub const PORTAL: UserUnit<'static> = UserUnit {
     slice: "session.slice",
     name: "atomos-portal.service",
 };
@@ -434,7 +434,7 @@ mod tests {
     use super::{ALLOWED, Callers, Error, PORTAL, under_installed};
 
     /// A unit the tests allow.
-    const ASKING: UserUnit<'static> = UserUnit::Manager {
+    const ASKING: UserUnit<'static> = UserUnit {
         slice: "session.slice",
         name: "atomos-asking.service",
     };

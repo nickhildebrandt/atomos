@@ -88,7 +88,7 @@ fn peers(directory: &Path, state: Option<&str>) -> Roots {
     let uid = own_uid();
     let group = group_of(
         uid,
-        &UserUnit::Manager {
+        &UserUnit {
             slice: SLICE,
             name: CALLER,
         },

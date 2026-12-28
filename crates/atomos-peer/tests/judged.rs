@@ -35,13 +35,13 @@ const CHILD: &str = "ATOMOS_PEER_JUDGED_CHILD";
 const CONNECTING: &str = "a_connecting_child_connects_and_ends_when_it_is_one";
 
 /// The unit the tests allow.
-const ASKING: UserUnit<'static> = UserUnit::Manager {
+const ASKING: UserUnit<'static> = UserUnit {
     slice: "session.slice",
     name: "atomos-asking.service",
 };
 
 /// A unit the tests do not allow.
-const OTHER: UserUnit<'static> = UserUnit::Manager {
+const OTHER: UserUnit<'static> = UserUnit {
     slice: "app.slice",
     name: "atomos-other.service",
 };
@@ -233,7 +233,7 @@ fn a_unit_allowed_that_is_none_is_refused_before_the_process_is_asked() {
     assert!(waiting(&listener), "the child connected");
     let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
     let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
-    let unnamed = UserUnit::Manager {
+    let unnamed = UserUnit {
         slice: "session.slice",
         name: "../escape.service",
     };
@@ -371,7 +371,7 @@ fn a_pidfd_handed_over_is_judged_as_a_socket_peer_is() {
         ))
     );
     // A unit allowed that is none is refused before anything is read.
-    let unnamed = UserUnit::Manager {
+    let unnamed = UserUnit {
         slice: "..",
         name: ASKING.name(),
     };

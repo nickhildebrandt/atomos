@@ -37,22 +37,22 @@
 use std::os::fd::AsFd;
 
 use atomos_peer::unit::{PIPEWIRE, PIPEWIRE_PULSE};
-use atomos_peer::{DESKTOP_SESSION, Refusal as Judged, Roots, Rule, UserUnit};
+use atomos_peer::{DESKTOP_SESSION, Refusal as Judged, Roots, Rule, SessionUnit};
 
 /// The sound server: the person's instance of PipeWire's session service
 /// in the person's session slice, by the one name of it the media module
 /// writes its unit by ([`PIPEWIRE`]).
-pub const SOUND_SERVER: UserUnit<'static> = UserUnit::Session(PIPEWIRE);
+pub const SOUND_SERVER: SessionUnit<'static> = SessionUnit::Person(PIPEWIRE);
 
 /// PipeWire's server of PulseAudio's protocol: the person's instance of
 /// its session service in the person's session slice ([`PIPEWIRE_PULSE`]).
-pub const PULSE_SERVER: UserUnit<'static> = UserUnit::Session(PIPEWIRE_PULSE);
+pub const PULSE_SERVER: SessionUnit<'static> = SessionUnit::Person(PIPEWIRE_PULSE);
 
 /// The sound server's units, PipeWire's and its server of PulseAudio's
 /// protocol.
 pub const SOUND_SERVERS: [Rule<'static>; 2] = [
-    Rule::PersonUnit(SOUND_SERVER),
-    Rule::PersonUnit(PULSE_SERVER),
+    Rule::SessionUnit(SOUND_SERVER),
+    Rule::SessionUnit(PULSE_SERVER),
 ];
 
 /// The person in front of the machine: the one rule of atomos-peer's that
