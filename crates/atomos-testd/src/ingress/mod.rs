@@ -19,6 +19,8 @@
 //! verdicts on frames the daemon makes are the program's.
 //!
 //! - [`frames`]: the frames, and a server's answer known when one is seen.
+//! - `borrowed`: what a flood that borrows a neighbour's address costs the
+//!   neighbour once it ends, measured as part of `xdp-verdicts`.
 //! - `units`: what the checks of the units ask of the machine, and how they
 //!   pace themselves.
 //! - `served`, `held`, `restarted`, `late`, `returned`, `remade`, `judged`
@@ -257,15 +259,25 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
         remade::KIND => remade::about(fields, &mut kernel::Machine, &mut kernel::Machine),
         judged::KIND => judged::about(fields, &mut kernel::Machine),
         unheld::KIND => unheld::about(fields, &mut kernel::Machine),
-        "xdp-verdicts" | "xdp-attached" => about_with(kind, fields, &mut kernel::Machine),
+        "xdp-verdicts" | "xdp-attached" => about_with(
+            kind,
+            fields,
+            &mut kernel::Machine,
+            &crate::settling::Monotonic,
+        ),
         _ => None,
     }
 }
 
-/// [`about`], asking `asked`.
-fn about_with(kind: &str, fields: &[&str], asked: &mut dyn Kernel) -> Option<Answer> {
+/// [`about`], asking `asked`, what it paces paced by `clock`.
+fn about_with(
+    kind: &str,
+    fields: &[&str],
+    asked: &mut dyn Kernel,
+    clock: &dyn crate::settling::Clock,
+) -> Option<Answer> {
     Some(match (kind, fields) {
-        ("xdp-verdicts", []) => verdicts(asked),
+        ("xdp-verdicts", []) => verdicts(asked, clock),
         ("xdp-attached", [interface]) => attached(interface, asked),
         _ => return None,
     })
@@ -667,8 +679,9 @@ pub(crate) fn hex(hardware: [u8; 6]) -> String {
 }
 
 /// `xdp-verdicts`: every scenario's verdicts and records the program's,
-/// and what the flood made and what a frame costs said beside.
-fn verdicts(asked: &mut dyn Kernel) -> Answer {
+/// and what the flood made, what a frame costs and what a borrowed address
+/// costs its owner ([`borrowed`], its asking paced by `clock`) said beside.
+fn verdicts(asked: &mut dyn Kernel, clock: &dyn crate::settling::Clock) -> Answer {
     let mut flooded = String::new();
     for scenario in scenarios() {
         let mut wanted = Vec::new();
@@ -715,12 +728,16 @@ fn verdicts(asked: &mut dyn Kernel) -> Answer {
         },
         Err(why) => return Answer::Failed(format!("not measured: {why}")),
     };
+    let borrowed = match borrowed::measured(asked, clock) {
+        Ok(borrowed) => borrowed,
+        Err(why) => return Answer::Failed(why),
+    };
     let stopping = asked
         .stopped(&passing())
         .map_err(|why| format!("not stopped: {why}"))
         .and_then(|ran| stopped::judged(&ran));
     match stopping {
-        Ok(stopped) => Answer::Measured(format!("{costs}; {flooded}; {stopped}")),
+        Ok(stopped) => Answer::Measured(format!("{costs}; {flooded}; {borrowed}; {stopped}")),
         Err(why) => Answer::Failed(why),
     }
 }
@@ -876,12 +893,17 @@ mod tests {
         hex, most_records, passing, program_shown, refusal_in, scenarios,
     };
     use crate::answer::Answer;
+    use crate::ingress::borrowed::tests::{counted, offsets};
+    use crate::ingress::borrowed::{Borrowing, limit};
     use crate::ingress::stopped::{STOPPED, Stopped};
+    use crate::settling::tests::Moved;
 
     /// The run of the flood, the last scenario, and of the measured frames
     /// after it.
     const FLOOD_RUN: usize = 8;
     const MEASURED_RUN: usize = 9;
+    /// And of the first borrowing after them.
+    const BORROWED_RUN: usize = 10;
 
     /// A stand-in for the kernel: what it shows, the tag and digest it
     /// gives, what each run comes to -- each run's frames counted -- and
@@ -982,7 +1004,8 @@ mod tests {
     }
 
     /// What the program comes to on every scenario, as the kernel runs
-    /// it, then on the measured frames.
+    /// it, then on the measured frames, then on each borrowing, paced by a
+    /// clock that moves by its pauses alone.
     fn right() -> Vec<Result<Ran, String>> {
         scenarios()
             .into_iter()
@@ -1004,8 +1027,25 @@ mod tests {
                 ],
                 ..Ran::default()
             })])
+            .chain(Borrowing::BOTH.map(|borrowing| {
+                Ok(Ran {
+                    verdicts: counted(limit(borrowing.budget()), &offsets(borrowing))
+                        .into_iter()
+                        .map(|verdict| (verdict, Duration::ZERO))
+                        .collect(),
+                    ..Ran::default()
+                })
+            }))
             .collect()
     }
+
+    /// What the borrowings come to as [`right`] has the kernel give them.
+    const BORROWED_SAID: &str = "a newcomer whose address a flood borrowed was let through \
+                                 again 2000 ms after it and a second time 4000 ms after, the \
+                                 budget's interval 2000 ms; a client with a lease whose address \
+                                 and hardware a flood borrowed was let through again 1000 ms \
+                                 after it and a second time 2000 ms after, the budget's \
+                                 interval 1000 ms";
 
     fn stand(runs: Vec<Result<Ran, String>>) -> Stand {
         Stand {
@@ -1035,15 +1075,19 @@ mod tests {
     fn the_verdicts_hold_where_each_is_the_program_s_and_say_what_a_frame_costs() {
         let mut kernel = stand(right());
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut kernel),
+            about_with("xdp-verdicts", &[], &mut kernel, &Moved::new()),
             Some(Answer::Measured(format!(
                 "a frame passed costs 38 ns, a frame dropped 21 ns; 600000 frames from made-up \
                  sources made 1 records of broadcasters and 0 of newcomers in 1500 ms; \
-                 {STOPPED_SAID}"
+                 {BORROWED_SAID}; {STOPPED_SAID}"
             )))
         );
         let flood = 2 + 2 * usize::try_from(FLOODED).expect("a count");
-        assert_eq!(kernel.asked, [17, 6, 5, 40, 25, 26, 11, 21, flood, 2]);
+        // Each borrowing's flood and its owner's asking after it.
+        assert_eq!(
+            kernel.asked,
+            [17, 6, 5, 40, 25, 26, 11, 21, flood, 2, 5 + 45, 6 + 25]
+        );
         assert_eq!(MEASURED, 100_000);
         // The stopped runs are handed the frame measured to pass.
         assert_eq!(kernel.stopped_frames, [passing()]);
@@ -1055,7 +1099,7 @@ mod tests {
         let mut kernel = stand(right());
         kernel.stopped = Err("the kernel refused to run the program".to_owned());
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut kernel),
+            about_with("xdp-verdicts", &[], &mut kernel, &Moved::new()),
             Some(Answer::Failed(
                 "not stopped: the kernel refused to run the program".to_owned()
             ))
@@ -1066,7 +1110,7 @@ mod tests {
             ..stopped_right()
         });
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut kernel),
+            about_with("xdp-verdicts", &[], &mut kernel, &Moved::new()),
             Some(Answer::Failed(
                 "the kernel cut 1 of 900 runs of one short, which it is to count done before \
                  it looks for a signal"
@@ -1089,11 +1133,11 @@ mod tests {
                 ran.interruptions = interruptions;
             }
             assert_eq!(
-                about_with("xdp-verdicts", &[], &mut stand(runs)),
+                about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
                 Some(Answer::Measured(format!(
                     "a frame passed costs 38 ns, a frame dropped 21 ns, {said}; 600000 frames \
                      from made-up sources made 1 records of broadcasters and 0 of newcomers in \
-                     1500 ms; {STOPPED_SAID}"
+                     1500 ms; {BORROWED_SAID}; {STOPPED_SAID}"
                 )))
             );
         }
@@ -1128,7 +1172,7 @@ mod tests {
             ran.verdicts[5].0 = PASS;
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs)),
+            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
             Some(Answer::Failed(
                 "a client with a lease: frame 6 passed where dropped".to_owned()
             ))
@@ -1139,7 +1183,7 @@ mod tests {
             ran.verdicts[1].0 = 3;
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs)),
+            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
             Some(Answer::Failed(
                 "the early drops: frame 1 given 3 where dropped, frame 2 given 3 where dropped"
                     .to_owned()
@@ -1150,7 +1194,7 @@ mod tests {
             ran.verdicts.truncate(1);
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs)),
+            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
             Some(Answer::Failed(
                 "newcomers seen twice: the kernel gave 1 verdicts for 40 frames".to_owned()
             ))
@@ -1164,7 +1208,7 @@ mod tests {
             ran.records[Class::Broadcast.number() as usize].clear();
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs)),
+            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
             Some(Answer::Failed(format!(
                 "a flood of made-up sources: the record of the broadcast source {} is gone",
                 hex(HOST)
@@ -1177,7 +1221,7 @@ mod tests {
                 .collect();
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs)),
+            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
             Some(Answer::Failed(
                 "a flood of made-up sources: 100 records of dhcp-newcomer sources were made in \
                  1500 ms, where the budgets let 24 be made"
@@ -1197,14 +1241,15 @@ mod tests {
             about_with(
                 "xdp-verdicts",
                 &[],
-                &mut stand(vec![Err("refused".to_owned())])
+                &mut stand(vec![Err("refused".to_owned())]),
+                &Moved::new()
             ),
             Some(Answer::Failed("not asked: refused".to_owned()))
         );
         let mut runs = right();
         runs[MEASURED_RUN] = Err("refused".to_owned());
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs)),
+            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
             Some(Answer::Failed("not measured: refused".to_owned()))
         );
         let mut runs = right();
@@ -1213,7 +1258,7 @@ mod tests {
             ..Ran::default()
         });
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs)),
+            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
             Some(Answer::Failed(
                 "the measured frames were given [(2, 0ns)]".to_owned()
             ))
@@ -1321,6 +1366,32 @@ mod tests {
     }
 
     #[test]
+    fn a_borrowed_address_its_owner_is_not_let_through_again_as_its_budget_says_fails() {
+        // The owner dropped one interval after the flood: frame 25 is its
+        // twentieth asking.
+        let mut runs = right();
+        if let Ok(ran) = &mut runs[BORROWED_RUN] {
+            ran.verdicts[24].0 = DROP;
+        }
+        assert_eq!(
+            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
+            Some(Answer::Failed(
+                "a newcomer whose address a flood borrowed: frame 25 dropped 2000 ms after the \
+                 first, where the budget lets it through"
+                    .to_owned()
+            ))
+        );
+        let mut runs = right();
+        runs[BORROWED_RUN] = Err("refused".to_owned());
+        assert_eq!(
+            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
+            Some(Answer::Failed(
+                "a newcomer whose address a flood borrowed: not asked: refused".to_owned()
+            ))
+        );
+    }
+
+    #[test]
     fn the_program_on_an_interface_is_the_image_s_by_its_name_tag_and_digest() {
         let mut kernel = stand(Vec::new());
         kernel.shown = Ok(SHOWN.to_owned());
@@ -1338,20 +1409,20 @@ mod tests {
             ))))
         };
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel),
+            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
             held(&["lan"])
         );
         // A VLAN's interface: the program asked of on its port.
         kernel.port = Ok("trunk".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             held(&["trunk"])
         );
         assert_eq!(kernel.looked_at, ["lan", "trunk"]);
         kernel.port = Ok("lan".to_owned());
         kernel.digest = Ok("00".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel),
+            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
             Some(Answer::Failed(format!(
                 "the image's object /usr/lib/atomos/xdp/ingress.o has the digest 00, where its \
                  compiler record holds {}",
@@ -1360,12 +1431,12 @@ mod tests {
         );
         kernel.digest = Err("unreadable".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel),
+            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("not asked: unreadable".to_owned()))
         );
         kernel.tag = Ok(1);
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel),
+            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
             Some(Answer::Failed(
                 "lan runs atomos_ingress, tag 3b185187f1855c4c, where the image's program is \
                  atomos_ingress, tag 0000000000000001"
@@ -1374,24 +1445,24 @@ mod tests {
         );
         kernel.tag = Err("no object".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel),
+            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("not asked: no object".to_owned()))
         );
         kernel.shown = Ok("3: lan: <UP> mtu 1500\n".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel),
+            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("no XDP program runs on lan".to_owned()))
         );
         kernel.port = Ok("trunk".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             Some(Answer::Failed(
                 "no XDP program runs on voice's port trunk".to_owned()
             ))
         );
         kernel.port = Err("voice is not there".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("not asked: voice is not there".to_owned()))
         );
         // A network on a bond: on each of its cards, none on the bond.
@@ -1402,27 +1473,27 @@ mod tests {
         kernel.shown = Ok(SHOWN.to_owned());
         kernel.looked_at.clear();
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             held(&["eth1", "eth2"])
         );
         assert_eq!(kernel.looked_at, ["eth1", "eth2"]);
         kernel.shown = Ok(String::new());
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             Some(Answer::Failed(
                 "no XDP program runs on voice's card eth1 of the bond trunk".to_owned()
             ))
         );
         kernel.cards = Some(Err("no bond".to_owned()));
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("not asked: no bond".to_owned()))
         );
         kernel.cards = None;
         kernel.port = Ok("lan".to_owned());
         kernel.shown = Err("no such device".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel),
+            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("not asked: no such device".to_owned()))
         );
     }
@@ -1437,7 +1508,7 @@ mod tests {
         kernel.port = Ok("trunk".to_owned());
         kernel.cards = Some(Ok(Vec::new()));
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             Some(Answer::Failed(
                 "not asked: trunk has no card to ask".to_owned()
             ))
@@ -1502,11 +1573,16 @@ mod tests {
         }
         assert_eq!(about("bpf-unheld", &["lan"]), None);
         assert_eq!(
-            about_with("xdp-attached", &[], &mut stand(Vec::new())),
+            about_with("xdp-attached", &[], &mut stand(Vec::new()), &Moved::new()),
             None
         );
         assert_eq!(
-            about_with("xdp-verdicts", &["lan"], &mut stand(Vec::new())),
+            about_with(
+                "xdp-verdicts",
+                &["lan"],
+                &mut stand(Vec::new()),
+                &Moved::new()
+            ),
             None
         );
     }

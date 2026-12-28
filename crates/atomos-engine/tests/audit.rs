@@ -28,6 +28,11 @@ const fn granted() -> atomos_modulekit::rootfs::UnitGrant {
     atomos_modulekit::rootfs::UnitGrant::issue()
 }
 
+/// The rule of a boot that waits for the network, its cases beside the
+/// rest.
+#[path = "audit/network.rs"]
+mod network;
+
 /// A tree with one file in it.
 #[expect(
     clippy::disallowed_methods,

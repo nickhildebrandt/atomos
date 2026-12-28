@@ -87,10 +87,9 @@
 use std::collections::BTreeMap;
 
 use atomos_config::memory::Shares;
+use atomos_config::schema::desktop::COMPOSITOR_WATCHDOG;
 use atomos_config::schema::devices::Device as Word;
-use atomos_config::schema::kiosk::{
-    Display, Listed, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT, WATCHDOG,
-};
+use atomos_config::schema::kiosk::{Display, Listed, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT};
 use atomos_config::schema::{Config, at};
 use atomos_config::seat::SeatSession;
 use atomos_modulekit::build::Build;
@@ -175,6 +174,12 @@ const CHROMIUM_FLAGS: &[&str] = &[
     "--disable-features=NetworkTimeServiceQuerying",
     // No keyring daemon to keep passwords in, and none to keep.
     "--password-store=basic",
+    // A page that could not be loaded loaded again by itself, as the
+    // network comes: the kiosk starts without waiting for the network,
+    // which the boot would wait for with it, and nobody is there to reload
+    // it. Said, not left to the build's default (`embedder_support`'s
+    // switch; Debian's Chromium 156 knows it and its opposite).
+    "--enable-auto-reload",
 ];
 
 /// Chromium's policy, as the administrator's: a JSON object, one policy a line.
@@ -727,10 +732,12 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
             );
         }
     }
-    // What it shows may be on the network the machine joins, or served by a
-    // service of its own.
-    service.wants.push("network-online.target".to_owned());
-    service.after.push("network-online.target".to_owned());
+    // Shown at once, never after the network (`network-online.target`),
+    // which `multi-user.target` would wait for with it, and a network that
+    // never answers would hold the boot: a page on the network the machine
+    // joins is loaded by Chromium once its way is there -- the page of an
+    // error it shows meanwhile loaded again by itself as the network comes
+    // (`--enable-auto-reload`, [`CHROMIUM_FLAGS`]).
     service
 }
 
@@ -759,7 +766,7 @@ fn compositor(shown: &Shown<'_>) -> Service {
     // Up once it says it serves the screen and its socket; alive while its
     // loop says so.
     manifest.kind = Kind::Notify;
-    manifest.watchdog = Some(WATCHDOG.to_owned());
+    manifest.watchdog = Some(COMPOSITOR_WATCHDOG.to_owned());
     // An account of its own, never the program's: the session is its own,
     // which the program can neither end nor signal.
     manifest.user = User::Fixed(SCREEN_ACCOUNT.to_owned());

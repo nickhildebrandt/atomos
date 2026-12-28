@@ -220,7 +220,7 @@ dependencies = [
  "atomos-archive-read",
  "atomos-confinement",
  "atomos-error",
- "atomos-frametrace",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
@@ -238,6 +238,7 @@ name = "atomos-arguments"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-statistics",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -451,6 +452,7 @@ dependencies = [
  "atomos-calculator-model",
  "atomos-confinement",
  "atomos-error",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
@@ -469,6 +471,7 @@ dependencies = [
  "atomos-giac",
  "atomos-matching",
  "atomos-multiprecision",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -493,6 +496,7 @@ dependencies = [
  "atomos-microphones",
  "atomos-namespace",
  "atomos-qr",
+ "atomos-statistics",
  "atomos-syscall-process",
  "atomos-testkit",
  "gdk4-wayland",
@@ -1013,6 +1017,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-journal",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
@@ -1164,6 +1169,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-cyclonedx-form"
+version = "0.1.0"
+dependencies = [
+ "atomos-cyclonedx",
+ "atomos-error",
+ "atomos-json",
+ "atomos-testkit",
+ "proptest",
+ "serde",
+]
+
+[[package]]
 name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
@@ -1302,6 +1319,7 @@ dependencies = [
  "atomos-error",
  "atomos-ip-address",
  "atomos-publicsuffix",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -1492,6 +1510,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-cyclonedx",
+ "atomos-cyclonedx-form",
  "atomos-dbus",
  "atomos-debian",
  "atomos-desktop-entry",
@@ -1870,6 +1889,7 @@ dependencies = [
  "atomos-crc",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-statistics",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -1880,6 +1900,7 @@ name = "atomos-graphics"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -1952,8 +1973,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
+ "atomos-cyclonedx-form",
  "atomos-error",
  "atomos-json",
+ "atomos-statistics",
  "atomos-syscall-process",
  "atomos-testkit",
  "hex",
@@ -2108,6 +2131,7 @@ dependencies = [
  "atomos-name-order",
  "atomos-picture",
  "atomos-png",
+ "atomos-statistics",
  "atomos-testkit",
  "flate2",
  "proptest",
@@ -2320,6 +2344,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-statistics",
  "atomos-testkit",
  "atomos-text-location",
  "hex",
@@ -2585,6 +2610,7 @@ dependencies = [
 name = "atomos-matching"
 version = "0.1.0"
 dependencies = [
+ "atomos-statistics",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -2753,6 +2779,7 @@ dependencies = [
  "atomos-serving",
  "atomos-settings",
  "atomos-signer",
+ "atomos-statistics",
  "atomos-template",
  "atomos-test-harness",
  "atomos-testkit",
@@ -2841,6 +2868,7 @@ dependencies = [
  "atomos-error",
  "atomos-ip-address",
  "atomos-network-plan",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2913,6 +2941,7 @@ dependencies = [
  "atomos-provider-simulator",
  "atomos-qemu",
  "atomos-secret",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -3109,6 +3138,7 @@ dependencies = [
  "atomos-colour",
  "atomos-error",
  "atomos-resample",
+ "atomos-statistics",
  "atomos-syscall-process",
  "atomos-testkit",
  "moxcms",
@@ -3291,6 +3321,7 @@ dependencies = [
  "atomos-metadata",
  "atomos-picture",
  "atomos-resample",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
@@ -3973,6 +4004,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-namespace",
  "atomos-search-feed-interface",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -4074,6 +4106,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
+ "atomos-cyclonedx-form",
  "atomos-error",
  "atomos-json",
  "atomos-testkit",
@@ -4793,6 +4826,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-journal",
+ "atomos-netlink",
  "atomos-ntp",
  "atomos-peer",
  "atomos-publicsuffix",
@@ -4924,6 +4958,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-error",
  "atomos-etcd",
  "atomos-hardware",

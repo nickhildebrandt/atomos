@@ -123,8 +123,9 @@ path-exclude /usr/sbin/wpa_action
 path-exclude /usr/share/man/*/wpa_action.8.gz
 
 # wireguard-tools' wg-quick, a bash script, with its units, its manual
-# page and its completion: a tunnel is NetworkManager's connection, and of
-# wireguard-tools atomos runs only wg.
+# page and its completion: a tunnel is NetworkManager's connection. No
+# product image installs wireguard-tools; the prober's image, the test
+# world's device, does and runs only wg.
 path-exclude /usr/bin/wg-quick
 path-exclude /usr/lib/systemd/system/wg-quick@.service
 path-exclude /usr/lib/systemd/system/wg-quick.target

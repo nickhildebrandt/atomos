@@ -26,7 +26,7 @@ use atomos_netlink::route::{Congestion, KernelKind, KernelLink, KernelRoute, Obs
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::hosting::Engines;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
-use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject, UNICAST};
+use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject};
 use atomos_network_manager::model::{
     CauseKind, Delta, Kind as ObjectKind, LinkState, Model, Object,
 };

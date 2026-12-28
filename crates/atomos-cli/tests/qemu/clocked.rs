@@ -1745,6 +1745,10 @@ fn a_machine_whose_saved_time_is_a_day_ahead_is_raised_to_it_and_stepped_back_on
     started_again_with_its_battery_dead(Off::Ahead(Duration::from_hours(24)));
 }
 
+/// What the time service says as the kernel announces a route made while
+/// servers wait after a failure (`atomos_time::synchronise::routes`).
+const ROUTE_MADE: &str = "atomos-time: a route was made: ";
+
 /// What systemd says as the raise of the minimum ran to its end: a pass its
 /// condition let through, not one it skipped.
 pub(crate) const RAISE_RAN: &str = "Finished atomos-update-raise.service";
@@ -1753,6 +1757,7 @@ pub(crate) const RAISE_RAN: &str = "Finished atomos-update-raise.service";
 /// last read at, as `od` prints it: the counter's day.
 const COUNTED: &str = "od -An -tu8 --endian=big /run/atomos-update-floor/count | tr -d ' '";
 
+/// Verifies: REQ-UPDATE-243. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_start() {
     // Requirement: the brief raiseunsaid, "clock late: raised, sentence
@@ -1823,16 +1828,24 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     );
     let skipped = said.len();
     machine.cable(0, true).expect("the cable plugged in again");
-    // The servers asked again as the time service's pause ends -- at most
-    // its longest after its last refusal, 1024 s
-    // (`atomos_time::synchronise::LAST_RETRY`), under twice a scenario's
-    // patience -- the clock set and marked, and the raise run.
+    // The servers asked again as the kernel announces the route the lease
+    // brings (`atomos_time::synchronise::routes`), the clock set and
+    // marked, and the raise run.
     let raised = plain(
-        &machine.waiting_for(RAISE_RAN, Timeout::Scenario.duration() * 2, |said| {
+        &machine.waiting_for(RAISE_RAN, Timeout::Scenario.duration(), |said| {
             plain(said)
                 .get(skipped..)
                 .is_some_and(|later| later.contains(RAISE_RAN))
         }),
+    );
+    let later = raised.get(skipped..).unwrap_or_default();
+    let routed = later
+        .find(ROUTE_MADE)
+        .unwrap_or_else(|| panic!("no route said to the time service:\n{}", tail(later)));
+    assert!(
+        later[routed..].contains(KEYS_AGREED),
+        "no keys agreed after the route was made:\n{}",
+        tail(later)
     );
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
@@ -1947,8 +1960,19 @@ fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, boo
 /// and the desktop's memory and processors where `desktop`. The machine,
 /// and that port.
 fn started_offline(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (Machine, u16) {
+    let (machine, port) = started_held(at, wire_at, (hidden, desktop));
+    machine.cable(0, false).expect("the cable pulled");
+    let_run(&machine);
+    (machine, port)
+}
+
+/// The machine built in `at` as [`started_offline`] starts it, held before
+/// its first instruction, on what its image needs ([`on_what_it_needs`]: the
+/// floor of one that runs the Management Plane): the machine, and the port
+/// to its SSH.
+fn started_held(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (Machine, u16) {
     let own = vault_secret(at, "passphrase_saved");
-    let (machine, port) = with_ssh_forwarded(|network| {
+    with_ssh_forwarded(|network| {
         let mut started = machine::Machine {
             memory: machine::mebibytes(2048),
             identity: if hidden {
@@ -1975,14 +1999,67 @@ fn started_offline(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -
             started.display = machine::Display::for_screen(true);
             started.sound = machine::Sound::Hda;
         }
-        Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &started)
-    });
-    machine.cable(0, false).expect("the cable pulled");
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), at),
+            at,
+            &on_what_it_needs(at, started),
+        )
+    })
+}
+
+/// `machine`, held before its first instruction, let run.
+fn let_run(machine: &Machine) {
     machine
         .monitor()
         .and_then(|mut monitor| monitor.execute(r#"{"execute":"cont"}"#))
         .expect("the machine let run");
-    (machine, port)
+}
+
+/// The other end of `at`'s `wire<wire_at>`, held by the test: a link with a
+/// peer that hears every frame and answers none -- a socket in a hotel's
+/// wall whose DHCP server never answers. Its frames are read and let go,
+/// so that the machine's are never held up, until the machine ends.
+fn a_silent_peer(at: &Path, wire_at: usize) -> std::thread::JoinHandle<()> {
+    use std::io::Read as _;
+    let machine::Network::Stream { socket, .. } = wire(at, wire_at, true) else {
+        unreachable!("a wire is a stream");
+    };
+    let mut peer = std::os::unix::net::UnixStream::connect(&socket)
+        .unwrap_or_else(|error| panic!("{}: {}", socket.display(), atomos_error::said(&error)));
+    std::thread::spawn(move || {
+        let mut frames = [0_u8; 4096];
+        while peer.read(&mut frames).is_ok_and(|read| read > 0) {}
+    })
+}
+
+/// The machine built in `at` ([`built_on_trial`]), started as
+/// [`started_offline`] starts it but for its cable to its time servers,
+/// plugged in on `at`'s `wire<wire_at>` to [`a_silent_peer`]: a link that
+/// never answers. The machine, the port to its SSH, and the peer.
+fn started_unanswered(
+    at: &Path,
+    wire_at: usize,
+    desktop: bool,
+) -> (Machine, u16, std::thread::JoinHandle<()>) {
+    let (machine, port) = started_held(at, wire_at, (true, desktop));
+    let peer = a_silent_peer(at, wire_at);
+    let_run(&machine);
+    (machine, port, peer)
+}
+
+/// What `uplink`, the card of [`SAVED_CONFIGURATION`]'s network its time
+/// servers are behind, says of itself, asked as root through `port` by the
+/// key `root`: its carrier (`1` where it has a link) and its IPv4
+/// addresses, none where no DHCP server answered it.
+fn the_uplink_s_link(port: u16, root: &Path) -> Vec<String> {
+    as_root(
+        port,
+        root,
+        "cat /sys/class/net/uplink/carrier; ip -4 -o address show dev uplink | wc -l",
+    )
+    .split_whitespace()
+    .map(str::to_owned)
+    .collect()
 }
 
 /// What a start of the machine says of itself, asked as root through `port`
@@ -2332,11 +2409,149 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
         "the desktop's boot never reached graphical.target:\n{}",
         tail(&said)
     );
+    // The person's session, what it asked the search feed, and the check
+    // of the boot, in the console's order: a session begun before the
+    // check holds the check to every instance its connections started
+    // (CONTRIBUTING §6, a peer's fault never fails the instance of its
+    // connection).
+    let order: Vec<&str> = said
+        .lines()
+        .filter(|line| {
+            [
+                "user@",
+                "session-",
+                "atomos-search-feed",
+                "systemd-boot-check-no-failures",
+                "boot-complete.target",
+            ]
+            .iter()
+            .any(|word| line.contains(word))
+        })
+        .collect();
+    eprintln!(
+        "the desktop's start offline, its person's session and the check of its boot, as the \
+         console said them:\n{}",
+        order.join("\n")
+    );
+    // Whichever came first, the session or the check: no instance of the
+    // feed failed, and each the console says was started -- once the
+    // version is marked good, the person's session's first among them --
+    // serves its connection still or ended successfully, as the machine
+    // says ([`fed`]).
+    let failed: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("atomos-search-feed@") && line.contains("Failed with result"))
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "an instance of the search feed failed, which a peer's fault never does: {failed:?}\n{}",
+        order.join("\n")
+    );
     marked_good_without_waiting_for_the_clock(
         &said,
         (&machine, port, &root),
         ("the desktop's start offline", &installed),
     );
+    // The person's search service, started with her graphical session,
+    // asks the feed for the changes of her home: its instance may start
+    // after the marking, and is waited for, so that every start judges one.
+    let since = plain(&machine.waiting_for(
+        "an instance of the search feed started for the person's session",
+        Timeout::Answer.duration(),
+        |said| !the_feed_s_instances(&plain(said)).is_empty(),
+    ));
+    let instances = the_feed_s_instances(&since);
+    let asked = as_root(port, &root, &the_feed_asked(&instances));
+    let judged: Vec<Result<Fed, String>> = asked.lines().map(fed).collect();
+    let unended: Vec<&String> = judged.iter().filter_map(|fed| fed.as_ref().err()).collect();
+    let serving = judged
+        .iter()
+        .filter(|fed| matches!(fed, Ok(Fed::Serving)))
+        .count();
+    let ended = judged
+        .iter()
+        .filter(|fed| matches!(fed, Ok(Fed::Ended)))
+        .count();
+    eprintln!(
+        "the feed's instances the console said started by the person's session's first: {}, \
+         after the marking {serving} serving and {ended} ended successfully:\n{asked}",
+        instances.len()
+    );
+    assert_eq!(
+        judged.len(),
+        instances.len(),
+        "the machine said of {} of the feed's {} instances:\n{asked}",
+        judged.len(),
+        instances.len()
+    );
+    assert!(
+        unended.is_empty(),
+        "an instance of the search feed neither serves nor ended successfully, which a peer's \
+         fault never leaves it: {unended:?}\n{}",
+        order.join("\n")
+    );
+}
+
+/// What systemd says as it starts a unit, on the console.
+const STARTED: &str = "systemd[1]: Started ";
+
+/// The instances of the search feed the console in `said` says systemd
+/// started, each once.
+fn the_feed_s_instances(said: &str) -> Vec<&str> {
+    let mut instances: Vec<&str> = said
+        .lines()
+        .filter_map(|line| {
+            let at = line.find(&format!("{STARTED}atomos-search-feed@"))?;
+            let rest = &line[at + STARTED.len()..];
+            let end = rest.find(".service")?;
+            Some(&rest[..end + ".service".len()])
+        })
+        .collect();
+    instances.sort_unstable();
+    instances.dedup();
+    instances
+}
+
+/// What an instance of the search feed is, as the machine says it once the
+/// version is marked good ([`fed`]).
+#[derive(Debug, PartialEq, Eq)]
+enum Fed {
+    /// Still serving its connection, which the person's search service
+    /// holds for the whole session -- or in its end, past what this test
+    /// reads.
+    Serving,
+    /// Ended successfully.
+    Ended,
+}
+
+/// The one ask, as root, of what each of `instances` is: a line each of
+/// its name, systemd's `LoadState`, `ActiveState` and `Result`, and how
+/// many times the boot's journal says it was deactivated successfully --
+/// which alone tells of one already collected.
+fn the_feed_asked(instances: &[&str]) -> String {
+    format!(
+        "for unit in {}; do echo \"$unit $(systemctl show -P LoadState $unit) \
+         $(systemctl show -P ActiveState $unit) $(systemctl show -P Result $unit) \
+         $(journalctl -b -q -o cat -u $unit | grep -c 'Deactivated successfully')\"; done",
+        instances.join(" ")
+    )
+}
+
+/// Judges one line of [`the_feed_asked`]: serving, or ended successfully
+/// -- by its unit's result while loaded, by its journal once collected --,
+/// or the line itself when it is neither, a failed instance's among them.
+fn fed(line: &str) -> Result<Fed, String> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    match words.as_slice() {
+        [_, "loaded", "active" | "deactivating", "success", _] => Ok(Fed::Serving),
+        [_, "loaded", "inactive", "success", _] => Ok(Fed::Ended),
+        [_, "not-found", "inactive", _, deactivated]
+            if deactivated.parse::<u32>().is_ok_and(|times| times > 0) =>
+        {
+            Ok(Fed::Ended)
+        }
+        _ => Err(line.to_owned()),
+    }
 }
 
 /// The machine whose clock the world's time servers alone set: on one
@@ -2586,6 +2801,10 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     crate::never_said_outstanding(&said);
 }
 
+// A version on trial and the networks it starts on (roadmap M9.98).
+#[path = "clocked_networks.rs"]
+mod networks;
+
 #[cfg(test)]
 mod tests {
     //! The drift's control and the wait for the time service, judged on
@@ -2595,7 +2814,7 @@ mod tests {
 
     use std::cell::Cell;
 
-    use super::{SETTLED, Watched, drift_held, slewed, slewed_away, slewed_over};
+    use super::{Fed, SETTLED, Watched, drift_held, fed, slewed, slewed_away, slewed_over};
 
     /// The first window, read while the 15 ms a claim left were slewed
     /// away: 89.3 parts per million, within 0.23.
@@ -2695,5 +2914,53 @@ mod tests {
     #[should_panic(expected = "the time service had not slewed the clock to within 100000 ns")]
     fn the_wait_fails_at_its_bound_where_the_status_names_no_hypervisor() {
         slewed_away(|| "synchronised no\n".to_owned(), 3, || ());
+    }
+
+    /// An instance of the feed, as [`super::the_feed_asked`] has the
+    /// machine say it: `load`, `active` and `result` as systemd says them,
+    /// `deactivated` the journal's count of its successful ends.
+    fn asked(load: &str, active: &str, result: &str, deactivated: u32) -> String {
+        format!("atomos-search-feed@0-992-36398.service {load} {active} {result} {deactivated}")
+    }
+
+    #[test]
+    fn an_instance_serving_or_ended_successfully_holds() {
+        // Verifies: M22.627. Technique: partition, systemd's states of a
+        // unit an instance of the feed can be in after the marking.
+        // Oracle: specification, `systemd.service(5)` and
+        // `org.freedesktop.systemd1(5)` (`Result=success` until a run
+        // fails; a unit collected is `not-found`).
+        assert_eq!(
+            fed(&asked("loaded", "active", "success", 0)),
+            Ok(Fed::Serving)
+        );
+        assert_eq!(
+            fed(&asked("loaded", "deactivating", "success", 0)),
+            Ok(Fed::Serving)
+        );
+        assert_eq!(
+            fed(&asked("loaded", "inactive", "success", 1)),
+            Ok(Fed::Ended)
+        );
+        assert_eq!(
+            fed(&asked("not-found", "inactive", "success", 1)),
+            Ok(Fed::Ended)
+        );
+    }
+
+    #[test]
+    fn an_instance_whose_program_ended_with_1_is_red() {
+        // The breaker: the instance whose program ended with 1, as systemd
+        // keeps it, failed and loaded; one collected that the journal never
+        // says ended successfully; and a word the ask never meant to say.
+        for line in [
+            asked("loaded", "failed", "exit-code", 0),
+            asked("loaded", "inactive", "exit-code", 0),
+            asked("loaded", "active", "exit-code", 0),
+            asked("not-found", "inactive", "success", 0),
+            "atomos-search-feed@0-992-36398.service".to_owned(),
+        ] {
+            assert_eq!(fed(&line), Err(line.clone()));
+        }
     }
 }

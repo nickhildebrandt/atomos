@@ -13,7 +13,7 @@
 //!
 //! - **`recipe`**: the recipes of the line that build it -- an image's, or
 //!   the toolchain's, whose passes ship into the line's root as well
-//!   (glibc's `libc.so.6`, GCC's `libgcc_s.so.1`); one source may be built
+//!   (glibc's `libc.so.6`, llvm-runtimes' `libgcc_s.so.1`); one source may be built
 //!   by several (Debian's `linux` is the kernel's headers and the kernel),
 //!   and a recipe is one source's;
 //! - **`planned`**: the roadmap row that is to write its recipe, and the

@@ -1451,7 +1451,7 @@ pub(crate) mod tests {
         inputs, paragraphs, renamed, resolved, walked, write, written,
     };
     use crate::pictures;
-    use crate::site::{release, stylesheet};
+    use crate::site::release;
 
     /// `contents` written at `path` beneath `root`, its directories made.
     fn put(root: &Path, path: &str, contents: &str) {
@@ -1578,11 +1578,7 @@ pub(crate) mod tests {
              {% for line in terminal.lines %}<i class=\"{{ line.kind }}\">{{ line.mark }}\
              {{ line.rest }}</i>{% endfor %}</pre>",
         );
-        put(
-            root,
-            "site/assets/site.css",
-            &stylesheet::tests::sheet("body {}"),
-        );
+        put(root, "site/assets/site.css", "body {}");
         put(root, "site/assets/site.js", "\"use strict\";");
         directory
     }
@@ -2379,7 +2375,7 @@ pub(crate) mod tests {
         put(
             root,
             "site/assets/site.css",
-            &stylesheet::tests::sheet("p { color: var(--line); }"),
+            "@view-transition { navigation: auto; }",
         );
         let Err(Error::Faults(faults)) = written(
             &inputs(root, None).expect("read"),
@@ -2390,7 +2386,7 @@ pub(crate) mod tests {
             panic!("refused");
         };
         assert!(
-            faults[0].starts_with("site.css sets text in var(--line), which is none"),
+            faults[0].starts_with("site.css has 1 `@view-transition` rule(s) outside"),
             "{faults:?}"
         );
         std::fs::remove_file(root.join("site/assets/site.css")).expect("removed");

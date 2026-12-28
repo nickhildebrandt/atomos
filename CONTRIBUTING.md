@@ -319,7 +319,7 @@ PAM):
   libraries' structures and functions by hand, links them and never builds
   them; each of its functions makes the foreign calls of one operation --
   one, or a few whose precondition is theirs together -- and each
-  `SAFETY:` comment names the preconditions (MP-1 to MP-9) it relies on.
+  `SAFETY:` comment names the preconditions (MP-1 to MP-10) it relies on.
   The crate is rug and gmp-mpfr-sys adopted and, like `atomos-syscall`,
   watched upstream ([decision 0125](docs/decisions/0125-atomos-syscall.md);
   its manifest's `[package.metadata.atomos.origin]`, §5d rule 47).
@@ -1815,7 +1815,7 @@ can test.
 | `atomos-diff` | The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, and two texts' difference in the unified format, with no input or output |
 | `atomos-acme` | ACME (RFC 8555) for both ends, protocol only (decision 0385): the objects, the JWS a request is signed in and its verification, a client as an automaton its caller drives over any transport, the server's verification and state transitions over a store its caller keeps, ACME Renewal Information (RFC 9773), device-attest-01's attestation object and External Account Binding |
 | `atomos-ecosystem` | A project's dependencies as its language's ecosystem pins them (decision 0326 point 21): npm's `package-lock.json` read within its bounds, each entry a download pinned by its hash -- HTTPS from the registry or a host the project declares, SHA-512 or SHA-256 -- or a refusal naming the entry and why, with no input or output |
-| `atomos-netlink` | Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them, with bridge ports' flags and VLANs; the generic families by the numbers their controller says, ethtool's and nl80211's messages of them, and nf_tables' tables; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them |
+| `atomos-netlink` | Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them, with bridge ports' flags and VLANs; the generic families by the numbers their controller says, ethtool's, nl80211's and WireGuard's messages of them, and nf_tables' tables; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them |
 | `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
@@ -1999,6 +1999,7 @@ can test.
 | `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, Bluetooth hosted for Settings and the desktop shell, and the sound server's volumes for the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused |
+| `atomos-cyclonedx-form` | CycloneDX's JSON form, once: the members of a document atomos writes or reads as types, seven of CycloneDX's closed enumerations by one word each, and the one writer of CycloneDX (decision 0046, D-20261226-2153), which the one reader reads into (decision 0281) -- a leaf on serde and atomos-json |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
 | `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
@@ -2047,7 +2048,7 @@ can test.
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
 | `atomos-rollout` | An update's rollout across a project's machines in waves (Q-385, decision 0359): the wave plan derived as data from the version, the attested inventory and the project, the same inputs giving the same plan byte for byte, and its course halted at any deviation from it, which it warns of and never repairs |
 | `atomos-greeter-model` | The greeter's model, without a screen: GNOME's login screen as one state machine, the login daemon's replies read and bounded for the call they answer, the people's order and the messages |
-| `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, a unit of its own that connects to the login daemon's socket itself, with the top bar's clock, accessibility and power menus |
+| `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, a unit of its own that connects to the login daemon's socket itself, with the top bar's clock and power menu |
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection to the daemon's socket, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the engine's reader of a Rust release |
@@ -2230,8 +2231,11 @@ inherited from the workspace, each by the crate it is:
   program (§5d rule 4) -- on `atomos-etcd`, the one reader of a cluster's
   etcd, which a server of a cluster's restart into a version is admitted by
   (roadmap M5.244), on `atomos-update-interface`, the grammar its manifest
-  is written in, and on `atomos-journal`. It runs on the target,
-  as the units of the `updates` module ask it (decision 0067).
+  is written in, on `atomos-dbus`, over which the boot's check of the
+  version's own administration and update networks asks NetworkManager
+  whether each profile is loaded and what became of its device
+  (REQ-UPDATE-247, decision 0150), and on `atomos-journal`. It runs on the
+  target, as the units of the `updates` module ask it (decision 0067).
   `atomos-update-interface` depends on nothing of this project, on `hex`
   alone: a name of the project's, a version as a build writes one and a
   SHA-256 in hexadecimal, read once for the updater and `atomos-rollout`
@@ -2589,7 +2593,8 @@ inherited from the workspace, each by the crate it is:
   it speaks `io.systemd.Metrics` with; on `atomos-namespace`, from which
   `metric_name!` builds the interface of every family atomos names and by
   whose standard `io.systemd` systemd's interface is named (decision
-  0319); and on `atomos-json`. Every program
+  0319); on `atomos-error`, whose `Sided` its server's error says on whose
+  side a connection's fault lies by (§6); and on `atomos-json`. Every program
   that is a provider -- `atomos-update` for the brake (`atomos-brake` writes
   the brake's families with it), `atomos-feeds` for the firewall's sets --
   and `atomos-node`, the one reader, depend on it; `atomos-modules` reads
@@ -3300,7 +3305,9 @@ inherited from the workspace, each by the crate it is:
   The product holds it, and the harness uses it (§5d rule 3).
 - `atomos-hardware` depends on nothing of this project but `atomos-error`,
   the leaf every crate may reach, by which a file of the hardware's
-  throttling that does not read is said whole (§5d rule 39), and is handed the
+  throttling that does not read is said whole (§5d rule 39), and
+  `atomos-cyclonedx-form`, CycloneDX's form on serde and atomos-json, which
+  a machine's hardware bill is written in (roadmap M4.242), and is handed the
   one cryptography library's SHA-256 by the program that reads a machine's
   parts (decision 0308) rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
@@ -3422,8 +3429,10 @@ inherited from the workspace, each by the crate it is:
   images are built, never on a device (round 16), and nothing on the target
   reaches it. `atomos-cli` runs it as `atomos scan`.
 - `atomos-security-documents` depends on nothing of this project but
-  `atomos-cryptography`, whose SHA-256 a document is held to, and
-  `atomos-error`, whose one form its errors are said in. It is formats and
+  `atomos-cryptography`, whose SHA-256 a document is held to,
+  `atomos-cyclonedx-form`, CycloneDX's form, which a CycloneDX document is
+  read into before anything in it is believed, and `atomos-error`, whose
+  one form its errors are said in. It is formats and
   the evidence model, pure -- no input or output -- so that every reader of
   a security document, the scan, the engine that writes atomos's own
   namespace of a bill and the advisory step to come, reads each format the
@@ -3976,6 +3985,19 @@ inherited from the workspace, each by the crate it is:
   hold every bill of materials a build writes to CycloneDX's own schema
   through it (decision 0119). It is a check, not the product's, and the
   direction table names it on no crate's line.
+- `atomos-cyclonedx-form` depends on nothing of this project but
+  `atomos-json`, the one JSON, which its one writer writes the text by: it
+  is CycloneDX's JSON form, once, on serde, and its one writer
+  (D-20261226-2153; roadmap M4.242). `atomos-engine` writes the image's
+  bill of materials in it, `atomos-hardware` a machine's hardware bill --
+  a leaf that reaches no cryptography (decision 0308), which is why the
+  form is a leaf of its own and not the reader's -- and
+  `atomos-security-documents`, the one reader of CycloneDX (decision 0281,
+  R2), reads a document into it. Its tests hold what it writes to
+  CycloneDX's schema through `atomos-cyclonedx`, the check, which stays a
+  development dependency (decision 0119) and never depends on the form:
+  the judge shares no fault with what it judges (the coordinator,
+  2026-12-27; the direction table names no link of `atomos-cyclonedx`).
 - `atomos-report-oracles` depends on `atomos-error`, which says what a
   reader could not read, and on `atomos-yaml`, which reads a TAP test
   point's YAML block, and on nothing else of this project; nothing depends
@@ -5030,7 +5052,7 @@ it.
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
     cryptography, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control, diagram. A crate with a small surface keeps its modules private behind the root: cbor, http, https, jinja,
+    oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
     network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text, uri. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
@@ -6056,16 +6078,25 @@ again to write it (`atomos_syscall_process::file::openat2`,
     budget is, so that what decides the budget decides its breaker, and
     never by a few runs: the archive reader's listing done twice, half its
     speed, read within the share at the median of three paired runs in
-    five of 160 runs on loaded machines, at fifteen in none of 226. A
-    share of such runs is decided by a sign test of their median: from
-    fifteen runs on, each look's 99 % interval of the median, a run more
-    while it holds the floor, up to forty-five, whose median decides. Of
-    up to 31 looks, the chance that an interval decides wrongly is above
-    one look's 1 in 200 a side and below the looks' sum, 9 % a side; a
-    share at the floor itself mostly runs to forty-five, whose median
-    decides it as a coin would. The procedure's evidence is measured: 50
-    of 50 runs passed on a loaded machine, every breaker beyond
-    (measurement 0195's appendix of 2026-12-24). The counts a share
+    five of 160 runs on loaded machines, at fifteen in none of 226. Runs
+    held to a bound -- a share of such runs, an app's memory over its
+    starts -- are judged by one rule (amended 2026-12-28, decision 0343):
+    decision 0343's sequence at their median
+    (`atomos_statistics::BudgetSequence::median_of_runs`). After each run
+    its 99 % confidence sequence decides once it lies wholly on one side
+    of the bound, each wrongly in at most half a per cent of comparisons a
+    side however many runs are looked at, ten runs on one side the fewest
+    that decide; a judgement still undecided at forty-five runs
+    (`MOST_RUNS`) is judged by its median and said undecided, never as
+    proven. No gate that takes runs until they decide judges them by a
+    rule of its own. A gate that judges a fixed set of runs reads its
+    statistic by the one definition of a quantile
+    (`atomos_statistics::Sample`) and runs the same sequence over the set
+    at that statistic; where the sequence did not decide, or cannot -- the
+    least, a mean --, the gate says "undecided, judged by its point", and
+    never calls the set a pass without that word (measurement 0482: the
+    sign test this replaced, a fixed-count interval looked at up to 31
+    times, erred in 1.5 % a side at the bound). The counts a share
     compares are taken on one processor: one count reads its floor or
     1.6 to 1.85 times it on a loaded machine, and counts taken on
     different processors meet different episodes of the load (measurement
@@ -7008,7 +7039,12 @@ type -- `atomos_error::Sided`, each variant decided where it is declared,
 never by its text -- and the program ends as `atomos_journal::per_connection`
 decides: what the peer asked and was answered, sent wrongly or left unsent
 (a refusal, a call not known, a message that is none, a peer gone or silent)
-with success, said at notice with its reason; a fault of its own (its
+with success, said at debug with its reason -- the peer's doing, not the
+machine's state, which nobody who keeps the machine has to act on (decision
+0369); whether the line reaches the journal is its unit's `LogLevelMax`, which
+only the exchange rates' unit sets, keeping out the instance's name with the
+peer's process and user, and which for the others is open in roadmap
+M22.627 -- and a fault of its own (its
 connection not taken, a table it could not read, a step the kernel refused
 it) with failure, said at error. No unit lists an exit status as a success
 (`SuccessExitStatus=`) for it, and no check of the boot makes an exception.
@@ -7240,6 +7276,26 @@ journal of the process, whose one file writes text on standard error where
 no journald listens (decision 0256), and answers on its command line
 through GApplication's own `print_literal`, which the session's terminal
 shows.
+
+**A test of the CI keeps what the work it runs says** (archreview-r69
+R69-7, REQ-CI-6115). Each task of `cargo xtask` shows what it does through
+the display its caller hands it, and answers through it (`Output::answer`,
+the summary too): the entry `cargo xtask`'s program calls makes the
+process's one display (`atomos_ci::task::main`, which hands it to
+`task::dispatch`; the frame-trace harness, handed its words before any
+display is made, makes that one itself, its verbosity its command line's),
+and a test of atomos-ci or atomos-xtask that
+runs the work in its own process -- a task, a run of stages, a judging --
+hands it a display that keeps (`atomos_output::Output::kept`) and reads
+what was said from it; a program such a test starts says what it says into
+a pipe or a file the test reads. A display of the process's own streams
+writes past libtest's capture into the CI job's log, which the verdict
+reads whole: a fixture's failed test said there is read as the job's own
+red, and its lines split libtest's. A test that reads what a child of its
+own says runs it by `atomos_testkit::run::test_output`. Held by review
+until roadmap M0.544's `disallowed-methods` guard: that guard, the other
+crates' tests that hand their work `Output::new`, and the free
+`atomos_output::answer` folded into `Output::answer` are M0.544's.
 
 ### Another's text is shown escaped, and measured by one table
 
@@ -9173,10 +9229,10 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     named, as no font is loaded (M14.10).
   - *A link's underline:* `.content main a:link` and `a:visited` are
     underlined, as in four of mdBook's themes, with the corrections in, and
-    in its colours without scripts, a link's colour alone does not set it
-    3:1 apart from the text around it (WCAG 2.2, success criterion 1.4.1).
-    It changes how mdBook's themes look, where Q-503 takes them as they
-    are; the owner is asked to keep it (M14.37).
+    in its colours without scripts, a link's colour alone sets it little
+    apart from the text around it. It changes how mdBook's themes look,
+    where Q-503 takes them as they are; the owner is asked to keep it
+    (M14.37).
   - *The width:* `--content-max-width` is `calc(100% - 240px)`, the whole
     column where mdBook moves its page-turn arrows below the text (at
     1080 pixels and narrower, and at 1380 with the sidebar open); the
@@ -9185,12 +9241,13 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     highlighting among them, and its sixth set of colours, a copy of
     coal's for a reader who prefers dark and runs no scripts
     (`html:not(.js)` within its dark media query), corrected as coal is
-    within the same query. A colour measured below WCAG 2.2 AA on what it
-    is read on is corrected through mdBook's variable in the theme mdBook
-    sets it in, its hue kept; a correction that applies to nothing, or
-    that mdBook no longer needs, fails. The highlighting
-    sheets have no variables and are taken as they are; their measured
-    shortfalls are named in roadmap M14.37.
+    within the same query. The corrections Q-503 and roadmap M14.37
+    record are made through mdBook's variable in the theme mdBook sets it
+    in, its hue kept, and stay the manual's look; a correction that
+    applies to nothing fails. No colour is measured against what it is
+    read on: nothing for blind, deaf or otherwise disabled people is
+    tested (the owner, 2026-12-26, D-20261226-1638). The highlighting
+    sheets have no variables and are taken as they are.
   - *The notices:* every file the build writes that is not atomos's --
     mdBook's front end, the libraries it bundles, a file of `theme/` that
     replaces one of mdBook's -- is named on the page of third-party
@@ -9198,10 +9255,9 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     does not name.
   - *The tests are of this alone*, never of mdBook: the variables apply,
     the text clears the arrows with the search open at five widths, and
-    the colours, every diagram's labels and lines, and the links without
-    scripts in the dark hold as a browser computes them. The browser's
-    check asks its breakers first, views broken on purpose it must
-    catch.
+    every diagram's labels stay within their boxes, as a browser computes
+    them. The browser's check asks its breakers first, views broken on
+    purpose it must catch.
 - **The manual explains the principles beneath every feature**
   ([decision 0087](docs/decisions/0087-the-documentation-explains-the-principles.md)):
   the standards, protocols and technology a feature rests on, its caveats
@@ -9226,9 +9282,7 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     block. The graph's name is the caption. It sets no colour, no font and
     no style of its own. What stands out has a class by its meaning --
     `accent`, `check`, `good`, `refused`, `atomos`, `external`, `store`,
-    `planned` -- which the words say as well as the colour. A node's label
-    is its title and, below it, its detail. Its labels are its text
-    equivalent.
+    `planned`. A node's label is its title and, below it, its detail.
   - *A sequence diagram* is a graph of the class `sequence`, drawn from the
     house template in STYLE.md: participants, a lifeline of instants under
     each, named `<participant>_<n>` and of the class `instant`, lifelines of
@@ -9237,13 +9291,12 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   - *Drawing it:* run `ci/manual-diagrams.sh` before
     `cargo xtask manual build` or `check`. The script draws every source
     into the target directory, and the task draws that drawing inline into
-    the page with its caption, the drawing's accessible name by
-    `aria-labelledby` -- no SVG `<title>`, which a browser shows as a
-    tooltip -- and the diagram in words within it as its SVG description,
-    for screen readers alone (WCAG 2.2, 1.1.1). The theme's
-    `theme/diagrams.css` fills and strokes every shape from the variables
-    of the theme the reader picks, by its class. Graphviz is run by the CI
-    scripting and never by the task (§3).
+    the page with its caption, and no SVG `<title>`, which a browser shows
+    as a tooltip. The diagram in words -- each cluster with what is in it,
+    each edge from its tail to its head -- is written for Vale alone. The
+    theme's `theme/diagrams.css` fills and strokes every shape from the
+    variables of the theme the reader picks, by its class. Graphviz is run
+    by the CI scripting and never by the task (§3).
   - *The recipe:* `manual/diagrams.recipe` pins Debian 13's Graphviz
     (2.42.4-3) and its packages, its plugins (the core renderer and the dot
     layout alone, so that labels are measured by Graphviz's own tables and
@@ -9258,10 +9311,8 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     recipe sets, which Graphviz would ignore; an instant named after no
     participant, or a sequence diagram's class in a graph that is none; a
     directive that names no source; and a source no page shows. The
-    `docbuild` stage's browser check fails, besides, a label below 4.5:1
-    on what it is set on, a line, arrow or outline below 3:1 on what is
-    around it (WCAG 2.2, 1.4.11), and a node's label past its box, in any
-    of the five themes or without scripts.
+    `docbuild` stage's browser check fails, besides, a node's label past
+    its box, in any of the five themes or without scripts.
 - **A picture of the desktop is a test's reference picture**
   ([decision 0087](docs/decisions/0087-the-documentation-explains-the-principles.md),
   amended 2026-12-22; [`manual/STYLE.md`](manual/STYLE.md#pictures) says
@@ -9327,12 +9378,13 @@ every command, argument and option with its page and manual page, every
 page's front matter and shape, a directive mdBook left unresolved, two
 builds from two copies of the sources compared to the byte and the mode,
 every link and anchor of the built pages and their style sheets followed
-and a request to a third party refused, the sidebar's structure, and
-mdBook's five themes with the corrections against WCAG 2.2 AA, read from
-the style sheets the build wrote -- then `ci/manual-layout.py`, which opens
+and a request to a third party refused, the sidebar's structure, and the
+manual's corrections of mdBook's themes applying to them, read from the
+style sheet the build wrote -- then `ci/manual-layout.py`, which opens
 that build in Chromium, headless and off the network, run by the CI
 scripting as Graphviz is (§3) and a failure where it is missing, and holds
-the width, the arrows and the colours to what the browser computes; then
+the width, the arrows and each diagram's labels within their boxes to what
+the browser computes; then
 Vale on the pages the build generates, the diagrams' words among them, and
 the manual's examples (`atomos-cli`'s `tests/manual.rs`). Stage 3 follows
 the pages (`tests/qemu.rs`). The mechanism stage asks `mandoc` and `groff` about every manual page.
@@ -9468,26 +9520,24 @@ English alone (the owner, 2026-12-20).
   script. The manual's pages get a policy of their own, which allows
   mdBook's inline scripts, style sheets, `style` attributes and handlers by
   their SHA-256 alone, computed from the pages built.
-- **Accessible, light and found.** Every text colour of the style sheet
-  meets WCAG 2.2 AA against each ground it is set on, on screen and on
-  paper, and text is set in those colours alone; an
-  element HTML's content model does not allow where it is fails the build.
-  Every interaction works by keyboard, and with reduced motion asked for
-  nothing moves, a page's change included. What moves by itself stops once
-  it is out of view or the page is hidden, plays from its beginning when it
-  comes back, and moves nothing else on the page as it plays; without the
-  script every claim, terminal and visual stands whole. The start page, with everything
+- **Well-formed, light and found.** An element HTML's content model does
+  not allow where it is fails the build. Every interaction works by
+  keyboard, and with reduced motion asked for nothing moves, a page's
+  change included. What moves by itself stops once it is out of view or
+  the page is hidden, plays from its beginning when it comes back, and
+  moves nothing else on the page as it plays; without the script every
+  claim, terminal and visual stands whole. The start page, with everything
   it loads, stays under 250 kB, and the pictures it loads only as a reader
   scrolls to them under 600 kB besides, or the build fails. Each page has
   its title, its description and, where it is indexed, its canonical
   address, one `<h1>` that opens headings going down a level at a time, an
   `alt` on every image, and links whose words say where they lead; Open
-  Graph and X cards with a card the build draws, and JSON-LD. The fonts the
-  first view draws with are preloaded, each `font-display: swap`.
+  Graph and X cards with a card the build draws, and JSON-LD. The fonts
+  the first view draws with are preloaded, each `font-display: swap`.
   `sitemap.xml` lists the manual's pages too, and `robots.txt` names it.
 
 **Enforcement:** the build refuses a page that breaks the policy, the
-content model, the contrast, the budget, its headings, title, description,
+content model, the budget, its headings, title, description,
 canonical address, images' text or links' words, as it refuses a figure no
 longer measured or not measured yet. It then checks its own output whole:
 every link and anchor followed as the manual's are, a request to a third
@@ -10314,30 +10364,42 @@ runs, the suites over the network, the documentation's tests and coverage's
 run. Each is built first, bounded only by the run. Its test programs then
 run each to three times the most it took in its last five runs in this tree
 on the machine, in the tier, and never less than five minutes, counted from
-its own start; a program never measured there runs to its step's deadline,
-the same rule over the step's runs, and half an hour where the step was
-never measured either. The steps run together are bounded by the sum of
-theirs. A program past its deadline fails its step, naming the test still
-running, or else the test binary. It does not hold its tier for hours, as an
-oracle hung in a FUSE mount once did (2026-12-18). A run that hung counts as
-one that took its deadline, though it raises the next no further than half
-an hour, or three times the most a run that did not hang took. So a test
-that grew on purpose fails once and has longer the next time, while a hung
-test fails every run, half an hour at most, until it is mended. Each step's
+its own start; a program never measured there runs half an hour, or three
+times the most its passing runs took where that is more -- in the
+machine's history, every tree's and tier's, and in the tree's own of
+other tiers and of other machines -- and never past its step's deadline,
+the same rule over the step's runs: another tree's runs only lengthen its
+bound. The steps run together are bounded by the sum of theirs. A program
+past its deadline fails its step, naming its bound and what the bound was
+drawn from, and the test still running, or else the test binary; what
+each process and thread of its group was doing when the bound cut it --
+name, state, wait channel, system call, kernel stack where readable
+(`atomos_ci::stacks`) -- and its last lines follow its output in the
+step's log. It does not hold its tier for hours, as an oracle hung in a
+FUSE mount once did (2026-12-18). A run that hung counts as one that took
+its deadline, though it raises the next no further than half an hour, or
+three times the most a run that did not hang took. So a test that grew on
+purpose fails once and has longer the next time, while a hung test fails
+every run, half an hour at most, until it is mended. A program that needs
+more than half an hour and that no history the runner reaches has
+measured is the exception: its first run is cut at half an hour and kept
+as hung, and every run after is held there too. Such a program is split,
+each part below half an hour (decision 0144, point 4). Each step's
 time, the build left out, is its programs' together -- what they take one
-after another -- and is kept in `steps.tsv`, under the name of what it runs:
-an affected run under its crates, and coverage's breaker apart from
-coverage's run. Each program's, with the cores it kept busy and how it came
-out, is kept twice: in the tree's `programs.tsv` beside it, which its
-deadlines are taken from, and in the machine's own history,
+after another -- and is kept in `steps.tsv`, under the name of what it
+runs: an affected run under its crates, and coverage's breaker apart from
+coverage's run. Each program's, with the cores it kept busy and how it
+came out, is kept twice: in the tree's `programs.tsv` beside it, which its
+deadlines are drawn from, and in the machine's own history,
 `$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, beside the stages'
 times the CI's driver keeps there (the XDG base directories' state
 directory, `~/.local/state` by default; decision 0200), which every tree
 gated on the machine reads and adds to, under a lock, and which orders the
-programs and gives each its cores. A verdict is the tree's alone: another
-tree's runs of a program of the same name -- a test split, or hung, on
-another branch -- move no deadline. A history that cannot be written is
-said, and fails no step.
+programs and gives each its cores, and lengthens the half hour of a
+program the tree never ran. Only the tree's own runs shorten a deadline:
+another tree's runs of a program of the same name -- a test split, or hung,
+on another branch -- end no run of it sooner. A history that cannot be
+written is said, and fails no step.
 
 **Every job the CI's driver starts has a deadline, by the same rule.** The
 rule is written in Rust once, `atomos_ci::deadline`; the script's steps
@@ -10444,12 +10506,17 @@ and atomos-xtask's `tests/programs.rs`, through the driver's program):
 their output in the recorded order and directory, a failure named, a
 program past its deadline ended with its group and one deaf to the end
 killed, the order, the room and a whole-machine program alone, the deadline
-rule and the deadline the tree's, the cores kept, a program that cannot
-start, the history kept short, written under its lock and failing nothing
-where it cannot be written, a count that is none refused, `again` and
-`record`, a binary built again found and not started, the networks and the
-list of what needs the machine's, an interrupt ending every group, and a
-runner killed outright leaving no program.
+rule and the deadline the tree's, the machine's runs only lengthening the
+half hour of a program the tree never ran, a machine without a history
+cutting no program the tree measured longer elsewhere, a cut program's
+record kept before its first signal, after its output, with its last
+lines, a record's reader past its bound cut and said, the grace counted
+after the record however long it took, the cores kept, a program that
+cannot start, the history kept short, written under its lock
+and failing nothing where it cannot be written, a count that is none
+refused, `again` and `record`, a binary built again found and not started,
+the networks and the list of what needs the machine's, an interrupt ending
+every group, and a runner killed outright leaving no program.
 `check_test_steps` holds the shell's half to planted steps and a planted
 cargo: a step refused where cargo ran a program past the runner, ran doc
 tests, or did not start at all; a group taken `again`, not asked of cargo

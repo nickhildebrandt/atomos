@@ -137,10 +137,8 @@ fn unit(journal: &str) -> Service {
     let mut service = Service::declared(manifest(journal)).in_layer(Layer::Agent);
     service.after = vec![
         "systemd-journal-flush.service".to_owned(),
-        "network-online.target".to_owned(),
         "nss-lookup.target".to_owned(),
     ];
-    service.wants = vec!["network-online.target".to_owned()];
     service.at_boot(
         Stage::MultiUser,
         "the journal is shipped as it is written, which nothing asks for",
@@ -187,10 +185,8 @@ fn manifest(journal: &str) -> ProgramManifest {
 fn metrics_unit() -> Service {
     let mut service = Service::declared(metrics_manifest());
     service.after = vec![
-        "network-online.target".to_owned(),
         "nss-lookup.target".to_owned(),
     ];
-    service.wants = vec!["network-online.target".to_owned()];
     service.at_boot(
         Stage::MultiUser,
         "the metrics are read and shipped as time passes, which nothing asks for",

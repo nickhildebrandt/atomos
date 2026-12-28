@@ -129,4 +129,5 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rug:src/rational/arith.rs` -> `src/rational.rs`
 - `rug:src/rational/big.rs` -> `src/rational.rs`
 - own -> `src/error.rs` -- what reading a number's text fails with
+- own -> `src/hyperbola.rs` -- the inverse sine and its kin on the unit hyperbola, where MPC's loop never ends: their closed forms
 - own -> `src/lib.rs`

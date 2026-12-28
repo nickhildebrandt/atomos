@@ -48,9 +48,9 @@ pub(crate) enum Post {
 pub(crate) enum Loca {
     /// Long offsets, ascending, `head` saying so.
     Long,
-    /// Long offsets, `head`'s `indexToLocFormat` 256: a format the
-    /// specification does not define.
-    UndefinedFormat,
+    /// Long offsets, `head`'s `indexToLocFormat` the value given: one the
+    /// specification does not define (it defines 0 and 1).
+    Format(i16),
     /// Long offsets, the glyphs' data stored in the reverse order, so
     /// that the offsets descend.
     Descending,
@@ -72,6 +72,9 @@ pub(crate) struct Design {
     pub(crate) characters: Vec<char>,
     /// Every glyph's advance, a thousand units to the em.
     pub(crate) advance: u16,
+    /// `head`'s `unitsPerEm`: 1000, the units every glyph is drawn in,
+    /// unless a test gives a value the specification rules out.
+    pub(crate) units_per_em: u16,
     pub(crate) subtables: Vec<Subtable>,
     pub(crate) post: Post,
     pub(crate) loca: Loca,
@@ -91,6 +94,7 @@ impl Design {
             code_pages: 0,
             characters: characters.to_vec(),
             advance: 500,
+            units_per_em: 1000,
             subtables: vec![Subtable::Unicode],
             post: Post::Unnamed,
             loca: Loca::Long,
@@ -182,7 +186,7 @@ impl Design {
         table.extend_from_slice(&0_u32.to_be_bytes());
         table.extend_from_slice(&0x5F0F_3CF5_u32.to_be_bytes());
         table.extend_from_slice(&0_u16.to_be_bytes());
-        table.extend_from_slice(&1000_u16.to_be_bytes());
+        table.extend_from_slice(&self.units_per_em.to_be_bytes());
         table.extend_from_slice(&[0; 16]);
         table.extend_from_slice(&[0; 8]);
         let style = u16::from(self.weight >= 700) | (u16::from(self.italic) << 1);
@@ -190,7 +194,7 @@ impl Design {
         table.extend_from_slice(&[0; 4]);
         let format: i16 = match self.loca {
             Loca::Long | Loca::Descending => 1,
-            Loca::UndefinedFormat => 256,
+            Loca::Format(format) => format,
         };
         table.extend_from_slice(&format.to_be_bytes());
         table.extend_from_slice(&0_i16.to_be_bytes());
@@ -239,7 +243,7 @@ impl Design {
     fn outlines(&self) -> (Vec<u8>, Vec<u8>) {
         let count = u32::from(self.glyph_count());
         let order: Vec<u32> = match self.loca {
-            Loca::Long | Loca::UndefinedFormat => (0..count).collect(),
+            Loca::Long | Loca::Format(_) => (0..count).collect(),
             Loca::Descending => (0..count).rev().collect(),
         };
         let mut glyf = Vec::new();
@@ -463,7 +467,7 @@ pub(crate) fn glyph_name(c: char) -> String {
 
 /// A simple glyph (section 5.3.3) of one closed contour: the rectangle of
 /// `glyph`, its four points on the curve, each coordinate a 16-bit delta.
-fn rectangle_glyph(glyph: u32) -> Vec<u8> {
+pub(crate) fn rectangle_glyph(glyph: u32) -> Vec<u8> {
     let right = right_edge(glyph);
     let mut data = Vec::new();
     for field in [1_i16, LEFT, 0, right, TOP] {
@@ -789,6 +793,19 @@ fn substitutions(feature: [u8; 4], lookups: &[(u16, Vec<u8>)]) -> Vec<u8> {
     table.extend_from_slice(&features);
     table.extend_from_slice(&list);
     table
+}
+
+/// The `glyf` and `loca` tables (sections 5.3.3 and 5.3.2) of `glyphs`,
+/// each glyph's data in turn, its long offsets ascending.
+pub(crate) fn glyf_and_loca(glyphs: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>) {
+    let mut glyf = Vec::new();
+    let mut loca = Vec::new();
+    for glyph in glyphs {
+        loca.extend_from_slice(&u32::try_from(glyf.len()).unwrap().to_be_bytes());
+        glyf.extend_from_slice(glyph);
+    }
+    loca.extend_from_slice(&u32::try_from(glyf.len()).unwrap().to_be_bytes());
+    (glyf, loca)
 }
 
 /// The file of `design` with `tables` in place of its own of their tags,

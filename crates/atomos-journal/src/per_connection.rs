@@ -11,9 +11,15 @@
 //! asked or sent -- a call refused, a method not known, a message that is
 //! none, a peer gone or silent -- would let any person make the machine's
 //! update fall back. So what a peer caused ends the instance with success,
-//! said at [`Priority::Notice`] with its reason, as the answer it got; only
-//! a fault of the instance's own -- its connection not taken, a table it
-//! could not read, a step the kernel refused it -- ends it with
+//! said at [`Priority::Debug`] with its reason, beside the answer it got:
+//! the peer's doing, not the machine's state, which nobody who keeps the
+//! machine has to act on (decision 0369). Whether the line reaches the
+//! journal is its unit's choice, not this one's: the exchange rates' unit
+//! keeps every line below `Notice` out (`LogLevelMax=notice`), and with it
+//! the instance's name, which holds the peer's process and user; the other
+//! units of a connection keep it, and whether they should is not decided
+//! yet (roadmap M22.627). Only a fault of the instance's own -- its connection not taken,
+//! a table it could not read, a step the kernel refused it -- ends it with
 //! [`FAILED`], said at [`Priority::Error`]. Whose a fault is, its error's
 //! type says ([`atomos_error::Sided`]); no unit lists an exit status as a
 //! success (`SuccessExitStatus=`) and no check makes an exception.
@@ -35,7 +41,7 @@ pub const FAILED: u8 = 1;
 #[must_use]
 pub fn ended(error: &dyn Sided) -> (Priority, u8) {
     match error.side() {
-        Side::Peer => (Priority::Notice, 0),
+        Side::Peer => (Priority::Debug, 0),
         Side::Own => (Priority::Error, FAILED),
     }
 }
@@ -59,8 +65,8 @@ mod tests {
     }
 
     #[test]
-    fn what_a_peer_caused_ends_the_instance_with_success_said_as_a_notice() {
-        assert_eq!(ended(&Ended(Side::Peer)), (Priority::Notice, 0));
+    fn what_a_peer_caused_ends_the_instance_with_success_said_at_debug() {
+        assert_eq!(ended(&Ended(Side::Peer)), (Priority::Debug, 0));
     }
 
     #[test]

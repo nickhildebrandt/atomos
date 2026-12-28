@@ -259,6 +259,9 @@ impl ObjectStream {
                 code: Code::ObjectStreamBroken,
                 offset: None,
                 object,
+                glyph: None,
+                glyphs: None,
+                cause: None,
             });
             members.clear();
         }

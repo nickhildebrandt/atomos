@@ -49,6 +49,7 @@ use atomos_confinement::layers::{
 };
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
+use atomos_statistics::{Level, Sample};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{
@@ -1077,31 +1078,46 @@ fn the_time_of_a_question_measured() {
             assert!(answer.is_ok(), "{question:?}: {answer:?}");
         }
     }
-    times.sort();
-    let at = |percent: usize| times[(times.len() - 1) * percent / 100];
+    let all = in_nanoseconds(&times);
+    let at = |level: Level| time(all.quantile_rounded(level));
     println!("the helper started and answered its first question in {start:?}");
     println!(
         "{} questions of the running helper: p50 {:?}, p95 {:?}, p99 {:?}, the most {:?}",
-        times.len(),
-        at(50),
-        at(95),
-        at(99),
-        times[times.len() - 1]
+        all.count(),
+        at(Level::MEDIAN),
+        at(Level::percent::<95>()),
+        at(Level::percent::<99>()),
+        time(all.most_rounded())
     );
     for (question, _) in &questions {
-        let mut each: Vec<Duration> = (0..ROUNDS)
+        let each: Vec<Duration> = (0..ROUNDS)
             .map(|_| {
                 let asked = std::time::Instant::now();
                 let _ = answerer.ask(question, WAIT);
                 asked.elapsed()
             })
             .collect();
-        each.sort();
+        let each = in_nanoseconds(&each);
         println!(
             "{:?}: p50 {:?}, the most {:?}",
             question.expression(),
-            each[ROUNDS / 2],
-            each[ROUNDS - 1]
+            time(each.median_rounded()),
+            time(each.most_rounded())
         );
     }
+}
+
+/// `times` in nanoseconds, a sample whose quantiles are the one
+/// definition's ([`Sample::quantile`], Hyndman and Fan's eighth).
+fn in_nanoseconds(times: &[Duration]) -> Sample {
+    let nanoseconds: Vec<i64> = times
+        .iter()
+        .map(|time| i64::try_from(time.as_nanos()).expect("nanoseconds within i64"))
+        .collect();
+    Sample::of_integers(&nanoseconds).expect("a time or more")
+}
+
+/// The time of `nanoseconds`, a quantile of [`in_nanoseconds`].
+fn time(nanoseconds: i64) -> Duration {
+    Duration::from_nanos(u64::try_from(nanoseconds).expect("a time no less than nought"))
 }

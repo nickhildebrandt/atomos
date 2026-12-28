@@ -308,9 +308,9 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     // different from one another. This is the shape of the most demanding
     // caller we can foresee.
     let service = Service {
-        after: vec!["network-online.target".to_owned()],
+        after: vec!["nss-lookup.target".to_owned()],
         before: vec!["unbound.service".to_owned()],
-        wants: vec!["network-online.target".to_owned()],
+        wants: vec!["nss-lookup.target".to_owned()],
         requires: vec!["nginx.service".to_owned()],
         part_of: vec!["nginx.service".to_owned()],
         conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],
@@ -1396,8 +1396,8 @@ fn every_shape() -> Vec<Service> {
         |name: &str| ProgramManifest::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
     let mut shapes = vec![
         Service {
-            after: vec!["network-online.target".to_owned()],
-            wants: vec!["network-online.target".to_owned()],
+            after: vec!["nss-lookup.target".to_owned()],
+            wants: vec!["nss-lookup.target".to_owned()],
             requires: vec!["dbus.socket".to_owned()],
             ..Service::declared(ProgramManifest {
                 kind: Kind::Notify,

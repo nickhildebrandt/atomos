@@ -7,7 +7,7 @@
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, attacked, booted_from, card, described, enclosing, plain, workspace,
+    Machine, asked, attacked, booted_from, card, deferred, described, enclosing, plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -56,16 +56,12 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     let (router_file, own) = router_client_and_world_built(&router_at, &client_at, &world_at);
 
     let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
-    // The bond's agreement, which fails only before the client is up, is
-    // waited for -- though its first round waits out the settling time for
-    // it: what the daemon is told fails holds for the whole boot, and the
-    // round after the cables come back has to wait for the bond to agree
-    // again, which is what proves it does: told it failed, that round failed
-    // in a merge tier.
-    // The router's effect test of the attacks (decision 0152):
-    // its start asks their round.
+    // The router's effect test of the attacks (decision 0152): its start
+    // asks their round. Its round deferred until the client stands: the
+    // bond's agreement is the client's answer as much as the router's, and
+    // asked before the client is up it could only fail.
     let mut its_router = the_router(&router_at, &own, the_world_s_wire(&world_at), &[]);
-    its_router.credentials.push(attacked());
+    its_router.credentials.extend([attacked(), deferred()]);
     let router_described = machine::Machine {
         // On the prober's wire: started in the test's workspace, which
         // holds both machines' directories.
@@ -87,6 +83,8 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
                 wire(&router_at, 1, false),
             ),
         ],
+        // Asked again on its line, its cables pulled and put back.
+        ports: vec![asked(&client_at)],
         // On the router's wires: started in the test's workspace, which
         // holds both machines' directories.
         directory: enclosing(&[&router_at, &client_at]),
@@ -103,13 +101,19 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &router_at,
         &router_described,
     );
-    let router_said = plain(&router.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-    // The client once the router answers, so that what it is handed is the
-    // router's and not a timeout's.
-    let client = Machine::start(
+    // The client once the router's daemon waits: its unit is ordered after
+    // the target the router starts into, by which Kea and Unbound have
+    // started on the bond, so that what the client is handed is the
+    // router's; what it asks before they answer it asks again while its own
+    // claims settle.
+    let target = "Reached target multi-user.target";
+    let waiting = plain(&router.until(&[target, DEFERRING], Timeout::Boot.duration()));
+    assert!(
+        waiting.find(target) < waiting.find(DEFERRING),
+        "the router's daemon waited before its machine reached its target:\n{}",
+        tail(&waiting)
+    );
+    let mut client = Machine::start(
         &enrolled_firmware(&client_at.join("keys"), &client_at),
         &client_at,
         &client_described,
@@ -118,6 +122,10 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &["TESTD summary", "Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
+    // And the router's round once the client stands: every claim, the
+    // bond's agreement with the client among them, and the attacks.
+    let router_round = plain(&router.ask_again(Timeout::Boot.duration()));
+    let router_said = plain(&router.said());
 
     for said in [&router_said, &client_said] {
         it_handed_over(said);
@@ -141,27 +149,10 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     assert!(
         claim_held(&router_said, &format!("tests:{CARD_RETURNED}")),
         "a card of the bond came back unprotected:\n{}",
-        tail(&router_said)
+        tail(&router_round)
     );
     every_claim_it_makes_about_itself(&client_said, &[], 20);
-    // A VLAN's Kea stopped and started again leaves every network served
-    // (keavlan): the router's own round keeps the Kea of `private` trying
-    // its sockets, makes the VLAN `guests` again after it, stops the Kea of
-    // `guests`, no other Kea taking its port meanwhile, and puts both back;
-    // the client, started after that round, is handed a lease on the VLAN
-    // and on the network beside it, an address of global scope on each
-    // that only a server's answer gives.
-    for (said, claim) in [
-        (&router_said, "ingress:dhcp_restarted/guests"),
-        (&client_said, "networks:up/guests"),
-        (&client_said, "networks:up/private"),
-    ] {
-        assert!(
-            said.contains(&format!("TESTD ok {claim} [")),
-            "{claim} did not hold:\n{}",
-            tail(said)
-        );
-    }
+    the_keas_started_again_serve(&router_round, &client_said, &mut client);
     // The world stood up whole: past its first line, the prober waits for
     // the router on its wire -- three minutes at most, then it goes on
     // without it -- and lays its routes, and says its round, empty, as it
@@ -178,5 +169,51 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         "the prober did not stand as the router's world:\n{}",
         tail(&stood)
     );
+    the_partner_gone_and_back(&mut router, &mut client);
     cables_pulled_and_reset(&mut router);
+}
+
+/// A VLAN's Kea stopped and started again leaves every network served
+/// (keavlan): the router's own round keeps the Kea of `private` trying
+/// its sockets, makes the VLAN `guests` again after it, stops the Kea of
+/// `guests`, no other Kea taking its port meanwhile, and puts both back.
+/// The client's first round ran before that round, which waits for it:
+/// its leases on `guests` and `private` are of the Keas before the
+/// restart. After it, the client's `guests` is taken down by its breaker
+/// (`nmcli device disconnect`) -- its claim then fails: no address of
+/// global scope is left on it -- and brought up again by its mend
+/// (`nmcli connection up`, which returns once IPv4, the only method of
+/// a machine with IPv6 off, has its address): the address it holds then
+/// is an answer of the Kea of `guests` started again. That of `private`
+/// after the restart is not asked by a lease here: taking the bond down
+/// would take the VLAN on it down too (roadmap M0.541).
+fn the_keas_started_again_serve(router_round: &str, client_said: &str, client: &mut Machine) {
+    assert!(
+        router_round.contains("TESTD ok ingress:dhcp_restarted/guests ["),
+        "ingress:dhcp_restarted/guests did not hold:\n{}",
+        tail(router_round)
+    );
+    for claim in ["networks:up/guests", "networks:up/private"] {
+        assert!(
+            client_said.contains(&format!("TESTD ok {claim} [")),
+            "{claim} did not hold:\n{}",
+            tail(client_said)
+        );
+    }
+    let leased = "networks:up/guests";
+    let patience = Timeout::Scenario.duration();
+    let broke = client.broke(leased, patience);
+    assert_eq!(broke.trim_end(), format!("TESTD broke {leased}"));
+    let down = client.asked_once(leased, patience);
+    assert!(
+        down.starts_with(&format!("TESTD failed {leased} [")),
+        "the client's VLAN kept its address once taken down:\n{down}"
+    );
+    let mended = client.mended(leased, patience);
+    assert_eq!(mended.trim_end(), format!("TESTD mended {leased}"));
+    let leased_again = client.asked_once(leased, patience);
+    assert!(
+        leased_again.starts_with(&format!("TESTD ok {leased} [")),
+        "the Kea of guests, started again, gave the client no lease:\n{leased_again}"
+    );
 }

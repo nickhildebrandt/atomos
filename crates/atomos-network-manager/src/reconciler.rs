@@ -51,7 +51,7 @@ use std::fmt;
 
 use atomos_ip_address::Family;
 use atomos_netlink::route::{
-    KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed, ObservedRule,
+    KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed, ObservedRule, UNICAST,
 };
 use atomos_network_plan::{InterfaceName, LinkKind};
 

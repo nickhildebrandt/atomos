@@ -376,6 +376,7 @@ What was decided:
 | Security | `EnableMediaRouter: false` | A Cast request put a dialog on the screen and sent the machine looking for screens on its network. STIG SV-221594 |
 | Privacy | `--disable-features=NetworkTimeServiceQuerying`; `ComponentUpdatesEnabled: false` | The time from Google and a component download, both made despite the switches that were there |
 | Privacy | `UrlKeyedAnonymizedDataCollectionEnabled`, `DomainReliabilityAllowed`, `UserFeedbackAllowed`, `WebRtcEventLogCollectionAllowed`, `WebRtcTextLogCollectionAllowed`: false | Reports to Google that a page or a key combination could start. STIG SV-221597 and SV-221598 |
+| Availability | `--enable-auto-reload`; the kiosk started without waiting for the network | A page that could not be loaded is loaded again by Chromium as the network comes; the kiosk waits for no network as the machine starts, which the boot would wait for with it, so that a network that never answers holds no boot and fails no version's trial (the brief trialnetwork) |
 | Speed | Nothing to change | The page loads and the browser holds what it did |
 
 What was left, and why:
@@ -470,7 +471,7 @@ back as itself and nothing else is read.
 | `kiosk:as` | L3 | `systemctl show --property=User` names each unit's account: on a graphical display `atomos-kiosk-screen` for the kiosk's unit, the compositor's, and the block's account for the program's; on the console the block's account for the one unit |
 | `kiosk:display` | L3 | On a graphical display: an `atomos-compositor` of `atomos-kiosk-screen`'s runs, with `--kiosk` among its words. On the console: the program's process, the account's, has `/dev/tty1` as its standard input |
 | `kiosk:apart` | L3 | On a graphical display: the program's unit's main process is the account's, its parent is the service manager, not the compositor, which starts nothing; it is in a PID namespace other than PID 1's, number 1 there; and `atomos-kiosk-screen`'s group is among its groups. Broken by stopping the program's unit |
-| `kiosk:watched` | L3 | On a graphical display: `systemctl show --property=WatchdogUSec atomos-kiosk.service` says `10s`, so a compositor whose loop falls silent is killed and started again. Broken by a drop-in with `WatchdogSec=0` |
+| `kiosk:watched` | L3 | On a graphical display: `systemctl show --property=WatchdogUSec atomos-kiosk.service` says `10s`, so a compositor whose loop falls silent is killed and started again. Broken by a drop-in with `WatchdogSec=0` and a restart of the unit, as systemd fixes a run's watchdog time as it starts |
 | `kiosk:compositor/as-shipped` | L2 | On a graphical display: `systemctl show --property=ExecStart atomos-kiosk.service` says no `--frame-records`: the compositor starts as it ships, its debug detail asked for only by a test image's drop-in (`desktop:compositor/as-shipped`). Broken by a drop-in that starts it with `--frame-records` |
 | `kiosk:administrator-key` | L3 | Where `administrator_key` is written: the compositor, `atomos-kiosk-screen`'s, has the chord right after `--administrator-key` on its command line. Broken by stopping the kiosk |
 | `kiosk:blank-after` | L3 | Where `blank_after` is written: the compositor has the seconds right after `--blank-after`. Broken by stopping the kiosk |

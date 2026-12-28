@@ -17,7 +17,7 @@
 //! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]; on a server of a site's cluster, once it asked the administrator's word on the cluster's quorum, [`Restart::Risked`] where they risk it), which the unit its success starts is started on; a version written before and never started, the restart into it not made, is taken so again, nothing written; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
 //! | `atomos-update admission` | `atomos-update-admission.service` on a server of a site's cluster, the writer's success, where it left a reason to start the machine again, as a user of the moment with k3s's client of etcd as its credentials and the loopback alone (roadmap M5.244) | says how the restart stands in `/run/atomos-update-admission/standing` as it goes; 0 where a version the administrator risked the quorum for is written, said as a warning, or where its restart is admitted ([`crate::quorum`]) -- the unit that starts the machine again started on its success; 1 where it is not within one start of k3s, the cluster's turn given back and the refusal said at the highest priority with the counts and what to do: the version stays laid, and the next push of it restarts the machine |
 //! | `atomos-update rejoin` | `atomos-update-rejoin.service` on a server of a site's cluster where versions are pushed, at every start once k3s started, as the admission's user and with its credentials | says how its look stands in `/run/atomos-update-rejoin/standing`; its member back and the others keeping the quorum without it, the cluster's turn given back; 0 either way, said: a cluster not whole within one start of k3s is no fault of this machine's |
-//! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0; 1 where it could not be read, said |
+//! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0 -- also where its reader ended the connection first, said at debug (CONTRIBUTING §6) --; 1 where it could not be read or its connection failed on its own side, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, or where the machine is short of the floor its image carries or that floor does not read (Q-513), for none of which an update is refused |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
@@ -259,6 +259,19 @@ pub const MODES: &[Mode] = &[
         starter: Starter::Unit,
         says_held: true,
         run: |machine, context, given, _, _| floor_outstanding(machine, context, given[0]),
+    },
+    Mode {
+        words: &["networks", "held", "<networks>"],
+        starter: Starter::Unit,
+        says_held: true,
+        run: |_, _, given, _, _| {
+            crate::networks::held(
+                given[0],
+                atomos_dbus::address::SYSTEM_BUS,
+                crate::networks::PATIENCE,
+                &mut atomos_journal::Process,
+            )
+        },
     },
     Mode {
         words: &["hardware"],
@@ -902,7 +915,10 @@ fn braked(
 /// `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node`
 /// reads and ships (roadmap M7.2): made from the ledger once, at the first
 /// call that needs them -- what does not read said, and answered as an
-/// error. 0, or 1 where the connection carried what is no call.
+/// error. 0 -- also where the connection carried what is no call or ended
+/// early, its reader's doing, said at debug -- or 1 where its stream failed
+/// on the provider's own side (CONTRIBUTING §6,
+/// [`atomos_journal::per_connection`]).
 fn provided(
     machine: &Machine,
     context: &Context,
@@ -933,14 +949,15 @@ fn provided(
     match atomos_metrics::serving::serve(input, output, "atomos-update", &mut families) {
         Ok(()) => 0,
         Err(error) => {
+            let (priority, status) = atomos_journal::per_connection::ended(&error);
             say(
-                Priority::Error,
+                priority,
                 format_args!(
                     "the brake's metrics were not read to the end: {}",
                     atomos_error::said(&error)
                 ),
             );
-            1
+            status
         }
     }
 }
@@ -1863,6 +1880,19 @@ fn refused(error: &written::Error) -> bool {
     }
 }
 
+/// The report not said to the connection it was asked over.
+#[derive(Debug, thiserror::Error)]
+#[error("the report was not said")]
+struct Unsaid(#[source] std::io::Error);
+
+impl atomos_error::Sided for Unsaid {
+    /// The reader's where it ended the connection before the report was
+    /// said, the reporter's own where its connection failed otherwise.
+    fn side(&self) -> atomos_error::Side {
+        atomos_error::Side::of_stream(&self.0)
+    }
+}
+
 /// `report`: what the machine is, said on `output` ([`crate::report`]).
 fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
     let read = || -> Result<crate::report::Report, written::Error> {
@@ -1890,14 +1920,22 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
         })
     };
     match read() {
-        Ok(report) => match output.write_all(report.text().as_bytes()) {
+        // Flushed here, its failure read: what a buffered standard output
+        // holds back -- a tail after the last newline -- would otherwise be
+        // written at the exit, where a failure goes unsaid.
+        Ok(report) => match output
+            .write_all(report.text().as_bytes())
+            .and_then(|()| output.flush())
+        {
             Ok(()) => 0,
+            // A reader gone before the report was said is its doing; a
+            // connection the reporter cannot write to its own (CONTRIBUTING
+            // §6).
             Err(error) => {
-                say(
-                    Priority::Warning,
-                    format_args!("saying the report: {error}"),
-                );
-                1
+                let unsaid = Unsaid(error);
+                let (priority, status) = atomos_journal::per_connection::ended(&unsaid);
+                say(priority, atomos_error::said(&unsaid));
+                status
             }
         },
         Err(error) => {
@@ -1934,8 +1972,8 @@ mod tests {
     use atomos_journal::{Priority, Recording};
 
     use super::{
-        MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, outstanding_judged,
-        passed_said, restart_by_word, said_held, started_by, unconnected,
+        MODES, Mode, Starter, Unbraked, Unsaid, blocked_said, marked_good_judged,
+        outstanding_judged, passed_said, restart_by_word, said_held, started_by, unconnected,
     };
     use crate::braked::{Blocked, Kept, Passed};
     use crate::machine::Restart;
@@ -2364,5 +2402,32 @@ mod tests {
         // A process with too many files open: what dup(2) says of the
         // descriptor it cannot copy.
         assert_eq!(unconnected(std::io::Error::from_raw_os_error(24)), 1);
+    }
+
+    /// Requirement: CONTRIBUTING §6, a peer's fault never fails the
+    /// instance of its connection. Technique: the kernel's own failures of
+    /// a write -- to a connection whose reader hung up, and to a
+    /// descriptor opened only to read. Oracle: the report's end decided by
+    /// `per_connection`: the reader's doing at debug with success, the
+    /// reporter's own at error with failure.
+    #[test]
+    fn a_report_its_reader_hung_up_on_ends_well_and_one_it_cannot_write_fails() {
+        use std::io::Write as _;
+
+        let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        drop(theirs);
+        let hung_up = ours.write_all(b"atomos-report\n").expect_err("no reader");
+        assert_eq!(
+            atomos_journal::per_connection::ended(&Unsaid(hung_up)),
+            (Priority::Debug, 0)
+        );
+        let mut read_only = std::fs::File::open("/dev/null").expect("opened");
+        let unwritable = read_only
+            .write_all(b"atomos-report\n")
+            .expect_err("read only");
+        assert_eq!(
+            atomos_journal::per_connection::ended(&Unsaid(unwritable)),
+            (Priority::Error, 1)
+        );
     }
 }

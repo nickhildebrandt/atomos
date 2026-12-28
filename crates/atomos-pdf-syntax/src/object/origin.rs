@@ -221,6 +221,9 @@ impl<'a> Origin<'a> {
                 code: Code::IntegerFromReal,
                 offset: None,
                 object: self.identifier(),
+                glyph: None,
+                glyphs: None,
+                cause: None,
             });
         }
         Some(value)
@@ -264,6 +267,9 @@ impl<'a> Origin<'a> {
                     .and_then(|start| start.checked_add(offset))
                     .and_then(|at| u64::try_from(at).ok()),
                 object: identifier,
+                glyph: None,
+                glyphs: None,
+                cause: None,
             });
         }
     }
@@ -278,6 +284,9 @@ impl<'a> Origin<'a> {
                 code,
                 offset: None,
                 object: self.identifier(),
+                glyph: None,
+                glyphs: None,
+                cause: None,
             });
         }
     }

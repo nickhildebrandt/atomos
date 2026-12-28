@@ -782,7 +782,10 @@ fn server_settings() -> String {
 /// The endpoint: its SSH server, as its account, given its host key by the
 /// keyring, reaching the network, holding no capability -- what it may do
 /// to ZFS is what the account was granted -- and the one device it opens,
-/// `/dev/zfs`.
+/// `/dev/zfs`. A server, waiting for no network: it listens on every
+/// address the machine has and will have, and answers whoever reaches it
+/// once a network is there, as `ssh.service` does; `multi-user.target`
+/// waits for it, and a network that never answered would hold the boot.
 fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
     let mut program = ProgramManifest::new(
         ENDPOINT_UNIT.trim_end_matches(".service"),
@@ -803,7 +806,6 @@ fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
         "network-online.target".to_owned(),
         DELEGATION_UNIT.to_owned(),
     ];
-    service.wants = vec!["network-online.target".to_owned()];
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     systemd::install(build.image, ID, &service)
 }
@@ -952,6 +954,10 @@ fn checking(name: &str, description: String, argv: &[&str]) -> ProgramManifest {
 /// again that puts it in place.
 fn ordered(build: &mut Build<'_>, pool: &str, release: String) -> Result<(), Error> {
     let ordered = order_fetch_unit(pool);
+    // The order's fetch, check and restart are waited for by no target:
+    // the fetch waits for the network, and a hub that cannot be reached
+    // would hold the boot with them -- the order is carried out once it
+    // can be, the machine's start assessed as every start is.
     let mut service = fetching(
         ordered.trim_end_matches(".service"),
         format!("Fetch what the pool {pool}'s restore order asks for from the hub"),
@@ -962,7 +968,7 @@ fn ordered(build: &mut Build<'_>, pool: &str, release: String) -> Result<(), Err
         "the image carries the pool's restore order, carried out as the machine starts",
     );
     service.after.push(release);
-    systemd::install(build.image, ID, &service)?;
+    systemd::install(build.image, ID, &service.waited_for_by_no_target())?;
 
     let checked = order_check_unit(pool);
     let mut program = checking(
@@ -995,7 +1001,7 @@ fn ordered(build: &mut Build<'_>, pool: &str, release: String) -> Result<(), Err
     );
     service.conditions = vec![("ConditionPathExists".to_owned(), format!("{MARKED}/{pool}"))];
     service.after = vec![checked];
-    systemd::install(build.image, ID, &service)?;
+    systemd::install(build.image, ID, &service.waited_for_by_no_target())?;
     Ok(())
 }
 

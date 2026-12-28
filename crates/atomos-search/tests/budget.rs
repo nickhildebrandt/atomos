@@ -12,6 +12,7 @@ use std::time::Instant;
 use atomos_matching::Pattern;
 use atomos_search::names::{Kind, Names, ROOT};
 use atomos_search::provider::RESULTS;
+use atomos_statistics::{BudgetSequence, Level, Sample};
 
 /// The words names are made of: measurement 0151's forty, five of them
 /// with accents or `\u{DF}`, so that one name in four or so takes the
@@ -115,16 +116,24 @@ fn corpus(count: usize) -> Names {
     names
 }
 
-/// The median and the 99th percentile of `samples`, in milliseconds.
-fn quantiles(mut samples: Vec<f64>) -> (f64, f64) {
-    samples.sort_by(f64::total_cmp);
-    // The nearest rank (Hyndman and Fan's definition 1): the smallest
-    // sample with at least `percent` per cent at or below it.
-    let at = |percent: usize| {
-        let rank = (percent * samples.len()).div_ceil(100).max(1);
-        samples[rank.min(samples.len()) - 1]
+/// The median and the 99th percentile of `samples`, in milliseconds, by
+/// the one definition of a quantile ([`Sample::quantile`], Hyndman and
+/// Fan's eighth), each with whether its confidence sequence over the
+/// samples decided it against its bound in `bounds` -- the median's, the
+/// 99th percentile's -- or it is judged by its point alone (decision 0343
+/// as amended 2026-12-28).
+fn quantiles(samples: &[f64], bounds: (f64, f64)) -> [(f64, &'static str); 2] {
+    let sample = Sample::new(samples).expect("latencies, each finite");
+    let how = |level, bound| {
+        BudgetSequence::of_set(level, bound, samples)
+            .expect("latencies, each finite")
+            .said()
     };
-    (at(50), at(99))
+    let tail = Level::percent::<99>();
+    [
+        (sample.median(), how(Level::MEDIAN, bounds.0)),
+        (sample.quantile(tail), how(tail, bounds.1)),
+    ]
 }
 
 /// The latency of each of `typed`, `runs` times over, at the result set's
@@ -168,15 +177,26 @@ fn a_search_of_a_million_names_is_within_measurement_0151_s_figures() {
         40,
     );
     let characters = latencies(&names, &["a", "e"], 150);
-    let (words_median, words_99) = quantiles(words);
-    let (characters_median, characters_99) = quantiles(characters);
+    let [(words_median, words_median_how), (words_99, words_99_how)] =
+        quantiles(&words, (5.0, 16.0));
+    let [
+        (characters_median, characters_median_how),
+        (characters_99, characters_99_how),
+    ] = quantiles(&characters, (75.0, 150.0));
     println!(
-        "a million names: three characters or more, median {words_median:.2} ms, 99th percentile \
-         {words_99:.2} ms (320 samples); one character, median {characters_median:.2} ms, 99th \
-         percentile {characters_99:.2} ms (300 samples)"
+        "a million names: three characters or more, median {words_median:.2} ms \
+         ({words_median_how}), 99th percentile {words_99:.2} ms ({words_99_how}) (320 samples); \
+         one character, median {characters_median:.2} ms ({characters_median_how}), 99th \
+         percentile {characters_99:.2} ms ({characters_99_how}) (300 samples)"
     );
-    assert!(words_median <= 5.0, "{words_median} ms");
-    assert!(words_99 <= 16.0, "{words_99} ms");
-    assert!(characters_median <= 75.0, "{characters_median} ms");
-    assert!(characters_99 <= 150.0, "{characters_99} ms");
+    assert!(words_median <= 5.0, "{words_median} ms, {words_median_how}");
+    assert!(words_99 <= 16.0, "{words_99} ms, {words_99_how}");
+    assert!(
+        characters_median <= 75.0,
+        "{characters_median} ms, {characters_median_how}"
+    );
+    assert!(
+        characters_99 <= 150.0,
+        "{characters_99} ms, {characters_99_how}"
+    );
 }

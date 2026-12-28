@@ -423,7 +423,8 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
             "User=root\n",
             "RemainAfterExit=yes\n",
             "RuntimeDirectory=atomos-restore\n",
-            "Requires=atomos-restore-order-fetch-data.service\n",
+            "DefaultDependencies=no\n",
+            "Requires=basic.target atomos-restore-order-fetch-data.service\n",
         ],
         &["SuccessAction"],
     );
@@ -438,7 +439,8 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
         &[
             "SuccessAction=reboot\n",
             "ConditionPathExists=/run/atomos-restore/data\n",
-            "After=atomos-restore-order-check-data.service\n",
+            "DefaultDependencies=no\n",
+            "After=basic.target atomos-restore-order-check-data.service\n",
             "Type=oneshot\n",
         ],
         &["ExecCondition", "ExecStartPre"],

@@ -189,16 +189,36 @@ fn lines(steps: &[Step<'_>]) -> String {
 /// `steps` run `jobs` at once, the machine's history at `history`, the
 /// list of the tests bound to the machine `bound`.
 fn steps_ran(root: &Path, jobs: &str, history: &Path, steps: &[Step<'_>], bound: &str) -> StepsRan {
+    steps_ran_within(root, jobs, "1800", history, steps, bound)
+}
+
+/// `steps` run as [`steps_ran`] runs them, the bound of a program never
+/// measured -- and the most a hang raises a deadline to -- `ceiling`
+/// seconds.
+fn steps_ran_within(
+    root: &Path,
+    jobs: &str,
+    ceiling: &str,
+    history: &Path,
+    steps: &[Step<'_>],
+    bound: &str,
+) -> StepsRan {
     let results = tempfile::tempdir_in(root).expect("a directory of the run's");
     let list = results.path().join("machine-bound.tsv");
     std::fs::write(&list, format!("{MACHINE_BOUND}{bound}")).expect("the list");
+    let [history, times, written, list] = [
+        history.to_owned(),
+        results.path().join("times"),
+        results.path().to_owned(),
+        list,
+    ]
+    .map(|path| path.display().to_string());
     let said: Said = Run::new(PROGRAM)
-        .args(arguments(
+        .args(run_words(
             jobs,
-            history,
-            &results.path().join("times"),
-            results.path(),
-            &list,
+            "1",
+            ceiling,
+            [&history, &times, &written, &list],
         ))
         .stdin(lines(steps))
         .timeout(Timeout::Start)
@@ -223,6 +243,25 @@ fn told(pipe: &Path) -> u32 {
         .trim()
         .parse()
         .expect("an ID")
+}
+
+/// Where a runner the test starts by hand says what it says: a file in
+/// `directory` for each of its two streams, so that nothing of it reaches
+/// this test program's own, which a CI job's log holds whole and its
+/// verdict reads (CONTRIBUTING §6b, REQ-CI-6115); read back by
+/// [`runner_wrote`].
+fn streams(directory: &Path) -> (std::fs::File, std::fs::File) {
+    let made = |name: &str| std::fs::File::create(directory.join(name)).expect("made");
+    (made("runner.out"), made("runner.err"))
+}
+
+/// What a runner given [`streams`] in `directory` wrote, on its standard
+/// output and then on its standard error.
+fn runner_wrote(directory: &Path) -> String {
+    ["runner.out", "runner.err"]
+        .iter()
+        .map(|name| std::fs::read_to_string(directory.join(name)).expect("read"))
+        .collect()
 }
 
 /// Whether the process `process` ends within a minute.
@@ -325,7 +364,7 @@ fn every_program_runs_as_recorded_its_output_in_cargo_s_order_and_a_failure_name
 
 /// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
 /// A program past its deadline: the step hung, the program's log named,
-/// the deadline said, and a process of its group deaf to the end asked of
+/// the deadline and what it was drawn from said, and a process of its group deaf to the end asked of
 /// it -- the program itself ended by it -- killed with it.
 #[test]
 fn a_program_past_its_deadline_is_ended_with_its_group_and_named() {
@@ -354,10 +393,150 @@ fn a_program_past_its_deadline_is_ended_with_its_group_and_named() {
     assert_eq!(done[0], "hung", "{log}");
     assert_ne!(done[7], "-");
     assert_eq!(done[4], PAST.to_string());
+    // What its deadline was drawn from: never run, and its step's, below
+    // the half hour (roadmap M0.465).
+    assert_eq!(
+        done[8..].join(" "),
+        "never measured here; its step's deadline, the most it is given"
+    );
     assert!(
         ends(written_id(&orphan)),
         "a process of the ended program's group ran on"
     );
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// A program the tree never ran (decision 0144 point 4 as amended
+/// 2026-12-26), longer than the half hour -- two seconds here: left to its
+/// end where the machine's history holds a passing run of it in another
+/// tier that asks for more, and kept as passed; cut at the half hour where
+/// nothing measured it, and its deadline said so.
+#[test]
+fn a_program_the_machine_measured_longer_is_left_to_its_end() {
+    let root = directory();
+    let scripts = ["sleep 3", "sleep 3"];
+    let slow = plant(root.path(), "slow", &scripts);
+    let key = |index: usize| {
+        kept_key(&[
+            "-c".to_owned(),
+            scripts[index].to_owned(),
+            format!("slow{index}"),
+        ])
+    };
+    let results = tempfile::tempdir_in(root.path()).expect("a directory of the run's");
+    let machine = root.path().join("machine");
+    std::fs::write(
+        &machine,
+        format!("1\trelease\tplanted\t10.0\tok\t0.10\t{}\n", key(0)),
+    )
+    .expect("the machine's history");
+    let list = results.path().join("machine-bound.tsv");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
+    let [history, times, written, bound] = [
+        machine.clone(),
+        results.path().join("times"),
+        results.path().to_owned(),
+        list,
+    ]
+    .map(|path| path.display().to_string());
+    let said: Said = Run::new(PROGRAM)
+        .args(run_words(
+            "2",
+            "1",
+            "2",
+            [&history, &times, &written, &bound],
+        ))
+        .stdin(lines(&[step(&slow)]))
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the run")
+        .into();
+    assert_eq!(said.code, Some(0), "{}", said.all());
+    let done = std::fs::read_to_string(results.path().join("0.done")).expect("said");
+    let words: Vec<&str> = done.split_whitespace().collect();
+    assert_eq!(words[0], "hung", "{done}");
+    assert!(words[7].ends_with("/0.1.program"), "{done}");
+    assert_eq!(done.lines().nth(1), Some("never measured here"), "{done}");
+    // The one the machine measured left to its end: kept as passed.
+    let kept = std::fs::read_to_string(&machine).expect("the machine's history");
+    let passed = kept.lines().any(|line| {
+        let fields: Vec<&str> = line.split('\t').collect();
+        fields.get(1) == Some(&"feature")
+            && fields.get(4) == Some(&"ok")
+            && fields.get(6) == Some(&key(0).as_str())
+    });
+    assert!(passed, "{kept}");
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// A machine without its history (decision 0144 point 4 as amended
+/// 2026-12-26): two programs longer than the half hour -- two seconds
+/// here -- that the tree measured, one in another tier and one in its
+/// history of another machine, each left to its end and kept as passed;
+/// a third that nothing measured cut at the half hour, and its deadline
+/// said so.
+#[test]
+fn a_machine_without_its_history_leaves_a_program_the_tree_measured_longer_to_its_end() {
+    let root = directory();
+    let scripts = ["sleep 3", "sleep 3", "sleep 3"];
+    let slow = plant(root.path(), "slow", &scripts);
+    let key = |index: usize| {
+        kept_key(&[
+            "-c".to_owned(),
+            scripts[index].to_owned(),
+            format!("slow{index}"),
+        ])
+    };
+    let results = tempfile::tempdir_in(root.path()).expect("a directory of the run's");
+    let machines = results.path().join("test-times");
+    let own = machines.join("this").join("programs.tsv");
+    let other = machines.join("other").join("programs.tsv");
+    for (history, tier, index) in [(&own, "release", 0), (&other, "feature", 1)] {
+        std::fs::create_dir_all(history.parent().expect("its machine's")).expect("a machine's");
+        std::fs::write(
+            history,
+            format!("1\t{tier}\tplanted\t10.0\tok\t0.10\t{}\n", key(index)),
+        )
+        .expect("a history");
+    }
+    let list = results.path().join("machine-bound.tsv");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
+    let [history, times, written, bound] = [
+        root.path().join("no-history"),
+        own.clone(),
+        results.path().to_owned(),
+        list,
+    ]
+    .map(|path| path.display().to_string());
+    let said: Said = Run::new(PROGRAM)
+        .args(run_words(
+            "3",
+            "1",
+            "2",
+            [&history, &times, &written, &bound],
+        ))
+        .stdin(lines(&[step(&slow)]))
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the run")
+        .into();
+    assert_eq!(said.code, Some(0), "{}", said.all());
+    let done = std::fs::read_to_string(results.path().join("0.done")).expect("said");
+    let words: Vec<&str> = done.split_whitespace().collect();
+    assert_eq!(words[0], "hung", "{done}");
+    assert!(words[7].ends_with("/0.2.program"), "{done}");
+    assert_eq!(done.lines().nth(1), Some("never measured here"), "{done}");
+    // Both left to their end: kept as passed in this tier.
+    let kept = std::fs::read_to_string(&own).expect("the tree's history");
+    for index in [0, 1] {
+        let passed = kept.lines().any(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            fields.get(1) == Some(&"feature")
+                && fields.get(4) == Some(&"ok")
+                && fields.get(6) == Some(&key(index).as_str())
+        });
+        assert!(passed, "slow{index} in {kept}");
+    }
 }
 
 /// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
@@ -753,6 +932,7 @@ fn the_machine_s_history_is_written_under_its_lock() {
         locked::opened(Path::new(&format!("{}.lock", history.display())), true).expect("opened"),
     )
     .expect("held");
+    let (out, errors) = streams(root.path());
     let mut writer = atomos_testkit::run::command(PROGRAM)
         .args(arguments(
             "1",
@@ -762,6 +942,8 @@ fn the_machine_s_history_is_written_under_its_lock() {
             &list,
         ))
         .stdin(Stdio::piped())
+        .stdout(out)
+        .stderr(errors)
         .spawn()
         .expect("started");
     writer
@@ -783,7 +965,11 @@ fn the_machine_s_history_is_written_under_its_lock() {
     assert_eq!(std::fs::read_to_string(&history).unwrap_or_default(), "");
     drop(lock);
     assert!(atomos_testkit::run::ended(&writer, Timeout::Start).expect("waited"));
-    assert!(writer.wait().expect("waited").success());
+    assert!(
+        writer.wait().expect("waited").success(),
+        "{}",
+        runner_wrote(root.path())
+    );
     assert_eq!(
         std::fs::read_to_string(&history)
             .expect("written")
@@ -795,7 +981,9 @@ fn the_machine_s_history_is_written_under_its_lock() {
 
 /// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
 /// A program the machine's history knows as quick, in a tree that never
-/// ran it: its step's deadline, not one drawn from another tree's runs.
+/// ran it: the bound of the never measured -- ten seconds here -- which
+/// another tree's runs only lengthen, never shorten to three times theirs
+/// or the floor (roadmap M0.465).
 #[test]
 fn a_program_s_deadline_is_its_tree_s_not_the_machine_s() {
     let root = directory();
@@ -808,8 +996,41 @@ fn a_program_s_deadline_is_its_tree_s_not_the_machine_s() {
         format!("1\tfeature\tplanted\t0.1\tok\t0.10\t{key}\n").repeat(5),
     )
     .expect("the history");
-    let run = steps_ran(root.path(), "1", &history, &[step(&slow)], "");
+    let run = steps_ran_within(root.path(), "1", "10", &history, &[step(&slow)], "");
     assert_eq!(run.steps[0].0[0], "ok", "{}", run.steps[0].1);
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// A program the tree never ran that hangs, its one passing run kept
+/// elsewhere -- the machine's, in another tier -- of a second, beside a
+/// run of it that failed and one that hung, each of a minute (decision
+/// 0144 point 4 as amended 2026-12-26): cut at three times the passing
+/// run, past the half hour of two seconds, its deadline said so; neither
+/// the failed nor the hung run lengthens it to the minute it sleeps.
+#[test]
+fn a_hung_program_is_cut_at_three_times_its_one_run_kept_elsewhere() {
+    let root = directory();
+    let script = "sleep 60";
+    let hanging = plant(root.path(), "hanging", &[script]);
+    let history = root.path().join("elsewhere");
+    let key = kept_key(&["-c".to_owned(), script.to_owned(), "hanging0".to_owned()]);
+    std::fs::write(
+        &history,
+        format!(
+            "1\trelease\tplanted\t1.0\tok\t0.10\t{key}\n\
+             2\trelease\tplanted\t60.0\tfailed\t0.10\t{key}\n\
+             3\trelease\tplanted\t60.0\thung\t0.10\t{key}\n"
+        ),
+    )
+    .expect("the history");
+    let run = steps_ran_within(root.path(), "1", "2", &history, &[step(&hanging)], "");
+    let (done, log) = &run.steps[0];
+    assert_eq!(done[0], "hung", "{log}");
+    assert_eq!(done[4], "3", "{done:?}");
+    assert_eq!(
+        done[8..].join(" "),
+        "never measured here; three times what its one run kept elsewhere took"
+    );
 }
 
 /// Verifies: REQ-CI-614. Technique: scenario. Oracle: specification.
@@ -855,6 +1076,7 @@ fn a_runner_killed_outright_leaves_no_program_running() {
         let results = tempfile::tempdir_in(root.path()).expect("results");
         let list = results.path().join("machine-bound.tsv");
         std::fs::write(&list, MACHINE_BOUND).expect("the list");
+        let (out, errors) = streams(results.path());
         let mut runner = atomos_testkit::run::command(PROGRAM)
             .args(arguments(
                 "1",
@@ -864,6 +1086,8 @@ fn a_runner_killed_outright_leaves_no_program_running() {
                 &list,
             ))
             .stdin(Stdio::piped())
+            .stdout(out)
+            .stderr(errors)
             .spawn()
             .expect("started");
         runner
@@ -885,7 +1109,8 @@ fn a_runner_killed_outright_leaves_no_program_running() {
         runner.wait().expect("reaped");
         assert!(
             ends(program),
-            "the program outlived its runner on the {network} network"
+            "the program outlived its runner on the {network} network: {}",
+            runner_wrote(results.path())
         );
     }
 }
@@ -916,6 +1141,7 @@ fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
     let history = root.path().join("history");
     // One at a time: the sleeping program first, as cargo started it,
     // and the other waits for it.
+    let (out, errors) = streams(root.path());
     let mut runner = atomos_testkit::run::command(PROGRAM)
         .args(arguments(
             "1",
@@ -925,6 +1151,8 @@ fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
             &list,
         ))
         .stdin(Stdio::piped())
+        .stdout(out)
+        .stderr(errors)
         .spawn()
         .expect("started");
     runner
@@ -938,7 +1166,12 @@ fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
     kill_process(pid, Signal::TERM).expect("signalled");
     assert!(atomos_testkit::run::ended(&runner, Timeout::Start).expect("waited"));
     let status = runner.wait().expect("reaped");
-    assert_eq!(status.code(), Some(128 + 15));
+    assert_eq!(
+        status.code(),
+        Some(128 + 15),
+        "{}",
+        runner_wrote(root.path())
+    );
     for number in [0, 1] {
         let done = std::fs::read_to_string(results.join(format!("{number}.done"))).expect("said");
         assert!(done.starts_with("ended "), "{done}");
@@ -1891,6 +2124,7 @@ fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_di
         .arg(&script)
         .process_group(0)
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .expect("started");
     let program = told(&pipe);
@@ -1903,7 +2137,9 @@ fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_di
             output.status.code(),
             String::from_utf8_lossy(&output.stdout).as_ref()
         ),
-        (Some(0), "asked\nended\n")
+        (Some(0), "asked\nended\n"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
     );
     assert!(ends(program), "the program outlived the stage");
 }

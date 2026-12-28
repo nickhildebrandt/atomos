@@ -250,6 +250,15 @@ pub const RECEIVE_ACCOUNT: &str = "atomos-receive";
 /// moment may not keep (§12b).
 pub const QUORUM_ACCOUNT: &str = "atomos-quorum";
 
+/// The account the check of the version's own networks asks NetworkManager
+/// as ([`NETWORKS`], REQ-UPDATE-247): a service account, no password, no
+/// home, no shell, no capability. Not a user of the moment: Debian's system
+/// bus closed the connection of one as it opened, at every start of the
+/// check in QEMU on 2026-12-28 and for `busctl` run as one by hand, though
+/// the name service found its name and group; `nobody` and this account it
+/// lets in.
+pub const NETWORKS_ACCOUNT: &str = "atomos-networks";
+
 /// The slots, by where they lie on the disk: the writer's instances, and
 /// the names their partitions are linked by under
 /// `atomos_program_manifest::facts::SLOT_LINKS`.

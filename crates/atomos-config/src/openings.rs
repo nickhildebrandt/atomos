@@ -832,14 +832,14 @@ pub struct Exchange<'a> {
     pub data: &'static str,
 }
 
-/// Which way data goes, seen from the service it flows through, by the
-/// words CycloneDX's `dataFlowDirection` says it with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
-#[serde(rename_all = "kebab-case")]
+/// Which way data goes, seen from the service it flows through. A fact of
+/// the configuration, said in no format: the build record writes it as
+/// CycloneDX's own direction, which the engine maps it to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Direction {
-    /// Out of it, to the other machine: `outbound`.
+    /// Out of it, to the other machine.
     Outbound,
-    /// Both ways: `bi-directional`.
+    /// Both ways.
     BiDirectional,
 }
 
@@ -1550,8 +1550,7 @@ mod tests {
         // transports (oracle: the peers the openings are made for and what
         // passes between them -- the backups pulled or fetched back, Q-454;
         // a pair's leases, decision 0128; a cluster's control plane and its
-        // pods' tunnel, decision 0148 -- and CycloneDX 1.7's
-        // `dataFlowDirection` for the words).
+        // pods' tunnel, decision 0148).
         use super::Direction::{BiDirectional, Outbound};
         let exchanged = |of: &Of, protocol| match (of, protocol) {
             (Of::Backup(_), _) => Some((Outbound, "backups")),
@@ -1576,12 +1575,6 @@ mod tests {
             );
         }
         assert_eq!(peered, 4, "the backup, the failover and the cluster's two");
-        for (direction, word) in [(Outbound, "outbound"), (BiDirectional, "bi-directional")] {
-            assert_eq!(
-                atomos_json::to_value(direction).ok(),
-                Some(atomos_json::json!(word))
-            );
-        }
     }
 
     #[test]

@@ -145,9 +145,10 @@ pub fn fetch(
 
 /// The answerer's run for `connection` (systemd's standard input, as it
 /// could be taken), from the rates held in `cache`, by the clock `now`
-/// reads: the exit status, 1 where it has no cache or connection, and
-/// where the connection could not be waited on -- the service's own
-/// faults. A caller's fault ends its connection with status 0.
+/// reads: the exit status, 1 where it has no cache or connection, where
+/// the connection could not be waited on, and where its socket failed on
+/// the service's own side -- the service's own faults. A caller's fault
+/// ends its connection with status 0.
 #[must_use]
 pub fn answer(
     cache: Option<PathBuf>,
@@ -193,45 +194,47 @@ pub fn answer(
     }
     match answered {
         Ok(()) => 0,
+        // A caller's fault is said at Debug, which the unit's
+        // `LogLevelMax=notice` keeps out of the journal with the instance's
+        // name, and the run ends well, so that systemd says nothing of a
+        // failed instance either; the service's own fault fails it
+        // (CONTRIBUTING §6, the one decision for every instance of a
+        // connection).
         Err(error) => {
-            let (priority, status) = ended(&error);
+            let (priority, status) = atomos_journal::per_connection::ended(&error);
             say(journal, priority, said(&error));
             status
         }
     }
 }
 
-/// How a connection that ended with `error` is said, and the run's exit
-/// status. A caller's fault is said at Debug, which the unit's
-/// `LogLevelMax=notice` keeps out of the journal with the instance's name,
-/// and the run ends well, so that systemd says nothing of a failed
-/// instance either; a wait that failed is the service's own fault.
-fn ended(error: &answering::Error) -> (Priority, u8) {
-    match error {
-        answering::Error::Varlink(_) => (Priority::Debug, 0),
-        answering::Error::Waited(_) => (Priority::Error, 1),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
+    use atomos_journal::per_connection::ended;
     use atomos_syscall_process::Errno;
     use atomos_varlink::connection;
 
-    use super::ended;
     use crate::answering::Error;
 
     /// Verifies: REQ-RATES-13. Technique: decision table, each way a
     /// connection ends otherwise than by its caller. Oracle: specification,
-    /// decision 0369: a caller's fault at Debug with status 0, the
-    /// service's own at Error with status 1.
+    /// decision 0369: a caller's fault -- the connection ended early or
+    /// past its patience -- at Debug with status 0, the service's own -- a
+    /// wait that failed, a socket that is none -- at Error with status 1.
     #[test]
     fn a_caller_s_fault_is_said_at_debug_and_the_service_s_at_error() {
-        assert_eq!(
-            ended(&Error::Varlink(connection::Error::Ended)),
-            (Priority::Debug, 0)
-        );
+        for caller_s in [
+            connection::Error::Ended,
+            connection::Error::TimedOut(std::time::Duration::ZERO),
+            connection::Error::Socket(Errno::PIPE),
+        ] {
+            assert_eq!(ended(&Error::Varlink(caller_s)), (Priority::Debug, 0));
+        }
         assert_eq!(ended(&Error::Waited(Errno::NOMEM)), (Priority::Error, 1));
+        assert_eq!(
+            ended(&Error::Varlink(connection::Error::Socket(Errno::NOTSOCK))),
+            (Priority::Error, 1)
+        );
     }
 }

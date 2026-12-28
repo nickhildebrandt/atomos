@@ -601,6 +601,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-cyclonedx-form"
+version = "0.1.0"
+dependencies = [
+ "atomos-json",
+ "serde",
+]
+
+[[package]]
 name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
@@ -758,6 +766,7 @@ dependencies = [
  "atomos-config",
  "atomos-confinement",
  "atomos-cryptography",
+ "atomos-cyclonedx-form",
  "atomos-dbus",
  "atomos-debian",
  "atomos-desktop-entry",
@@ -1034,6 +1043,7 @@ dependencies = [
  "atomos-crc",
  "atomos-cryptography",
  "atomos-cyclonedx",
+ "atomos-cyclonedx-form",
  "atomos-dbus",
  "atomos-debian",
  "atomos-desktop-entry",
@@ -1274,6 +1284,7 @@ dependencies = [
 name = "atomos-hardware"
 version = "0.1.0"
 dependencies = [
+ "atomos-cyclonedx-form",
  "atomos-error",
  "hex",
  "serde",
@@ -1684,6 +1695,7 @@ dependencies = [
 name = "atomos-metrics"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-json",
  "atomos-namespace",
  "atomos-varlink",
@@ -1772,6 +1784,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-ip-address",
  "atomos-network-plan",
+ "atomos-secret",
  "netlink-packet-core",
  "netlink-packet-route",
  "netlink-packet-sock-diag",
@@ -2621,6 +2634,7 @@ name = "atomos-security-documents"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-cyclonedx-form",
  "atomos-error",
  "atomos-json",
  "hex",
@@ -2949,6 +2963,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-journal",
+ "atomos-netlink",
  "atomos-ntp",
  "atomos-peer",
  "atomos-publicsuffix",
@@ -3034,6 +3049,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-error",
  "atomos-etcd",
  "atomos-hardware",

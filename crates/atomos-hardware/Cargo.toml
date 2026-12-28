@@ -15,14 +15,17 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A machine's hardware bill, CycloneDX's form written by its one writer
+# (roadmap M4.242): a leaf on serde and atomos-json, which reaches no
+# cryptography.
+atomos-cyclonedx-form = { workspace = true }
 # A file of the hardware's throttling that does not read, said with every
 # cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).
 hex = { workspace = true }
-# The requirements in a build's record, which is JSON (§13), and a
-# machine's hardware bill in CycloneDX's JSON.
+# The requirements in a build's record, which is JSON (§13).
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
@@ -34,6 +37,9 @@ atomos-cryptography = { workspace = true }
 atomos-cyclonedx = { workspace = true }
 # The requirements as a build's record carries them, read back.
 atomos-json = { workspace = true }
+# The one definition of a quantile a reading's measured times are said in
+# (decision 0343).
+atomos-statistics = { workspace = true }
 # A block device renamed in a test's tree, by the one move (§5d rule 52).
 atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

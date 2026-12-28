@@ -40,7 +40,9 @@
 //! bus policy an image ships is held on while the images run it; and
 //! whether a program a test started is [`accepting`] on its socket. And the
 //! [`own_time`] of a piece of work: the clock less what its thread waited
-//! for a processor. And a performance [`budget`]'s trial in a `harness =
+//! for a processor. And a test's work in a process of its own
+//! whose [`address_space`] is bounded, so that a loop without end ends that
+//! process and not the machine. And a performance [`budget`]'s trial in a `harness =
 //! false` target, judged in every build but the one measured for coverage,
 //! and the one processor the processes a budget compares are held to.
 //! And a directory in the system's temporary directory whose path does not
@@ -121,6 +123,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accepting;
+pub mod address_space;
 pub mod bound;
 pub mod budget;
 pub mod bus;

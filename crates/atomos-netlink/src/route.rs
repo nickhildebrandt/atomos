@@ -44,6 +44,17 @@ use crate::attributes::Malformed;
 /// writes.
 pub const LINK_ANNOUNCEMENTS: u32 = 1;
 
+/// The multicast groups the kernel announces every change of a route to,
+/// of IPv4 and of IPv6 (`RTMGRP_IPV4_ROUTE` and `RTMGRP_IPV6_ROUTE`, the
+/// bits of `RTNLGRP_IPV4_ROUTE`, 7, and `RTNLGRP_IPV6_ROUTE`, 11): a socket
+/// bound to them hears each route made and taken away, in every table.
+pub const ROUTE_ANNOUNCEMENTS: u32 = (1 << (7 - 1)) | (1 << (11 - 1));
+
+/// The type of a route that forwards (`RTN_UNICAST`, a
+/// [`KernelRoute::kind`]): a way somewhere, as against the kernel's local
+/// and broadcast routes of an address, a blackhole, an unreachable one.
+pub const UNICAST: u8 = 1;
+
 /// What the kernel has, at one moment.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Observed {
@@ -940,6 +951,97 @@ pub fn route(message: &RouteMessage) -> Option<KernelRoute> {
         kind: u8::from(message.header.kind),
         congestion,
     })
+}
+
+/// `route` written as the kernel is asked to make it, and announces it
+/// made -- the one writer of what [`route`] reads: of its type and its
+/// maker's protocol, through its router, or on its link alone where it has
+/// none. A table past the header's byte is said by its attribute alone.
+#[must_use]
+pub fn route_message(route: &KernelRoute) -> RouteMessage {
+    let mut message = RouteMessage::default();
+    message.header.address_family = address_family(route.destination.family());
+    message.header.destination_prefix_length = route.destination.length();
+    message.header.table = header_table(route.table);
+    message.header.protocol = RouteProtocol::from(route.protocol);
+    message.header.scope = if route.gateway.is_some() {
+        RouteScope::Universe
+    } else {
+        RouteScope::Link
+    };
+    message.header.kind = RouteType::from(route.kind);
+    if route.destination.length() > 0 {
+        message
+            .attributes
+            .push(RouteAttribute::Destination(written_address(
+                route.destination.address(),
+            )));
+    }
+    if let Some(gateway) = route.gateway {
+        message
+            .attributes
+            .push(RouteAttribute::Gateway(written_address(gateway)));
+    }
+    if let Some(link) = route.link {
+        message.attributes.push(RouteAttribute::Oif(link));
+    }
+    message
+        .attributes
+        .push(RouteAttribute::Priority(route.metric));
+    message.attributes.push(RouteAttribute::Table(route.table));
+    message
+}
+
+/// `rule` written as the kernel is asked to make it -- the one writer of
+/// what [`rule`] reads as [`ObservedRule::Marked`]: a rule that asks its
+/// table, by its whole mark where it has one, of its maker's protocol.
+#[must_use]
+pub fn rule_message(rule: &KernelRule) -> RuleMessage {
+    let mut message = RuleMessage::default();
+    message.header.family = address_family(rule.family);
+    message.header.table = header_table(rule.table);
+    message.header.action = RuleAction::ToTable;
+    message
+        .attributes
+        .push(RuleAttribute::Priority(rule.priority));
+    message.attributes.push(RuleAttribute::Table(rule.table));
+    if let Some(mark) = rule.mark {
+        message.attributes.push(RuleAttribute::FwMark(mark));
+        message.attributes.push(RuleAttribute::FwMask(u32::MAX));
+    }
+    if let Some(length) = rule.suppress_prefix_length {
+        message
+            .attributes
+            .push(RuleAttribute::SuppressPrefixLen(u32::from(length)));
+    }
+    message
+        .attributes
+        .push(RuleAttribute::Protocol(RouteProtocol::from(rule.protocol)));
+    message
+}
+
+/// The number netlink gives an IP family (`AF_INET`, `AF_INET6`): the
+/// inverse of what a message read is mapped by.
+#[must_use]
+pub fn address_family(family: Family) -> AddressFamily {
+    match family {
+        Family::Ipv4 => AddressFamily::Inet,
+        Family::Ipv6 => AddressFamily::Inet6,
+    }
+}
+
+/// The table a header holds where the table is larger than a byte: the
+/// table then said by its attribute alone (`RT_TABLE_UNSPEC`).
+fn header_table(table: u32) -> u8 {
+    u8::try_from(table).unwrap_or(0)
+}
+
+/// An address as a route attribute holds it.
+fn written_address(address: IpAddr) -> RouteAddress {
+    match address {
+        IpAddr::V4(address) => RouteAddress::Inet(address),
+        IpAddr::V6(address) => RouteAddress::Inet6(address),
+    }
 }
 
 /// A routing rule of either IP family, every one: read with its selectors

@@ -1,6 +1,7 @@
 # 0314 -- The release document: a signed archive of JSON and HTML
 
-**Date:** 2026-12-23 · **Status:** amended 2026-12-24 by 0353; accepted
+**Date:** 2026-12-23 · **Status:** amended 2026-12-24 by 0353 and
+2026-12-27 by the owner's D-20261226-1638; accepted
 2026-12-23, the builder's design within the owner's decision (voice,
 2026-12-23 07:42,
 D-20261223-0742-9: "Typst goes completely. Every release's project
@@ -26,7 +27,9 @@ document has nothing left to except, because atomos writes no PDF of a
 release document at all · **Roadmap:** M14.1, M14.3, M14.25-M14.34,
 M14.52-M14.54, M7.25, M9.61, M14.23, M14.38, M14.44, M17.10 ·
 **Amended by:** [0353](0353-the-composite-signature-s-forms.md) (the
-context's spelling, the fingerprint's digest, one key file)
+context's spelling, the fingerprint's digest, one key file); the owner's
+D-20261226-1638 (2026-12-27: no accessibility rules, no text equivalent for
+screen readers)
 
 ## Context
 
@@ -230,7 +233,7 @@ faces, the engine and its tests stay. The test that holds every advance
 reads the font's own `cmap` and `hmtx` straight from the bytes, by
 OpenType's layout, as its oracle: test code, no second reader in a build.
 
-## Amendment (2026-12-27, the owner's D-20261226-1638): no diagram in words
+## Amendment (2026-12-27, the owner's D-20261226-1638): no accessibility rules, no diagram in words
 
 Section 7's diagram in words for screen readers is not built: the owner
 builds nothing for blind, deaf or otherwise disabled people
@@ -240,3 +243,8 @@ The SVG writer gives a figure no ARIA role or name and writes no `<desc>`;
 a figure's caption is the page's visible one, its id still kept from every
 element's. What serves every reader stays: the caption, the labels, the
 links into the document's sections.
+
+Nor is the document held to WCAG 2.2 AA (the owner, voice, 2026-12-26
+16:38; roadmap M22.630, M14.34): its conformance asks atomos's structure
+rules alone. Where this record says otherwise above, this amendment
+stands.

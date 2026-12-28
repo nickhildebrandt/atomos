@@ -11,10 +11,11 @@
 
 use std::net::IpAddr;
 
-use atomos_ip_address::{Family, Prefix};
-use atomos_netlink::route::{KernelRoute, KernelRule};
+use atomos_ip_address::Prefix;
+use atomos_netlink::route::{address_family, route_message, rule_message};
 use atomos_network_plan::{BondMode, MacvlanMode};
 use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
+use netlink_packet_route::RouteNetlinkMessage;
 use netlink_packet_route::address::{
     AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage, AddressProtocol,
 };
@@ -33,12 +34,6 @@ use crate::kernel::{Action, Made, PROTOCOL};
 /// How often a bond checks that each of its members has a link, in
 /// milliseconds: what Q-116 settled, for every mode.
 const LINK_CHECKED_EVERY: u32 = 100;
-
-/// The table a header holds where the table is larger than a byte: the
-/// table then said by its attribute alone (`RT_TABLE_UNSPEC`).
-fn header_table(table: u32) -> u8 {
-    u8::try_from(table).unwrap_or(0)
-}
 
 /// The message and the flags of one write.
 pub(crate) fn of(action: &Action) -> (RouteNetlinkMessage, u16) {
@@ -183,14 +178,6 @@ fn macvlan_mode(mode: MacvlanMode) -> MacVlanMode {
     }
 }
 
-/// An address family's number.
-fn family(family: Family) -> AddressFamily {
-    match family {
-        Family::Ipv4 => AddressFamily::Inet,
-        Family::Ipv6 => AddressFamily::Inet6,
-    }
-}
-
 /// An address on the link of `index`, marked as atomos's: an IPv4 address
 /// with its network's broadcast address, as every other configuration of
 /// the address gives it -- but on a network of two (`/31`) or one
@@ -201,7 +188,7 @@ fn family(family: Family) -> AddressFamily {
 /// unused while the reconciler counts it held.
 fn address_message(index: u32, local: Prefix) -> AddressMessage {
     let mut message = AddressMessage::default();
-    message.header.family = family(local.family());
+    message.header.family = address_family(local.family());
     message.header.prefix_len = local.length();
     message.header.index = index;
     message
@@ -339,7 +326,7 @@ mod tests {
     use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
     use super::of;
-    use crate::kernel::{Action, Made, PROTOCOL, Subject, UNICAST};
+    use crate::kernel::{Action, Made, PROTOCOL, Subject};
 
     /// `message`, which reads back from its bytes as it is: what the kernel
     /// is sent is what was built.

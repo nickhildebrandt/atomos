@@ -1231,7 +1231,9 @@ mod tests {
                 Breaker::Stopped(held) | Breaker::TakesAVoter(super::Guarded::Stopped(held)) => {
                     held.units.iter().any(|unit| unit == super::K3S_UNIT)
                 }
-                Breaker::OfItsKind | Breaker::Unbreakable(..) => false,
+                Breaker::OfItsKind
+                | Breaker::WireguardPeerRemoved { .. }
+                | Breaker::Unbreakable(..) => false,
             })
             .map(|claim| claim.id.as_str())
             .collect();

@@ -1,21 +1,19 @@
 /* What atomos adds to mdBook's own theme (Q-503): the width, the
-   colours of mdBook's five themes where a measurement found one below
-   WCAG 2.2 AA, the system's font and a link's underline -- nothing else
-   of mdBook's look is changed.
+   colours of mdBook's five themes that Q-503 and roadmap M14.37 record,
+   the system's font and a link's underline -- nothing else of mdBook's
+   look is changed.
 
    - Every rule sets one of mdBook's own variables, the way mdBook's theme
      documentation says to change a theme, but two, each an override of a
      rule of mdBook's that CONTRIBUTING 8a names: the system's font, as no
-     font is loaded, and the underline of a link in the text (WCAG 2.2,
-     1.4.1). `cargo xtask manual check` fails any other override, and
-     either of the two gone.
-   - `cargo xtask manual check` holds each correction to what it corrects:
-     the variable is one mdBook sets in that theme, mdBook's own value of it
-     is below the ratio it needs, and this one is at or above it. A
-     correction mdBook no longer needs, or one that no longer applies, fails
-     the check (`crates/atomos-manual-build/src/manual/contrast.rs`).
+     font is loaded, and the underline of a link in the text. `cargo xtask
+     manual check` fails any other override, and either of the two gone.
+   - `cargo xtask manual check` holds each correction to apply: the
+     variable is one mdBook sets in that theme. A correction that no longer
+     applies fails the check
+     (`crates/atomos-manual-build/src/manual/theme.rs`).
    - `ci/manual-layout.py` opens the built pages in a browser and holds the
-     width and the colours to what the browser computes.
+     width to what the browser computes.
 
    No font is loaded: the system's sans-serif and monospace faces are used,
    so nothing is fetched from anywhere (theme/fonts/fonts.css is empty). */
@@ -52,19 +50,18 @@ html {
 
 /* A link in the text is underlined: in four of mdBook's themes, with the
    corrections in, and in its colours without scripts, its colour alone
-   does not set it 3:1 apart from the text around it (WCAG 2.2, success
-   criterion 1.4.1). */
+   sets it little apart from the text around it. */
 .content main a:link, .content main a:visited {
     text-decoration: underline;
     text-underline-offset: 0.15em;
 }
 
 /* The corrections, each a variable of mdBook's in the theme mdBook sets
-   it in, measured 2026-12-21 against mdBook 0.5.4 (ci/manual-layout.py
-   and `cargo xtask manual check`). Each value keeps mdBook's hue and saturation
-   and moves its lightness the least that sets the pair at 4.6:1 or more;
-   the links and the sidebar's open entry of navy, coal and rust are the
-   values Q-503 recorded. Light needs none. */
+   it in, measured 2026-12-21 against mdBook 0.5.4 and kept as the
+   manual's look (roadmap M14.37): each value keeps mdBook's hue and
+   saturation and moves its lightness the least that set the pair then at
+   4.6:1 or more; the links and the sidebar's open entry of navy, coal and
+   rust are the values Q-503 recorded. Light has none. */
 
 /* Rust: the links (3.67:1 on the page), the menu bar's title (3.52:1) and
    the count of search results (4.37:1). */

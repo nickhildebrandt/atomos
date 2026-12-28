@@ -257,10 +257,8 @@ impl Legacy for Dyndns {
 fn unit(netlink: bool) -> Service {
     let mut service = Service::declared(manifest(netlink)).in_layer(Layer::Agent);
     service.after = vec![
-        "network-online.target".to_owned(),
         "nss-lookup.target".to_owned(),
     ];
-    service.wants = vec!["network-online.target".to_owned()];
     service.at_boot(
         Stage::MultiUser,
         "the provider is told the machine's address as it changes, which nothing asks for",

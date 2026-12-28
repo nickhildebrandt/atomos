@@ -19,6 +19,7 @@ use atomos_engine::store::Cache;
 use atomos_error::said;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sources::Sources;
+use atomos_statistics::{BudgetSequence, Level, Sample};
 
 use common::build;
 use common::files::rules;
@@ -2524,14 +2525,33 @@ fn the_proof_s_run_time_on_a_router_of_six_networks() {
             started.elapsed()
         })
         .collect();
+    // In the order taken, as the median's confidence sequence would have
+    // seen them; whether it decided the median against the budget is said
+    // (decision 0343 as amended 2026-12-28).
+    let nanoseconds: Vec<i64> = runs
+        .iter()
+        .map(|run| i64::try_from(run.as_nanos()).expect("nanoseconds within i64"))
+        .collect();
     runs.sort();
+    let budget = std::time::Duration::from_secs(1);
+    let how = BudgetSequence::of_integer_set(
+        Level::MEDIAN,
+        i64::try_from(budget.as_nanos()).expect("a budget within i64"),
+        &nanoseconds,
+    )
+    .said();
+    let median = Sample::of_integers(&nanoseconds)
+        .expect("runs")
+        .median_rounded();
+    let median =
+        std::time::Duration::from_nanos(u64::try_from(median).expect("a time no less than nought"));
     println!(
-        "lines in the step's inputs: {rules}; runs: {runs:?}; least {:?}, median {:?}, most {:?}",
-        runs[0], runs[15], runs[29]
+        "lines in the step's inputs: {rules}; runs: {runs:?}; least {:?}, median {median:?} \
+         ({how}), most {:?}",
+        runs[0], runs[29]
     );
     assert!(
-        runs[15] <= std::time::Duration::from_secs(1),
-        "the median run {:?} is over REQ-FIREWALL-6's budget",
-        runs[15]
+        median <= budget,
+        "the median run {median:?} is over REQ-FIREWALL-6's budget, {how}"
     );
 }
