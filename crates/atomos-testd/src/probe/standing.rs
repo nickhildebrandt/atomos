@@ -9,8 +9,10 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
+
 use super::clock::Keeping;
-use super::lookup::{a_card, found_by_card, looked_up};
+use super::lookup::{found_by_card, looked_up};
 use super::ssh::keys;
 use super::world::{Beyond, resolver, timekept};
 use super::{
@@ -264,13 +266,13 @@ impl Prober {
     fn found(&mut self) {
         self.found_by(
             |side, name| looked_up(&side.namespace, name),
-            |side, card| found_by_card(&side.namespace, card),
+            |side, card| found_by_card(&side.namespace, HardwareAddress::read(card).ok()?),
         );
     }
 
     /// The machine under test on each network it is looked for on, as
     /// `named` finds a name there -- the network's resolver -- and `carded`
-    /// a card -- an ARP scan of the network --; and another device of its
+    /// a card -- an ARP scan of the network --; and another machine of its
     /// class beside it, by its card.
     fn found_by(
         &mut self,
@@ -281,7 +283,9 @@ impl Prober {
             .looked_for()
             .into_iter()
             .filter_map(|(side, lease, by)| {
-                let target = if a_card(by) {
+                // A card's hardware address -- a class's machine's -- rather
+                // than a name, which has no colon.
+                let target = if HardwareAddress::read(by).is_ok() {
                     carded(side, by)
                 } else {
                     named(side, &lease.qualified(by))
@@ -303,7 +307,7 @@ impl Prober {
     /// the prober took there and the name or card it is found by: one
     /// another machine of the project runs and handed the prober an address
     /// on, where the machine took its own from that machine too -- one at a
-    /// fixed address is where it is written, and is not looked for.
+    /// static address is where it is written, and is not looked for.
     fn looked_for(&self) -> Vec<(&Side, &super::dhcp::Lease, &str)> {
         self.sides
             .iter()

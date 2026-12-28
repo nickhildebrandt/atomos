@@ -25,6 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr as _;
 
 use atomos_cryptography::tls::Fingerprint;
+use atomos_uuid::Uuid;
 
 /// Where the device directory's printers are handed to the machine.
 pub const PRINTERS: &str = "/var/lib/atomos-printd/printers";
@@ -49,8 +50,8 @@ const DEFAULT: &str = "default";
 pub struct Entry {
     /// Its name on this machine: the queue a caller names.
     pub name: String,
-    /// Its UUID, in lower case, as it advertises it.
-    pub uuid: String,
+    /// Its UUID, as it advertises it.
+    pub uuid: Uuid,
     /// The key confirmed for it.
     pub key: Fingerprint,
     /// Whether it is the machine's default printer.
@@ -91,9 +92,9 @@ impl Printers {
             if !is_name(name) {
                 return Err(refused("no printer's name"));
             }
-            if !is_uuid(uuid) {
-                return Err(refused("no UUID in lower case"));
-            }
+            // In lower case, as the directory writes it: the one UUID's
+            // reader of that form.
+            let uuid = Uuid::read_lower_case(uuid).map_err(|_| refused("no UUID in lower case"))?;
             let key = Fingerprint::from_str(key).map_err(|_| refused("no key's fingerprint"))?;
             if entries.iter().any(|entry| entry.name == name) {
                 return Err(refused("a printer's name named twice"));
@@ -109,7 +110,7 @@ impl Printers {
             }
             entries.push(Entry {
                 name: name.to_owned(),
-                uuid: uuid.to_owned(),
+                uuid,
                 key,
                 default,
             });
@@ -211,29 +212,13 @@ pub fn is_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-/// Whether `uuid` is a UUID in lower case: 32 hexadecimal digits in groups
-/// of 8, 4, 4, 4 and 12, joined by hyphens.
-#[must_use]
-pub fn is_uuid(uuid: &str) -> bool {
-    let groups: Vec<&str> = uuid.split('-').collect();
-    groups.len() == 5
-        && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, length)| {
-            group.len() == length
-                && group
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use std::fmt::Write as _;
 
     use proptest::prelude::*;
 
-    use super::{
-        LONGEST_NAME, MOST_PRINTERS, MOST_RIGHTS, Malformed, Printers, Rights, is_name, is_uuid,
-    };
+    use super::{LONGEST_NAME, MOST_PRINTERS, MOST_RIGHTS, Malformed, Printers, Rights, is_name};
 
     /// A key's fingerprint as the directory writes one.
     const KEY: &str = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
@@ -257,8 +242,8 @@ mod tests {
             .collect();
         assert_eq!(names, ["office", "lab-2"]);
         assert_eq!(
-            read.named("office").map(|entry| entry.uuid.as_str()),
-            Some(UUID)
+            read.named("office").map(|entry| entry.uuid.to_string()),
+            Some(UUID.to_owned())
         );
         assert_eq!(
             read.named("office").map(|entry| entry.key.to_string()),
@@ -294,6 +279,21 @@ mod tests {
             (format!("off/ice {UUID} {KEY}"), 1, "no printer's name"),
             (
                 format!("office {} {KEY}", UUID.to_uppercase()),
+                1,
+                "no UUID in lower case",
+            ),
+            (
+                format!("office 4d2a6c4e1f0b4c7d9a510e2f3b6d7c81 {KEY}"),
+                1,
+                "no UUID in lower case",
+            ),
+            (
+                format!("office 4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c8g {KEY}"),
+                1,
+                "no UUID in lower case",
+            ),
+            (
+                format!("office 4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c8 {KEY}"),
                 1,
                 "no UUID in lower case",
             ),
@@ -403,30 +403,25 @@ mod tests {
     /// Verifies: the names a URI's path holds unescaped, CUPS's queue
     /// names. Technique: boundary value analysis. Oracle: the rule.
     #[test]
-    fn a_printer_s_name_and_a_uuid_are_held_to_their_forms() {
+    fn a_printer_s_name_is_held_to_its_form() {
         assert!(is_name("a"));
         assert!(is_name(&"a".repeat(LONGEST_NAME)));
         assert!(!is_name(&"a".repeat(LONGEST_NAME + 1)));
         assert!(!is_name(""));
         assert!(!is_name("a b"));
-        assert!(is_uuid(UUID));
-        assert!(!is_uuid("4d2a6c4e1f0b4c7d9a510e2f3b6d7c81"));
-        assert!(!is_uuid("4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c8g"));
-        assert!(!is_uuid("4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c8"));
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: §7 (the directory's readers never panic on any
         /// input, and what reads is held to its forms). Technique:
-        /// property, any text. Oracle: every entry read is a name and a
-        /// UUID by the rules.
+        /// property, any text. Oracle: every entry read is a name by the
+        /// rule; its UUID is one by its type.
         #[test]
         fn any_text_is_read_or_refused_and_what_reads_holds_to_its_forms(text in "\\PC{0,200}") {
             if let Ok(printers) = Printers::read(&text) {
                 for entry in printers.entries() {
                     prop_assert!(is_name(&entry.name));
-                    prop_assert!(is_uuid(&entry.uuid));
                 }
             }
             if let Ok(rights) = Rights::read(&text) {

@@ -111,6 +111,9 @@ atomos-tpm = { workspace = true }
 # its processes speak (decision 0136), the secret beside the reply as a
 # descriptor (roadmap M21.25).
 atomos-varlink = { workspace = true }
+# A profile's uuid in the secrets' table read in the lower-case form the
+# profiles' maker writes, by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

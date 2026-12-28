@@ -206,6 +206,9 @@ atomos-gettext = { workspace = true }
 # the summary's profile, the installer's check before it writes, and
 # `atomos doctor` (Q-318).
 atomos-hardware = { workspace = true }
+# A card's hardware address, as `atomos test`'s plan draws one, the settings
+# bind one and QEMU is told it: read and written by the one type of them.
+atomos-hardware-address = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: atomos-hexadecimal
 # (decision 0053).
 atomos-hexadecimal = { workspace = true }
@@ -602,6 +605,10 @@ atomos-text-location = { workspace = true }
 # The firmware's variables an installation beside another system writes
 # its boot entry into, held to the kernel's rules of efivarfs.
 atomos-uefi-variables = { features = ["stand-in"], workspace = true }
+# The GUID the loader's variables are kept under in the firmware, a UUID
+# of the one type of them, by which the QEMU tests read the loader's
+# variables.
+atomos-uuid = { workspace = true }
 # The alarm service's unit, which the alarms' acceptance stops and
 # starts by the name the broker answers (decision 0138).
 atomos-wake-interface = { workspace = true }

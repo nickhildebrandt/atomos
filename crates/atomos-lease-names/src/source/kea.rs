@@ -200,6 +200,7 @@ mod tests {
     use std::os::fd::AsRawFd as _;
     use std::path::Path;
 
+    use atomos_hardware_address::HardwareAddress;
     use atomos_ingress_definition::leases::{self, Lease};
 
     use super::{Kea, READINGS, whole};
@@ -215,7 +216,7 @@ mod tests {
     fn lease(host: u8, hostname: &str, end: u64) -> Lease {
         Lease {
             address: Ipv4Addr::new(192, 168, 10, host),
-            hardware: Some([2, 0, 0, 0, 0, host]),
+            hardware: Some(HardwareAddress([2, 0, 0, 0, 0, host])),
             hostname: hostname.to_owned(),
             subnet: 7,
             start: end - 3600,

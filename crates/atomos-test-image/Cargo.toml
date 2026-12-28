@@ -28,6 +28,9 @@ atomos-cryptography = { workspace = true }
 # The one way every UKI is laid out, and the world's key and authority
 # (decisions 0065, 0260; Q-151).
 atomos-engine = { workspace = true }
+# The one hardware address, whose text names a simulated radio (roadmap
+# M3.339).
+atomos-hardware-address = { workspace = true }
 # The initramfs the test's layer is written as, and the UKI read; and what a
 # test hands a machine, packed as a squashfs block is (`handed`).
 atomos-image = { workspace = true }
