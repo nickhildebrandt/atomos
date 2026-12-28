@@ -158,6 +158,14 @@ pub fn found(
         }
         let left = deadline.saturating_duration_since(Instant::now());
         let Some(seen) = records.as_mut() else {
+            // A disk named by the serial its label shows, which udev and
+            // atomos name otherwise, refused with its name before any wait.
+            if let Some(refused) = missing
+                .iter()
+                .find_map(|serial| crate::serial::renamed(serial, sources))
+            {
+                return Err(refused);
+            }
             // Watched from now on, and the disks found once more: none
             // attached between the finding and the watching is missed.
             output.note(&format!(
@@ -316,6 +324,58 @@ mod tests {
             "{}",
             atomos_error::said(&two)
         );
+    }
+
+    /// Verifies: M19.67, REQ-STORAGE-348. Technique: example. Oracle: specification.
+    #[test]
+    fn a_disk_named_by_its_label_s_serial_is_refused_with_its_name_before_any_wait() {
+        // A SAS disk udev and atomos name by its NAA (`scsi_id`'s choice),
+        // named by the serial its label shows: refused at once with the
+        // name it has (the coordinator's ruling of 2026-12-28; decision
+        // 0082), never waited for in vain. Oracle: the ruling's words.
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let by_id = root.join("by-id");
+        let devices = root.join("sys/dev/block");
+        let device = root.join("sys/devices/host0/target0:0:0/0:0:0:0");
+        let block = root.join("sys/devices/host0/target0:0:0/0:0:0:0/block/sdb");
+        std::fs::create_dir_all(&by_id).expect("made");
+        std::fs::create_dir_all(&devices).expect("made");
+        std::fs::create_dir_all(&block).expect("made");
+        std::os::unix::fs::symlink(&device, block.join("device")).expect("a link");
+        std::os::unix::fs::symlink(&block, devices.join("8:16")).expect("a link");
+        for (name, contents) in [
+            ("vendor", &b"SEAGATE \n"[..]),
+            ("model", b"ST4000NM0035    \n"),
+            ("vpd_pg80", b"\x00\x80\x00\x08ZC1A2B3C"),
+            (
+                "vpd_pg83",
+                b"\x00\x83\x00\x0c\x01\x03\x00\x08\x50\x00\xc5\x00\x15\xea\x71\xac",
+            ),
+        ] {
+            std::fs::write(device.join(name), contents).expect("written");
+        }
+        let sources = Sources {
+            by_id: &by_id,
+            devices: &devices,
+        };
+        let refused = found(
+            &sources,
+            &["ZC1A2B3C"],
+            (RECORDED_WITHIN, &mut || unreachable_watch()),
+            &mut |_| unreachable_waiting(),
+            &atomos_output::Output::new(false),
+        )
+        .expect_err("its old form");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the disk named ZC1A2B3C is /dev/sdb, whose label shows that serial, but udev and \
+             atomos name it 5000c50015ea71ac -- the identifier `scsi_id` reads of it first, as \
+             its link in /dev/disk/by-id shows (roadmap M19.67) -- so nothing has been written: \
+             name it 5000c50015ea71ac in the settings"
+        );
+        assert!(crate::serial::renamed("5000c50015ea71ac", &sources).is_none());
+        assert!(crate::serial::renamed("ZC1A2B3D", &sources).is_none());
     }
 
     /// What a search that finds every disk at once never asks for.

@@ -9,6 +9,25 @@
 
 use std::path::{Path, PathBuf};
 
+/// Any serial a disk may answer with, as bytes: those udev's rules treat
+/// apart drawn most -- C's white space, a path's slash and dot, an
+/// escape's backslash and `x`, the allow-list, `$%?,`, ASCII's controls
+/// and `0x7f`, UTF-8's leads, continuations and non-characters, the NUL
+/// that ends a C string -- and any byte, up to 23 of them: the one draw
+/// of a serial the hardware reader's and the installer's properties share
+/// (roadmap M19.67).
+pub fn a_serial() -> impl proptest::strategy::Strategy<Value = Vec<u8>> {
+    let byte = proptest::prop_oneof![
+        proptest::sample::select(
+            b" \t\n\x0b\x0c\r/.\\x#+-:=@_$%?,\x07\x7fA9\xc3\xbc\xef\xb7\x90\xbf\xbe\xff\x80\0"
+                .to_vec()
+        ),
+        proptest::num::u8::ANY,
+        proptest::strategy::Just(b'S'),
+    ];
+    proptest::collection::vec(byte, 0..24)
+}
+
 /// The first whole disk the kernel of this machine lists (`/sys/block`)
 /// and names under `/dev`, where there is one.
 #[must_use]

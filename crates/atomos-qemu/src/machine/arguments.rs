@@ -10,9 +10,9 @@ use std::path::Path;
 use atomos_dbus::address::Address;
 
 use super::{
-    Accelerator, BLOCK, CREDENTIALS_UNDER, Card, Credential, Disk, Display, End, Error, Format,
-    Forward, HANDED_PATH_LENGTH, HANDED_UNDER, HEADS, Handed, Identity, Machine, Network, Place,
-    Processor, Reboot, SANDBOX, Serial, Slots, Start, Written,
+    Accelerator, BLOCK, Bus, CREDENTIALS_UNDER, Card, Credential, Disk, Display, End, Error,
+    Format, Forward, HANDED_PATH_LENGTH, HANDED_UNDER, HEADS, Handed, Identity, Machine, Network,
+    Place, Processor, Reboot, SANDBOX, Serial, Slots, Start, Written,
 };
 use crate::directory::name_in;
 
@@ -358,7 +358,7 @@ impl Disk {
     /// directory written back to served read-write, and one whose writes
     /// are thrown away read-only beneath the file they go to, as QEMU
     /// refuses `rw` beneath one.
-    fn told(&self, index: usize, place: Place) -> Result<[String; 4], Error> {
+    fn told(&self, index: usize, place: Place) -> Result<Vec<String>, Error> {
         let (format, file) = match self.format {
             Format::Qcow2 => ("qcow2", file(&self.file)?),
             Format::Raw => ("raw", file(&self.file)?),
@@ -378,12 +378,23 @@ impl Disk {
             Written::Discarded => ",snapshot=on",
             Written::Kept => "",
         };
+        let mut controller = Vec::new();
         let mut device = match place {
             Place::Virtio(slot) => format!("virtio-blk-pci,drive=disk{index},addr={slot:#04x}"),
             Place::Nvme(slot) => format!("nvme,drive=disk{index},addr={slot:#04x}"),
             Place::Sata(port) => format!("ide-hd,drive=disk{index},bus=ide.{port}"),
             Place::Usb(port) => format!("usb-storage,drive=disk{index},bus=usb.0,port={port}"),
+            Place::Scsi(slot) => {
+                controller = vec![
+                    "-device".to_owned(),
+                    format!("virtio-scsi-pci,id=scsi{index},addr={slot:#04x}"),
+                ];
+                format!("scsi-hd,drive=disk{index},bus=scsi{index}.0")
+            }
         };
+        if let Bus::Scsi { wwn: Some(wwn) } = self.bus {
+            let _ = write!(device, ",wwn={wwn:#018x}");
+        }
         if let Some(serial) = &self.serial {
             let _ = write!(device, ",serial={}", escaped(serial.as_str()));
         }
@@ -397,12 +408,13 @@ impl Disk {
                 ",logical_block_size={block},physical_block_size={block}"
             );
         }
-        Ok([
+        let mut told = vec![
             "-drive".to_owned(),
             format!("if=none,id=disk{index},format={format}{discarded},{file}"),
-            "-device".to_owned(),
-            device,
-        ])
+        ];
+        told.extend(controller);
+        told.extend(["-device".to_owned(), device]);
+        Ok(told)
     }
 }
 
