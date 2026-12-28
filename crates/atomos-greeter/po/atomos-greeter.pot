@@ -7,7 +7,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
-msgid "Not listed?"
+msgid "Not Listed?"
 msgstr ""
 
 msgid "Username"

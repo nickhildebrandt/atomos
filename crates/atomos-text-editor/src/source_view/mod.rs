@@ -215,7 +215,7 @@ impl SourceView {
     }
 
     /// Selects the cursor's lines whole, or one line more where they are
-    /// selected already (`buffer.select-line`, `Ctrl+L`).
+    /// selected already (`buffer.select-line`, `Shift+Ctrl+L`: `Ctrl+L` is the location across the desktop, R23.9).
     fn select_line(&self) {
         let buffer = self.buffer();
         let (begin, mut end) = line_bounds(&buffer);
@@ -468,9 +468,10 @@ impl SourceView {
     }
 
     /// A key before the view's own bindings: the key table's increment key,
-    /// `Ctrl+Shift+A`, increments the number at the cursor, as the shortcuts
-    /// dialog says, where `GtkTextView` would unselect (upstream #623);
-    /// Vim's keys are Vim's.
+    /// `Ctrl+Alt+A`, increments the number at the cursor, as the shortcuts
+    /// dialog says; `Shift+Ctrl+A`, upstream's increment key (upstream
+    /// #623), is `GtkTextView`'s Select None, as in every list and text of
+    /// the desktop (R23.9). Vim's keys are Vim's.
     fn key_pressed(&self, key: gtk::gdk::Key, state: gtk::gdk::ModifierType) -> glib::Propagation {
         let modifiers = state
             & (gtk::gdk::ModifierType::CONTROL_MASK

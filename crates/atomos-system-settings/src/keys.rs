@@ -17,6 +17,8 @@
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::translation::SECTION_GENERAL;
+use atomos_desktop_vocabulary::acts;
+use atomos_desktop_vocabulary::key::Key;
 
 use crate::messages;
 
@@ -27,16 +29,16 @@ pub static TABLE: [Shortcut; 3] = [
         SECTION_GENERAL,
         messages::SHORTCUT_SEARCH,
         "win.search",
-        &["<Control>f"],
+        acts::SEARCH.keys,
     ),
     Shortcut::focused(
         messages::SECTION_PANELS,
         messages::SHORTCUT_BACK,
-        &["<Alt>Left"],
+        acts::BACK.keys,
     ),
     Shortcut::focused(
         messages::SECTION_SEARCH,
         messages::SHORTCUT_CANCEL_SEARCH,
-        &["Escape"],
+        &[Key::named("Escape")],
     ),
 ];
