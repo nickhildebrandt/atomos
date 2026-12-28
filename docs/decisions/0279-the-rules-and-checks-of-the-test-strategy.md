@@ -613,6 +613,58 @@ each naming the crate, one of them in force, decide it, where the row
 before was decided by none of them, and neither row judges a double to be
 replaced, whose debt only the crate's leaving pays.
 
+**Amended 2026-12-28** (block countedsuite, roadmap M0.569; study
+qualityconcept section 7.2, its brief E3; [measurement
+0498](../measurements/0498-the-counted-suite.md)): section 4's count gate
+holds **instructions executed, counted by callgrind**, against the
+change's base too -- since M15.144 it holds those of `atomos validate`
+over the schema's reference project to a bound,
+`validate-instructions-reference` -- and that is the default gate of
+performance before a landing. The shared build hosts
+cannot time a change -- no counters of the processor in their guests,
+processor time moved by 4 to 9 % at a quarter to half busy -- but valgrind
+counts the same work the same on any load. A counted scenario is a row of
+`ci/budgets.tsv` whose instrument is `callgrind`, whose scope is the test
+that is the scenario, `test:<crate>/<target>/<test>`, and whose bound is a
+shift against the change's base, `+<n> %` -- `+1 %` of the instructions by
+default, `+0 %` for a count that may not grow at all, one the scenario's
+own inputs fix -- in a unit callgrind
+counts: instructions, system calls as valgrind traces them, or
+allocations and their bytes by dhat; C-BUDGETS-1 holds that pairing both
+ways. The `counts` stage of the feature and release tiers
+(`atomos_ci::counts`) counts each scenario of the change's closure -- the
+crates `ci/affected.py` answers, read as the first answer reads it
+(`atomos_ci::affected`), every scenario in the release tier --
+once on the candidate and once on its base, both built in one profile
+and counted in the same run on the same machine, the whole stage within
+twenty minutes, so that no record of another run decides a verdict; a
+count is compared only with one of the same key: the toolchain each tree
+pins, the test function's own item and the files its row names as its
+inputs (`inputs:`, which name every file its test opens by a literal the
+rules' syntax reader sees, C-BUDGETS-1); the processor's model, one by
+construction in one run on one machine, is the verdict's guard wherever
+two counts meet. Above the shift it fails, naming the functions whose
+instructions changed most, unless the row's cell, `accepted: +<n> %`,
+accepts the shift: it holds for the change that writes it, while the
+base's row lacks it -- however often that change's base moves -- and is
+spent once it has landed, justified as any loosening of a count is (the
+cell, until now the bench's alone, is a counted row's too; 03-acceptedlist
+extends it to every series). A count is a proxy for time, exact where it
+runs: it does not claim the owner's +2 % (F1), which stays the A/B of
+wall time on the one laptop (D-20261228-0320-5). Statistics are none
+(decision 0343): one run decides an exact count; a scenario whose count
+moves by itself -- measured on three build VMs, three runs each -- is
+held above its measured spread or not counted. A counted red stops a
+landing like a red by function: D-20261226-1633, which lets a test red by
+time alone land, is of the shared machines' times, where a red is no
+evidence, and a count is evidence (study qualityconcept, section 7.2).
+One work is counted once: `atomos validate`'s gathering and deriving is
+counted by `validate-instructions-reference` alone, over the whole
+reference project in the build a release ships, an absolute bound held
+by the release tier's bench stage and, until 1.0, counted by hand before
+every landing by the same command (`cargo xtask bench --count-validate`);
+no counted scenario counts it a second time over a smaller project.
+
 **Amended 2026-12-29** (block listsresolve, roadmap M0.627; the owner's
 answer to Q-657, 2026-12-24 14:13, D-20261224-1413-4: tests of what is to
 be removed anyway are not kept up). The amendment of 2026-12-24 on

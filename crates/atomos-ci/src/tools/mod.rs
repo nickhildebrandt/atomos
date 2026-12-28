@@ -398,6 +398,7 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Counts,
             Stage::Fuzz,
             Stage::Mutation,
             Stage::Budgets,
@@ -407,7 +408,8 @@ fn group(word: &str) -> Option<Vec<Stage>> {
         // `ci/host-setup.sh` installs it with every row.
         "by-hand" => Some(Vec::new()),
         // The stages that run the crates' tests, the oracles among them:
-        // the flakes stage runs the tests in rounds, the mutation stage once
+        // the flakes stage runs the tests in rounds, the counts stage the
+        // counted scenarios' programs under valgrind, the mutation stage once
         // on the unchanged workspace -- cargo-mutants' baseline, which
         // fails every mutant of the run where one test fails -- and again
         // for every mutant, the budgets stage the absolute budgets'
@@ -419,6 +421,7 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Counts,
             Stage::Mutation,
             Stage::Budgets,
             Stage::Sanitizers,
