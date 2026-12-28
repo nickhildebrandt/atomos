@@ -24,6 +24,7 @@ mod hardening;
 mod hardware;
 mod health;
 mod ingress;
+mod kill_order;
 mod kiosk;
 mod layers;
 mod manuals;
