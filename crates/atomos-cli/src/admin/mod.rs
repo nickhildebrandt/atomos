@@ -891,25 +891,46 @@ pub(crate) fn acting(project: &Path, own: &PrivateKey) -> Result<Administrator, 
 }
 
 /// [`acting`] for a rehearsal, which asks no passphrase: the owner whose
-/// key's public half is beside the administrator's key, `<key>.pub`, as
-/// every key atomos makes keeps it.
+/// key's public half is beside the administrator's key
+/// ([`vault::public_key`]).
 ///
 /// # Errors
 ///
 /// No public half where the key is, one that does not read, and as
 /// [`acting`].
 pub(crate) fn acting_rehearsed(project: &Path) -> Result<Administrator, Error> {
-    let file = public_file(&vault::key_file()?);
-    let written = std::fs::read_to_string(&file).with_context(|| {
-        format!(
-            "reading {}, the public half of your administrator key, which tells a rehearsal who \
-             acts without its passphrase",
-            file.display()
-        )
-    })?;
-    let public = PublicKey::read(written.trim())
-        .with_context(|| format!("{} holds no administrator's public key", file.display()))?;
-    acting_as(project, &public)
+    acting_as(project, &vault::public_key()?)
+}
+
+/// Who `administrator` is as a rehearsal says who would sign: their name,
+/// and their key's fingerprint -- one form for every rehearsal.
+pub(crate) fn signer(administrator: &Administrator) -> String {
+    format!(
+        "{}, key {}",
+        administrator.name,
+        administrator.key.fingerprint()
+    )
+}
+
+/// The administrator whose key is `public`, of the project whose file is
+/// `project`: admitted, whatever they hold -- who signs as that key.
+///
+/// # Errors
+///
+/// A file that does not read, or a key it admits for nobody.
+pub(crate) fn admitted_as(project: &Path, public: &PublicKey) -> Result<Administrator, Error> {
+    let display = project.display().to_string();
+    let read = read(project)?;
+    atomos_config::schema::administrators::admitted(&display, &read.administrators)
+        .into_iter()
+        .find(|each| each.key == *public)
+        .with_context(|| {
+            format!(
+                "your key, {}, is no administrator's of {display}: an owner admits it with \
+                 `atomos admin add`",
+                public.fingerprint()
+            )
+        })
 }
 
 /// The owner whose key is `public`, of the project whose file is `project`,
