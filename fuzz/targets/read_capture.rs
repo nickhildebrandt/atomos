@@ -21,8 +21,9 @@
 //!
 //! Checksums: none.
 
-use atomos_config::expectations::traffic::{Card, Declared, NamesAsked, Speaks, classified, read};
+use atomos_config::expectations::traffic::{Declared, NamesAsked, Speaks, classified, read};
 use atomos_config::schema::firewall::Port;
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::frame::{self, Network};
 use atomos_packet::{capture, ethernet, ipv6};
 
@@ -57,7 +58,7 @@ fn exercise(data: &[u8]) {
         // The office's network, provided: the reflector's links.
         provides: vec![(std::net::Ipv4Addr::new(192, 168, 10, 1), 24)],
     };
-    let verdicts = classified(&captured, &[Card(card)], &declared);
+    let verdicts = classified(&captured, &[HardwareAddress(card)], &declared);
     let mut once: Vec<String> = verdicts.iter().map(ToString::to_string).collect();
     once.sort();
     once.dedup();

@@ -42,6 +42,11 @@ atomos-syscall = { workspace = true }
 # The kernel's errors, its memory as /proc/meminfo says it, and atomos's
 # directory on the ESP.
 atomos-syscall-process = { workspace = true }
+# The machine's ID read by the one reader of it, whose last group that is
+# not nought is the host ID (decision 0054); and, in the tests, a
+# partition's GUID written as the kernel says it, by the one UUID (roadmap
+# M3.339).
+atomos-uuid = { workspace = true }
 # A pool's layout as ZFS takes it, and its state as ZFS answers it, read
 # without ZFS's libraries.
 atomos-zfs-model = { workspace = true }

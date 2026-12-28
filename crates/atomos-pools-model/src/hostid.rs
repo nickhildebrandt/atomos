@@ -39,20 +39,18 @@ pub const FILE: &str = "/etc/hostid";
 /// all noughts -- a host ID of nought is none to OpenZFS. The last, because
 /// in an ID made as systemd makes one, a version 4 UUID, those are random
 /// throughout, and none of them is among the first digits a class's host
-/// name shows. None where `id` is not an ID `machine-id(5)` takes.
+/// name shows. None where `id` is not an ID `machine-id(5)` takes, as the
+/// one reader reads it (`atomos_uuid::MachineId`).
 #[must_use]
 pub fn of(id: &str) -> Option<u32> {
-    let valid = id.len() == 32
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    if !valid {
-        return None;
-    }
-    id.as_bytes()
-        .rchunks(8)
-        .filter_map(|group| std::str::from_utf8(group).ok())
-        .filter_map(|group| u32::from_str_radix(group, 16).ok())
+    let bytes = atomos_uuid::MachineId::read(id).ok()?.uuid().bytes();
+    // Eight digits are four bytes, the first of them the highest.
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .rev()
+        .map(|group| u32::from_be_bytes(*group))
         .find(|group| *group != 0)
 }
 
