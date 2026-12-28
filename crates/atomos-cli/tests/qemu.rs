@@ -324,7 +324,7 @@ use acceptance::rights::{
 };
 use acceptance::shares::{every_part_held_within_its_share, its_uki};
 use acceptance::slots::on_the_esp;
-use acceptance::threats::{refused_and_let_through, steps_taken};
+use acceptance::threats::{refused_and_let_through, step_taken};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stored, atomos_typed};
 use acceptance::vm::{changed_in_its_project, root_logs_in};
 use common::administrator::acknowledging;
@@ -1871,16 +1871,91 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
 fn a_router_refuses_what_its_threat_feed_lists() {
     // Decisions 0089 and 0092: every claim holds and is broken, the
     // feeds', the countries' and the operator's tests but those of steps,
-    // which the test beside it takes.
+    // which the tests beside it take, one each.
     refused_and_let_through(&workspace());
+}
+
+// Each of the gateway's tests of steps (decision 0277 §3) a test of its
+// own, asked alone in a world of its own and broken by its last check there
+// ([`step_taken`]), beside the test of the feeds and each other, as they
+// share nothing; `every_test_of_steps_is_a_test_of_its_own` holds them to
+// the gateway's.
+
+#[test]
+fn a_router_refuses_a_name_its_collection_lists() {
+    // Decisions 0089 and 0277 §3.
+    step_taken(&workspace(), "tests:a-collected-name-is-refused");
+}
+
+#[test]
+fn a_router_keeps_its_collection_s_version_before_where_a_fetch_fails() {
+    // Decisions 0089 and 0277 §3.
+    step_taken(
+        &workspace(),
+        "tests:a-failed-collection-fetch-keeps-the-version-before",
+    );
+}
+
+#[test]
+fn a_router_keeps_its_firewall_s_set_where_a_fetch_fails() {
+    // Decisions 0089 and 0277 §3.
+    step_taken(
+        &workspace(),
+        "tests:a-failed-fetch-keeps-the-firewall-s-set",
+    );
 }
 
 #[test]
 fn a_router_keeps_the_version_before_where_its_threat_feed_fails() {
-    // Decisions 0089 and 0277 §3: the operator's tests of steps, each in a
-    // world of its own, held and broken by their last checks there; beside
-    // the test of the feeds, as they share nothing.
-    steps_taken(&workspace());
+    // Decisions 0089 and 0277 §3.
+    step_taken(
+        &workspace(),
+        "tests:a-failed-fetch-keeps-the-version-before",
+    );
+}
+
+#[test]
+fn a_router_refuses_an_answer_its_threat_feed_lists() {
+    // Decisions 0089 and 0277 §3.
+    step_taken(&workspace(), "tests:a-listed-answer-is-refused");
+}
+
+#[test]
+fn a_router_takes_an_address_it_needs_out_of_a_version() {
+    // Decisions 0089 and 0277 §3.
+    step_taken(
+        &workspace(),
+        "tests:a-needed-address-is-taken-out-of-a-version",
+    );
+}
+
+#[test]
+fn a_router_refuses_a_collection_s_version_that_would_empty_it() {
+    // Decisions 0089 and 0277 §3.
+    step_taken(&workspace(), "tests:a-vanished-collection-is-refused");
+}
+
+#[test]
+fn a_router_refuses_a_version_that_would_empty_a_large_zone() {
+    // Decisions 0089 and 0277 §3.
+    step_taken(&workspace(), "tests:a-vanished-version-is-refused");
+}
+
+#[test]
+fn every_test_of_steps_is_a_test_of_its_own() {
+    // Technique: a registry held to what it registers. Oracle: the
+    // gateway's tests of steps, each named by exactly one test of this file
+    // -- `step_taken` refuses a name that is none of them -- and the file's
+    // tests that take a step as many as the steps.
+    let source = include_str!("qemu.rs");
+    for step in acceptance::threats::STEPS {
+        assert_eq!(source.matches(&format!("\"{step}\"")).count(), 1, "{step}");
+    }
+    assert_eq!(
+        source.matches("step_taken(").count(),
+        acceptance::threats::STEPS.len() + 1,
+        "a call of `step_taken` a step, and this pattern's own"
+    );
 }
 
 // --- the flagship, bound ----------------------------------------------------

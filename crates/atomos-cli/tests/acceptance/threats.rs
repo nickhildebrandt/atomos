@@ -18,9 +18,10 @@
 //! serving the feeds and the collection. Two tests of one gateway, beside
 //! each other, as they share nothing but what every acceptance test
 //! shares: the feeds' own claims and every claim broken, its tests of steps
-//! left out ([`refused_and_let_through`]); and the operator's tests of
-//! steps, each in a world of its own and its last check broken there
-//! ([`steps_taken`]). Each builds its own gateway and boots every world from
+//! left out ([`refused_and_let_through`]); and each of the operator's
+//! tests of steps, a test of its own that asks that test alone, in a world
+//! of its own and its last check broken there ([`step_taken`]). Each builds
+//! its own gateway and boots every world from
 //! its own disk, the feeds fetched in it from the world the prober stands
 //! for: no world of one holds a version the other's steps read. And the
 //! same gateway on a pool, rebooted: its leases and the feeds' zones outlive
@@ -322,11 +323,11 @@ const FEEDS: [&str; 23] = [
     "firewall:resolver_walled",
 ];
 
-/// The operator's tests of steps (decision 0277 §3) the test of the steps
-/// asks to hold ([`steps_taken`]), each in a world of its own and broken by its
-/// last check there: every test of steps the gateway carries
+/// The operator's tests of steps (decision 0277 §3), each asked to hold by
+/// a test of its own ([`step_taken`]), in a world of its own and broken by
+/// its last check there: every test of steps the gateway carries
 /// ([`tests_of_steps`]), which the test of the feeds leaves out.
-const STEPS: [&str; 8] = [
+pub(crate) const STEPS: [&str; 8] = [
     "tests:a-collected-name-is-refused",
     "tests:a-failed-collection-fetch-keeps-the-version-before",
     "tests:a-failed-fetch-keeps-the-firewall-s-set",
@@ -426,7 +427,7 @@ fn tested(at: &Path, own: &str, more: &[&str]) -> (String, bool) {
 }
 
 /// The guarding gateway built in `at` and tested beside the prober
-/// ([`tested`]), its operator's tests of steps left out -- [`steps_taken`]'s --
+/// ([`tested`]), its operator's tests of steps left out -- [`step_taken`]'s --
 /// every other claim broken and mended: every claim holds, the feed's
 /// canary refused and its kept version said, the name let through answered
 /// at the very address the feed lists, the collection's canary refused and
@@ -452,45 +453,43 @@ pub(crate) fn refused_and_let_through(at: &Path) {
 }
 
 /// The guarding gateway built in `at` and tested beside the prober
-/// ([`tested`]), every claim asked in its first boot and none broken but
-/// its operator's tests of steps, each taken in a world of its own and
-/// broken by its last check there -- [`refused_and_let_through`] breaks
-/// every other: every claim holds, a listed answer refused and logged, the
-/// version before kept when the next fetch fails, a version refused where
-/// it would empty a large zone, an address the machine needs taken out of
-/// a version, the collection's own name refused under its word and its
-/// version before kept on a failed fetch and on one that would empty it,
-/// and the firewall's set kept as it was when DROP's fetch fails.
-pub(crate) fn steps_taken(at: &Path) {
+/// ([`tested`]), its operator's test of steps `step` asked alone -- every
+/// other claim left out, which [`refused_and_let_through`] asks and breaks
+/// -- taken in a world of its own and broken by its last check there: the
+/// step holds. Eight such tests, one a step, run beside each other where
+/// one test of all eight took them one after another, past its bound
+/// (the joint look of 2026-12-28, cut after 3601 s).
+pub(crate) fn step_taken(at: &Path, step: &str) {
+    assert!(
+        STEPS.contains(&step),
+        "{step} is no test of steps of the gateway"
+    );
     let (gateway, own) = guarding_gateway(at);
-    let steps = tests_of_steps(&gateway);
-    // Every family of claims but the operator's tests left unbroken, and
-    // every operator's test but those of steps: the breaking run breaks
-    // nothing more than each test of steps' last check, in its own world.
-    let mut unbroken: Vec<String> = atomos_config::expectations::derive(&assembled(&gateway))
+    tests_of_steps(&gateway);
+    // Every family of claims but the operator's tests left out, and every
+    // operator's test but `step` and what is asked under it.
+    let mut left: Vec<String> = atomos_config::expectations::derive(&assembled(&gateway))
         .into_iter()
         .filter_map(|claim| {
-            let (family, rest) = claim.id.split_once(':')?;
+            let (family, _) = claim.id.split_once(':')?;
             if family != "tests" {
                 return Some(format!("{family}:"));
             }
-            (!rest.contains('/') && !steps.contains(&claim.id)).then_some(claim.id)
+            (claim.id != step && !claim.id.starts_with(&format!("{step}/"))).then_some(claim.id)
         })
         .collect();
-    unbroken.sort();
-    unbroken.dedup();
+    left.sort();
+    left.dedup();
     let mut more = Vec::new();
-    for selector in &unbroken {
-        more.extend(["--unbroken", selector.as_str()]);
+    for selector in &left {
+        more.extend(["--leave-out", selector.as_str()]);
     }
     let (said, passed) = tested(at, &own, &more);
-    assert!(passed, "the gateway's claims did not all hold:\n{said}");
-    for claim in STEPS {
-        assert!(
-            said.contains(&format!("\u{2713} {claim} ")),
-            "{claim}:\n{said}"
-        );
-    }
+    assert!(passed, "{step} did not hold:\n{said}");
+    assert!(
+        said.contains(&format!("\u{2713} {step} ")),
+        "{step}:\n{said}"
+    );
 }
 
 /// The guarding gateway of [`guarding_gateway`] on its pool

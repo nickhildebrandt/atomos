@@ -665,8 +665,9 @@ needs `/var/lib/atomos-feeds/* r` beside what it allows.
   clock's address that a version lists taken out of it -- said, out of the
   firewall's set, the clock still answered -- a version that would empty a
   large zone refused, and a fetch that fails keeping the version before and
-  the set as it was
-  (`a_router_keeps_the_version_before_where_its_threat_feed_fails`).
+  the set as it was -- each a test of its own
+  (`a_router_keeps_the_version_before_where_its_threat_feed_fails` and the
+  seven beside it in `crates/atomos-cli/tests/qemu.rs`).
 - **Claims of the firewall**: `firewall:blocked/<feed>` (the feed's
   canary in its set), `firewall:blocked/<feed>/dropped` (the forward
   chain's rule, by its counter), `firewall:countries/<service>` (filled

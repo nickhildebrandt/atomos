@@ -175,15 +175,17 @@ const ROWS: &[Row] = &[
             "unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed",
             "systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings",
         ]),
-        scenario: Tests(&[
-            "a_router_refuses_what_its_threat_feed_lists",
-            "a_router_keeps_the_version_before_where_its_threat_feed_fails",
-        ]),
+        scenario: Tests(&["a_router_refuses_what_its_threat_feed_lists"]),
         // The feed's host unreachable for a fetch, and the version before
-        // kept and refusing -- the operator's tests of steps; a version that
-        // does not read, that would empty a large zone or that is too
-        // large, refused by the fetcher's own tests.
-        faults: Tests(&["a_router_keeps_the_version_before_where_its_threat_feed_fails"]),
+        // kept and refusing -- the operator's tests of steps, one a test; a
+        // version that does not read, that would empty a large zone or that
+        // is too large, refused by the fetcher's own tests.
+        faults: Tests(&[
+            "a_router_keeps_the_version_before_where_its_threat_feed_fails",
+            "a_router_keeps_its_collection_s_version_before_where_a_fetch_fails",
+            "a_router_keeps_its_firewall_s_set_where_a_fetch_fails",
+            "a_router_refuses_a_version_that_would_empty_a_large_zone",
+        ]),
     },
     Row {
         id: "drivers",
