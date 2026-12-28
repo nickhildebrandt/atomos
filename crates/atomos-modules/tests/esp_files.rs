@@ -38,7 +38,7 @@ fn each_file_the_record_keeps_is_labelled_with_the_path_its_owner_gives_it() {
             format!(
                 "{}/{}",
                 atomos_image_names::ESP_DIRECTORY,
-                atomos_pools_model::record::FILE
+                atomos_pool_members::record::FILE
             ),
         ),
         (
@@ -78,7 +78,7 @@ fn each_file_the_record_keeps_is_labelled_with_the_path_its_owner_gives_it() {
     // reader spells it: the same files.
     assert_eq!(on_the_esp(atomos_config::schema::vault::SEALED), seal);
     assert!(
-        on_the_esp(atomos_pools_model::members::FILE)
+        on_the_esp(atomos_pool_members::members::FILE)
             .eq_ignore_ascii_case(atomos_image::disk::MEMBERS_FILE)
     );
 }
