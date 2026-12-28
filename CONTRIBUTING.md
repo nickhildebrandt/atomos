@@ -2075,7 +2075,7 @@ can test.
 | `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
 | `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
 | `atomos-http-agent` | The one HTTP client's driver: atomos-http's client machine over any stream a caller connects, or over a device's links, every wait bounded, its policies, pool and redirects -- with no TLS and no network of its own, so that a program that relays HTTP over USB links no OpenSSL (decision 0405) |
-| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395) |
+| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395), and HTTP's dates and `Retry-After` read and written |
 | `atomos-uri` | The one reader of URI references (RFC 3986 section 4.1) -- read strictly by the grammar of its appendix A, a malformed byte refused where it stands, written back component by component -- and their resolution against a base by its section 5.2 |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
@@ -2685,9 +2685,11 @@ inherited from the workspace, each by the crate it is:
   holds no capability outside a user namespace of its own.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
   Norway, and `atomos-http-agent`, the policy, bounded read and failures it
-  asks with (decision 0405), on `atomos-forecasts-interface`, the interface
-  it serves by the one definition the Weather reads (§5d rule 4), on
-  `atomos-varlink`, over which it serves the forecasts, on
+  asks with (decision 0405), on `atomos-http`, whose one reader of HTTP
+  dates reads MET's `Expires`, `Date` and `Last-Modified`, on
+  `atomos-forecasts-interface`, the interface it serves by the one
+  definition the Weather reads (§5d rule 4), on `atomos-varlink`, over
+  which it serves the forecasts, on
   `atomos-peer`, by which it names who connected (decision 0216) and by
   whose one rule of an account's name it takes the persons it keeps
   forecasts for, on
@@ -2843,7 +2845,8 @@ inherited from the workspace, each by the crate it is:
   reach it.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, and `atomos-http-agent`, the policy, bounded read and failures it
-  fetches with (decision 0405), on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
+  fetches with (decision 0405), on `atomos-http`, whose one reader of a
+  `Retry-After` reads a publisher's, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
   zone's answer (decision 0271), and on `atomos-unbound-control`, over
   which its loader tells the resolver to read a zone again (decision
@@ -2913,7 +2916,8 @@ inherited from the workspace, each by the crate it is:
   (`unreached:`).
 - `atomos-node` depends on `atomos-https`, which it ships over with the
   machine's certificate, and `atomos-http-agent`, the policy, bounded read
-  and failures it ships with (decision 0405), on `atomos-cryptography`, whose TLS holds that
+  and failures it ships with (decision 0405), on `atomos-http`, whose one
+  reader of a `Retry-After` reads a receiver's, on `atomos-cryptography`, whose TLS holds that
   certificate and its key, on `atomos-journal`, whose reader of journald's
   files it reads the journal with, on `atomos-version`, on `atomos-vault`,
   whose reader of the project's vault reads the cluster's entry, and on
@@ -3314,7 +3318,10 @@ inherited from the workspace, each by the crate it is:
   every signature, digest, MAC and base64url of the protocol (decision
   0074); `atomos-cbor`, which reads device-attest-01's attestation object;
   `atomos-yaml`, whose `Location` a refusal of a JSON body names; and
-  `atomos-error`, which says a refusal whole in a problem's detail. It does
+  `atomos-error`, which says a refusal whole in a problem's detail; and
+  `atomos-http`, whose request and response heads are its messages -- the
+  head the CA's HTTP server read handed on unchanged -- and whose one
+  reader of a `Retry-After` the client waits by. It does
   no input or output and holds no clock, no randomness and no key: the
   transport, the time, the store and the signer are its caller's -- the
   CA's (roadmap M18.7) and the device's renewing client's (M18.10) --
@@ -3629,9 +3636,8 @@ inherited from the workspace, each by the crate it is:
   interface (decision 0305) -- on `atomos-secret`, whose box holds a
   forward proxy's request with its credentials, on `atomos-uri`, the one
   reader of URI references, which resolves a redirect's `Location`
-  against the address it came from (RFC 3986), on `jiff`, the one
-  calendar (decision 0107), whose days an HTTP date is counted in, and on
-  `thiserror`, and on nothing else: the one client's driver, its policies,
+  against the address it came from (RFC 3986), and on `thiserror`, and on
+  nothing else: the one client's driver, its policies,
   pool, redirects and bounded read, with no TLS and no network of its own,
   so that a program that relays HTTP over a device's links links no
   OpenSSL (decision 0405).
@@ -3668,14 +3674,18 @@ inherited from the workspace, each by the crate it is:
   test daemon, in a test's guest, ask through it: one reader of etcd, which
   neither program's library holds (§5d rule 4).
 - `atomos-http` depends on nothing of this project; of the libraries, on
-  `thiserror` alone. It reads and writes HTTP/1.1's messages and does no
+  `jiff`, the one calendar (decision 0107), whose days an HTTP date is
+  counted in and whose printer writes the date a sender writes, and on
+  `thiserror`, and on nothing else. It reads and writes HTTP/1.1's messages and does no
   input or output -- but for `receive`, which takes a head off any reader a
   byte at a time -- so that the HTTPS client's proxy, the test daemon's
   checker, page and provider and the harness's servers read a head alike,
   strictly, as no two readers of one request may differ (decision 0336);
   its client's, server's and intermediary's state machines, adopted from
   ureq-proto, frame every content by one table (decision 0395); the
-  client's machine is the one atomos-http-agent drives. Its tests hold it to
+  client's machine is the one atomos-http-agent drives. It holds the one
+  reader of an HTTP date and of a `Retry-After`, which every client and
+  server of atomos reads them by. Its tests hold it to
   `httparse`, the reader hyper reads by, which no crate links.
 - `atomos-uri` depends on nothing of this project; of the libraries, on
   `thiserror` alone (decision 0405, point 7): a leaf, Apache-2.0, so that every
@@ -3868,7 +3878,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-scan` depends on `atomos-cache`, the store it keeps the feeds in,
   as long as the scan's root reaches them, on `atomos-https`, the one client it
   fetches them over, and `atomos-http-agent`, the policy, bounded read and
-  failures it fetches with (decision 0405), on `atomos-config`, whose catalogue names the warnings
+  failures it fetches with (decision 0405), on `atomos-http`, whose one
+  reader of HTTP dates reads a feed's `Last-Modified` (decision 0147), on
+  `atomos-config`, whose catalogue names the warnings
   it says, on `atomos-debian`, whose order of Debian's versions -- dpkg's
   own, held to `dpkg --compare-versions` -- it takes rather than a second
   copy (decision 0273), on `atomos-engine`, whose moment as a record writes
