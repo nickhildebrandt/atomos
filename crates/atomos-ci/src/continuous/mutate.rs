@@ -279,7 +279,7 @@ pub fn read(text: &str) -> Result<Vec<Ran>, Misread> {
     let mut runs = Vec::new();
     for row in RECORD_FORM.rows(text) {
         let row = row.map_err(|refused| Misread {
-            line: refused.line,
+            line: refused.line(),
             why: atomos_error::said(&refused.misfit),
         })?;
         let wrong = |why: &str| Misread {
@@ -1319,7 +1319,7 @@ mod tests {
         assert!(matches!(
             plan_of(&checkout, None),
             Err(Failure::Core { path, refused }) if path.ends_with("ci/core-paths.tsv")
-                && refused.line == 1
+                && refused.line() == 1
         ));
         std::fs::remove_dir_all(root.join("ci")).expect("removed");
         // A key in no repository: Git refuses to say the trees.
