@@ -28,7 +28,7 @@ use atomos_console_model::status::Status;
 use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
-use atomos_desktop_testkit::wait::{drained, until};
+use atomos_desktop_testkit::wait::{answered_through, drained, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture, window_state};
 use atomos_journal::Priority;
 use atomos_shell_interface::file_actions;
@@ -210,41 +210,17 @@ fn fresh_settings() -> gio::Settings {
     settings
 }
 
-/// Waits until the host's service has answered a ping of the Console's
-/// own connection, sent now, and what came before it has run. The service
-/// answers on one connection, one call after another, so its answers to
-/// whatever the Console asked of it before -- a check of its owner, an
-/// inspection, an `Open` -- reach the Console first, and GDBus runs the
-/// answers on the main context in the order they came: once this one has
-/// run, they have, and the settling after it runs what they set off.
+/// Waits until what the host's service sent the Console's own connection
+/// before now -- its answers to a check of its owner, an inspection, an
+/// `Open` -- has run on the main context, and the settling after it has
+/// run what they set off: the desktop test kit's one wait for a peer's
+/// answers ([`answered_through`]).
 fn host_answered_behind() {
     let connection = APPLICATION
         .with(Clone::clone)
         .dbus_connection()
         .expect("the Console's connection");
-    let answered = std::rc::Rc::new(std::cell::Cell::new(false));
-    let telling = std::rc::Rc::clone(&answered);
-    glib::spawn_future_local(async move {
-        let pinged = connection
-            .call_future(
-                Some(atomos_console_model::interface::NAME.word()),
-                atomos_console_model::interface::PATH,
-                atomos_console_model::interface::PEER.word(),
-                atomos_console_model::interface::PING,
-                None,
-                None,
-                gio::DBusCallFlags::NONE,
-                -1,
-            )
-            .await;
-        if let Err(error) = pinged {
-            panic!("the host's service: {}", said(&error));
-        }
-        telling.set(true);
-    });
-    until("the host's answer behind the Console's calls", || {
-        answered.get()
-    });
+    answered_through(&connection, atomos_console_model::interface::NAME.word());
 }
 
 /// Waits until the host's service has been asked to describe its unit
