@@ -75,7 +75,7 @@ msgstr "Farq"
 
 #. Translators: Tooltip for the + button
 msgid "Add World Clock"
-msgstr ""
+msgstr "Dunyo soatini qo‘shish"
 
 msgid "Search cities"
 msgstr ""
@@ -93,10 +93,10 @@ msgid "Try a different search"
 msgstr ""
 
 msgid "_Stop"
-msgstr ""
+msgstr "_STOP"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "_Kechiktirish"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -114,13 +114,13 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "_Oʻchirish"
 
 msgid "Stopwatch Menu"
 msgstr ""
 
 msgid "Lap"
-msgstr ""
+msgstr "Lap"
 
 msgid "Reset"
 msgstr "Qayta tiklash"
@@ -217,7 +217,7 @@ msgid "New Timer"
 msgstr "Yangi taymer"
 
 msgid "_Start"
-msgstr ""
+msgstr "Bo_shlash"
 
 msgid "Clocks"
 msgstr "Soatlar"
@@ -244,7 +244,7 @@ msgid "Clock"
 msgstr "Soat"
 
 msgid "Stopwatch"
-msgstr ""
+msgstr "Sekundomer"
 
 msgid "Alarm Ringing"
 msgstr "Signal jiringlashi"
@@ -527,7 +527,7 @@ msgid "Total"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klaviatura yorliqlari"
 
 msgid "translator-credits"
 msgstr "Baxrom Raxmatov"
@@ -623,7 +623,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Bekor qilish"
 
 msgid "Finished"
 msgstr ""
@@ -680,7 +680,7 @@ msgid "Edit Timer"
 msgstr ""
 
 msgid "Timer"
-msgstr ""
+msgstr "Taymer"
 
 msgid "Edit Alarm"
 msgstr "Signalni tahrirlash"
@@ -723,7 +723,7 @@ msgid "R_esume"
 msgstr ""
 
 msgid "St_art"
-msgstr ""
+msgstr "Boshl_ash"
 
 msgid "_Clear"
 msgstr "_Ochish"
@@ -744,6 +744,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -858,32 +864,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Jahon soatlari"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Jahon soatini qo’shing"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Signal"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Signal qo’shing"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Sekundomer"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Qayta tiklash"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "Pauza"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -892,10 +878,6 @@ msgstr "Taymer"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Hammasini pauza qilish"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Yangi taymer"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

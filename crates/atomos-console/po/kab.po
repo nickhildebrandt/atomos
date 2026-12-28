@@ -107,7 +107,7 @@ msgid "_Close"
 msgstr "Mdel (_C)"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Inegzumen n unasiw (K)"
 
 msgid "translator-credits"
 msgstr "amsuqqel-isemdan"
@@ -203,7 +203,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Sefsex (C)"
 
 msgid "Finished"
 msgstr ""
@@ -390,16 +390,16 @@ msgid "Paste"
 msgstr "Senteḍ"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Semɣer aḍris"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Semẓiyy aḍris"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Wennez teɣzi"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"
@@ -466,7 +466,7 @@ msgid "The size of the terminal's text, as a factor of the font's, in steps of a
 msgstr ""
 
 msgid "Custom font"
-msgstr ""
+msgstr "Sagen Tasefsit"
 
 msgid "A Pango font description, family and size, used where use-system-font is off."
 msgstr ""

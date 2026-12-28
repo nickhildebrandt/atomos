@@ -75,7 +75,7 @@ msgstr "ਫ਼ਰਕ"
 
 #. Translators: Tooltip for the + button
 msgid "Add World Clock"
-msgstr ""
+msgstr "…ਸੰਸਾਰ ਘੜੀ ਨੂੰ ਜੋੜੋ(A)"
 
 msgid "Search cities"
 msgstr ""
@@ -93,10 +93,10 @@ msgid "Try a different search"
 msgstr ""
 
 msgid "_Stop"
-msgstr ""
+msgstr "_ਰੋਕੋ"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "_ਟਾਲੋ"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -114,13 +114,13 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "_ਹਟਾਓ"
 
 msgid "Stopwatch Menu"
 msgstr ""
 
 msgid "Lap"
-msgstr ""
+msgstr "ਚੱਕਰ(L)"
 
 msgid "Reset"
 msgstr "ਮੁੜ-ਸੈੱਟ"
@@ -217,7 +217,7 @@ msgid "New Timer"
 msgstr "ਨਵਾਂ ਟਾਈਮਰ"
 
 msgid "_Start"
-msgstr ""
+msgstr "ਸ਼ੁਰੂ(_a)"
 
 msgid "Clocks"
 msgstr "ਘੜੀਆਂ"
@@ -244,7 +244,7 @@ msgid "Clock"
 msgstr "ਘੜੀ"
 
 msgid "Stopwatch"
-msgstr ""
+msgstr "ਸਟਾਪਵਾਚ(S)"
 
 msgid "Alarm Ringing"
 msgstr "ਅਲਾਰਮ ਵੱਜ ਰਿਹਾ ਹੈ"
@@ -527,7 +527,7 @@ msgid "Total"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "ਕੀ-ਬੋਰਡ ਸ਼ਾਰਟਕੱਟ(K)"
 
 msgid "translator-credits"
 msgstr ""
@@ -625,7 +625,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "ਰੱਦ ਕਰੋ(C)"
 
 msgid "Finished"
 msgstr ""
@@ -682,7 +682,7 @@ msgid "Edit Timer"
 msgstr ""
 
 msgid "Timer"
-msgstr ""
+msgstr "ਟਾਈਮਰ(T)"
 
 msgid "Edit Alarm"
 msgstr "ਅਲਾਰਮ ਸੋਧ"
@@ -746,6 +746,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -860,32 +866,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "ਸੰਸਾਰ ਘੜੀਆਂ"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "ਕੋਈ ਸੰਸਾਰ ਘੜੀ ਨੂੰ ਜੋੜੋ"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "ਅਲਾਰਮ"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "ਅਲਾਰਮ ਨੂੰ ਜੋੜੋ"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "ਸਟਾਪਵਾਚ"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "ਮੁੜ-ਸੈੱਟ ਕਰੋ"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "ਵਿਰਾਮ"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -894,10 +880,6 @@ msgstr "ਟਾਈਮਰ"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "ਸਭ ਵਿਰਾਮ ਕਰੋ"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "ਨਵਾਂ ਟਾਈਮਰ"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

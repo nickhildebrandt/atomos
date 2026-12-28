@@ -14,7 +14,7 @@ msgid "Only the first results are shown. Search a smaller folder to see every ma
 msgstr ""
 
 msgid "_Empty Trash"
-msgstr ""
+msgstr "Falamhaich an _sgudal"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -53,7 +53,7 @@ msgid "_View Options"
 msgstr ""
 
 msgid "_List View"
-msgstr ""
+msgstr "Sealladh _liosta"
 
 msgid "_Grid View"
 msgstr ""
@@ -128,7 +128,7 @@ msgid "Restore to Current _Folder"
 msgstr ""
 
 msgid "New _Folder"
-msgstr ""
+msgstr "_Pasgan ùr"
 
 msgid "_Paste"
 msgstr "_Cuir ann"
@@ -170,7 +170,7 @@ msgid "List View"
 msgstr "Sealladh liosta"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Ath-ghoiridean a’ mheur-chlàir"
 
 msgid "translator-credits"
 msgstr ""
@@ -314,7 +314,7 @@ msgstr[2] ""
 msgstr[3] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Air ais"
 
 msgid "Search"
 msgstr "Lorg"
@@ -511,7 +511,7 @@ msgstr[1] ""
 msgstr[2] ""
 msgstr[3] ""
 
-msgid "Permanently deleted items can not be restored"
+msgid "This cannot be undone."
 msgstr ""
 
 msgid "_Delete"
@@ -523,7 +523,7 @@ msgstr "_Sguir dheth"
 msgid "Empty Trash?"
 msgstr ""
 
-msgid "All items in the Trash will be permanently deleted"
+msgid "All items in the Trash will be permanently deleted."
 msgstr ""
 
 msgid "Emptying Trash"
@@ -659,93 +659,93 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Lorg"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
-msgstr ""
+msgstr "Fosgail"
 
 msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Pasgan ùr"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
-msgstr ""
+msgstr "Gearr"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
-msgstr ""
+msgstr "Dèan lethbhreac"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
-msgstr ""
+msgstr "Cuir ann"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
-msgstr ""
+msgstr "Thoir ainm ùr air"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "Neo-dhèan"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
-msgstr ""
+msgstr "Ath-dhèan"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
-msgstr ""
+msgstr "Gluais dhan sgudal"
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "Sealladh liosta"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "Seall faidhlichean falaichte"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
+msgstr "Tagh na h-uile"
+
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Air ais"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Air adhart"
+
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Dhachaigh"
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
-
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -757,23 +757,23 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Lorg"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
-msgstr ""
+msgstr "Uinneag ùr"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Tab"
-msgstr ""
+msgstr "Fosgail ann an taba ùr"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Window"
-msgstr ""
+msgstr "Fosgail ann an uinneag ùr"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr ""
 
@@ -781,16 +781,16 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -1040,7 +1040,7 @@ msgid "If true, files in new windows will be sorted in reverse order. I.e., if s
 msgstr "Ma thaghas tu “true” air a shon, thèid faidhlichean ann an uinneagan ùra a sheòrsachadh ann an òrdugh contrarra. ’S e sin, ma sheòrsaicheas tu iad a-rèir ainm, bidh iad a’ dol o “z” gu “a” seach an caochladh dòigh; ma sheòrsaicheas tu iad a-rèir meud, bidh an fheadhainn as motha aig an toiseach seach an fheadhainn as lugha."
 
 msgid "Show hidden files"
-msgstr ""
+msgstr "Seall faidhlichean falaichte"
 
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
 msgstr ""

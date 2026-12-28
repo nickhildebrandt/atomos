@@ -503,7 +503,7 @@
               <object class="GtkButton" id="calc_pi_button">
                 <property name="label">π</property>
                 <property name="focus-on-click">false</property>
-                <property name="tooltip-text" translatable="yes">Pi [Ctrl+P]</property>
+                <property name="tooltip-text" translatable="yes">Pi</property>
                 <property name="action-name">cal.insert-general</property>
                 <property name="action-target">'π'</property>
                 <accessibility>

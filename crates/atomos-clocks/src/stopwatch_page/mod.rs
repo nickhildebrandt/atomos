@@ -11,8 +11,10 @@
 //!
 //! The page redraws a running stopwatch's time on every frame while it is
 //! shown, and not at all otherwise, as upstream. Escape pauses a running
-//! stopwatch and resets a paused one (`escape_pressed`); the window leaves
-//! the page on an Escape the stopwatch does not take. Below 400 sp the
+//! stopwatch, and leaves the page otherwise: it never resets one, where
+//! upstream's `escape_pressed` did -- Escape leaves or cancels, and never
+//! destroys (the desktop's one key table, R23.9) -- and Reset offers Undo
+//! in a toast, which gives the time and the laps back. Below 400 sp the
 //! window makes it `compact`, which draws the time smaller, so that it fits
 //! a 360 px window (new in the port: upstream's ran past both edges).
 
@@ -29,6 +31,7 @@ use atomos_palette::Accent;
 use crate::binding;
 use crate::lap_row::LapRow;
 use crate::messages::{self, translated};
+use crate::overview;
 use crate::stopwatch_item::StopwatchItem;
 use crate::stopwatch_setup_dialog::StopwatchSetupDialog;
 
@@ -122,40 +125,52 @@ impl StopwatchPage {
         self.item().map_or(State::Reset, |item| item.state())
     }
 
-    /// Start, Pause or Resume (`on_start_btn_clicked`).
+    /// Start, Pause or Resume (`on_start_btn_clicked`); a start takes the
+    /// last Reset's toast away, whose Undo would undo nothing now.
     pub fn primary(&self) {
         if let Some(item) = self.item() {
+            if item.state() == State::Reset {
+                self.dismiss_reset();
+            }
             item.primary();
         }
         self.grab_focus();
     }
 
-    /// Lap while it runs, Reset while it is paused (`on_clear_btn_clicked`).
-    pub fn secondary(&self) {
-        if let Some(item) = self.item() {
-            let paused = item.state() == State::Stopped;
-            item.secondary();
-            if paused {
-                self.grab_focus();
-            }
+    /// Takes the last Reset's toast away, where it still shows.
+    fn dismiss_reset(&self) {
+        if let Some(toast) = self.imp().reset_toast.take() {
+            toast.dismiss();
         }
     }
 
-    /// Escape: pauses a running stopwatch, resets a paused one; whether it
-    /// did anything (`escape_pressed`).
+    /// Lap while it runs, Reset while it is paused (`on_clear_btn_clicked`),
+    /// which a toast's Undo Reset takes back; a newer Reset takes an older
+    /// one's toast away.
+    pub fn secondary(&self) {
+        let Some(item) = self.item() else { return };
+        if item.state() != State::Stopped {
+            item.secondary();
+            return;
+        }
+        self.dismiss_reset();
+        let reset = item.reset();
+        let toast = overview::offer_undo_titled(
+            self,
+            &translated(messages::STOPWATCH_RESET),
+            messages::UNDO_RESET,
+            move || item.restore(&reset),
+            || {},
+        );
+        self.imp().reset_toast.replace(toast);
+        self.grab_focus();
+    }
+
+    /// Escape: pauses a running stopwatch; whether it did (upstream's
+    /// `escape_pressed` reset a paused one as well).
     #[must_use]
     pub fn escape(&self) -> bool {
-        let Some(item) = self.item() else {
-            return false;
-        };
-        match item.state() {
-            State::Reset => return false,
-            State::Running => {
-                let _ = item.pause();
-            }
-            State::Stopped => item.reset(),
-        }
-        true
+        self.item().is_some_and(|item| item.pause())
     }
 
     /// Shows the state: the buttons, the actions, the styles, the laps and

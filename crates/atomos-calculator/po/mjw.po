@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Square (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Square Root [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Square Root"
 
@@ -126,9 +123,6 @@ msgstr "Factorial [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -138,8 +132,8 @@ msgstr "Euler’s Number"
 msgid "Imaginary Unit"
 msgstr "Imaginary Unit"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Factorize [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -634,7 +628,7 @@ msgid "View"
 msgstr ""
 
 msgid "Calculate"
-msgstr ""
+msgstr "Calculate"
 
 msgid "_Keypad"
 msgstr ""
@@ -1969,7 +1963,7 @@ msgid "zettabyte,zettabytes,ZB"
 msgstr "zettabyte,zettabytes,ZB"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Keyboard Shortcuts"
 
 msgid "translator-credits"
 msgstr "Jor Teron"
@@ -2065,7 +2059,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Cancel"
 
 msgid "Finished"
 msgstr ""
@@ -2122,7 +2116,7 @@ msgid "Basic"
 msgstr "Basic"
 
 msgid "Scientific"
-msgstr ""
+msgstr "Scientific"
 
 msgid "Financial"
 msgstr "Financial"
@@ -2234,24 +2228,24 @@ msgstr "Built-in Keywords"
 msgid "Defined Variables"
 msgstr "Defined Variables"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Kimi Wi_ndow kangpu"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr "Kimi Window"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2315,14 +2309,6 @@ msgid "Keyboard Entry"
 msgstr "Keyboard Entry"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Square Root (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Degree (°)"
 
@@ -2342,19 +2328,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Copy"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Paste"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Undo"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Redo"
 

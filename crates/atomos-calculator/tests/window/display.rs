@@ -258,8 +258,10 @@ pub(crate) fn display_hexadecimal_letters() {
     window.destroy();
 }
 
-/// Each Control key's sign, Control+E's exponent, Control+F's factors, and
-/// Control+O the degree sign outside the programming view only.
+/// Each Control key's sign, Control+E's exponent, and Control+O the
+/// degree sign outside the programming view only; Control+F, Control+P and
+/// Control+R, upstream's factors, pi and square root, are the desktop's
+/// Find, Print and Refresh (R23.9), and left to the window.
 pub(crate) fn display_control_signs() {
     let window = super::window(View::Scientific);
     let display = super::on(&window).display();
@@ -267,8 +269,6 @@ pub(crate) fn display_control_signs() {
         (Key::bracketleft, "\u{2308}"),
         (Key::bracketright, "\u{2309}"),
         (Key::i, "\u{207b}\u{b9}"),
-        (Key::p, "\u{3c0}"),
-        (Key::r, "\u{221a}"),
         (Key::u, "\u{b5}"),
         (Key::minus, "\u{207b}"),
         (Key::apostrophe, "\u{b0}"),
@@ -286,15 +286,14 @@ pub(crate) fn display_control_signs() {
         (true, "2\u{d7}10".to_owned())
     );
     assert_eq!(cursor_offset(&super::on(&window).equation()), 4);
-    assert_eq!(
-        after_key(&window, "12", Key::f, CONTROL),
-        (true, "2\u{d7}2\u{d7}3".to_owned())
-    );
     // A Control key of no sign is left to the view and the window.
-    assert_eq!(
-        after_key(&window, "2", Key::a, CONTROL),
-        (false, "2".to_owned())
-    );
+    for key in [Key::a, Key::f, Key::p, Key::r] {
+        assert_eq!(
+            after_key(&window, "2", key, CONTROL),
+            (false, "2".to_owned()),
+            "{key:?}"
+        );
+    }
     display.set_programming(true);
     assert_eq!(
         after_key(&window, "2", Key::o, CONTROL),

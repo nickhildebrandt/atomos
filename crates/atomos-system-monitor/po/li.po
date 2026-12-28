@@ -421,7 +421,7 @@ msgid "Quit"
 msgstr ""
 
 msgid "_Preferences"
-msgstr ""
+msgstr "_Prifferensies"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -654,11 +654,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -666,13 +666,13 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Ónthaudverdeiling"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"

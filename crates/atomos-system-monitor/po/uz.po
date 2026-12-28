@@ -137,7 +137,7 @@ msgid "_Properties"
 msgstr "_Xususiyatlar"
 
 msgid "_Memory Maps"
-msgstr ""
+msgstr "_Xotira xaritalari"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
@@ -380,7 +380,7 @@ msgid "%u:%02u.%02u"
 msgstr "%u:%02u:%02u"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klaviatura yorliqlari"
 
 msgid "translator-credits"
 msgstr "Baxrom Raxmatov"
@@ -476,7 +476,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Bekor qilish"
 
 msgid "Finished"
 msgstr ""
@@ -652,31 +652,31 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Jarayonlar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
-msgstr ""
+msgstr "Qidiruv"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
-msgstr ""
+msgstr "Yangilash"
 
 msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
-msgstr ""
+msgstr "Xususiyatlar"
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Xotira xaritalari"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Fayllarni oching"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

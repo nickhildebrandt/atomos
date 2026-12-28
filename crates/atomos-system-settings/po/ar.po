@@ -238,10 +238,10 @@ msgid "_Date &amp; Time"
 msgstr ""
 
 msgid "_Users"
-msgstr ""
+msgstr "_المستخدمين"
 
 msgid "_About"
-msgstr ""
+msgstr "_عنْ"
 
 msgid "Software Information"
 msgstr ""
@@ -303,7 +303,7 @@ msgid "Output"
 msgstr "المَخْرَج"
 
 msgid "_Output Device"
-msgstr ""
+msgstr "_جهاز إخراج"
 
 msgid "_Configuration"
 msgstr ""
@@ -312,13 +312,13 @@ msgid "O_utput Volume"
 msgstr ""
 
 msgid "_Balance"
-msgstr ""
+msgstr "_التوازن"
 
 msgid "Fad_e"
-msgstr ""
+msgstr "_التلاشي"
 
 msgid "_Subwoofer"
-msgstr ""
+msgstr "_سماعات كبيرة"
 
 msgid "Balance"
 msgstr "التوازن"
@@ -348,7 +348,7 @@ msgid "Input"
 msgstr "المَدخَل"
 
 msgid "_Input Device"
-msgstr ""
+msgstr "_جهاز إدخال"
 
 msgid "Con_figuration"
 msgstr ""
@@ -539,7 +539,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "_اختصارات لوحة المفاتيح"
 
 msgid "_Help"
 msgstr "م_ساعدة"
@@ -679,15 +679,19 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "البحث"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgid "Cancel Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "البحث"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
