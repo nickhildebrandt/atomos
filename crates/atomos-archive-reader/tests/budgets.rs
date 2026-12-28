@@ -97,7 +97,7 @@ use atomos_archive_manager_model::time::{Modified, Utc};
 use atomos_archive_read::tar::Reader;
 use atomos_archive_reader::decoding;
 use atomos_statistics::{BudgetSequence, Level, MOST_RUNS, Sample, Standing};
-use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_syscall::time::{ClockId, clock_elapsed};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::budget::held::{self, Count, processors_of, this_processor};
 use atomos_testkit::budget::{Absolute, Statistic};
@@ -875,12 +875,7 @@ fn own_process() -> Pid {
 /// The processor time the process `pid` has run, as the scheduler counts
 /// it.
 fn processor_time(pid: Pid) -> Duration {
-    let time = clock_gettime(ClockId::ProcessCpuTime(pid))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    Duration::new(
-        u64::try_from(time.tv_sec).unwrap_or(0),
-        u32::try_from(time.tv_nsec).unwrap_or(0),
-    )
+    clock_elapsed(ClockId::ProcessCpuTime(pid)).unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// Held by the test that measures: the tests of this file run side by

@@ -244,8 +244,8 @@ is taken away only by its holder, while it holds it, and a waiter that gets a
 lock whose name has gone since it opened it opens it anew -- so the
 collection, which takes away a name a day old only under the same lock,
 never takes one somebody holds or waits for. Two builds that keep the same
-key at once each write aside and rename into place; what is found is the one
-or the other, whole, and checked against its seal.
+key at once each write a file of their own and name it; what is found is the
+one or the other, whole, and checked against its seal.
 
 ### The acceptance tests' steps
 
@@ -319,7 +319,7 @@ Every way of not having something is the same answer — **a miss**:
 | | |
 | --- | --- |
 | A key that was never stored | The normal case |
-| An entry a crash left behind | Entries are written to a temporary file and renamed, so nobody reads one being written. They are not synced to the disk first, so a crash can leave one whose bytes did not all arrive: one cut short fails the length below, and any other fails the hash ([measurement 0018](../measurements/0018-a-walk-per-write.md)) |
+| An entry a crash left behind | Entries are written to a file of their own in their key's folder and renamed within it once whole, so nobody reads one being written -- a rename within a folder locks that folder alone, where a rename from the staging folder into it, as entries were moved until 2026-12-27, took the file system's one lock of such renames, which six builds at once queued on by the hundreds; and a file with no name (`O_TMPFILE`) linked into place cost more on XFS still, whose allocation group keeps every unnamed file on a list under one lock ([measurement 0459](../measurements/0459-a-stage-under-six-builds-at-once.md)). A feed, whose key is known only once it is whole, is written with no name in the staging folder and linked under its key. They are not synced to the disk first, so a crash can leave one whose bytes did not all arrive: one cut short fails the length below, and any other fails the hash ([measurement 0018](../measurements/0018-a-walk-per-write.md)) |
 | An entry from a version that wrote layers differently | The magic at the front says which version wrote it |
 | An entry whose length does not match what is there | A promise about what follows that the file does not keep |
 | An entry that does not match the hash noted for it | Every entry carries the hash atomos noted when it kept it ([Q-080](../QUESTIONS.md)), so a bit that flipped on the disk is a step that runs rather than a layer served. The hash is over each mebibyte and then over those, so that a layer of a few hundred megabytes is checked on every core |
@@ -779,9 +779,14 @@ is.
 entry is one file and taking it is one `unlink(2)`, which the system does
 whole or not at all; a reader that has it open reads it to its end. There
 is nothing to rename aside first. A write that never finished -- a crash, a
-killed build -- leaves its file in the staging directory, where nothing
-reads it, and a collection takes away what is a day old there, as it does a
-root's file a crash left half-written.
+killed build -- leaves a file under a name of its own, `writing-` and
+sixteen letters, which no key is and so nothing reads: beside its key, in
+its key's folder, where an entry is written whole and renamed within the
+folder; or in the staging directory, where a feed is written before its
+key is known -- there with no name at all where the file system has
+unnamed files, which the kernel takes away with its writer. A collection
+takes such a name away a day old, as it does a root's file a crash left
+half-written.
 
 **What lies beside the places is bounded too**, each by its own rule:
 

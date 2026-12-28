@@ -512,6 +512,29 @@ pub fn clock_gettime(clock: ClockId) -> Result<Timespec, Errno> {
     raw::time::clock_gettime(clockid(clock)).map(Timespec::of)
 }
 
+/// What `clock` has counted since its zero, as a length: the one way a
+/// clock is read as a [`Duration`] -- a process's or a thread's processor
+/// time, the time since the machine started.
+///
+/// # Errors
+///
+/// What [`clock_gettime`] answers; [`Errno::INVAL`] where the clock says
+/// a time before its zero, or nanoseconds of a second or more, which no
+/// clock is to say.
+pub fn clock_elapsed(clock: ClockId) -> Result<Duration, Errno> {
+    length_of(clock_gettime(clock)?).ok_or(Errno::INVAL)
+}
+
+/// `read` as a length from its clock's zero: none before it, or with
+/// nanoseconds of a second or more.
+fn length_of(read: Timespec) -> Option<Duration> {
+    let seconds = u64::try_from(read.tv_sec).ok();
+    let nanoseconds = u32::try_from(read.tv_nsec)
+        .ok()
+        .filter(|nanoseconds| *nanoseconds < 1_000_000_000);
+    Some(Duration::new(seconds?, nanoseconds?))
+}
+
 /// `clock_settime(2)`: `clock` set to `time` -- of the four, only
 /// [`ClockId::Realtime`] may be.
 ///
@@ -885,14 +908,10 @@ mod tests {
         let before = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("after 1970");
-        let now = super::clock_gettime(ClockId::Realtime).expect("read");
+        let now = read(ClockId::Realtime);
         let after = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("after 1970");
-        let now = Duration::new(
-            now.tv_sec.cast_unsigned(),
-            u32::try_from(now.tv_nsec).expect("below a second"),
-        );
         assert!(
             before <= now && now <= after,
             "{before:?} {now:?} {after:?}"
@@ -908,11 +927,34 @@ mod tests {
 
     /// What a clock reads, as a span from its zero.
     fn read(clock: ClockId) -> Duration {
-        let now = super::clock_gettime(clock).expect("read");
-        Duration::new(
-            now.tv_sec.cast_unsigned(),
-            u32::try_from(now.tv_nsec).expect("below a second"),
-        )
+        super::clock_elapsed(clock).expect("read")
+    }
+
+    #[test]
+    fn a_clock_read_as_a_length_is_its_seconds_and_nanoseconds_or_refused() {
+        // Technique: example and boundary values -- every clock read as a
+        // length, and the readings no clock is to give. Oracle:
+        // clock_gettime(2)'s own reading, which the length never falls
+        // short of, and timespec's range (nanoseconds below 10^9).
+        for clock in [ClockId::Monotonic, ClockId::Boottime, ClockId::Realtime] {
+            let before = super::clock_gettime(clock).expect("read");
+            let length = super::clock_elapsed(clock).expect("read");
+            assert!(
+                length.as_secs() >= before.tv_sec.cast_unsigned(),
+                "{length:?} {before:?}"
+            );
+        }
+        let own = ClockId::ThreadCpuTime(crate::thread::gettid().expect("own"));
+        assert!(super::clock_elapsed(own).expect("read") > Duration::ZERO);
+        // Boundaries: a time before the zero, and nanoseconds of a whole
+        // second or more, are no length; the last nanosecond below one is.
+        assert_eq!(super::length_of(length(-1, 0)), None);
+        assert_eq!(super::length_of(length(0, -1)), None);
+        assert_eq!(super::length_of(length(3, 1_000_000_000)), None);
+        assert_eq!(
+            super::length_of(length(3, 999_999_999)),
+            Some(Duration::new(3, 999_999_999))
+        );
     }
 
     #[test]

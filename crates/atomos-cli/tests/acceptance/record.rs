@@ -938,6 +938,45 @@ fn each_step_took_what_its_line_said(
             "{name}: {microseconds} microseconds, its line said {time}"
         );
     }
+    // What each of the engine's stages spent besides its time, where it
+    // ran: the processor time of the build's process at least -- carried
+    // from the engine's watch to the place on the route it says -- and no
+    // such figure on a step of the command's own, before the engine's
+    // first stage or after its last.
+    //
+    // The engine's stages lie together: from its first fetch to its last
+    // that writes (`output`, the unified kernel image's) -- the command's
+    // own that writes, moving the outputs into place, comes after the
+    // record's line, which the times end before.
+    let of = |phases: &'static [&'static str]| {
+        move |timing: &atomos_json::Value| phases.contains(&timing["phase"].as_str().unwrap_or(""))
+    };
+    let first = durations
+        .iter()
+        .position(of(&["fetch"]))
+        .expect("the engine's stages");
+    let last = durations
+        .iter()
+        .rposition(of(&["fetch", "step", "assemble", "pack", "boot", "output"]))
+        .expect("the engine's stages");
+    for (place, timing) in durations.iter().enumerate() {
+        let name = &timing["step"];
+        let spent = &timing["spent"];
+        if !(first..=last).contains(&place) {
+            assert!(spent.is_null(), "{name}, the command's own, spent {spent}");
+        } else if timing["outcome"] == "ran" {
+            for figure in [
+                "user_microseconds",
+                "system_microseconds",
+                "programs_microseconds",
+            ] {
+                assert!(
+                    spent[figure].is_u64(),
+                    "{name} ran, and spent {spent}: no {figure}"
+                );
+            }
+        }
+    }
     let planned: Vec<_> = durations
         .iter()
         .filter(|timing| timing["phase"] == "step")
@@ -967,12 +1006,19 @@ fn each_step_took_what_its_line_said(
 /// of the plan has exactly one time in `durations`, under the key its row
 /// in `steps` carries, its outcome the row's -- `cached` where its result
 /// came from the cache, which has no `cost` -- and no field but
-/// `durations` carries a time on the clock.
+/// `durations` carries a time on the clock. A step's `cost` and its
+/// stage's `spent` are each measured at one place -- the sandbox's reap and
+/// the engine's watch -- and the steps' programs are held within their
+/// stages', each and all together (the coordinator's ruling of
+/// 2026-12-29).
 fn one_clock(
     manifest: &atomos_json::Value,
     durations: &[atomos_json::Value],
     steps: &[atomos_json::Value],
 ) {
+    // What the steps that ran spent of the processor in their programs,
+    // and what their stages counted of the build's programs.
+    let mut ran = (0_u64, 0_u64);
     for step in steps {
         let key = &step["key"];
         let under: Vec<&atomos_json::Value> = durations
@@ -994,7 +1040,34 @@ fn one_clock(
             "{key}"
         );
         assert_eq!(step.get("cost").is_none(), cached, "{step}");
+        // The step's programs, as the sandbox reaped them (`cost`), are
+        // work its stage had done for it: within what the stage's watch
+        // counted of the build's programs (`spent`), less what /proc's
+        // hundredths drop of each count read -- two ticks a reading, at
+        // each end of the stage.
+        if let (Some(programs), Some(stage)) = (
+            step["cost"]["processor_microseconds"].as_u64(),
+            timing["spent"]["programs_microseconds"].as_u64(),
+        ) {
+            ran.0 += programs;
+            ran.1 += stage;
+            assert!(
+                programs <= stage + TICKS_A_STAGE,
+                "{key}: its programs {programs} us, its stage's {stage} us"
+            );
+        }
     }
+    // And the steps together within their stages together.
+    let steps_counted = steps
+        .iter()
+        .filter(|step| step["cost"]["processor_microseconds"].is_u64())
+        .fold(0_u64, |counted, _| counted + 1);
+    assert!(
+        ran.0 <= ran.1 + TICKS_A_STAGE * steps_counted,
+        "the steps' programs {} us, their stages' {} us",
+        ran.0,
+        ran.1
+    );
     assert_eq!(
         durations
             .iter()
@@ -1011,6 +1084,10 @@ fn one_clock(
         "a time on the clock outside `durations`"
     );
 }
+
+/// What `/proc`'s counts in hundredths of a second may drop of a stage's
+/// programs, in microseconds: two ticks at each of its two readings.
+const TICKS_A_STAGE: u64 = 40_000;
 
 /// The fields below `value`, at `path`, that carry a time on the clock --
 /// microseconds, seconds or an elapsed time, but a processor's -- outside

@@ -1314,17 +1314,14 @@ fn round_trip_error(client: &mut UnixStream, callback: u32) -> Option<(u32, Stri
 }
 
 /// The processor time the main thread of the process `process` used, the
-/// compositor's thread that dispatches its clients: the first field of
-/// `/proc/<pid>/schedstat`, in nanoseconds.
+/// compositor's thread that dispatches its clients: its `schedstat`, as the
+/// shared reader of it reads it.
 fn processor_time(process: u32) -> Duration {
     let read =
         std::fs::read_to_string(format!("/proc/{process}/schedstat")).expect("its schedstat");
-    Duration::from_nanos(
-        read.split_whitespace()
-            .next()
-            .and_then(|nanoseconds| nanoseconds.parse().ok())
-            .expect("its run time"),
-    )
+    atomos_syscall_process::accounting::Scheduled::said(&read)
+        .expect("its run time")
+        .ran
 }
 
 /// The pid of the tests' process, which every client of theirs is.
