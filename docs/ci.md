@@ -1123,12 +1123,14 @@ networks, so no build is refused for it. This is the bench's stand-in for
 the assistant's commands (roadmap M3.61) -- `--set`, `--acknowledge`,
 `--secret <entry>=-` -- which its writes become once they land.
 
-**What is not measured yet.** `office-test` waits for roadmap M3.198: the
-office's machines name no socket, and `atomos test` of a machine of a
-project builds every machine of it with the one settings file given, so
-that its test world cannot wire them -- the gateway's settings are refused
-for the file server, and the file server, given none, has no card its
-image knows. It is listed in every run and said as not measured, never as
+**What is not measured yet.** `office-test` waits for roadmap M15.145: the
+office's machines name no socket, and the bench builds and tests them
+without the settings files that bind each -- which `atomos build` and
+`atomos test` take for each machine of a project since M3.198, each file
+going to the machine its `hostname` names, and the bench's measures take
+one for each machine once M15.145 is done -- so that the gateway, tested,
+has no card its image knows. It is
+listed in every run and said as not measured, never as
 passed or left out; it changes no exit status, and is written to
 `outstanding.tsv` with its row. The scenarios' own test holds every such
 entry to a row of the roadmap that is not done and turns red once it is,
@@ -1314,7 +1316,7 @@ allows holds `main`, and each row is the owner's to consent to (Q-322):
 
 A scenario that waits for a row of the roadmap is said as a skip of its
 own, `bench: <scenario> not measured until <row>: <why>` -- today
-`office-test`, until M3.198, and the images' quantities no scenario can
+`office-test`, until M15.145, and the images' quantities no scenario can
 measure yet (below) -- as the release tier's outstanding stage says
 what is not built yet.
 
@@ -1342,7 +1344,7 @@ M22.165).
 | The size | every cold build: `bytes:<machine>`, the bytes of the UKI and of each part of the image beside it -- the boot loader, the system image and its verity partition -- that the run wrote, the images in the run's copy of the project removed before it so that what its seed built is not counted | said |
 | Databases | awaited, `databases`: a fixed workload of atomos's own against a project's PostgreSQL, the processor time a transaction gated, until roadmap M5.9 runs PostgreSQL | -- |
 | Web services | awaited, `web-services`: a fixed corpus of requests to a served workload, the processor time a request gated, requests a second and their latency's percentiles said, until M5.87 runs a workload (the reverse proxy's plans are superseded, M1.4) | -- |
-| Input and output | awaited, `pool-io`: sequential and random reads and writes on a machine's pool, the processor time a mebibyte gated, until M3.198 lets the bench test a machine with a pool | -- |
+| Input and output | awaited, `pool-io`: sequential and random reads and writes on a machine's pool, the processor time a mebibyte gated, until M15.145 lets the bench bind each machine of a project by its own settings file, as a machine with a pool, an installed one, is bound | -- |
 | Network | awaited, `network`: throughput and round trips over virtio between two guests, the processor time a mebibyte gated, until M0.437 wires two guests by the kernel in a network namespace of the run's own -- through `atomos test`'s switch in user space a throughput would measure the switch | -- |
 
 A run of a test whose machine's start cannot be read -- no console
@@ -1427,8 +1429,9 @@ and why:
   the rule that a median above the least change three runs in a row is said
   even where no interval is; each run's peak memory, in a scope of its own; the
   stage held back while another tier boots machines on the VM; and the
-  office gateway's test, which waits for each machine's own settings in a
-  project's test (M3.198; the lobby's kiosk is tested in its place).
+  office gateway's test, which waits for the bench to bind each machine of a
+  project by its own settings file (M15.145; the lobby's kiosk is tested in
+  its place).
 - **The keys** of the examples' machines are made by `openssl`, as `atomos
   init` makes them, not by atomos's own code: the CI's driver links neither
   the engine nor any C library (decision 0200), and a key the product
