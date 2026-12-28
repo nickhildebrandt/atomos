@@ -38,6 +38,7 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::facility::Made;
 use atomos_modulekit::packages::Variant;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_statistics::Sample;
 use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -211,10 +212,17 @@ fn status_in(path: &Path) -> Rootfs {
     panic!("{} holds no dpkg database", path.display());
 }
 
-/// The median of `times`.
-fn median(times: &mut [Duration]) -> Duration {
-    times.sort();
-    times[times.len() / 2]
+/// The median of `times`, by the one definition of a median
+/// ([`Sample::median`]), to the nanosecond.
+fn median(times: &[Duration]) -> Duration {
+    let nanoseconds: Vec<i64> = times
+        .iter()
+        .map(|time| i64::try_from(time.as_nanos()).expect("nanoseconds within i64"))
+        .collect();
+    let median = Sample::of_integers(&nanoseconds)
+        .expect("a round or more")
+        .median_rounded();
+    Duration::from_nanos(u64::try_from(median).expect("a time no less than nought"))
 }
 
 #[expect(
@@ -312,7 +320,7 @@ fn an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed() {
             std::fs::remove_dir_all(&store).expect("removed");
             std::fs::remove_dir_all(&kept).expect("removed");
         }
-        for (what, all) in &mut times {
+        for (what, all) in &times {
             table.push(format!("| {variant} | {what} | {:.1?} |", median(all)));
         }
     }

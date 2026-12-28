@@ -23,6 +23,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one definition of a quantile a read back's measured percentiles are
+# said in (decision 0343).
+atomos-statistics = { workspace = true }
 # The limit of open descriptors lowered, so that read backs find none to
 # spare, where a process's limits are (decision 0200).
 atomos-syscall-process = { workspace = true }

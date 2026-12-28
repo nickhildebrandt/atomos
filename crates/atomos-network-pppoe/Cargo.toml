@@ -37,6 +37,9 @@ thiserror = { workspace = true }
 # that reaches it.
 atomos-provider-simulator = { workspace = true }
 atomos-qemu = { workspace = true }
+# The one definition of a median the measured renewals are said in
+# (decision 0343).
+atomos-statistics = { workspace = true }
 # The packet sockets the interoperability measurement drives the client
 # over, on a real card.
 atomos-syscall = { workspace = true }
