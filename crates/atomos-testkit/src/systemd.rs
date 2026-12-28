@@ -57,6 +57,26 @@ pub fn verify<P: AsRef<Path>>(units: &[P]) -> Vec<OsString> {
     verified(crate::oracle::words("env"), units)
 }
 
+/// The command line that asks `systemd-analyze verify` of `units` -- unit
+/// files of a machine an image runs, each named by its path -- on that
+/// machine itself, where a test lays it in a unit of its own: there the
+/// machine's units are the image's, looked up where systemd looks them up
+/// as it runs them, and the program the image's. In the C locale -- the
+/// unit's `Environment=`, as a unit's command line sets none -- with no
+/// manual page looked for: what it says is what a test reads.
+#[must_use]
+pub fn verify_on_the_machine<P: AsRef<Path>>(units: &[P]) -> Vec<OsString> {
+    let mut argv: Vec<OsString> = [VERIFIER, "verify", "--man=no"]
+        .map(OsString::from)
+        .to_vec();
+    argv.extend(
+        units
+            .iter()
+            .map(|unit| unit.as_ref().as_os_str().to_owned()),
+    );
+    argv
+}
+
 /// The verifier, by the path the image installs it at: never a name
 /// looked up on a `PATH` whose first directories the environment does not
 /// cover (decision 0077).
@@ -88,7 +108,21 @@ mod tests {
     use std::ffi::OsString;
     use std::path::Path;
 
-    use super::{verified, verify};
+    use super::{verified, verify, verify_on_the_machine};
+
+    #[test]
+    fn on_the_machine_the_command_names_the_program_by_its_path_and_the_units_last() {
+        assert_eq!(
+            verify_on_the_machine(&[Path::new("/etc/systemd/system/one.service")]),
+            [
+                "/usr/bin/systemd-analyze",
+                "verify",
+                "--man=no",
+                "/etc/systemd/system/one.service",
+            ]
+            .map(OsString::from)
+        );
+    }
 
     #[test]
     fn the_command_names_the_vendor_directory_alone_and_the_units_last() {

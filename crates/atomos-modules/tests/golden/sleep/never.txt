@@ -46,9 +46,9 @@ PrivatePIDs=yes
 StateDirectory=atomos-power
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/notify
-BindReadOnlyPaths=-/run/dbus
-BindReadOnlyPaths=-/run/systemd/sessions
-BindReadOnlyPaths=-/run/systemd/users
+BindReadOnlyPaths=/run/dbus
+BindReadOnlyPaths=/run/systemd/sessions
+BindReadOnlyPaths=/run/systemd/users
 ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile
 
 # Decided by atomos, not by the service (§12).

@@ -1523,7 +1523,10 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
 /// (`Root::local_sockets`). The manager's notify socket where systemd
 /// waits for the service to say it is ready ([`Kind::Notify`]); the bus's
 /// directory where its case acts on the manager over the bus
-/// (`Root::acts_on_the_manager`); and what its caller shows.
+/// (`Root::acts_on_the_manager`), which must be there as it starts -- a
+/// service that starts before the bus's socket is made has it made for it
+/// by its module, and waits for that (decision 0327 as amended
+/// 2026-12-28); and what its caller shows.
 pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
     let program = &service.program;
     let case = match program.user {
@@ -1537,9 +1540,13 @@ pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
         needed: true,
         ..Shown::read(NOTIFY_SOCKET)
     });
-    let bus = case
-        .and_then(Root::acts_on_the_manager)
-        .map(|_| Shown::read(BUS_DIRECTORY));
+    // Never left out: a bind is made once, as the service starts, and a
+    // directory missing then would be missing for the service's life, its
+    // bus never there for it (decision 0327 as amended 2026-12-28).
+    let bus = case.and_then(Root::acts_on_the_manager).map(|_| Shown {
+        needed: true,
+        ..Shown::read(BUS_DIRECTORY)
+    });
     Some(
         notify
             .into_iter()
