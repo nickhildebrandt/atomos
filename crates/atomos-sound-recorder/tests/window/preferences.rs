@@ -7,6 +7,7 @@
 //! folder as a person sees them.
 
 use adw::prelude::*;
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::ran_for;
 use atomos_desktop_testkit::{accessibility, layout, picture};
@@ -335,14 +336,12 @@ fn relocated() {
     assert!(!preferences.reset_button().is_visible());
     // The chooser, GTK's own without a portal: dismissed, nothing changes.
     super::part::<gtk::Button>(&preferences, "choose_folder").emit_clicked();
-    drained();
-    let chooser = gtk::Window::list_toplevels()
-        .into_iter()
-        .filter_map(|toplevel| toplevel.downcast::<gtk::Window>().ok())
-        .find(|toplevel| toplevel.title().as_deref() == Some("Recordings Folder"))
-        .unwrap_or_else(|| panic!("no folder chooser"));
-    chooser.close();
-    drained();
+    let chooser = Chooser::only();
+    assert_eq!(
+        chooser.window().title().as_deref(),
+        Some("Recordings Folder")
+    );
+    chooser.answered(gtk::ResponseType::DeleteEvent);
     preferences.folder_chosen(Err(glib::Error::new(
         gtk::DialogError::Dismissed,
         "dismissed",
