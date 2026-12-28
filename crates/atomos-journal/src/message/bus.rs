@@ -272,4 +272,37 @@ messages! {
         remedy: "Nothing: the entry marks a reload.",
         finding: None,
     };
+
+    /// A rule of the bus's configuration was read and set aside.
+    BUS_POLICY_SET_ASIDE = Message {
+        id: 0x487e_c307_14f7_40d8_8244_4aeb_1534_3cce,
+        name: "bus-policy-set-aside",
+        subject: "A rule of the bus's configuration was set aside",
+        explanation: "The launcher compiles the bus's policy from its \
+                      configuration files as it starts and as it is asked to \
+                      read them again. A rule it read does not hold on this \
+                      machine and was set aside: a `<limit>`, as a \
+                      connection's budget is its bus's kind's (decision 0240), \
+                      or the `<policy>` of a user or a group the machine does \
+                      not have. The entry names the file, the line and the \
+                      rule; the rest of the policy holds.",
+        remedy: "Nothing, where the rule is a package's and its user or group \
+                 is not installed. Remove a rule of your own that the entry \
+                 names.",
+        finding: None,
+    };
+
+    /// The bus's policy, compiled again, did not compile, and the bus kept
+    /// the one it had.
+    BUS_POLICY_NOT_TAKEN = Message {
+        id: 0x58a3_8800_43ed_4b8a_8c97_22e7_6e93_a43d,
+        name: "bus-policy-not-taken",
+        subject: "The bus's policy, compiled again, was not taken",
+        explanation: "A caller asked the bus to read its configuration again, \
+                      and the policy did not compile, for the reason the entry \
+                      says. The bus keeps the policy it had, and the caller is \
+                      told so.",
+        remedy: "Mend the configuration file the entry names, and ask again.",
+        finding: None,
+    };
 }

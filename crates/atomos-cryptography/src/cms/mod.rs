@@ -240,7 +240,7 @@ fn digest_of(digest: Digest, bytes: &[u8]) -> Vec<u8> {
         Digest::Sha384 => crate::digest::Sha2::Sha384,
         Digest::Sha512 => crate::digest::Sha2::Sha512,
     }
-    .of(bytes)
+    .of(crate::digest::SignatureFormat::Cms, bytes)
 }
 
 /// The object identifier a `SignerInfo` written here names `algorithm` by.

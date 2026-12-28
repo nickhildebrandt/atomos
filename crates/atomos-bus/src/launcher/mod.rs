@@ -70,7 +70,8 @@ use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_journal::message::bus::{
     BUS_BROKER_ENDED, BUS_CONTROLLER_FAILED, BUS_NAME_NOT_STARTED, BUS_NAME_STARTED,
     BUS_NAME_STARTING, BUS_NAMES_LEFT_OUT, BUS_NOT_STARTED, BUS_POLICY_COMPILED_AGAIN,
-    BUS_PROCESSES_HIDDEN, BUS_SERVED, BUS_STARTED_WRONGLY, BUS_STOPPED,
+    BUS_POLICY_NOT_TAKEN, BUS_POLICY_SET_ASIDE, BUS_PROCESSES_HIDDEN, BUS_SERVED,
+    BUS_STARTED_WRONGLY, BUS_STOPPED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -499,7 +500,11 @@ fn prepared(
 /// What the compiler set aside, each said to `journal`.
 fn said_aside(journal: &mut dyn Journal, set_aside: &[SetAside]) {
     for aside in set_aside {
-        say(journal, Priority::Notice, &aside.to_string());
+        journal.say(
+            Priority::Notice,
+            &BUS_POLICY_SET_ASIDE,
+            format_args!("{aside}"),
+        );
     }
 }
 
@@ -797,10 +802,10 @@ impl Supervised<'_> {
             Ok(compiled) => compiled,
             Err(why) => {
                 let why = atomos_error::said(&why);
-                say(
-                    self.journal,
+                self.journal.say(
                     Priority::Error,
-                    &format!(
+                    &BUS_POLICY_NOT_TAKEN,
+                    format_args!(
                         "the bus's policy, compiled again as {asker} asked, is not taken, and \
                          the bus keeps the one it has: {why}"
                     ),
