@@ -1,0 +1,10 @@
+# The release of libwacom whose archive data/libwacom.tar.xz is: its version,
+# where libwacom publishes its archive, and the archive's SHA-256 as GitHub
+# publishes it beside the release (its signature, by the release manager's key
+# 3C2C43D9447D5938EF4551EBE23B7E70B467F0BF, was checked by hand when it was
+# fetched on 2026-12-28). `cargo xtask tablets <archive>` checks an archive
+# against this digest before it lays it in the tree, and tests/carried.rs
+# before it reads a file of it; a new release is this row changed by hand,
+# then that step, then the tables written again.
+# columns:	release	place	published
+2.20.1	https://github.com/linuxwacom/libwacom/releases/download/libwacom-2.20.1/libwacom-2.20.1.tar.xz	1749b71f2df795ed4823ff42bb1c46bc98a67d82db6450030736e5a404d75c47

@@ -793,6 +793,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-drawing-tablets"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-entry",
+ "atomos-output",
+ "atomos-version",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
@@ -1174,6 +1184,7 @@ dependencies = [
  "atomos-dns",
  "atomos-doc-model",
  "atomos-document-scanner-model",
+ "atomos-drawing-tablets",
  "atomos-dyndns",
  "atomos-ecosystem",
  "atomos-elf",

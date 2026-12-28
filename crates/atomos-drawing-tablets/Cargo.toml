@@ -1,0 +1,71 @@
+[package]
+name = "atomos-drawing-tablets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The drawing tablets' facts: libwacom's descriptions of tablets and styli, read by the one key-file reader out of the release's archive the crate carries, compiled in as a generated database, a device matched as libwacom matches one, and what libinput gave of them through libwacom -- a pad's groups, modes and buttons, a stylus's buttons, axes and eraser -- given without libwacom and GLib, with the hardware database and libinput's quirks an image installs beside libinput written of it, and the group udev gives a tablet's pen and touch by the crate's program in place of libinput's helper"
+
+[package.metadata.atomos]
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): atomos-tablet-group, which udev starts
+# (installed/80-atomos-tablet-group.rules), not carried until
+# 01-desktopbase installs it and its rule.
+carried = false
+domain = "foundation"
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "generated"
+
+# The release whose archive the database and the quirks are generated
+# from (data/libwacom.release, data/libwacom.tar.xz); the upstream watch
+# reads libwacom's tags for a newer one.
+[[package.metadata.atomos.origin.upstream]]
+licence = "HPND-sell-variant"
+name = "libwacom"
+source = "git+https://github.com/linuxwacom/libwacom"
+version = "2.20.1"
+
+[[bin]]
+name = "atomos-tablet-group"
+path = "src/main.rs"
+
+[dependencies]
+# The one reader of the key files the freedesktop.org specifications and
+# libwacom write (decision 0342).
+atomos-desktop-entry = { workspace = true }
+# The group's line written as every tool writes its answer, ending as it
+# ends where udev stopped reading (CONTRIBUTING §6b).
+atomos-output = { workspace = true }
+# What atomos-tablet-group says to `--version`, as every atomos program
+# says it (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The release's archive, which the generator reads the files out of,
+# decompressed: atomos's one decoder of xz.
+atomos-archive-decoder = { workspace = true }
+# And read as the tar it is: atomos's one reader of tar.
+atomos-archive-read = { workspace = true }
+# The release's archive held to the SHA-256 libwacom published for it
+# (§4: OpenSSL's, the one cryptography library).
+atomos-cryptography = { workspace = true }
+# A refusal said whole where a test reports it (§5d rule 39).
+atomos-error = { workspace = true }
+# The generated database held to what its generator writes, and the
+# property tests' one configuration (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A digest written as `sha256sum` writes it.
+hex = { workspace = true }
+# A match and a stylus written from any parts and read back, and the
+# lookups held to their order over any device (§7).
+proptest = { workspace = true }
+# The directory of its own the oracle test builds libwacom in.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
