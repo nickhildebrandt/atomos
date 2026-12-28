@@ -420,6 +420,19 @@ impl Group {
             .map_err(|source| Error::Uncounted { path, source })
     }
 
+    /// What this group and those beneath it hold, in bytes, as its
+    /// `memory.current` says: what the kernel could take back counted in.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read -- `ENOENT` in a group
+    /// without the controller --, [`Error::Uncounted`] where it is no count
+    /// of bytes.
+    pub fn memory_current(&self) -> Result<u64, Error> {
+        let path = self.0.join("memory.current");
+        memory_peak::read(&read(&path)?).map_err(|source| Error::Uncounted { path, source })
+    }
+
     /// What this group and those beneath it hold that the kernel cannot
     /// take back at once, in bytes: `memory.current` less what its
     /// `memory.stat` says it can ([`memory_stat::reclaimable`]) -- the
@@ -434,9 +447,7 @@ impl Group {
     /// [`Error::MemoryStatUnread`] where `memory.stat` says none of what
     /// the kernel takes back.
     pub fn memory_held(&self) -> Result<u64, Error> {
-        let path = self.0.join("memory.current");
-        let current =
-            memory_peak::read(&read(&path)?).map_err(|source| Error::Uncounted { path, source })?;
+        let current = self.memory_current()?;
         let path = self.0.join("memory.stat");
         let reclaimable = memory_stat::reclaimable(&read(&path)?)
             .map_err(|source| Error::MemoryStatUnread { path, source })?;
@@ -812,6 +823,7 @@ mod tests {
              inactive_file 16338944\nactive_file 18542592\nunevictable 0\n\
              slab_reclaimable 194557800\n",
         );
+        assert_eq!(gate.memory_current().expect("read"), 242_598_453_248);
         assert_eq!(gate.memory_held().expect("read"), 242_369_013_912);
         let left = gate.memory_left().expect("read").expect("bound");
         assert_eq!(left, 854_288_232);

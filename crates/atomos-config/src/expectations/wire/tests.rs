@@ -1341,6 +1341,29 @@ fn a_refusing_breaker_is_its_scripts_and_the_refusal_it_provokes() {
     assert!(write(&[claim(Check::NothingDenied)]).ends_with("\tnothing-denied\n"));
 }
 
+/// Verifies: REQ-BOOT-222. Technique: partition. Oracle: specification.
+#[test]
+fn an_attack_says_what_its_attacker_is_watched_for_second_as_the_document_writes_it() {
+    // Decision 0152, amended 2026-12-27: after what it takes, an attack
+    // says what the daemon watches its attacker for, in its word; the
+    // oracle is docs/boot/testd.md's table.
+    use atomos_test_world::answer::{Overrun, Takes};
+    for (overrun, word) in [
+        (Overrun::Unwatched, "unwatched"),
+        (Overrun::Slice, "slice"),
+        (Overrun::Tasks, "tasks"),
+    ] {
+        assert!(
+            write(&[claim(Check::Attack {
+                takes: Takes::Workload,
+                overrun,
+                argv: vec!["true".to_owned()],
+            })])
+            .ends_with(&format!("\tattack\tworkload\t{word}\ttrue\n"))
+        );
+    }
+}
+
 #[test]
 fn the_devices_translated_claim_is_its_kind_alone() {
     // Oracle: docs/boot/testd.md's `devices-translated`, which takes no
@@ -1356,14 +1379,15 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
     // taken (the workload alone, the voter) and over the breakers that
     // take it and that do not. Oracle: docs/boot/testd.md's table and its
     // breakers file.
-    use atomos_test_world::answer::Takes;
+    use atomos_test_world::answer::{Overrun, Takes};
     for (takes, word) in [(Takes::Workload, "workload"), (Takes::Voter, "voter")] {
         assert!(
             write(&[claim(Check::Attack {
                 takes,
+                overrun: Overrun::Unwatched,
                 argv: vec!["timeout".to_owned(), "420".to_owned()],
             })])
-            .ends_with(&format!("\tattack\t{word}\ttimeout\t420\n"))
+            .ends_with(&format!("\tattack\t{word}\tunwatched\ttimeout\t420\n"))
         );
     }
     let breaking = |breaker: Breaker| {
@@ -2069,6 +2093,7 @@ fn asked_of_a_command() -> Vec<Check> {
         Check::CommandSucceeds { argv: Vec::new() },
         Check::Attack {
             takes: atomos_test_world::answer::Takes::Workload,
+            overrun: atomos_test_world::answer::Overrun::Unwatched,
             argv: Vec::new(),
         },
         Check::CommandRefused {

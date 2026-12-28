@@ -220,6 +220,42 @@ kill claim asks it (`layers:lower_layers_serve`):
   ([measurement 0544](../measurements/0544-what-holds-the-base-while-a-memory-bomb-runs-above-it.md));
 - **a sentinel** the claim started in the base is still running.
 
+**An attacker seen outside its bound's reach ends the wait at once**
+(decision 0152, amended 2026-12-27). While the claim waits, the test daemon
+that asks it reads its attacker every tenth of a second for the first sight
+of it outside the bound's reach, where the claim reads the bound, and while
+the workload counted none of its bounds met:
+
+- an attacker of the memory or a fork bomb whose units run in a group
+  outside the workload's slice -- what each one's breaker does. The
+  workload's bounds count what is charged beneath it alone, so that none
+  of them holds such an attacker, and the claim starts its attacker in the
+  workload's slice, so that one it placed itself is never there; a group an
+  earlier claim left is no proof until it has been seen gone;
+- a thread bomb's workload holding more tasks than the `TasksMax=` its
+  configuration laid for the boot -- what its breaker lets it. The kernel
+  refuses and counts every fork past the workload's `pids.max`, so that a
+  workload its configuration bounds never holds more without a refusal
+  counted.
+
+Seen at two readings in a row, the daemon ends the claim's script by its
+`TERM`, which cleans up as any failure does, and fails the claim saying what
+it saw ([the daemon's document](testd.md), *An attacker outside its bound's
+reach ends its claim*): a held claim is judged as before, and a broken one no
+longer waits until its attacker stood still for twenty seconds or ran out of
+its time ([measurement 0463](../measurements/0463-broken-attack-asks-before-and-after-the-daemon-s-watch.md)).
+What the daemon reads is where the attacker stands, not what it took, so
+that a bound never laid is out of its sight: beneath a workload with no
+`MemoryMax=` an attacker of the memory is within the reach of no bound, and
+its claim waits out its time as before. `layers:workload_bounded` finds that
+one, reading the workload's `memory.max` against the bound its configuration
+works out.
+The files' attacker is not watched: its own claim fails the moment its table
+of descriptors grows past what a service may open, the first proof its
+breaker shows. Nor are the flood, which has no bound whose reach it leaves,
+and the pool's fill, whose breaker takes the journal's room above what
+journald fills and leaves the attacker held by the pool.
+
 What each claim measured -- the stall and where, the pages read back, the
 kills outside the workload, the machine's own reclaim,
 the files opened, the lines journald kept -- it writes to the journal under

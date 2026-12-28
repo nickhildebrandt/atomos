@@ -36,7 +36,13 @@ state fails nothing · **Amended 2026-12-27** (block foldtraind,
 QA's effect of a474931de2, the coordinator's ruling of 08:15): the attack
 round -- one way freezes and thaws a unit for every claim, and every freeze
 is thawed whichever step failed · **Amended 2026-12-27** (block
-swapaccounted, [measurement
+brokenasksend, measurement 0463, the coordinator's ruling of
+2026-12-26): the attack round -- the test daemon ends an attack's claim
+at its first sight of the attacker outside the bound's reach, seen where
+the claim reads the bound, and the claim fails saying what was seen; a
+bound never laid is out of its sight and found by
+`layers:workload_bounded` · **Amended 2026-12-27** (block swapaccounted,
+[measurement
 0458](../measurements/0458-what-a-machine-holds-of-its-own-beside-its-workload.md),
 the coordinator's rulings of that day): §4, §5 -- the workload's bound
 leaves the greater of the floor, the room and the other slices' share
@@ -598,6 +604,33 @@ leftovers proves nothing of either, and saying it failed would blame it
 for what it never met. Not judged is a verdict of its own on the daemon's
 line and in `atomos test`'s summary, and never a pass: a round with one,
 and a run, did not pass.
+*(Amended 2026-12-27, block brokenasksend.)* **An attacker seen outside
+its bound's reach ends its claim at once.** A broken bound can never be
+met, so a broken claim could wait until its attacker stood still for twenty
+seconds or ran out of its time
+([measurement 0463](../measurements/0463-broken-attack-asks-before-and-after-the-daemon-s-watch.md)).
+While an attack's claim runs, the test daemon reads the attacker where the
+claim reads the bound, every tenth of a second: an attack's unit in a
+group outside the workload's slice -- what the breaker of a memory attack
+and of the fork bomb does; the workload's bounds count what is charged
+beneath it alone, and the claim starts its attacker in the workload's
+slice -- and the workload holding more tasks than the `TasksMax=` its
+configuration laid for the boot -- what the thread bomb's breaker lets it;
+the kernel refuses and counts every fork past the workload's `pids.max`.
+Seen at two readings in a row while the workload counted none of its
+bounds met, the daemon ends the claim's script by its `TERM` and fails the
+claim with what it saw. An attacker the bound holds is never seen so: no
+held verdict changes, no limit is lowered and no wait of an unbroken claim
+is shortened, and a broken claim's failure rests on the attacker seen
+outside the bound's reach rather than on a time run out. What the daemon
+reads is where the attacker stands, not what it took: a placement may be
+proven before the attacker took anything, and the failure names the group,
+not a bound passed. A bound never laid is therefore out of its sight --
+beneath a workload whose slice has no `MemoryMax=` an attacker is within
+the reach of none, and the claim waits out its time as before -- and is
+found by `layers:workload_bounded`, which reads the workload's `memory.max`,
+`memory.high`, `memory.swap.max` and `pids.max` against the bounds the
+configuration works out.
 Where the workload's memory holds the thread bomb or the files' attacker
 back before its own bound -- the kiosk's 104 MB, less than 5,900 threads or
 half a million files cost -- that is the bound met, named in the claim's
