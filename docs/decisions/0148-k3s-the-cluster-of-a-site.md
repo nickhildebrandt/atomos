@@ -341,8 +341,10 @@ So the members can boot in any order. A member that lost its data -- its
 disk replaced -- does not simply rejoin: the cluster still holds its node's
 password and its etcd member at the same address, and refuses a stranger
 under its name. Until `atomos machine replace` does it (M19.38), the
-member is removed from the cluster first (`k3s kubectl delete node
-<name>`, which removes its etcd member too) and then started.
+member is removed from the cluster first (`k3s kubectl
+--kubeconfig=/run/k3s/k3s.yaml delete node <name>`, which removes its etcd
+member too; the kubeconfig under `/run` since 2026-12-28, decision 0094's
+amendment of that day) and then started.
 **A residual risk, said:** a founder that lost its data
 while every other member is down founds a second cluster beside the one
 the others still hold. That is a double fault -- a disk replaced while the

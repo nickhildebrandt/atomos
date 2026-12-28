@@ -219,6 +219,10 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             user: DaemonUser::Root(Root::DiskHealth),
             writes: &[],
             runtime: None,
+            alone: atomos_program_manifest::Alone {
+                runtime: false,
+                state: false,
+            },
             state: None,
             configuration_mode: None,
             devices: DISKS,

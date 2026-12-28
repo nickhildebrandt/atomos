@@ -13,17 +13,6 @@
 //! and a directory only where it holds nothing: one that holds something is
 //! there for what it holds.
 //!
-//! A directory of the image's that a start wrote below is copied up into the
-//! layer for that write, and stays there once what was written below it is
-//! taken away again -- the SSH host key's directory, its key kept by the
-//! keyring and its public half removed. Such a directory, empty, is no write
-//! of the start's where a declared path lies below it: overlayfs marks every
-//! directory it copied up from the image ([`ORIGIN`]), and one the start
-//! made where the image has none it does not, so that a directory made is
-//! still a finding. Its owner, mode and extended attributes are not judged
-//! against the image's, as no directory's are: the layer shows what was
-//! written, not what it was before (roadmap M15.143).
-//!
 //! Judged of the layer as it was when the daemon started in this boot --
 //! the start over, the machine's targets reached -- recorded then at
 //! [`RECORD`], one path a line ([`record_the_start`]), before it asked
@@ -55,68 +44,6 @@ pub(crate) const RECORD: &str = "/run/atomos-start-written";
 /// daemon in the image carries no configuration's model).
 const WRITTEN: &str = "/var";
 
-/// The extended attribute overlayfs gives every directory it copies up
-/// from the lower layer, whether the lower file system can name the
-/// directory by a file handle or not (its value then empty), and never one
-/// it makes new in the upper layer (Linux 6.12, `fs/overlayfs/copy_up.c`,
-/// `ovl_do_copy_up` and `ovl_set_origin_fh`; `dir.c`, `ovl_create_upper`):
-/// what tells a directory of the image's from one a start made.
-const ORIGIN: &str = "trusted.overlay.origin";
-
-/// What the record says of an entry of the layer beside its path.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Kind {
-    /// Anything but an empty directory of the image's: written by the start.
-    Written,
-    /// An empty directory overlayfs copied up from the image ([`ORIGIN`]).
-    Copied,
-    /// An empty directory whose mark could not be read: why.
-    Unread(String),
-}
-
-impl Kind {
-    /// The record's third field, escaped as the paths are: empty for
-    /// [`Kind::Written`].
-    fn field(&self) -> String {
-        match self {
-            Self::Written => String::new(),
-            Self::Copied => "copied".to_owned(),
-            Self::Unread(why) => format!("unread: {}", atomos_test_world::escape(why)),
-        }
-    }
-
-    /// The kind its record's third field `field` says.
-    fn read(field: &str) -> Self {
-        match field {
-            "" => Self::Written,
-            "copied" => Self::Copied,
-            other => Self::Unread(atomos_test_world::unescape(
-                other.strip_prefix("unread: ").unwrap_or(other),
-            )),
-        }
-    }
-}
-
-/// Whether the empty directory `path` is one overlayfs copied up from the
-/// image: its [`ORIGIN`] there, whatever its value ([`kind_of`]).
-fn copied_up(path: &Path) -> Kind {
-    kind_of(atomos_syscall::fs::lgetxattr(path, ORIGIN).map(drop))
-}
-
-/// The kind of an empty directory whose [`ORIGIN`] was read as `read`:
-/// copied up where it is there, whatever its value; made where it is not
-/// (`ENODATA`); unread, with why, where the read failed otherwise.
-fn kind_of(read: Result<(), atomos_syscall_process::Errno>) -> Kind {
-    match read {
-        Ok(()) => Kind::Copied,
-        Err(atomos_syscall_process::Errno::NODATA) => Kind::Written,
-        Err(error) => Kind::Unread(format!(
-            "its {ORIGIN} could not be read: {}",
-            atomos_error::said(&std::io::Error::from(error))
-        )),
-    }
-}
-
 /// How this daemon's record of the start was made, where it tried: why
 /// not, where it could not, is what a claim asked of it says.
 static RECORDED: OnceLock<Result<(), String>> = OnceLock::new();
@@ -125,12 +52,7 @@ static RECORDED: OnceLock<Result<(), String>> = OnceLock::new();
 /// anything ([`RECORD`]); where it cannot be, why, for the claim to say.
 pub(crate) fn record_the_start() {
     let layer = Path::new(WRITABLE_LAYER).join("upper");
-    let _ = RECORDED.set(record(
-        Path::new(RECORD),
-        &layer,
-        &into_the_start(&layer),
-        &copied_up,
-    ));
+    let _ = RECORDED.set(record(Path::new(RECORD), &layer, &into_the_start(&layer)));
 }
 
 /// Why this daemon could not record the start, where it tried and could
@@ -172,25 +94,16 @@ fn answered(record: &Path, parts: &Path, declared: &[&str], unrecorded: Option<&
 /// `record` -- a path a line, escaped as the test world's fields are
 /// ([`atomos_test_world::escape`]: a backslash, a tab, a line feed and a
 /// carriage return), so that each is one line and no two paths are
-/// written alike; after a tab, where `when` knows it, how far into the
-/// start it came into the layer ([`into_the_start`]); and after another,
-/// for an empty directory, whether it is the image's as `copied` says
-/// ([`copied_up`], [`Kind`]).
-fn record(
-    record: &Path,
-    layer: &Path,
-    when: &dyn Fn(&str) -> Option<u64>,
-    copied: &dyn Fn(&Path) -> Kind,
-) -> Result<(), String> {
+/// written alike, and after a tab, where `when` knows it, how far into the
+/// start it came into the layer ([`into_the_start`]).
+fn record(record: &Path, layer: &Path, when: &dyn Fn(&str) -> Option<u64>) -> Result<(), String> {
     use std::fmt::Write as _;
     let mut written = String::new();
-    for (path, kind) in held(layer, copied)? {
+    for path in held(layer)? {
         let line = atomos_test_world::escape(&path);
-        let seconds = when(&path).map_or_else(String::new, |seconds| seconds.to_string());
-        let _ = match kind {
-            Kind::Written if seconds.is_empty() => writeln!(written, "{line}"),
-            Kind::Written => writeln!(written, "{line}\t{seconds}"),
-            kind => writeln!(written, "{line}\t{seconds}\t{}", kind.field()),
+        let _ = match when(&path) {
+            Some(seconds) => writeln!(written, "{line}\t{seconds}"),
+            None => writeln!(written, "{line}"),
         };
     }
     std::fs::write(record, &written).map_err(|error| {
@@ -203,9 +116,9 @@ fn record(
 }
 
 /// Every path the layer under `upper` holds as written: every entry but a
-/// directory, and a directory that holds nothing, with what `copied` says
-/// of it -- each as the root's path, in order.
-fn held(upper: &Path, copied: &dyn Fn(&Path) -> Kind) -> Result<Vec<(String, Kind)>, String> {
+/// directory, and a directory that holds nothing -- each as the root's path,
+/// in order.
+fn held(upper: &Path) -> Result<Vec<String>, String> {
     let unreadable = |path: &Path, error: std::io::Error| {
         format!(
             "{} could not be read: {}",
@@ -226,22 +139,19 @@ fn held(upper: &Path, copied: &dyn Fn(&Path) -> Kind) -> Result<Vec<(String, Kin
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 left.push(path);
             } else {
-                found.push((path, Kind::Written));
+                found.push(path);
             }
         }
         if empty && directory != upper {
-            let kind = copied(&directory);
-            found.push((directory, kind));
+            found.push(directory);
         }
     }
-    let mut paths: Vec<(String, Kind)> = found
-        .into_iter()
-        .filter_map(|(path, kind)| {
-            let path = path.strip_prefix(upper).ok()?;
-            Some((format!("/{}", path.display()), kind))
-        })
+    let mut paths: Vec<String> = found
+        .iter()
+        .filter_map(|path| path.strip_prefix(upper).ok())
+        .map(|path| format!("/{}", path.display()))
         .collect();
-    paths.sort_by(|one, other| one.0.cmp(&other.0));
+    paths.sort();
     Ok(paths)
 }
 
@@ -271,14 +181,11 @@ fn into_the_start(upper: &Path) -> impl Fn(&str) -> Option<u64> + '_ {
 }
 
 /// Whether every path of `written`, one a line -- after a tab how far into
-/// the start it came into the layer, where that is known, and after another
-/// what kind of entry it is ([`Kind`]) -- lies below [`WRITTEN`], at or
-/// below one of `declared`, is one of the test's `parts`, one a line --
-/// each a file, a link or the empty directory the test laid, never a
-/// directory whose contents it excuses -- or is an empty directory of the
-/// image's with one of `declared` below it, left by a write there that was
-/// taken away; said with every path that does not where any does not, and
-/// when.
+/// the start it came into the layer, where that is known -- lies below
+/// [`WRITTEN`], at or below one of `declared`, or is one of the test's
+/// `parts`, one a line -- each a file, a link or the empty directory the
+/// test laid, never a directory whose contents it excuses; said with every
+/// path that does not where any does not, and when.
 fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
     let at_or_below = |path: &str, place: &str| {
         path == place
@@ -286,29 +193,21 @@ fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
                 .strip_prefix(place)
                 .is_some_and(|rest| rest.starts_with('/'))
     };
-    let above = |path: &str, place: &str| {
-        place
-            .strip_prefix(path)
-            .is_some_and(|rest| rest.starts_with('/'))
-    };
-    let undeclared: Vec<(&str, Option<&str>, Kind)> = written
+    let undeclared: Vec<(&str, Option<&str>)> = written
         .lines()
-        .map(|line| {
-            let mut fields = line.split('\t');
-            let path = fields.next().unwrap_or_default();
-            let seconds = fields.next().filter(|seconds| {
-                !seconds.is_empty() && seconds.bytes().all(|b| b.is_ascii_digit())
-            });
-            (path, seconds, Kind::read(fields.next().unwrap_or_default()))
+        .map(|line| match line.rsplit_once('\t') {
+            Some((path, seconds))
+                if !seconds.is_empty() && seconds.bytes().all(|b| b.is_ascii_digit()) =>
+            {
+                (path, Some(seconds))
+            }
+            _ => (line, None),
         })
-        .filter(|(escaped, _, kind)| {
+        .filter(|(escaped, _)| {
             let path = atomos_test_world::unescape(escaped);
-            let foreseen = at_or_below(&path, WRITTEN)
-                || declared.iter().any(|place| at_or_below(&path, place))
-                || parts.lines().any(|part| path == part);
-            let copied_for_declared =
-                *kind == Kind::Copied && declared.iter().any(|place| above(&path, place));
-            !foreseen && !copied_for_declared
+            !at_or_below(&path, WRITTEN)
+                && !declared.iter().any(|place| at_or_below(&path, place))
+                && !parts.lines().any(|part| path == part)
         })
         .collect();
     if undeclared.is_empty() {
@@ -316,19 +215,11 @@ fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
     } else {
         let said: Vec<String> = undeclared
             .iter()
-            .map(|(path, seconds, kind)| {
-                let mut about = Vec::new();
-                if let Some(seconds) = seconds {
-                    about.push(format!("made in the layer {seconds} s into the start"));
-                }
-                if let Kind::Unread(why) = kind {
-                    about.push(why.clone());
-                }
-                if about.is_empty() {
-                    (*path).to_owned()
-                } else {
-                    format!("{path} ({})", about.join("; "))
-                }
+            .map(|(path, seconds)| {
+                seconds.map_or_else(
+                    || (*path).to_owned(),
+                    |seconds| format!("{path} (made in the layer {seconds} s into the start)"),
+                )
             })
             .collect();
         Answer::Failed(format!(
@@ -347,15 +238,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        Answer, KIND, Kind, RECORD, about, answered, copied_up, held, into_the_start, judged,
-        kind_of, record, unrecorded,
+        Answer, KIND, RECORD, about, answered, held, into_the_start, judged, record, unrecorded,
     };
-
-    /// What a layer of the test's own says of each empty directory: none
-    /// copied up, as no overlayfs made it.
-    fn made(_: &Path) -> Kind {
-        Kind::Written
-    }
 
     /// Requirement: STD-STRUCT-27 -- what a start wrote is every entry of
     /// the writable layer but a directory that holds something. Technique:
@@ -374,31 +258,23 @@ mod tests {
         symlink("/run/resolv", upper.join("etc/resolv.conf")).expect("linked");
         std::fs::create_dir_all(upper.join("efi")).expect("made");
         std::fs::create_dir_all(upper.join("var/lib/kea")).expect("made");
-        // What is said of an empty directory, and of it alone.
-        let marked = |path: &Path| {
-            if path.ends_with("efi") {
-                Kind::Copied
-            } else {
-                Kind::Written
-            }
-        };
         assert_eq!(
-            held(upper, &marked).expect("read"),
+            held(upper).expect("read"),
             [
-                ("/efi".to_owned(), Kind::Copied),
-                ("/etc/machine-id".to_owned(), Kind::Written),
-                ("/etc/resolv.conf".to_owned(), Kind::Written),
-                ("/etc/ssh/key".to_owned(), Kind::Written),
-                ("/var/lib/kea".to_owned(), Kind::Written),
+                "/efi",
+                "/etc/machine-id",
+                "/etc/resolv.conf",
+                "/etc/ssh/key",
+                "/var/lib/kea"
             ]
         );
         let empty = tempfile::tempdir().expect("a layer");
         assert_eq!(
-            super::held(empty.path(), &made).expect("read"),
-            Vec::<(String, Kind)>::new()
+            super::held(empty.path()).expect("read"),
+            Vec::<String>::new()
         );
         let gone = empty.path().join("gone");
-        let why = super::held(&gone, &made).expect_err("no layer");
+        let why = super::held(&gone).expect_err("no layer");
         assert!(why.contains("could not be read"), "{why}");
     }
 
@@ -462,147 +338,6 @@ mod tests {
         ));
     }
 
-    /// Requirement: STD-STRUCT-27 -- a directory of the image's that a
-    /// start wrote below, copied up for that write and left empty once it
-    /// was taken away, is no write of the start's where a declared path
-    /// lies below it; any other name below it is judged as its own, and a
-    /// directory the start made, or one whose mark could not be read, is
-    /// said. Technique: equivalence partitioning of the empty directory --
-    /// the image's above declared paths (the SSH host key's, its key kept
-    /// and its public half removed), the same beside a name no one declared
-    /// and beside an image's file removed (overlayfs's mark of a removal,
-    /// recorded as a written entry), one the start made there, one of the
-    /// image's with nothing declared below it, a name that only begins as a
-    /// declared path's directory does, one whose mark was unread -- and the
-    /// record written and read back. Oracle: overlayfs's upper layer
-    /// (Documentation/filesystems/overlayfs.rst; Linux 6.12's
-    /// `ovl_do_copy_up`, `ovl_create_upper`): a copied-up directory carries
-    /// its origin, a made one none.
-    #[test]
-    fn an_image_s_directory_left_empty_above_a_declared_path_is_no_write() {
-        let declared = [
-            "/etc/ssh/ssh_host_ed25519_key",
-            "/etc/ssh/ssh_host_ed25519_key.pub",
-        ];
-        assert_eq!(
-            judged("/etc/ssh\t28\tcopied\n", &declared, ""),
-            Answer::Ok(crate::answer::content("/etc/ssh\t28\tcopied\n"))
-        );
-        assert_eq!(
-            judged("/etc/ssh\t\tcopied\n", &declared, ""),
-            Answer::Ok(crate::answer::content("/etc/ssh\t\tcopied\n"))
-        );
-        assert_eq!(
-            judged("/etc/ssh/moduli.new\t30\n", &declared, ""),
-            Answer::Failed(
-                "the start wrote 1 beside /var and its declared paths: /etc/ssh/moduli.new \
-                 (made in the layer 30 s into the start)"
-                    .to_owned()
-            )
-        );
-        assert_eq!(
-            judged("/etc/ssh/sshd_config\t31\n", &declared, ""),
-            Answer::Failed(
-                "the start wrote 1 beside /var and its declared paths: /etc/ssh/sshd_config \
-                 (made in the layer 31 s into the start)"
-                    .to_owned()
-            )
-        );
-        assert_eq!(
-            judged("/etc/ssh\t28\n", &declared, ""),
-            Answer::Failed(
-                "the start wrote 1 beside /var and its declared paths: /etc/ssh (made in the \
-                 layer 28 s into the start)"
-                    .to_owned()
-            )
-        );
-        assert_eq!(
-            judged("/etc/empty\t\tcopied\n/etc/ss\t\tcopied\n", &declared, ""),
-            Answer::Failed(
-                "the start wrote 2 beside /var and its declared paths: /etc/empty /etc/ss"
-                    .to_owned()
-            )
-        );
-        assert_eq!(
-            judged(
-                "/etc/ssh\t28\tunread: its trusted.overlay.origin could not be read: denied\n",
-                &declared,
-                ""
-            ),
-            Answer::Failed(
-                "the start wrote 1 beside /var and its declared paths: /etc/ssh (made in the \
-                 layer 28 s into the start; its trusted.overlay.origin could not be read: \
-                 denied)"
-                    .to_owned()
-            )
-        );
-
-        // Recorded as the layer holds it, and judged as read back.
-        let place = tempfile::tempdir().expect("a place");
-        let upper = place.path().join("upper");
-        std::fs::create_dir_all(upper.join("etc/ssh")).expect("made");
-        std::fs::create_dir_all(upper.join("etc/made")).expect("made");
-        let marked = |path: &Path| {
-            if path.ends_with("ssh") {
-                Kind::Copied
-            } else {
-                Kind::Unread("a reason\twith a tab".to_owned())
-            }
-        };
-        let at = place.path().join("record");
-        record(&at, &upper, &|_| None, &marked).expect("recorded");
-        assert_eq!(
-            std::fs::read_to_string(&at).expect("written"),
-            "/etc/made\t\tunread: a reason\\twith a tab\n/etc/ssh\t\tcopied\n"
-        );
-        let parts = place.path().join("parts");
-        assert_eq!(
-            answered(&at, &parts, &declared, None),
-            Answer::Failed(
-                "the start wrote 1 beside /var and its declared paths: /etc/made (a reason\twith \
-                 a tab)"
-                    .to_owned()
-            )
-        );
-    }
-
-    /// Requirement: STD-STRUCT-27 -- a directory is the image's only where
-    /// overlayfs marked it so. Technique: equivalence partitioning -- a
-    /// directory no overlayfs copied up, which has no mark, and the
-    /// kernel's answers to the read: the mark there, there empty, not
-    /// there, refused. Oracle:
-    /// getxattr(2): a name a file does not have is `ENODATA`, and a
-    /// `trusted.` name one cannot read is said so too.
-    #[test]
-    fn a_directory_no_overlay_copied_up_is_not_the_image_s() {
-        let place = tempfile::tempdir().expect("a place");
-        assert_eq!(copied_up(place.path()), Kind::Written);
-        // Its record says nothing of it, and reads back as written.
-        assert_eq!(Kind::Written.field(), "");
-        assert_eq!(Kind::read(&Kind::Written.field()), Kind::Written);
-        let Kind::Unread(why) = copied_up(&place.path().join("gone")) else {
-            panic!("a directory that is not there is read");
-        };
-        assert!(
-            why.starts_with("its trusted.overlay.origin could not be read: "),
-            "{why}"
-        );
-        // As the kernel answers in a layer: there, empty where the image's
-        // file system names no file handle; not there; refused.
-        assert_eq!(kind_of(Ok(())), Kind::Copied);
-        assert_eq!(
-            kind_of(Err(atomos_syscall_process::Errno::NODATA)),
-            Kind::Written
-        );
-        let Kind::Unread(why) = kind_of(Err(atomos_syscall_process::Errno::PERM)) else {
-            panic!("a refused read is unread");
-        };
-        assert!(
-            why.starts_with("its trusted.overlay.origin could not be read: "),
-            "{why}"
-        );
-    }
-
     /// Requirement: STD-STRUCT-27 -- the record holds each path the layer
     /// holds as one line, and no two paths alike: a tab, a line break and a
     /// backslash in a name each escaped as the test world's fields are.
@@ -618,7 +353,7 @@ mod tests {
             std::fs::write(upper.join("etc").join(name), "").expect("written");
         }
         let at = place.path().join("record");
-        record(&at, &upper, &|_| None, &made).expect("recorded");
+        record(&at, &upper, &|_| None).expect("recorded");
         let written = std::fs::read_to_string(&at).expect("written");
         assert_eq!(
             written,
@@ -681,7 +416,7 @@ mod tests {
         let at = place.path().join("record");
         // When known for one path alone: the other recorded without it.
         let when = |path: &str| (path == "/etc/hostid").then_some(3);
-        record(&at, &upper, &when, &made).expect("recorded");
+        record(&at, &upper, &when).expect("recorded");
         let first = "/etc/hostid\t3\n/etc/machine-id\n";
         assert_eq!(std::fs::read_to_string(&at).expect("written"), first);
         // A test's write afterwards is not judged: the record stands.
@@ -692,13 +427,12 @@ mod tests {
             Answer::Ok(crate::answer::content(first))
         );
         let nowhere = place.path().join("no-directory/record");
-        let why = record(&nowhere, &upper, &when, &made).expect_err("not written");
+        let why = record(&nowhere, &upper, &when).expect_err("not written");
         assert!(why.contains("could not be written"), "{why}");
         let why = record(
             &place.path().join("other"),
             &place.path().join("gone"),
             &when,
-            &made,
         )
         .expect_err("no layer");
         assert!(why.contains("could not be read"), "{why}");
@@ -753,7 +487,7 @@ mod tests {
         let parts = place.path().join("parts");
         std::fs::write(&parts, "/etc/part\n").expect("written");
         let at = place.path().join("record");
-        record(&at, &upper, &|_| None, &made).expect("recorded");
+        record(&at, &upper, &|_| None).expect("recorded");
         // Held, the record's content said, as every file answered by.
         let recorded = std::fs::read_to_string(&at).expect("the record");
         assert_eq!(

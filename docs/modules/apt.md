@@ -329,7 +329,7 @@ own.
 | `ssl-cert` | The snakeoil key | `/etc/ssl/private/ssl-cert-snakeoil.key` | Nothing, and nothing made on the machine either (below) |
 | `ssl-cert` | The snakeoil certificate | `/etc/ssl/certs/ssl-cert-snakeoil.pem` | Nothing, likewise |
 | `ssl-cert` | The link that names the certificate by its hash | `/etc/ssl/certs/<hash>.<n>`, every link there to `ssl-cert-snakeoil.pem` | Nothing, likewise |
-| `openssh-server` | The SSH host keys | `/etc/ssh/ssh_host_*` | Nothing; the [ssh](ssh.md) module's `sshd-keygen.service` makes the machine's own at every start that finds none -- once, where the vault keeps it |
+| `openssh-server` | The SSH host keys | `/etc/ssh/ssh_host_*` | Nothing; the [ssh](ssh.md) module's `sshd-keygen.service` makes the machine's own under `/run` at every start that finds none -- once, where the vault keeps it |
 | `systemd` | The machine id | `/etc/machine-id` | Empty, so that atomos-init and systemd put the machine's own there at boot ([identity](identity.md)) |
 | `dbus-daemon` | D-Bus's machine id | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id` |
 | `systemd` | The random seed | `/var/lib/systemd/random-seed` | Nothing; `systemd-random-seed.service` makes the machine's own at its start |

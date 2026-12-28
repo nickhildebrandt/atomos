@@ -64,6 +64,7 @@ service-cidr: 10.43.0.0/16
 cluster-dns: 10.43.0.10
 resolv-conf: /etc/rancher/k3s/resolv.conf
 token-file: /run/atomos-k3s/token
+write-kubeconfig: /run/k3s/k3s.yaml
 write-kubeconfig-mode: "0600"
 protect-kernel-defaults: true
 secrets-encryption: true

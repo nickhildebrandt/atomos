@@ -175,11 +175,11 @@ pub enum Root {
     /// What sizes one of the kernel's tables by the machine's memory at
     /// every start -- the ARC's most (decision 0054), the connection table
     /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
-    /// parameter is a file of root's, as are the files of the image's that
-    /// `systemd-sysctl` and the ruleset read, each written in place. None
-    /// asks a capability of root -- the parameter's file is the kernel's
-    /// grant, root's to write -- so the unit holds none, and may write those
-    /// files and nothing else.
+    /// parameter is a file of root's, as are the files `systemd-sysctl` and
+    /// the ruleset read, written under `/run` in directories of root's that
+    /// systemd makes it. None asks a capability of root -- the parameter's
+    /// file is the kernel's grant, root's to write -- so the unit holds
+    /// none, and may write those files and nothing else.
     Sizing,
     /// What lays a site's cluster's authorities down where k3s finds them
     /// (decision 0148): k3s, which is root, reads them beside the data it
