@@ -7,7 +7,7 @@
 # workspace with its tests' dependencies, the release -- every program of
 # release-set.tsv beside this file, built in one cargo invocation -- and
 # each program whose build works out a cache epoch.
-inputs	be17ed5204ee675d
+inputs	2125f404e227cc89
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -146,6 +146,8 @@ workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
 workspace	atomos-kms 0.1.0	-
 workspace	atomos-kubernetes 0.1.0	-
+workspace	atomos-lease-names 0.1.0	-
+workspace	atomos-lease-names-definition 0.1.0	-
 workspace	atomos-ledger 0.1.0	-
 workspace	atomos-location 0.1.0	-
 workspace	atomos-login 0.1.0	-
@@ -166,7 +168,6 @@ workspace	atomos-monotonic 0.1.0	-
 workspace	atomos-motion 0.1.0	-
 workspace	atomos-mounts 0.1.0	-
 workspace	atomos-multiprecision 0.1.0	-
-workspace	atomos-name-order 0.1.0	-
 workspace	atomos-namespace 0.1.0	-
 workspace	atomos-netlink 0.1.0	-
 workspace	atomos-network-manager 0.1.0	-
@@ -197,6 +198,7 @@ workspace	atomos-picture 0.1.0	-
 workspace	atomos-picture-loader 0.1.0	-
 workspace	atomos-pipewire 0.1.0	-
 workspace	atomos-places 0.1.0	-
+workspace	atomos-plugin-registries 0.1.0	-
 workspace	atomos-png 0.1.0	-
 workspace	atomos-polkit-agent 0.1.0	-
 workspace	atomos-polkit-agent-model 0.1.0	-
@@ -290,6 +292,7 @@ workspace	atomos-trial-generator 0.1.0	-
 workspace	atomos-tsv 0.1.0	-
 workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
+workspace	atomos-unbound-reload 0.1.0	-
 workspace	atomos-update 0.1.0	-
 workspace	atomos-update-interface 0.1.0	-
 workspace	atomos-usb 0.1.0	-
@@ -754,6 +757,8 @@ workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
 workspace-tests	atomos-kms 0.1.0	-
 workspace-tests	atomos-kubernetes 0.1.0	-
+workspace-tests	atomos-lease-names 0.1.0	-
+workspace-tests	atomos-lease-names-definition 0.1.0	-
 workspace-tests	atomos-ledger 0.1.0	-
 workspace-tests	atomos-location 0.1.0	-
 workspace-tests	atomos-login 0.1.0	-
@@ -774,7 +779,6 @@ workspace-tests	atomos-monotonic 0.1.0	-
 workspace-tests	atomos-motion 0.1.0	-
 workspace-tests	atomos-mounts 0.1.0	-
 workspace-tests	atomos-multiprecision 0.1.0	-
-workspace-tests	atomos-name-order 0.1.0	-
 workspace-tests	atomos-namespace 0.1.0	-
 workspace-tests	atomos-netlink 0.1.0	-
 workspace-tests	atomos-network-manager 0.1.0	-
@@ -805,6 +809,7 @@ workspace-tests	atomos-picture 0.1.0	-
 workspace-tests	atomos-picture-loader 0.1.0	-
 workspace-tests	atomos-pipewire 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
+workspace-tests	atomos-plugin-registries 0.1.0	-
 workspace-tests	atomos-png 0.1.0	-
 workspace-tests	atomos-polkit-agent 0.1.0	-
 workspace-tests	atomos-polkit-agent-model 0.1.0	-
@@ -898,6 +903,7 @@ workspace-tests	atomos-trial-generator 0.1.0	-
 workspace-tests	atomos-tsv 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
+workspace-tests	atomos-unbound-reload 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-update-interface 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
@@ -1327,6 +1333,8 @@ release	atomos-jsonpath 0.1.0	-
 release	atomos-kernel-modules 0.1.0	-
 release	atomos-keyring 0.1.0	-
 release	atomos-kiosk-options 0.1.0	-
+release	atomos-lease-names 0.1.0	-
+release	atomos-lease-names-definition 0.1.0	-
 release	atomos-ledger 0.1.0	-
 release	atomos-login 0.1.0	-
 release	atomos-login-client 0.1.0	-
@@ -1342,7 +1350,6 @@ release	atomos-monotonic 0.1.0	-
 release	atomos-motion 0.1.0	-
 release	atomos-mounts 0.1.0	-
 release	atomos-multiprecision 0.1.0	-
-release	atomos-name-order 0.1.0	-
 release	atomos-namespace 0.1.0	-
 release	atomos-netlink 0.1.0	-
 release	atomos-network-plan 0.1.0	-
@@ -1364,6 +1371,7 @@ release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
 release	atomos-places 0.1.0	-
+release	atomos-plugin-registries 0.1.0	-
 release	atomos-png 0.1.0	-
 release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
@@ -1384,6 +1392,7 @@ release	atomos-recovery 0.1.0	-
 release	atomos-reflect 0.1.0	-
 release	atomos-register 0.1.0	-
 release	atomos-removal 0.1.0	-
+release	atomos-replication 0.1.0	-
 release	atomos-resample 0.1.0	-
 release	atomos-revision 0.1.0	-
 release	atomos-roadmap 0.1.0	-
@@ -1436,6 +1445,7 @@ release	atomos-trial-generator 0.1.0	-
 release	atomos-tsv 0.1.0	-
 release	atomos-tui 0.1.0	-
 release	atomos-unbound-control 0.1.0	-
+release	atomos-unbound-reload 0.1.0	-
 release	atomos-update 0.1.0	-
 release	atomos-update-interface 0.1.0	-
 release	atomos-usb 0.1.0	-
@@ -1789,6 +1799,7 @@ atomos-cli	atomos-jsonpath 0.1.0	-
 atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-keyring 0.1.0	-
 atomos-cli	atomos-kiosk-options 0.1.0	-
+atomos-cli	atomos-lease-names-definition 0.1.0	-
 atomos-cli	atomos-ledger 0.1.0	-
 atomos-cli	atomos-matching 0.1.0	-
 atomos-cli	atomos-mdns 0.1.0	-
@@ -1808,6 +1819,7 @@ atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
+atomos-cli	atomos-plugin-registries 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
@@ -1824,6 +1836,7 @@ atomos-cli	atomos-recovery 0.1.0	-
 atomos-cli	atomos-reflect 0.1.0	-
 atomos-cli	atomos-register 0.1.0	-
 atomos-cli	atomos-removal 0.1.0	-
+atomos-cli	atomos-replication 0.1.0	-
 atomos-cli	atomos-revision 0.1.0	-
 atomos-cli	atomos-ruleset 0.1.0	-
 atomos-cli	atomos-scan 0.1.0	-
@@ -2029,6 +2042,7 @@ atomos-manual-build	atomos-jsonpath 0.1.0	-
 atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-keyring 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-
+atomos-manual-build	atomos-lease-names-definition 0.1.0	-
 atomos-manual-build	atomos-ledger 0.1.0	-
 atomos-manual-build	atomos-manual-build 0.1.0	-
 atomos-manual-build	atomos-matching 0.1.0	-
@@ -2054,6 +2068,7 @@ atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
+atomos-manual-build	atomos-plugin-registries 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
@@ -2071,6 +2086,7 @@ atomos-manual-build	atomos-recovery 0.1.0	-
 atomos-manual-build	atomos-reflect 0.1.0	-
 atomos-manual-build	atomos-register 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
+atomos-manual-build	atomos-replication 0.1.0	-
 atomos-manual-build	atomos-resample 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-
 atomos-manual-build	atomos-roadmap 0.1.0	-
