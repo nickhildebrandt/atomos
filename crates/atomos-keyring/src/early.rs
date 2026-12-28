@@ -405,7 +405,7 @@ enum Refused {
 /// Gives the unit on the other end of `stream` its share, and says so.
 ///
 /// systemd names its end for the unit and the credential it asks for
-/// ([`crate::give::asked`]), and the name must be what the kernel says; the
+/// ([`crate::give::Asked`]), and the name must be what the kernel says; the
 /// keyring names none, and is known by the kernel's word alone.
 fn give(stream: &mut UnixStream, giving: &mut Giving) -> Result<String, Refused> {
     let judged = atomos_peer::Caller::of(&*stream)?.system_unit(&giving.processes)?;
@@ -438,9 +438,17 @@ fn shared(
             .map(|name| String::from_utf8_lossy(name).into_owned())
     });
     let share = match (within.as_deref(), named.as_deref()) {
-        (Some(KEY_UNIT), Some(name)) => match crate::give::asked(name.as_bytes()) {
-            Some((KEY_UNIT, KEY)) => Share::Key,
-            Some((KEY_UNIT, SEALED)) => Share::Sealed,
+        (Some(KEY_UNIT), Some(name)) => match crate::give::Asked::read(name.as_bytes()) {
+            Ok(crate::give::Asked {
+                unit: KEY_UNIT,
+                credential: KEY,
+                ..
+            }) => Share::Key,
+            Ok(crate::give::Asked {
+                unit: KEY_UNIT,
+                credential: SEALED,
+                ..
+            }) => Share::Sealed,
             _ => {
                 return Err(Refused::Elsewhere {
                     pid,

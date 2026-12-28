@@ -7,9 +7,9 @@
 //! battery (roadmap M22.73), and the interface `de.ts13.atomos.Power`
 //! the shell, Settings and programs ask over. The program is
 //! `src/main.rs`; this library is what its tests and the fuzz targets
-//! `read_power_supply` and `read_power_call` link.
+//! `read_power_supply`, `read_power_call` and `read_power_profile` link.
 //!
-//! - [`profile`]: the three profiles;
+//! - [`profile`]: the three profiles, and the one the service remembers;
 //! - [`machine`]: what the hardware lets them change, found under sysfs;
 //! - [`row`]: a profile's value of every knob, written and read back;
 //! - [`supply`]: the power supplies, read, and taken together;

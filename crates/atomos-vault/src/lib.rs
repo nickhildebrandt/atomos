@@ -48,7 +48,7 @@ use atomos_secret::{KEY, Key, SecretBox};
 use format::Half;
 
 pub use early::{EARLY_KEY, EarlyKey, SealedEarlyKey};
-pub use format::Error;
+pub use format::{Error, LONGEST_NAME};
 
 /// Where an image carries the tables of who is given and who keeps which of
 /// the vault's entries, a file for each part of the image that asks
