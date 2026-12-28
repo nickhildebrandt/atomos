@@ -926,26 +926,6 @@ fn a_summary_is_read_back_row_by_row_however_it_was_laid_out() {
     }
 }
 
-/// Every file and directory under `at`, with the bytes of each file.
-fn tree(at: &std::path::Path) -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
-    let mut found = Vec::new();
-    let mut directories = vec![at.to_path_buf()];
-    while let Some(directory) = directories.pop() {
-        for entry in std::fs::read_dir(&directory).expect("a directory") {
-            let path = entry.expect("an entry").path();
-            if path.is_dir() {
-                directories.push(path.clone());
-                found.push((path, None));
-            } else {
-                let bytes = std::fs::read(&path).expect("a file");
-                found.push((path, Some(bytes)));
-            }
-        }
-    }
-    found.sort();
-    found
-}
-
 fn a_rehearsed_pruning_says_what_it_would_take_and_writes_nothing() {
     // Oracle: CLI-060 -- a rehearsal checks everything, changes nothing and
     // says what would be done.
@@ -976,7 +956,7 @@ fn a_rehearsed_pruning_says_what_it_would_take_and_writes_nothing() {
     let leases = cache.join(atomos_cache::lease::DIRECTORY);
     std::fs::create_dir_all(&leases).expect("made");
     std::fs::write(leases.join("killed"), "").expect("a lease nobody holds");
-    let before = tree(&cache);
+    let before = common::every_file(&cache);
     let out = ran(&["cache", "prune", "-n", "--cache", &cache_text]);
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(
@@ -984,7 +964,7 @@ fn a_rehearsed_pruning_says_what_it_would_take_and_writes_nothing() {
         "{said}{}",
         stderr(&out)
     );
-    assert_eq!(tree(&cache), before, "nothing written");
+    assert_eq!(common::every_file(&cache), before, "nothing written");
     let out = ran(&["cache", "prune", "--cache", &cache_text]);
     assert!(
         out.status.success() && !leases.join("killed").exists(),
