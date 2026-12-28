@@ -339,6 +339,18 @@ fn why_withheld(name: &str) -> &'static str {
     }
 }
 
+/// What the driver handed a job in a variable of its own, `named` -- the
+/// tree a run gates ([`TREE`]), the tier its times are kept under
+/// ([`KEPT`]) -- as every row the job keeps in the machine's history
+/// writes it: `-`, nothing named, where it is unset or empty, outside the
+/// driver.
+#[must_use]
+pub fn handed(named: Option<String>) -> String {
+    named
+        .filter(|named| !named.is_empty())
+        .unwrap_or_else(|| crate::history::UNSAID.to_owned())
+}
+
 /// The driver's own inputs and its jobs' as its usage lists them: a name
 /// and its effect a line, why a caller sets it the next.
 #[must_use]
@@ -355,7 +367,9 @@ pub fn listed() -> String {
 mod tests {
     use std::ffi::{OsStr, OsString};
 
-    use super::{DRIVER_INPUTS, INPUTS, Inputs, PREFIX, input, listed, of_the_driver, withheld};
+    use super::{
+        DRIVER_INPUTS, INPUTS, Inputs, PREFIX, handed, input, listed, of_the_driver, withheld,
+    };
 
     fn variables(pairs: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
         pairs
@@ -512,5 +526,14 @@ mod tests {
              machines' memory counted all the same\n  set for a machine whose processors the \
              acceptance stage cannot weigh by itself\n"
         ));
+    }
+
+    #[test]
+    fn a_run_is_kept_on_the_tree_the_driver_named() {
+        // Technique: partition -- a name, none, an empty one. Oracle: the
+        // history's rows, which say the driver's name, and `-` outside it.
+        assert_eq!(handed(Some("4b825dc6".to_owned())), "4b825dc6");
+        assert_eq!(handed(None), "-");
+        assert_eq!(handed(Some(String::new())), "-");
     }
 }
