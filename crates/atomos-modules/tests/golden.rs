@@ -188,7 +188,7 @@ fn a_unit_brought_beside_the_builder_fails_the_units_oracle_header_and_all() {
     );
     assert!(matches!(
         refused,
-        Err(atomos_modulekit::rootfs::Error::UnitDirectory { .. })
+        Err(atomos_modulekit::rootfs::Error::Reserved { .. })
     ));
     virtual_machine
         .image
