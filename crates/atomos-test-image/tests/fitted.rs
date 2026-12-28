@@ -700,7 +700,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
     ));
 }
 
-/// Verifies: REQ-TESTIMAGE-1, REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-1, REQ-TESTIMAGE-3, REQ-ARG-17. Technique: partition. Oracle: specification.
 ///
 /// The fitting every test image has, on a hardware image, with the paths
 /// written down from the decisions, never from the declaration: the
@@ -789,22 +789,9 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
             .ends_with("\n[Journal]\nForwardToConsole=yes\n"),
         "the journal on the console"
     );
-    let said = String::from_utf8_lossy(bytes_at(&format!("atomos/test{unit}"))).into_owned();
-    assert!(
-        said.contains("ExecStart=/usr/lib/atomos/atomos-testd /usr/lib/atomos/expectations\n"),
-        "the daemon's unit starts it on its claims"
-    );
-    // A oneshot counts its end by SIGTERM a failure unless told
-    // (systemd.service(5), SuccessExitStatus=): an ordered stop of the
-    // daemon -- a reboot a test asks for -- is told as no failure, and so
-    // never taken for the daemon's death; and its unit ends with it, so
-    // that systemd says its end on the console whatever ended it.
-    assert!(
-        said.contains("\nType=oneshot\n")
-            && said.contains("\nSuccessExitStatus=SIGTERM\n")
-            && !said.contains("RemainAfterExit="),
-        "an ordered stop of the daemon is no failure: {said}"
-    );
+    the_daemon_s_unit_starts_it_on_its_claims(&String::from_utf8_lossy(bytes_at(&format!(
+        "atomos/test{unit}"
+    ))));
     assert!(
         entries.contains(&(
             "atomos/test/usr/lib/atomos/fixtures".to_owned(),
@@ -1334,6 +1321,67 @@ fn aired_layer(aired: &'static [Aired<'static>]) -> Vec<u8> {
     carried(&tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
 }
 
+/// What the test daemon's unit, `said`, a test image lays, starts it as:
+/// `verify` on its claims, its words as the daemon's tree reads them; and a
+/// oneshot whose ordered stop is no failure.
+fn the_daemon_s_unit_starts_it_on_its_claims(said: &str) {
+    assert_eq!(
+        daemon_started(said),
+        [(
+            vec!["verify"],
+            vec!["/usr/lib/atomos/expectations".to_owned()]
+        )],
+        "the daemon's unit starts it on its claims"
+    );
+    // A oneshot counts its end by SIGTERM a failure unless told
+    // (systemd.service(5), SuccessExitStatus=): an ordered stop of the
+    // daemon -- a reboot a test asks for -- is told as no failure, and so
+    // never taken for the daemon's death; and its unit ends with it, so
+    // that systemd says its end on the console whatever ended it.
+    assert!(
+        said.contains("\nType=oneshot\n")
+            && said.contains("\nSuccessExitStatus=SIGTERM\n")
+            && !said.contains("RemainAfterExit="),
+        "an ordered stop of the daemon is no failure: {said}"
+    );
+}
+
+/// What the test daemon's tree reads each of `unit`'s `ExecStart=` lines
+/// as, the words systemd hands the daemon (D-20261223-0659-4): the commands
+/// named under its root, then the last one's operands. A test's: it fails
+/// where a line starts another program, or the tree refuses its words.
+fn daemon_started(unit: &str) -> Vec<(Vec<&'static str>, Vec<String>)> {
+    atomos_testkit::command_line::unit_commands(unit, "ExecStart")
+        .unwrap_or_else(|why| panic!("{why}"))
+        .into_iter()
+        .map(|(_, words)| {
+            assert_eq!(
+                words.first().map(String::as_str),
+                Some("/usr/lib/atomos/atomos-testd"),
+                "{unit}"
+            );
+            let invocation = atomos_testkit::command_line::started(
+                &atomos_testd::command_line::COMMAND_LINE,
+                &words[1..],
+            )
+            .unwrap_or_else(|why| panic!("{why}"));
+            (
+                invocation
+                    .path
+                    .iter()
+                    .skip(1)
+                    .map(|command| command.name)
+                    .collect(),
+                invocation
+                    .operands
+                    .iter()
+                    .map(|word| word.to_string_lossy().into_owned())
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
 /// The file at `path` of the test's archive whose entries are `entries`.
 fn laid_at(entries: &[(String, Vec<u8>)], path: &str) -> String {
     let name = format!("{}{path}", deliver::TEST_LAYER);
@@ -1530,7 +1578,7 @@ fn a_wlan_gets_simulated_radios_in_a_test_alone_the_machine_s_bound_as_it_ships(
     assert!(!none.contains("radio"), "{none}");
 }
 
-/// Verifies: REQ-TESTIMAGE-6, REQ-TESTIMAGE-9. Technique: scenario. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-6, REQ-TESTIMAGE-9, REQ-ARG-17. Technique: scenario. Oracle: specification.
 #[test]
 fn the_access_points_are_listed_for_root_alone_and_stood_up_before_networkmanager() {
     // The list the daemon stands the access points up from -- each bridged
@@ -1568,8 +1616,9 @@ fn the_access_points_are_listed_for_root_alone_and_stood_up_before_networkmanage
         }
     }
     let unit = laid_at(&entries, "/etc/systemd/system/atomos-test-radios.service");
-    assert!(
-        unit.contains(" air /usr/lib/atomos/test-radios\n"),
+    assert_eq!(
+        daemon_started(&unit),
+        [(vec!["air"], vec!["/usr/lib/atomos/test-radios".to_owned()])],
         "{unit}"
     );
     assert!(unit.contains("Before=NetworkManager.service"), "{unit}");

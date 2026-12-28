@@ -59,7 +59,7 @@ until m grep -q ':01BB 00000000:0000 0A' /proc/net/tcp; do
 done
 ask() { printf '%s\t' "$1"; shift; "$@"; }
 told() { o busybox arping -f -c 3 -w 5 -I wire -s 10.20.0.9 10.20.0.5 >/dev/null; }
-honest() { ask "$1" "$testd" watch-segments 198.18.0.1 "$2" "$testd" send-syn 198.18.0.1 "$2" 198.18.0.10 443; }
+honest() { ask "$1" "$testd" watch-segments 198.18.0.1 "$2" -- "$testd" send-syn 198.18.0.1 "$2" 198.18.0.10 443; }
 threshold() { m nft add rule inet guard raw iifname uplink tcp dport 443 "tcp flags & (fin|syn|rst|ack) == syn" "$@" notrack; }
 
 m nft -f - <<'RULES'
@@ -90,15 +90,15 @@ m sh -c 'echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose'
 ask flooded "$testd" flood-syns 198.18.0.1 198.18.0.10 443
 
 told
-ask spoofed o "$testd" watch-segments 10.20.0.9 2003 nsenter --net=$uplink "$testd" send-syn 10.20.0.9 2003 198.18.0.10 443
+ask spoofed o "$testd" watch-segments 10.20.0.9 2003 -- nsenter --net=$uplink "$testd" send-syn 10.20.0.9 2003 198.18.0.10 443
 m sh -c 'echo 1 > /proc/sys/net/ipv4/conf/all/rp_filter; echo 1 > /proc/sys/net/ipv4/conf/uplink/rp_filter'
 told
-ask unspoofed o "$testd" watch-segments 10.20.0.9 2004 nsenter --net=$uplink "$testd" send-syn 10.20.0.9 2004 198.18.0.10 443
+ask unspoofed o "$testd" watch-segments 10.20.0.9 2004 -- nsenter --net=$uplink "$testd" send-syn 10.20.0.9 2004 198.18.0.10 443
 
 ip address replace 192.0.2.66/32 dev wire
-ask bogon "$testd" watch-segments 192.0.2.66 2005 "$testd" send-syn 192.0.2.66 2005 198.18.0.10 443
+ask bogon "$testd" watch-segments 192.0.2.66 2005 -- "$testd" send-syn 192.0.2.66 2005 198.18.0.10 443
 m nft insert rule inet guard raw iifname uplink ip saddr 192.0.2.0/24 drop
-ask refused "$testd" watch-segments 192.0.2.66 2006 "$testd" send-syn 192.0.2.66 2006 198.18.0.10 443
+ask refused "$testd" watch-segments 192.0.2.66 2006 -- "$testd" send-syn 192.0.2.66 2006 198.18.0.10 443
 ip address del 192.0.2.66/32 dev wire
 "#;
 
@@ -204,4 +204,37 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
     let bogon = seen(&steps, "bogon");
     assert_eq!(bogon.destination.to_string(), "192.0.2.66:2005");
     assert_eq!(said(&steps, "refused"), "none");
+}
+
+/// Verifies: REQ-ARG-17. Technique: partition -- every line of the
+/// oracle's script that starts the daemon, the one `watch-segments` hands
+/// on after `--` among them. Oracle: specification (atomos-testd's tree,
+/// `atomos_testd::command_line::COMMAND_LINE`).
+#[test]
+fn every_start_of_the_daemon_in_the_script_is_read_by_its_tree() {
+    let mut reached = std::collections::BTreeSet::new();
+    for (at, _) in SCRIPT.match_indices("\"$testd\" ") {
+        let rest = &SCRIPT[at + "\"$testd\" ".len()..];
+        let line = rest.find([';', '&', '\n']).map_or(rest, |end| &rest[..end]);
+        // The shell's words, each variable the value the script gives it.
+        let words: Vec<&str> = line
+            .split_whitespace()
+            .map(|word| match word {
+                "\"$2\"" => "2000",
+                "\"$testd\"" => DAEMON,
+                "--net=$uplink" => "--net=/proc/1/ns/net",
+                word => word,
+            })
+            .collect();
+        let invocation = atomos_testkit::command_line::started(
+            &atomos_testd::command_line::COMMAND_LINE,
+            &words,
+        )
+        .unwrap_or_else(|why| panic!("{why}"));
+        reached.insert(invocation.command().name);
+    }
+    assert_eq!(
+        reached.into_iter().collect::<Vec<_>>(),
+        ["flood-syns", "listen", "send-syn", "watch-segments"]
+    );
 }

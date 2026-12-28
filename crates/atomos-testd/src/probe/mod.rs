@@ -572,6 +572,20 @@ fn run(argv: &[&str]) -> Result<String, String> {
     }
 }
 
+/// The command line of this daemon run inside `namespace` again, at
+/// `program`: its command, and the command's words.
+pub(crate) fn again(
+    namespace: &str,
+    program: &str,
+    (command, words): (&str, &[&str]),
+) -> Vec<String> {
+    ["ip", "netns", "exec", namespace, program, command]
+        .into_iter()
+        .chain(words.iter().copied())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// This daemon, as the program a namespace runs to serve DHCP or to listen.
 pub(crate) fn itself() -> Result<String, String> {
     std::env::current_exe()
@@ -870,7 +884,7 @@ impl Prober {
     /// Whether `network` withstood the flood `manner` names, or not asked
     /// where it names none.
     fn flooded(&self, network: &str, manner: &str) -> Answer {
-        match starvation::Flood::read(manner) {
+        match atomos_testd::values::Flood::read(manner) {
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the probe's pause, handed in so that its tests run without one: a \

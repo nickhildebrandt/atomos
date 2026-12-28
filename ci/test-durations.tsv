@@ -323,6 +323,7 @@ crates/atomos-testd/src/probe/reflect.rs	Duration::from_nanos(1)	two moments a n
 crates/atomos-testd/src/probe/reflect.rs	Duration::from_nanos(0x1_2345_6789)	a moment after the epoch, whose nanoseconds' last eight hexadecimal digits an asking's word is: the subject of the test
 crates/atomos-testd/src/probe/reflect.rs	Duration::from_millis(10)	the pace of a test's medium: how far apart a device's announcements and a flood's are, and a client's second search after its first, shortened from seconds over the loopback
 crates/atomos-testd/src/probe/reflect.rs	Duration::from_secs(5)	how long a device of SSDP's answers searches in a test, long past the one search the test sends once it heard the device
+crates/atomos-testd/src/probe/reflect.rs	Duration::from_millis(300)	how long a test's hearing of reflections lasts: a limit handed to the code under test
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_secs(1)	how long a flood lasts, how long the prober waits into it and a client is awaited: the subjects of the bound, of the pause asked and of a flood that is short
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(100)	how long a test's flood lasts and its offers are counted: what is asked of the flood
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(50)	how long a client is awaited where none comes: the wait whose end is asked
@@ -908,6 +909,7 @@ crates/atomos-usb/src/device.rs	Duration::from_secs(1)	the timeout handed to the
 crates/atomos-usb/src/device.rs	Duration::from_millis(1)	a timeout handed to the soft reset under test that its first ask uses up, so that none is left for a second
 crates/atomos-testd/src/read_cost.rs	Duration::from_millis(1500)	how long the test's machine waits for its target to be active: the bound a target never reached is held to, the test's subject
 crates/atomos-testd/src/read_cost.rs	Duration::from_secs(2)	how long the test's machine gives a program started cold to end: the bound a program that never ends is held to, the test's subject
+crates/atomos-testd/src/journal.rs	Duration::from_secs(30)	the seconds a start line gives `--within`, read back by the tree as the duration they are
 crates/atomos-realtime/src/rate.rs	Duration::from_secs(1)	a moment after a window started, and a window of a second whose end the test crosses: the rate's subject
 crates/atomos-realtime/src/rate.rs	Duration::from_secs(20)	RealtimeKit's window of calls, the one the rate is held to
 crates/atomos-realtime/src/canary.rs	Duration::from_millis(760)	the canary's silence just past the threshold of 750 ms: the watchdog's judgement is the subject
@@ -955,6 +957,7 @@ crates/atomos-time/src/saved.rs	Duration::from_secs(4)	a round bound shorter tha
 crates/atomos-time/src/serve.rs	Duration::from_secs(1)	RFC 5905's MAXDIST, the constant's value the test holds it to
 crates/atomos-time/src/serve.rs	Duration::from_secs(5)	the moment the cookies' keys fall due, which a turn that made a key hands back
 crates/atomos-time/src/serve.rs	Duration::from_millis(500)	a moment within the second in which the record is not looked at again
+crates/atomos-time/src/command_line.rs	Duration::from_secs(180)	the seconds a start line gives `wait`, read back by the tree as the duration they are
 crates/atomos-time/src/trust.rs	Duration::from_nanos(1)	the least duration, one nanosecond, which the conversion of the bounds to nanoseconds is held to
 crates/atomos-time/tests/serve.rs	Duration::from_millis(250)	how often the server turns its cookies' keys over, so that the test sees eight turns
 crates/atomos-time/tests/stopped.rs	Duration::from_millis(500)	the claim: the round ended no sooner than the word to stop, sent after half a second
