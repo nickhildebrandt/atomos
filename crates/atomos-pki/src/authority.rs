@@ -175,7 +175,8 @@ impl Authority {
 
     /// One as [`Authority::entry`] wrote it, read as `reading` says: a
     /// root's certificate signed by its own key, an intermediate's by
-    /// another's.
+    /// another's; an entry that holds the domain, the certificate or the
+    /// key twice is refused rather than one of its fields taken.
     fn read(entry: &[u8], reading: Reading) -> Result<Self, Error> {
         let (doing, certificate, key) = reading.said();
         let unreadable = |why: &str| Error {
@@ -198,6 +199,19 @@ impl Authority {
         let key = PrivateKey::read_pem(entry).map_err(failed(key))?;
         if !certificate.certifies(&key) {
             return Err(unreadable("its key is not its certificate's"));
+        }
+        // The readers of the certificate and of the key each take the first
+        // block of its kind and pass over the rest: an entry of one domain
+        // line and two blocks holds no field twice, whatever encoding of
+        // the key OpenSSL wrote it in.
+        let domains = text
+            .lines()
+            .filter(|line| line.starts_with("domain "))
+            .count();
+        if domains != 1 || text.matches("-----BEGIN ").count() != 2 {
+            return Err(unreadable(
+                "it is not one domain, one certificate and its key",
+            ));
         }
         let itself = certificate.signed_itself().map_err(failed(doing))?;
         match (reading, itself) {
