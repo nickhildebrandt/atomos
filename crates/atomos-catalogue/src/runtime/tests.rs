@@ -22,7 +22,7 @@ fn checks() -> Vec<(&'static str, &'static Check)> {
         .map(|entry| {
             (
                 entry.id,
-                entry.check.expect("a runtime entry has its check"),
+                entry.check().expect("a runtime entry has its check"),
             )
         })
         .collect()
@@ -39,7 +39,7 @@ fn every_runtime_entry_is_an_operational_check_of_an_item_of_a_category() {
         assert_eq!(entry.kind, Kind::Operational, "{}", entry.id);
         assert_eq!(entry.known, Known::Operation, "{}", entry.id);
         assert_eq!(entry.impact, None, "{}", entry.id);
-        let check = entry.check.expect("a check");
+        let check = entry.check().expect("a check");
         let category = check.item.split('.').next().expect("a first part");
         assert!(
             Category::from_str(category).is_ok(),
@@ -440,14 +440,17 @@ fn the_room_watch_s_quantity_is_a_row_of_its_own_faulted_at_nine_tenths() {
     assert!(room.source.contains("measurement 0203"), "{}", room.source);
 }
 
-/// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle: specification.
+/// Verifies: REQ-OBSERVE-369. Technique: partition. Oracle: specification.
 #[test]
-fn an_entry_s_explanation_is_its_check_s() {
-    // `Entry::explanation` is the check's for a runtime entry, and none for
-    // an entry without a check.
+fn an_entry_s_check_is_its_explanation_s_and_a_written_entry_has_none() {
+    // Partition of the explanation: a runtime entry's is its check, which
+    // `Entry::check` gives; one written for a finding a command raises has
+    // no check.
     for entry in ENTRIES {
-        let check = entry.check.expect("a check");
-        assert_eq!(entry.explanation(), Some(check.explanation));
+        let crate::Explanation::Check(check) = entry.explanation else {
+            panic!("{} is explained by its check", entry.id);
+        };
+        assert_eq!(entry.check(), Some(check));
     }
     let built = crate::Entry {
         id: "some-finding",
@@ -457,9 +460,14 @@ fn an_entry_s_explanation_is_its_check_s() {
         subject: None,
         title: "A finding",
         impact: None,
-        check: None,
+        explanation: crate::Explanation::Written(&crate::Written {
+            says: "It says something.",
+            matters: "It matters.",
+            example: None,
+            remedy: "Mend it.",
+        }),
     };
-    assert_eq!(built.explanation(), None);
+    assert_eq!(built.check(), None);
 }
 
 /// A row as a test makes one: a bound of each verdict where given.
