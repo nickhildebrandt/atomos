@@ -42,7 +42,9 @@ on the build VMs; noted 2026-12-24);
 D-20261223-0803 (2026-12-23: mutation); D-20261223-0229 and
 D-20261223-0652-2 (2026-12-23: the release key);
 [0414](0414-one-system-for-testing-measuring-and-debugging.md) (2026-12-28:
-stage 3's lab job, the update from the newest published version)
+stage 3's lab job, the update from the newest published version);
+[0424](0424-how-a-change-lands.md) (2026-12-28: the tiers by what a change
+can affect; stage 2 run by the lane and by the landing queue)
 
 > **Amended 2026-12-28** by [decision
 > 0414](0414-one-system-for-testing-measuring-and-debugging.md) (the
@@ -167,6 +169,18 @@ after *Roles*); the development machine still boots no virtual machine.
 No virtual machines, no fuzzing, and no mutation beyond the core's
 changed lines (amended 2026-12-23). Commits on a feature branch
 may be unfinished; `develop` receives only what passed stage 2.
+
+**Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md)
+point 2): stage 2 is the feature tier, run twice on the same definition
+-- by the lane on its tree when the block is done (C), and by the landing
+queue on the candidate tree, beside the QEMU acceptance selected by its
+key (L); develop moves only to a tree the landing's verdict proved,
+`cargo xtask ci land-verdict` on git's name of the tree (roadmap
+M0.539). What no single change decides -- the whole tree's coverage,
+every crate's tests over the landed range, every corpus -- runs after
+each move of develop (P); stage 3 is the release tier (R); long fuzzing,
+mutation of the whole tree and the long run run nightly (N). Six tiers,
+placed by what a change can affect.
 
 **Amended 2026-12-22 -- the builder's deviation** (block stage2kinds,
 archreview-r6 R-2; accepted by the coordinator as the review's option (a)):
