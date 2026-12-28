@@ -1,0 +1,23 @@
+# The system calls the intrusion detection engine makes once it is confined (decision 0139; roadmap M5.256).
+# Each with its reason; tests/capture.rs runs the engine confined by this list and reads its frames.
+brk  # the allocator grows its heap: a joined datagram, a flow table's growth within its reservation
+clock_gettime  # the monotonic time each turn's frames are stamped with, where the vDSO does not answer
+close  # a descriptor that came beside a message the engine refuses, closed
+exit_group  # the engine ends with its connection
+# fcntl runs only as F_GETFD (restricted to its second argument's value)
+fcntl  # the standard library asks whether a descriptor it closes is open, in a build with debug assertions (restricted to F_GETFD)
+futex  # a lock of the standard library's taken while another holds it
+getsockopt  # the kernel's statistics of a capture socket: frames handed and lost
+madvise  # the allocator gives memory back
+mmap  # the allocator takes memory for a large buffer
+mremap  # the allocator grows a large buffer
+munmap  # the allocator gives a large buffer back
+ppoll  # the connection and the capture sockets waited on together
+recvfrom  # the connection read
+recvmmsg  # the capture sockets read, many frames to a call
+recvmsg  # the connection read, with what came beside a message
+rt_sigreturn  # the return from the standard library's handler of a stack overflow
+# sendmsg: a reply sent on the connection alone (restricted to its number)
+sendmsg
+# write: a line said to the journal on the standard error alone (restricted to its number)
+write
