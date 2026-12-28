@@ -180,6 +180,12 @@ pub enum Shared {
     /// authority as k3s holds it, in hexadecimal, then `::` and the secret:
     /// what a joining member checks the servers' authority by.
     K3sJoinToken,
+    /// JA4, a TLS client hello's fingerprint (its specification under
+    /// BSD-3-Clause): its second and third parts, the first twelve
+    /// hexadecimal digits of the digest of the hello's sorted cipher suites
+    /// and of its extensions and signature algorithms, as every sensor and
+    /// rule that names a JA4 computes them.
+    Ja4Fingerprint,
 }
 
 /// What a [`Hashing`] is of, which it says when it is printed.
