@@ -32,8 +32,9 @@
 //! the order of its blocks' text, so that the order they were declared in
 //! changes nothing. A declaration the registry refuses is no part of it.
 //!
-//! Words are the variants' own ([`Phase::word`] and their kin), names and
-//! generations their one spelling, and a text written by hand -- an
+//! Words are the variants' own ([`atomos_database_terms::Phase::word`]
+//! and their kin), names and generations their one spelling, and a text
+//! written by hand -- an
 //! advisory, a reason, an argument -- escapes a backslash, a tab and a line
 //! feed as `\\`, `\t` and `\n` and nothing else, as atomos-graph's
 //! canonical form does, so that no field runs into the next. The line a

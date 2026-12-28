@@ -16,12 +16,13 @@ use atomos_pooler::carry;
 use atomos_pooler::catalogue::{self, Catalogue, Opaque, Row};
 use atomos_pooler::engine::SessionId;
 use atomos_pooler::fence::{self, Status};
+use atomos_testkit::postgres::{Connection, Postgres, SUPERUSER, rows};
 
-use common::oracle::{Pooled, Postgres, SUPERUSER, prepared, rows};
+use common::oracle::{Pooled, prepared};
 use common::{codes, logged_in, pool, values};
 
 /// The catalogue as the pooler reads it on `owner`, judged.
-fn judged(owner: &mut common::oracle::Connection) -> Catalogue {
+fn judged(owner: &mut Connection) -> Catalogue {
     let said = owner.query(catalogue::QUERY);
     assert_eq!(
         codes(&said),
@@ -518,7 +519,7 @@ fn postgresql_answers_the_fence_s_probe_for_every_status() {
     let committed = xid(&asked.query("BEGIN; SELECT pg_current_xact_id(); COMMIT"));
     let aborted = xid(&asked.query("BEGIN; SELECT pg_current_xact_id(); ROLLBACK"));
     let unfinished = (aborted.parse::<u64>().unwrap() + 1_000).to_string();
-    let probed = |asked: &mut common::oracle::Connection, id: &str| {
+    let probed = |asked: &mut Connection, id: &str| {
         let said = asked.query_with(fence::PROBE, id);
         assert_eq!(codes(&said), Vec::<String>::new(), "the probe of {id} runs");
         let row = rows(&said).remove(0);
@@ -589,7 +590,13 @@ fn postgresql_bounds_each_message_as_the_pooler_does() {
         }
         drop(connection);
         // PostgreSQL logs the refusal (COMMERROR) and tells the client
-        // nothing of it.
+        // nothing of it. Its log is read by a thread of the harness's, which
+        // may not have read the line yet: a mark logged after the exchange
+        // ended, once heard, has every line said before it read.
+        let mark = format!("atomos bound mark {process} {}", char::from(tag));
+        let (mut marking, _) = server.connect(SUPERUSER, "postgres");
+        marking.query(&format!("DO $$BEGIN RAISE LOG '{mark}'; END$$"));
+        server.hears(&mark);
         server
             .logs()
             .contains(&format!("[{process}] LOG:  invalid message length"))
