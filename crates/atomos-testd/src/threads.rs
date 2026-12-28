@@ -192,10 +192,67 @@ fn hold<E>(
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::signal::{SignalSet, SignalfdFlags, signalfd};
+    use std::cell::{Cell, RefCell};
+    use std::io::Write as _;
+    use std::os::fd::{AsFd as _, BorrowedFd};
+    use std::os::unix::net::UnixStream;
+
+    use atomos_syscall::signal::{SignalSet, SignalfdFlags, signalfd, signalfd_read};
     use atomos_syscall_process::Errno;
 
     use super::{Stop, held_until_stopped, hold, read, readable, stopped_by};
+
+    /// A signalfd's record, `struct signalfd_siginfo`: 128 bytes
+    /// (signalfd(2)), read whole or refused.
+    const RECORD: usize = 128;
+
+    thread_local! {
+        /// The other end of the stand-in for a signalfd that
+        /// [`arriving`] writes a stop's record to.
+        static PEER: RefCell<Option<UnixStream>> = const { RefCell::new(None) };
+        /// How often [`arriving`] was waited on.
+        static WAITED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// A wait during which the stop arrives: a whole record written to
+    /// [`PEER`], then `descriptor` waited on until it is readable, as the
+    /// program's wait ([`readable`]) waits.
+    fn arriving(descriptor: BorrowedFd<'_>) -> Result<(), Errno> {
+        WAITED.set(WAITED.get() + 1);
+        PEER.with_borrow_mut(|peer| {
+            peer.as_mut()
+                .expect("the stop's other end")
+                .write_all(&[0; RECORD])
+                .expect("the stop's record written");
+        });
+        readable(descriptor)
+    }
+
+    #[test]
+    fn a_stop_that_arrives_after_the_first_read_is_waited_for_and_taken() {
+        // The holder's stop as its unit sends it after the holder has asked
+        // once: nothing to read at the first read, which does not wait, and
+        // the record there while it waits. A socket stands for the signalfd,
+        // as a signal sent to this thread alone (and to no other of the test
+        // harness's) is nothing the system calls here send; what the loop
+        // reads is a record of a signalfd's length all the same.
+        let (stop, peer) = UnixStream::pair().expect("a pair of sockets");
+        stop.set_nonblocking(true).expect("reads that do not wait");
+        assert_eq!(signalfd_read(&stop), Err(Errno::AGAIN));
+        PEER.set(Some(peer));
+        assert_eq!(stopped_by(&stop, arriving), Ok(()));
+        // Waited on once, between the read that found nothing and the read
+        // that took the record -- and the record taken: nothing left.
+        assert_eq!(WAITED.get(), 1);
+        assert_eq!(signalfd_read(&stop), Err(Errno::AGAIN));
+    }
+
+    #[test]
+    fn a_descriptor_that_holds_something_is_readable_at_once() {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        writer.write_all(b"x").expect("a byte written");
+        assert_eq!(readable(reader.as_fd()), Ok(()));
+    }
 
     #[test]
     fn it_holds_what_it_is_given_up_to_its_most_and_asks_again_while_it_is_told() {
