@@ -22,7 +22,7 @@ use atomos_cargo::lock::{self, Lock, Package};
 /// `package` under `table`, written as Cargo writes one: no string read
 /// holds a quote, a backslash or a control character, so none is escaped.
 fn package(text: &mut String, table: &str, package: &Package) {
-    text.push_str(&format!("\n[[{table}]]\n"));
+    text.push_str(&format!("[[{table}]]\n"));
     text.push_str(&format!("name = \"{}\"\n", package.name));
     text.push_str(&format!("version = \"{}\"\n", package.version));
     if let Some(source) = &package.source {
@@ -40,14 +40,20 @@ fn package(text: &mut String, table: &str, package: &Package) {
     }
 }
 
-/// A lock written again as Cargo writes one.
+/// A lock written again as Cargo writes one: its head as the reader kept
+/// it, then each package, a blank line between two.
 fn written(read: &Lock) -> String {
-    let mut text = String::from("version = 4\n");
-    for each in &read.packages {
-        package(&mut text, "package", each);
-    }
-    for each in &read.unused {
-        package(&mut text, "patch.unused", each);
+    let mut text = read.head.clone();
+    let tables = read
+        .packages
+        .iter()
+        .map(|each| ("package", each))
+        .chain(read.unused.iter().map(|each| ("patch.unused", each)));
+    for (at, (table, each)) in tables.enumerate() {
+        if at > 0 {
+            text.push('\n');
+        }
+        package(&mut text, table, each);
     }
     text
 }

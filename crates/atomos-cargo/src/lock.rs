@@ -60,6 +60,11 @@ impl Package {
 /// The packages a lock pins, in its order.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Lock {
+    /// What stands before its first package, as cargo wrote it: its
+    /// comment, its form's version and the empty lines after them -- the
+    /// whole text where it pins no package -- so that a merge writes it
+    /// back as it was and no reader looks at the file a second time.
+    pub head: String,
     /// The packages a build resolves.
     pub packages: Vec<Package>,
     /// The patches nothing uses (`[[patch.unused]]`): cargo keeps them so
@@ -163,8 +168,17 @@ pub fn read(text: &str) -> Result<Lock, Malformed> {
     let mut begun = None;
     // The last line that said something: where a package ends.
     let mut last = 0;
-    for (at, line) in text.lines().enumerate() {
+    // Where the line being read starts, and whether the head is taken.
+    let mut offset = 0;
+    let mut headed = false;
+    for (at, piece) in text.split_inclusive('\n').enumerate() {
         let number = at + 1;
+        let starts = offset;
+        offset += piece.len();
+        // A line as `str::lines` has it: without its `\n` or `\r\n`.
+        let line = piece
+            .strip_suffix('\n')
+            .map_or(piece, |line| line.strip_suffix('\r').unwrap_or(line));
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -189,6 +203,10 @@ pub fn read(text: &str) -> Result<Lock, Malformed> {
         if let Some(list) = opened {
             if !versioned {
                 return Err(Malformed::Unversioned);
+            }
+            if !headed {
+                text.get(..starts).unwrap_or_default().clone_into(&mut lock.head);
+                headed = true;
             }
             if let Some(done) = open.take() {
                 closed(&mut lock, done, ended)?;
@@ -243,6 +261,9 @@ pub fn read(text: &str) -> Result<Lock, Malformed> {
     }
     if !versioned {
         return Err(Malformed::Unversioned);
+    }
+    if !headed {
+        text.clone_into(&mut lock.head);
     }
     if let Some(done) = open {
         closed(&mut lock, done, last)?;
@@ -456,7 +477,20 @@ mod tests {
                 dependencies: Vec::new(),
             }]
         );
-        assert_eq!(read("version = 3\n"), Ok(Lock::default()), "form 3");
+        assert_eq!(lock.head, "version = 4\n\n", "the head as cargo wrote it");
+        let headed = format!("# Cargo's comment.\r\n{text}");
+        assert_eq!(
+            read(&headed).map(|lock| lock.head),
+            Ok("# Cargo's comment.\r\nversion = 4\n\n".to_owned())
+        );
+        assert_eq!(
+            read("version = 3\n"),
+            Ok(Lock {
+                head: "version = 3\n".to_owned(),
+                ..Lock::default()
+            }),
+            "form 3, whose head is the whole text"
+        );
     }
 
     #[test]

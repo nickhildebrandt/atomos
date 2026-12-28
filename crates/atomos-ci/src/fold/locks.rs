@@ -123,12 +123,8 @@ pub fn read(text: &str) -> Result<Lock, Error> {
     let read = atomos_cargo::lock::read(text).map_err(Error::Unread)?;
     // The head is Cargo's comment, the format's version and the space
     // after them -- the reader refuses anything else there -- written back
-    // as it was.
-    let head = text
-        .match_indices("[[package]]")
-        .find(|(at, _)| *at == 0 || text[..*at].ends_with('\n'))
-        .map_or(text, |(at, _)| &text[..at])
-        .to_owned();
+    // as it was, as the one reader keeps it.
+    let head = read.head.clone();
     if let Some(unused) = read.unused.first() {
         return Err(Error::Unused(format!("{} {}", unused.name, unused.version)));
     }
