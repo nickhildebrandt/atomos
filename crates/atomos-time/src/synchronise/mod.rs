@@ -378,9 +378,11 @@ impl Synchroniser {
     }
 
     /// One round: the key exchanges due started and those done taken in,
-    /// the hypervisor read where due, the timers run, the sockets -- and
-    /// what tells of the hypervisor's clock while it is awaited -- waited on
-    /// for at most `longest`, what came read, and the record written.
+    /// the hypervisor read where due -- and where that found that nothing
+    /// can set the clock, the waiters told at once -- the timers run, the
+    /// sockets -- and what tells of the hypervisor's clock while it is
+    /// awaited -- waited on for at most `longest`, what came read, and the
+    /// record written.
     pub fn round(
         &mut self,
         hypervisor: &mut dyn Reads,
@@ -389,6 +391,7 @@ impl Synchroniser {
     ) {
         self.exchanges(journal);
         self.hypervisor(hypervisor, journal);
+        self.unsettable_marked(journal);
         self.timers(journal);
         self.waited(longest, hypervisor.awaited(), journal);
         self.recorded(journal);

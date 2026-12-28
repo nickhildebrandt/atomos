@@ -133,6 +133,16 @@ impl Synchroniser {
     /// round, and taken away where it no longer holds.
     pub(super) fn marked(&self, synchronised: bool, journal: &mut dyn Write) {
         self.marker(atomos_time_record::waiting::MARKER, synchronised, journal);
+        self.unsettable_marked(journal);
+    }
+
+    /// The marker [`atomos_time_record::waiting::UNSETTABLE`] as
+    /// [`Self::unsettable`] stands: what a round's reading of the
+    /// hypervisor's clock found, said to the waiters before the round waits
+    /// ([`Synchroniser::round`]) -- a machine nothing can set may wait on
+    /// nothing for [`super::LAST_RETRY`], and its waiters would hold
+    /// `time-sync.target` that long.
+    pub(super) fn unsettable_marked(&self, journal: &mut dyn Write) {
         self.marker(
             atomos_time_record::waiting::UNSETTABLE,
             self.unsettable(),

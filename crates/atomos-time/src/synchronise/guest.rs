@@ -624,6 +624,34 @@ mod tests {
         assert_eq!(said(&journal), awaited);
     }
 
+    /// Verifies: REQ-TIME-42, REQ-TIME-199. Technique: scenario. Oracle: specification.
+    ///
+    /// The round that finds the kernel holds no hypervisor's clock, on a
+    /// machine with no server, tells the waiters before it waits: a round
+    /// with nothing to wait on waits its whole bound, and a marker made only
+    /// at the next round would hold `time-sync.target` that long (the joint
+    /// look of 2026-12-28: the waiter's three minutes at every boot, and its
+    /// restart past every mend's bound).
+    #[test]
+    fn a_round_that_misses_the_hypervisor_s_clock_tells_the_waiters_before_it_waits() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let unsettable = directory
+            .path()
+            .join(atomos_time_record::waiting::UNSETTABLE);
+        let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
+        let mut journal = Vec::new();
+        let (marked, _, _) = steering(directory.path(), (&behind, EPOCH), || {
+            let mut synchroniser = synchroniser(&[], true, directory.path());
+            synchroniser.round(
+                &mut Prepared(VecDeque::from([Err(Unread::Unregistered)])),
+                Duration::ZERO,
+                &mut journal,
+            );
+            unsettable.exists()
+        });
+        assert!(marked, "{}", said(&journal));
+    }
+
     /// Verifies: REQ-TIME-42, REQ-TIME-199, M5.189, M5.250. Technique: state-transition. Oracle: specification.
     ///
     /// The waiters' second marker: never while the clock may still come,
