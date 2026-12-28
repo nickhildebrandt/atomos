@@ -161,6 +161,15 @@ roadmap M5.157.
   `supervisor` among them, before k3s starts (`atomos_node::supervised`),
   a write inside the unit's delegated group, so that `k3s:memory` reads
   k3s's own peak from its start.
+  The kubelet and the kube-proxy, both
+  in k3s's own process, give it the weight `oom-score-adj=-998` to the
+  kernel's killer (`atomos_config::layers::AGENT_OOM_SCORE_ADJUST`), one
+  above the base's -999 and below every pod's: by default each gives it
+  -999, which a guest showed tied the agent with the base (decision 0152 §5 as amended
+  2026-12-27, the coordinator's ruling of 2026-12-27). Its unit says the
+  same weight (`OOMScoreAdjust=-998`), not the workload's 500: containerd,
+  which k3s starts before its kubelet weighs k3s, keeps the unit's -- 500
+  in a guest, before every pod -- and so stands with its agent.
   The layers' slices and floor are decision 0152's, built beside this
   module; the names are `atomos_config::layers`'s.
 - **The kubelet's controllers, from systemd alone** (roadmap M5.180,

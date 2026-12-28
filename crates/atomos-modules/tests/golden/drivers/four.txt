@@ -74,6 +74,7 @@ atomos-wpa-supplicant:!:::::::
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 Slice=base-network.slice
+OOMScoreAdjust=-999
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

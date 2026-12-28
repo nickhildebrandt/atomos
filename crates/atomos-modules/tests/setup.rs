@@ -99,7 +99,9 @@ fn an_image_declares_its_machine_and_each_pool_as_its_configuration_says_them() 
         ]
     );
     // And the file the build writes reads back as it was declared, and the
-    // floor the image carries as the configuration's.
+    // floor the image carries as the configuration's, raised to the least
+    // memory that holds what the machine holds of its own (decision 0152
+    // §5 as amended 2026-12-27).
     let image = build(TWO_POOLS, &Recording::default());
     let file = text(&image, declared::FILE);
     assert_eq!(declared::read(&file), Ok(declared));
@@ -118,7 +120,7 @@ fn an_image_declares_its_machine_and_each_pool_as_its_configuration_says_them() 
             .hardware_floor()
             .expect("the floor reads")
             .minimum,
-        atomos_config::requirements::floor(&config)
+        atomos_config::requirements::held_to(&config)
     );
 }
 
@@ -133,7 +135,7 @@ fn judged(
     let file = atomos_modules::setup::declared(config).written();
     let read = declared::read(&file)
         .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
-    let floor = atomos_config::requirements::floor(config);
+    let floor = atomos_config::requirements::held_to(config);
     let floor = atomos_hardware::requirements::read(
         &atomos_hardware::requirements::Requirements::new(&floor, &floor).lines(),
     )
