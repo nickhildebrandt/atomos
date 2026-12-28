@@ -96,7 +96,8 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "ci/foreign-words.tsv",
-        "# The words another API fixes.\n# kind: data\n# columns:\twords\twhy\n",
+        "# The words another API fixes.\n# kind: data\n# columns:\twords\twhy\n\
+         Err\tstd's Result::Err\n",
     ),
     (
         "ci/parser-names.tsv",
@@ -342,6 +343,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-wayland | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland-server | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-web-protocol | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-xtask | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ),
     ),

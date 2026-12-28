@@ -25,6 +25,11 @@ atomos-cargo = { workspace = true }
 # holds to the crate's record (§5d rule 47): a leaf of the development
 # tools.
 atomos-cargo-workspace = { workspace = true }
+# The protocols generated from a CDDL schema, generated again by the one
+# generator and compared with what the tree holds (C-GENERATED-3): pure, on
+# the one place type of a text, which this crate's closure already links
+# through atomos-xml, and the workspace's one FNV-1a, a leaf on nothing.
+atomos-cddl = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
@@ -34,6 +39,10 @@ atomos-lexical-path = { workspace = true }
 # The roadmap's rows, read by the workspace's one reader of the roadmap,
 # which every rule that reads the roadmap asks (REQ-CI-6096): a leaf.
 atomos-roadmap = { workspace = true }
+# The words that name a secret in a field's name, which C-SECRET-1 reads a
+# field by (§5d rule 48): the one list of them, a leaf on regex, which the
+# crate links already.
+atomos-secret-patterns = { workspace = true }
 # A row's files that are upstream's bytes, named by the one content digest
 # of a tree (roadmap M15.77), so that a file of them that changes, comes or
 # goes is the row's finding (§5d rule 47): a leaf on atomos-cryptography.
