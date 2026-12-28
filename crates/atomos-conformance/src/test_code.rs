@@ -496,7 +496,7 @@ mod tests {
         let (first, second) = syntax::memoised(|| (TestCode::of(&files), TestCode::of(&files)));
         let tested: Vec<(String, usize)> = syntax::readings()
             .into_iter()
-            .filter(|((_, kind), _)| kind.ends_with("test_code::Read>"))
+            .filter(|((_, kind), _)| kind.contains("test_code::Read>"))
             .map(|((path, _), count)| (path, count))
             .collect();
         assert_eq!(

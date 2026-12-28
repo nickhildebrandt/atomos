@@ -86,10 +86,7 @@ pub(crate) fn tested(path: &str, bytes: &[u8]) -> Option<Rc<crate::test_code::Re
 /// in a run ([`memoised`]) however many rules read the document -- a
 /// manifest is read by a dozen -- and anew outside one.
 pub(crate) fn toml_parsed(path: &str, bytes: &[u8], parse: impl FnOnce() -> Parsed) -> Parsed {
-    match remembered(&TOML, path, bytes, || Ok(parse())) {
-        Ok(parsed) => parsed,
-        Err(Unreadable(why)) => Err((0, why)),
-    }
+    remembered(&TOML, path, bytes, parse)
 }
 
 /// What one run of the rules over a tree has read ([`memoised`]): each
@@ -103,7 +100,7 @@ struct Kept<T> {
     /// The bytes read.
     bytes: Box<[u8]>,
     /// What reading them gave.
-    read: Result<T, Unreadable>,
+    read: T,
 }
 
 /// Why a file is no Rust a rule can read, as its finding says it.
@@ -112,12 +109,13 @@ struct Unreadable(String);
 
 thread_local! {
     /// The files lexed in the run, each once ([`lexed`]).
-    static LEXED: Read<TokenStream> = const { RefCell::new(None) };
+    static LEXED: Read<Result<TokenStream, Unreadable>> = const { RefCell::new(None) };
     /// The files parsed in the run, each once ([`read`]).
-    static PARSED: Read<Rc<syn::File>> = const { RefCell::new(None) };
+    static PARSED: Read<Result<Rc<syn::File>, Unreadable>> = const { RefCell::new(None) };
     /// What the files say of the module graph's test code, each read once
     /// in the run ([`tested`]).
-    static TESTED: Read<Rc<crate::test_code::Read>> = const { RefCell::new(None) };
+    static TESTED: Read<Result<Rc<crate::test_code::Read>, Unreadable>> =
+        const { RefCell::new(None) };
     /// The TOML documents read in the run, each once ([`toml_parsed`]).
     static TOML: Read<Parsed> = const { RefCell::new(None) };
 }
@@ -176,8 +174,8 @@ fn remembered<T: Clone>(
     memory: &'static std::thread::LocalKey<Read<T>>,
     path: &str,
     bytes: &[u8],
-    read: impl FnOnce() -> Result<T, Unreadable>,
-) -> Result<T, Unreadable> {
+    read: impl FnOnce() -> T,
+) -> T {
     let kept = memory.with(|memory| {
         memory
             .borrow()
@@ -765,7 +763,13 @@ mod tests {
         });
         let kinds: Vec<(String, &str, usize)> = super::readings()
             .into_iter()
-            .map(|((path, kind), count)| (path, kind.rsplit("::").next().unwrap_or(kind), count))
+            .map(|((path, kind), count)| {
+                // What a reading kept, `Result<T, Unreadable>`: named by its T.
+                let read = kind
+                    .split_once('<')
+                    .map_or(kind, |(_, inner)| inner.split(',').next().unwrap_or(inner));
+                (path, read.rsplit("::").next().unwrap_or(read), count)
+            })
             .collect();
         assert_eq!(
             kinds,
