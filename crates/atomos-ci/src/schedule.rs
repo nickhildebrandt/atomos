@@ -749,8 +749,7 @@ pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <
     \x20                to ~/.local/libexec/atomos so that no checkout need stay in place\n";
 
 /// `cargo xtask schedule`: what the process exits with.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let command = match read(arguments) {
         Ok(command) => command,
         Err(misused) => {
@@ -762,15 +761,15 @@ pub fn main(arguments: &[String]) -> ExitCode {
     let places = Places::from_environment();
     let done = match command {
         Command::List => {
-            atomos_output::answer(&table());
+            output.answer(&table());
             Ok(())
         }
-        Command::Run(job, given) => run(job, &given, &places, &output),
+        Command::Run(job, given) => run(job, &given, &places, output),
         Command::Check(kind) => checked(
             kind,
             snapshot::check(kind, places.of(kind).as_deref(), Timestamp::now()),
             &places,
-            &output,
+            output,
         ),
         Command::CheckAdopted(checkout) => checked(
             Kind::Advisories,
@@ -780,16 +779,16 @@ pub fn main(arguments: &[String]) -> ExitCode {
                 Timestamp::now(),
             ),
             &places,
-            &output,
+            output,
         ),
         Command::Code => {
             let paths: Vec<&str> = CODE.iter().map(|(path, _)| *path).collect();
-            atomos_output::answer(&format!("{}\n", paths.join("\n")));
+            output.answer(&format!("{}\n", paths.join("\n")));
             Ok(())
         }
-        Command::CodeOf(checkout) => built_from(&checkout, &output),
-        Command::Compared(release) => compared(&release, &places, &output),
-        Command::Install => install(&places, &output),
+        Command::CodeOf(checkout) => built_from(&checkout, output),
+        Command::Compared(release) => compared(&release, &places, output),
+        Command::Install => install(&places, output),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -1293,7 +1292,7 @@ mod tests {
                 job,
                 &Given::Recorded,
                 &Places::default(),
-                &Output::new(false),
+                &Output::kept(false).0,
             )
             .expect_err("run elsewhere");
             assert_eq!(
@@ -1422,7 +1421,7 @@ mod tests {
         use atomos_conformance::technology_register::REGISTER;
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let day = |text: &str| atomos_conformance::Day::written(text).expect("a day");
         let said = |looked: &str| {
             super::looks(root, day(looked), &output).map_err(|failed| atomos_error::said(&failed))
@@ -1581,7 +1580,7 @@ mod tests {
                 "ci/jobs/atomos-job.timer.in (No such file or directory (os error 2))".to_owned()
             ]
         );
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let said = atomos_error::said(&super::built_from(checkout, &output).expect_err("another"));
         assert_eq!(
             said,
@@ -1872,7 +1871,7 @@ mod tests {
                 job,
                 &Given::Recorded,
                 &Places::default(),
-                &Output::new(false)
+                &Output::kept(false).0
             ),
             Err(super::Failed::Homeless)
         ));
@@ -1903,7 +1902,7 @@ mod tests {
             timer.contains(&format!("\nOnCalendar={calendar}\n")),
             "{timer}"
         );
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path().join("checkout");
         std::fs::create_dir_all(root.join("crates")).expect("made");

@@ -493,7 +493,7 @@ mod tests {
     /// non-zero in conflict.
     #[test]
     fn a_run_is_merged_in_conflict_or_failed_as_git_reads_its_exit() {
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         let (_kept, merged) = handed(["a\n", "a\n", "a\n"], "x.md");
         assert!(run(Merge::Rows, &merged, &output));
         let (_kept, apart) = handed(["| 1 | a |\n", "| 1 | b |\n", "| 1 | c |\n"], "x.md");

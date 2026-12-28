@@ -108,16 +108,15 @@ pub struct Judged {
 }
 
 /// `cargo xtask claims <verb> ...`.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let judged = match arguments {
         [verb, records, ran] if verb == "counted" && !records.is_empty() => {
             match ran.parse::<usize>() {
                 Ok(ran) => judged(Path::new(records)).map(|judged| ran_any(judged, ran, records)),
-                Err(_) => return usage(),
+                Err(_) => return usage(output),
             }
         }
-        _ => return usage(),
+        _ => return usage(output),
     };
     match judged {
         Ok(judged) => {
@@ -140,9 +139,10 @@ pub fn main(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// The job's use, said, and its exit.
-fn usage() -> ExitCode {
+/// The job's use, said through `output`, and its exit.
+fn usage(output: &Output) -> ExitCode {
     crate::task::usage_error(
+        output,
         "claims takes counted, the run's directory of QEMU tests' records and the number of \
          acceptance test targets the stage ran",
     );
@@ -781,11 +781,14 @@ mod tests {
         );
         assert_eq!(came.tests, 5);
         assert_eq!(
-            main(&[
-                "counted".to_owned(),
-                records.display().to_string(),
-                "5".to_owned()
-            ]),
+            main(
+                &[
+                    "counted".to_owned(),
+                    records.display().to_string(),
+                    "5".to_owned()
+                ],
+                &atomos_output::Output::kept(false).0
+            ),
             ExitCode::FAILURE
         );
     }
@@ -1024,7 +1027,10 @@ mod tests {
         );
         let records = file.display().to_string();
         assert_eq!(
-            main(&["counted".to_owned(), records, "1".to_owned()]),
+            main(
+                &["counted".to_owned(), records, "1".to_owned()],
+                &atomos_output::Output::kept(false).0
+            ),
             ExitCode::FAILURE
         );
 
