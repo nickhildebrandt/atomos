@@ -123,7 +123,9 @@ impl Duplex {
             Watch::Read => (true, false),
             Watch::ReadWrite => (true, true),
             Watch::Write => (false, true),
-            Watch::HangUp => (false, false),
+            // A watch for a hang-up or for the exceptional asks neither
+            // what there is to read nor room to write.
+            Watch::HangUp | Watch::Priority => (false, false),
         }
     }
 }
