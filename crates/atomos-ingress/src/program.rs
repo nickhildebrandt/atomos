@@ -57,13 +57,15 @@
 //! [`card_name`]: atomos_ingress_definition::units::card_name
 //! [`card_socket`]: atomos_ingress_definition::units::card_socket
 //! [`RULES`]: atomos_ingress_definition::units::RULES
+//! [`CARDED`]: atomos_ingress_definition::units::CARDED
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atomos_arguments::Invocation;
 use atomos_error::said;
-use atomos_ingress_definition::attachment::{Attachment, read};
-use atomos_ingress_definition::units::{CARD_REFUSED, CARDED, NO_CARD_YET, card_socket};
+use atomos_ingress_definition::attachment::Attachment;
+use atomos_ingress_definition::units::{CARD_REFUSED, NO_CARD_YET, card_socket};
 use atomos_ingress_definition::{layout, leases, protected};
 use atomos_journal::Priority;
 use atomos_journal::message::ingress::{
@@ -72,6 +74,7 @@ use atomos_journal::message::ingress::{
     NETWORK_DETACHED, NETWORK_NOT_ATTACHED, NETWORK_NOT_DETACHED,
 };
 
+use crate::command_line::{self, Carded, Written};
 use crate::statement;
 use crate::xdp::{Mode, ports};
 
@@ -188,20 +191,14 @@ pub trait Kernel {
     fn unlink(&mut self, port: u32) -> Result<(), Self::Error>;
 }
 
-/// What is wrong with the words the program was started with.
+/// What is wrong with what the program was asked, beyond what its tree
+/// reads ([`command_line`]).
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Asked {
-    /// None of the program's ways to be started.
-    #[error(
-        "atomos-ingress is started by its units as `load`, `unload`, `attach <attachment> \
-         [carded]`, `detach <attachment> [carded]`, `attach-card <card> \
-         <attachment>...`, `detach-card <card> <attachment>...`, `clients <attachment>...` \
-         or `assess <attachment>...`"
-    )]
+    /// No run this function makes, or no attachment where one is taken:
+    /// an invocation its tree never gives.
+    #[error("atomos-ingress was asked no run of its units, which its tree never asks")]
     Usage,
-    /// An attachment that does not read.
-    #[error(transparent)]
-    Unread(#[from] atomos_ingress_definition::attachment::Error),
     /// An attachment a card is given whose network does not arrive on the
     /// card: the card is none of its sockets.
     #[error("`{0}` does not arrive on the card `{1}`: it is none of its sockets")]
@@ -211,75 +208,148 @@ pub enum Asked {
     /// number among that network's sockets.
     #[error("`{0}` names no card of a bond the networks given arrive on")]
     Unnamed(String),
-    /// One network in two attachments, or one interface named twice.
-    #[error("`{0}` is given twice")]
+    /// One network in two attachments, or one interface named twice. The
+    /// networks are written by the build (`atomos_ingress_definition::units`),
+    /// never typed by a person: a network named twice is a fault of the
+    /// units, not of the usage -- the run fails, saying so (the
+    /// coordinator's ruling of 2026-12-27 on the review of M3.222, finding
+    /// 4).
+    #[error("the units of this build name `{0}` twice")]
     Twice(String),
-    /// An attachment `clients` is given that limits no DHCP.
-    #[error("`{0}` limits no DHCP, and so knows no clients")]
-    Unlimited(String),
 }
 
-/// Run as `words` asks -- `load`, `unload`, `attach`, `detach`,
-/// `attach-card` or `detach-card` -- through `kernel`, saying what it does
-/// to `journal`: 0 where it did it, 1 where it did not, 2 where it was
-/// asked wrongly, and [`NO_CARD_YET`] where a card's run found no card its
-/// socket.
+/// Says why `invocation` is not run to `journal` at error, and gives its
+/// status: the usage status for an invocation its tree never gives, the
+/// status of a failed run for what the units' words ask beyond the tree --
+/// a network named twice, a card the networks given do not arrive on.
+pub fn unrun(why: &Asked, journal: &mut dyn atomos_journal::Journal) -> u8 {
+    journal.say(Priority::Error, &INGRESS_ASKED_WRONGLY, said(why));
+    match why {
+        Asked::Usage => command_line::COMMAND_LINE.usage,
+        Asked::Elsewhere(..) | Asked::Unnamed(_) | Asked::Twice(_) => {
+            atomos_arguments::FAILURE.status
+        }
+    }
+}
+
+/// The attachments `invocation` names at the operand `place`, the tree's
+/// reading of the command line, each read where it stood.
+///
+/// # Errors
+///
+/// [`Asked::Usage`] where it names none, which the tree never gives;
+/// [`Asked::Twice`] where one network's number is in two.
+pub fn attachments_at(invocation: &Invocation, place: usize) -> Result<Vec<Attachment>, Asked> {
+    let attachments: Vec<Attachment> = invocation
+        .operand::<Written>(place)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|Written(attachment)| attachment)
+        .collect();
+    if attachments.is_empty() {
+        return Err(Asked::Usage);
+    }
+    let mut numbers = BTreeSet::new();
+    for attachment in &attachments {
+        if !numbers.insert(attachment.number) {
+            return Err(Asked::Twice(attachment.to_string()));
+        }
+    }
+    Ok(attachments)
+}
+
+/// The attachments of a network's command `invocation` names -- `attach`,
+/// `detach`, `clients` or `assess` -- as [`attachments_at`] reads them.
+///
+/// # Errors
+///
+/// [`attachments_at`]'s.
+pub fn attachments(invocation: &Invocation) -> Result<Vec<Attachment>, Asked> {
+    attachments_at(invocation, command_line::ATTACHMENTS)
+}
+
+/// Run as `invocation` asks -- `load`, `unload`, `attach`, `detach`,
+/// `attach-card` or `detach-card`, as its tree read the command line --
+/// through `kernel`, saying what it does to `journal`: 0 where it did it, 1
+/// where it did not or where the units' words ask what cannot be
+/// ([`unrun`]), [`NO_CARD_YET`] where a card's run found no card its
+/// socket; the usage status, said, for an invocation of none of them,
+/// which `main` never hands it.
 pub fn run<K: Kernel>(
-    words: &[String],
+    invocation: &Invocation,
     context: &Context,
     kernel: &mut K,
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
-    let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    let asked = match words.as_slice() {
-        ["load"] => return load(context, kernel, journal),
-        ["unload"] => return unload(context, kernel, journal),
-        [verb @ ("attach" | "detach"), written, carded @ ..] if matches!(carded, [] | [CARDED]) => {
-            let carded = !carded.is_empty();
-            read(written).map_err(Asked::from).map(|attachment| {
-                if *verb == "attach" {
-                    attach(&attachment, carded, context, kernel, journal)
-                } else {
-                    detach(&attachment, carded, context, kernel, journal)
-                }
-            })
+    let command = invocation.command();
+    let is = |named: &atomos_arguments::Command| std::ptr::eq(command, named);
+    if is(&command_line::LOAD) {
+        return load(context, kernel, journal);
+    }
+    if is(&command_line::UNLOAD) {
+        return unload(context, kernel, journal);
+    }
+    let asked = if is(&command_line::ATTACH) || is(&command_line::DETACH) {
+        let carded = invocation
+            .operand::<Carded>(command_line::CARDED_PLACE)
+            .is_ok_and(|given| !given.is_empty());
+        attachments(invocation).and_then(|mut attachments| match attachments.pop() {
+            Some(attachment) if attachments.is_empty() => Ok(if is(&command_line::ATTACH) {
+                attach(&attachment, carded, context, kernel, journal)
+            } else {
+                detach(&attachment, carded, context, kernel, journal)
+            }),
+            _ => Err(Asked::Usage),
+        })
+    } else if is(&command_line::ATTACH_CARD) || is(&command_line::DETACH_CARD) {
+        let card = invocation
+            .operand::<String>(command_line::CARD)
+            .ok()
+            .and_then(|mut names| names.pop());
+        match card {
+            Some(card) => attachments_at(invocation, command_line::CARD_ATTACHMENTS)
+                .and_then(|attachments| on_the_card(&card, attachments))
+                .map(|(socket, attachments)| {
+                    if is(&command_line::ATTACH_CARD) {
+                        attach_card(
+                            (card.as_str(), socket.as_str()),
+                            &attachments,
+                            context,
+                            kernel,
+                            journal,
+                        )
+                    } else {
+                        detach_card(&socket, &attachments, context, kernel, journal)
+                    }
+                }),
+            None => Err(Asked::Usage),
         }
-        [verb @ ("attach-card" | "detach-card"), card, written @ ..] if !written.is_empty() => {
-            on_the_card(card, written).map(|(socket, attachments)| {
-                let card = (*card, socket.as_str());
-                if *verb == "attach-card" {
-                    attach_card(card, &attachments, context, kernel, journal)
-                } else {
-                    detach_card(&socket, &attachments, context, kernel, journal)
-                }
-            })
-        }
-        _ => Err(Asked::Usage),
+    } else {
+        Err(Asked::Usage)
     };
-    asked.unwrap_or_else(|wrongly| {
-        journal.say(Priority::Error, &INGRESS_ASKED_WRONGLY, said(&wrongly));
-        2
-    })
+    asked.unwrap_or_else(|wrongly| unrun(&wrongly, journal))
 }
 
 /// The socket of the card `card` -- its name ([`card_socket`]) -- and the
-/// attachments `written` it is given, each of a network that arrives on
-/// the card -- the socket one of its sockets -- and none twice.
-fn on_the_card(card: &str, written: &[&str]) -> Result<(String, Vec<Attachment>), Asked> {
-    let mut attachments: Vec<Attachment> = Vec::new();
-    for word in written {
-        let attachment = read(word)?;
-        if attachments.iter().any(|given| {
-            given.number == attachment.number || given.interface == attachment.interface
-        }) {
-            return Err(Asked::Twice((*word).to_owned()));
+/// attachments it is given, each of a network that arrives on the card --
+/// the socket one of its sockets -- and no interface twice.
+fn on_the_card(
+    card: &str,
+    attachments: Vec<Attachment>,
+) -> Result<(String, Vec<Attachment>), Asked> {
+    for (at, attachment) in attachments.iter().enumerate() {
+        if attachments
+            .iter()
+            .take(at)
+            .any(|given| given.interface == attachment.interface)
+        {
+            return Err(Asked::Twice(attachment.to_string()));
         }
-        attachments.push(attachment);
     }
     let socket = card_socket(card, &attachments).ok_or_else(|| Asked::Unnamed(card.to_owned()))?;
-    for (word, attachment) in written.iter().zip(&attachments) {
+    for attachment in &attachments {
         if !attachment.sockets.contains(&socket) {
-            return Err(Asked::Elsewhere((*word).to_owned(), socket));
+            return Err(Asked::Elsewhere(attachment.to_string(), socket));
         }
     }
     Ok((socket, attachments))
@@ -502,7 +572,8 @@ fn linked_said(made: &Linked) -> String {
 /// Where the entries of a network are its cards' units' and not its own
 /// unit's to take away, as the kernel lists interfaces under `interfaces`:
 /// where it is `carded` -- its bond's cards have units of their own
-/// ([`CARDED`]) -- every card there ([`ports::every_card`]),
+/// ([`CARDED`](atomos_ingress_definition::units::CARDED)) -- every card
+/// there ([`ports::every_card`]),
 /// whether a bond holds it, is taking it or none does. A card's unit
 /// enters the card for every network on its bond as the card appears, and
 /// takes its entries away as it goes: they are its own from the card's
@@ -890,7 +961,10 @@ mod tests {
     };
     use atomos_journal::{Priority, Recording};
 
+    use atomos_arguments::Invocation;
+
     use super::{Asked, Context, Kernel, Unprotected, run};
+    use crate::command_line::COMMAND_LINE;
     use crate::xdp::Mode;
 
     /// A stand-in for the kernel: its table, its links and what it refuses.
@@ -1031,10 +1105,13 @@ mod tests {
         context
     }
 
+    /// The program run with `words`, as its tree reads them: its status and
+    /// what it said.
     fn ran(words: &[&str], context: &Context, kernel: &mut Stand) -> (u8, Recording) {
-        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, words)
+            .unwrap_or_else(|why| panic!("{why}"));
         let mut journal = Recording::default();
-        let code = run(&words, context, kernel, &mut journal);
+        let code = run(&invocation, context, kernel, &mut journal);
         (code, journal)
     }
 
@@ -1738,39 +1815,24 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-FIREWALL-222. Technique: syntax. Oracle: specification.
+    /// Verifies: REQ-FIREWALL-222. Technique: syntax. Oracle: specification
+    /// (the tree reads `carded` alone and once beside the attachment, and
+    /// refuses anything else before the run: `command_line`'s refusals).
     #[test]
     fn a_network_s_unit_is_told_carded_alone_and_once_beside_its_attachment() {
-        let root = tempfile::tempdir().expect("a directory");
-        let context = machine(root.path());
         let bonded = "3:bond+52:54:00:00:00:02=early";
         for words in [
             vec!["attach", bonded, "nonsense"],
             vec!["detach", bonded, "52:54:00:00:00:02"],
             vec!["attach", bonded, "carded", "carded"],
             vec!["detach", bonded, "carded", "nonsense"],
+            vec!["attach", "bond=early", "carded"],
         ] {
-            let mut kernel = Stand::default();
-            let (code, journal) = ran(&words, &context, &mut kernel);
-            assert_eq!(code, 2, "{words:?}: {journal:?}");
-            assert_eq!(
-                only(&journal, &INGRESS_ASKED_WRONGLY, Priority::Error),
-                Asked::Usage.to_string(),
+            assert!(
+                atomos_testkit::command_line::started(&COMMAND_LINE, &words).is_err(),
                 "{words:?}"
             );
-            assert!(kernel.entries.is_empty() && kernel.made.is_empty());
         }
-        // An attachment that does not read, carded or not.
-        let (code, journal) = ran(
-            &["attach", "bond=early", "carded"],
-            &context,
-            &mut Stand::default(),
-        );
-        assert_eq!(code, 2);
-        assert!(
-            written(&journal).contains("is no attachment"),
-            "{journal:?}"
-        );
     }
 
     /// Verifies: REQ-FIREWALL-221. Technique: fault-injection. Oracle: specification.
@@ -1867,7 +1929,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-219. Technique: syntax. Oracle: specification.
+    /// Verifies: REQ-FIREWALL-219, REQ-ARG-17. Technique: syntax. Oracle:
+    /// specification (what the tree cannot see is a failed run, said in one
+    /// sentence at error; what it refuses never runs).
     #[test]
     fn a_card_asked_wrongly_is_said_and_refused() {
         let root = tempfile::tempdir().expect("a directory");
@@ -1875,19 +1939,21 @@ mod tests {
         let refused = |words: &[&str]| {
             let mut kernel = Stand::default();
             let (code, journal) = ran(words, &context, &mut kernel);
-            assert_eq!(code, 2, "{words:?}: {journal:?}");
+            assert_eq!(code, 1, "{words:?}: {journal:?}");
             assert!(kernel.entries.is_empty() && kernel.made.is_empty());
-            // What it said, each entry's text on a line of its own.
-            journal
-                .entries
-                .iter()
-                .map(|entry| entry.text.as_str())
-                .collect::<Vec<_>>()
-                .join("\n")
+            only(&journal, &INGRESS_ASKED_WRONGLY, Priority::Error)
         };
-        // No card, or no network for it.
-        for words in [&["attach-card"][..], &["detach-card", "bond-2"]] {
-            assert!(refused(words).contains(&Asked::Usage.to_string()));
+        // No card, or no network for it, or an attachment that does not
+        // read: the tree's to refuse.
+        for words in [
+            &["attach-card"][..],
+            &["detach-card", "bond-2"],
+            &["attach-card", "bond-2", "bond=early"],
+        ] {
+            assert!(
+                atomos_testkit::command_line::started(&COMMAND_LINE, words).is_err(),
+                "{words:?}"
+            );
         }
         // A name that is no card's of the networks given: an interface, a
         // socket, a number the network has no socket at, a network that is
@@ -1901,8 +1967,9 @@ mod tests {
         ] {
             let mut words = vec!["attach-card", card];
             words.extend(given);
-            assert!(
-                refused(&words).contains(&format!("`{card}` names no card of a bond")),
+            assert_eq!(
+                refused(&words),
+                Asked::Unnamed(card.to_owned()).to_string(),
                 "{words:?}"
             );
         }
@@ -1916,13 +1983,11 @@ mod tests {
             "3:other+52:54:00:00:00:02=early",
             "5:bond+52:54:00:00:00:02=early",
         ] {
-            assert!(
-                refused(&["detach-card", "bond-2", ON_THE_BOND[0], twice])
-                    .contains(&format!("`{twice}` is given twice"))
+            assert_eq!(
+                refused(&["detach-card", "bond-2", ON_THE_BOND[0], twice]),
+                format!("the units of this build name `{twice}` twice")
             );
         }
-        // An attachment that does not read.
-        assert!(refused(&["attach-card", "bond-2", "bond=early"]).contains("is no attachment"));
     }
 
     #[test]
@@ -2029,34 +2094,51 @@ mod tests {
         assert!(said.contains(&format!(": {locked}")), "{said}");
     }
 
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of no
+    /// command, which only a hand-made one is, and the commands this run
+    /// does not make, and units naming one network twice. Oracle:
+    /// specification (the tree's usage status, said; a network named twice
+    /// a failed run, its one sentence at error).
     #[test]
     fn what_is_asked_wrongly_is_said_and_refused() {
         let root = tempfile::tempdir().expect("a directory");
         let context = machine(root.path());
+        let none = Invocation {
+            path: vec![COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        let mut journal = Recording::default();
+        assert_eq!(run(&none, &context, &mut Stand::default(), &mut journal), 2);
+        let said = only(&journal, &INGRESS_ASKED_WRONGLY, Priority::Error);
+        assert_eq!(said, Asked::Usage.to_string());
         for words in [
-            &[][..],
-            &["xdp"],
-            &["load", "now"],
-            &["attach"],
-            &["detach"],
+            &["assess", "1:lan=early"][..],
+            &["clients", "1:lan=dhcp@192.168.10.0"],
         ] {
             let (code, journal) = ran(words, &context, &mut Stand::default());
             assert_eq!(code, 2, "{words:?}");
             let said = only(&journal, &INGRESS_ASKED_WRONGLY, Priority::Error);
             assert_eq!(said, Asked::Usage.to_string());
         }
-        let (code, journal) = ran(&["attach", "lan=early"], &context, &mut Stand::default());
-        assert_eq!(code, 2);
-        let said = only(&journal, &INGRESS_ASKED_WRONGLY, Priority::Error);
-        let unread = super::read("lan=early").expect_err("no attachment");
-        assert_eq!(said, atomos_error::said(&Asked::from(unread)));
+        let twice = atomos_testkit::command_line::started(
+            &COMMAND_LINE,
+            &["assess", "1:lan=early", "1:voice=early"],
+        )
+        .unwrap_or_else(|why| panic!("{why}"));
         assert_eq!(
-            Asked::Twice("lan".to_owned()).to_string(),
-            "`lan` is given twice"
+            super::attachments(&twice),
+            Err(Asked::Twice("1:voice=early".to_owned()))
+        );
+        let mut journal = Recording::default();
+        assert_eq!(
+            super::unrun(&Asked::Twice("1:voice=early".to_owned()), &mut journal),
+            1
         );
         assert_eq!(
-            Asked::Unlimited("1:lan=early".to_owned()).to_string(),
-            "`1:lan=early` limits no DHCP, and so knows no clients"
+            only(&journal, &INGRESS_ASKED_WRONGLY, Priority::Error),
+            "the units of this build name `1:voice=early` twice"
         );
     }
 }

@@ -1582,10 +1582,12 @@ dependencies = [
 name = "atomos-ingress"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-elf",
  "atomos-error",
  "atomos-ingress-definition",
  "atomos-journal",
+ "atomos-output",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
