@@ -2423,7 +2423,7 @@ can test.
 | `atomos-sysroot-check` | The check of atomos's sysroot before anything compiles: whether the sysroot `ATOMOS_SYSROOT` names is every component's pin, said in one line, and, asked, each component's release and pin, which the generator of the bindings reads; a program of the build host on `atomos-sysroot`, never shipped |
 | `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles', the Wayland protocols' code's, the PDF corpus's and the sysroot's tasks handed to their own program; never shipped |
 | `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, the host's tools checked before a job starts and set up on asking, and the sysroot laid before a job that reads it; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; the toolchain's pin held in the release tier to Rust's stable release once the intake's hold of it has passed; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
-| `atomos-secret-patterns` | What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld |
+| `atomos-secret-patterns` | What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; the words that name a secret in a field's name, by which no derived Debug prints one (CONTRIBUTING §5d rule 48); and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld |
 | `atomos-example-operation` | How each example project that builds only with an administrator is operated to its first build: the writes its administrator makes, each keyed by the refusal of atomos's it answers, and the vault entries made -- one data, and the one loop that answers atomos's refusals by it, which the bench operates its copies by and the effect stage's test founds them by -- and the settings files its operator binds each machine by to test it |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
@@ -2499,7 +2499,7 @@ can test.
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller, judges each connection by its unit before its `Hello` is answered and starts a person's activatable names as the person's units of the system's manager (decision 0228); its work is `atomos-bus`'s `launcher` |
 | `atomos-bus-policy` | The D-Bus bus's policy, one library its two sides share: dbus-daemon's configuration language read by one reader, compiled by one compiler into one typed policy per bus of its kind, and its wire form -- which the bus judges every name owned and every message sent and received by, and the image's build and the modules compile what they ship and write with (decision 0228) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
-| `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter |
+| `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter; and the channel of records a program and its helper speak over, with the sealed memory files that carry what a record cannot |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
@@ -2518,6 +2518,8 @@ can test.
 | `atomos-serving` | The one serving core of atomos's socket services (D-20261226-2153) and the serving loop of the small ones (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per source -- a Unix socket's user as the kernel names it, a TCP peer's address prefix -- by typed caps in one census without a lock that atomos-reactor's threads share too, a service's own stop signals and its readiness told to the service manager |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
+| `atomos-cddl` | CDDL (RFC 8610), read once for the workspace, every refusal at its line and column, its rules made into records, choices and enumerations whose every length is bounded, and the codecs they describe generated from it: Rust on atomos-cbor and C++ on Chromium's components/cbor, run by cargo xtask and the lint stage, never at build time |
+| `atomos-web-protocol` | The browser's seam protocol (roadmap M22.701): its messages generated from one CDDL schema, encoded on atomos-cbor in the deterministic form within one record of 64 KiB, the schema's digest the first message, carried over a channel of records with sealed memory files beside a record |
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks: each interface's table, and its server and client side behind the feature of the side's name, generated from their pinned XML and checked in; the wire's string and the desktop's roles written beside them |
 | `atomos-wayland-server` | The server's side of the Wayland protocol: each client's connection, its requests read off the wire and dispatched, its objects and the globals, every queue bounded; wayland-backend's server half and wayland-server adopted |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
@@ -4607,6 +4609,32 @@ inherited from the workspace, each by the crate it is:
   confines itself by it (M21.6) -- and it reaches into none: the mechanism
   cannot inherit what it confines ([decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)).
+  Its `channel` and `sealed` modules are the one channel of records a
+  program speaks to a helper over -- a `SOCK_SEQPACKET` pair, descriptors
+  by `SCM_RIGHTS`, every record and its descriptors bounded -- and the one
+  sealed memory file that carries what a record cannot, refused unless
+  sealed against writing, growing and shrinking; the browser's seam is
+  their first user (roadmap M22.701).
+- `atomos-cddl` depends on `atomos-text-location`, the one place type every
+  reader of a text refuses at (C-REFUSALS-1), a leaf the lint stage's closure
+  links already through `atomos-xml`, and `atomos-checksum`, the workspace's
+  one FNV-1a, a leaf on nothing, by which the schema's FNV-1a of 128 bits is stated in
+  the code generated from it. The hash tells two sides built from different
+  schemas apart, which no one but the tree chooses: no cryptography, so the
+  lint stage generates the code again without linking a crate of the
+  product (decision 0200). It
+  reads CDDL (RFC 8610) and generates code, with no input or output of its
+  own: `atomos-manual-build` writes what it generates (`cargo xtask
+  generate web-protocol`), and `atomos-conformance` generates it again in
+  the lint stage and compares (C-GENERATED-3), so that a schema and its
+  code never part (roadmap M22.701).
+- `atomos-web-protocol` depends on `atomos-cbor`, the one CBOR codec its
+  messages are written and read in, and `atomos-confinement`, whose channel
+  and sealed memory files carry them: the seam the browser's surface and
+  its engine host speak over, its Rust generated from its schema by
+  `atomos-cddl` and checked in, never at build time. The surface reads the
+  engine's messages through its one decoder, fuzzed (`decode_web_protocol`),
+  as untrusted (roadmap M22.701).
 - `atomos-colour` depends on nothing of this project. It is the one
   reader of ICC profiles and the transforms made of them, by `moxcms`
   (ci/formats.tsv): the decode helper manages a picture's colours with it
@@ -9277,6 +9305,7 @@ asking is mandatory:
 | A machine's certificate for the telemetry receiver, as the internal CA issues it (decision 0122) | `openssl verify -purpose sslclient` against the project's root — and refused for `sslserver` |
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate -S` and `dig +tls` against its zone server, which speaks DNS over TLS alone — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over the daemon's own TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
+| The browser's seam protocol as `atomos-web-protocol` writes and reads it (roadmap M22.701) | Chromium's own `components/cbor` at the pinned release, through the C++ generated from the same schema, in a GN gtest built with Chromium's toolchain on a build VM: every message the Rust codec writes decoded and encoded again to the same bytes, every one it refuses refused, and the generated files left as they are by Chromium's own clang-format, the one its DEPS pins, in the tree's Chromium style; run by hand until a stage builds Chromium on the build VMs (M22.701) |
 | CBOR as `atomos-cbor` reads and writes it ([decision 0322](docs/decisions/0322-cbor-read-and-written-once.md)) | ciborium, a development dependency of the crate alone, reading every serialisation of generated values, bytes broken from them, and every input of one and two bytes and a spread of three, as the same value -- or refusing what the crate refuses as not well-formed -- each difference named in the test |
 | A project's dependencies as atomos lays them from its lock, in the form npm reads offline ([decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md) point 21) | Debian's npm and Node.js, pinned (decision 0077), installing a real project from the cache atomos laid and building it, in namespaces of their own whose network has no interface up: every package where the lock places it, and the build's answer the one its packages give |
 | The crates of a Rust program atomos ships, as atomos lays them from its `Cargo.lock`, as Cargo's directory source ([decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md) point 21) | The toolchain's own Cargo and rustc building a real program with `--locked` from the directory source atomos laid, in namespaces of their own whose network has no interface up: the program's answer the one its crates give, a crate's folder taken away refused as missing, and a checksum file naming another checksum than the lock's refused by it |
@@ -9396,6 +9425,16 @@ and never edited by hand:
   nothing holds to its source and no debt admits. The registry is a list
   of `ci/` (§10): its rows' form and a debt's day and roadmap row are
   C-LISTS-1's, read by the one reader of the lists.
+- **Generated again before the build.** The code of a protocol generated
+  from a CDDL schema -- the browser's seam protocol's, Rust and C++
+  (roadmap M22.701) -- is generated again from the schema the tree holds by
+  the lint stage's rule C-GENERATED-3 and compared byte for byte, its first
+  differing line named: the generator, `atomos-cddl`, is pure, so a schema
+  changed without its code, or code edited by hand, is refused before
+  anything is built, and a tree without the schema is refused too. Its
+  C++ is written as Chromium's clang-format lays it out in Chromium's
+  style (`atomos_cddl::layout`), so that a format check of the engine's
+  tree leaves the generated files as they are and the comparison holds.
 - **Regenerated by one command.** `cargo xtask generate` runs the command
   every row of the tree names, and `cargo xtask generate <name>...` the
   generators named alone: the driver writes the page of the host's tools itself
@@ -9404,7 +9443,7 @@ and never edited by hand:
   development machine's page (`development-machine`, from the measurement
   it cites); `atomos-manual-build`, which links the product, writes what its
   generators make from the tree (`requirements`, `vocabulary`, `wayland`,
-  `every-construct`), each exactly the files its rows name; and each test
+  `web-protocol`, `every-construct`), each exactly the files its rows name; and each test
   that writes its files is run by `cargo xtask bless`, the command its rows
   name. `--check` writes nothing and fails where a file differs; a run
   that writes lists every file it changed in `target/bless/written.tsv`,
@@ -10098,13 +10137,15 @@ Two rules govern them, and the second is the one that gets forgotten:
   an empty record off a share. The core -- planner, cache-key derivation, composer
   expansion, configuration validation, unit rendering, UKI section layout --
   is on no list. Generated code is not measured:
-  `crates/atomos-wayland-protocols/src/generated/` holds only a generator's
+  `crates/atomos-wayland-protocols/src/generated/` and
+  `crates/atomos-web-protocol/src/generated/` hold only a generator's
   output, never edited by hand (roadmap M22.74, the Wayland protocols'
-  code), held byte for byte to its generator by stage 2's `cargo xtask
-  generate --check` (C-GENERATED-1, below), while the generator is measured
-  as all code is. That directory alone: the lint stage's rule C-GENERATED-2 (M22.74)
-  refuses a `src/generated/` in any other crate, which coverage would
-  measure. A line is covered by a test that claims something of
+  code; M22.701, the browser's seam protocol's), held byte for byte to its
+  generator by stage 2's `cargo xtask generate --check` (C-GENERATED-1,
+  below) and the second by the lint stage's C-GENERATED-3 too, while each
+  generator is measured as all code is. Those directories alone: the lint
+  stage's rule C-GENERATED-2 (M22.74) refuses a `src/generated/` in any
+  other crate, which coverage would measure. A line is covered by a test that claims something of
   what it does, never by rewriting it out of sight: an arm folded into one
   line with another runs untested. A state that cannot occur is made
   unrepresentable, or where it stands says why it cannot; one a raw read can

@@ -182,8 +182,9 @@ struct Fixture {
 }
 
 /// The fixture's registry of generated files: the two locks the deps
-/// fixture writes, the release set its driver writes, and its resolved
-/// features, derived where a tree is put together.
+/// fixture writes, the release set its driver writes, its resolved
+/// features, derived where a tree is put together, and the files of the
+/// browser's seam protocol generated from its schema.
 const GENERATED: &str = "# kind: data\n\
      # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
      Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
@@ -192,7 +193,15 @@ const GENERATED: &str = "# kind: data\n\
      crates/atomos-epoch/data/release-set.tsv\tcargo xtask features regenerate\t\
      every member's manifest\theld: cargo xtask features check\tthe release set\n\
      crates/atomos-epoch/data/resolved-features.tsv\tcargo xtask features regenerate\t\
-     Cargo.lock\tderived: read by build scripts alone\tthe features\n";
+     Cargo.lock\tderived: read by build scripts alone\tthe features\n\
+     crates/atomos-web-protocol/src/generated/\tcargo xtask generate web-protocol\t\
+     crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's Rust\n\
+     engine/web/protocol/protocol.h\tcargo xtask generate web-protocol\t\
+     crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
+     engine/web/protocol/protocol.cc\tcargo xtask generate web-protocol\t\
+     crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
+     engine/web/protocol/protocol_unittest.cc\tcargo xtask generate web-protocol\t\
+     crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n";
 
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
@@ -394,6 +403,12 @@ impl Fixture {
         for (path, text) in CONFORMANT {
             self.write(path, text);
         }
+        // The browser's seam protocol, which C-GENERATED-3 generates again
+        // from its schema and compares; each of its paths a row of the
+        // fixture's ci/generated.tsv.
+        for (path, text) in atomos_conformance::generated_protocols::PROTOCOL {
+            self.write(path, text);
+        }
         // Its deny.toml, the deps fixture's: the licence rule's list is
         // §11's table, which the graph job holds it to.
         self.write("deny.toml", &deps_fixture::deny());
@@ -434,6 +449,12 @@ impl Fixture {
         // The tree stage 1 passes, which the workspace's crates join: its
         // table of test kinds and its records' index gain their rows.
         for (path, text) in CONFORMANT {
+            self.write(path, text);
+        }
+        // The browser's seam protocol, which C-GENERATED-3 generates again
+        // from its schema and compares; each of its paths a row of the
+        // fixture's ci/generated.tsv.
+        for (path, text) in atomos_conformance::generated_protocols::PROTOCOL {
             self.write(path, text);
         }
         deps_fixture::audited(&self.root());

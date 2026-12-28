@@ -1,0 +1,77 @@
+; SPDX-License-Identifier: Apache-2.0
+;
+; A schema with every shape the generators take, each in a record of a
+; message: the input of atomos-cddl's golden files.
+
+; What one side says.
+message = ping / every / big / whole / login
+
+; A ping, its kind 0.
+ping = [0,
+  ; Its number.
+  id: id,
+]
+
+; A number of a ping.
+id = 0..255
+
+; Every shape once, and each again in a list and as an optional.
+every = [1,
+  small: 0..65535,
+  middle: 0..4294967295,
+  large: 0..9223372036854775807,
+  wide: -9223372036854775808..9223372036854775807,
+  negative: -100..-1,
+  flag: bool,
+  name: tstr .size (1..10),
+  blob: bstr .size (0..10),
+  file: sealed-file,
+  files: [0*2 sealed-file],
+  maybe-file: sealed-file / null,
+  connection: socket,
+  names: [1*3 tstr .size (0..4)],
+  maybe-name: tstr .size (0..4) / null,
+  colour: colour,
+  maybe-colour: colour / null,
+  colours: [0*2 colour],
+  inner: inner,
+  inners: [0*2 inner],
+  maybe-inner: inner / null,
+  part: part,
+  nothing: void,
+  count: uint .le 99999,
+]
+
+; Two small numbers.
+inner = [left: 0..3, right: 0..3]
+
+; A whole or a half.
+part = whole / half
+
+whole = [2]
+
+half = [3, of: 0..1]
+
+; Nothing at all.
+void = []
+
+; A colour.
+colour = &(
+  ; Red.
+  red: 0,
+  green: 1,
+  blue-green: 100000,
+)
+
+; Texts enough to be boxed in Rust's enum.
+big = [4, a: tstr .size (0..10), b: tstr .size (0..10), c: tstr .size (0..10),
+  d: tstr .size (0..10), fifth: tstr .size (0..10)]
+
+; A secret beside a name: its Debug withholds it.
+login = [5, user: tstr .size (0..8), password: tstr .size (0..8)]
+
+; An index into the descriptors beside a message: a sealed memory file.
+sealed-file = uint .le 252
+
+; An index into the descriptors beside a message: a socket.
+socket = uint .le 252

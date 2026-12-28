@@ -1,0 +1,38 @@
+[package]
+name = "atomos-cddl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "CDDL (RFC 8610), read once for the workspace, every refusal at its line and column, its rules made into records, choices and enumerations whose every length is bounded, and the codecs they describe generated from it: Rust on atomos-cbor and C++ on Chromium's components/cbor, run by cargo xtask and the lint stage, never at build time"
+
+[package.metadata.atomos]
+domain = "tools"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The schema's FNV-1a of 128 bits, which both ends of a protocol state and
+# the first message carries: the workspace's one FNV-1a, a leaf on nothing,
+# so that the lint stage generates the code again without linking a crate of
+# the product (decision 0200).
+atomos-checksum = { workspace = true }
+# The words that name a secret in a member's name, whose value the
+# generated Debug withholds (§5d rule 48): the one list of them.
+atomos-secret-patterns = { workspace = true }
+# The one place type every reader of a text names its refusals by (C-REFUSALS-1),
+# and the lines that say an offset as one: a leaf.
+atomos-text-location = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The golden files of the code generated from a schema of every shape.
+atomos-testkit = { workspace = true }
+# Any text read or refused without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

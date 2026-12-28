@@ -23,6 +23,7 @@ crates/atomos-calculator-model/src/algebra/answer.rs	Error	debt	until: 2027-03-2
 crates/atomos-pgwire/src/lexer.rs	Error	debt	until: 2027-03-24	row: M0.300	SQL is refused at a byte of the statement; ends when the lexer computes a Location, which the wire's error response then gives as PostgreSQL's position
 crates/atomos-testd/src/manual.rs	Error	debt	until: 2027-03-24	row: M0.300	a page of the Manual is refused at a byte of its HTML; ends when the page's reader computes a Location
 crates/atomos-acme/src/json.rs	Malformed	located	ACME's JSON bodies (decision 0385), read by atomos-json and refused at the line and column it stood at
+crates/atomos-cddl/src/reader.rs	Refused	located	a CDDL schema (RFC 8610), refused at the line and column of what the reader does not take (roadmap M22.701)
 crates/atomos-intrusion-rules/src/refusal.rs	Refusal	located	Suricata's rule files, classification.config and reference.config (decision 0402), a rule refused at the line and column of the part that refuses it, with its sid and keyword
 crates/atomos-unit-file/src/read/mod.rs	Refused	located	systemd's unit files (roadmap M3.340), refused at a header's `[` or a long line's first character
 crates/atomos-composition/src/term.rs	NoTerm	located	the canonical term of the vocabulary's values (decision 0275 point 7), whose refusal names the line, the column in characters and the path of the part refused, and nothing the text holds there (REQ-RESOURCE-85)

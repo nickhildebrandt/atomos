@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld"
+description = "What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; the words that name a secret in a field's name, by which no derived Debug prints one (CONTRIBUTING §5d rule 48); and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld"
 
 [package.metadata.atomos]
 domain = "foundation"
