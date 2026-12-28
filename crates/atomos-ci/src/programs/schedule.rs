@@ -851,6 +851,13 @@ fn history_lines(
 /// Where a program's log could not be written, or its end could not be
 /// asked of the kernel: the programs it started are ended with their
 /// groups and reaped as they are dropped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "two waits on the event of a program's end, heard from its watcher: each look waits a \
+              TICK at most, after which the room is looked at again and more programs start; once \
+              the programs are asked to end, ENDED_GRACE at most, after which those left are \
+              killed -- the scheduler's own bounds, no test's"
+)]
 fn supervised(
     setting: &Setting,
     programs: &mut [Planned],
@@ -1580,8 +1587,6 @@ mod tests {
     /// be listed.
     #[test]
     fn the_tree_s_histories_of_other_machines_are_those_beside_its_own() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let root = tempfile::tempdir().expect("a directory of the test's own");
         let machines = root.path().join("test-times");
         for (machine, kept) in [
@@ -1623,11 +1628,9 @@ mod tests {
         }
         assert_eq!(said.borrow().len(), 0);
         // The machines' directory this user may enter but not list.
-        std::fs::set_permissions(&machines, std::fs::Permissions::from_mode(0o300))
-            .expect("made unlistable");
+        atomos_testkit::mode::set(&machines, 0o300).expect("made unlistable");
         let unlisted = other_machines(&own, &say);
-        std::fs::set_permissions(&machines, std::fs::Permissions::from_mode(0o700))
-            .expect("listable again");
+        atomos_testkit::mode::set(&machines, 0o700).expect("listable again");
         assert_eq!(unlisted, Vec::<PathBuf>::new());
         assert_eq!(said.borrow().len(), 1);
         assert!(

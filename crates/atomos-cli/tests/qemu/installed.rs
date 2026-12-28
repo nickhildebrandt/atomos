@@ -49,7 +49,8 @@ fn installed_and_booted(sector: atomos_image::sector::Size) {
     let project = at.join("box");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
-        std::fs::copy(Path::new(INSTALLED).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(INSTALLED).join(file), project.join(file))
+            .expect("the fixture");
     }
     // Its db key where the project keeps it, which the install signs with.
     every_machine_keyed(&project);

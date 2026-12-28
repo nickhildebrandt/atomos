@@ -41,6 +41,16 @@ pub enum Place {
     Memory,
 }
 
+impl Place {
+    /// What a failure says it is: its file, or `memory`.
+    fn shown(&self) -> PathBuf {
+        match self {
+            Self::File(path) => path.clone(),
+            Self::Memory => PathBuf::from("memory"),
+        }
+    }
+}
+
 /// Why the device vault was not opened, or did not keep what it was given
 /// -- or, for [`Failure::Unflushed`] and [`Failure::Unmarked`] after a keep,
 /// kept it with something left undone ([`Failure::is_kept`]).
@@ -163,7 +173,7 @@ impl Kept {
         let mut said = Vec::new();
         let device_vault = match &place {
             Place::Memory => DeviceVault::create(key).map_err(|source| Failure::Vault {
-                path: PathBuf::from("memory"),
+                path: place.shown(),
                 source,
             })?,
             Place::File(path) => match std::fs::read_to_string(path) {
@@ -266,10 +276,7 @@ impl Kept {
             .device_vault
             .with_entries(entries.iter().map(|(name, secret)| (name, *secret)))
             .map_err(|source| Failure::Vault {
-                path: match &self.place {
-                    Place::File(path) => path.clone(),
-                    Place::Memory => PathBuf::from("memory"),
-                },
+                path: self.place.shown(),
                 source,
             })?;
         let written = match &self.place {

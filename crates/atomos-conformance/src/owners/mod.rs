@@ -134,8 +134,15 @@ const HIDDEN_CLIPPY: &str = ".clippy.toml";
 /// This rule's own file, whose literals and cases name what it looks for.
 const THIS_FILE: &str = "crates/atomos-conformance/src/owners/mod.rs";
 
-/// The variable that points Clippy at another configuration.
-const CONFIGURATION_VARIABLE: &str = "CLIPPY_CONF_DIR";
+/// The variable that points Clippy at another configuration: named here
+/// alone, where it is refused, and handed by the `clippy` stage's job of
+/// the products' refusals ([`products`]) to point Clippy at the
+/// configuration the table generates for a crate's product.
+pub const CONFIGURATION_VARIABLE: &str = "CLIPPY_CONF_DIR";
+
+/// How a row's fourth column begins that refuses its path in the product's
+/// code of named crates alone ([`Row::product`]).
+const PRODUCT_OF: &str = "product of ";
 
 /// What every variable of Clippy's begins with.
 const CLIPPY_VARIABLES: &str = "CLIPPY_";
@@ -227,6 +234,17 @@ pub struct Row {
     /// Whether every crate can name the path: where not, Clippy is told to
     /// pass over a path that does not resolve in a crate (`allow-invalid`).
     pub everywhere: bool,
+    /// The crates in whose product's code alone the path is refused -- each
+    /// library, program and build script, compiled without its tests, as
+    /// Clippy lints a crate it is pointed at -- where the row's
+    /// fourth column says `product of <crate>,...`; none for a refusal of
+    /// every crate's every target. Where the standard library's own is one
+    /// crate's to leave alone, a refusal of the whole workspace would have
+    /// to grant every other file that calls it, and one of the crate's
+    /// every target every test that makes its fixtures: so it is refused in
+    /// the configuration the table generates for those crates ([`products`]),
+    /// which the `clippy` stage points Clippy at for their product's code.
+    pub product: Vec<String>,
     /// Why.
     pub reason: String,
     /// The lines of comment just above it, each as written.
@@ -373,13 +391,25 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
              invokes"
         )));
     }
+    let product: Vec<String> = match resolves.strip_prefix(PRODUCT_OF) {
+        Some(crates) if clippy => crates.split(',').map(str::to_owned).collect(),
+        _ => Vec::new(),
+    };
+    if let Some(name) = product.iter().find(|name| !is_crate(name)) {
+        return Err(refused(format!(
+            "refuses its path in the product of \"{name}\", which is no crate's name: list \
+             them comma-separated after `{PRODUCT_OF}`"
+        )));
+    }
     let everywhere = match (clippy, resolves) {
         (true, "everywhere") => true,
+        (true, _) if !product.is_empty() => true,
         (true, "where-depended") | (false, "-") => false,
         _ => {
             return Err(refused(format!(
                 "says it resolves \"{resolves}\": a path resolves `everywhere` or \
-                 `where-depended`, a crate `-`"
+                 `where-depended`, or is refused in the `{PRODUCT_OF}<crate>,...` alone, a \
+                 crate `-`"
             )));
         }
     };
@@ -389,6 +419,7 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
         item: item.to_owned(),
         owners,
         everywhere,
+        product,
         reason: reason.to_owned(),
         comments: Vec::new(),
     })
@@ -511,9 +542,74 @@ fn commented(said: &mut String, row: &Row) {
 }
 
 /// The entries the table generates in `clippy.toml`: its three lists of
-/// refusals by path, between [`BEGIN`] and [`END`].
+/// refusals by path, between [`BEGIN`] and [`END`] -- every row's but those
+/// of a product's code alone ([`Row::product`]).
 #[must_use]
 pub fn clippy_entries(table: &Table) -> String {
+    entries(
+        &table
+            .rows
+            .iter()
+            .filter(|row| row.product.is_empty())
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// The configuration Clippy reads for the product's code of some crates:
+/// `clippy.toml` with the table's every refusal of the workspace and every
+/// refusal of those crates' product alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Product {
+    /// The crates, in the order of their names.
+    pub crates: Vec<String>,
+    /// The configuration's text.
+    pub configuration: String,
+}
+
+/// The configurations the table generates for the product's code of the
+/// crates its rows of a product name ([`Row::product`]), `clippy` the text
+/// of `clippy.toml`: one for each set of crates refused the same paths, in
+/// the order of their first crate's name; none where `clippy` holds no one
+/// region of the table's entries.
+#[must_use]
+pub fn products(table: &Table, clippy: &str) -> Option<Vec<Product>> {
+    let mut refused: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (index, row) in table.rows.iter().enumerate() {
+        for name in &row.product {
+            refused.entry(name).or_default().push(index);
+        }
+    }
+    let mut alike: BTreeMap<&[usize], Vec<String>> = BTreeMap::new();
+    for (name, rows) in &refused {
+        alike.entry(rows).or_default().push((*name).to_owned());
+    }
+    let mut products = Vec::new();
+    for (rows, crates) in alike {
+        let configuration = written(
+            clippy,
+            &entries(
+                &table
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, row)| {
+                        (row.product.is_empty() || rows.contains(&index)).then_some(row)
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+        )?;
+        products.push(Product {
+            crates,
+            configuration,
+        });
+    }
+    products.sort_by(|a, b| a.crates.cmp(&b.crates));
+    Some(products)
+}
+
+/// The three lists of refusals by path of `rows`, between [`BEGIN`] and
+/// [`END`].
+fn entries(rows: &[&Row]) -> String {
     let mut said = format!("{BEGIN}\n");
     for (index, kind) in [Kind::Method, Kind::Type, Kind::Macro]
         .into_iter()
@@ -527,7 +623,11 @@ pub fn clippy_entries(table: &Table) -> String {
             Kind::Type => "disallowed-types",
             _ => "disallowed-macros",
         };
-        let rows: Vec<&Row> = table.rows.iter().filter(|row| row.kind == kind).collect();
+        let rows: Vec<&Row> = rows
+            .iter()
+            .copied()
+            .filter(|row| row.kind == kind)
+            .collect();
         if rows.is_empty() {
             let _ = writeln!(said, "{key} = []");
             continue;
@@ -739,8 +839,32 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
         }
     }
+    findings.extend(unproduced(tree, &table));
     findings.extend(grants(tree, &table));
     findings
+}
+
+/// Every crate a row refuses its path in the product of that is no crate
+/// of the workspace's -- none whose directory, flat or under its place,
+/// holds its manifest ([`crate::manifests::crate_directories`]): a refusal
+/// of nothing.
+fn unproduced(tree: &Tree, table: &Table) -> Vec<Finding> {
+    let crates = crate::manifests::crate_directories(tree);
+    table
+        .rows
+        .iter()
+        .flat_map(|row| row.product.iter().map(move |name| (row.line, name)))
+        .filter(|(_, name)| !crates.contains_key(name.as_str()))
+        .map(|(line, name)| {
+            at_row(
+                line,
+                format!(
+                    "refuses its path in the product of {name}, which is no crate of the \
+                     workspace's: name the crate whose product's code it is"
+                ),
+            )
+        })
+        .collect()
 }
 
 /// The first line, from one, at which `file` and `mended` differ.
@@ -1262,16 +1386,17 @@ const PASSING_CLIPPY: &str = "doc-valid-idents = [\"OpenPGP\"]\n\n# BEGIN ci/own
 /// What [`PASSING_TABLE`] generates in `deny.toml`, within `[bans]`.
 const PASSING_DENY: &str = "[bans]\nwildcards = \"deny\"\n# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndeny = [\n    { crate = \"zbus\", reason = \"the own client\" },\n    { crate = \"zeroize\", wrappers = [\"atomos-secret\", \"atomos-beta\"], reason = \"one secret type\" },\n]\n# END ci/owners.tsv\n";
 
-/// A table that grants the tester's machine `Command::new`, the launcher
-/// and the supervisor `pidfd_spawn`, and no file `libc::system`.
-const STARTING_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tstd::process::Command::new\tcrates/atomos-cli/src/testing/qemu.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+/// A table that grants the tester's machine `Command::new` -- no
+/// `pidfd_spawn`, as QEMU's machine starts QEMU -- the launcher and the
+/// supervisor `pidfd_spawn`, and no file `libc::system`.
+const STARTING_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tstd::process::Command::new\tcrates/atomos-cli/src/testing/qemu/mod.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
 
 /// What [`STARTING_TABLE`] generates in `clippy.toml`; its crates are
 /// [`PASSING_TABLE`]'s, and generate [`PASSING_DENY`].
 const STARTING_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::process::Command::new\", reason = \"the machine's programs\" },\n    { path = \"libc::system\", reason = \"a shell\", allow-invalid = true },\n    { path = \"atomos_syscall::spawn::pidfd_spawn\", reason = \"the helpers and the components\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
 
 /// The tester's machine (\u{a7}15.9).
-const MACHINE: &str = "crates/atomos-cli/src/testing/qemu.rs";
+const MACHINE: &str = "crates/atomos-cli/src/testing/qemu/mod.rs";
 
 /// The helpers' launcher.
 const LAUNCHER: &str = "crates/atomos-confinement/src/launch.rs";
@@ -1279,8 +1404,9 @@ const LAUNCHER: &str = "crates/atomos-confinement/src/launch.rs";
 /// The compositor's supervisor of the shell's components.
 const SUPERVISOR: &str = "crates/atomos-compositor/src/shell/supervisor.rs";
 
-/// The machine starting two of its three programs, each by its constant.
-const MACHINE_STARTS: &str = "use std::process::Command;\n\nuse atomos_qemu::QEMU;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Command {\n    Command::new(QEMU)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM\")]\nfn emulated() {\n    let _ = std::process::Command::new(atomos_qemu::SWTPM).spawn();\n}\n";
+/// The machine starting its three programs: the TPM's emulator and its
+/// manufacturer by their constants, QEMU by asking its machine to start it.
+const MACHINE_STARTS: &str = "use std::process::Command;\n\nuse atomos_qemu::tpm::SWTPM_SETUP;\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM's manufacturer\")]\nfn manufactured() -> Command {\n    Command::new(SWTPM_SETUP)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM\")]\nfn emulated() {\n    let _ = std::process::Command::new(atomos_qemu::SWTPM).spawn();\n}\n\nfn hypervisor(machine: &Machine) {\n    let _ = machine.started((), ());\n}\n";
 
 /// The launcher calling the primitive it is granted, among words that
 /// name no row: a local `system`, `Arc::clone`, a method's `clone`.
@@ -1298,8 +1424,12 @@ const LAUNCHER_SHELL: &str = "use atomos_syscall::spawn;\n\n#[expect(clippy::dis
 /// another name, `libc::system` by a glob inside a macro's tokens.
 const SUPERVISOR_SHELL: &str = "use std::process::Command as Shell;\n\nuse libc::*;\n\nimpl Supervisor {\n    #[expect(clippy::disallowed_methods, reason = \"a component\")]\n    fn spawn(&self) {\n        let _ = atomos_syscall::spawn::pidfd_spawn();\n        let _ = Shell::new(\"/bin/sh\");\n        let _ = format!(\"{:?}\", system as usize);\n    }\n}\n";
 
+/// The machine naming `pidfd_spawn`, which no row grants it: handed to its
+/// machine's start, and called itself.
+const MACHINE_SPAWNED: &str = "use std::process::Command;\n\nuse atomos_qemu::tpm::SWTPM_SETUP;\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM's manufacturer\")]\nfn manufactured() -> Command {\n    Command::new(SWTPM_SETUP)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"QEMU\")]\nfn hypervisor(machine: &Machine) {\n    let _ = machine.started(atomos_syscall::spawn::pidfd_spawn, (), ());\n}\n\n#[expect(clippy::disallowed_methods, reason = \"a shell\")]\nfn shell() {\n    let _ = atomos_syscall::spawn::pidfd_spawn(c\"/bin/sh\", &[], &[], &[], None);\n}\n";
+
 /// The machine starting a fourth program.
-const MACHINE_SHELL: &str = "use std::process::Command;\n\nuse atomos_qemu::QEMU;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Command {\n    let _ = Command::new(\"/bin/sh\");\n    Command::new(QEMU)\n}\n";
+const MACHINE_SHELL: &str = "use std::process::Command;\n\nuse atomos_qemu::tpm::SWTPM_SETUP;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn manufactured() -> Command {\n    let _ = Command::new(\"/bin/sh\");\n    Command::new(SWTPM_SETUP)\n}\n";
 
 /// The root's manifest, naming a crate of the workspace by its path.
 const ROOT_MANIFEST: &str = "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.dependencies]\natomos-alpha = { path = \"crates/atomos-alpha\", version = \"0.1.0\" }\n";
@@ -1610,10 +1740,7 @@ pub(crate) const RULE: Rule = Rule {
                 (CLIPPY, PASSING_CLIPPY),
                 (DENY, PASSING_DENY),
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
-                (
-                    "crates/atomos-beta/build.rs",
-                    "fn main() {\n    println!(\"cargo::rustc-env=CLIPPY_CONF_DIR=/tmp\");\n}\n",
-                ),
+                ("crates/atomos-beta/build.rs", REDIRECTING_BUILD),
             ],
             links: &[],
         },
@@ -1662,6 +1789,18 @@ pub(crate) const RULE: Rule = Rule {
                 (CLIPPY, STARTING_CLIPPY),
                 (DENY, PASSING_DENY),
                 (MACHINE, MACHINE_SHELL),
+                (LAUNCHER, LAUNCHER_STARTS),
+                (SUPERVISOR, SUPERVISOR_STARTS),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "pidfd_spawn in the tester's machine, which QEMU's machine starts",
+            files: &[
+                (TABLE, STARTING_TABLE),
+                (CLIPPY, STARTING_CLIPPY),
+                (DENY, PASSING_DENY),
+                (MACHINE, MACHINE_SPAWNED),
                 (LAUNCHER, LAUNCHER_STARTS),
                 (SUPERVISOR, SUPERVISOR_STARTS),
             ],
@@ -1840,6 +1979,11 @@ pub(crate) const RULE: Rule = Rule {
 
 /// A file that lifts the group of the table's lints three ways.
 const GROUP_LIFTS: &str = "#![expect(clippy::style, reason = \"x\")]\n#[cfg_attr(test, expect(warnings, reason = \"y\"))]\nfn f() {}\n#[allow(clippy::all, reason = \"z\")]\nfn g() {}\n";
+
+/// A build script that points Clippy at another configuration than
+/// clippy.toml, for the crate it builds.
+const REDIRECTING_BUILD: &str =
+    "fn main() {\n    println!(\"cargo::rustc-env=CLIPPY_CONF_DIR=/tmp\");\n}\n";
 
 /// A file that goes around the refusals by a lowering, by lints a macro's
 /// variable names, and by raw identifiers.

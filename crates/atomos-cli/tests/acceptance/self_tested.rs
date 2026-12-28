@@ -352,7 +352,7 @@ pub(crate) fn held_disks_alone_self_tested(at: &Path) {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_mirrored");
+    let own = vault_secret(at, "machines/mirrored/passphrase");
     let members = pool_disks(at, POOL, 2);
     let other = another_system_s(at, "another-system.raw");
     let other_nvme = another_system_s(at, "another-system-nvme.raw");
@@ -393,7 +393,7 @@ pub(crate) fn held_disks_alone_self_tested(at: &Path) {
         "the pool was not created on its two disks:\n{}",
         tail(&first.said)
     );
-    every_claim_it_makes_about_itself(&first.said, &[], 20);
+    every_claim_it_makes_about_itself(&first.answered, &[], 20);
     the_held_disks_alone_are_tested(&first);
     off(&mut first);
 
@@ -411,7 +411,7 @@ pub(crate) fn held_disks_alone_self_tested(at: &Path) {
         "swapped",
         &[],
     );
-    every_claim_it_makes_about_itself(&swapped.said, &[], 20);
+    every_claim_it_makes_about_itself(&swapped.answered, &[], 20);
     the_held_disks_alone_are_tested(&swapped);
     off(&mut swapped);
 }

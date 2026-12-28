@@ -208,9 +208,16 @@ fn every_limbo_case_of_what_verify_checks_gets_limbo_s_verdict_but_those_named()
         let anchors = certificates(case, "trusted_certs");
         // A certificate OpenSSL cannot read verifies nothing.
         let verified = match (leaf, intermediates, anchors) {
-            (Some(leaf), Some(intermediates), Some(anchors)) => {
-                certificate::verify(&leaf, &intermediates, &anchors, at).is_ok()
-            }
+            (Some(leaf), Some(intermediates), Some(anchors)) => certificate::verify(
+                &leaf,
+                &intermediates,
+                &anchors,
+                &certificate::Verification {
+                    at,
+                    ..certificate::Verification::default()
+                },
+            )
+            .is_ok(),
             _ => false,
         };
         let found = if verified { "SUCCESS" } else { "FAILURE" };

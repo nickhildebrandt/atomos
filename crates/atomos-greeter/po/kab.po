@@ -70,3 +70,6 @@ msgstr "Aṭas n yineɛruḍen ur yeddin ara. Ɛreḍ tikkelt-nniḍen deg %s."
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
 msgstr "Ulamek asenker n tɣimit."
+
+msgid "The accounts cannot be read just now. Trying again…"
+msgstr ""

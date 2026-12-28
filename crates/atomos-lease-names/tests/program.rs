@@ -20,7 +20,10 @@ fn told(socket: &UnixDatagram, program: &mut Child) -> String {
         .received(|socket| socket.recv(&mut said))
     else {
         let _ = program.kill();
-        panic!("systemd was told nothing: {:?}", program.wait());
+        panic!(
+            "systemd was told nothing: {:?}",
+            atomos_testkit::run::reaped(program, Timeout::Answer)
+        );
     };
     String::from_utf8_lossy(&said[..length]).into_owned()
 }
@@ -54,14 +57,8 @@ fn the_program_is_ready_reloaded_by_its_hangup_and_ended_by_its_stop() {
     assert_eq!(told(&systemd, &mut program), "READY=1");
     kill_process(pid, Signal::TERM)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(
-        atomos_testkit::run::ended(&program, Timeout::Start)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-        "ended by its stop"
-    );
-    let output = program
-        .wait_with_output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let output = atomos_testkit::run::finished(program, Timeout::Start)
+        .unwrap_or_else(|error| panic!("ended by its stop: {}", atomos_error::said(&error)));
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     // No network of the build machine's is served: its file of names is
     // said not to be there, once, and nothing else is.

@@ -9,7 +9,7 @@
 use std::sync::OnceLock;
 
 use atomos_openssl::bn::{BigNum, BigNumContext};
-use atomos_openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+use atomos_openssl::ec::{EcGroup, EcPoint, PointConversionForm};
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
 use atomos_secret::SecretBox;
@@ -238,8 +238,7 @@ fn an_agreed_x_with_a_leading_zero_byte_is_written_in_all_48_bytes() {
     };
     let one = BigNum::from_u32(1).expect("one");
     let generator = multiple(1, &mut context);
-    let own = EcKey::from_private_components(&group, &one, &generator).expect("a key");
-    let own = PKey::from_ec_key(own).expect("a key");
+    let own = PKey::private_key_from_ec_components(&group, &one, &generator).expect("a key");
     // The first multiple of the generator whose x begins with a zero byte:
     // one in 256 of them.
     let (point, x) = (2..10_000)
@@ -251,8 +250,8 @@ fn an_agreed_x_with_a_leading_zero_byte_is_written_in_all_48_bytes() {
             (bytes[1] == 0).then(|| (point, bytes[1..49].to_vec()))
         })
         .expect("a multiple");
-    let theirs = EcKey::from_public_key(&group, &point).expect("a key");
-    let agreed = hybrid::agreed(&own, &PKey::from_ec_key(theirs).expect("a key")).expect("agreed");
+    let theirs = PKey::public_key_from_ec_point(&group, &point).expect("a key");
+    let agreed = hybrid::agreed(&own, &theirs).expect("agreed");
     assert_eq!(agreed.expose_secret().as_slice(), x.as_slice());
     assert_eq!(x.len(), 48);
 }

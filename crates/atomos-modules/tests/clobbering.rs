@@ -71,6 +71,7 @@ fn installed_after(
     step: Step,
 ) -> Result<(), String> {
     let mut image = common::image();
+    let record = image.recorded();
     let ours = Entry::file(ours.as_bytes().to_vec(), 0o644);
     if atomos_config::schema::in_systemd_s_directories(path) {
         // What is ours there is the unit builder's to place.
@@ -83,7 +84,9 @@ fn installed_after(
             .expect("a file of ours");
     }
     if step == Step::Earlier {
-        image.take_changes();
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody");
     }
 
     let sandbox = Overwriting { path, with: theirs };
@@ -307,6 +310,7 @@ fn a_file_this_very_step_wrote_is_guarded_too() {
     );
 }
 
+/// Verifies: REQ-LOGIN-101. Technique: partition. Oracle: specification.
 #[test]
 fn a_host_key_a_package_s_script_makes_in_the_sandbox_is_taken_out() {
     // openssh-server's script makes host keys as it is installed -- in the

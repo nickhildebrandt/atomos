@@ -486,7 +486,9 @@ fn called(written: &Path) {
     let listener = TcpListener::bind((CALLER, 0)).expect("the page's server");
     let origin = format!(
         "http://{CALLER}:{}",
-        listener.local_addr().expect("its port").port()
+        atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its port")
+            .number()
     );
     let held_offer: Arc<Mutex<[Option<String>; 2]>> = Arc::default();
     let shared = Arc::clone(&held_offer);

@@ -501,6 +501,7 @@ fn agent_call(
         .expect("a call")
 }
 
+/// Verifies: REQ-VAULT-129, REQ-VAULT-131. Technique: partition. Oracle: specification.
 #[test]
 fn network_manager_is_answered_for_the_secrets_the_table_names() {
     let bus = network_manager_s_bus("answered");
@@ -513,7 +514,7 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, identifier) = nm.registration();
     assert_eq!(identifier, IDENTIFIER.word());
-    taken.recv_timeout(PATIENCE).expect("and says it was taken");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("and says it was taken");
     // Taken, it let the PPPoE session dial whose profile NetworkManager
     // holds -- `connection.autoconnect` on, in NetworkManager's memory
     // alone (`NM_SETTINGS_UPDATE2_FLAG_IN_MEMORY`), and every other key as
@@ -577,7 +578,7 @@ fn a_shut_vault_answers_network_manager_at_once_that_it_has_no_secret_and_why() 
     answering(&bus, known, Secrets::Shut(Cause::NoCredential));
     let mut nm = NetworkManager::start_for_a_shut_vault(&bus);
     let (agent_name, _) = nm.registration();
-    taken.recv_timeout(PATIENCE).expect("taken");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken");
     let mut nm = nm.connection;
     for (uuid, setting) in [(EXTERNAL, "pppoe"), (OFFICE, "802-11-wireless-security")] {
         let hints = Array::new(Type::String, Vec::new()).expect("no hints");
@@ -617,6 +618,7 @@ fn a_shut_vault_answers_network_manager_at_once_that_it_has_no_secret_and_why() 
     }
 }
 
+/// Verifies: REQ-VAULT-129, REQ-VAULT-130. Technique: partition, syntax. Oracle: specification.
 #[test]
 fn questions_the_agent_does_not_answer_are_refused_by_name() {
     let bus = network_manager_s_bus("refusals");
@@ -694,6 +696,7 @@ fn questions_the_agent_does_not_answer_are_refused_by_name() {
     assert_eq!(cancelled.body().expect("its body"), []);
 }
 
+/// Verifies: REQ-VAULT-128. Technique: partition. Oracle: specification.
 #[test]
 fn nobody_but_network_manager_is_answered() {
     let bus = network_manager_s_bus("stranger");
@@ -731,7 +734,7 @@ fn a_stranger_s_word_that_it_holds_network_manager_s_name_gives_it_no_secret() {
     agent(&bus, known);
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, _) = nm.registration();
-    taken.recv_timeout(PATIENCE).expect("taken");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken");
     let mut nm = nm.connection;
     let mut stranger = common::connected(bus.address());
     let forged = || {
@@ -808,6 +811,7 @@ fn a_stranger_s_message_that_breaks_the_rules_ends_the_stranger_and_never_the_ke
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
 
+/// Verifies: REQ-VAULT-131. Technique: partition. Oracle: specification.
 #[test]
 fn network_manager_there_first_is_registered_with_at_once() {
     let bus = network_manager_s_bus("there-first");
@@ -816,11 +820,12 @@ fn network_manager_there_first_is_registered_with_at_once() {
     agent(&bus, known);
     let (agent_name, identifier) = nm.registration();
     assert_eq!(identifier, IDENTIFIER.word());
-    taken.recv_timeout(PATIENCE).expect("taken");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken");
     let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
 
+/// Verifies: REQ-VAULT-131. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again() {
     let bus = flooded_network_manager_s_bus("flood");
@@ -858,6 +863,9 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
         let stop = Arc::clone(&stop);
         *trickle.borrow_mut() = Some(std::thread::spawn(move || {
             let mut sent = 0_u32;
+            // Ordering: Relaxed -- a stop flag only polled; what the
+            // thread does after seeing it reads nothing the test wrote before
+            // setting it, and the join after the store synchronises.
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 stranger.send(&small, PATIENCE).expect("sent");
                 sent += 1;
@@ -866,11 +874,13 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
                 }
             }
         }));
-        starting.recv_timeout(PATIENCE).expect("the trickle runs");
+        atomos_testkit::waited::received(&starting, Timeout::Answer).expect("the trickle runs");
         Some(Message::method_return(call).expect("an answer"))
     });
-    taken.recv_timeout(PATIENCE).expect("taken");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken");
     let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe");
+    // Ordering: Relaxed -- the stop flag publishes no data; the
+    // trickle thread is joined below, which synchronises.
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     trickle
         .into_inner()
@@ -892,6 +902,7 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
     );
 }
 
+/// Verifies: REQ-VAULT-131. Technique: state-transition. Oracle: specification.
 #[test]
 fn network_manager_coming_back_is_registered_with_again() {
     let bus = network_manager_s_bus("restarted");
@@ -899,7 +910,7 @@ fn network_manager_coming_back_is_registered_with_again() {
     agent(&bus, known);
     let mut first = NetworkManager::start(&bus);
     first.registration();
-    taken.recv_timeout(PATIENCE).expect("taken the first time");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken the first time");
     let gone = first.connection.unique_name().to_string();
     drop(first);
 
@@ -907,13 +918,15 @@ fn network_manager_coming_back_is_registered_with_again() {
     // it registers again; the one that went is no longer answered.
     let mut second = NetworkManager::start(&bus);
     let (agent_name, _) = second.registration();
-    taken.recv_timeout(PATIENCE).expect("taken again");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken again");
     assert_ne!(second.connection.unique_name().to_string(), gone);
     let answer =
         ask(&mut second.connection, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
 
+/// Verifies: REQ-VAULT-131. Technique: state-transition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
     let bus = network_manager_s_bus("refused");
@@ -934,7 +947,7 @@ fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
     let mut second = NetworkManager::start(&bus);
     second.registration();
     // Told once: the refusal was no taking.
-    taken.recv_timeout(PATIENCE).expect("taken by the second");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken by the second");
     assert!(taken.try_recv().is_err());
 }
 
@@ -957,34 +970,33 @@ fn the_bus_going_while_network_manager_is_asked_ends_the_answering() {
     );
 }
 
-/// Technique: error guessing over the keyring's letting a session dial
-/// once NetworkManager took it. Oracle: the registration's own rule --
-/// NetworkManager's refusal or silence is said and gone on from, and the
-/// bus going while it is asked for the session's profile ends the
-/// answering as `Closed`, never said as a session not let dial.
+/// Requirement: the bus going while the keyring lets a PPPoE session dial
+/// ends its answering with the bus's end, never said as NetworkManager's
+/// refusal. Technique: error guessing -- the bus ended at the keyring's
+/// first call to let a session dial, not after a time. Oracle:
+/// atomos-dbus's `Closed`.
 #[test]
 fn the_bus_going_while_a_session_is_let_dial_ends_the_answering() {
     let bus = network_manager_s_bus("gone-dialling");
     let (known, taken) = mpsc::channel();
     let answering = agent(&bus, known);
     let mut nm = NetworkManager::start(&bus);
-    // Taken, its answer sent here rather than the sessions answered.
-    let taking = std::cell::RefCell::new(None);
+    // Taken, answered here rather than by the stand-in, which would let
+    // the sessions dial.
+    let registered = std::cell::RefCell::new(None);
     nm.registration_answered(|call| {
-        taking.replace(Some(Message::method_return(call).expect("an answer")));
+        *registered.borrow_mut() = Some(Message::method_return(call).expect("an answer"));
         None
     });
-    let taking = taking.into_inner().expect("the registration answered");
+    let taking = registered.into_inner().expect("the registration");
     nm.connection.send(&taking, PATIENCE).expect("answered");
-    taken.recv_timeout(PATIENCE).expect("taken");
-    // Asked for the session's profile, and never answered: the bus goes
-    // first.
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken");
     loop {
         let call = nm
             .connection
             .receive(PATIENCE)
             .expect("the bus")
-            .expect("the keyring lets the session dial");
+            .expect("the keyring lets a session dial");
         if call
             .member()
             .is_some_and(|member| *member == "GetConnectionByUuid")
@@ -1055,7 +1067,14 @@ fn giving(at: &Path, vault: &Arc<Vault>) -> PathBuf {
         user: atomos_syscall::process::getuid().as_raw(),
         processes,
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    // Served for as long as the test runs: never told to stop.
+    std::thread::spawn(move || {
+        give::serve(
+            &listener,
+            &giver,
+            &std::sync::atomic::AtomicBool::new(false),
+        );
+    });
     socket
 }
 
@@ -1090,7 +1109,7 @@ fn credential_given(socket: &Path) -> Vec<u8> {
     given
 }
 
-/// Requirement: the owner, 2026-12-23 07:20 (no makeshift: the keyring's
+/// The owner, 2026-12-23 07:20 (no makeshift: the keyring's
 /// agent asks the system bus once, never again every second) and decision
 /// 0031 (the keyring holds the vault for as long as the machine runs) -- an
 /// agent whose connection to the bus ended has ended: a bus that ended it
@@ -1099,8 +1118,8 @@ fn credential_given(socket: &Path) -> Vec<u8> {
 /// that dies is `dbus.service`'s failure to say, not the keyring's); it
 /// shows it as the unit's status too, and the vault goes on answering its
 /// other callers.
-/// Technique: state transition -- registered and answering, then the bus
-/// ended under it. Oracle: systemd.service(5) -- the keyring's `Restart=no`,
+/// The states: registered and answering, then the bus ended under it.
+/// Decided by systemd.service(5) -- the keyring's `Restart=no`,
 /// and Debian's `dbus.service`, which names no `Restart=` -- and the owner's
 /// rule of 2026-12-23 that a fault is detected and warned of, never mended
 /// by itself: the end is final, and said as such.
@@ -1155,7 +1174,7 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
         heard.iter().collect::<Vec<_>>(),
         [
             "STATUS=The vault is open, 3 entries; NetworkManager asks it for its networks' \
-             secrets"
+           secrets"
                 .to_owned(),
             format!("STATUS=The vault is open, 3 entries; {ended}"),
         ]
@@ -1197,7 +1216,8 @@ fn an_agent_started_before_its_bus_waits_for_it_says_so_once_and_answers_once_it
             },
         );
     });
-    let (priority, waiting) = said.recv_timeout(PATIENCE).expect("that it waits, said");
+    let (priority, waiting) =
+        atomos_testkit::waited::received(&said, Timeout::Answer).expect("that it waits, said");
     assert_eq!(priority, Priority::Info);
     assert!(
         waiting.starts_with(
@@ -1220,11 +1240,11 @@ fn an_agent_started_before_its_bus_waits_for_it_says_so_once_and_answers_once_it
     let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
     assert_eq!(
-        said.recv_timeout(PATIENCE).expect("taken, said"),
+        atomos_testkit::waited::received(&said, Timeout::Answer).expect("taken, said"),
         (Priority::Info, TAKEN.to_owned())
     );
     assert_eq!(
-        heard.recv_timeout(PATIENCE).expect("the unit's status"),
+        atomos_testkit::waited::received(&heard, Timeout::Answer).expect("the unit's status"),
         "STATUS=The vault is open, 3 entries; NetworkManager asks it for its networks' secrets"
     );
     // Said once that it waited: every word after it is the taking, and the

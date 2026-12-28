@@ -25,6 +25,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use atomos_yaml::Spanned;
 use serde::{Deserialize, Deserializer};
 
 /// The longest entry name the vault keeps.
@@ -52,6 +53,17 @@ impl VaultRef {
     #[must_use]
     pub fn entry(&self) -> &str {
         &self.entry
+    }
+
+    /// A reference not read yet, at no line: what a field its file's other
+    /// fields settle holds until they do (`dyndns`'s secret).
+    pub(crate) fn unread() -> Spanned<Self> {
+        Spanned::new(
+            Self {
+                entry: String::new(),
+            },
+            atomos_text_location::Location::UNKNOWN,
+        )
     }
 }
 

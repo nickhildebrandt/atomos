@@ -436,7 +436,7 @@ fn a_link_on_a_link_that_carries_no_frames_is_refused() {
             id: VlanId::try_from(20).expect("an id"),
         }),
         "the link iot names vpn, which is a WireGuard link: it has to be a link that carries \
-         frames"
+       frames"
     );
     assert_eq!(
         refused(|plan| plan.links[11].kind = LinkKind::Macvlan {
@@ -444,7 +444,7 @@ fn a_link_on_a_link_that_carries_no_frames_is_refused() {
             mode: MacvlanMode::Bridge,
         }),
         "the link probe names loop, which is a dummy link: it has to be a link that carries \
-         frames"
+       frames"
     );
 }
 
@@ -561,7 +561,7 @@ fn two_peers_of_one_key_are_refused() {
             }
         }),
         "the network plan declares the peer xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg= of the \
-         link vpn twice"
+       link vpn twice"
     );
 }
 
@@ -586,7 +586,7 @@ fn a_network_twice_or_on_no_link_of_its_own_is_refused() {
     assert_eq!(
         refused(|plan| plan.networks[2].link = name("loop")),
         "the network dsl names loop, which is a dummy link: it has to be the session's own \
-         link, which the plan declares no link of that name beside"
+       link, which the plan declares no link of that name beside"
     );
     assert_eq!(
         refused(|plan| plan.sessions.clear()),
@@ -608,7 +608,7 @@ fn an_address_twice_on_a_link_or_on_no_link_is_refused() {
     assert_eq!(
         refused(|plan| plan.addresses[0].link = name("nowhere")),
         "the address 192.168.10.1/24 on nowhere names nowhere, which the network plan does not \
-         declare"
+       declare"
     );
     assert_eq!(
         refused(|plan| {
@@ -635,12 +635,12 @@ fn a_route_or_a_rule_that_cannot_be_is_refused() {
     assert_eq!(
         refused(|plan| plan.routes[1].link = name("nowhere")),
         "the route to 198.51.100.0/24 in table 254 names nowhere, which the network plan does \
-         not declare"
+       not declare"
     );
     assert_eq!(
         refused(|plan| plan.routes[1].gateway = Some("2001:db8::1".parse().expect("an address"))),
         "the route to 198.51.100.0/24 in table 254: its router is of another family than its \
-         destination"
+       destination"
     );
     assert_eq!(
         refused(|plan| plan.routes[1].table = 0),
@@ -693,7 +693,7 @@ fn a_session_twice_for_no_session_or_over_no_wire_is_refused() {
             plan.sessions.push(other);
         }),
         "the session of lan names a network lan that is a session, which the network plan does \
-         not declare"
+       not declare"
     );
     assert_eq!(
         refused(|plan| plan.sessions[0].over = name("nowhere")),
@@ -702,7 +702,7 @@ fn a_session_twice_for_no_session_or_over_no_wire_is_refused() {
     assert_eq!(
         refused(|plan| plan.sessions[0].over = name("guest")),
         "the session of dsl names guest, which is a wireless card: it has to be a wired card, a \
-         bond or a VLAN device"
+       bond or a VLAN device"
     );
 }
 
@@ -723,7 +723,7 @@ fn a_wireless_network_that_cannot_be_joined_is_refused() {
     assert_eq!(
         refused(|plan| plan.wlans[0].link = name("cable")),
         "the wireless network guest names cable, which is a wired card: it has to be a wireless \
-         card"
+       card"
     );
     for ssid in [String::new(), "x".repeat(33)] {
         assert_eq!(
@@ -806,8 +806,10 @@ fn every_kind_of_link_is_said_by_its_kind() {
 }
 
 proptest! {
-    // A hundred cases: each is a whole plan written and read.
-    #![proptest_config(atomos_testkit::properties::with_cases(100))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        100,
+        "A hundred cases: each is a whole plan written and read."
+    ))]
 
     #[test]
     fn whatever_a_plan_s_numbers_it_reads_back_as_written(

@@ -14,15 +14,9 @@ use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
-use std::time::Duration;
 
 use atomos_qemu::monitor;
 use atomos_testkit::screen;
-
-/// How long nothing more is heard before the commands heard so far are
-/// all there are: the client waits for each answer, so its commands are
-/// all in by then.
-const QUIET: Duration = Duration::from_millis(200);
 
 /// A QMP of the test's own: each command it hears, in order, and its socket
 /// -- named through its directory's descriptor, which `_directory` holds open:
@@ -63,10 +57,15 @@ impl Fake {
         }
     }
 
-    /// The commands heard since the last time, past the negotiation.
+    /// The commands heard since the last time, past the negotiation: those
+    /// already told, which are all there are. [`answer`] tells each command
+    /// before it answers it, or ends the connection, and the client waits
+    /// for that answer or that end before its call returns: once the calls
+    /// returned, every command they sent is on the channel, and nothing
+    /// more comes of them.
     fn commands(&self) -> Vec<String> {
         let mut out = Vec::new();
-        while let Ok(command) = self.heard.recv_timeout(QUIET) {
+        while let Ok(command) = self.heard.try_recv() {
             if command != r#"{"execute":"qmp_capabilities"}"# {
                 out.push(command);
             }

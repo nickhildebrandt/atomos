@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Network};
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::qemu::{
     Machine, asked, booted_from, card, credential, described, failing, plain,
 };
@@ -156,20 +157,32 @@ pub(crate) fn router_client_and_world_built(
         let router = all.spawn(|| router_building(router_at, &project, &settings));
         // The root is the router build's first step after reading: within
         // the time a program takes to start, or the build ended without it.
-        let root = project.join("atomos.project.keys/ca-root.crt");
-        let began = std::time::Instant::now();
-        while !root.is_file() {
-            assert!(
-                !router.is_finished() && began.elapsed() < Timeout::Start.duration(),
-                "the router's build made no root at {}",
-                root.display()
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the router build's root certificate, made as its first step, looked for every tenth of a second; the event it should wait on instead: its name made in the project's keys directory, told by inotify's IN_MOVED_TO or IN_CLOSE_WRITE on the directory"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
+        // Its name looked for as the kernel says one is made in the keys'
+        // directory -- the directory itself first, where the build makes it.
+        // A build that ends without it is told at the bound: a thread's end
+        // is no change of a directory.
+        let keys = project.join("atomos.project.keys");
+        let root = keys.join("ca-root.crt");
+        let made = |path: &Path| {
+            let directory = path.parent().expect("a name in a directory");
+            atomos_testkit::watched::until(
+                directory,
+                WatchFlags::CREATE | WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE,
+                Timeout::Start,
+                || path.exists() || router.is_finished(),
+            )
+        };
+        assert!(
+            made(&keys) && made(&root) && root.is_file(),
+            "the router's build made no root at {} within {:?}{}",
+            root.display(),
+            Timeout::Start.duration(),
+            if router.is_finished() {
+                ", and ended"
+            } else {
+                ""
+            }
+        );
         built(
             client_at,
             &project.join("client.atomos.yaml").display().to_string(),
@@ -179,7 +192,7 @@ pub(crate) fn router_client_and_world_built(
         world.join().expect("the prober built");
         router.join().expect("the router built")
     });
-    (router, vault_secret(&project, "passphrase_router"))
+    (router, vault_secret(&project, "machines/router/passphrase"))
 }
 
 /// The router built in `router_at` and the prober in `world_at`, at once,
@@ -193,7 +206,7 @@ pub(crate) fn router_and_world_built(router_at: &Path, world_at: &Path) -> (Path
         world.join().expect("the prober built");
         router
     });
-    (router, vault_secret(&project, "passphrase_router"))
+    (router, vault_secret(&project, "machines/router/passphrase"))
 }
 
 /// The router of `at`, opened by `own`, its way out on `way_out` and its
@@ -251,7 +264,7 @@ pub(crate) fn on_wires_alone(machines: &[&machine::Machine]) {
         assert!(
             outside.is_empty(),
             "the cards {outside:?} of the machine started in {} go out by QEMU's user network, \
-             past the world the test serves",
+            past the world the test serves",
             described.directory.display()
         );
     }
@@ -277,7 +290,7 @@ pub(crate) fn the_partner_gone_and_back(router: &mut Machine, client: &mut Machi
             .cable(card, false)
             .unwrap_or_else(|why| panic!("pulling the cable of the client's card {card}: {why}"));
     }
-    let down = plain(&client.ask_again(Timeout::Scenario.duration()));
+    let down = client.ask_again(Timeout::Scenario);
     assert!(
         reported(&down)
             .iter()
@@ -288,7 +301,7 @@ pub(crate) fn the_partner_gone_and_back(router: &mut Machine, client: &mut Machi
         ("networks:aggregated/private", "failed"),
         ("networks:bonded/private", "ok"),
     ] {
-        let answer = router.asked_once(id, Timeout::Scenario.duration());
+        let answer = router.asked_once(id, Timeout::Scenario);
         assert!(
             answer.starts_with(&format!("TESTD {verdict} {id} ")),
             "with the client's cables out, the router answered {answer:?}, not {verdict}"
@@ -300,7 +313,7 @@ pub(crate) fn the_partner_gone_and_back(router: &mut Machine, client: &mut Machi
             .cable(card, true)
             .unwrap_or_else(|why| panic!("plugging the client's card {card} in: {why}"));
     }
-    let back = plain(&client.ask_again(Timeout::Scenario.duration()));
+    let back = client.ask_again(Timeout::Scenario);
     every_claim_it_makes_about_itself(&back, &[], 20);
 }
 
@@ -313,7 +326,7 @@ pub(crate) fn the_partner_gone_and_back(router: &mut Machine, client: &mut Machi
 /// ([`atomos_testkit::qemu::deferred`]), as it is again after the reset,
 /// whose round is asked once its daemon waits.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
-    let settled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let settled = router.ask_again(Timeout::Scenario);
     every_claim_it_makes_about_itself(&settled, &[], 30);
 
     for card in [1, 2] {
@@ -321,7 +334,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, false)
             .unwrap_or_else(|why| panic!("pulling the cable of card {card}: {why}"));
     }
-    let pulled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let pulled = router.ask_again(Timeout::Scenario);
     assert!(
         reported(&pulled)
             .iter()
@@ -334,7 +347,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, true)
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
-    let back = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let back = router.ask_again(Timeout::Scenario);
     every_claim_it_makes_about_itself(&back, &[], 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon
@@ -346,14 +359,14 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
         .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
     let started_again = router.waiting_for(
         "its daemon waiting for its round again after the reset",
-        Timeout::Scenario.duration(),
+        Timeout::Scenario,
         |said| {
             said.get(from..)
                 .is_some_and(|since| plain(since).contains(DEFERRING))
         },
     );
     it_handed_over(&plain(started_again.get(from..).unwrap_or_default()));
-    let again = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let again = router.ask_again(Timeout::Scenario);
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
 

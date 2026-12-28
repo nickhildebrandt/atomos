@@ -13,22 +13,27 @@
 
 use std::path::Path;
 
-use atomos_accounts::Database;
 use atomos_error::said;
+use atomos_user_database::Database;
 
 use crate::claim::Claim;
-use running::{dated, output_of};
+use ownership::{acl_holds, in_group, owned_by};
+use running::{date_of, output_of};
 
 pub(crate) use atomos_test_world::answer::Said;
 pub(crate) use atomos_test_world::patience::PATIENCE;
+pub(crate) use ownership::ACL;
 pub(crate) use running::{
     Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
 };
 
 mod attack;
 mod command;
+mod kernel_setting;
+mod ownership;
 mod password;
 mod running;
+pub(crate) mod suite;
 
 /// What came of asking.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +57,13 @@ pub(crate) enum Answer {
     /// About something not built yet, which the claim says, and it does not
     /// hold: neither a pass nor a failure.
     Unbuilt(String),
+    /// Nothing was asked, and this is why: a person's suite whose report
+    /// holds no case -- neither a pass nor a failure (`skipped`).
+    Skipped(String),
+    /// A person's suite: the claim's own answer, and each case its report
+    /// holds, said on a line of its own after the claim's
+    /// (`command-reports`).
+    Reported(Box<suite::Suite>),
     /// Not judged, and why: what it is judged by was not there -- the
     /// machine as an attack needs it, after one whose units outlived their
     /// kill -- so that it neither holds nor fails. Never a pass.
@@ -87,11 +99,13 @@ impl Answer {
     /// The word that goes in the report.
     pub(crate) fn word(&self) -> &'static str {
         match self {
+            Self::Reported(suite) => suite.answer.word(),
             Self::Ok(_) | Self::Measured(_) => "ok",
             Self::Compared(compared) if compared.holds => "ok",
             Self::Failed(_) | Self::Compared(_) => "failed",
             Self::Elsewhere(_) => "elsewhere",
             Self::Unbuilt(_) => "unbuilt",
+            Self::Skipped(_) => "skipped",
             Self::Unjudged(_) => "unjudged",
         }
     }
@@ -101,7 +115,12 @@ impl Answer {
         match self {
             Self::Ok(_) | Self::Measured(_) => true,
             Self::Compared(compared) => compared.holds,
-            Self::Failed(_) | Self::Elsewhere(_) | Self::Unbuilt(_) | Self::Unjudged(_) => false,
+            Self::Reported(suite) => suite.answer.holds(),
+            Self::Failed(_)
+            | Self::Elsewhere(_)
+            | Self::Unbuilt(_)
+            | Self::Skipped(_)
+            | Self::Unjudged(_) => false,
         }
     }
 
@@ -114,10 +133,13 @@ impl Answer {
     pub(crate) fn detail(&self) -> &str {
         match self {
             Self::Ok(_) => "",
-            Self::Failed(why) | Self::Unbuilt(why) | Self::Unjudged(why) | Self::Measured(why) => {
-                why
-            }
+            Self::Failed(why)
+            | Self::Unbuilt(why)
+            | Self::Measured(why)
+            | Self::Skipped(why)
+            | Self::Unjudged(why) => why,
             Self::Compared(compared) => &compared.why,
+            Self::Reported(suite) => suite.answer.detail(),
             Self::Elsewhere(why) => why,
         }
     }
@@ -126,72 +148,95 @@ impl Answer {
     pub(crate) fn values(&self) -> Option<(&str, &str)> {
         match self {
             Self::Compared(compared) => Some((&compared.expected, &compared.found)),
+            Self::Reported(suite) => suite.answer.values(),
             Self::Ok(_)
             | Self::Measured(_)
             | Self::Failed(_)
             | Self::Elsewhere(_)
             | Self::Unbuilt(_)
+            | Self::Skipped(_)
             | Self::Unjudged(_) => None,
         }
     }
 
     /// The raw answer a claim that held was drawn from: what it was
-    /// answered by, what was measured, or the value found. None for one
-    /// that did not hold, whose reason says what was found.
+    /// answered by, what was measured, or the value found -- a suite's,
+    /// its own answer's. None for one that did not hold, whose reason says
+    /// what was found.
     pub(crate) fn raw(&self) -> Option<Said> {
         match self {
             Self::Ok(raw) => Some(raw.clone()),
             Self::Measured(measured) => Some(value(measured)),
             Self::Compared(compared) if compared.holds => Some(value(&compared.found)),
+            Self::Reported(suite) => suite.answer.raw(),
             Self::Compared(_)
             | Self::Failed(_)
             | Self::Elsewhere(_)
             | Self::Unbuilt(_)
+            | Self::Skipped(_)
             | Self::Unjudged(_) => None,
         }
     }
 
-    /// The line that says it of `claim`, `speaker`'s, asked `from` a
+    /// The lines that say it of `claim`, `speaker`'s, asked `from` a
     /// network where the prober asked it, asking it having taken `took`, its
     /// verdict given `at` -- milliseconds since the Unix epoch by the
     /// machine's clock ([`now`]): the daemon's answer line, every value it
-    /// has in it, and its evidence -- the claim's kind, what was asked, the
-    /// raw answer and when (roadmap M0.268).
-    pub(crate) fn line(
+    /// has in it and its evidence -- the claim's kind, what was asked, the
+    /// raw answer and when (roadmap M0.268) --, and for a suite each case's
+    /// after it -- each escaped, none holding a line break, said together
+    /// as one record ([`crate::said::answered`]).
+    pub(crate) fn lines(
         &self,
         speaker: atomos_test_world::answer::Speaker,
         claim: &Claim,
         (from, took, at): (Option<&str>, std::time::Duration, u64),
-    ) -> String {
+    ) -> Vec<String> {
         use atomos_test_world::answer;
         let verdict = match self.word() {
             "ok" => answer::Verdict::Ok,
             "failed" => answer::Verdict::Failed,
             "elsewhere" => answer::Verdict::Elsewhere,
+            "skipped" => answer::Verdict::Skipped,
             "unjudged" => answer::Verdict::Unjudged,
             _ => answer::Verdict::Unbuilt,
         };
         let (expected, found) = self.values().unzip();
-        answer::Answer {
-            reason: self.detail().to_owned(),
-            from: from.map(str::to_owned),
-            took: Some(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
-            expected: expected.map(str::to_owned),
-            found: found.map(str::to_owned),
-            kind: Some(claim.kind.clone()),
-            // What was asked, a page claim's request content by its digest
-            // alone, as `atomos test` says it of a claim it answers itself:
-            // the one function of both.
-            asked: Some(Said::asked(
-                &claim.kind,
-                &claim.fields,
-                atomos_cryptography::digest::content,
-            )),
-            raw: self.raw(),
-            at: Some(at),
-            ..answer::Answer::new(speaker, verdict, &claim.id, &claim.origin)
+        let mut lines = vec![
+            answer::Answer {
+                reason: self.detail().to_owned(),
+                from: from.map(str::to_owned),
+                took: Some(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
+                expected: expected.map(str::to_owned),
+                found: found.map(str::to_owned),
+                kind: Some(claim.kind.clone()),
+                // What was asked, a page claim's request content by its
+                // digest alone, as `atomos test` says it of a claim it
+                // answers itself: the one function of both.
+                asked: Some(Said::asked(
+                    &claim.kind,
+                    &claim.fields,
+                    atomos_cryptography::digest::content,
+                )),
+                raw: self.raw(),
+                at: Some(at),
+                ..answer::Answer::new(speaker, verdict, &claim.id, &claim.origin)
+            }
+            .written(),
+        ];
+        // A suite's cases, each on a line of its own after the claim's, of
+        // the claim's origin (`docs/boot/testd.md`, "A suite's cases").
+        if let Self::Reported(suite) = self {
+            lines.extend(suite.cases.iter().map(|case| {
+                answer::Answer {
+                    reason: case.message.clone(),
+                    took: case.took,
+                    ..answer::Answer::new(speaker, case.verdict, &case.id, &claim.origin)
+                }
+                .written()
+            }));
         }
-        .written()
+        lines
     }
 }
 
@@ -230,35 +275,53 @@ pub(crate) fn now() -> u64 {
 
 /// Ask the machine about one claim.
 pub(crate) fn about(claim: &Claim) -> Answer {
+    about_in(claim, &Database::machine())
+}
+
+/// A claim about something not built yet, asked all the same: where it
+/// holds it holds, and where it does not it is not built, not failed.
+fn unbuilt(claim: &Claim, accounts: &Database) -> Answer {
+    let [why, inner, rest @ ..] = &claim.fields[..] else {
+        return Answer::Failed("an unbuilt claim with no claim inside it".to_owned());
+    };
+    let inside = Claim {
+        kind: inner.clone(),
+        fields: rest.to_vec(),
+        ..claim.clone()
+    };
+    let answer = about_in(&inside, accounts);
+    if answer.holds() {
+        answer
+    } else {
+        Answer::Unbuilt(why.clone())
+    }
+}
+
+/// Ask the machine about one claim, its accounts and groups named by
+/// `accounts`: the machine's user database, or a test's.
+pub(crate) fn about_in(claim: &Claim, accounts: &Database) -> Answer {
     let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
     let kind = claim.kind.as_str();
 
-    // A claim about something not built yet is asked all the same: where it
-    // holds it holds, and where it does not it is not built, not failed.
     if kind == "unbuilt" {
-        let [why, inner, rest @ ..] = &claim.fields[..] else {
-            return Answer::Failed("an unbuilt claim with no claim inside it".to_owned());
-        };
-        let inside = Claim {
-            kind: inner.clone(),
-            fields: rest.to_vec(),
-            ..claim.clone()
-        };
-        let answer = about(&inside);
-        return if answer.holds() {
-            answer
-        } else {
-            Answer::Unbuilt(why.clone())
-        };
+        return unbuilt(claim, accounts);
     }
 
     if kind == crate::claim::ATTACK {
         return attack::attacked(&fields, crate::quorum::kept);
     }
-    if let Some(answer) = about_a_file(kind, &fields) {
+    if let Some(answer) = about_a_file(kind, &fields, accounts) {
         return answer;
     }
     if let Some(answer) = about_a_command(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) =
+        kernel_setting::about(Path::new(atomos_testd::setting::ROOT), kind, &fields)
+    {
+        return answer;
+    }
+    if let Some(answer) = suite::about(&claim.id, kind, &fields) {
         return answer;
     }
     if let Some(answer) = about_the_room(kind, &fields) {
@@ -274,6 +337,24 @@ pub(crate) fn about(claim: &Claim) -> Answer {
         return answer;
     }
     if let Some(answer) = crate::ingress::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::shares::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::capabilities::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::names::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::sshd_configuration::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::time_source::about(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::interfaces::about(kind, &fields) {
         return answer;
     }
     if let Some(answer) = crate::hardware::about(kind, &fields) {
@@ -367,7 +448,7 @@ fn contains(path: &str, needle: &str) -> Answer {
 }
 
 /// The claims that are about something in the filesystem.
-fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
+fn about_a_file(kind: &str, fields: &[&str], accounts: &Database) -> Option<Answer> {
     Some(match (kind, fields) {
         ("file-equals", [path, content]) => equals(path, content),
 
@@ -412,19 +493,13 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
             Some(found) => Answer::Failed(format!("{path} is {found:o}")),
         },
 
-        ("file-owner", [path, owner]) => match owner_of(path) {
-            None => missing(path),
-            Some((uid, _)) => named(uid, Database::Passwd, owner, path, "owned by"),
-        },
+        ("file-owner", [path, owner]) => owned_by(path, owner, accounts),
 
-        ("file-acl", [path, entry]) => acl_holds(path, entry),
+        ("file-acl", [path, entry]) => acl_holds(path, entry, accounts),
 
         ("password-locked", [account]) => password::locked(Path::new(password::SHADOW), account),
 
-        ("file-group", [path, group]) => match owner_of(path) {
-            None => missing(path),
-            Some((_, gid)) => named(gid, Database::Group, group, path, "in group"),
-        },
+        ("file-group", [path, group]) => in_group(path, group, accounts),
 
         ("no-private-keys", [root, own @ ..]) => match private_key_under(Path::new(root), own) {
             Ok(Looked {
@@ -495,7 +570,7 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
     if kind == "command-excludes" && !ran.whole {
         return Some(Answer::Failed(format!(
             "{} left a journal file out in each of its {} reads, so what it did not print \
-             says nothing: {}",
+           says nothing: {}",
             argv.join(" "),
             crate::journal::READS,
             shorten(ran.said.trim())
@@ -741,19 +816,19 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
     Some(match kind {
         "port-open" | "port-closed" => Answer::Elsewhere(
             "a port is approached from a network, and asking this machine whether it is \
-             listening is a different question",
+           listening is a different question",
         ),
         "echo-answered" | "echo-unanswered" => Answer::Elsewhere(
             "an echo is sent from a network, and what the kernel would answer is not what \
-             the ruleset lets reach it",
+           the ruleset lets reach it",
         ),
         "routes" | "no-route" | "forwards-port" | "echoed" | "not-echoed" => Answer::Elsewhere(
             "whether traffic crosses is asked from the two networks, not from the machine \
-             between them",
+           between them",
         ),
         "resolves" | "resolves-not" => Answer::Elsewhere(
             "a name is asked of the resolver as a client on a network asks it, of the world \
-             the prober serves",
+           the prober serves",
         ),
         "latency" | "latency-not" => Answer::Elsewhere(
             "how long a connection takes is timed as a client waits for it, from a network",
@@ -761,77 +836,77 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "synproxied" | "window-scaled" | "unspoofed" | "bogon-refused" | "answered-afar" => {
             Answer::Elsewhere(
                 "a handshake from a forged source, and a flood of them, is sent from a network as \
-             an attacker sends it, and an honest one as a client does, and what answers is seen \
-             there, not in the machine's ruleset",
+           an attacker sends it, and an honest one as a client does, and what answers is seen \
+           there, not in the machine's ruleset",
             )
         }
         "exposed" | "exposed-not" | "encrypted" | "encrypted-not" => Answer::Elsewhere(
             "what answers is asked as a stranger on a network asks, by scanning and speaking to \
-             it, and not of the machine's own tables",
+           it, and not of the machine's own tables",
         ),
         "audited" | "audited-not" => Answer::Elsewhere(
             "a server is audited as a client meets it, from a network, and not by reading its \
-             configuration",
+           configuration",
         ),
         "tls" | "tls-not" => Answer::Elsewhere(
             "a certificate is trusted as a client meets it, from a network, by roots the world \
-             and the operator's devices hold and this machine does not",
+           and the operator's devices hold and this machine does not",
         ),
         "clocked" | "not-clocked" => {
             Answer::Elsewhere("a clock is asked for the time as a client on a network asks it")
         }
         "nts-time" => Answer::Elsewhere(
             "a clock served over NTS is asked as a client on a network asks it, its certificate \
-             trusted by roots the operator's devices hold and this machine does not",
+           trusted by roots the operator's devices hold and this machine does not",
         ),
         "leased" | "not-leased" | "dhcp-flood-withstood" => Answer::Elsewhere(
             "an address is handed to a client on a network as it asks for one, and a flood of \
-             made-up clients is sent there as an attacker sends it and what it is answered counted",
+           made-up clients is sent there as an attacker sends it and what it is answered counted",
         ),
         "reflected" | "reflected-under-flood" => Answer::Elsewhere(
             "what the reflector passes is announced by a device on one network and heard by a \
-             client on another, as they meet, and not read from the reflector's table",
+           client on another, as they meet, and not read from the reflector's table",
         ),
         "apart" => Answer::Elsewhere(
             "two devices of a class are told apart by the router of their network, asked from it",
         ),
         "name-refused" | "name-held" | "names-reloaded" => Answer::Elsewhere(
             "a name is asked for as a client on a network asks for one, with an address of its \
-             own, and the router's resolver asked what it answers",
+           own, and the router's resolver asked what it answers",
         ),
         "http" | "http-not" | "http-node" | "http-node-not" => Answer::Elsewhere(
             "a page is asked as a browser on a network asks it, at the machine's address there",
         ),
         "ssh-audited" => Answer::Elsewhere(
             "an SSH server is audited as a client meets it, from a network, and not by \
-             reading its configuration",
+           reading its configuration",
         ),
         "tls-audited" => Answer::Elsewhere(
             "a site is audited as a client meets it, from a network, and not by reading its \
-             configuration",
+           configuration",
         ),
         "joined" | "joined-out" => Answer::Elsewhere(
             "a device joins as it does, from the internet, with the file it was handed",
         ),
         "wires-encrypted" => Answer::Elsewhere(
             "what crossed the wires is read by the run that captured it, once every round is \
-             over",
+           over",
         ),
         "logs-in" => Answer::Elsewhere(
             "an account logs in as the operator does, from a network, with the key the build \
-             made it, which the machine holds no private half of",
+           made it, which the machine holds no private half of",
         ),
         "kept" => Answer::Elsewhere(
             "a record is asked of the provider that keeps it, as the world finds it, and not of \
-             the machine that told it",
+           the machine that told it",
         ),
         "answers-for" | "answers-not-for" => Answer::Elsewhere(
             "who answers for an address is asked on the wire, as a host there asks for a \
-             neighbour, and not of the machine's own tables",
+           neighbour, and not of the machine's own tables",
         ),
         "reached-apart" => Answer::Elsewhere(
             "what a client meets reaching the machine is the path its packets take, asked from \
-             the network as the client asks, and not of the machine",
+           the network as the client asks, and not of the machine",
         ),
         _ => return of_the_run(kind).or_else(|| beside_the_build(kind)),
     })
@@ -861,7 +936,7 @@ fn beside_the_build(kind: &str) -> Option<Answer> {
     Some(match kind {
         "file-matches-source" | "mode-from-source" | "tree-matches-source" => Answer::Elsewhere(
             "what the file was copied from is on the machine that built the image, which this \
-             is not",
+           is not",
         ),
         "artefact" => Answer::Elsewhere(
             "what the build produced is beside the build, and a running machine cannot see it",
@@ -889,146 +964,6 @@ fn mode(path: &str) -> Option<u32> {
     Some(std::fs::metadata(path).ok()?.permissions().mode() & 0o7777)
 }
 
-/// Where the kernel keeps a path's access control list.
-pub(crate) const ACL: &str = "system.posix_acl_access";
-
-/// Whether a path's access control list holds this entry.
-fn acl_holds(path: &str, entry: &str) -> Answer {
-    match acl_of(path) {
-        Err(why) => Answer::Failed(why),
-        Ok(entries) if entries.iter().any(|held| held == entry) => {
-            Answer::Ok(value(entries.join(",")))
-        }
-        Ok(entries) if entries.is_empty() => {
-            Answer::Failed(format!("{path} has no access control list"))
-        }
-        Ok(entries) => Answer::Failed(format!(
-            "{path}'s access control list is {}",
-            entries.join(",")
-        )),
-    }
-}
-
-/// A path's access control list, an entry each as `getfacl` writes it --
-/// none where it has none.
-fn acl_of(path: &str) -> Result<Vec<String>, String> {
-    match atomos_syscall::fs::getxattr(path, ACL) {
-        Ok(value) => entries(&value)
-            .ok_or_else(|| format!("{path}'s access control list is not one the kernel writes")),
-        Err(atomos_syscall_process::Errno::NODATA) => Ok(Vec::new()),
-        Err(atomos_syscall_process::Errno::NOENT) => Err(format!("{path} is not there")),
-        Err(error) => Err(format!(
-            "{path}'s access control list cannot be read: {}",
-            said(&error)
-        )),
-    }
-}
-
-/// The entries of an access control list as the kernel keeps it (a version
-/// of 2, then eight bytes an entry: tag, permissions, id), as `getfacl`
-/// writes them, named from the account databases where they can be.
-fn entries(value: &[u8]) -> Option<Vec<String>> {
-    let (whole, rest) = value.strip_prefix(&2u32.to_le_bytes())?.as_chunks::<8>();
-    if !rest.is_empty() {
-        return None;
-    }
-    whole
-        .iter()
-        .map(|entry| {
-            let tag = u16::from_le_bytes([entry[0], entry[1]]);
-            let bits = u16::from_le_bytes([entry[2], entry[3]]);
-            let id = u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]);
-            let named = |database| name_in(database, id).unwrap_or_else(|| id.to_string());
-            let who = match tag {
-                0x01 => "user:".to_owned(),
-                0x02 => format!("user:{}", named(Database::Passwd)),
-                0x04 => "group:".to_owned(),
-                0x08 => format!("group:{}", named(Database::Group)),
-                0x10 => "mask:".to_owned(),
-                0x20 => "other:".to_owned(),
-                _ => return None,
-            };
-            let may = |bit: u16, letter: char| if bits & bit == 0 { '-' } else { letter };
-            Some(format!(
-                "{who}:{}{}{}",
-                may(4, 'r'),
-                may(2, 'w'),
-                may(1, 'x')
-            ))
-        })
-        .collect()
-}
-
-/// The name an account database gives an id, if it gives one.
-pub(crate) fn name_in(database: Database, id: u32) -> Option<String> {
-    name_among(database, &read(database.path())?, id)
-}
-
-/// The name the database's text `contents` gives an id: that of its first
-/// entry with the id.
-fn name_among(database: Database, contents: &str, id: u32) -> Option<String> {
-    database
-        .identities(contents)
-        .find(|identity| identity.id == id)
-        .map(|identity| identity.name.to_owned())
-}
-
-/// The numeric owner and group of a path.
-fn owner_of(path: &str) -> Option<(u32, u32)> {
-    use std::os::unix::fs::MetadataExt as _;
-    let metadata = std::fs::metadata(path).ok()?;
-    Some((metadata.uid(), metadata.gid()))
-}
-
-/// Whether a numeric id is the one the named account or group has.
-///
-/// The names are looked up in the file that holds them rather than through the
-/// C library: this binary is static and has no name service to ask, and the
-/// two files are the name service on a machine like this one. A configuration
-/// may give an owner as a number, and then the number is the answer: the build
-/// took it as it was, whether or not anything names it.
-fn named(id: u32, database: Database, wanted: &str, path: &str, relation: &str) -> Answer {
-    let owner = Owner { id, path, relation };
-    owner.judged(database, read(database.path()).as_deref(), wanted)
-}
-
-/// A path's owner or group as the file system gives it: its id, the path
-/// and the relation a refusal names (`owned by`, `in group`).
-struct Owner<'a> {
-    /// The numeric id.
-    id: u32,
-    /// The path.
-    path: &'a str,
-    /// The relation, in a refusal's words.
-    relation: &'a str,
-}
-
-impl Owner<'_> {
-    /// Whether the id is `wanted`, a number or a name the database's text
-    /// `contents` gives it; no text where the database could not be read.
-    fn judged(&self, database: Database, contents: Option<&str>, wanted: &str) -> Answer {
-        let Self { id, path, relation } = *self;
-        if let Ok(number) = wanted.parse::<u32>() {
-            return if number == id {
-                Answer::Ok(value(id.to_string()))
-            } else {
-                Answer::Failed(format!("{path} is {relation} {id}, not {number}"))
-            };
-        }
-        let file = database.path();
-        let Some(contents) = contents else {
-            return Answer::Failed(format!("{file} is not readable, so {wanted:?} is a guess"));
-        };
-        match name_among(database, contents, id) {
-            Some(name) if name == wanted => Answer::Ok(value(format!("{name} ({id})"))),
-            Some(name) => Answer::Failed(format!("{path} is {relation} {name:?}")),
-            None => Answer::Failed(format!(
-                "{path} is {relation} {id}, which {file} does not name"
-            )),
-        }
-    }
-}
-
 /// Whether this machine's own idea of local time is that zone's.
 ///
 /// Asked of the C library rather than of a daemon: `timedatectl` answers over
@@ -1045,7 +980,7 @@ impl Owner<'_> {
 fn in_this_zone(zone: &str) -> Answer {
     // The offset and the abbreviation, which together identify the zone's
     // answer for this instant.
-    let (here, there) = (dated(None).output(), dated(Some(zone)).output());
+    let (here, there) = (date_of(None), date_of(Some(zone)));
 
     let (Ok(here), Ok(there)) = (here, there) else {
         return Answer::Failed("date could not be run, so the zone is a guess".to_owned());
@@ -1092,8 +1027,7 @@ fn id_kept() -> Answer {
 }
 
 /// How each of the lines `atomos-init` says of the machine ID begins -- the
-/// ID kept, made now, or made for this boot -- and no other line of its: the
-/// host ID's line names the machine ID too, as what it is taken from.
+/// ID kept, made now, or made for this boot -- and no other line of its.
 const OF_THE_MACHINE_ID: [&str; 2] = ["the machine ID is ", "booted from no disk, "];
 
 /// [`id_kept`]'s answer, from what the kernel's log holds and the ID the
@@ -1544,9 +1478,15 @@ fn heard(said: &str) -> String {
     }
 }
 
+/// The longest complaint a failure says, in characters: as long as an
+/// answer the breaking run carries (`atomos_test_world::broken::ANSWER`),
+/// so that a claim's own sentence and the whole cause it names after it
+/// are said, never one of them cut away.
+pub(crate) const COMPLAINT: usize = atomos_test_world::broken::ANSWER;
+
 /// What a command a claim runs complained of, as its failure says it: the
-/// claim's own words -- a script's, written to say why -- kept to a few
-/// lines of a report, beside the command, which is said whole; each of its
+/// claim's own words -- a script's, written to say why -- kept to
+/// [`COMPLAINT`], beside the command, which is said whole; each of its
 /// lines after the one before, `; ` between them, as the line the daemon
 /// says it on is one.
 pub(crate) fn complaint(said: &str) -> String {
@@ -1555,7 +1495,7 @@ pub(crate) fn complaint(said: &str) -> String {
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect();
-    cut(&lines.join("; "), 240)
+    cut(&lines.join("; "), COMPLAINT)
 }
 
 /// A value short enough to put in a line of a report.

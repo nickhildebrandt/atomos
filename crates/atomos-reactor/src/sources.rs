@@ -13,6 +13,16 @@
 //! count is the lesser of its two counters: never less than what it holds,
 //! more only where both its counters are shared -- a source refused early
 //! rather than one let past its bound.
+//!
+//! Admits of one source on several threads at once interleave their adds,
+//! so an admit is not judged by what its own two adds answered: two admits
+//! can each be the first on one row and both be let in. It adds to row 0,
+//! then to row 1, then looks at row 0 again, and is judged by that second
+//! look, less its own add, and by what its add on row 1 answered. Of the
+//! admits let in together, the one whose add on row 1 comes last finds all
+//! the others in both -- in row 1 by their adds before its own, in row 0
+//! by the ordering that add takes from theirs -- so no source is let past
+//! its bound whatever the threads do; [`Sources::admit`] holds the proof.
 
 use std::hash::{BuildHasher, RandomState};
 use std::net::IpAddr;
@@ -62,19 +72,48 @@ impl Sources {
 
     /// A connection of `peer` counted, where its source holds fewer than
     /// the bound; `None` where it holds as many.
+    ///
+    /// Why no source is let past its bound, whatever the threads do: take
+    /// the admits let in for one source and held together -- none giving
+    /// its count back before the others are judged -- and among them the
+    /// one whose add on row 1 comes last in that counter's order of
+    /// changes. That add answers all the others' adds on row 1. Each of
+    /// them added on row 0 before it added on row 1, and every change of a
+    /// counter is a read-modify-write, which continues the release
+    /// sequence of each add before it: the last add's acquire half takes
+    /// the others' release halves, so their adds on row 0 happen before its
+    /// second look at row 0, which by coherence reads none older. Both of
+    /// its answers count every other admit held, so were the others as
+    /// many as the bound, it would have been refused: at most the bound are
+    /// let in together. A give-back only
+    /// takes away what its own add put, so no counter reads less than the
+    /// admits still counted in it. An admit that meets no other is judged
+    /// by what its source holds, and is let in where that is below the
+    /// bound; the first of several to add on row 1 is let in where the
+    /// source held fewer than the bound before them.
     #[must_use = "the connection is counted while what it answers is held"]
     pub(crate) fn admit(self: &Arc<Self>, peer: IpAddr) -> Option<Admitted> {
         let places = self.places(peer);
-        let counts = [0, 1].map(|row| {
-            self.counter(row, places[row])
-                .fetch_add(1, Ordering::AcqRel)
-        });
-        let most = self.most;
+        // Ordering: AcqRel -- paired with the other admits' second look at row 0 (Acquire); what
+        // the bound needs of this add is that it comes before this admit's add on row 1, whose
+        // release half publishes it.
+        self.counter(0, places[0]).fetch_add(1, Ordering::AcqRel);
+        // Ordering: AcqRel -- the chain the bound rests on: the release half publishes this
+        // admit's add on row 0 to every admit whose add on row 1 comes later, and the acquire
+        // half takes the adds on row 0 of every admit whose add on row 1 came before.
+        let second = self.counter(1, places[1]).fetch_add(1, Ordering::AcqRel);
+        // Ordering: Acquire -- paired with the adds on row 0 (AcqRel); it follows this admit's
+        // acquiring add on row 1, so it reads every add on row 0 that add took. Less its own add,
+        // which it reads too.
+        let first = self
+            .counter(0, places[0])
+            .load(Ordering::Acquire)
+            .saturating_sub(1);
         let admitted = Admitted {
             sources: Arc::clone(self),
             places,
         };
-        if counts[0].min(counts[1]) < most {
+        if first.min(second) < self.most {
             Some(admitted)
         } else {
             // Dropped, it gives back what it took.
@@ -98,9 +137,13 @@ impl Sources {
 impl Drop for Admitted {
     fn drop(&mut self) {
         for (row, &place) in self.places.iter().enumerate() {
+            // Ordering: Release -- paired with the admits' acquiring adds and second looks: the
+            // connection's end comes before the place it frees is counted free. A give-back is a
+            // read-modify-write, so it continues the release sequence of every add before it on
+            // its counter and breaks no admit's chain.
             self.sources
                 .counter(row, place)
-                .fetch_sub(1, Ordering::AcqRel);
+                .fetch_sub(1, Ordering::Release);
         }
     }
 }
@@ -125,8 +168,10 @@ fn source(peer: IpAddr) -> u128 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Arc, Barrier};
 
     use proptest::prelude::*;
 
@@ -138,13 +183,212 @@ mod tests {
         let places = sources.places(peer);
         [0, 1]
             .map(|row| {
-                sources
-                    .counter(row, places[row])
-                    .load(std::sync::atomic::Ordering::Acquire)
+                // Ordering: Relaxed -- read on the thread that counted and gave back, after
+                // it did, or after the threads that did are joined; the counters publish no
+                // other data.
+                sources.counter(row, places[row]).load(Ordering::Relaxed)
             })
             .into_iter()
             .min()
             .unwrap_or(0)
+    }
+
+    /// How an admit is judged, in the model of its steps.
+    #[derive(Debug, Clone, Copy)]
+    enum Judging {
+        /// `admit`'s: by a second look at row 0, less its own add, and by
+        /// what its add on row 1 answered.
+        SecondLook,
+        /// The form before it: by what its own two adds answered alone.
+        OwnAdds,
+    }
+
+    /// One admit in the model: its next step, and what its adds answered.
+    ///
+    /// Its steps are `admit`'s and its refusal's atomic ones: 0 adds to
+    /// row 0, 1 adds to row 1, 2 looks at row 0 again and judges; one
+    /// refused gives back on row 0 at 3 and on row 1 at 4. At 5 it has
+    /// ended, let in and held, or refused and given back.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    struct Admit {
+        /// Its next step.
+        next: u8,
+        /// What its add on row 0 answered.
+        first: u32,
+        /// What its add on row 1 answered.
+        second: u32,
+    }
+
+    /// The model of one source's two counters, the admits on it, and the
+    /// drop of one connection it held from the start.
+    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+    struct Model {
+        counters: [u32; 2],
+        admits: Vec<Admit>,
+        /// The drop's steps left: at 2 it gives back on row 0 -- the
+        /// connection ended --, at 1 on row 1, at 0 it has ended.
+        drop: u8,
+        /// The connections let in and not ended.
+        held: u32,
+        /// The admits let in.
+        let_in: u32,
+    }
+
+    impl Model {
+        /// The model after the next step of `thread` -- an admit, or past
+        /// the admits the drop --, `None` where that thread has ended.
+        fn step(&self, thread: usize, judging: Judging, most: u32) -> Option<Self> {
+            let mut next = self.clone();
+            let Some(admit) = next.admits.get_mut(thread) else {
+                match next.drop {
+                    2 => {
+                        next.counters[0] -= 1;
+                        next.held -= 1;
+                    }
+                    1 => next.counters[1] -= 1,
+                    _ => return None,
+                }
+                next.drop -= 1;
+                return Some(next);
+            };
+            match admit.next {
+                0 => {
+                    admit.first = next.counters[0];
+                    next.counters[0] += 1;
+                }
+                1 => {
+                    admit.second = next.counters[1];
+                    next.counters[1] += 1;
+                }
+                2 => {
+                    let first = match judging {
+                        Judging::SecondLook => next.counters[0] - 1,
+                        Judging::OwnAdds => admit.first,
+                    };
+                    if first.min(admit.second) < most {
+                        admit.next = 5;
+                        next.held += 1;
+                        next.let_in += 1;
+                        return Some(next);
+                    }
+                }
+                3 => next.counters[0] -= 1,
+                4 => next.counters[1] -= 1,
+                _ => return None,
+            }
+            admit.next += 1;
+            Some(next)
+        }
+    }
+
+    /// What every interleaving of a model's steps came to.
+    #[derive(Debug, Default)]
+    struct Outcome {
+        /// Whether any held more than the bound at once.
+        past_bound: bool,
+        /// Whether any ended with none of the admits let in.
+        none_let_in: bool,
+        /// The states the interleavings pass through.
+        states: usize,
+    }
+
+    /// Every interleaving of `admits` admits' steps of one source bound to
+    /// `most`, which holds `held` connections at the start -- one, whose
+    /// drop is a thread too, or none: each state reached is searched once,
+    /// and every step out of it taken.
+    fn interleavings(judging: Judging, admits: usize, most: u32, held: u32) -> Outcome {
+        let start = Model {
+            counters: [held; 2],
+            admits: vec![Admit::default(); admits],
+            drop: if held == 0 { 0 } else { 2 },
+            held,
+            let_in: 0,
+        };
+        let mut seen = HashSet::new();
+        let mut open = vec![start];
+        let mut outcome = Outcome::default();
+        while let Some(model) = open.pop() {
+            if !seen.insert(model.clone()) {
+                continue;
+            }
+            let steps: Vec<Model> = (0..=admits)
+                .filter_map(|thread| model.step(thread, judging, most))
+                .collect();
+            if steps.is_empty() {
+                outcome.none_let_in |= model.let_in == 0;
+            }
+            for next in steps {
+                outcome.past_bound |= next.held > most;
+                open.push(next);
+            }
+        }
+        outcome.states = seen.len();
+        outcome
+    }
+
+    /// Verifies: API-1118. Technique: exhaustive. Oracle: invariant.
+    /// Two and three admits of one source, bound to one and to two, with
+    /// none held or with one held whose drop runs among them: in every
+    /// interleaving of their atomic steps none is let past the bound, and
+    /// where the source held fewer than the bound one at least is let in.
+    /// The form before, judged by its own two adds alone, is caught past
+    /// its bound in every configuration whose admits and held connection
+    /// are more than the bound -- two let in past a bound of one among
+    /// them -- and in no other.
+    #[test]
+    fn no_interleaving_of_admits_and_a_drop_lets_a_source_past_its_bound() {
+        for admits in [2, 3] {
+            for most in [1, 2] {
+                for held in [0, 1] {
+                    let case = format!("{admits} admits, bound {most}, {held} held");
+                    let mended = interleavings(Judging::SecondLook, admits, most, held);
+                    assert!(!mended.past_bound, "{case}: let past its bound");
+                    assert!(mended.states > 1, "{case}: no step taken");
+                    if held < most {
+                        assert!(!mended.none_let_in, "{case}: none let in");
+                    }
+                    let before = interleavings(Judging::OwnAdds, admits, most, held);
+                    let can_pass = u32::try_from(admits).expect("a few") + held > most;
+                    assert_eq!(before.past_bound, can_pass, "{case}: the form before");
+                }
+            }
+        }
+    }
+
+    /// Verifies: API-1118. Technique: scenario. Oracle: invariant.
+    /// Sixteen threads started together admit one address over and over,
+    /// each holding what it is let in a moment and dropping it: the most
+    /// held at once, counted between each let-in and its drop, never
+    /// passes the bound, and the table counts none once all have ended.
+    #[test]
+    fn many_threads_admitting_one_address_at_once_never_hold_past_its_bound() {
+        const THREADS: usize = 16;
+        const ROUNDS: usize = 20_000;
+        const MOST: u32 = 2;
+        let sources = Arc::new(Sources::new(MOST));
+        let peer = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7));
+        let held = AtomicU32::new(0);
+        let most_held = AtomicU32::new(0);
+        let start = Barrier::new(THREADS);
+        std::thread::scope(|scope| {
+            for _ in 0..THREADS {
+                scope.spawn(|| {
+                    start.wait();
+                    for _ in 0..ROUNDS {
+                        if let Some(admitted) = sources.admit(peer) {
+                            let now = held.fetch_add(1, Ordering::SeqCst) + 1;
+                            most_held.fetch_max(now, Ordering::SeqCst);
+                            held.fetch_sub(1, Ordering::SeqCst);
+                            drop(admitted);
+                        }
+                    }
+                });
+            }
+        });
+        let most_held = most_held.into_inner();
+        assert!(most_held <= MOST, "{most_held} held at once, past {MOST}");
+        assert!(most_held > 0, "none let in");
+        assert_eq!(table_count(&sources, peer), 0);
     }
 
     #[test]

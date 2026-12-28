@@ -319,9 +319,11 @@ fn drawn_small_an_image_decodes_at_the_smallest_reduction_still_as_large() {
 }
 
 proptest! {
-    // 64 cases, fewer than the tier's: each decodes a JPEG 2000 image through
-    // the syntax; the drawn sizes it covers are 100 by 100 in all.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "64 cases, fewer than the tier's: each decodes a JPEG 2000 image through the syntax; \
+         the drawn sizes it covers are 100 by 100 in all."
+    ))]
 
     /// Verifies: REQ-PDF-23. Technique: metamorphic. Oracle: relation.
     /// Whatever size a flat picture is drawn at, its decode is the same

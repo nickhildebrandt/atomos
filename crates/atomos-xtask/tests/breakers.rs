@@ -194,8 +194,8 @@ fn the_affected_stage_has_its_base_from_the_driver_and_is_red_without_one() {
         tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
     let root = directory.path();
     std::fs::create_dir_all(root.join("ci")).expect("made");
-    std::fs::copy(PIPELINE_SCRIPT, root.join("ci/legacy.sh")).expect("copied");
-    std::fs::copy(
+    atomos_testkit::mode::copied(PIPELINE_SCRIPT, root.join("ci/legacy.sh")).expect("copied");
+    atomos_testkit::mode::copied(
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/affected.py"),
         root.join("ci/affected.py"),
     )

@@ -1,0 +1,31 @@
+[package]
+name = "atomos-ecmascript-pattern"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The regular expression of a JSON Schema's pattern keyword, ECMA-262's Pattern in Unicode mode: read, every construct it does not hold refused by name, and matched by a Pike machine that never backtracks, each step granted by its caller -- the workspace's one matcher of that dialect, which CycloneDX's schema and an OpenAPI document's are held to; a leaf on nothing"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A refused pattern, an error of the crate's own.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A literal pattern found exactly where the text holds it (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

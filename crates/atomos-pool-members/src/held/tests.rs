@@ -500,7 +500,7 @@ fn a_disk_opened_by_its_name_is_still_the_disk_held_by_it() {
     // Another disk under its name: other partitions.
     let other = Faked::new();
     other.disk("sda", &laid_out(40, 50), false);
-    std::fs::copy(other.at("dev/sda"), faked.at("dev/sda")).expect("copied");
+    atomos_testkit::mode::copied(other.at("dev/sda"), faked.at("dev/sda")).expect("copied");
     assert!(matches!(
         super::still(held, &mut opened()),
         Err(super::Changed::Other)

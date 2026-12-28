@@ -20,12 +20,12 @@ use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, booted_from, card, credential, described, plain, user_network, workspace,
+    Answered, Machine, booted_from, card, credential, described, plain, user_network, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    claim_held, it_handed_over, nothing_failed_to_start, reported, tail,
+    claim_held, it_handed_over, nothing_failed_to_start, reported, reported_at, tail,
 };
 use crate::acceptance::building::{
     Starting, around, built_answering, enrolled_firmware, fitted_for_a_test, its_raw_disk,
@@ -80,7 +80,7 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     let staged = staged_unlock_key(
         &at.join("setup.credential"),
         &at.join("keys"),
-        &vault_secret(&at, "passphrase_kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
     );
     let start = || {
         Machine::start(
@@ -98,15 +98,17 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
             },
         )
     };
-    let held = |said: &str, which: &str| {
-        let answered = reported(said);
+    // Each start's claims as its daemon answered them on its own line, and
+    // what it said on its console.
+    let held = |said: &str, answered: &Answered, which: &str| {
+        let reported = reported(answered);
         for claim in HELD {
             assert!(
-                answered
+                reported
                     .iter()
                     .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
                 "{claim} was not answered at the {which} start:\n{}",
-                tail(said)
+                tail(answered)
             );
         }
         // The early unit and the keyring each open the seal themselves:
@@ -128,8 +130,12 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
         nothing_failed_to_start(said);
     };
 
+    // Setup's start, which never begins the daemon (its stand-in starts the
+    // machine again before `sysinit.target`), then the installed system's
+    // first: its daemon's first start, within the two starts' scenario.
     let mut machine = start();
-    let started = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2));
+    let answered = reported_at(&machine, 0, Timeout::Scenario);
+    let started = plain(&machine.said());
     assert!(
         started.contains(SEALED_BY_THE_STAND_IN),
         "the stand-in for atomos Setup sealed nothing:\n{}",
@@ -142,9 +148,9 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
         "the pool was not created:\n{}",
         tail(&started)
     );
-    held(first, "first");
+    held(first, &answered, "first");
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     drop(machine);
 
@@ -152,13 +158,14 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     // or made again -- the datasets the first start made open with the key
     // this one derives.
     let mut machine = start();
-    let again = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let again = plain(&machine.said());
     for made in [SEALED_BY_THE_STAND_IN, "creating the pool"] {
         assert!(!again.contains(made), "{made}:\n{}", tail(&again));
     }
-    held(&again, "second");
+    held(&again, &answered, "second");
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -203,31 +210,36 @@ impl Installation {
     }
 
     /// Started in `firmware` on its own TPM, `handed` what the stand-in for
-    /// atomos Setup takes and what opens its vault, until testd sums up:
-    /// what it said.
+    /// atomos Setup takes and what opens its vault, until its daemon's
+    /// first start sums up within `patience`: what it said on its console,
+    /// and what its daemon answered on its own line.
     fn started(
         &self,
         firmware: &atomos_testkit::qemu::Firmware,
         handed: &[machine::Credential],
-        patience: std::time::Duration,
-    ) -> String {
+        patience: Timeout,
+    ) -> (String, Answered) {
         let mut machine = self.machine(firmware, handed);
-        let said = plain(&machine.until(&["TESTD summary"], patience));
+        let answered = reported_at(&machine, 0, patience);
+        let said = plain(&machine.said());
         machine
-            .power_off(Timeout::Boot.duration())
+            .power_off(Timeout::Boot)
             .unwrap_or_else(|why| panic!("{why}"));
-        said
+        (said, answered)
     }
 
     /// Started as [`Self::started`] starts it, until it halts: what it
-    /// said. The machine halted is ended as it is dropped.
+    /// said on its console, and what its daemon answered on its own line.
+    /// The machine halted is ended as it is dropped.
     fn halted(
         &self,
         firmware: &atomos_testkit::qemu::Firmware,
         handed: &[machine::Credential],
-        patience: std::time::Duration,
-    ) -> String {
-        plain(&self.machine(firmware, handed).until(&[HALTED], patience))
+        patience: Timeout,
+    ) -> (String, Answered) {
+        let machine = self.machine(firmware, handed);
+        let said = plain(&machine.until(&[HALTED], patience));
+        (said, machine.answered())
     }
 
     /// The machine of [`Self::started`], started.
@@ -259,13 +271,19 @@ impl Installation {
         handed: &[machine::Credential],
         held: &[&str],
     ) -> String {
-        let first = self.started(firmware, handed, Timeout::Boot.duration() * 2);
+        // Setup's start and the installed system's first, within the two
+        // starts' scenario; the start after, within a boot.
+        let (first, first_answered) = self.started(firmware, handed, Timeout::Scenario);
         let made = fingerprints(&first, atomos_test_world::DEVICE_KEY_MADE);
         assert_eq!(made.len(), 1, "one key made:\n{}", tail(&first));
-        let again = self.started(firmware, handed, Timeout::Boot.duration());
-        for (said, which) in [
-            (after_the_last(&first, SEALED_BY_THE_STAND_IN), "first"),
-            (again.as_str(), "second"),
+        let (again, again_answered) = self.started(firmware, handed, Timeout::Boot);
+        for (said, answered, which) in [
+            (
+                after_the_last(&first, SEALED_BY_THE_STAND_IN),
+                &first_answered,
+                "first",
+            ),
+            (again.as_str(), &again_answered, "second"),
         ] {
             let opened = fingerprints(said, OPENED_ON_THE_DEVICE);
             assert!(
@@ -279,9 +297,9 @@ impl Installation {
             );
             for claim in held.iter().chain(&OPENED_ONLY_WITH_ITS_KEY) {
                 assert!(
-                    claim_held(said, claim),
+                    claim_held(answered, claim),
                     "{claim} at the {which} start:\n{}",
-                    tail(said)
+                    tail(answered)
                 );
             }
         }
@@ -370,7 +388,7 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     let staged = staged_unlock_key(
         &at.join("setup.credential"),
         &at.join("keys"),
-        &vault_secret(&at, "passphrase_kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
     );
     let firmware = enrolled_firmware(&at.join("keys"), &at);
     let one = Installation::of(&at, "one", &image);
@@ -394,7 +412,7 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     for place in sealed_places() {
         crossed.written_on_the_esp(&place, &one.read_on_the_esp(&place));
     }
-    let said = crossed.halted(&firmware, handed, Timeout::Boot.duration());
+    let (said, answered) = crossed.halted(&firmware, handed, Timeout::Boot);
     for line in [
         format!(
             "the vault's unlock key is opened by the TPM from {}",
@@ -407,7 +425,12 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     ] {
         assert!(said.contains(&line), "{line}:\n{}", tail(&said));
     }
-    assert!(!said.contains("TESTD summary"), "{}", tail(&said));
+    assert!(
+        !answered.contains("TESTD summary"),
+        "{}\nits daemon answered:\n{}",
+        tail(&said),
+        tail(&answered)
+    );
 }
 
 #[test]
@@ -427,7 +450,7 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     // second's pool, made under its own key, refuses it.
     let at = workspace();
     let image = handed_kept_image(&at);
-    let own = vault_secret(&at, "passphrase_kept");
+    let own = vault_secret(&at, "machines/kept/passphrase");
     let handed = [
         credential("atomos.vault", &own),
         staged_unlock_key(&at.join("setup.credential"), &at.join("keys"), &own),
@@ -453,7 +476,7 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     for place in wrapped_places() {
         crossed.written_on_the_esp(&place, &one.read_on_the_esp(&place));
     }
-    let said = crossed.halted(&firmware, &handed, Timeout::Boot.duration());
+    let (said, answered) = crossed.halted(&firmware, &handed, Timeout::Boot);
     for line in [
         "atomos-early-key.service was given the early key",
         // ZFS's answer to a wrong key, EACCES.
@@ -462,9 +485,17 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     ] {
         assert!(said.contains(line), "{line}:\n{}", tail(&said));
     }
-    for made in [SEALED_BY_THE_STAND_IN, "TESTD summary"] {
-        assert!(!said.contains(made), "{made}:\n{}", tail(&said));
-    }
+    assert!(
+        !said.contains(SEALED_BY_THE_STAND_IN),
+        "{SEALED_BY_THE_STAND_IN}:\n{}",
+        tail(&said)
+    );
+    assert!(
+        !answered.contains("TESTD summary"),
+        "{}\nits daemon answered:\n{}",
+        tail(&said),
+        tail(&answered)
+    );
 }
 
 /// The kept machine's test image, its pool encrypted and its vault opened
@@ -486,7 +517,7 @@ fn handed_kept_image(at: &Path) -> Vec<u8> {
         at,
         &configuration,
         &std::fs::read(output(at, "efi")).expect("the UKI"),
-        &[],
+        (&[], atomos_test_image::fitting::Usb::AsShipped),
     )
 }
 
@@ -534,6 +565,6 @@ fn sealing_kept_image(at: &Path) -> Vec<u8> {
         at,
         &configuration,
         &std::fs::read(output(at, "efi")).expect("the UKI"),
-        &[],
+        (&[], atomos_test_image::fitting::Usb::AsShipped),
     )
 }

@@ -301,6 +301,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-greeter-session-console.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-greeter-session.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-greeter.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-hotplug-open.service` | the machine's | hardening | when another unit or a program asks for it |  |
+| `atomos-hotplug.service` | the machine's | hardening | at every boot, `multi-user.target` | a USB device is held from the machine until admitted, from before anyone logs in |
 | `atomos-ingress-assessment.service` | the machine's | ingress | at every boot, `multi-user.target` | a network the program does not protect is said at every start, which a version on trial waits for |
 | `atomos-ingress-clients.service` | the machine's | ingress | when another unit or a program asks for it |  |
 | `atomos-ingress.service` | the machine's | ingress | at every boot, `multi-user.target` | the XDP program stands in front of the network stack from the start |
@@ -317,6 +319,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-lease-names.service` | the machine's | networks | with `unbound.service` | the resolver forgets every name it was told when it stops, and is told them again |
 | `atomos-node-health.service` | the machine's | health | at every boot, `multi-user.target` | a temperature, a fan or a memory controller past its limit is said as it happens, which nothing asks for |
 | `atomos-node-journal.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
+| `atomos-node-security.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
 | `atomos-pool-create-data.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is created at the first start, before its import, and never again |
 | `atomos-pool-create-system.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is created at the first start, before its import, and never again |
 | `atomos-pool-import-data.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is imported before its datasets are mounted |
@@ -349,8 +352,9 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-time-retain-journal.service` | the machine's | journal | by its timer |  |
 | `atomos-time-serve.service` | the machine's | time | at every boot, `multi-user.target`; by its socket | the clock is served to the networks from the start |
 | `atomos-time-steer.service` | the machine's | time | by its socket |  |
+| `atomos-time-synchronised.service` | the machine's | time | at every boot, `multi-user.target` | what waits for a synchronised clock is started when the time service says so |
 | `atomos-time-wait.service` | the machine's | time | at every boot, `multi-user.target` | time-sync.target is reached once the clock is set, which the boot's timers wait for |
-| `atomos-time.service` | the machine's | time | at every boot, `multi-user.target` | the clock is kept for as long as the machine runs |
+| `atomos-time.service` | the machine's | time | at every boot, `multi-user.target`; by its socket | the clock is kept for as long as the machine runs |
 | `atomos-trim-data.service` | the machine's | storage | by its timer |  |
 | `atomos-trim-system.service` | the machine's | storage | by its timer |  |
 | `atomos-update-brake-clock.service` | the machine's | updates | when another unit or a program asks for it |  |
@@ -368,6 +372,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-vault-opened.service` | the machine's | keyring | at every boot, `multi-user.target` | what needs a secret of the vault is held back at every start until the vault is open |
 | `atomos-wake.service` | the machine's | desktop | by its socket |  |
 | `atomos-zfs-arc.service` | the machine's | storage | at every boot, `local-fs.target` | the ARC is held to its share before any pool is read |
+| `atomos-zfs-hostid.service` | the machine's | storage | at every boot, `local-fs.target` | the machine's own host ID is written before its pools are created or imported |
 | `console-setup.service` | the machine's | keyboard | as its package's `[Install]` says, enabled by the image's preset | every console shows the machine's font and takes its keyboard's layout once the system is up |
 | `echo.service` | the machine's | services | at every boot, `multi-user.target` | a service the configuration declares runs from the start, as it declares |
 | `fstrim.timer` | the machine's | apt | as its package's `[Install]` says, enabled by the image's preset | the blocks freed on the data partition are told to its disk once a week |
@@ -381,6 +386,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `sshd-keygen.service` | the machine's | ssh | as its package's `[Install]` says, enabled by the image's preset | the machine's own host key is made at its first start, before the server starts |
 | `systemd-boot-check-no-failures.service` | the machine's | updates | as its package's `[Install]` says, enabled by the image's preset | a version on trial is marked good only after a start in which no unit failed (decision 0067) |
 | `systemd-pstore.service` | the machine's | systemd-unit | as its package's `[Install]` says, enabled by the image's preset | what a crash left in the firmware's store is kept, and the store emptied for the next |
+| `systemd-userdbd.socket` | the machine's | nss | as its package's `[Install]` says, enabled by the image's preset | who has an account is answered from the start of the services that ask it |
 | `unbound.service` | the machine's | networks | at every boot, `multi-user.target` | names are answered for this machine and its networks from the start |
 | `wpa_supplicant.service` | the machine's | drivers | as its package's `[Install]` says, enabled by the image's preset | a wireless network is joined through it, which NetworkManager asks for as it starts |
 | `zfs-zed.service` | the machine's | storage | as its package's `[Install]` says, enabled by the image's preset | it says in the journal what the pools go through, as ZFS finds it |

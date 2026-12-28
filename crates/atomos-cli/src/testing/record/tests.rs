@@ -15,31 +15,29 @@ use crate::testing::report::{self, Answer, Claim};
 /// A machine's claims file, as the build writes it: one of each whose,
 /// of each form of origin, and of what each daemon answers.
 const CLAIMS: &str = "\
-        tests:forwarding-off\t4\ttests.forwarding-off:14:7\tfile-equals\t/proc/sys/net/ipv4/ip_forward\t0\n\
-        tests:portal\t4\ttests.portal:20:7\tport-open\tprivate\ttcp/443\tprivate\n\
-        system:hostname/live\t4\thostname:4:11\tcommand-contains\tgw\thostname\n\
-        dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
-        ssh:reachable/uplink\t4\tssh.reachable_from:20\tport-closed\tuplink\ttcp/22\tuplink\n\
-        vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
-        time:servers/0\t4\tatomos.project.yaml: time.servers:3:5\tanswered-afar\tntp\n\
-        output:built/uki\t1\ttarget:2\tartefact\tuki\n\
-        tests:left\t4\ttests.left:30:7\tpath-is\t/x\tfile\n\
-        wires:crossed/lan\t4\tnetworks.lan:9\tframes-crossed\tlan\n";
+    tests:forwarding-off\t4\ttests.forwarding-off:14:7\tkernel-setting\tnet.ipv4.ip_forward\t0\n\
+    tests:portal\t4\ttests.portal:20:7\tport-open\tprivate\ttcp/443\tprivate\n\
+    system:hostname/live\t4\thostname:4:11\tcommand-contains\tgw\thostname\n\
+    dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
+    ssh:reachable/uplink\t4\tssh.reachable_from:20\tport-closed\tuplink\ttcp/22\tuplink\n\
+    vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
+    time:servers/0\t4\tatomos.project.yaml: time.servers:3:5\tanswered-afar\tntp\n\
+    output:built/uki\t1\ttarget:2\tartefact\tuki\n\
+    tests:left\t4\ttests.left:30:7\tpath-is\t/x\tfile\n\
+    wires:crossed/lan\t4\tnetworks.lan:9\tframes-crossed\tlan\n";
 
-/// What the machine's daemon said of them, as `docs/boot/testd.md`
-/// writes its lines, with what a console puts around them: the kernel's
-/// time, the journal's prefix, a carriage return.
-const IMAGE: &str = "[    3.1] Welcome to gw!\n\
-        TESTD failed tests:forwarding-off [tests.forwarding-off:14:7]\t/proc/sys/net/ipv4/ip_forward holds \"1\"\ttook=3\texpected=0\tfound=1\n\
-        TESTD ok system:hostname/live [hostname:4:11]\t\ttook=1\r\n\
-        [   12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing answered\ttook=2004\texpected=an address\n\
-        TESTD elsewhere tests:portal [tests.portal:20:7]\ta port is answered from a network, not from here\n\
-        TESTD elsewhere ssh:reachable/uplink [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
-        TESTD unbuilt vault:sealed [vault.unlock:-]\tthe TPM's seal waits for the installer\ttook=0\n\
-        TESTD ok time:servers/0 [atomos.project.yaml: time.servers:3:5]\t\ttook=8\n\
-        TESTD elsewhere output:built/uki [target:2]\twhat the build produced is beside the build\n\
-        TESTD elsewhere wires:crossed/lan [networks.lan:9]\twhat crosses the wires is the run's\n\
-        TESTD summary 3 answered, 2 failed, 4 elsewhere, 1 unbuilt\n";
+/// What the machine's daemon said of them on its line, as
+/// `docs/boot/testd.md` writes its lines.
+const IMAGE: &str = "TESTD failed tests:forwarding-off [tests.forwarding-off:14:7]\t/proc/sys/net/ipv4/ip_forward holds \"1\"\ttook=3\texpected=0\tfound=1\n\
+    TESTD ok system:hostname/live [hostname:4:11]\t\ttook=1\n\
+    TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing answered\ttook=2004\texpected=an address\n\
+    TESTD elsewhere tests:portal [tests.portal:20:7]\ta port is answered from a network, not from here\n\
+    TESTD elsewhere ssh:reachable/uplink [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
+    TESTD unbuilt vault:sealed [vault.unlock:-]\tthe TPM's seal waits for the installer\ttook=0\n\
+    TESTD ok time:servers/0 [atomos.project.yaml: time.servers:3:5]\t\ttook=8\n\
+    TESTD elsewhere output:built/uki [target:2]\twhat the build produced is beside the build\n\
+    TESTD elsewhere wires:crossed/lan [networks.lan:9]\twhat crosses the wires is the run's\n\
+    TESTD summary 3 answered, 2 failed, 4 elsewhere, 1 unbuilt\n";
 
 /// What the prober said, from the network it asked on.
 const PROBER: &str = "TESTD probed ok tests:portal [tests.portal:20:7]\t\tfrom=private\ttook=12\n\
@@ -74,8 +72,9 @@ pub(super) fn answered() -> Vec<Claim> {
     report::answers(CLAIMS, (IMAGE, PROBER), (&left, &here))
 }
 
-/// A run's directory, with what a failed run keeps: both consoles and
-/// two cards' frames, and the breaking run's console beside them.
+/// A run's directory, with what a failed run keeps: both daemons' lines
+/// and consoles and two cards' frames, and the breaking run's beside
+/// them -- the breaking prober's daemon's line not kept.
 pub(super) fn kept_run() -> tempfile::TempDir {
     let run = tempfile::Builder::new()
         .prefix("atomos-record-")
@@ -83,11 +82,14 @@ pub(super) fn kept_run() -> tempfile::TempDir {
         .expect("a directory of the test's own");
     std::fs::create_dir(run.path().join("broken")).expect("made");
     for kept in [
+        "image.testd.log",
         "image.serial.log",
+        "prober.testd.log",
         "prober.serial.log",
         "card0.pcap",
         "card1.pcap",
         "provider0.log",
+        "broken/image.testd.log",
         "broken/image.serial.log",
         "broken/prober.serial.log",
     ] {
@@ -106,6 +108,20 @@ mod outcomes {
 
     /// How long a break the tests' lines tell took: none.
     const NO_TIME: Duration = Duration::ZERO;
+
+    /// The claim `id` from `origin`, come out as `broken` in
+    /// [`NO_TIME`], its answers not said.
+    fn unasked(id: &str, origin: &str, broken: &Broken) -> BrokenClaim {
+        BrokenClaim {
+            id: id.to_owned(),
+            origin: origin.to_owned(),
+            broken: broken.clone(),
+            asked: None,
+            mended: None,
+            took: Some(NO_TIME),
+            at: None,
+        }
+    }
 
     /// The outcome, who asked, the reason and the values of the entry
     /// `id` among `entries`.
@@ -353,7 +369,10 @@ mod outcomes {
         };
         assert_eq!(
             evidence("tests:forwarding-off"),
-            [(Kept::SerialLog, "image.serial.log".to_owned())]
+            [
+                (Kept::DaemonLog, "image.testd.log".to_owned()),
+                (Kept::SerialLog, "image.serial.log".to_owned())
+            ]
         );
         assert_eq!(
             evidence("wires:crossed/lan"),
@@ -451,10 +470,10 @@ mod outcomes {
             ),
         ];
         // As the breaking daemon says them, each read back as the run
-        // reads its console.
+        // reads its line.
         let said: String = came
             .iter()
-            .map(|(id, origin, broken)| report::broken_line(id, origin, broken, NO_TIME) + "\n")
+            .map(|(id, origin, came)| report::broken_line(&unasked(id, origin, came)) + "\n")
             .collect();
         let broken: Vec<BrokenClaim> = report::every_broken(&said);
         let unbroken = BTreeMap::from([(
@@ -504,6 +523,7 @@ mod outcomes {
                 Outcome::HeldWhileBroken | Outcome::Failed => assert_eq!(
                     kept,
                     [
+                        &run.path().join("broken/image.testd.log"),
                         &run.path().join("broken/image.serial.log"),
                         &run.path().join("broken/prober.serial.log")
                     ],
@@ -542,12 +562,11 @@ mod outcomes {
     fn a_claim_that_did_not_hold_before_its_break_fails() {
         let run = kept_run();
         let unheld = Broken::Unheld("it was open before anything was broken".to_owned());
-        let said = report::broken_line(
+        let said = report::broken_line(&unasked(
             "ssh:reachable/uplink",
             "ssh.reachable_from:20",
             &unheld,
-            NO_TIME,
-        ) + "\n";
+        )) + "\n";
         let entries =
             subject(run.path()).broken(&report::every_broken(&said), &BTreeMap::new(), CLAIMS);
         assert_eq!(
@@ -644,7 +663,7 @@ mod outcomes {
                 .iter()
                 .map(|kept| kept.what)
                 .collect::<Vec<_>>(),
-            [Kept::SerialLog]
+            [Kept::DaemonLog, Kept::SerialLog]
         );
         // The prober's line of the first round is kept as it was, and
         // its evidence is the prober's.
@@ -655,6 +674,7 @@ mod outcomes {
                 .map(|kept| kept.what)
                 .collect::<Vec<_>>(),
             [
+                Kept::DaemonLog,
                 Kept::SerialLog,
                 Kept::Capture,
                 Kept::Capture,
@@ -771,7 +791,7 @@ mod outcomes {
             (image, ""),
             (&BTreeMap::new(), &BTreeMap::new()),
         ));
-        let said = "[ 9.0] TESTD broken failed system:hostname/live [hostname:4]\t\
+        let said = "TESTD broken failed system:hostname/live [hostname:4]\t\
                 nothing matched\tat=5000\n\
                 TESTD broken none time:servers/0 [atomos.project.yaml: time.servers:3:5]\t\
                 no breaker\tat=5001\n";
@@ -962,8 +982,8 @@ mod outcomes {
         ] {
             assert_eq!(subject.heard(Phase::First, line, &kinds), None, "{line}");
         }
-        // Not judged is recorded as what did not hold, and why, heard as
-        // it arrives and from the round alike (decision 0152).
+        // Not judged is recorded as what did not hold, and why, heard as it
+        // arrives and from the round alike (decision 0152).
         let unjudged = subject
             .heard(
                 Phase::First,
@@ -973,33 +993,29 @@ mod outcomes {
             .expect("an entry");
         assert_eq!(
             (unjudged.outcome, unjudged.reason.as_str()),
-            (
-                crate::testing::record::Outcome::Failed,
-                "not judged: not made"
-            )
+            (Outcome::Failed, "not judged: not made")
         );
-        let recorded = subject.first(&[crate::testing::report::Claim::new(
+        let recorded = subject.first(&[report::Claim::new(
             "tests:left",
             "tests.left:30:7",
-            crate::testing::report::Answer::Unjudged("not made".to_owned()),
+            report::Answer::Unjudged("not made".to_owned()),
         )]);
         assert_eq!(
             recorded
                 .iter()
                 .map(|entry| (entry.outcome, entry.reason.as_str()))
                 .collect::<Vec<_>>(),
-            [(
-                crate::testing::record::Outcome::Failed,
-                "not judged: not made"
-            )]
+            [(Outcome::Failed, "not judged: not made")]
         );
         // The breaking run's lines, heard as it says them.
-        let line = report::broken_line(
-            "system:hostname/live",
-            "hostname:4:11",
-            &Broken::Held("given back".to_owned()),
-            Duration::from_secs(30),
-        );
+        let line = report::broken_line(&BrokenClaim {
+            took: Some(Duration::from_secs(30)),
+            ..unasked(
+                "system:hostname/live",
+                "hostname:4:11",
+                &Broken::Held("given back".to_owned()),
+            )
+        });
         let entry = subject
             .heard(Phase::Breaking, &line, &kinds)
             .expect("a breaking line");
@@ -1019,6 +1035,46 @@ mod outcomes {
             ),
             None
         );
+    }
+
+    /// A case of a person's suite is heard as it arrives as the entry of
+    /// its suite's kind each of its verdicts says (decision 0277 §5).
+    #[test]
+    fn a_case_of_a_person_s_suite_heard_as_it_arrives_is_of_its_suite_s_kind() {
+        let run = kept_run();
+        let subject = subject(run.path());
+        let suite = BTreeMap::from([("tests:suite".to_owned(), report::SUITE.to_owned())]);
+        for (line, outcome, reason) in [
+            (
+                "TESTD ok tests:suite/a [tests.report:9:7]\t\ttook=12",
+                Outcome::Held,
+                "",
+            ),
+            (
+                "TESTD failed tests:suite/b [tests.report:9:7]\texpected 200\ttook=93",
+                Outcome::Failed,
+                "expected 200",
+            ),
+            (
+                "TESTD skipped tests:suite/c [tests.report:9:7]\tnightly only",
+                Outcome::NotAsked,
+                "the suite skipped it: nightly only",
+            ),
+            (
+                "TESTD skipped tests:suite [tests.report:9:7]\tthe report holds no case",
+                Outcome::NotAsked,
+                "the report holds no case",
+            ),
+        ] {
+            let entry = subject
+                .heard(Phase::First, line, &suite)
+                .expect("a case's line");
+            assert_eq!(
+                (entry.outcome, entry.reason.as_str(), entry.kind.as_deref()),
+                (outcome, reason, Some(report::SUITE)),
+                "{line}"
+            );
+        }
     }
 
     #[test]
@@ -1055,7 +1111,11 @@ mod outcomes {
     }
 }
 
+/// The record's places: where each form of a claim's origin points -- its
+/// file, field, line and column -- what a machine tested as an image
+/// names, and a moment as a run's clock says it.
 mod places {
+
     use std::path::Path;
 
     use super::super::{Place, Subject, milliseconds};
@@ -1145,6 +1205,7 @@ mod recording {
     };
     use super::{CLAIMS, IMAGE, answered, kept_run, subject};
     use crate::command_line::arguments::{Report, ReportFormat};
+    use crate::testing::report::{self, Broken, BrokenClaim};
 
     /// Verifies: REQ-FILE-1, REQ-FILE-3 for a report. Technique:
     /// equivalence partitioning -- a report made, replaced by a shorter
@@ -1236,7 +1297,7 @@ mod recording {
             phase: Phase::First,
             kinds: &kinds,
         };
-        for line in IMAGE.lines().take(3) {
+        for line in IMAGE.lines().take(2) {
             listening.heard(line);
         }
         let streamed = |events: &[Value], said: &str| -> Vec<String> {
@@ -1338,9 +1399,40 @@ mod recording {
         assert!(unasked.listening(Phase::First).is_none());
         let first = unasked.first(&answered()).expect("nothing to write");
         assert_eq!(first, subject(run.path()).first(&answered()));
+        // What each breaker did kept, its answers and its time with it.
+        let failed = BrokenClaim {
+            id: "system:hostname/live".to_owned(),
+            origin: "hostname:4".to_owned(),
+            broken: Broken::Failed("nothing in /etc/hostname matched \"gw\"".to_owned()),
+            asked: Some(
+                "TESTD failed system:hostname/live [hostname:4]\tnothing matched".to_owned(),
+            ),
+            mended: Some("TESTD ok system:hostname/live [hostname:4]".to_owned()),
+            took: Some(std::time::Duration::from_millis(212)),
+            at: None,
+        };
         unasked
-            .broken(&[], &std::collections::BTreeMap::new(), CLAIMS)
+            .broken(
+                std::slice::from_ref(&failed),
+                &std::collections::BTreeMap::new(),
+                CLAIMS,
+            )
             .expect("nothing to write");
+        assert_eq!(
+            std::fs::read_to_string(run.path().join("broken").join("breakers.log")).expect("kept"),
+            format!("{}\n", report::broken_line(&failed))
+        );
+        assert!(
+            // A run's directory below the file just written.
+            Recorder::new(
+                None,
+                subject(&run.path().join("broken").join("breakers.log")),
+                CLAIMS,
+            )
+            .broken(&[], &std::collections::BTreeMap::new(), CLAIMS)
+            .is_err(),
+            "a breaking run's directory that cannot be made"
+        );
         let said =
             |ended: anyhow::Result<()>| ended.map_err(|error| atomos_error::said(error.as_ref()));
         assert_eq!(
@@ -1616,7 +1708,12 @@ fn entries() -> impl proptest::strategy::Strategy<Value = super::Entry> {
         (
             collection::vec(
                 (
-                    sample::select(vec![Kept::SerialLog, Kept::Capture, Kept::ProviderLog]),
+                    sample::select(vec![
+                        Kept::DaemonLog,
+                        Kept::SerialLog,
+                        Kept::Capture,
+                        Kept::ProviderLog,
+                    ]),
                     "/run/[a-z]{1,6}/[a-z0-9.]{1,10}",
                 ),
                 0..3,
@@ -1758,6 +1855,7 @@ mod formats {
     use std::collections::BTreeMap;
 
     use atomos_json::Value;
+    use atomos_suite_report::Outcome as Imported;
     use proptest::prelude::proptest;
     use proptest::test_runner::TestCaseError;
 
@@ -1988,6 +2086,96 @@ mod formats {
         #[test]
         fn every_format_says_the_same_ids_outcomes_and_places(record in records()) {
             agreed(&record)?;
+        }
+    }
+
+    /// What a person's suite's report says of each case once atomos's
+    /// own readers read it back (`atomos-suite-report`, decision 0277
+    /// §5): its name and outcome, in the order the document holds them,
+    /// and whether it says the run was incomplete.
+    fn imported(document: &str) -> (Vec<(String, Imported)>, bool) {
+        let read = atomos_suite_report::read(document.as_bytes())
+            .unwrap_or_else(|refusal| panic!("{}\n{document}", atomos_error::said(&refusal)));
+        (
+            read.cases
+                .into_iter()
+                .map(|case| (case.name, case.outcome))
+                .collect(),
+            read.incomplete.is_some(),
+        )
+    }
+
+    /// An outcome as a format's status says it, imported: passed, failed,
+    /// or -- skipped, or neither (CTRF's `other`) -- skipped.
+    fn as_imported(outcome: crate::testing::record::Outcome) -> Imported {
+        match outcome.status() {
+            "passed" => Imported::Passed,
+            "failed" => Imported::Failed,
+            _ => Imported::Skipped,
+        }
+    }
+
+    /// The record written in each format a suite's report may be and
+    /// read back by the readers a suite's report is imported with.
+    fn round_tripped(record: &Record) -> Result<(), TestCaseError> {
+        // CTRF: one test an entry, in the record's order, by its name.
+        let (cases, incomplete) = imported(&ctrf::document(record));
+        let expected: Vec<(String, Imported)> = record
+            .entries
+            .iter()
+            .map(|entry| (entry.name(), as_imported(entry.outcome)))
+            .collect();
+        proptest::prop_assert_eq!(&cases, &expected);
+        proptest::prop_assert!(!incomplete);
+        // TAP: a point an entry, by its test's id; a fault bails out,
+        // which leaves the run incomplete.
+        let (cases, incomplete) = imported(&tap::document(record));
+        let expected: Vec<(String, Imported)> = record
+            .entries
+            .iter()
+            .map(|entry| (entry.test_id(), as_imported(entry.outcome)))
+            .collect();
+        proptest::prop_assert_eq!(&cases, &expected);
+        proptest::prop_assert_eq!(incomplete, !record.faults.is_empty());
+        // JUnit: a case an entry, by its class and name, a suite a
+        // machine in the machines' order -- and an error case a fault.
+        let (mut cases, incomplete) = imported(&junit::document(record));
+        let mut expected: Vec<(String, Imported)> = record
+            .entries
+            .iter()
+            .map(|entry| {
+                (
+                    format!("{}.{}.{}", entry.machine, entry.family(), entry.name()),
+                    as_imported(entry.outcome),
+                )
+            })
+            .chain(
+                record
+                    .faults
+                    .iter()
+                    .map(|fault| (format!("{0}.{0}", fault.machine), Imported::Failed)),
+            )
+            .collect();
+        cases.sort_by(|one, other| one.0.cmp(&other.0));
+        expected.sort_by(|one, other| one.0.cmp(&other.0));
+        proptest::prop_assert_eq!(&cases, &expected);
+        proptest::prop_assert!(!incomplete);
+        Ok(())
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Requirement: decision 0277 §5 and §6 -- a suite's report in
+        /// JUnit's XML, CTRF or TAP is read by atomos's own readers, and
+        /// atomos's record writes the same three. Technique: property
+        /// over generated records, a round trip. Oracle: the invariant
+        /// that each format's own words for an outcome (CTRF's status,
+        /// JUnit's `failure`/`skipped`, TAP's `not ok`/`# SKIP`) are what
+        /// is read back, for every entry and fault.
+        #[test]
+        fn every_report_atomos_writes_reads_back_as_a_suite_s_report(record in records()) {
+            round_tripped(&record)?;
         }
     }
 

@@ -5,8 +5,10 @@
 //! this crate's connections: its own TCP step, and its TLS step over the
 //! one TLS client atomos has, [`atomos_cryptography::tls::Client`] -- the
 //! machine's own trust store wherever its distribution keeps it, the host
-//! name checked, TLS 1.2 at the least, the key agreed in the hybrid
-//! X25519MLKEM768 wherever the server has it (decision 0066), `http/1.1`
+//! name checked, TLS 1.3 alone (D-20261222-2056-2: TLS 1.2 only as an
+//! acknowledged exception for a named service, of which none is granted),
+//! the key agreed in the hybrid X25519MLKEM768 wherever the server has it
+//! (decision 0066), `http/1.1`
 //! offered by ALPN and the protocol agreed read here, the one place it is.
 //! No list of roots is compiled in: a second trust store ages on its own
 //! schedule, and the operator's is the one every other tool on the machine
@@ -132,6 +134,7 @@ mod tests {
     use atomos_http_agent::policy::{self, Policy};
     use atomos_http_agent::{Bound, Failure, Step, Unread};
     use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use crate::network::{Network, OFFERED, Trust};
@@ -352,8 +355,7 @@ mod tests {
                     }
                 }
             });
-            let address = heard
-                .recv_timeout(Timeout::Start.duration())
+            let address = atomos_testkit::waited::received(&heard, Timeout::Start)
                 .expect("s_server says where it listens");
             let port = address
                 .rsplit_once(':')
@@ -365,8 +367,7 @@ mod tests {
 
     impl Drop for Server {
         fn drop(&mut self) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+            atomos_testkit::run::stopped(&mut self.child);
         }
     }
 
@@ -400,9 +401,9 @@ mod tests {
     /// A proxy of the test's own, for one connection: the head it was sent,
     /// answered with `answer` -- and, where that is a `200`, the client
     /// joined to the target its `CONNECT` names, at the loopback.
-    fn tunnelling(answer: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+    fn tunnelling(answer: &'static str) -> (Port, std::thread::JoinHandle<String>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let thread = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let within = Timeout::Answer.duration();
@@ -442,9 +443,9 @@ mod tests {
 
     /// A server of the test's own, for one connection: the head it was
     /// sent, answered with `answer`.
-    fn heard_once(answer: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+    fn heard_once(answer: &'static str) -> (Port, std::thread::JoinHandle<String>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let thread = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
@@ -458,9 +459,9 @@ mod tests {
     /// A forward proxy of the test's own: the heads of the `requests` its
     /// first connection carries, each answered `ok` and the connection
     /// kept; then the head its next connection sends.
-    fn forwarding(requests: usize) -> (u16, std::thread::JoinHandle<(Vec<String>, String)>) {
+    fn forwarding(requests: usize) -> (Port, std::thread::JoinHandle<(Vec<String>, String)>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let thread = std::thread::spawn(move || {
             let within = Timeout::Answer.duration();
             let (client, _) = listener.accept().expect("a connection");
@@ -536,7 +537,7 @@ mod tests {
     /// `server.crt` in `at` and asking every client for a certificate its
     /// `root.crt` issued: the request it was sent, head and body, answered
     /// with [`OK`] -- or why it made no connection.
-    fn asking_once(at: &Path) -> (u16, std::thread::JoinHandle<Result<String, String>>) {
+    fn asking_once(at: &Path) -> (Port, std::thread::JoinHandle<Result<String, String>>) {
         let read = |name: &str| std::fs::read(at.join(name)).expect("a fixture");
         let server = tls::Server::presenting_and_asking(
             &read("server.crt"),
@@ -545,7 +546,7 @@ mod tests {
         )
         .expect("a server");
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let thread = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let mut stream = server
@@ -709,7 +710,7 @@ mod tests {
         let confirmed = server.fingerprint();
         let pem = server.certificate().to_owned();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let thread = std::thread::spawn(move || {
             let (socket, _) = listener.accept().expect("a connection");
             let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
@@ -881,7 +882,7 @@ mod tests {
         let server = tls::Server::self_certified("localhost").expect("a server");
         let confirmed = server.fingerprint();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let thread = std::thread::spawn(move || {
             let accepted = || {
                 let (socket, _) = listener.accept().expect("a connection");
@@ -976,7 +977,7 @@ mod tests {
     #[test]
     fn a_server_that_drips_its_hello_is_given_up_on_when_the_time_to_connect_is_over() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let dripping = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("a connection");
             let started = Instant::now();
@@ -1101,7 +1102,7 @@ mod tests {
             got(&client, &format!("http://archive.test:{target}/")),
             Ok("ok".to_owned())
         );
-        let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
+        let mut probe = std::net::TcpStream::connect(port.address()).expect("the proxy");
         std::io::Write::write_all(&mut probe, PROBE.as_bytes()).expect("written");
         let (heads, next) = proxy.join().expect("the proxy");
         assert_eq!(heads.len(), paths.len());
@@ -1351,7 +1352,7 @@ mod tests {
             ),
             Ok("ok".to_owned())
         );
-        let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
+        let mut probe = std::net::TcpStream::connect(port.address()).expect("the proxy");
         std::io::Write::write_all(&mut probe, PROBE.as_bytes()).expect("written");
         assert_eq!(proxy.join().expect("the proxy"), PROBE);
     }
@@ -1449,7 +1450,7 @@ mod tests {
     )]
     fn a_client_connecting_to_an_address_asks_it_for_every_host() {
         let (port, server) = heard_once("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-        let client = Client::connecting_to(policy(), SocketAddr::from(([127, 0, 0, 1], port)));
+        let client = Client::connecting_to(policy(), port.address());
         client
             .get("http://scanner.invalid/eSCL")
             .call(bound())
@@ -1481,7 +1482,7 @@ mod tests {
     #[test]
     fn the_machine_s_tls_client_is_made_once_and_taken_again() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let server = std::thread::spawn(move || {
             for _ in 0..2 {
                 drop(listener.accept().expect("a connection"));
@@ -1592,7 +1593,7 @@ mod tests {
             proxy.join().expect("the proxy");
         }
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let silent = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
@@ -1683,9 +1684,9 @@ mod tests {
     }
 
     /// A server that answers one connection with `answer` and closes it.
-    fn answering_once(answer: Vec<u8>) -> u16 {
+    fn answering_once(answer: Vec<u8>) -> Port {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
@@ -1896,7 +1897,7 @@ mod tests {
     #[test]
     fn a_peer_silent_past_the_silence_allowed_is_said_as_standing_still() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let silent = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let mut client = Uninterrupted::new(client, Timeout::Answer.duration());

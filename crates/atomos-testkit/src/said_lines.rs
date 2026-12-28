@@ -30,7 +30,7 @@ pub fn first_matching(
         let left = until
             .checked_duration_since(Instant::now())
             .filter(|left| !left.is_zero())?;
-        let line = said.recv_timeout(left).ok()?;
+        let line = crate::waited::received_by(said, left).ok()?;
         if matching(&line) {
             return Some(line);
         }

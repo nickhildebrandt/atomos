@@ -19,7 +19,7 @@
 //! a file beside the sysroot, and then lays its own.
 
 use std::io::Write as _;
-use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -348,11 +348,11 @@ fn write(at: &Path, content: &Content) -> Result<(), std::io::Error> {
             let mut file = std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
-                .mode(*mode & 0o777)
                 .open(at)?;
             file.write_all(bytes)?;
-            // The mode as named, whatever the mask.
-            file.set_permissions(std::fs::Permissions::from_mode(*mode & 0o777))?;
+            // The mode as named, whatever the mask: the pinned mode a laid
+            // tree's entry takes, through the one place that gives it.
+            atomos_cache::content::tree::given_mode(at, *mode & 0o777)?;
             file.sync_all()
         }
         Content::Link(target) => std::os::unix::fs::symlink(target, at),
@@ -469,7 +469,7 @@ mod tests {
         // Technique: one fault per kind. Oracle: the pin.
         let (_directory, root, pin) = laid();
         let header = root.join("usr/include/libzfs/libzfs.h");
-        std::fs::set_permissions(&header, std::fs::Permissions::from_mode(0o600)).expect("mode");
+        atomos_testkit::mode::set(&header, 0o600).expect("mode");
         assert!(
             matches!(check(&root, &pin), Err(Stale::Changed { found, .. }) if found.contains("0600"))
         );

@@ -7,10 +7,10 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::every_claim_it_makes_about_itself;
+use super::booted::{every_claim_it_makes_about_itself, reported_at};
 use super::building::refitted;
 use super::kept::vault_secret;
 use super::pooled::{as_root, booted_on_its_pool, pooled_started_as};
@@ -152,7 +152,7 @@ fn a_failed_mount_fails_the_check(port: u16, root: &Path) -> bool {
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn holds_what_needs_a_dataset_its_pool_lost(at: &Path) {
-    let (mut machine, port, root, _) = booted_on_its_pool(at);
+    let (mut machine, port, root, _, _) = booted_on_its_pool(at);
     let vault = format!(
         "data/{}",
         atomos_config::schema::vault::DEVICE_VAULT_DATASET
@@ -187,15 +187,15 @@ pub(crate) fn holds_what_needs_a_dataset_its_pool_lost(at: &Path) {
         "systemctl stop srv.mount && zfs destroy data/srv",
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("the machine did not power off: {why}"));
     drop(machine);
     let again = at.join("after-the-loss");
     std::fs::create_dir_all(&again).expect("a directory for the start after the loss");
-    let own = vault_secret(at, "passphrase_pooled");
+    let own = vault_secret(at, "machines/pooled/passphrase");
     let (machine, port) = pooled_started_as(at, &again, &own, (None, &[]));
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    every_claim_it_makes_about_itself(&said, &LOST_SRV, 20);
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    every_claim_it_makes_about_itself(&answered, &LOST_SRV, 20);
     root_logs_in(&machine, port, &root);
     if let Err(why) = lost_and_held(port, &root) {
         panic!("the dataset the pool lost was not said and held: {why}");
@@ -267,7 +267,7 @@ fn a_second_image_makes_its_new_dataset_once(
     )
     .expect("a drop-in's place")];
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("the machine did not power off: {why}"));
     drop(machine);
     refitted(at, &at.join("pooled.atomos.yaml"), &laid);
@@ -277,8 +277,8 @@ fn a_second_image_makes_its_new_dataset_once(
         let workspace = at.join(start);
         std::fs::create_dir_all(&workspace).expect("a directory for the start");
         let (mut machine, port) = pooled_started_as(at, &workspace, own, (None, &[]));
-        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-        every_claim_it_makes_about_itself(&said, &LOST_SRV, 20);
+        let answered = reported_at(&machine, 0, Timeout::Boot);
+        every_claim_it_makes_about_itself(&answered, &LOST_SRV, 20);
         root_logs_in(&machine, port, root);
         let read = as_root(
             port,
@@ -312,7 +312,7 @@ fn a_second_image_makes_its_new_dataset_once(
             "{start}: the record changed"
         );
         machine
-            .power_off(Timeout::Boot.duration())
+            .power_off(Timeout::Boot)
             .unwrap_or_else(|why| panic!("the machine did not power off: {why}"));
     }
 }

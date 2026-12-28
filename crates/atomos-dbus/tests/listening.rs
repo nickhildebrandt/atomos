@@ -9,7 +9,6 @@
 //! greeted by atomos's own broker, the bus the images run.
 
 use std::os::fd::OwnedFd;
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::sync::mpsc;
@@ -52,15 +51,13 @@ impl Opening {
 
     /// Why it waits, once it says so.
     fn waiting(&self) -> String {
-        self.waited
-            .recv_timeout(PATIENCE)
+        atomos_testkit::waited::received(&self.waited, atomos_testkit::timeout::Timeout::Answer)
             .expect("the opening says that it waits")
     }
 
     /// What it opened, once it has.
     fn opened(&self) -> Result<Connection, Error> {
-        self.opened
-            .recv_timeout(PATIENCE)
+        atomos_testkit::waited::received(&self.opened, atomos_testkit::timeout::Timeout::Answer)
             .expect("the opening ends once its socket listens")
     }
 
@@ -213,14 +210,13 @@ fn a_way_to_the_socket_that_cannot_be_watched_is_said_and_not_waited_on() {
     let base = directory("listening-shut");
     let passed = base.path().join("passed");
     std::fs::create_dir(&passed).expect("made");
-    std::fs::set_permissions(&passed, std::fs::Permissions::from_mode(0o100)).expect("searched");
+    atomos_testkit::mode::set(&passed, 0o100).expect("searched");
     let opened = Connection::open_when_listening(
         &Address::of_socket(&passed.join("bus")).to_string(),
         PATIENCE,
         |_| panic!("not waited for"),
     );
-    std::fs::set_permissions(&passed, std::fs::Permissions::from_mode(0o700))
-        .expect("its own again, to be removed");
+    atomos_testkit::mode::set(&passed, 0o700).expect("its own again, to be removed");
     let error = opened.expect_err("refused");
     let said = atomos_error::said(&error);
     assert!(

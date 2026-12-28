@@ -89,8 +89,7 @@ fn the_program_serves_the_one_socket_systemd_hands_it_and_refuses_two() {
     assert_eq!(heard, Vec::<u8>::new());
     // The socket failed: the program ends, and says why.
     net::shutdown(&socket, Shutdown::Read).expect("shut");
-    assert!(run::ended(&started, Timeout::Answer).expect("its end waited for"));
-    let status = started.wait().expect("its status");
+    let status = run::reaped(&mut started, Timeout::Answer).expect("its end waited for");
     let mut said = String::new();
     started
         .stderr

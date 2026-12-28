@@ -9,12 +9,12 @@ use std::path::Path;
 
 use atomos_config::expectations::{derive, traffic, wire};
 use atomos_qemu::machine::{self, Capture};
-use atomos_testkit::qemu::{Machine, enclosing, plain, workspace};
+use atomos_testkit::qemu::{Machine, enclosing, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{left_out_of, tail};
+use crate::acceptance::booted::{left_out_of, reported_at, tail};
 use crate::acceptance::building::{enrolled_firmware, output};
-use crate::acceptance::prober::{the_world, the_world_s_wire};
+use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
 use crate::acceptance::router::{WORLD_CARD, on_wires_alone, router_and_world_built, the_router};
 use crate::acceptance::vm::assembled;
 use crate::common::fixtures::{UPLINK_CARD, WAY_OUT};
@@ -95,23 +95,15 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
     };
     on_wires_alone(&[&world_described, &router_described]);
 
-    let world = Machine::start(
-        &enrolled_firmware(&world_at.join("keys"), &world_at),
-        &world_at,
-        &world_described,
-    );
-    let standing = world.until(&["TESTD probing"], Timeout::Boot.duration());
-    assert!(
-        standing.contains("TESTD probing"),
-        "the prober did not stand as the router's world:\n{}",
-        tail(&standing)
-    );
+    let _world = standing(&world_at, &world_described);
     let mut router = Machine::start(
         &enrolled_firmware(&router_at.join("keys"), &router_at),
         &router_at,
         &router_described,
     );
-    let said = plain(&router.until(&["TESTD summary"], Timeout::Scenario.duration()));
+    // What its daemon answered on its own line, its first start's round
+    // whole to its summary.
+    let said = reported_at(&router, 0, Timeout::Scenario);
     for line in [
         // The cut: neither resolver reached over TLS.
         "TESTD failed dns:reaches/9.9.9.9 ",
@@ -126,7 +118,7 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
         assert!(said.contains(line), "{line}:\n{}", tail(&said));
     }
     router
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     let carried = nothing_in_the_clear_crossed(

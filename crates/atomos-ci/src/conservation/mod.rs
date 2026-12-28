@@ -1027,7 +1027,6 @@ mod tests {
 
     #[test]
     fn a_profile_the_settlement_may_not_write_fails_the_run_as_it_was() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().expect("a directory");
         let cut_off = written(&[(7, 70, &[0, 1])]);
         let run = laid_out(
@@ -1044,7 +1043,7 @@ mod tests {
         );
         // A profile a sandbox left another user's: not to be written.
         let locked = run.join("atomos-2-42_0.profraw");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o444)).expect("locked");
+        atomos_testkit::mode::set(&locked, 0o444).expect("locked");
         let failed = settle(&run).expect_err("not written");
         assert!(
             matches!(&failed, Error::Io { path, .. } if *path == locked),

@@ -27,11 +27,11 @@
 //! secret, and the readers run as other users. The directory is under
 //! `/run`, gone at the next start, where the acts lay their facts anew.
 
-use std::io::Read as _;
-use std::os::unix::fs::PermissionsExt as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use atomos_journal::Priority;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use super::{Given, LONGEST_NAME, of_the_pool};
 use crate::acts::Told;
@@ -167,11 +167,17 @@ pub fn laid(directory: &Path, (named, given): (&[String], &[Given]), told: &mut 
     for (dataset, given) in named.iter().zip(given) {
         let file = directory.join(file_name(dataset));
         let (done, result) = match (Held::of(given), given) {
+            // Replaced whole, given exactly its mode past the act's mask:
+            // a reader meets the fact as it was or as it is now, never a
+            // file it may not read.
             (Some(held), _) => (
                 "written",
-                std::fs::write(&file, held.written()).and_then(|()| {
-                    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(READABLE))
-                }),
+                replace(
+                    &file,
+                    Attributes::mode(READABLE),
+                    Existing::Replaced,
+                    |mut fact| fact.write_all(held.written().as_bytes()),
+                ),
             ),
             (None, Given::There | Given::Made) => (
                 "taken away",

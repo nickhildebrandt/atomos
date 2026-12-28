@@ -239,11 +239,11 @@ strategy is a profile's, never a package's, and every other program keeps
 which `atomos_programs::desktop()` derives from the table of programs: its
 internal programs (the compositor, the wake broker `atomos-wake`, the
 Clocks' alarm service `atomos-clocks-alarms`, the Secret Service
-`atomos-secret-service` and the grant of realtime scheduling
-`atomos-realtime`) in `usr/lib/atomos`, the helpers apps start (Files's
-`atomos-files-thumbnailer` and the Archive Manager's
-`atomos-archive-reader`) in `usr/libexec/atomos`, and every app of the kit
-in `usr/bin`. Once built, the command gathers them with `atomos-manual-build
+`atomos-secret-service`, the operations service `atomos-operations` and
+the grant of realtime scheduling `atomos-realtime`) in `usr/lib/atomos`,
+the helpers apps start (Files's `atomos-files-thumbnailer` and the Archive
+Manager's `atomos-archive-reader`) in `usr/libexec/atomos`, and every app
+of the kit in `usr/bin`. Once built, the command gathers them with `atomos-manual-build
 desktop build` into `target/release/desktop`, a tree rooted as an image is,
 with each app's desktop entry with its translations merged in as `msgfmt
 --desktop` merges them, its message catalogues, its icons and its settings

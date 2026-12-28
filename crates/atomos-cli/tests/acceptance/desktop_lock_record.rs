@@ -192,7 +192,7 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
     let said = console_past(
         machine,
         from,
-        (&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot.duration()),
+        (&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot),
         |said| said.contains(UNLOCKED_AGAIN),
     );
     let lines = the_session_s_lines(&said);

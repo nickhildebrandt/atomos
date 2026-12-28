@@ -32,6 +32,8 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::bus::Scripted;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 use common::bus::PATIENCE;
 use common::descriptors::file;
@@ -177,9 +179,7 @@ fn messages_that_came_together_are_handed_on_without_waiting() {
     let fake = Scripted::serve(move |peer| {
         peer.authenticate(true);
         peer.welcome();
-        going
-            .recv_timeout(Scripted::SILENCE)
-            .expect("the client is open");
+        waited::received(&going, Timeout::Answer).expect("the client is open");
         // Two signals in one write, and the last one's first half.
         let signal = |serial| {
             Message::signal("/a", TEST, "Together")
@@ -191,7 +191,7 @@ fn messages_that_came_together_are_handed_on_without_waiting() {
         let third = signal(3);
         bytes.extend_from_slice(&third[..third.len() / 2]);
         peer.write(&bytes);
-        let _ = waiting.recv_timeout(Scripted::SILENCE);
+        let _ = waited::received(&waiting, Timeout::Answer);
     });
     let mut connection = opened(&fake);
     assert!(!connection.pending(), "nothing sent yet");
@@ -577,13 +577,68 @@ fn answers_of_the_wrong_shape_are_refused_by_each_method() {
 }
 
 #[test]
+fn credentials_without_a_user_or_a_pidfd_tell_nothing() {
+    /// A `GetConnectionCredentials` answer of `entries`.
+    fn credentials(entries: Vec<(&str, Value)>) -> Vec<Value> {
+        let entries = entries
+            .into_iter()
+            .map(|(key, value)| (Value::from(key), Value::Variant(Box::new(value))))
+            .collect();
+        vec![Value::Array(
+            atomos_dbus::value::Array::dictionary(
+                atomos_dbus::signature::Type::String,
+                atomos_dbus::signature::Type::Variant,
+                entries,
+            )
+            .expect("a dictionary"),
+        )]
+    }
+    let fake = Scripted::serve(|peer| {
+        peer.authenticate(true);
+        peer.welcome();
+        let answers = [
+            // Nothing at all.
+            Vec::new(),
+            // A user and no process: a bus older than dbus-daemon 1.15.6.
+            credentials(vec![("UnixUserID", Value::Uint32(1000))]),
+        ];
+        for body in answers {
+            let asked = peer.message();
+            assert_eq!(asked.body().expect("its body"), [Value::from(":1.7")]);
+            peer.send(
+                &Message::method_return(&asked)
+                    .and_then(|answer| answer.with_body(body))
+                    .expect("an answer"),
+            );
+        }
+    });
+    let mut connection = opened(&fake);
+    let nothing = connection.credentials(":1.7", PATIENCE);
+    assert!(
+        matches!(
+            nothing,
+            Err(Error::Unexpected {
+                method: "GetConnectionCredentials"
+            })
+        ),
+        "{nothing:?}"
+    );
+    let no_process = connection.credentials(":1.7", PATIENCE);
+    assert!(
+        matches!(no_process, Err(Error::NoProcessFd)),
+        "{no_process:?}"
+    );
+    fake.ended();
+}
+
+#[test]
 fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
     let (done, waiting) = mpsc::channel::<()>();
     let fake = Scripted::serve(move |peer| {
         peer.authenticate(true);
         peer.welcome();
         // Nothing read again until the client gave up.
-        let _ = waiting.recv_timeout(Scripted::SILENCE);
+        let _ = waited::received(&waiting, Timeout::Answer);
     });
     let mut connection = opened(&fake);
     // Far more than a socket's buffer holds.
@@ -638,7 +693,7 @@ fn a_peer_that_resets_the_connection_ends_it() {
 }
 
 #[test]
-fn a_full_queue_of_connections_is_tried_again_until_the_time_is_up() {
+fn a_full_queue_of_connections_is_waited_on_until_the_time_is_up() {
     // A socket with room in its queue for one connection, that accepts
     // nobody. In a shallow directory, for the length of the path
     // a connection is given (§5d rule 31).
@@ -653,7 +708,8 @@ fn a_full_queue_of_connections_is_tried_again_until_the_time_is_up() {
     let address = format!("unix:path={}", directory.path().join("bus").display());
     let given = Duration::from_millis(200);
     // The first takes the one place and is never answered; the second
-    // finds the queue full, waits, and is refused when its time is up.
+    // finds the queue full, waits in connect(2) for room, and is refused
+    // when its time is up: EAGAIN, as unix(7) says it.
     assert!(matches!(
         Connection::open(&address, given),
         Err(Error::TimedOut(within)) if within == given

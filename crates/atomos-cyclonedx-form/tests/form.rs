@@ -592,9 +592,11 @@ fn components() -> impl Strategy<Value = Component> {
 }
 
 proptest! {
-    // Each case holds a whole document to CycloneDX's schema, the dearest
-    // check of the crate's tests: 64 documents reach every kind and scope.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "64 cases, fewer than the tier's: each holds a whole document to CycloneDX's schema, \
+        the dearest check of the crate's tests, and 64 documents reach every kind and scope."
+    ))]
 
     /// Requirement: M4.242 -- every document the form writes is CycloneDX
     /// 1.7 and reads back as written. Technique: property over generated

@@ -124,6 +124,8 @@ fn start() -> Fake {
     let ending = ended.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
+            // Ordering: Acquire -- pairs with the Release store in `Fake::drop`; the flag
+            // publishes no data -- on seeing it the listener only stops.
             if ending.load(Ordering::Acquire) {
                 return;
             }
@@ -143,6 +145,8 @@ impl Drop for Fake {
     /// Its listener's thread woken by a connection of its own, which finds
     /// it ended, before its socket is removed.
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the Acquire load in the listener's thread of
+        // `start`; the flag publishes no data -- on seeing it the listener only stops.
         self.ended.store(true, Ordering::Release);
         let _ = UnixStream::connect(&self.path);
     }

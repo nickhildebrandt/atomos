@@ -365,7 +365,9 @@ impl Interposed {
     #[must_use]
     pub fn before(emulator: &Emulator) -> Self {
         let (commands, control) = crate::listening::side_by_side();
-        let port = commands.local_addr().expect("bound").port();
+        let port = crate::port::Port::of_listener(&commands)
+            .expect("bound")
+            .number();
         let behind = emulator.port();
         let asked = Arc::new(Mutex::new(Vec::new()));
         let heard = Arc::new(Mutex::new(Vec::new()));

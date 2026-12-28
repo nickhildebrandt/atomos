@@ -44,7 +44,12 @@ image held to a least memory where that leaves a bound and a throttle a
 unit starts under; the claim `layers:workload_unpressed`, judging the workload's
 kills for its memory alone; the kernel's order of the killed, the
 workload's first and the base's last (`OOMScoreAdjust=`), and the claim
-`layers:killed_in_order` ·
+`layers:killed_in_order` · **Amended 2026-12-28** (block foldtrainb, the
+coordinator's ruling of that day): §1, §5 -- the USB gate's services,
+`atomos-hotplug.service` and `atomos-hotplug-open.service`, stand in the
+trust layer, and the gate's daemon is immune to the kernel's kill (-1000):
+once it has failed for good every USB device is admitted (decision 0310),
+so nothing a person's process presses may end it ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -93,7 +98,8 @@ third of its pace beside a busy workload at equal shares and all of it at
 
 1. **Six layers, each a slice.** Clock (`base.slice`), storage
    (`base-storage.slice`), network (`base-network.slice`), trust
-   (`base-trust.slice`), agent (`base-agent.slice`) and workload
+   (`base-trust.slice`; what admits a device to the machine with it,
+   *amended 2026-12-28*), agent (`base-agent.slice`) and workload
    (`workload.slice`). A dash in a slice's name is a step down systemd's tree,
    so every base layer's slice is a child of `base.slice`, and what protects
    the base is said once, on it. The layers are the research's, folded to the
@@ -310,7 +316,9 @@ third of its pace beside a busy workload at equal shares and all of it at
    workload `OOMScoreAdjust=500`, said beside its `Slice=` wherever a
    unit's layer is said, unless its program says a weight of its own on
    its layer's side of -999: a console's holder, a desktop's, a kiosk's or
-   the login screen's, immune by decision 0293; a desktop session's
+   the login screen's, immune by decision 0293; the USB gate's daemon,
+   `atomos-hotplug.service`, immune by decision 0310, whose end would admit
+   every device *(amended 2026-12-28)*; a desktop session's
    compositor and the login screen's at 0, below a
    person's apps (the coordinator's ruling of 2026-12-24); k3s's agent at
    -998, below. systemd's own units, a person's apps (200, measurement

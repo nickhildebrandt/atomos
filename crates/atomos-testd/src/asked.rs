@@ -6,11 +6,13 @@
 //! everything else: a round of every claim again, the breaking run, one claim
 //! broken or mended, one claim asked. What it is for is the machine after
 //! something was done to it, and two machines taking turns: the prober asks
-//! what the machine broke. A start whose round is deferred reads it first,
-//! until it asks that round: the machine's claims asked once another machine
-//! that answers for some of them stands ([`deferred`]).
+//! what the machine broke. The same port carries what the daemon says back,
+//! a record a line ([`crate::said`]). A start whose round is deferred reads
+//! it first, until it asks that round: the machine's claims asked once
+//! another machine that answers for some of them stands ([`deferred`]).
 
 use std::io::BufRead;
+use std::path::Path;
 use std::time::Duration;
 
 /// The port the harness asks on: QEMU's `virtserialport` of this name, which
@@ -19,6 +21,10 @@ pub(crate) const PORT: &str = concat!(
     "/dev/virtio-ports/",
     atomos_namespace::reverse_domain!("testd")
 );
+
+/// How many times the port is tried before the daemon goes on without it: a
+/// minute, by [`AGAIN`] -- a port not set up by then is never going to be.
+pub(crate) const ATTEMPTS: u32 = 300;
 
 /// How long to wait before reading again where the harness's end is not
 /// there: nobody connected yet, or gone and coming back.
@@ -310,11 +316,12 @@ pub(crate) fn present() -> bool {
 
 /// The daemon's end of its line: the port, read a whole line at a time.
 ///
-/// The port is opened once and kept open: closing the guest's end throws
-/// away what arrived in it meanwhile, and a harness that connects while it
-/// is closed again would lose its first line -- a breaking run waiting for
-/// an answer to a line nobody read. A start whose round is deferred
-/// ([`deferred`]) opens it before its round and hands it on to [`serve`].
+/// The port is opened once and kept open ([`opened`], [`crate::said::port`]):
+/// closing the guest's end throws away what arrived in it meanwhile, and a
+/// harness that connects while it is closed again would lose its first line
+/// -- a breaking run waiting for an answer to a line nobody read. A start
+/// whose round is deferred ([`deferred`]) reads it before its round and
+/// hands it on to [`serve`].
 pub(crate) struct Line<R> {
     /// The port, or a test's stand-in for it.
     port: R,
@@ -356,20 +363,35 @@ impl<R: BufRead> Line<R> {
     }
 }
 
-/// The port of the line ([`PORT`]) opened, as soon as `virtio_console` lets
-/// it be; none where whoever runs the machine gave the daemon no line.
-pub(crate) fn opened() -> Option<Line<std::io::BufReader<std::fs::File>>> {
-    opened_at(std::path::Path::new(PORT))
+/// The daemon's line read a whole line at a time: the port
+/// [`crate::said::port`] opened once for both ways; none where whoever runs
+/// the machine gave the daemon no line, or it did not open.
+pub(crate) fn line() -> Option<Line<std::io::BufReader<&'static std::fs::File>>> {
+    crate::said::port().map(|port| Line::over(std::io::BufReader::new(port)))
 }
 
-/// The port at `port` opened, as [`opened`] opens the line's.
-fn opened_at(port: &std::path::Path) -> Option<Line<std::io::BufReader<std::fs::File>>> {
-    if std::fs::metadata(port).is_err() {
-        return None;
+/// The port at `path`, opened once for reading what the daemon is asked and
+/// for writing what it says ([`crate::said`]); none where there is no port.
+/// Tried `attempts` times, [`AGAIN`] apart: `virtio_console` refuses a port
+/// another opener holds or one not yet set up.
+///
+/// Opened once and kept open: the port has one opener at a time, closing
+/// the guest's end throws away what arrived in it meanwhile, and a harness
+/// that connects while it is closed would lose its first line -- a breaking
+/// run waiting for an answer to a line nobody read.
+///
+/// # Errors
+///
+/// Why the port did not open, `attempts` times tried.
+pub(crate) fn opened(path: &Path, attempts: u32) -> Result<Option<std::fs::File>, String> {
+    if std::fs::metadata(path).is_err() {
+        return Ok(None);
     }
-    let port = loop {
-        if let Ok(port) = std::fs::File::open(port) {
-            break port;
+    let mut refused = String::new();
+    for _ in 0..attempts {
+        match std::fs::File::options().read(true).write(true).open(path) {
+            Ok(port) => return Ok(Some(port)),
+            Err(error) => refused = atomos_error::said(&error),
         }
         #[expect(
             clippy::disallowed_methods,
@@ -378,8 +400,8 @@ fn opened_at(port: &std::path::Path) -> Option<Line<std::io::BufReader<std::fs::
                       be opened"
         )]
         std::thread::sleep(AGAIN);
-    };
-    Some(Line::over(std::io::BufReader::new(port)))
+    }
+    Err(format!("{} did not open: {refused}", path.display()))
 }
 
 /// What runs between two reads of a port found ended: a pause, so that the
@@ -440,15 +462,18 @@ pub(crate) fn deferred<R: BufRead>(
     (true, Some(line))
 }
 
-/// Hand every command read from `line` -- or from the port, opened here,
-/// where none is given ([`opened`]) -- to `handle`, for as long as the
-/// machine runs, a pause between reads of a port found ended ([`pause`]);
-/// at once, where there is no port.
+/// Hand every command read from `line` -- or from the daemon's line
+/// ([`line`], [`crate::said::port`]) where none is given -- to `handle`, for
+/// as long as the machine runs, a pause between reads of a port found ended
+/// ([`pause`]); at once, where it has none.
 pub(crate) fn serve(
-    line: Option<Line<std::io::BufReader<std::fs::File>>>,
+    line: Option<Line<std::io::BufReader<&std::fs::File>>>,
     handle: impl FnMut(Command),
 ) {
-    hand_on(line.or_else(opened), pause, handle);
+    match line {
+        Some(line) => hand_on(Some(line), pause, handle),
+        None => hand_on(self::line(), pause, handle),
+    }
 }
 
 /// Hand every command read from `line` to `handle`, for as long as it is
@@ -553,10 +578,16 @@ mod tests {
             .tempdir()
             .expect("a temporary directory");
         let port = temporary.path().join("port");
-        assert!(super::opened_at(&port).is_none());
-        assert!(!super::present() && super::opened().is_none());
+        assert_eq!(
+            super::opened(&port, 2).map(|port| port.is_some()),
+            Ok(false)
+        );
+        assert!(!super::present() && super::line().is_none());
         std::fs::write(&port, "ask\n").expect("the port written");
-        let mut line = super::opened_at(&port).expect("the port that is there");
+        let opened = super::opened(&port, 2)
+            .expect("opened")
+            .expect("the port that is there");
+        let mut line = Line::over(std::io::BufReader::new(&opened));
         assert_eq!(line.next(never).as_deref(), Some("ask"));
     }
 
@@ -736,6 +767,27 @@ mod tests {
             woken.starts_with("TESTD woken failed\t")
                 && woken.contains("atomos-no-such-unit.service/cgroup.threads"),
             "{woken}"
+        );
+    }
+
+    /// Verifies: REQ-TEST-2. Technique: partition. Oracle: specification (no port, a port, one that does not open).
+    #[test]
+    fn the_port_is_opened_for_both_ways_none_where_there_is_none_and_why_where_it_does_not_open() {
+        let directory = tempfile::tempdir().expect("a directory");
+        assert_eq!(
+            super::opened(&directory.path().join("absent"), 2).map(|port| port.is_some()),
+            Ok(false)
+        );
+        let path = directory.path().join("port");
+        std::fs::write(&path, b"ask\n").expect("a file standing for the port");
+        let port = super::opened(&path, 2).expect("opened").expect("a port");
+        // Opened for reading and for writing, one descriptor.
+        std::io::Write::write_all(&mut &port, b"x").expect("written");
+        // A directory opens for no writing, each time tried.
+        let why = super::opened(directory.path(), 2).expect_err("refused");
+        assert!(
+            why.starts_with(&format!("{} did not open: ", directory.path().display())),
+            "{why}"
         );
     }
 

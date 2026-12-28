@@ -4,8 +4,6 @@
 //! project's blocks it is on ([`assemble_every`]): what the rest of atomos
 //! reads, one machine at a time, as it always read one.
 
-use std::collections::BTreeSet;
-
 use atomos_yaml::Spanned;
 
 use super::check::{every_variable_used, the_internet_said_where_nobody_provides};
@@ -15,7 +13,7 @@ use super::{
     read, refused,
 };
 use crate::error::{Error, Location};
-use crate::schema::networks::{Addressing, Dhcp, Fixed, Internet, Network, Pppoe, Role};
+use crate::schema::networks::{Addressing, Dhcp, Fixed, Internet, Network, Pppoe, Range, Role};
 use crate::schema::secret_floor::SecretField;
 use crate::schema::{Config, at};
 use crate::substitution::Scope;
@@ -158,6 +156,7 @@ fn assemble_one(
     (entry, machine, chosen): (&Entry, ImageFile, crate::choices::Chosen),
     (path, declared): (&str, &[&ProjectNetwork]),
     (named, management): (Vec<network_plan::FromAName>, plane::Management),
+    alone: &[String],
 ) -> Result<Config, Error> {
     let many = entry.instances.value == Instances::Many;
     pair::held(project, path, entry, &machine)?;
@@ -165,7 +164,13 @@ fn assemble_one(
     let (networks, derived) = networks(declared, path, machine.networks, many, named)?;
     let pair = pair::shared(entry, shared, &networks);
     let wireguard = tunnel_ends(project, &networks);
-    let ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
+    let mut ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
+    // A machine of the test world alone is no host of the field's
+    // (decision 0277 §5).
+    ssh_hosts
+        .machines
+        .retain(|machine| !alone.contains(machine));
+    let target = chosen.target.value;
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
@@ -184,7 +189,7 @@ fn assemble_one(
         hardware: machine.hardware,
         dns: machine.dns,
         firewall: machine.firewall,
-        tests: with_the_project_s(machine.tests, project, entry),
+        tests: with_the_project_s(machine.tests, project, entry, target),
         kiosk: machine.kiosk,
         desktop: machine.desktop,
         ssh: machine.ssh,
@@ -207,7 +212,11 @@ fn assemble_one(
         from_the_project: Vec::new(),
         written_empty: None,
         trust: None,
-        asks: asked_by(project, entry).cloned().collect(),
+        asks: if target == crate::schema::Target::TestWorld {
+            Vec::new()
+        } else {
+            asked_by(project, entry).cloned().collect()
+        },
         links: links::of(project, entry),
         published: published(project, project_path),
         recovery: recovery(project, project_path),
@@ -223,7 +232,9 @@ fn assemble_one(
         roles: project.roles.clone(),
         emergency_contacts: project.emergency_contacts.clone(),
         administration: administration(project, project_path),
-        scale: scale(project),
+        scale: scale(project, alone),
+        // Derived once every machine is assembled (`single_points::derived`).
+        single_points: Vec::new(),
         pair,
         ssh_hosts,
         management,
@@ -308,8 +319,9 @@ pub struct Administration {
 /// headcount is required, and one not written is refused before any machine
 /// is assembled ([`crate::choices`]) -- and its machines, each one, a pair's
 /// two members two and a class's devices none of their own: they are its
-/// people's, counted as people.
-pub(crate) fn scale(project: &Project) -> crate::risk::Scale {
+/// people's, counted as people. A machine of the test world alone, of
+/// `alone`, is none of the field's (decision 0277 §5).
+pub(crate) fn scale(project: &Project, alone: &[String]) -> crate::risk::Scale {
     crate::risk::Scale {
         people: project
             .sites
@@ -320,6 +332,7 @@ pub(crate) fn scale(project: &Project) -> crate::risk::Scale {
         machines: project
             .machines
             .iter()
+            .filter(|entry| !alone.iter().any(|name| *name == entry.name.value))
             .map(|entry| match entry.instances.value {
                 Instances::One => 1,
                 Instances::Pair => 2,
@@ -400,21 +413,61 @@ fn named_as_a_class(config: &mut Config, entry: &Entry) -> FromTheProject {
 
 /// A machine's tests, `own`, and the project's of it, each as its own -- its
 /// `on` said, and that it is written in the project file, whose directory
-/// its files' sources are relative to.
+/// its files' sources are relative to. A machine of the test world alone
+/// (`target`) asks the project's tests it is named to ask (`by`) as its
+/// own, of every kind its own file could ask, a person's suite among them
+/// (decision 0277 §5): nothing it asks ships, so it is no client held to
+/// what a client of the field asks; the machine `on` names, the one its
+/// suite is of, is the person's to say.
 fn with_the_project_s(
     own: Vec<crate::schema::operator_tests::Test>,
     project: &Project,
     entry: &Entry,
+    target: crate::schema::Target,
 ) -> Vec<crate::schema::operator_tests::Test> {
+    let asked = (target == crate::schema::Target::TestWorld)
+        .then(|| asked_by(project, entry))
+        .into_iter()
+        .flatten();
     own.into_iter()
-        .chain(
-            of_the_project(project, entry).map(|test| crate::schema::operator_tests::Test {
+        .chain(of_the_project(project, entry).chain(asked).map(|test| {
+            crate::schema::operator_tests::Test {
                 on: None,
+                by: None,
                 in_the_project: true,
                 ..test.clone()
-            }),
-        )
+            }
+        }))
         .collect()
+}
+
+/// Each of the project's tests a machine asks (`by`) held to what that
+/// machine may ask, by the `target` its own file, read in `read`, writes:
+/// a machine of the field what a client asks of another
+/// ([`crate::schema::operator_tests::validate_asked`]), a machine of the
+/// test world alone every kind its own file could ask, held as its own are
+/// once it is assembled.
+fn asked_as_their_machines_ask(
+    project: &Project,
+    project_path: &str,
+    read: &[(&Entry, String, ImageFile)],
+) -> Result<(), Error> {
+    for test in &project.tests {
+        let Some(asking) = &test.by else {
+            continue;
+        };
+        let of_the_test_world = read.iter().any(|(entry, _, machine)| {
+            entry.name.value == asking.value
+                && machine
+                    .target
+                    .as_ref()
+                    .is_some_and(|target| target.value == crate::schema::Target::TestWorld)
+        });
+        if !of_the_test_world {
+            crate::schema::operator_tests::validate_asked(project_path, test)?;
+        }
+    }
+    Ok(())
 }
 
 /// The project's tests of the machine `entry` is, asked on it or by the
@@ -589,6 +642,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
             take(at(lookup), "location.lookup", "location.lookup");
         }
     }
+    written_of_the_telemetry(config, &mut take);
     if let Some(time) = &config.time {
         take(at(time), "time", "time");
         for server in &time.value.servers {
@@ -657,6 +711,36 @@ fn written_of_the_tunnels(
         }
         for line in lines {
             take(line, "wireguard", "networks.wireguard");
+        }
+    }
+}
+
+/// Where the security receiver and its authority were written in the
+/// project file: the receiver's finding (`receiver-outside-retention`) the
+/// project's file acknowledges, as it names the receiver (roadmap M7.55),
+/// and the authority's claim: [`from_the_project`]'s.
+fn written_of_the_telemetry(
+    config: &Config,
+    take: &mut impl FnMut(Location, &'static str, &'static str),
+) {
+    if let Some(security) = config
+        .telemetry
+        .as_ref()
+        .and_then(|telemetry| telemetry.value.security())
+    {
+        take(
+            at(security.to),
+            "telemetry.security.to",
+            "telemetry.security.to",
+        );
+        // And the authority it is taken by outside the domain, which its
+        // claim names (telemetry:security-authority).
+        if let Some(authority) = security.authority {
+            take(
+                at(authority),
+                "telemetry.security.authority",
+                "telemetry.security.authority",
+            );
         }
     }
 }
@@ -813,71 +897,6 @@ fn attributed(error: Error, (project, machine): (&str, &str), owned: &[FromThePr
     }
 }
 
-/// The project's network each attachment of each machine names, in the
-/// order they are written: what every inference of the project from its
-/// machines' networks reads.
-///
-/// # Errors
-///
-/// Every attachment that names a network the project does not declare,
-/// each at the line of the machine's file that names it, with the
-/// project's network nearest the name as the mend.
-fn declared_networks<'p>(
-    project: &'p Project,
-    machines: &[(&Entry, String, ImageFile)],
-) -> Result<Vec<Vec<&'p ProjectNetwork>>, Error> {
-    let mut declared = Vec::with_capacity(machines.len());
-    let mut refusals = Vec::new();
-    // A line refused once: the members of a pair are read from one file.
-    let mut said = BTreeSet::new();
-    for (_, path, machine) in machines {
-        let mut found = Vec::with_capacity(machine.networks.len());
-        for attachment in &machine.networks {
-            match project.network(&attachment.network.value) {
-                Some(network) => found.push(network),
-                None if said.insert((path, attachment.network.defined)) => {
-                    refusals.push(undeclared(project, path, attachment));
-                }
-                None => {}
-            }
-        }
-        declared.push(found);
-    }
-    Error::every(refusals).map_or(Ok(declared), Err)
-}
-
-/// The refusal of `attachment`, which names a network the project does not
-/// declare: at its line, the project's networks offered, the nearest as the
-/// mend.
-fn undeclared(project: &Project, path: &str, attachment: &Attachment) -> Error {
-    let known: Vec<&str> = project
-        .networks
-        .iter()
-        .map(|network| network.name.value.as_str())
-        .collect();
-    let near = atomos_yaml::near::nearest(&attachment.network.value, known.iter().copied());
-    let remedy = if near.is_empty() {
-        "declare the network once, in the project, and say here that the machine is on it"
-            .to_owned()
-    } else {
-        format!(
-            "did you mean {}? A network is declared once, in the project, and a machine says \
-             here that it is on it",
-            atomos_yaml::near::either(&near)
-        )
-    };
-    crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(&attachment.network),
-        field: "networks.network".to_owned(),
-        problem: "a network the project does not declare".to_owned(),
-        expected: format!("one of the project's networks: {}", known.join(", ")),
-        found: format!("{:?}", attachment.network.value),
-        remedy,
-    }
-    .at()
-}
-
 /// One network as the machine is on it: the project's network, and the
 /// machine's attachment to it -- at the address its name leads to, where
 /// the project derives one.
@@ -1019,43 +1038,32 @@ fn a_host_of(
     declared: &ProjectNetwork,
     path: &str,
     written: &Spanned<String>,
-    range: crate::schema::networks::Fixed,
+    range: Range,
 ) -> Result<(), Error> {
     let Ok(address) = written.value.parse::<std::net::Ipv4Addr>() else {
         return Ok(());
     };
-    let length = range.prefix();
-    let network = u32::from(range.first());
-    let host = u32::from(address);
-    let broadcast = u32::from(range.last());
-    // A /31 has two hosts and neither address is the network's; a /32 one.
-    let edges = length < 31 && (host == network || host == broadcast);
-    if range.holds(address) && !edges {
+    if range.holds_as_host(address) {
         return Ok(());
     }
-    let range = declared
+    let declared_range = declared
         .range
         .as_ref()
         .map_or("", |range| range.value.as_str());
-    let (first, last) = if length < 31 {
-        (network + 1, broadcast - 1)
-    } else {
-        (network, broadcast)
-    };
     Err(refused(
         path,
         at(written),
         "networks.address",
         (
-            if edges {
+            if range.holds(address) {
                 "the range's own address or its broadcast address, which no host holds"
             } else {
                 "an address outside the network's range"
             },
             &format!(
-                "a host of {range}, written alone: {} to {}",
-                std::net::Ipv4Addr::from(first),
-                std::net::Ipv4Addr::from(last)
+                "a host of {declared_range}, written alone: {} to {}",
+                range.first_host(),
+                range.last_host()
             ),
         ),
         format!("{:?} on {:?}", written.value, declared.name.value),
@@ -1078,17 +1086,18 @@ pub(super) fn address(
     if let Some(session) = &attachment.pppoe {
         return dialled(path, attachment, session, many);
     }
+    // A range the project's check refused never gets here
+    // ([`crate::schema::networks::a_range`]).
     let range = declared
         .range
         .as_ref()
-        .and_then(|range| range.value.parse::<Fixed>().ok());
+        .and_then(|range| Range::read(&range.value));
     let Some(written) = &attachment.address else {
         return Ok(match range {
             Some(range) if attachment.provides() => {
-                let first = u32::from(range.host()).wrapping_add(1);
                 let defined = declared.range.as_ref().unwrap_or(&declared.name).defined;
                 Spanned::new(
-                    Addressing::Fixed(range.with_host(std::net::Ipv4Addr::from(first))),
+                    Addressing::Fixed(range.with_host(range.first_host())),
                     defined,
                 )
             }
@@ -1227,15 +1236,19 @@ pub fn assemble_every<'p>(
     // A machine's own references first, every one refused at the line that
     // writes it: what is inferred of the project from its machines'
     // networks is inferred only from networks it has.
-    let declared = declared_networks(project, &read)?;
+    let declared = network_plan::declared_networks(project, &read)?;
+    asked_as_their_machines_ask(project, project_path, &read)?;
+    super::test_world::nothing_that_ships_depends_on_it(project, project_path, &read)?;
     one_provider_each(&read)?;
     every_variable_used(project, project_path, &read)?;
     // Every choice written where it applies, every one missing said at once
     // (Q-518, decision 0100).
     let settled = crate::choices::settle(project, project_path, &read)?;
     // What only every machine says -- who provides a network, who ends its
-    // tunnel -- is asked where every machine of the project is read.
-    if read.len() == project.machines.len() {
+    // tunnel, the single points its places share -- is asked where every
+    // machine of the project is read.
+    let every = read.len() == project.machines.len();
+    if every {
         the_internet_said_where_nobody_provides(project, project_path, &read)?;
         super::allowances::reach_their_clients(project, project_path, &read)?;
         let all: Vec<(&str, &ImageFile)> = read
@@ -1255,6 +1268,12 @@ pub fn assemble_every<'p>(
             .collect();
         plane::managed(project, &files)
     };
+    let alone: Vec<String> = super::test_world::of_the_test_world(
+        read.iter().map(|(entry, _, machine)| (*entry, machine)),
+    )
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
     // Every machine assembled, each one refused said: one machine's
     // mistake is no reason to keep quiet about another's.
     let mut assembled = Vec::new();
@@ -1271,6 +1290,7 @@ pub fn assemble_every<'p>(
             (entry, machine, chosen),
             (&path, &declared),
             told,
+            &alone,
         ) {
             Ok(config) => assembled.push((entry, path, config)),
             // A router pair's two machines are assembled from one file: a
@@ -1300,8 +1320,10 @@ pub fn assemble_every<'p>(
         &mut assembled,
     )?;
     introduce::told_what_they_open(&mut assembled)?;
-    if assembled.len() == project.machines.len() {
+    if every {
         super::allowances::held_by_a_resolver(project, project_path, &assembled)?;
+        // Last, as what a machine is depended on for is all of the above.
+        crate::single_points::derived(project, project_path, &mut assembled);
     }
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;

@@ -23,7 +23,7 @@
 //! | --- | --- |
 //! | Identity | [`ProgramManifest::own`], [`User`], [`Root`], [`Pids`] |
 //! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
-//! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
+//! | Paths | [`Directories`], [`Alone`], [`Preserved`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
 //! | Resources | [`Limits`] |
 //! | The baseline | [`BASELINE`] |
@@ -207,7 +207,9 @@ pub struct ProgramManifest {
     /// it picks what to kill for memory (`OOMScoreAdjust=`, `oom_score_adj`
     /// of proc(5)): `None` leaves it the system manager's own, 0; a person's
     /// session's programs say theirs, below what the person's service
-    /// manager gives the person's apps.
+    /// manager gives the person's apps; and the USB admission service is
+    /// passed over (-1000), since its end would open every gate (decision
+    /// 0310) -- its own memory bounded by its ceiling.
     pub oom_score_adjust: Option<i16>,
     /// Why a user of the moment that reaches ZFS, or may write a path beside
     /// its own directories, makes nothing that outlasts it -- one line, said
@@ -289,7 +291,7 @@ pub struct ProgramManifest {
     /// daemon's is there for it to reach, and none a later systemd adds.
     /// `None` leaves it the machine's -- but to a case of root's that may
     /// open a local socket, which is given one of its own whatever this
-    /// says (`Root::local_sockets`), and to which the unit module adds
+    /// says (`Root::sockets`), and to which the unit module adds
     /// what its case and its kind need: the manager's notify socket for a
     /// [`Kind::Notify`] program, the system bus where the case reaches the
     /// manager over it (`Root::acts_on_the_manager`).

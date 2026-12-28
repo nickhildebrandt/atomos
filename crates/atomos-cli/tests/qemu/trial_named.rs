@@ -72,7 +72,7 @@ fn a_version_on_trial_named_by_a_one_shot_is_the_one_systemd_boot_starts() {
     );
     let said = plain(&machine.waiting_for(
         "atomos-init saying the version it started",
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             plain(said)
                 .split(TOLD)
@@ -100,7 +100,7 @@ fn a_version_on_trial_named_by_a_one_shot_is_the_one_systemd_boot_starts() {
         .monitor()
         .and_then(|mut qmp| qmp.execute(r#"{"execute":"quit"}"#))
         .unwrap_or_else(|why| panic!("QEMU told to quit: {why}"));
-    let _ = machine.finished(Timeout::Start.duration());
+    let _ = machine.finished(Timeout::Start);
     drop(machine);
     let versions = boot_images(&disk);
     let tried = versions

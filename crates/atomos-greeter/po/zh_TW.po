@@ -70,3 +70,6 @@ msgstr "失敗嘗試次數過多。請在 %s 後再試一次。"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
 msgstr "無法啟動作業階段。"
+
+msgid "The accounts cannot be read just now. Trying again…"
+msgstr ""

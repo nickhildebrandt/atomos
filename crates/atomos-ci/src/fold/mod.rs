@@ -745,6 +745,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-510. Technique: partition. Oracle: specification.
     #[test]
     fn a_line_neither_side_wrote_is_said_as_counted() {
         let pieces = [

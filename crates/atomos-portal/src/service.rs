@@ -363,7 +363,7 @@ impl Portal {
         let file = usize::try_from(descriptor)
             .ok()
             .and_then(|index| fds.get(index));
-        let app = match caller::of(
+        let principal = match caller::of(
             connection,
             call,
             self.places.uid,
@@ -383,14 +383,14 @@ impl Portal {
         // The person's trash, the other file systems' read from the mount
         // table.
         let person = Trash::new(&self.places.data, self.places.uid, &self.places.mount_table);
-        let result = match trash::trashed(file, &app, &person) {
+        let result = match trash::trashed(file, &principal, &person) {
             // The file's name is the person's and stays out of the journal
             // (§12d).
             Ok(_) => {
                 say(
                     journal,
                     Priority::Info,
-                    format_args!("{app} trashed a file"),
+                    format_args!("{principal} trashed a file"),
                 );
                 1_u32
             }
@@ -399,7 +399,7 @@ impl Portal {
                 say(
                     journal,
                     Priority::Notice,
-                    format_args!("{app} asked to trash a file, and it was not: {error}"),
+                    format_args!("{principal} asked to trash a file, and it was not: {error}"),
                 );
                 0
             }

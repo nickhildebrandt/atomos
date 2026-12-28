@@ -65,7 +65,9 @@ fn attach(group: &str, instructions: &[u64]) -> Result<String, String> {
     };
     let there = asked()?;
     let one = super::the_one(&there)?;
-    let replaced = Program::by_id(one).map_err(|why| format!("the program {one}: {why}"))?;
+    let replaced = Program::by_id(one)
+        .map_err(|why| format!("the program {one}: {why}"))?
+        .ok_or_else(|| format!("the program {one} was gone before it was asked"))?;
     let mut log = vec![0_u8; 1 << 16];
     let program = Program::load(
         &bpf::ProgramDefinition {

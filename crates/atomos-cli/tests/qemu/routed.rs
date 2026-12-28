@@ -7,12 +7,14 @@
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, asked, attacked, booted_from, card, deferred, described, enclosing, plain, workspace,
+    Answered, Machine, asked, attacked, booted_from, card, deferred, described, enclosing, plain,
+    workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    claim_held, every_attack_made, every_claim_it_makes_about_itself, it_handed_over, tail,
+    claim_held, every_attack_made, every_claim_it_makes_about_itself, it_handed_over, reported_at,
+    tail,
 };
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
 use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
@@ -107,7 +109,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // router's; what it asks before they answer it asks again while its own
     // claims settle.
     let target = "Reached target multi-user.target";
-    let waiting = plain(&router.until(&[target, DEFERRING], Timeout::Boot.duration()));
+    let waiting = plain(&router.until(&[target, DEFERRING], Timeout::Boot));
     assert!(
         waiting.find(target) < waiting.find(DEFERRING),
         "the router's daemon waited before its machine reached its target:\n{}",
@@ -118,13 +120,10 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &client_at,
         &client_described,
     );
-    let client_said = plain(&client.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let (client_said, client_answered) = up_and_answered(&client);
     // And the router's round once the client stands: every claim, the
     // bond's agreement with the client among them, and the attacks.
-    let router_round = plain(&router.ask_again(Timeout::Boot.duration()));
+    let router_round = router.ask_again(Timeout::Boot);
     let router_said = plain(&router.said());
 
     for said in [&router_said, &client_said] {
@@ -147,12 +146,12 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // daemon's `card-returned`, which no claim an image carries asks, here,
     // where the bond is two cards.
     assert!(
-        claim_held(&router_said, &format!("tests:{CARD_RETURNED}")),
+        claim_held(&router_round, &format!("tests:{CARD_RETURNED}")),
         "a card of the bond came back unprotected:\n{}",
         tail(&router_said)
     );
-    every_claim_it_makes_about_itself(&client_said, &[], 20);
-    the_keas_started_again_serve(&router_round, &client_said, &mut client);
+    every_claim_it_makes_about_itself(&client_answered, &[], 20);
+    the_keas_started_again_serve(&router_round, &client_answered, &mut client);
     // The world stood up whole: past its first line, the prober waits for
     // the router on its wire -- three minutes at most, then it goes on
     // without it -- and lays its routes, and says its round, empty, as it
@@ -160,10 +159,11 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // stands no more. Either line ends it: the prober says one of them,
     // never both (until 2026-12-24 a wait for both sat out its patience
     // in every run).
-    let stood = world.until_any(
-        &["TESTD probed summary", "TESTD probed nothing"],
-        Timeout::Scenario.duration(),
-    );
+    let stood = world.waiting_for_answers(Timeout::Scenario, |answered| {
+        ["TESTD probed summary", "TESTD probed nothing"]
+            .iter()
+            .any(|marker| answered.contains(marker))
+    });
     assert!(
         stood.contains("TESTD probed summary 0 answered, 0 failed"),
         "the prober did not stand as the router's world:\n{}",
@@ -187,7 +187,11 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
 /// is an answer of the Kea of `guests` started again. That of `private`
 /// after the restart is not asked by a lease here: taking the bond down
 /// would take the VLAN on it down too (roadmap M0.541).
-fn the_keas_started_again_serve(router_round: &str, client_said: &str, client: &mut Machine) {
+fn the_keas_started_again_serve(
+    router_round: &Answered,
+    client_answered: &Answered,
+    client: &mut Machine,
+) {
     assert!(
         router_round.contains("TESTD ok ingress:dhcp_restarted/guests ["),
         "ingress:dhcp_restarted/guests did not hold:\n{}",
@@ -195,13 +199,13 @@ fn the_keas_started_again_serve(router_round: &str, client_said: &str, client: &
     );
     for claim in ["networks:up/guests", "networks:up/private"] {
         assert!(
-            client_said.contains(&format!("TESTD ok {claim} [")),
+            client_answered.contains(&format!("TESTD ok {claim} [")),
             "{claim} did not hold:\n{}",
-            tail(client_said)
+            tail(client_answered)
         );
     }
     let leased = "networks:up/guests";
-    let patience = Timeout::Scenario.duration();
+    let patience = Timeout::Scenario;
     let broke = client.broke(leased, patience);
     assert_eq!(broke.trim_end(), format!("TESTD broke {leased}"));
     let down = client.asked_once(leased, patience);
@@ -216,4 +220,14 @@ fn the_keas_started_again_serve(router_round: &str, client_said: &str, client: &
         leased_again.starts_with(&format!("TESTD ok {leased} [")),
         "the Kea of guests, started again, gave the client no lease:\n{leased_again}"
     );
+}
+
+/// What `machine` said on its console, and what its daemon answered on its
+/// own line, once it answered its claims and systemd reached its target.
+/// Its first start's, every answer its summary counts read; systemd reached
+/// its target before the daemon, which starts after it, answered.
+fn up_and_answered(machine: &Machine) -> (String, atomos_testkit::qemu::Answered) {
+    let answered = reported_at(machine, 0, Timeout::Boot);
+    let said = machine.until(&["Reached target multi-user.target"], Timeout::Boot);
+    (plain(&said), answered)
 }

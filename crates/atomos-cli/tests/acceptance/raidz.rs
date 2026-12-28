@@ -31,7 +31,6 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, pool_disks, pool_listed, tail};
@@ -228,7 +227,7 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
 
     let mut whole = started(machine, virtual_with(&members), "whole", &[]);
     created_whole(&whole);
-    every_claim_it_makes_about_itself(&whole.said, &[], 20);
+    every_claim_it_makes_about_itself(&whole.answered, &[], 20);
     off(&mut whole);
 
     let absent_ids: Vec<&str> = ABSENT.iter().map(|(id, _)| *id).collect();
@@ -253,7 +252,7 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         ],
         "{listed}"
     );
-    every_claim_it_makes_about_itself(&absent.said, ABSENT, 20);
+    every_claim_it_makes_about_itself(&absent.answered, ABSENT, 20);
     off(&mut absent);
 
     let mut gone = started(machine, virtual_with(&[]), "gone", &[]);
@@ -301,7 +300,7 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         "the pool back whole is not healthy:\n{resilvered}"
     );
     assert_eq!(leaves(&resilvered), [(true, "ONLINE"); 4], "{resilvered}");
-    let healthy = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let healthy = back.machine.ask_again(Timeout::Scenario);
     back.kept("every claim asked again once it was resilvered", &healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
     off(&mut back);

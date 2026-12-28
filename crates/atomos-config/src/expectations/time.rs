@@ -33,8 +33,9 @@ use super::{
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Role};
 use crate::schema::time::{
-    CONFIGURATION, PROGRAM, SERVER_SOCKET, SERVER_TABLE, SERVER_UNIT, STATUS, STEERER_UNIT,
-    SYNCHRONISED_TARGET, SYNCHRONISER_UNIT, WAITER_UNIT,
+    CONFIGURATION, PROGRAM, SERVER_SOCKET, SERVER_TABLE, SERVER_UNIT, STEERER_ACCOUNT,
+    STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_SOCKET,
+    SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 
 /// That the clock is kept, and answers where it is served.
@@ -89,7 +90,10 @@ fn served(config: &Config) -> Vec<Expectation> {
         id: "time:server_unprivileged".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("time"),
-        check: sh(capabilities(SERVER_UNIT, NONE_AT_ALL)),
+        check: Check::UnitCapabilities {
+            unit: SERVER_UNIT.to_owned(),
+            held: NONE_AT_ALL,
+        },
     });
     out
 }
@@ -149,12 +153,11 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                 },
                 // And the clock itself, served over NTS to a client there:
                 // authenticated and true. The synchronising process stopped
-                // and its record gone, the server keeps no time to serve
-                // and answers with the alarm.
+                // with its socket, the server's watch of its interface ends
+                // and finds no service to ask again: it keeps no time to
+                // serve and answers with the alarm.
                 Expectation {
-                    breaker: Breaker::Stopped(
-                        Stopped::units([SYNCHRONISER_UNIT]).then(format!("rm -f {STATUS}")),
-                    ),
+                    breaker: synchroniser_stopped(),
                     id: format!("time:nts_served/{on}"),
                     level: Level::Four,
                     origin,
@@ -205,29 +208,26 @@ fn guest(config: &Config) -> Option<Origin> {
         .then(|| Origin::placed("target", target))
 }
 
-/// What the time service says it knows, in `$said` -- and, where it cannot
-/// say, why, and the claim failed.
+/// The synchronising process held stopped while the claim is asked, with
+/// the socket its interface is at, and started again with it: stopped
+/// alone, the next question of its interface would start it again (socket
+/// activation).
+fn synchroniser_stopped() -> Breaker {
+    Breaker::Stopped(Stopped::units([SYNCHRONISER_SOCKET, SYNCHRONISER_UNIT]))
+}
+
+/// What the time service says it knows over its interface
+/// (`de.ts13.atomos.Time`'s `Status`, printed by `atomos-time status`), in
+/// `$said` -- and, where it cannot say, why, and the claim failed.
 fn status() -> String {
     format!("said=$({PROGRAM} status 2>&1) || {{ printf '%s\\n' \"$said\"; exit 1; }}; ")
 }
 
-/// The capability sets of `unit`'s main process, as the kernel keeps them,
-/// each held to `held` -- the one that is not printed -- or the claim
-/// failed where the unit runs no process.
-fn capabilities(unit: &str, held: &str) -> String {
-    format!(
-        "pid=$(systemctl show -P MainPID {unit}); [ \"${{pid:-0}}\" -gt 0 ] || \
-         {{ echo '{unit} runs no process'; exit 1; }}; awk '/^Cap(Inh|Prm|Eff|Bnd|Amb):/ && \
-         $2 != \"{held}\" {{ print; found = 1 }} END {{ exit found }}' /proc/$pid/status"
-    )
-}
-
-/// `CAP_SYS_TIME` alone, as `/proc/<pid>/status` writes a capability set:
-/// bit 25.
-const SET_CLOCK_ALONE: &str = "0000000002000000";
+/// `CAP_SYS_TIME` alone: bit 25 (capabilities(7)).
+const SET_CLOCK_ALONE: u64 = 1 << 25;
 
 /// No capability at all.
-const NONE_AT_ALL: &str = "0000000000000000";
+const NONE_AT_ALL: u64 = 0;
 
 /// The steerer started again over a drop-in of a breaker's, or without it:
 /// it starts once a boot (decision 0207), which `reset-failed` forgets --
@@ -239,19 +239,48 @@ const STEERER_AGAIN: &str = "systemctl reset-failed atomos-time-steer.service &&
 /// The synchronising process started again, over a drop-in or without.
 const SYNCHRONISER_AGAIN: &str = "systemctl restart atomos-time.service";
 
+/// The steerer's account, as the running machine's user database names it
+/// (decision 0317) -- the number the journal's retention takes the clock's
+/// records by, part of the image and asked of nobody (decision 0295): the
+/// test daemon names the user ID the account's name leads to, and fails
+/// where the database names nobody of it or lists another name beside
+/// (`atomos-testd account`). Broken by the account's line in `/etc/passwd`
+/// moved to the number beside it, the account's files put back after.
+fn steerer_numbered() -> Expectation {
+    let number = crate::accounts::derived(STEERER_ACCOUNT, crate::accounts::SERVICES);
+    Expectation {
+        // By sed, which the image carries, as the users' breakers remove
+        // an account.
+        breaker: super::users::accounts(&format!(
+            "sed -i 's/^{STEERER_ACCOUNT}:x:{number}:/{STEERER_ACCOUNT}:x:{}:/' /etc/passwd",
+            number + 1
+        )),
+        id: "time:steerer_numbered".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("time"),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                super::reading::TESTD.to_owned(),
+                "account".to_owned(),
+                number.to_string(),
+            ],
+            needle: format!("{STEERER_ACCOUNT} system listed\n"),
+        },
+    }
+}
+
 /// The claims of every machine, whose clock the time service keeps
-/// (decision 0207): what it says, its two processes' privileges, and --
+/// (decision 0207): what it says, its two processes' privileges, the
+/// steerer's account at its number, and --
 /// where anything can set the clock -- the clock synchronised and
 /// `time-sync.target` reached by the waiter; a router of its networks asked
 /// first and answering, and a virtual machine's hypervisor clock read.
 fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
     let mut out = vec![
         Expectation {
-            // Stopped, and its record taken away with it: the directory
-            // outlives the process, as the steerer's socket is in it.
-            breaker: Breaker::Stopped(
-                Stopped::units([SYNCHRONISER_UNIT]).then(format!("rm -f {STATUS}")),
-            ),
+            // Stopped with its socket, which would start it again at the
+            // claim's own question: nothing answers at its interface.
+            breaker: synchroniser_stopped(),
             id: "time:kept".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("time"),
@@ -269,7 +298,10 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
             id: "time:steerer_alone".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("time"),
-            check: sh(capabilities(STEERER_UNIT, SET_CLOCK_ALONE)),
+            check: Check::UnitCapabilities {
+                unit: STEERER_UNIT.to_owned(),
+                held: SET_CLOCK_ALONE,
+            },
         },
         Expectation {
             breaker: dropped_in_sections(
@@ -280,9 +312,13 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
             id: "time:synchroniser_unprivileged".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("time"),
-            check: sh(capabilities(SYNCHRONISER_UNIT, NONE_AT_ALL)),
+            check: Check::UnitCapabilities {
+                unit: SYNCHRONISER_UNIT.to_owned(),
+                held: NONE_AT_ALL,
+            },
         },
     ];
+    out.push(steerer_numbered());
     out.extend(synchronised_by_the_time_service(config));
     out.extend(hypervisor_read_by_the_time_service(config));
     out.extend(routers_asked_first(config));
@@ -321,7 +357,7 @@ fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
         level: Level::Four,
         origin: source(config),
         check: sh(format!(
-            "{}printf '%s\\n' \"$said\" | grep -qx 'synchronised yes' || \
+            "{}printf '%s\\n' \"$said\" | grep -qx 'clock synchronised' || \
              {{ printf '%s\\n' \"$said\"; exit 1; }}",
             status()
         )),
@@ -351,18 +387,14 @@ fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// The path unit that reaches [`SYNCHRONISED_TARGET`] as the time service
-/// marks the clock synchronised.
-const SYNCHRONISED_PATH: &str = "atomos-time-synchronised.path";
-
 /// How long the mend of `time:synchronised_target` waits, in seconds, for
 /// what the target it reaches again starts: the raise of the minimum, done
 /// at the boot, runs again -- the TPM read, its counter at the day already
 /// -- in seconds where the clock is set and the TPM answers.
 const SETTLED: u32 = 60;
 
-/// What the mend of `time:synchronised_target` waits for after the path
-/// unit is started again: [`SYNCHRONISED_TARGET`] active, and none of the
+/// What the mend of `time:synchronised_target` waits for after its waiter
+/// is started again: [`SYNCHRONISED_TARGET`] active, and none of the
 /// units it wants with a job queued or still `activating` -- each second
 /// asked again, [`SETTLED`] seconds at most, then the unit still starting
 /// said and the mend failed. So that nothing the target starts again -- the
@@ -383,41 +415,37 @@ fn settled() -> String {
 }
 
 /// Where anything can set the clock: the target of the clock synchronised
-/// reached -- by its path unit, as the time service marked the clock
-/// synchronised -- and its path unit done with its watch; what is to happen
-/// once the clock is set, the minimum's raise among it, is started by it.
-/// Broken by the path unit watching a file nobody makes, the target stopped
-/// and the path unit started again; mended by the drop-in taken away and the
-/// path unit started again, which finds the mark there and reaches the
-/// target at once -- starting again what it wants that is not active: not
-/// the raise of the minimum, which stays active once it ran, but a raise
-/// its condition skipped, which then reads the TPM. The mend waits until
-/// what it started settled ([`settled`]), so that a breaker after it that
-/// touches the TPM never races it.
+/// reached -- by its waiter, [`SYNCHRONISED_WAITER_UNIT`], whose success
+/// starts it, as the time service said the clock synchronised -- and the
+/// waiter ended well; what is to happen once the clock is set, the
+/// minimum's raise among it, is started by it. Broken by the waiter
+/// stopped -- killed, where it still waits, which is no success and reaches
+/// nothing -- and the target stopped; mended by the waiter started again,
+/// which the time service tells the clock synchronised at once: it ends
+/// well and its success reaches the target -- starting again what the
+/// target wants that is not active: not the raise of the minimum, which
+/// stays active once it ran, but a raise its condition skipped, which then
+/// reads the TPM. The mend waits until what it started settled
+/// ([`settled`]), so that a breaker after it that touches the TPM never
+/// races it.
 fn synchronised_target() -> Expectation {
-    let restarted =
-        format!("systemctl stop {SYNCHRONISED_TARGET} && systemctl restart {SYNCHRONISED_PATH}");
     Expectation {
-        breaker: dropped_in_sections(
-            SYNCHRONISED_PATH,
-            &[(
-                Section::Path,
-                "PathExists=\nPathExists=/run/atomos-time/never-made\n",
-            )],
-            Some((
-                &restarted,
-                &format!(
-                    "systemctl restart {SYNCHRONISED_PATH} && {{ {}; }}",
-                    settled()
-                ),
-            )),
-        ),
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "systemctl stop {SYNCHRONISED_WAITER_UNIT} && systemctl stop {SYNCHRONISED_TARGET}"
+            ),
+            mends: format!(
+                "systemctl start {SYNCHRONISED_WAITER_UNIT} && {{ {}; }}",
+                settled()
+            ),
+        },
         id: "time:synchronised_target".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("time"),
         check: sh(format!(
             "for property in 'ActiveState {SYNCHRONISED_TARGET} active' \
-             'SubState {SYNCHRONISED_PATH} running'; do set -- $property; \
+             'ActiveState {SYNCHRONISED_WAITER_UNIT} inactive' \
+             'Result {SYNCHRONISED_WAITER_UNIT} success'; do set -- $property; \
              said=$(systemctl show -P \"$1\" \"$2\"); [ \"$said\" = \"$3\" ] || \
              {{ echo \"$1 of $2 is $said\"; exit 1; }}; done"
         )),
@@ -491,21 +519,8 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
             id: format!("time:router_reached/{}", network.name.value),
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    // The router by its name, `$0`, compared whole, in a
-                    // state of a source that answered.
-                    format!(
-                        "{}printf '%s\\n' \"$said\" | awk -v name=\"$0\" '$1 == \"source\" && \
-                         $2 == name && ($4 == \"agreeing\" || $4 == \"outvoted\" || $4 == \
-                         \"unsynchronised\") {{ found = 1 }} END {{ exit !found }}' || \
-                         {{ printf '%s\\n' \"$said\"; exit 1; }}",
-                        status()
-                    ),
-                    clock.to_owned(),
-                ],
+            check: Check::TimeSourceAnswers {
+                name: clock.to_owned(),
             },
         });
     }

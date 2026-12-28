@@ -191,6 +191,8 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
     }
 }
 
+/// Verifies: REQ-PERM-52. Technique: partition. Oracle: specification (an empty bounding set
+/// and no ambient set where nothing was granted; the one granted capability in both otherwise).
 #[test]
 fn a_capability_is_granted_positively_and_never_by_default() {
     let none = directives(&unit_of(&plain_service()));
@@ -216,6 +218,8 @@ fn a_capability_is_granted_positively_and_never_by_default() {
     );
 }
 
+/// Verifies: REQ-PERM-52. Technique: metamorphic. Oracle: relation (a grant reordered or
+/// repeated renders the same unit).
 #[test]
 fn the_same_capabilities_written_two_ways_are_one_grant() {
     let one = unit_of(&Service::declared(ProgramManifest {
@@ -529,6 +533,8 @@ fn installing_twice_ends_in_the_same_state() {
     ));
 }
 
+/// Verifies: REQ-PERM-52. Technique: partition. Oracle: specification (capabilities(7)'s
+/// names, each alone in `CapabilityBoundingSet=`).
 #[test]
 fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
     // A closed list is only worth having if every entry in it is right; a
@@ -728,6 +734,8 @@ fn nothing_may_make_a_page_writable_and_then_executable() {
     assert_eq!(rendered["MemoryDenyWriteExecute"], "yes");
 }
 
+/// Verifies: REQ-PERM-53. Technique: partition. Oracle: specification (`DevicePolicy=closed`
+/// always, `DeviceAllow=` only for the device granted).
 #[test]
 fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     // The other half of Q-030's answer: not a blanket the caller fights, but a
@@ -753,6 +761,8 @@ fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     );
 }
 
+/// Verifies: REQ-PERM-53. Technique: partition. Oracle: specification (the kernel's device
+/// paths and systemd.resource-control(5)'s `block-`/`char-` classes).
 #[test]
 fn every_device_in_the_list_names_a_path_the_kernel_has() {
     // A closed list is only worth having if every entry in it is right; a typo
@@ -815,6 +825,8 @@ fn a_service_held_for_another_is_stopped_once_nothing_needs_it_and_never_by_defa
     assert!(unit_section.contains("\nStopWhenUnneeded=yes\n"), "{held}");
 }
 
+/// Verifies: REQ-PERM-53. Technique: metamorphic. Oracle: relation (a grant reordered or
+/// repeated renders the same unit).
 #[test]
 fn the_same_devices_asked_for_twice_are_one_grant() {
     // A granted device is reviewed, and one set written two ways would read as
@@ -1639,6 +1651,7 @@ fn keygen_changed() -> Changed<'static> {
             "restart",
             "sets.service",
         ]],
+        reload_cleared: false,
     }
 }
 
@@ -1721,6 +1734,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         then: &[],
         groups: &[],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     // The credential's part: the vault opened waited for, as its
@@ -1749,6 +1763,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         environment: &[],
         groups: &[],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(written.contains("[Unit]\nDescription="), "{written}");
@@ -1768,6 +1783,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         environment: &[],
         groups: &[],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(
@@ -1796,6 +1812,7 @@ fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
         environment: &[],
         groups: &["unbound"],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(
@@ -1815,6 +1832,7 @@ fn a_group_a_drop_in_cannot_name_is_refused() {
             &Changed {
                 groups: &[group],
                 reloaded: &[],
+                reload_cleared: false,
                 ..keygen_changed()
             },
         )

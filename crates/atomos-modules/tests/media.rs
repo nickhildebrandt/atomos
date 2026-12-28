@@ -343,7 +343,7 @@ fn pw_config_merges_the_graph_s_clock_into_pipewire_s_own_configuration() {
             .prefix("atomos-media-clock-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
-        std::fs::copy(
+        atomos_testkit::mode::copied(
             "/usr/share/pipewire/pipewire.conf",
             directory.path().join("pipewire.conf"),
         )

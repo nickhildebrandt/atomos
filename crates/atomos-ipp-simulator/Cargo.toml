@@ -1,0 +1,30 @@
+[package]
+name = "atomos-ipp-simulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "An IPP Everywhere printer simulated, as real printers answer and fail, on the one simulated device's server: the print's tests' and the test daemon's printers (decision 0249) -- test code, never shipped"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The fingerprint of the key a printer presents, as a person confirms it
+# (decision 0249).
+atomos-cryptography = { workspace = true }
+# The one server every simulated device is served by, plainly or over TLS,
+# which a printer answers through (decision 0224).
+atomos-device-simulator = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits before it fails: the harness's categories (§7).
+atomos-testkit = { workspace = true }
+
+[lints]
+workspace = true

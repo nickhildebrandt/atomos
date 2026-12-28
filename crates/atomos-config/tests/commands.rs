@@ -58,7 +58,6 @@ const PROGRAMS: &[(&str, &str)] = &[
     // the firmware's record (`base:firmware`, roadmap M24.15), checked file
     // by file as `sha256sum` wrote it.
     ("sha256sum", "coreutils"),
-    ("sysctl", "procps"),
     ("systemctl", "systemd"),
     ("systemd-analyze", "systemd"),
     // A helper laid under the walls a manifest compiles to, in a unit of its
@@ -71,7 +70,8 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("unbound-checkconf", "unbound"),
     ("unshare", "util-linux"),
     // systemd's own Varlink client, which calls a service on its socket as
-    // any other client does (`power:answers`).
+    // any other client does: the user database's multiplexer asked, and the
+    // power service (`power:answers`).
     ("varlinkctl", "systemd"),
     // A pool's layout, asked of OpenZFS's vdev properties. No package of
     // Debian's: every image with a pool carries the OpenZFS the `zfs`

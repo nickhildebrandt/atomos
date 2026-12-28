@@ -5,8 +5,8 @@
 // this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
 //! The parameters of a certificate's verification: the name or address
-//! the peer's certificate must carry, how a wildcard in it may match, and
-//! the time the chain is verified at.
+//! the peer's certificate must carry, how a wildcard in it may match, the
+//! handshake it must be good for, and the time the chain is verified at.
 
 use std::fmt;
 use std::net::IpAddr;
@@ -28,6 +28,32 @@ bitflags! {
         /// A wildcard matches a whole label only: `*.example.org`, never
         /// `w*.example.org`.
         const NO_PARTIAL_WILDCARDS = ffi::X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS.cast_unsigned();
+        /// The subject's common name is never taken for a DNS name, also
+        /// where the certificate carries no alternative DNS name (RFC 6125
+        /// section 6.4.4 permits that fallback; atomos's certificates never
+        /// need it).
+        const NEVER_CHECK_SUBJECT = ffi::X509_CHECK_FLAG_NEVER_CHECK_SUBJECT.cast_unsigned();
+    }
+}
+
+/// The handshake a chain must be good for (`X509_PURPOSE_*`): OpenSSL
+/// holds the leaf's key usage and every certificate's extended key usage of
+/// the chain to it, an authority's included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum X509Purpose {
+    /// A TLS client's (`X509_PURPOSE_SSL_CLIENT`).
+    SslClient,
+    /// A TLS server's (`X509_PURPOSE_SSL_SERVER`).
+    SslServer,
+}
+
+impl X509Purpose {
+    /// OpenSSL's number for it.
+    fn id(self) -> c_int {
+        match self {
+            Self::SslClient => ffi::X509_PURPOSE_SSL_CLIENT,
+            Self::SslServer => ffi::X509_PURPOSE_SSL_SERVER,
+        }
     }
 }
 
@@ -102,7 +128,7 @@ impl X509VerifyParamRef {
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy the address.
-    pub fn set_ip(&mut self, ip: IpAddr) -> Result<(), ErrorStack> {
+    pub(crate) fn set_ip(&mut self, ip: IpAddr) -> Result<(), ErrorStack> {
         let octets = match ip {
             IpAddr::V4(address) => address.octets().to_vec(),
             IpAddr::V6(address) => address.octets().to_vec(),
@@ -124,6 +150,19 @@ impl X509VerifyParamRef {
         unsafe { ffi::X509_VERIFY_PARAM_set_auth_level(self.as_ptr(), level) }
     }
 
+    /// The handshake the chain must be good for
+    /// (`X509_VERIFY_PARAM_set_purpose`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error where it knows no such purpose.
+    pub fn set_purpose(&mut self, purpose: X509Purpose) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: the parameters are ours through `&mut`; the purpose
+        // is one of OpenSSL's own numbers, which it looks up.
+        cvt(unsafe { ffi::X509_VERIFY_PARAM_set_purpose(self.as_ptr(), purpose.id()) })?;
+        Ok(())
+    }
+
     /// The time the chain is verified at, in seconds after the Unix epoch,
     /// in place of the present (`X509_VERIFY_PARAM_set_time`).
     pub fn set_time(&mut self, time: time_t) {
@@ -136,7 +175,7 @@ impl X509VerifyParamRef {
 mod tests {
     use std::net::IpAddr;
 
-    use super::{X509CheckFlags, X509VerifyParam};
+    use super::{X509CheckFlags, X509Purpose, X509VerifyParam};
 
     #[test]
     fn parameters_take_a_host_an_address_a_time_a_level_and_flags() {
@@ -149,9 +188,16 @@ mod tests {
         parameters
             .set_ip("2001:db8::1".parse::<IpAddr>().expect("an IPv6 address"))
             .expect("an IPv6 address");
-        parameters.set_hostflags(X509CheckFlags::NO_PARTIAL_WILDCARDS);
+        parameters.set_hostflags(
+            X509CheckFlags::NO_PARTIAL_WILDCARDS | X509CheckFlags::NEVER_CHECK_SUBJECT,
+        );
         parameters.set_time(0);
         parameters.set_auth_level(2);
+        for purpose in [X509Purpose::SslClient, X509Purpose::SslServer] {
+            parameters
+                .set_purpose(purpose)
+                .expect("a purpose OpenSSL knows");
+        }
         assert_eq!(format!("{parameters:?}"), "X509VerifyParam { .. }");
     }
 

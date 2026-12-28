@@ -736,6 +736,7 @@ impl Faked {
                 started_from: self.directory.path().join("efivars/started-from"),
             },
             hostid: self.directory.path().join("etc/hostid"),
+            machine_id: self.directory.path().join("etc/machine-id"),
             record: self.directory.path().join("efi/EFI/atomos/pools.id"),
             arc_share: self.directory.path().join("etc/atomos/zfs-arc-share"),
             arc_parameter: self.directory.path().join("zfs_arc_max"),
@@ -906,6 +907,7 @@ fn the_members_are_the_marked_partitions_of_the_pool_and_no_other() {
             started_from: Path::new("/nonexistent/started-from").to_owned(),
         },
         hostid: Path::new("/nonexistent/hostid").to_owned(),
+        machine_id: Path::new("/nonexistent/machine-id").to_owned(),
         record: Path::new("/nonexistent/pools.id").to_owned(),
         arc_share: Path::new("/nonexistent/zfs-arc-share").to_owned(),
         arc_parameter: Path::new("/nonexistent/zfs_arc_max").to_owned(),
@@ -1600,11 +1602,7 @@ fn a_partition_beside_the_members_that_carries_the_pool_is_never_imported_beside
     );
     // One the unit may not open is one ZFS in it cannot open either:
     // passed.
-    std::fs::set_permissions(
-        faked.device("sdy"),
-        std::os::unix::fs::PermissionsExt::from_mode(0o000),
-    )
-    .expect("closed");
+    atomos_testkit::mode::set(faked.device("sdy"), 0o000).expect("closed");
     if std::fs::File::open(faked.device("sdy")).is_err() {
         assert_eq!(
             asked(&faked).ok(),

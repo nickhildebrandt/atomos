@@ -84,6 +84,10 @@ fn packed_by(
 
 /// The file `path` made anew, of this user's alone, and written by
 /// `write`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a file handed to a test run is made new, its owner's alone at 0600"
+)]
 fn replaced(
     path: &Path,
     write: impl FnOnce(&mut std::fs::File) -> Result<(), std::io::Error>,
@@ -170,7 +174,7 @@ mod tests {
     fn a_file_handed_again_is_made_anew_with_its_own_mode() {
         let directory = scratch();
         let first = written(directory.path(), "logins", "one\n").expect("handed");
-        std::fs::set_permissions(&first, std::fs::Permissions::from_mode(0o644)).expect("widened");
+        atomos_testkit::mode::set(&first, 0o644).expect("widened");
         let again = written(directory.path(), "logins", "two\n").expect("handed again");
         let mode = std::fs::metadata(&again)
             .expect("there")

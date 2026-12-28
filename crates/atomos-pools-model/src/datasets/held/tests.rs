@@ -196,7 +196,7 @@ fn the_facts_laid_are_each_held_one_and_nothing_else() {
     // makes a file: root's alone, which the readers could not read.
     let own = directory.join("data+lost");
     std::fs::write(&own, "lost\n").expect("written");
-    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o600)).expect("set");
+    atomos_testkit::mode::set(&own, 0o600).expect("set");
     let names = named(&[
         "data/lost",
         "data/lost/new",

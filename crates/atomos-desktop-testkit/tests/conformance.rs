@@ -185,7 +185,7 @@ fn layout_tests() -> Vec<Test> {
         ),
         Test::new(
             "each_language_s_window_is_held_at_the_smallest_size",
-            every_language,
+            every_language_at_the_smallest_size,
         ),
         Test::new(
             "a_language_s_window_that_cannot_be_shown_is_found",
@@ -1226,7 +1226,7 @@ fn languages_written(listed: Option<&str>, catalogues: &[(&str, &str)]) -> tempf
 /// said; a view named twice, its two windows breaking the size alike, is
 /// said once; each window is destroyed before the next is made; and the
 /// domain speaks the image's catalogues again after.
-fn every_language() {
+fn every_language_at_the_smallest_size() {
     let wide = "W".repeat(60);
     let directory = languages_written(
         Some("# The languages that ship.\nde\n\nfr\n"),

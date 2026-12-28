@@ -63,7 +63,7 @@ fn the_frame_record(machine: &Machine, from: usize) {
     let console = console_past(
         machine,
         from,
-        ("the output's frame record", Timeout::Answer.duration()),
+        ("the output's frame record", Timeout::Answer),
         |said| said.lines().any(record_line),
     );
     let record = console
@@ -109,7 +109,7 @@ pub(crate) fn frames_of_a_session(
     key: &Path,
     checked: bool,
 ) -> String {
-    served(machine.watched());
+    served(machine.as_watched());
     until_logged_in(machine, port, key);
     let from = console_end(machine);
     // Every app of the kit opened by its name on the session bus, as a
@@ -122,7 +122,7 @@ pub(crate) fn frames_of_a_session(
     opened(port, key, &app_identifiers());
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the apps opened given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as said_times waits"
+        reason = "debt (ci/pauses.tsv): the apps opened given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as Machine::until_said waits"
     )]
     std::thread::sleep(Duration::from_secs(10));
     let started = Instant::now();
@@ -149,7 +149,7 @@ pub(crate) fn frames_of_a_session(
     println!("{MEASURED}: typed in {:?}", started.elapsed());
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the session given three seconds to draw what was typed; the event it should wait on instead: the compositor's line of the frame after the last key, watched on the serial console as said_times waits"
+        reason = "debt (ci/pauses.tsv): the session given three seconds to draw what was typed; the event it should wait on instead: the compositor's line of the frame after the last key, watched on the serial console as Machine::until_said waits"
     )]
     std::thread::sleep(Duration::from_secs(3));
     // The screen as the session left it, kept in the workspace.
@@ -158,7 +158,7 @@ pub(crate) fn frames_of_a_session(
     let console = console_past(
         machine,
         from,
-        ("the compositor's statistics", Timeout::Answer.duration()),
+        ("the compositor's statistics", Timeout::Answer),
         |said| said.lines().any(statistics_line),
     );
     let statistics = console

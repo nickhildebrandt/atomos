@@ -14,7 +14,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::process::CommandExt as _;
+use std::path::Path;
 
 use atomos_arguments::{Argument, Asked, Command, Environment, Exit, Flag, Kind, Program, read};
 
@@ -180,11 +180,9 @@ fn a_value_is_taken_or_refused_as_gnu_s_own_programs_take_or_refuse_it() {
             let given = OsStr::from_bytes(&given).to_os_string();
             // Called by its name, as a shell calls it from PATH: GNU's
             // pointer to the help names the program as it was called.
-            let mut command = atomos_testkit::run::cleared(path);
-            command
-                .arg0(program.root.name)
-                .env("LC_ALL", "C")
-                .arg(&given);
+            let found_in = Path::new(path).parent().unwrap_or_else(|| Path::new("/"));
+            let mut command = atomos_testkit::run::cleared(program.root.name);
+            command.env("PATH", found_in).env("LC_ALL", "C").arg(&given);
             if program.root.name == "cp" {
                 command.arg(&source).arg(directory.join("copy"));
             } else {

@@ -1855,22 +1855,36 @@ fn turned_until_answered(world: &mut World<Typist>, home: &Path, until: &dyn Fn(
 }
 
 /// The world turned until `until` holds of its compositor, or `bound` has
-/// passed: how long it took, to the turn, where it came to hold.
+/// passed: how long it took, to the turn, where it came to hold. Turned
+/// once, and again each time a client wrote to the display -- its
+/// descriptor, which every client's socket makes readable
+/// (`Display::as_fd`), polled with the bound left
+/// ([`atomos_testkit::polled::within`]).
 fn turned_until(
     world: &mut World<Typist>,
     bound: std::time::Duration,
     until: &dyn Fn(&Typist) -> bool,
 ) -> Option<std::time::Duration> {
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
     let started = std::time::Instant::now();
+    let deadline = started + bound;
+    world.pump();
     while !until(&world.server) {
-        if started.elapsed() >= bound {
+        // A client that keeps writing ends the wait at its bound all the
+        // same.
+        if std::time::Instant::now() >= deadline {
             return None;
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): fcitx5's answer, the world turned every 10 ms; the event it should wait on instead: the world's display socket readable, polled with the remaining bound"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        let written = atomos_testkit::polled::within(deadline, |left| {
+            poll(
+                &mut [PollFd::new(&world.display.poll_fd(), PollFlags::IN)],
+                Some(left),
+            )
+        })
+        .unwrap_or_else(|error| panic!("the display polled: {}", atomos_error::said(&error)));
+        if written == 0 {
+            return None;
+        }
         world.pump();
     }
     Some(started.elapsed())
@@ -1942,7 +1956,7 @@ fn fcitx5_answers_each_press_it_is_handed_and_how_soon() {
         }
     }
     let _ = fcitx5.kill();
-    let _ = fcitx5.wait();
+    let _ = atomos_testkit::run::reaped(&mut fcitx5, Timeout::Answer);
     let keys: std::collections::BTreeSet<u32> = TYPED.into_iter().collect();
     for key in keys {
         let pressed = times.iter().filter(|(of, _)| *of == key).count();
@@ -2039,7 +2053,7 @@ fn fcitx5_s_answer_to_its_trigger_key_and_the_time_it_types_a_key_back_with() {
         }
     }
     let _ = fcitx5.kill();
-    let _ = fcitx5.wait();
+    let _ = atomos_testkit::run::reaped(&mut fcitx5, Timeout::Answer);
     let mut answered: Vec<_> = triggers.iter().filter_map(|took| *took).collect();
     answered.sort_unstable();
     println!(
@@ -2082,8 +2096,7 @@ fn fcitx5_composes_dead_keys_and_a_compose_sequence_over_the_input_method() {
     turned_until_answered(&mut world, home.path(), &|server| {
         commits(server) == 3 && server.keys.len() >= 4
     });
-    let _ = fcitx5.kill();
-    let _ = fcitx5.wait();
+    atomos_testkit::run::stopped(&mut fcitx5);
     // What composes nothing comes back through its virtual keyboard, of the
     // seat's keymap; a key it composed with -- its release too -- does not.
     assert_eq!(world.server.refused, 0);

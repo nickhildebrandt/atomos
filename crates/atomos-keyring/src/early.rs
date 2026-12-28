@@ -541,6 +541,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-104. Technique: partition. Oracle: specification.
     #[test]
     fn what_is_given_to_nobody_once_the_patience_is_spent_is_named_first_held_first() {
         // Each of what it gives alone, then both: the one said is the first
@@ -576,6 +577,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-104, REQ-VAULT-108. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_unlock_key_alone_is_held_a_minute_at_most_once_the_early_key_is_given() {
         // Decision 0258 as amended 2026-12-23: what the early unit holds for
@@ -619,7 +622,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-VAULT-346. Technique: state transition. Oracle:
+    /// Verifies: REQ-VAULT-346, REQ-VAULT-104. Technique: state transition, partition. Oracle:
     /// D-20261224-0120. The first passphrase that is the image's opens the
     /// vault with the device's own key, and the early key given is that
     /// key's -- never the image's.
@@ -674,6 +677,8 @@ mod tests {
         assert_eq!(*asked.borrow(), vec!["wrong"], "asked once");
     }
 
+    /// Verifies: REQ-VAULT-103, REQ-VAULT-25. Technique: partition, fault-injection.
+    /// Oracle: relation (the key sealed opens again with the passphrase that opened the vault).
     #[test]
     fn asking_given_up_or_failed_and_a_damaged_vault_open_nothing() {
         let written = vault("right");

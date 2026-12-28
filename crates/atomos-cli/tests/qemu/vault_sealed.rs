@@ -22,10 +22,10 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use atomos_config::schema::vault::SEALED;
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::qemu::{Answered, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{powered_off_at_once, tail};
+use crate::acceptance::booted::{powered_off_at_once, reported_at, tail};
 use crate::acceptance::keyring_order;
 use crate::acceptance::sealed::{Sealed, sealed_by_its_tpm, sealed_started_from, the_firmware};
 use crate::acceptance::slots::{
@@ -66,8 +66,9 @@ const HALTED: &str = "reboot: System halted";
 const ON_TRIAL: &str = atomos_init::boot::VERSION_CANNOT_START;
 
 /// What a start that opened the vault from its seal says, and what it
-/// does not: Setup's stand-in, a question, a place without the seal.
-fn opened_from_the_seal(said: &str, start: &str) {
+/// does not: Setup's stand-in, a question, a place without the seal -- and
+/// the claims its daemon `answered`.
+fn opened_from_the_seal(said: &str, answered: &Answered, start: &str) {
     for line in [
         opened_by_the_tpm(),
         // Ready once the vault is open (`Type=notify`).
@@ -84,7 +85,7 @@ fn opened_from_the_seal(said: &str, start: &str) {
     ] {
         assert!(!said.contains(line), "{start}: {line}:\n{}", tail(said));
     }
-    held_with_the_updater(said, &OPENED);
+    held_with_the_updater(answered, &OPENED);
 }
 
 #[test]
@@ -114,15 +115,12 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
     // updates, and nothing at run time defines one (decision 0094 as
     // amended 2026-12-26).
     let Started { mut machine, .. } = sealed.started(&at, &firmware);
-    let first = plain(
-        &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
-            plain(said).contains("TESTD summary")
-        }),
-    );
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let first = plain(&machine.said());
     assert!(first.contains(&starting(&sealed.first)), "{}", tail(&first));
-    opened_from_the_seal(&first, "the first start");
+    opened_from_the_seal(&first, &answered, "the first start");
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .expect("the machine shut down");
     drop(machine);
     assert_eq!(sealed.seal(&at), left.0, "the first start wrote no seal");
@@ -135,40 +133,54 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
     );
 
     // A start after it: opened again from the same seal, and the second
-    // version, pushed, started and opening it alike.
+    // version, pushed, started and opening it alike: its daemon's second
+    // start.
     let Started { mut machine, port } = sealed.started(&at, &firmware);
-    let again = plain(
-        &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
-            plain(said).contains("TESTD summary")
-        }),
-    );
-    opened_from_the_seal(&again, "the start after");
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let again = plain(&machine.said());
+    opened_from_the_seal(&again, &answered, "the start after");
     let publishing = Sealed::publishing(&sealed.second, port);
     let second = starting(&sealed.second.version);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {second:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &second).contains("TESTD summary"),
-    ));
-    opened_from_the_seal(after_the_last(&said, &second), "the second version");
+    let answered = reported_at(&machine, 1, Timeout::Scenario);
+    let said = plain(&machine.said());
+    opened_from_the_seal(
+        after_the_last(&said, &second),
+        &answered,
+        "the second version",
+    );
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 
     // The third, spoiled past its parity: each try fails, and after three
-    // the second starts again and opens the vault as before.
+    // the second starts again and opens the vault as before: its daemon's
+    // third start, as no try of the third, spoiled past its parity, gets
+    // past its first stage to begin one.
     let publishing = Sealed::publishing(&sealed.third, port);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after a third {ON_TRIAL:?}"),
-        Timeout::Scenario.duration() * 4,
+    // Each try waited for within a scenario of its own, and the restart
+    // after the last within another: each run of the machine is bounded,
+    // not the three together.
+    for tries in 1..=3 {
+        let _ = machine.waiting_for(
+            &format!("{ON_TRIAL:?} {tries} times"),
+            Timeout::Scenario,
+            |said| plain(said).matches(ON_TRIAL).count() >= tries,
+        );
+    }
+    let tried = plain(&machine.waiting_for(
+        &format!("a third {ON_TRIAL:?}, then a restart"),
+        Timeout::Scenario,
         |said| {
             let said = plain(said);
             said.matches(ON_TRIAL).count() >= 3
-                && after_the_last(&said, ON_TRIAL).contains("TESTD summary")
+                && after_the_last(&said, ON_TRIAL).contains("reboot: Restarting system")
         },
     ));
+    assert!(tried.matches(ON_TRIAL).count() >= 3, "{}", tail(&tried));
+    let answered = reported_at(&machine, 2, Timeout::Scenario);
+    let said = plain(&machine.said());
     let back = after_the_last(&said, ON_TRIAL);
     assert!(back.contains(&second), "{}", tail(back));
-    opened_from_the_seal(back, "the second version, fallen back to");
+    opened_from_the_seal(back, &answered, "the second version, fallen back to");
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(!published, "{publication}");
@@ -223,11 +235,15 @@ fn on_trial(sealed: &Sealed) -> impl Fn(&str) -> String + '_ {
 fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
     let named = on_trial(sealed);
     let Started { mut machine, .. } = sealed.started(at, &the_firmware(at, true));
-    let degraded = plain(&machine.waiting_for(
-        "TESTD summary",
-        Timeout::Boot.duration() * 2,
-        |said| plain(said).contains("TESTD summary"),
-    ));
+    let answered = reported_at(&machine, 0, Timeout::Scenario);
+    let degraded = plain(&machine.said());
+    for line in [
+        "TESTD ok vault:not_opened_stops_itself/tpm ",
+        "TESTD failed vault:held_open/tpm ",
+        "TESTD ok updates:blessed ",
+    ] {
+        assert!(answered.contains(line), "{line}:\n{}", tail(&answered));
+    }
     for line in [
         "atomos-keyring: warning[vault-not-opened]: the vault did not open at this start: this \
          machine's Secure Boot state is not the one the vault was sealed in",
@@ -238,11 +254,8 @@ fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
         // On trial, and marked good: systemd's unit that renames the UKI
         // runs only where the boot was counted.
         "Finished systemd-bless-boot.service",
-        "TESTD ok vault:not_opened_stops_itself/tpm ",
         // Up, and never halted (decision 0152 §7).
         RUNS_ON,
-        "TESTD failed vault:held_open/tpm ",
-        "TESTD ok updates:blessed ",
     ] {
         assert!(degraded.contains(line), "{line}:\n{}", tail(&degraded));
     }
@@ -303,15 +316,25 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
     // systemd's of the third start), so the wait ends once both are said.
     let gate_failed = "Failed to start atomos-vault-opened.service";
     let Started { mut machine, .. } = sealed.started(at, &the_firmware(at, false));
+    let started = starting(&sealed.second.version);
+    // Each try waited for within a scenario of its own, and the updater's
+    // and the gate's words after the last within another: each run of the
+    // machine is bounded, not the three together.
+    for tries in 1..=3 {
+        let _ = machine.waiting_for(
+            &format!("{started:?} {tries} times"),
+            Timeout::Scenario,
+            |said| plain(said).matches(&started).count() >= tries,
+        );
+    }
     let refused = plain(&machine.waiting_for(
         &format!("{stays}, and the gate's third failure"),
-        Timeout::Scenario.duration() * 4,
+        Timeout::Scenario,
         |said| {
             let said = plain(said);
             said.contains(stays) && said.matches(gate_failed).count() >= 3
         },
     ));
-    let started = starting(&sealed.second.version);
     assert_eq!(refused.matches(&started).count(), 3, "{}", tail(&refused));
     for (line, count) in [
         (
@@ -428,7 +451,7 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
     // Setup's start, which seals the unlock key and ends here.
     let Started { mut machine, .. } =
         sealed_started_from(&disk, &at, &firmware, atomos_qemu::machine::Reboot::Ends);
-    let setup = plain(&machine.finished(Timeout::Boot.duration() * 2));
+    let setup = plain(&machine.finished(Timeout::Scenario));
     assert!(setup.contains(SEALED_BY_THE_STAND_IN), "{}", tail(&setup));
     drop(machine);
     // The installed system's first start: the keyring the TPM opened is
@@ -439,14 +462,11 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
         &firmware,
         atomos_qemu::machine::Reboot::Restarts,
     );
-    let said = plain(
-        &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
-            plain(said).contains("TESTD summary")
-        }),
-    );
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.said());
     keyring_order::ordered(&machine, "the TPM's keyring, the bus held back");
     assert!(said.contains(&starting(&version)), "{}", tail(&said));
-    opened_from_the_seal(&said, "the start with the bus held back");
+    opened_from_the_seal(&said, &answered, "the start with the bus held back");
     let at_line = |line: &str| {
         said.find(line)
             .unwrap_or_else(|| panic!("{line}:\n{}", tail(&said)))
@@ -470,6 +490,6 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
         tail(&said)
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .expect("the machine shut down");
 }
