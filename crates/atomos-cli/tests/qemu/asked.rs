@@ -49,8 +49,8 @@ const BOOTED: &str = "systemd[1]: Startup finished in ";
 /// half printed then is read whole. Oracle: every line the line says in
 /// that window is a message led by its time since the start, as the
 /// kernel's console prints the kernel's and journald forwards the
-/// journal's to it (`systemd.journald.forward_to_console=1` of a test's
-/// image) -- no prompt, which a getty writes on the line as it is, and
+/// journal's to it (`ForwardToConsole=yes`, a drop-in of a test
+/// image's) -- no prompt, which a getty writes on the line as it is, and
 /// nothing else of a program reading the line.
 fn nothing_answers_on_the_line(machine: &Machine, port: u16, key: &std::path::Path) {
     let said = machine.said();

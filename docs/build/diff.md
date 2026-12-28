@@ -94,7 +94,8 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │                            which is new                                                          │
 │ 21.  Place the base and    built on "Install                                                     │
 │      the workload in       packages: tcpdump",                                                   │
-│      slices of their own   which is new                                                          │
+│      slices, PID 1 beside  which is new                                                          │
+│      the base                                                                                    │
 │ 22.  Install the power     built on "Install                                                     │
 │      service: the power    packages: tcpdump",                                                   │
 │      profiles and the      which is new                                                          │
