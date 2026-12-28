@@ -4,9 +4,8 @@
 //! sockets systemd binds for it ([`Service::serving`]), the `.socket` unit
 //! that says them, who may send to them, and what such a unit cannot say.
 
-use std::fmt::Write as _;
-
 use atomos_config::schema::networks::{parse_cidr, parse_octets};
+use atomos_unit_file::written::{Part, Unit, literal};
 
 use super::Service;
 
@@ -41,18 +40,24 @@ pub struct Serving {
     pub from: Vec<String>,
 }
 
-/// The lines that let the subnets `from` alone reach a unit's sockets
-/// (`IPAddressAllow=`), every other address refused (`IPAddressDeny=any`).
-fn allowed(from: &[String]) -> String {
-    format!("IPAddressAllow={}\nIPAddressDeny=any\n", from.join(" "))
+/// The directives that let the subnets `from` alone reach a unit's sockets
+/// (`IPAddressAllow=`), every other address refused (`IPAddressDeny=any`),
+/// each its name and its value.
+fn allowed(from: &[String]) -> [(&'static str, String); 2] {
+    [
+        ("IPAddressAllow", from.join(" ")),
+        ("IPAddressDeny", "any".to_owned()),
+    ]
 }
 
 /// Where `service` answers on the network, the addresses its sockets take
 /// packets from, said on its own unit too, for anything it would open
 /// itself.
-pub(super) fn what_it_may_be_sent(out: &mut String, service: &Service) {
+pub(super) fn what_it_may_be_sent(part: &mut Part, service: &Service) {
     if let Some(serving) = &service.serving {
-        out.push_str(&allowed(&serving.from));
+        for (directive, value) in allowed(&serving.from) {
+            part.directive(directive, value);
+        }
     }
 }
 
@@ -60,31 +65,31 @@ pub(super) fn what_it_may_be_sent(out: &mut String, service: &Service) {
 /// each address a socket of each kind for each port, bound whether the
 /// machine holds the address yet or not, open to the networks it serves
 /// alone, every socket handed to the one process it starts.
-pub(super) fn served_unit(service: &Service, serving: &Serving) -> String {
-    let mut listened = String::new();
+pub(super) fn served_unit(service: &Service, serving: &Serving) -> Unit {
+    let mut what = Part::new("Unit");
+    what.directive(
+        "Description",
+        format!("The sockets of: {}", literal(&service.program.description)),
+    );
+    let mut socket = Part::new("Socket");
     for address in &serving.addresses {
         for port in &serving.datagrams {
-            let _ = writeln!(listened, "ListenDatagram={address}:{port}");
+            socket.directive("ListenDatagram", format!("{address}:{port}"));
         }
         for port in &serving.streams {
-            let _ = writeln!(listened, "ListenStream={address}:{port}");
+            socket.directive("ListenStream", format!("{address}:{port}"));
         }
     }
-    format!(
-        "[Unit]\n\
-         Description=The sockets of: {}\n\
-         \n\
-         [Socket]\n\
-         {listened}\
-         FreeBind=yes\n\
-         {}\
-         Accept=no\n\
-         \n\
-         [Install]\n\
-         WantedBy=sockets.target\n",
-        service.program.description.replace('%', "%%"),
-        allowed(&serving.from)
-    )
+    socket.directive("FreeBind", "yes");
+    for (directive, value) in allowed(&serving.from) {
+        socket.directive(directive, value);
+    }
+    socket.directive("Accept", "no");
+    let mut install = Part::new("Install");
+    install.directive("WantedBy", "sockets.target");
+    let mut unit = Unit::new();
+    unit.push(what).push(socket).push(install);
+    unit
 }
 
 /// What in a service's sockets on the network ([`Service::serving`]) a

@@ -196,6 +196,10 @@ atomos-tree-digest = { workspace = true }
 # reader of tab-separated values, its columns declared once (roadmap
 # M0.296).
 atomos-tsv = { workspace = true }
+# An image's units, drop-ins and managers' configuration read as systemd
+# reads them, and their command lines' words and prefixes, by the one
+# reader of unit files: a leaf.
+atomos-unit-file = { workspace = true }
 # An address apt prints percent-decoded, and a package URL's components
 # percent-encoded, by the one codec (decision 0366).
 atomos-uri = { workspace = true }

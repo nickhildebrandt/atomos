@@ -181,6 +181,7 @@ Description=Make this machine's SSH host key, which its vault keeps
 Requires=atomos-vault-opened.service
 After=atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give
+
 [Service]
 ExecStart=
 ExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key

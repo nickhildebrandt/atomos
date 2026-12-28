@@ -149,7 +149,7 @@ fn decided(
     if let Some(because) = because {
         *reason = Some(because.to_owned());
     }
-    super::write_unit(
+    super::write_presets(
         image,
         &SystemFile {
             path: PRESET.to_owned(),

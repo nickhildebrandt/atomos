@@ -423,6 +423,23 @@ pub enum Carries {
         why: &'static str,
     },
 
+    /// A unit or a drop-in holding a line systemd refuses: past it systemd
+    /// reads nothing of the file, and of a unit's own file it loads nothing
+    /// at all, so that what it says there is never started.
+    #[error(
+        "{unit:?} in the finished image holds a line systemd refuses, so systemd reads nothing \
+         of it past that line -- of a unit's own file, nothing at all -- and nothing said there \
+         is started. A unit comes from a package in `packages`, whose file it is to mend, or \
+         from a module, which writes none systemd refuses"
+    )]
+    RefusedUnit {
+        /// The unit, or the drop-in, as the image keys it.
+        unit: String,
+        /// The line, and why systemd refuses it.
+        #[source]
+        why: atomos_unit_file::Refused,
+    },
+
     /// A service whose program's path goes round the image's symbolic
     /// links: a fault of whatever laid them, said rather than answered for
     /// another file.
@@ -1337,7 +1354,7 @@ pub fn every_ending_program_keeps_its_unit(image: &Rootfs) -> Result<(), Carries
 }
 
 /// The program of each command `unit` runs, by the key that runs it, as
-/// systemd reads its lines ([`crate::units::reader::unit_starts`]): an empty
+/// systemd reads its lines ([`crate::units::reader::unit_commands`]): an empty
 /// assignment takes back each command of its key before it, a command a
 /// shell runs (`|`) is the shell's, and a line systemd does not read as
 /// written names no program here.
@@ -1351,15 +1368,14 @@ fn ran(unit: &Loaded) -> Vec<(String, String)> {
                 out.retain(|(said, _)| said != key);
                 continue;
             }
-            for (_, commands) in crate::units::reader::unit_starts(&format!("{key}={value}\n"), &of)
-            {
-                let programs = commands
-                    .into_iter()
-                    .flatten()
-                    .filter(|command| !command.prefixes.contains('|'))
-                    .filter_map(|command| command.words.into_iter().next());
-                out.extend(programs.map(|program| ((*key).to_owned(), program)));
-            }
+            // The assignment's value, read already by the one reader of unit
+            // files: its commands, none of a value systemd does not read.
+            let programs = crate::units::reader::unit_commands(value, &of)
+                .into_iter()
+                .flatten()
+                .filter(|command| !command.prefixes.contains('|'))
+                .filter_map(|command| command.words.into_iter().next());
+            out.extend(programs.map(|program| ((*key).to_owned(), program)));
         }
     }
     out
@@ -2136,8 +2152,9 @@ fn started_by_link(
 fn starts_what_the_image_has(image: &Rootfs, path: &str, contents: &[u8]) -> Result<(), Carries> {
     let entries = image.entries();
     let text = String::from_utf8_lossy(contents);
-    // A line only the machine decides is not this rule's to judge.
-    let (started, _) = crate::edges::started(image, path, &text);
+    // A line only the machine decides is not this rule's to judge; a line
+    // systemd refuses is, once what it reads before it is judged.
+    let (started, _, refused) = crate::edges::started(image, path, &text);
     for crate::edges::Started { program, found, .. } in started {
         // Walked by the one walk: a path that goes round the image's links
         // is refused with the links, never read as no file.
@@ -2177,7 +2194,12 @@ fn starts_what_the_image_has(image: &Rootfs, path: &str, contents: &[u8]) -> Res
             why,
         });
     }
-    Ok(())
+    refused.map_or(Ok(()), |why| {
+        Err(Carries::RefusedUnit {
+            unit: format!("/{path}"),
+            why,
+        })
+    })
 }
 
 /// The seventh rule: no unit that runs as a user of the moment may write a
@@ -2377,4 +2399,59 @@ fn no_log_of_its_own(image: &Rootfs) -> Result<(), Carries> {
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    //! What a unit file or a drop-in systemd refuses a line of comes to.
+
+    use atomos_modulekit::rootfs::Rootfs;
+
+    use super::{Carries, starts_what_the_image_has};
+
+    /// Verifies: a unit file or a drop-in systemd refuses a line of is
+    /// said, naming it, and what a drop-in says before the line is judged,
+    /// as systemd 257 reads it (measured 2026-12-28: a drop-in keeps its
+    /// lines before a refused header, a unit's own file loads nothing).
+    /// Technique: partition by the file's kind. Oracle: the measurement.
+    #[test]
+    fn a_unit_systemd_refuses_a_line_of_is_refused_naming_it() {
+        let image = Rootfs::new();
+        let broken = b"[Service]\nExecStartPre=/usr/bin/busybox\n[Broken\nType=simple\n";
+        let drop_in = "etc/systemd/system/ssh.service.d/atomos.conf";
+        // A drop-in: what it starts before the refused line is judged first.
+        let judged = starts_what_the_image_has(&image, drop_in, broken);
+        assert!(
+            matches!(
+                &judged,
+                Err(Carries::Unstartable { unit, program, .. })
+                    if unit == "/etc/systemd/system/ssh.service.d/atomos.conf"
+                        && program == "/usr/bin/busybox"
+            ),
+            "{judged:?}"
+        );
+        // A unit's own file starts nothing; a drop-in that starts nothing
+        // before it: the line is said, with its place.
+        for (path, text) in [
+            ("etc/systemd/system/site.service", &broken[..]),
+            (drop_in, &b"[Service]\nType=simple\n[Broken\n"[..]),
+        ] {
+            let refused = starts_what_the_image_has(&image, path, text);
+            assert!(
+                matches!(&refused, Err(Carries::RefusedUnit { .. })),
+                "{path}: {refused:?}"
+            );
+            let said = refused.err().map(|refused| atomos_error::said(&refused));
+            assert_eq!(
+                said,
+                Some(format!(
+                    "\"/{path}\" in the finished image holds a line systemd refuses, so systemd \
+                     reads nothing of it past that line -- of a unit's own file, nothing at all \
+                     -- and nothing said there is started. A unit comes from a package in \
+                     `packages`, whose file it is to mend, or from a module, which writes none \
+                     systemd refuses: 3:1: the section header \"[Broken\" does not end in `]`"
+                ))
+            );
+        }
+    }
 }

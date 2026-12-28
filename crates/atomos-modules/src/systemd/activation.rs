@@ -36,6 +36,8 @@
 //! Verifies: STD-PERF-13 (class C: the type admits no service started at
 //! every boot, or with another unit, without its reason).
 
+use atomos_unit_file::written::Part;
+
 use super::sayable::is_unit_name;
 
 /// The key a unit says why each unit that wants it does in, in its
@@ -147,22 +149,19 @@ impl Activation {
             .collect()
     }
 
-    /// The `[Install]` section it says, empty on demand: the units that
+    /// The `[Install]` section it says, none on demand: the units that
     /// want it, and the reason of each.
     #[must_use]
-    pub fn install_section(&self) -> String {
+    pub fn install_section(&self) -> Option<Part> {
         if self.is_on_demand() {
-            return String::new();
+            return None;
         }
-        let reasons: String = self
-            .reasons()
-            .into_iter()
-            .flat_map(|because| [STARTED_BECAUSE, "=", because, "\n"])
-            .collect();
-        format!(
-            "\n[Install]\nWantedBy={}\n{reasons}",
-            self.wanted_by().join(" ")
-        )
+        let mut part = Part::new("Install");
+        part.directive("WantedBy", self.wanted_by().join(" "));
+        for because in self.reasons() {
+            part.directive(STARTED_BECAUSE, because);
+        }
+        Some(part)
     }
 
     /// What a unit file cannot say of it as it was given, if anything: a
@@ -219,7 +218,21 @@ pub fn is_reason(because: &str) -> bool {
 mod tests {
     //! How a service starts, as its unit says it.
 
+    use atomos_unit_file::written::Unit;
+
     use super::{Activation, AtBoot, STARTED_BECAUSE, Stage, With};
+
+    /// The `[Install]` section `activation` says, as a unit's text says it
+    /// after another section: empty on demand.
+    fn install_section(activation: &Activation) -> String {
+        activation
+            .install_section()
+            .map_or_else(String::new, |part| {
+                let mut unit = Unit::new();
+                unit.push(part);
+                format!("\n{}", unit.text().expect("a unit's text"))
+            })
+    }
 
     /// Started with each of `units`, for the reason `because`.
     fn with(units: &[&str], because: &'static str) -> Vec<With> {
@@ -253,7 +266,7 @@ mod tests {
     fn each_way_says_its_install_section_and_a_boot_s_its_reason() {
         let on_demand = Activation::default();
         assert!(on_demand.is_on_demand());
-        assert_eq!(on_demand.install_section(), "");
+        assert_eq!(install_section(&on_demand), "");
         assert_eq!(on_demand.wanted_by(), Vec::<&str>::new());
         let started_with = Activation {
             at_boot: None,
@@ -261,7 +274,7 @@ mod tests {
         };
         assert!(!started_with.is_on_demand());
         assert_eq!(
-            started_with.install_section(),
+            install_section(&started_with),
             format!(
                 "\n[Install]\nWantedBy=nftables.service unbound.service\n\
                  {STARTED_BECAUSE}=a part\n{STARTED_BECAUSE}=a part\n"
@@ -284,7 +297,7 @@ mod tests {
             assert_eq!(stage.target(), target);
             assert_eq!(started.wanted_by(), [target]);
             assert_eq!(
-                started.install_section(),
+                install_section(&started),
                 format!("\n[Install]\nWantedBy={target}\n{STARTED_BECAUSE}=a reason\n")
             );
             assert_eq!(started.unsayable(), None);
@@ -299,7 +312,7 @@ mod tests {
             ["multi-user.target", "atomos-time-synchronised.target"]
         );
         assert_eq!(
-            both.install_section(),
+            install_section(&both),
             format!(
                 "\n[Install]\nWantedBy=multi-user.target atomos-time-synchronised.target\n\
                  {STARTED_BECAUSE}=a reason\n{STARTED_BECAUSE}=a part\n"
