@@ -604,11 +604,22 @@ fn a_window_whose_rate_fell_is_named_by_its_application() {
     let records = said(&mut record);
     assert_eq!(fell(&records), ["client"]);
     assert_eq!(records[0].field("ATOMOS_APP_ID"), Some("org.example.Game"));
+    // Said as personal detail, the one personal field; its output, said
+    // beside it, technical.
+    let mut recording = atomos_journal::Recording::default();
+    records[0].say(&mut recording);
+    let kept = &recording.entries[0];
+    assert_eq!(kept.personal, ["ATOMOS_APP_ID"], "{kept:?}");
+    assert!(
+        kept.fields.iter().any(|(name, _)| name == "ATOMOS_OUTPUT"),
+        "{kept:?}"
+    );
     assert!(
         records[0].text.contains(
             "a window gave its frames slower while the compositor kept up: the window of \
-             org.example.Game, after "
-        ) && records[0].text.ends_with(" frames the second before"),
+             the application ATOMOS_APP_ID names, after "
+        ) && records[0].text.ends_with(" frames the second before")
+            && !records[0].text.contains("org.example.Game"),
         "{}",
         records[0].text
     );

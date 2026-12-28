@@ -105,6 +105,10 @@ pub const PEER_ADDRESS: FieldName = FieldName::new("ATOMOS_PEER_ADDRESS");
 /// The field naming such a device by its hardware address.
 pub const PEER_HARDWARE_ADDRESS: FieldName = FieldName::new("ATOMOS_PEER_HARDWARE_ADDRESS");
 
+/// The field naming the network of the machine's configuration an entry
+/// is of, by its name there. One name for every program that says one.
+pub const NETWORK: FieldName = FieldName::new("ATOMOS_NETWORK");
+
 /// One message of the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Message {

@@ -49,9 +49,7 @@ use atomos_dhcp::message::{HardwareAddress, Kind, Message as Message4};
 use atomos_dhcp::option as dhcp_option;
 use atomos_intrusion_detection::capture::confinement::{allow_list, limits};
 use atomos_intrusion_detection::capture::interface::{REFUSED, capture_call};
-use atomos_intrusion_detection::capture::serve::{
-    self, CALL_WAITED, CLIENT_HARDWARE_ADDRESS, NETWORK,
-};
+use atomos_intrusion_detection::capture::serve::{self, CALL_WAITED, CLIENT_HARDWARE_ADDRESS};
 use atomos_intrusion_detection::capture::slot::{
     CONNECTION, FIRST, JOURNAL as JOURNAL_SLOT, place,
 };
@@ -59,7 +57,9 @@ use atomos_intrusion_detection::network::Network;
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::intrusion_detection as messages;
 use atomos_journal::message::journal::ENTRIES_DROPPED;
-use atomos_journal::message::{Message as JournalMessage, PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
+use atomos_journal::message::{
+    Message as JournalMessage, NETWORK, PEER_ADDRESS, PEER_HARDWARE_ADDRESS,
+};
 use atomos_journal_export::Exported;
 use atomos_json::Value;
 use atomos_packet::checksum::{ipv4_pseudo_header, ipv6_pseudo_header};

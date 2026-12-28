@@ -200,6 +200,9 @@ pub static FRAME_VERIFY: Command = Command {
     flags: &[&RECORDS],
     operands: &[ONE_TRACE],
     relations: &[Relation::AtLeastOne(&[&RECORDS])],
+    description: "Holds the compositor's frame records, its entries as journalctl \
+                  --namespace=atomos-record --output=json --all writes them, to the trace of \
+                  the same run.",
     exits: JUDGES_EXITS,
     ..Command::named(
         "verify",

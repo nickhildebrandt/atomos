@@ -69,6 +69,7 @@ use atomos_dbus::specified::{
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
 use atomos_graphics::Ticket;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::compositor::{
     CALLER, COMPOSITOR_CALL_REFUSED, COMPOSITOR_INTERFACES_NOT_SERVED,
     COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN,
@@ -292,11 +293,12 @@ pub struct Interfaces {
 /// and its fields of its own, each a name and its value.
 pub type Noted = (Said, Vec<(FieldName, String)>);
 
-/// Says `noted` through `record`, with its fields.
+/// Says `noted` through `record`, with its fields, each technical: a
+/// caller's unique name on the bus, a picture's size, a refusal's word.
 fn record_noted(record: &mut impl FnMut(&Entry<'_>), ((priority, message, line), fields): &Noted) {
-    let fields: Vec<(FieldName, &str)> = fields
+    let fields: Vec<Field> = fields
         .iter()
-        .map(|(name, value)| (name.clone(), value.as_str()))
+        .map(|(name, value)| Field::new(name.clone(), &Technical(value)))
         .collect();
     record(&Entry::new(*priority, message, line).with(&fields));
 }
