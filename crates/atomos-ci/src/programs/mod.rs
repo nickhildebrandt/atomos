@@ -28,10 +28,11 @@
 //!   binary it starts was built again since;
 //! - `run --jobs <count> --floor <seconds> --ceiling <seconds> --history
 //!   <file> --times <file> --tier <tier> --commit <commit> --results
-//!   <directory> --machine-bound <file>`, each named once, in any order:
-//!   every program of the steps its standard input names, side by side
-//!   ([`schedule`]), each in the network [`bound`] says, made as
-//!   [`network`] makes it;
+//!   <directory> --machine-bound <file> --forking <file>`, each named once,
+//!   in any order: every program of the steps its standard input names,
+//!   side by side ([`schedule`]), each in the network [`bound`] says, made
+//!   as [`network`] makes it, and each of its tests that starts a process
+//!   alone, in a process of its own ([`forking`]);
 //! - `enter <runner> own|machine <low>-<high>|- -- <program>...`: the stage
 //!   of the driver's own every program is started through, in its network
 //!   ([`network`]), which fails the program that leaves a process running
@@ -40,6 +41,7 @@
 //!   it turns into ([`stage::bond`]).
 
 pub mod bound;
+pub mod forking;
 pub mod kept;
 pub mod network;
 pub mod recorded;
@@ -100,7 +102,8 @@ pub enum Error {
     /// The driver's own program, the namespace's stage, cannot be named.
     #[error("the driver's own program cannot be named")]
     Driver(#[source] std::io::Error),
-    /// The list of the tests that need the machine could not be read.
+    /// The list of the tests that need the machine, or of those that start
+    /// a process, could not be read.
     #[error(transparent)]
     Bound(#[from] bound::Error),
     /// The steps could not be run.
@@ -114,7 +117,7 @@ pub enum Error {
 
 /// The names `programs run` takes, in the order [`run`] reads them: each
 /// named once, with its value.
-const RUN: [&str; 9] = [
+const RUN: [&str; 10] = [
     "--jobs",
     "--floor",
     "--ceiling",
@@ -124,6 +127,7 @@ const RUN: [&str; 9] = [
     "--commit",
     "--results",
     "--machine-bound",
+    "--forking",
 ];
 
 /// How `cargo xtask programs` is used.
@@ -133,7 +137,8 @@ const USAGE: &str = "usage: cargo xtask programs record <file> <program> [<argum
                      \x20      cargo xtask programs again <recorded> <handed> <to> <handing>\n\
                      \x20      cargo xtask programs run --jobs <count> --floor <seconds> \
                      --ceiling <seconds> --history <file> --times <file> --tier <tier> \
-                     --commit <commit> --results <directory> --machine-bound <file> < steps\n\
+                     --commit <commit> --results <directory> --machine-bound <file> \
+                     --forking <file> < steps\n\
                      \x20      cargo xtask programs enter <runner> own|machine <low>-<high>|- -- \
                      <program> [<argument>...]\n\
                      \x20      cargo xtask programs bond <stage> -- <program> [<argument>...]";
@@ -257,7 +262,8 @@ fn run(
         commit,
         results,
         bound,
-    ]: [&String; 9],
+        forking,
+    ]: [&String; 10],
     output: &Output,
 ) -> Result<ExitCode, Error> {
     // What its starter left open across the exec that started it -- the
@@ -287,6 +293,7 @@ fn run(
         results: PathBuf::from(results),
         driver: std::env::current_exe().map_err(Error::Driver)?,
         bound: bound::MachineBound::read(Path::new(bound))?,
+        forking: forking::Forking::read(Path::new(forking))?,
         order: schedule::Order::Slowest,
         ends_at_red: false,
     };
@@ -373,7 +380,7 @@ mod tests {
         let mut whole: Vec<&str> = Vec::new();
         for (name, value) in RUN
             .iter()
-            .zip(["4", "1", "1800", "h", "t", "feature", "c", "r", "b"])
+            .zip(["4", "1", "1800", "h", "t", "feature", "c", "r", "b", "f"])
         {
             whole.extend([name, value]);
         }
@@ -381,7 +388,7 @@ mod tests {
         let values = named(&words, &RUN).map(|values| values.map(String::as_str));
         assert_eq!(
             values,
-            Some(["4", "1", "1800", "h", "t", "feature", "c", "r", "b"])
+            Some(["4", "1", "1800", "h", "t", "feature", "c", "r", "b", "f"])
         );
         // In another order.
         let mut turned = whole.clone();
