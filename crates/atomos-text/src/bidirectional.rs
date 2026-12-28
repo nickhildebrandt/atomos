@@ -16,10 +16,18 @@
 //! database for every code point: another source must give both as well,
 //! and ICU4X's own glue to unicode-bidi, which gives the classes alone, is
 //! refused (C-UNICODE-2).
+//!
+//! [`Paragraphs`] runs the algorithm on [`Properties`] and nothing else:
+//! a text's paragraphs and their levels (rules P1 to I2), and each line's
+//! runs in the order they are shown (L1 and L2), the user interface's one
+//! way to it.
+
+use std::ops::Range;
 
 use icu_properties::CodePointMapData;
 use icu_properties::props::{BidiClass, BidiMirroringGlyph, BidiPairedBracketType};
 use unicode_bidi::data_source::{BidiDataSource, BidiMatchedOpeningBracket};
+use unicode_bidi::{BidiInfo, Level, ParagraphInfo};
 
 /// The bidirectional properties of every character: the data source of
 /// unicode-bidi's algorithm (`BidiInfo::new_with_data_source` and its
@@ -76,6 +84,128 @@ impl BidiDataSource for Properties {
             opening: canonical(opening),
             is_open,
         })
+    }
+}
+
+/// The direction a paragraph is set in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Direction {
+    /// Left to right, embedding level 0.
+    LeftToRight,
+    /// Right to left, embedding level 1.
+    RightToLeft,
+}
+
+/// A paragraph of a text (UAX #9, P1): its bytes, its separator among
+/// them, and its embedding level.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Paragraph {
+    /// Its bytes in the text.
+    pub range: Range<usize>,
+    /// Its embedding level: even left to right, odd right to left.
+    pub level: u8,
+}
+
+impl Paragraph {
+    /// Whether it is set right to left.
+    #[must_use]
+    pub fn is_right_to_left(&self) -> bool {
+        self.level % 2 == 1
+    }
+}
+
+/// A run of a line: bytes of one embedding level, which a line shows
+/// left to right in the order of its runs, each run of an odd level
+/// mirrored, its characters right to left.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Run {
+    /// Its bytes in the text.
+    pub range: Range<usize>,
+    /// Its embedding level, after rule L1.
+    pub level: u8,
+}
+
+impl Run {
+    /// Whether its characters are shown right to left.
+    #[must_use]
+    pub fn is_right_to_left(&self) -> bool {
+        self.level % 2 == 1
+    }
+}
+
+/// A text's paragraphs and the embedding level of each of its characters,
+/// resolved by the Unicode Bidirectional Algorithm (UAX #9, rules P1 to
+/// I2) on [`Properties`].
+#[derive(Debug)]
+pub struct Paragraphs<'text> {
+    /// unicode-bidi's resolution.
+    info: BidiInfo<'text>,
+}
+
+impl<'text> Paragraphs<'text> {
+    /// The paragraphs of `text`, each set in `direction`, or, without one,
+    /// in the direction of its first strong character, left to right where
+    /// it has none (P2, P3).
+    #[must_use]
+    pub fn new(text: &'text str, direction: Option<Direction>) -> Self {
+        let level = direction.map(|direction| match direction {
+            Direction::LeftToRight => Level::ltr(),
+            Direction::RightToLeft => Level::rtl(),
+        });
+        Self {
+            info: BidiInfo::new_with_data_source(&Properties, text, level),
+        }
+    }
+
+    /// The paragraphs, in order; none for an empty text.
+    #[must_use]
+    pub fn paragraphs(&self) -> Vec<Paragraph> {
+        self.info
+            .paragraphs
+            .iter()
+            .map(|paragraph| Paragraph {
+                range: paragraph.range.clone(),
+                level: paragraph.level.number(),
+            })
+            .collect()
+    }
+
+    /// The runs of the line `line`, in the order they are shown, left to
+    /// right, with the levels of rule L1 (trailing white space and
+    /// separators at the paragraph's level): a line is laid out within one
+    /// paragraph, so a range that runs past the end of the paragraph it
+    /// begins in is taken to that end, and one that begins or ends inside
+    /// a character to that character's start. An empty line has no runs.
+    #[must_use]
+    pub fn line(&self, line: Range<usize>) -> Vec<Run> {
+        let text = self.info.text;
+        let start = text.floor_char_boundary(line.start);
+        let Some(paragraph) = self
+            .info
+            .paragraphs
+            .iter()
+            .find(|paragraph| paragraph.range.contains(&start))
+        else {
+            return Vec::new();
+        };
+        let end = text.floor_char_boundary(line.end.min(paragraph.range.end));
+        if end <= start {
+            return Vec::new();
+        }
+        let line = start..end;
+        let (levels, runs) = self.info.visual_runs(
+            &ParagraphInfo {
+                range: paragraph.range.clone(),
+                level: paragraph.level,
+            },
+            line,
+        );
+        runs.into_iter()
+            .map(|run| Run {
+                level: levels[run.start].number(),
+                range: run,
+            })
+            .collect()
     }
 }
 
