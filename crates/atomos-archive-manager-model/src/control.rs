@@ -11,6 +11,8 @@
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use atomos_archive::name::{Bounds, NAME_BYTES};
+
 use crate::error::Error;
 use crate::register::Register;
 
@@ -103,23 +105,23 @@ impl Control {
 pub struct Limits {
     /// Entries listed.
     pub entries: usize,
-    /// Bytes of one entry's name: Linux's `PATH_MAX`.
-    pub name_bytes: usize,
-    /// Folders an entry lies under.
-    pub depth: usize,
+    /// How long and how deep an entry's name may be, which every name is
+    /// read within (`atomos_archive::name`).
+    pub names: Bounds,
     /// Bytes of a symbolic link's target.
     pub link_bytes: usize,
 }
 
 impl Default for Limits {
     /// A million entries, and names, depths and links as long as Linux
-    /// takes them.
+    /// takes them: the bounds of every member's name
+    /// (`atomos_archive::name`), and a link's target, a path too, as long
+    /// as a name.
     fn default() -> Self {
         Self {
             entries: 1_000_000,
-            name_bytes: 4096,
-            depth: 2048,
-            link_bytes: 4096,
+            names: Bounds::default(),
+            link_bytes: NAME_BYTES,
         }
     }
 }

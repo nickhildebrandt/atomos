@@ -26,6 +26,7 @@ use std::process::ExitCode;
 use std::time::SystemTime;
 
 use adw::prelude::*;
+use atomos_archive::name::Name;
 use atomos_archive_manager::application;
 use atomos_archive_manager::clock::Local;
 use atomos_archive_manager::delete_dialog::DeleteDialog;
@@ -39,7 +40,6 @@ use atomos_archive_manager::window::Window;
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::format;
-use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading::Reader;
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
@@ -515,7 +515,7 @@ fn made_of(root: &Path, name: &str, paths: &[PathBuf]) -> PathBuf {
     let target = root.join(name);
     let (found, _) = format::by_name(name).unwrap_or_else(|| panic!("no type for {name}"));
     let control = Control::new();
-    let additions = sources::gathered(paths, &EntryPath::root(), &Limits::default(), &control)
+    let additions = sources::gathered(paths, &Name::root(), &Limits::default(), &control)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     writing::create(
         &target,

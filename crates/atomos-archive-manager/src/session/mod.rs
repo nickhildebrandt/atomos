@@ -21,12 +21,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adw::subclass::prelude::*;
+use atomos_archive::name::{Bounds, Form, Name, Refusal};
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::format::Format;
 use atomos_archive_manager_model::listing::Listing;
 use atomos_archive_manager_model::naming;
-use atomos_archive_manager_model::path::{EntryPath, Refusal};
 use atomos_archive_manager_model::reading::{self, Archive, Reader};
 use atomos_desktop_kit::operations::{Operation, Operations, Scope};
 use atomos_journal::message::archive_manager::ARCHIVE_MANAGER_OPERATION_FAILED;
@@ -140,7 +140,7 @@ impl Session {
 
     /// The folder shown.
     #[must_use]
-    pub fn folder(&self) -> EntryPath {
+    pub fn folder(&self) -> Name {
         self.imp().folder.borrow().clone()
     }
 
@@ -257,7 +257,7 @@ impl Session {
         &self,
         path: &Path,
         message: &str,
-        folder: &EntryPath,
+        folder: &Name,
     ) -> Result<Arc<Archive>, Failure> {
         let path = path.to_owned();
         let reader = self.reader();
@@ -281,14 +281,14 @@ impl Session {
         imp.pending.replace(Some((path.to_owned(), format)));
         imp.back.borrow_mut().clear();
         imp.forward.borrow_mut().clear();
-        imp.folder.replace(EntryPath::root());
+        imp.folder.replace(Name::root());
         self.described(path, format.is_modifiable(), 0);
         self.shown();
     }
 
     /// Shows `archive`, at `folder` where it still has it, at its top
     /// otherwise.
-    pub fn show(&self, archive: impl Into<Arc<Archive>>, folder: &EntryPath) {
+    pub fn show(&self, archive: impl Into<Arc<Archive>>, folder: &Name) {
         let archive: Arc<Archive> = archive.into();
         let imp = self.imp();
         let refused = u32::try_from(archive.listing.refused().len()).unwrap_or(u32::MAX);
@@ -301,11 +301,8 @@ impl Session {
             imp.back.borrow_mut().clear();
             imp.forward.borrow_mut().clear();
         }
-        imp.folder.replace(if kept {
-            folder.clone()
-        } else {
-            EntryPath::root()
-        });
+        imp.folder
+            .replace(if kept { folder.clone() } else { Name::root() });
         self.described(&path, modifiable, refused);
         self.shown();
     }
@@ -337,13 +334,13 @@ impl Session {
     /// top.
     fn rooted(&self) {
         let imp = self.imp();
-        let root = Item::new(&EntryPath::root(), true, 0, None);
+        let root = Item::new(&Name::root(), true, 0, None);
         root.set_name(self.title());
         imp.roots.splice(0, imp.roots.n_items(), &[root]);
         let folders: Vec<Item> = self.archive().map_or_default(|archive| {
             archive
                 .listing
-                .subfolders(&EntryPath::root())
+                .subfolders(&Name::root())
                 .iter()
                 .filter_map(|path| archive.listing.item(path))
                 .map(|item| row(&archive.listing, &item))
@@ -363,7 +360,7 @@ impl Session {
         let searched = !query.is_empty();
         // Every file is listed from the archive's top, and searched there.
         let top = if self.all_files() {
-            EntryPath::root()
+            Name::root()
         } else {
             folder.clone()
         };
@@ -407,7 +404,7 @@ impl Session {
 
     /// Shows `folder`, remembering the one left to go back to; nothing
     /// where the archive has no such folder.
-    pub fn go_to(&self, folder: &EntryPath) {
+    pub fn go_to(&self, folder: &Name) {
         let known = self
             .archive()
             .is_some_and(|archive| archive.listing.is_folder(folder));
@@ -450,16 +447,16 @@ impl Session {
 
     /// Goes to the archive's top.
     pub fn go_home(&self) {
-        self.go_to(&EntryPath::root());
+        self.go_to(&Name::root());
     }
 
     /// Shows the folder a location names, written as the location bar
     /// writes one: `/docs/`, `docs`. Whether the archive has it.
     #[must_use]
     pub fn go_to_location(&self, location: &str) -> bool {
-        let folder = match EntryPath::read(location.as_bytes(), &Limits::default()) {
+        let folder = match Name::read(location.as_bytes(), Form::Normalised, Bounds::default()) {
             Ok(folder) => folder,
-            Err(Refusal::Empty) => EntryPath::root(),
+            Err(Refusal::Empty) => Name::root(),
             Err(_) => return false,
         };
         let known = self
@@ -474,7 +471,7 @@ impl Session {
     /// The archive's positions of what `paths` name, folders with all they
     /// hold.
     #[must_use]
-    pub fn positions(&self, paths: &[EntryPath]) -> Vec<usize> {
+    pub fn positions(&self, paths: &[Name]) -> Vec<usize> {
         self.archive()
             // A control nobody cancels: the listing's only refusal is a
             // cancel, so there is no error to lose.
@@ -501,7 +498,7 @@ fn ended<T>(
 /// Whether `path` is hidden below `top`: one of its names under `top`
 /// starts with a dot, as a hidden file's does on the systems archives
 /// come from. A folder entered is shown, hidden or not.
-fn is_hidden(path: &EntryPath, top: &EntryPath) -> bool {
+fn is_hidden(path: &Name, top: &Name) -> bool {
     path.below(top)
         .is_some_and(|below| below.components().any(|name| name.first() == Some(&b'.')))
 }

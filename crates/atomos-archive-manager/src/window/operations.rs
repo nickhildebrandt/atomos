@@ -15,13 +15,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use adw::prelude::*;
+use atomos_archive::name::Name;
 use atomos_archive_manager_model::control::Limits;
 use atomos_archive_manager_model::destination::{Destination, Kind};
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{self, Replace, Request};
 use atomos_archive_manager_model::format;
 use atomos_archive_manager_model::naming;
-use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading::{self, Archive};
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
@@ -62,7 +62,7 @@ pub fn chosen(window: &Window, archive: &Archive, which: &Which) -> Vec<usize> {
     match which {
         Which::All => archive.listing.all(),
         Which::Selected => {
-            let paths: Vec<EntryPath> = window.selected().iter().map(Item::path).collect();
+            let paths: Vec<Name> = window.selected().iter().map(Item::path).collect();
             session.positions(&paths)
         }
         Which::Pattern(patterns) => archive
@@ -125,11 +125,7 @@ pub fn open(window: &Window, path: &Path) {
             let name = display_name(&path);
             let result = window
                 .session()
-                .open(
-                    &path,
-                    &filled(messages::LOADING, &[&name]),
-                    &EntryPath::root(),
-                )
+                .open(&path, &filled(messages::LOADING, &[&name]), &Name::root())
                 .await;
             if let Err(failure) = result {
                 failed(&window, messages::COULD_NOT_OPEN, &[&name], &failure);
@@ -214,7 +210,7 @@ pub fn requested(window: &Window, archive: &Archive, choice: &ExtractChoice) -> 
         if choice.which == Which::Selected && !session.all_files() && session.query().is_empty() {
             session.folder()
         } else {
-            EntryPath::root()
+            Name::root()
         };
     (!positions.is_empty()).then(|| Request {
         positions,
@@ -279,7 +275,7 @@ enum Answer {
 }
 
 /// Asks whether a file already in `folder` is replaced.
-async fn ask_replace(window: &Window, target: &EntryPath, folder: &Path) -> Answer {
+async fn ask_replace(window: &Window, target: &Name, folder: &Path) -> Answer {
     let dialog = adw::AlertDialog::new(
         Some(&filled(messages::REPLACE_FILE, &[&target.file_name()])),
         Some(&filled(
@@ -416,7 +412,7 @@ async fn asked_replacements(
     request: &Request,
     destination: &Path,
     message: &str,
-) -> Option<HashSet<EntryPath>> {
+) -> Option<HashSet<Name>> {
     let session = window.session();
     let archive = archive.clone();
     let place = destination.to_owned();
@@ -903,7 +899,7 @@ pub fn open_member(window: &Window, item: &Item, choose: bool) {
     let path = item.path();
     let request = Request {
         positions: window.session().positions(std::slice::from_ref(&path)),
-        base: EntryPath::root(),
+        base: Name::root(),
         keep_structure: true,
         skip_newer: false,
         replace: Replace::All,

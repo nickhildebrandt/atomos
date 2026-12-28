@@ -29,7 +29,7 @@
 //! The technique is a measured comparison, its oracle the budget. The work
 //! in the engine's process is the reading the engine did before the
 //! reader -- atomos's tar reader over the decoder of its compression,
-//! `atomos_archive_reader::decoding`, each name checked as an entry path --
+//! `atomos_archive_reader::decoding`, each name checked as a member's name --
 //! and, for extraction, the engine's writes: each folder made, each file
 //! staged beneath the destination, dated and published in one batch,
 //! through the same `Destination`. Through the reader it is
@@ -85,13 +85,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
+use atomos_archive::name::{Form, Name};
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::destination::Destination;
 use atomos_archive_manager_model::entry::{Entry, EntryKind};
 use atomos_archive_manager_model::extraction::{self, Request};
 use atomos_archive_manager_model::format::{Compression, Container, Format};
 use atomos_archive_manager_model::listing::Listing;
-use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::time::{Modified, Utc};
 use atomos_archive_read::tar::Reader;
@@ -907,8 +907,8 @@ fn fresh(folder: &Path) {
 }
 
 /// The archive at `path` listed in this process, as the engine listed it
-/// before the reader: an entry of each member, its name checked as an
-/// entry path, and their listing, of `files` files.
+/// before the reader: an entry of each member, its name checked as a
+/// member's name, and their listing, of `files` files.
 fn listed_in_process(path: &Path, compression: Compression, files: usize) {
     let file = fs::File::open(path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut archive = Reader::new(decoding::decoder(
@@ -924,7 +924,8 @@ fn listed_in_process(path: &Path, compression: Compression, files: usize) {
     {
         let folder = member.kind == atomos_archive::tar::Kind::Directory;
         entries.push(Entry {
-            path: EntryPath::read(&member.name, &limits).expect("a name the engine takes"),
+            path: Name::read(&member.name, Form::Normalised, limits.names)
+                .expect("a name the engine takes"),
             kind: if folder {
                 EntryKind::Folder
             } else {
@@ -961,7 +962,8 @@ fn extracted_in_process(path: &Path, compression: Compression, out: &Path) {
         .next_member()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
     {
-        let target = EntryPath::read(&member.name, &limits).expect("a name the engine takes");
+        let target = Name::read(&member.name, Form::Normalised, limits.names)
+            .expect("a name the engine takes");
         if member.kind == atomos_archive::tar::Kind::Directory {
             destination
                 .folder(&target)
