@@ -12,19 +12,26 @@
 //! scanner's own JPEG, its turn the page's `/Rotate`, so that it is never
 //! compressed a second time; the same page saved as a JPEG file is the
 //! scanner's file. A crop always writes the pixels anew, so that nothing
-//! cropped away stays in the file. The PDF is PDF 1.3 with its document
-//! information; upstream's claim of PDF/A-1a conformance, which its files
-//! do not meet (they carry no output intent), is not made.
+//! cropped away stays in the file. The PDF is written by atomos's one PDF
+//! writer (`atomos-pdf-write`, decision 0254 §6) to PDF/A-2b's rules, its
+//! pages' images deflated by it, its document information and metadata
+//! naming this program and the moment it was saved, and proven by a fresh
+//! read before a byte reaches the file. Upstream claims PDF/A-1a, level A, which
+//! its files do not meet (they carry no output intent and no structure);
+//! level B, the appearance kept, is what a scan is. The file claims no
+//! conformance until veraPDF has passed it in the lab (D-20261227-2102).
 //!
 //! JPEG is encoded by the program ([`JpegEncoder`]): the model has no JPEG
 //! encoder of its own.
 
-use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use atomos_archive_encoder::{Encoder, Encoding};
-use atomos_archive_methods::Zlib;
+use atomos_budget::Limits;
+use atomos_pdf_syntax::object::DateTime;
+use atomos_pdf_write::image::{self, Image, ImageDocument, Information, Turn, Unwritten};
+use atomos_pdf_write::reopen::InProcess;
 
 use crate::page::Page;
 use crate::pixels::{self, Colour, Pixels, Rotation, Undecodable};
@@ -106,42 +113,33 @@ pub trait JpegEncoder {
     fn encode(&self, pixels: &Pixels, quality: u8, resolution: u32) -> Result<Vec<u8>, io::Error>;
 }
 
-/// When a document was made, as its PDF says it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Created {
-    /// The year.
-    pub year: u16,
-    /// The month, from 1.
-    pub month: u8,
-    /// The day, from 1.
-    pub day: u8,
-    /// The hour.
-    pub hour: u8,
-    /// The minute.
-    pub minute: u8,
-    /// The second.
-    pub second: u8,
-    /// The local time's offset from UTC in minutes.
-    pub offset: i16,
-}
+/// The program the PDF names as its creator.
+const CREATOR: &str = "atomos Document Scanner";
 
-impl Created {
-    /// The date as a PDF writes it: `D:YYYYMMDDHHmmSS+HH'mm'`.
-    #[must_use]
-    pub fn pdf(self) -> String {
-        let sign = if self.offset < 0 { '-' } else { '+' };
-        let offset = self.offset.unsigned_abs();
-        format!(
-            "D:{:04}{:02}{:02}{:02}{:02}{:02}{sign}{:02}'{:02}'",
-            self.year,
-            self.month,
-            self.day,
-            self.hour,
-            self.minute,
-            self.second,
-            offset / 60,
-            offset % 60,
-        )
+/// The local time of `year` to `second`, `offset` minutes from UTC, as a
+/// PDF dates a document: the offset as hours and minutes, both of its
+/// sign. An offset of a day or more is none a PDF writes; its hours are
+/// given as the most there are, and the writer refuses the date.
+#[must_use]
+pub fn moment(
+    year: u16,
+    month: u8,
+    day: u8,
+    hour: u8,
+    minute: u8,
+    second: u8,
+    offset: i16,
+) -> DateTime {
+    DateTime {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        utc_offset_hour: i8::try_from(offset / 60).unwrap_or(i8::MAX),
+        // A remainder by sixty is within -59 to 59.
+        utc_offset_minute: i8::try_from(offset % 60).unwrap_or(0),
     }
 }
 
@@ -150,11 +148,9 @@ impl Created {
 pub struct Saving {
     /// The JPEG quality, 1 to 100 (upstream's `jpeg-quality`).
     pub quality: u8,
-    /// When it was made.
-    pub created: Created,
-    /// The PDF's identifier: sixteen bytes of the program's choosing,
-    /// different for each file.
-    pub identifier: [u8; 16],
+    /// When it was made, the local time with its offset from UTC: the
+    /// PDF's creation and modification date.
+    pub created: DateTime,
 }
 
 /// What saving failed with.
@@ -178,6 +174,10 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    /// The PDF writer did not write the document: a page PDF/A does not
+    /// allow, or a file that did not read back as it was written.
+    #[error("the PDF could not be made")]
+    Pdf(#[source] Unwritten),
     /// The file could not be written.
     #[error("the file could not be written")]
     Write(#[source] io::Error),
@@ -271,46 +271,46 @@ fn png(pixels: &Pixels, resolution: u32) -> Result<Vec<u8>, io::Error> {
     Ok(bytes)
 }
 
-/// A page's image as a PDF holds it.
-struct Image {
-    /// Its width and height in pixels.
-    size: (u32, u32),
-    /// `DeviceGray` or `DeviceRGB`.
-    space: &'static str,
-    /// `FlateDecode` or `DCTDecode`.
-    filter: &'static str,
-    /// Its data.
-    data: Vec<u8>,
-    /// The page's `/Rotate`.
-    rotation: Rotation,
-}
-
-/// The colour space of a JPEG's samples.
-fn space(colour: Colour) -> &'static str {
+/// The writer's colour of `colour`.
+fn colour(colour: Colour) -> image::Colour {
     match colour {
-        Colour::Grey => "DeviceGray",
-        Colour::Rgb => "DeviceRGB",
+        Colour::Grey => image::Colour::Grey,
+        Colour::Rgb => image::Colour::Rgb,
     }
 }
 
-/// Page `number`'s image: the scanner's JPEG where the page is not
-/// cropped, otherwise its pixels compressed by zlib or as JPEG, whichever
-/// is smaller.
-fn image_of(
+/// The writer's turn of `rotation`.
+fn turn(rotation: Rotation) -> Turn {
+    match rotation {
+        Rotation::Upright => Turn::Upright,
+        Rotation::Right => Turn::Right,
+        Rotation::Half => Turn::Half,
+        Rotation::Left => Turn::Left,
+    }
+}
+
+/// Page `number`'s page of the PDF: the scanner's JPEG where the page is
+/// not cropped, turned as the page is; otherwise its pixels as shown,
+/// deflated or encoded as JPEG, whichever is smaller.
+fn pdf_page(
     page: &Page,
     number: usize,
     quality: u8,
     encoder: &dyn JpegEncoder,
-) -> Result<Image, Error> {
+) -> Result<image::Page, Error> {
     let scan = page.scan();
+    let resolution = scan.resolution();
     if page.crop().is_none() && pixels::Format::of(scan.media()) == Some(pixels::Format::Jpeg) {
         let header = scan.header();
-        return Ok(Image {
-            size: (header.width, header.height),
-            space: space(header.colour),
-            filter: "DCTDecode",
-            data: scan.bytes().to_vec(),
-            rotation: page.rotation(),
+        return Ok(image::Page {
+            image: Image::jpeg(
+                Arc::from(scan.bytes()),
+                header.width,
+                header.height,
+                colour(header.colour),
+            ),
+            resolution,
+            turn: turn(page.rotation()),
         });
     }
     let composed = page.composed().map_err(|source| Error::Page {
@@ -319,62 +319,33 @@ fn image_of(
     })?;
     let encoding = encoding(number);
     let jpeg = encoder
-        .encode(&composed, quality, scan.resolution())
+        .encode(&composed, quality, resolution)
         .map_err(encoding)?;
-    let mut zlib = Encoder::new(Encoding::Zlib(Zlib(6)), Vec::new()).map_err(encoding)?;
-    zlib.write_all(&composed.samples).map_err(encoding)?;
-    let deflated = zlib.finish().map_err(encoding)?;
-    if deflated.len() <= jpeg.len() {
-        return Ok(Image {
-            size: (composed.width, composed.height),
-            space: space(composed.colour),
-            filter: "FlateDecode",
-            data: deflated,
-            rotation: Rotation::Upright,
-        });
-    }
-    let header = pixels::header("image/jpeg", &jpeg).map_err(|source| Error::Page {
-        page: number,
-        source,
-    })?;
-    Ok(Image {
-        size: (composed.width, composed.height),
-        space: space(header.colour),
-        filter: "DCTDecode",
-        data: jpeg,
-        rotation: Rotation::Upright,
+    // The composed pixels are whole pixels of their colour: only zlib can
+    // refuse them.
+    let (width, height) = (composed.width, composed.height);
+    let samples = Image::samples(
+        width,
+        height,
+        colour(composed.colour),
+        &composed.samples,
+        None,
+    );
+    let deflated = samples.map_err(|source| encoding(io::Error::other(source)))?;
+    let image = if deflated.encoded_bytes() <= jpeg.len() {
+        deflated
+    } else {
+        let header = pixels::header("image/jpeg", &jpeg).map_err(|source| Error::Page {
+            page: number,
+            source,
+        })?;
+        Image::jpeg(Arc::from(jpeg), width, height, colour(header.colour))
+    };
+    Ok(image::Page {
+        image,
+        resolution,
+        turn: Turn::Upright,
     })
-}
-
-/// A writer that counts the bytes written, for the cross-reference table.
-struct Counted<'a> {
-    out: &'a mut dyn Write,
-    written: u64,
-    offsets: Vec<u64>,
-}
-
-impl Counted<'_> {
-    /// `bytes` written.
-    fn write(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        self.out.write_all(bytes).map_err(Error::Write)?;
-        self.written += u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-        Ok(())
-    }
-
-    /// Object `number` begun, its offset noted.
-    fn begin(&mut self, number: usize, dictionary: &str) -> Result<(), Error> {
-        // Objects are begun in their numbers' order, so the offset of
-        // object `number` is the `number`th noted.
-        self.offsets.push(self.written);
-        self.write(format!("{number} 0 obj\n{dictionary}").as_bytes())
-    }
-}
-
-/// A length in pixels at `resolution` as points, a seventy-second of an
-/// inch, to the hundredth.
-fn points(pixels: u32, resolution: u32) -> String {
-    let hundredths = (u64::from(pixels) * 7200 + u64::from(resolution) / 2) / u64::from(resolution);
-    format!("{}.{:02}", hundredths / 100, hundredths % 100)
 }
 
 /// `pages` as one PDF written to `out`.
@@ -391,82 +362,24 @@ pub fn pdf(
     if pages.is_empty() {
         return Err(Error::Empty);
     }
-    let mut file = Counted {
-        out,
-        written: 0,
-        offsets: Vec::new(),
+    let pages = pages
+        .iter()
+        .enumerate()
+        .map(|(index, page)| pdf_page(page, index + 1, saving.quality, encoder))
+        .collect::<Result<Vec<_>, _>>()?;
+    let document = ImageDocument {
+        pages,
+        information: Information {
+            title: None,
+            creator: CREATOR.to_owned(),
+            created: saving.created,
+        },
     };
-    // The header, and a comment of bytes above 127 that marks the file
-    // binary, as the standard recommends.
-    file.write(b"%PDF-1.3\n%\xe2\xe3\xcf\xd3\n")?;
-    file.begin(1, "<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")?;
-    let kids = (0..pages.len())
-        .map(|index| format!("{} 0 R", 4 + 3 * index))
-        .collect::<Vec<_>>()
-        .join(" ");
-    file.begin(
-        2,
-        &format!(
-            "<< /Type /Pages /Kids [{kids}] /Count {} >>\nendobj\n",
-            pages.len()
-        ),
-    )?;
-    let created = saving.created.pdf();
-    file.begin(
-        3,
-        &format!(
-            "<< /Creator (atomos Document Scanner) /Producer (atomos Document Scanner) /CreationDate ({created}) /ModDate ({created}) >>\nendobj\n"
-        ),
-    )?;
-    for (index, page) in pages.iter().enumerate() {
-        let number = 4 + 3 * index;
-        let image = image_of(page, index + 1, saving.quality, encoder)?;
-        let resolution = page.scan().resolution();
-        let (width, height) = (
-            points(image.size.0, resolution),
-            points(image.size.1, resolution),
-        );
-        file.begin(
-            number,
-            &format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Rotate {} /Resources << /XObject << /Im{index} {} 0 R >> >> /Contents {} 0 R >>\nendobj\n",
-                image.rotation.degrees(),
-                number + 2,
-                number + 1,
-            ),
-        )?;
-        let content = format!("q\n{width} 0 0 {height} 0 0 cm\n/Im{index} Do\nQ\n");
-        file.begin(
-            number + 1,
-            &format!(
-                "<< /Length {} >>\nstream\n{content}endstream\nendobj\n",
-                content.len()
-            ),
-        )?;
-        file.begin(
-            number + 2,
-            &format!(
-                "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /{} /BitsPerComponent 8 /Filter /{} /Length {} >>\nstream\n",
-                image.size.0,
-                image.size.1,
-                image.space,
-                image.filter,
-                image.data.len(),
-            ),
-        )?;
-        file.write(&image.data)?;
-        file.write(b"\nendstream\nendobj\n")?;
-    }
-    let start = file.written;
-    let mut table = format!("xref\n0 {}\n0000000000 65535 f \n", file.offsets.len() + 1);
-    for offset in &file.offsets {
-        let _ = writeln!(table, "{offset:010} 00000 n ");
-    }
-    let identifier = hex::encode_upper(saving.identifier);
-    let _ = write!(
-        table,
-        "trailer\n<< /Size {} /Root 1 0 R /Info 3 0 R /ID [<{identifier}> <{identifier}>] >>\nstartxref\n{start}\n%%EOF\n",
-        file.offsets.len() + 1,
-    );
-    file.write(table.as_bytes())
+    // The file was made here, from pages this program decoded: read again
+    // in this process, held to no budget but the reader's limits.
+    let reopen = InProcess {
+        budget: Limits::UNLIMITED,
+    };
+    let written = image::write(&document, &reopen).map_err(Error::Pdf)?;
+    out.write_all(written.bytes.as_ref()).map_err(Error::Write)
 }

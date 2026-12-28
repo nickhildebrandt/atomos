@@ -55,7 +55,7 @@
 # subjects:	owner: crate
 PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-ccitt,atomos-document-scanner,atomos-jbig2,atomos-jpeg2000,atomos-openraster,atomos-pdf-lab,atomos-qr	decision 0247: the decode helper decodes a picture in a confined process of its own
 JPEG	atomos-jpeg	reads	zune-jpeg	decode_jpeg	decisions 0247 and 0254 as amended 2026-12-26: one JPEG decoder, a library the decode helper decodes a picture with in its confined process and the PDF engine an image with, so that neither links the other
-ICC profiles	atomos-colour	reads	moxcms	read_icc_profile	tests: atomos-paint,atomos-picture-loader	decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper
+ICC profiles	atomos-colour	reads and writes	moxcms	read_icc_profile	tests: atomos-paint,atomos-picture-loader	decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper
 PNG's framing	atomos-png	reads and writes	-	read_png	decision 0251: one reader of a PNG's framing
 the append form of a program's state	atomos-append	reads and writes	-	read_appended	CONTRIBUTING §5d rule 52: one crate frames, reads, appends and cuts every log of a program's state, its records framed by their length and CRC-32C
 a picture's metadata	atomos-metadata	reads and writes	-	read_picture_metadata	decision 0233: one metadata reader, run in the decode helper
@@ -129,3 +129,4 @@ bzip2 written	atomos-archive-encoder	writes	bzip2	-	standard: bzip2's file forma
 Brotli	atomos-archive-decoder	reads	brotli-decompressor	decode_brotli	foreign: brotli	standard: RFC 7932	decision 0254 and roadmap M0.317 (coretech-r10 Z-4): Brotli decoded by the one bounded decoder, the PDF engine's BrotliDecode and the website's copies alike
 Brotli written	atomos-archive-encoder	writes	brotli	-	standard: RFC 7932	decision 0237 and roadmap M0.317 (coretech-r10 Z-5): the website precompressed with Brotli, written by the one encoder
 LZW	atomos-archive-decoder	reads	-	decode_lzw	standard: Welch's LZW (1984), as ISO 32000-2 section 7.4.4.2 parameterises it for LZWDecode	decision 0254 and roadmap M0.317 (coretech-r4): pdf-syntax's LZW, the one LZW, parameterised by what its formats differ in
+PDF	atomos-pdf-write	writes	-	apply_pdf_overlay	decision 0254 section 6: the one PDF writer, every object of every file atomos writes as PDF written and proven by it
