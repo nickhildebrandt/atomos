@@ -21,10 +21,12 @@ use atomos_dns::message::{
     RCODE_FORMERR, Record, TYPE_A,
 };
 use atomos_dns_exchange::{Answer, Unanswered, ask, ask_on, ask_over_tcp};
+use atomos_testkit::timeout::Timeout;
 
-/// How long an exchange with a server that answers may take: far longer
-/// than the loopback needs, as it ends at the answer.
-const PATIENCE: Duration = Duration::from_secs(30);
+/// How long an exchange with a server that answers may take: a server of
+/// the test's own answering ([`Timeout::Answer`]), far longer than the
+/// loopback needs, as it ends at the answer.
+const PATIENCE: Duration = Timeout::Answer.duration();
 
 /// How long an exchange with a server that never answers is given: short,
 /// as each such test waits all of it.

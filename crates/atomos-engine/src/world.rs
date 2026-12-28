@@ -35,7 +35,6 @@ use atomos_config::expectations::world::CLOCKS;
 /// The names the claims ask about, and what the world answers each with:
 /// the claims' own, so that what they ask and what answers are one list.
 use atomos_config::expectations::world::NAMES;
-use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::tls::trust::Hashed;
@@ -420,8 +419,8 @@ fn anchored(key: &Key) -> String {
     )
 }
 
-/// What OpenSSL could not do, while doing `what`.
-fn failed(what: &'static str) -> impl Fn(Refused) -> Error {
+/// What OpenSSL, or the DNS codec, could not do, while doing `what`.
+fn failed<E: std::fmt::Display>(what: &'static str) -> impl Fn(E) -> Error {
     move |error| Error {
         what,
         why: error.to_string(),
