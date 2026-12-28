@@ -75,7 +75,7 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         ("desk", Some("52:54:00:00:32:01"))
     );
     // Every machine on `lan` but the router, which answers it -- a class's
-    // device by the lease its own name is on -- and `uplink` is nobody's in
+    // machine by the lease its own name is on -- and `uplink` is nobody's in
     // the project.
     let named: Vec<(&str, Vec<String>)> = machines
         .iter()
@@ -127,7 +127,7 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
             && asked.contains("for d in 'lan';"),
         "{argv:?}"
     );
-    // A class's device asks by the name it made itself at boot, as its
+    // A class's machine asks by the name it made itself at boot, as its
     // lease's name is answered: qualified with the network's own domain
     // alone (decision 0076), which the router tells it.
     assert_eq!(
@@ -381,7 +381,7 @@ fn the_wires_claim_names_the_resolver_of_the_project_s_machine_that_runs_a_netwo
     // and the claim of its wires names that address -- nobody's else.
     // Technique: equivalence partitioning of the office's machines -- the
     // router, which runs `lan` and joins `uplink`, nobody's in the project;
-    // a server at a fixed address and a desk by DHCP on `lan` -- and a
+    // a server at a static address and a desk by DHCP on `lan` -- and a
     // breaker: the server's network run by a router of no project of its
     // (oracle: the project's derivation, `networks.named_by`).
     use atomos_config::expectations::traffic::{CLAIM, NamesAsked};

@@ -21,7 +21,7 @@ pub struct Settings {
     /// The project the machine is of.
     pub project: String,
     /// The machine, as the project names it: the class's name for each of a
-    /// class's devices, which run one image.
+    /// class's machines, which run one image.
     pub machine: String,
     /// The site's cluster this machine is a server of, by its name: each
     /// of its members holds a voter of its etcd (decision 0148), and a

@@ -37,7 +37,7 @@
 //! where the test started early enough, the stage's deadline the backstop
 //! ([`bounds_of`]); and more again where a person asks a stage for more
 //! work ([`Work`]).
-//! Replayed over the 5 608 stage runs the build machines recorded from
+//! Replayed over the 5 608 stage runs the build hosts recorded from
 //! 2026-12-20 to 2026-12-22, these bounds would have ended none of them,
 //! the least room a passing run had 2.1 times its time ([measurement
 //! 0194]).
@@ -426,7 +426,7 @@ impl Work {
 }
 
 /// The bounds a job of `stage` is held between, for the `work` asked: each
-/// stage's own, sized from what it took on the build machines
+/// stage's own, sized from what it took on the build hosts
 /// ([measurement 0194]) -- the floor about twice the slowest passing run
 /// measured anywhere, so that a slow run after five fast ones is never
 /// ended; the bound of the never measured about three times it.

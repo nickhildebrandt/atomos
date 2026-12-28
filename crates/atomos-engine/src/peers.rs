@@ -7,7 +7,7 @@
 //! machine is reached may have changed while the key has not.
 //!
 //! **Where it reaches the machine** is the instance's `domain`, which `dyndns`
-//! keeps pointing here, else the exposed network's fixed address; a
+//! keeps pointing here, else the exposed network's static address; a
 //! configuration with neither is refused before anything is built.
 //!
 //! **Split**: the network the device joins goes through the tunnel, and every
@@ -235,7 +235,7 @@ mod tests {
         atomos_config::recommended::on(blocks, source).expect("the machine assembles")
     }
 
-    /// [`SOURCE`] at a fixed address on the exposed network.
+    /// [`SOURCE`] at a static address on the exposed network.
     fn fixed() -> String {
         SOURCE.replace(
             "  - network: external\n",
@@ -246,7 +246,7 @@ mod tests {
     #[test]
     fn a_device_is_pointed_at_the_fixed_address_past_a_domain_for_inside() {
         // A domain set aside for inside, which nothing on the internet
-        // answers: at the exposed network's fixed address instead.
+        // answers: at the exposed network's static address instead.
         let inside = on(
             &PROJECT.replace("domain: office.example.com\n", "domain: home.arpa\n"),
             &fixed(),
@@ -257,7 +257,7 @@ mod tests {
             written.contains("Endpoint = 203.0.113.7:51821\n"),
             "{written}"
         );
-        // A public domain beside the same fixed address: at the domain.
+        // A public domain beside the same static address: at the domain.
         let public = on(PROJECT, &fixed());
         let access = &public.wireguard[0];
         let written = file(&public, access, &access.peers.value[0], "a", "b").expect("a file");

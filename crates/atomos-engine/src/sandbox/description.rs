@@ -47,7 +47,7 @@ impl Description {
 }
 
 /// The limits of proc(5)'s `limits` the sandbox fixes; the others are the
-/// build machine's, and named as such (docs/build/sandbox.md).
+/// build host's, and named as such (docs/build/sandbox.md).
 const LIMITS: [&str; 6] = [
     "Max file size",
     "Max data size",
@@ -87,7 +87,7 @@ const STATUS: [&str; 8] = [
 /// it is set for the program it starts next (`exec`), which is the build's
 /// program: the probe reads them in the sandbox's last process before the
 /// first program, where a module's change of context at `execve(2)` is
-/// set. A build machine whose module confines a build otherwise --
+/// set. A build host whose module confines a build otherwise --
 /// `SELinux` that refuses memory both written and run, which a JIT's probe
 /// in a configuration tries -- describes another machine.
 const SECURITY: [(&str, &str); 4] = [
@@ -320,10 +320,10 @@ fn filtered(filter: &[atomos_syscall::seccomp::Instruction]) -> [u8; 32] {
 /// The mount table, each mount by where it is mounted: its file system's
 /// type and the mount's own options (`atomos_mounts`) -- never its ID, its
 /// device's numbers, its root, its source or its file system's options,
-/// which number and name what the build machine has (a tmpfs's `uid=` is
+/// which number and name what the build host has (a tmpfs's `uid=` is
 /// the builder's own ID outside) and say nothing of what a build sees
-/// there; and of the root, a bind of the build machine's directory, its
-/// options alone, never the build machine's file system. Sorted by where
+/// there; and of the root, a bind of the build host's directory, its
+/// options alone, never the build host's file system. Sorted by where
 /// they are mounted.
 pub(super) fn mounts(table: &[atomos_mounts::Mount]) -> Vec<(String, String)> {
     let mut mounts: Vec<(String, String)> = table
@@ -532,10 +532,10 @@ mod tests {
 
     /// Verifies: REQ-BUILD-724. Technique: partition -- two builders'
     /// mount tables that differ only by what numbers and names the build
-    /// machine's mounts (IDs, devices, roots, sources, a tmpfs's owner
+    /// host's mounts (IDs, devices, roots, sources, a tmpfs's owner
     /// outside, the root's file system), and one that differs by a mount's
     /// own option. Oracle: `proc_pid_mountinfo(5)`: those fields say where
-    /// on the build machine, the type and the mount's options what a build
+    /// on the build host, the type and the mount's options what a build
     /// sees.
     #[test]
     fn a_mount_is_described_by_what_a_build_sees_of_it() {
@@ -589,7 +589,7 @@ mod tests {
     /// read twice, and the view with one fixed variable or one instruction
     /// of the filter changed. Oracle: the description is read, not written:
     /// what does not change leaves it, what changes moves its digest. Read
-    /// here, outside a sandbox, the rest is the build machine's -- procfs's
+    /// here, outside a sandbox, the rest is the build host's -- procfs's
     /// files, whose load and time move by themselves, and its mounts and
     /// devices, which another program on it changes: only the parts the
     /// sandbox gives, the environment and the filter, are compared, and the

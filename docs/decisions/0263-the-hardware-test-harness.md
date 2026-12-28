@@ -1376,7 +1376,7 @@ Block headlessnode's review (roadmap
 [M22.467](../planning/roadmap.md), the coordinator's ruling of
 2026-12-26): the node the headless compositor tells its clients -- its
 render node, and `zwp_linux_dmabuf_v1` at version 5 with its feedback on
-it -- is asserted by no gate, since no build machine has a render node,
+it -- is asserted by no gate, since no build host has a render node,
 so the laptop's runs claim it now. **One claim the controller asks
 itself, as it asks the reboot**: `cargo xtask hardware headless --machine
 <user@host>`. No program of the harness's starts another (§3), and the

@@ -474,7 +474,7 @@ node's number, and only where a GPU's driver draws on it -- Mesa's
 answer is learned once a process, as the surfaceless display is first had
 and initialised: Mesa 25.0.7 forgets the display's device when the display
 is had and initialised again -- `eglQueryDisplayAttribEXT` then answers
-with no device and no error (measured on the build machines, block
+with no device and no error (measured on the build hosts, block
 headlessnode) -- and GR-1 already makes the surfaceless display one a
 process, never terminated. One precondition is added, held by a test that
 names it:

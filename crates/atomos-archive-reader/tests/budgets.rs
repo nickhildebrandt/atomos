@@ -738,7 +738,7 @@ fn compared(
 /// Its bound is one beyond any delay, rule 45's for a wait that only
 /// liveness bounds: no category of rule 35 names a test program run to its
 /// end, and a share's test runs from four to more than twenty minutes on a
-/// loaded build machine -- the extraction's took 382 to 704 s between its
+/// loaded build host -- the extraction's took 382 to 704 s between its
 /// quartiles held and up to 1326 s, unheld up to 1366 s, eight at once
 /// beside other lanes' work on 64 processors (measurement 0427) -- so it
 /// takes the longest, the acceptance run's three hours.

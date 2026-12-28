@@ -178,7 +178,7 @@ pub struct Scenario {
 /// (docs/boot/testd.md "What coming up took"). A guest's processor time is
 /// not proof against the host's load as a program's is: its kernel counts
 /// as busy the time its virtual processors were kept waiting, and an A/A
-/// run on a loaded build machine found it from 5.7 to 11.8 seconds
+/// run on a loaded build host found it from 5.7 to 11.8 seconds
 /// (measurement 0403). At this least change no split of those runs was
 /// found slower; the gate is coarse, and catches a start that grows by half
 /// or more, not by a tenth (0403: 216 of 1,848 splits at x1.5, every one

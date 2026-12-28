@@ -59,12 +59,12 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 WORK="${ATOMOS_PACKAGE_WORK:-$REPO_ROOT/target/package-check}"
 # mmdebstrap lays Debian 13 in under two minutes and apt installs lintian in
-# one, on the build machine (2026-12-13); a home line may take five times as
+# one, on the build host (2026-12-13); a home line may take five times as
 # long.
 MACHINE_WITHIN=1200
 # The second package compiles the programs a release ships anew: the whole
 # check, nine programs then, took under four minutes on half of the build
-# machine's cores (2026-12-13); a slower machine may take ten times as long.
+# host's cores (2026-12-13); a slower machine may take ten times as long.
 # The atomos Desktop's programs, six of them then, with atomos-manual-build,
 # compiled from nothing in 100 seconds on 32 cores of atomos-build3
 # (2026-12-21), well within it; the fifteen of the Desktop's part of the

@@ -139,7 +139,7 @@ fn placement_is_written_where_it_is_a_choice_over_every_count_and_kind() {
 
 /// Technique: equivalence partitioning of a written placement's invalid
 /// classes. Oracle: §4.3 -- a placement names machines that hold data,
-/// each once, one at least; a class's devices and a name no machine has
+/// each once, one at least; a class's machines and a name no machine has
 /// hold none.
 #[test]
 fn a_placement_names_machines_that_hold_data_each_once() {
@@ -158,7 +158,7 @@ fn a_placement_names_machines_that_hold_data_each_once() {
 }
 
 /// Technique: boundary -- no machine that may hold data. Oracle: rules.md,
-/// "Single machine or class": a class's devices have no identity to place
+/// "Single machine or class": a class's machines have no identity to place
 /// data on, so an entry of a project of classes alone is refused at its
 /// name.
 #[test]
@@ -291,7 +291,7 @@ fn a_workload_without_local_entries_is_spread() {
 
 /// Technique: equivalence partitioning of `instances` and pairs. Oracle:
 /// rules.md "Single machine or class" and the router pair's role -- a
-/// class's devices and a pair's members hold no workload's data, so a
+/// class's machines and a pair's members hold no workload's data, so a
 /// project of one single machine beside them places its data there as a
 /// consequence.
 #[test]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the renderer's tests share (§5d rule 30): a renderer on the
-//! surfaceless display -- Mesa's llvmpipe on the build machines (design
+//! surfaceless display -- Mesa's llvmpipe on the build hosts (design
 //! C5) --, scenes of one fragment or of a list of them, and the pixels a
 //! frame drew, read back and written as text for a golden picture.
 

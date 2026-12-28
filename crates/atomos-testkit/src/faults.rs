@@ -15,7 +15,7 @@
 //!   tree ([`holding`]), as they are in no line the test captured.
 //! - **No core to leave it in:** the test's process can dump no core
 //!   ([`cores_refused`]), so that a test that fails by a crash leaves no
-//!   secret it held on the build machine's disk.
+//!   secret it held on the build host's disk.
 //!
 //! A fault only code can make -- an error number at a call the world does
 //! not fail, a crash at a step of a durable write -- is no fault of this

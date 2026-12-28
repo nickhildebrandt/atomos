@@ -10,7 +10,7 @@
 //! settings are known when it is built: each wired network its file binds
 //! to no socket (Q-119) is on a card of its own, at the address
 //! [`atomos_settings::hardware_address`] derives from the project's, the
-//! machine's and the network's names. A class's devices are told apart by
+//! machine's and the network's names. A class's machines are told apart by
 //! whoever makes each, never by its image (rule 4), so a class derives
 //! none; nor does a machine whose every network its file binds. A wireless
 //! network is joined by a radio, whose address is its maker's and no
