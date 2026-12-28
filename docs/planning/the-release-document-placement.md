@@ -147,7 +147,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M8.33: Setup checks wireless card and firmware
 - M8.35: Fallback menu entry for previous loader
 - M8.40: Hardware record hold-and-report for unknown devices
-- M9.9: Firmware updates via LVFS mirror, waves by model
 - M9.31: Build capacity reserves; physical security of plane machines
 - M9.35: Build and test placement on pools
 - M9.66: Delivery-side hardware-fit check
@@ -829,7 +828,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M9.1: A/B slots with dm-verity, automatic rollback
 - M9.5: Machines fetch or receive pushes; receiver mTLS
 - M9.6: Transparency log; inclusion proofs; key rollover
-- M9.9: Firmware updates via LVFS mirror, waves by model
 - M9.15: CVE watch: daily SBOM check, rebuild, rollout
 - M9.19: Boot assessment and TPM-anchored minimum version
 - M9.20: Orchestrated update waves with representative canary and automatic halt
