@@ -1197,7 +1197,8 @@ accepting socket, the commands, the deadlines, the targets and the drop-ins
 in the unit module's own sources (`src/systemd/accepting.rs`, `commands.rs`,
 `timers.rs`, `targets.rs`, `drop_ins.rs`, `mod.rs`), those of the memory's bounds in
 `crates/atomos-modules/tests/systemd_bounds.rs`, those of who a
-service runs as in `crates/atomos-modules/tests/systemd_users.rs`, and those
+service runs as in `crates/atomos-modules/tests/systemd_users.rs`, those of a mount's unit
+in `crates/atomos-modules/tests/systemd_mounts.rs`, and those
 of a dataset's mount in
 `crates/atomos-modules/tests/systemd_datasets.rs`, those of the closed list
 of exceptions in `crates/atomos-modules/tests/systemd_exceptions.rs`, and

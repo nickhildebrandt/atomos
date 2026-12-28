@@ -716,6 +716,7 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
             start_before: &[],
             reloaded: &[],
             reload_cleared: true,
+            logs: None,
         },
     )?;
     // Its own user, which its hardening runs it as with the two capabilities

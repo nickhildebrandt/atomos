@@ -49,6 +49,7 @@ use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_confinement::layers::{self, Confinement};
 use atomos_dhcp::message::HardwareAddress;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::intrusion_detection::{
     INTRUSION_DETECTION_CONNECTION_FAILED, INTRUSION_DETECTION_COUNTS_UNTAKEN,
     INTRUSION_DETECTION_MISPLACED, INTRUSION_DETECTION_SOCKET_UNREAD,
@@ -56,7 +57,7 @@ use atomos_journal::message::intrusion_detection::{
     INTRUSION_DETECTION_UNSERVED, INTRUSION_DETECTION_WATCHING, ROGUE_DHCP_SERVER,
     ROGUE_DHCP_SERVER_CLEARED, ROGUE_IPV6_ROUTER, ROGUE_IPV6_ROUTER_CLEARED,
 };
-use atomos_journal::message::{PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
+use atomos_journal::message::{NETWORK, PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
 use atomos_journal::{Journal, Priority, Stream, System};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::packet::set_packet_auxdata;
@@ -75,9 +76,6 @@ use crate::decode::link::{Evidence, Role};
 use crate::engine::{Engine, Limits};
 use crate::network::{NetworkId, Networks};
 use crate::servers::{Change, MOST_SERVERS, Servers};
-
-/// The field naming the network a finding is of.
-pub const NETWORK: FieldName = FieldName::new("ATOMOS_NETWORK");
 
 /// The field naming the router's socket a server was seen on.
 pub const SOCKET: FieldName = FieldName::new("ATOMOS_SOCKET");
@@ -564,10 +562,10 @@ fn say(change: &Change, networks: &Networks, journal: &mut dyn atomos_journal::J
                 finding = role.finding(),
             );
             let fields = [
-                (NETWORK, network.as_str()),
-                (SOCKET, socket.as_str()),
-                (PEER_ADDRESS, address.as_str()),
-                (field, hardware.as_str()),
+                Field::new(NETWORK, &Personal(network.as_str())),
+                Field::new(SOCKET, &Technical(&socket)),
+                Field::new(PEER_ADDRESS, &Personal(address.as_str())),
+                Field::new(field, &Personal(hardware.as_str())),
             ];
             journal.record(&Entry::new(Priority::Warning, message, &text).with(&fields));
         }
@@ -584,7 +582,10 @@ fn say(change: &Change, networks: &Networks, journal: &mut dyn atomos_journal::J
                  of these runs out -- a device forging its addresses, most likely",
                 finding = role.finding(),
             );
-            let fields = [(NETWORK, network.as_str()), (SOCKET, socket.as_str())];
+            let fields = [
+                Field::new(NETWORK, &Personal(network.as_str())),
+                Field::new(SOCKET, &Technical(&socket)),
+            ];
             journal.record(&Entry::new(Priority::Warning, message, &text).with(&fields));
         }
         Change::Cleared {
@@ -604,8 +605,12 @@ fn say(change: &Change, networks: &Networks, journal: &mut dyn atomos_journal::J
                 finding = role.finding(),
             );
             let partner = partner.map(|partner| partner.to_string());
-            let mut fields = vec![(NETWORK, network.as_str())];
-            fields.extend(partner.as_deref().map(|partner| (PEER_ADDRESS, partner)));
+            let mut fields = vec![Field::new(NETWORK, &Personal(network.as_str()))];
+            fields.extend(
+                partner
+                    .as_deref()
+                    .map(|partner| Field::new(PEER_ADDRESS, &Personal(partner))),
+            );
             journal.record(&Entry::new(Priority::Notice, message, &text).with(&fields));
         }
     }

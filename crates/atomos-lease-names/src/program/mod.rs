@@ -30,11 +30,13 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::lease_names::{
     LEASE_NAME_REFUSED, LEASE_NAMES_ANSWERED, LEASE_NAMES_NETWORK_UNREAD, LEASE_NAMES_NOT_ASKED,
     LEASE_NAMES_NOT_FOLLOWED, LEASE_NAMES_NOT_KEPT, LEASE_NAMES_RESOLVER_NOT_TOLD,
     LEASE_NAMES_TOLD_FORGOTTEN,
 };
+use atomos_journal::message::{PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
 use atomos_lease_names_definition::{self as names, Names};
@@ -48,12 +50,6 @@ use crate::told;
 
 /// The field a refusal's name is in.
 const NAME: FieldName = FieldName::new("ATOMOS_LEASE_NAME");
-
-/// The field the hardware address that asked is in.
-const HARDWARE: FieldName = FieldName::new("ATOMOS_HARDWARE");
-
-/// The field the address leased is in.
-const ADDRESS: FieldName = FieldName::new("ATOMOS_ADDRESS");
 
 /// The field why is in.
 const REASON: FieldName = FieldName::new("ATOMOS_REASON");
@@ -358,7 +354,10 @@ fn read(
 }
 
 /// `refusal` said, at warning, as the catalogue's message: the client's
-/// name, hardware address and address in their fields alone, the text
+/// name, hardware address and address in their fields alone, each a datum
+/// of a person's -- the addresses as every program names a device on a
+/// network the machine is on ([`PEER_HARDWARE_ADDRESS`], [`PEER_ADDRESS`])
+/// --, the text
 /// naming the refusal's kind and nothing of the client, as a record's text
 /// never names what its fields carry of a person (coretech-r48 L-10).
 fn refused(journal: &mut dyn Journal, refusal: &Refusal) {
@@ -373,10 +372,10 @@ fn refused(journal: &mut dyn Journal, refusal: &Refusal) {
         refusal.reason.said()
     );
     let fields = [
-        (NAME, name.as_str()),
-        (HARDWARE, hardware.as_str()),
-        (ADDRESS, address.as_str()),
-        (REASON, refusal.reason.word()),
+        Field::new(NAME, &Personal(name.as_str())),
+        Field::new(PEER_HARDWARE_ADDRESS, &Personal(hardware.as_str())),
+        Field::new(PEER_ADDRESS, &Personal(address.as_str())),
+        Field::new(REASON, &Technical(refusal.reason.word())),
     ];
     journal.record(&Entry::new(Priority::Warning, &LEASE_NAME_REFUSED, &text).with(&fields));
 }

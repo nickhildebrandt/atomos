@@ -27,23 +27,48 @@ messages! {
         finding: None,
     };
 
-    /// A program's journal on a socket it was handed dropped the entries
-    /// its full socket did not take: [`crate::System::on`].
+    /// A sender that does not wait dropped the entries journald's full
+    /// socket did not take, and counted them: a socket the program was
+    /// handed ([`crate::System::on`]), its debug entries (decision 0352), or
+    /// a thread that must never wait ([`crate::System::unwaiting`]).
     ENTRIES_DROPPED = Message {
         id: 0x9df2_db74_848d_49f1_b98f_238b_5180_b9e6,
         name: "entries-dropped",
         subject: "Entries dropped at journald's full socket",
-        explanation: "The program says its entries on a socket to journald that \
-                      never waits, so that its work -- reading a network's \
-                      frames, say -- is never held up by the journal. For a \
-                      while journald took none, its socket full, and the \
-                      program dropped what it said meanwhile, counted: the entry \
-                      says how many. journald was busy or restarting, or the \
-                      program said more than journald writes in the time.",
+        explanation: "The program sends entries to journald without waiting, \
+                      so that its work is never held up by the journal: every \
+                      entry on a socket it was handed -- reading a network's \
+                      frames, say --, its debug entries, or every entry of a \
+                      thread whose deadline does not allow it to wait, such as \
+                      the compositor's frame. For a while journald took none, \
+                      its socket full, and the program dropped what it sent \
+                      meanwhile, counted: ATOMOS_DROPPED says how many. journald \
+                      was busy or restarting, or the program said more than \
+                      journald writes in the time. An entry longer than the \
+                      socket takes is not dropped but cut, and says so.",
         remedy: "Read journald's own entries (systemd-journald.service) of the \
                  same moment, and the program's entries before this one: what \
                  was dropped is not said again. Where it comes often, report \
                  it with those entries.",
+        finding: None,
+    };
+
+    /// A program whose detail the image raises says so once, at debug, as
+    /// its journal is made (decision 0352): its first entry in the
+    /// diagnostic record, which the claim that the detail reaches every
+    /// component reads.
+    DETAIL_RAISED = Message {
+        id: 0x835d_4d3e_00c0_4f1d_887a_c290_16e8_7dec,
+        name: "detail-raised",
+        subject: "The program says its debug entries",
+        explanation: "The machine's image raises the detail of the component this \
+                      program is part of (its diagnostics block), and the program \
+                      says its debug entries into the diagnostic record until the \
+                      day ATOMOS_DIAGNOSTICS_EXPIRES names, or for this run alone \
+                      where systemd raised it after a failure and no day is \
+                      named. Said once, as the program's journal is made.",
+        remedy: "Nothing, while somebody looks for a fault on purpose. Once it is \
+                 found, roll out the image without the diagnostics block.",
         finding: None,
     };
 

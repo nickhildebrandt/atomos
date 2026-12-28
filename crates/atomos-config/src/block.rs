@@ -136,6 +136,9 @@ blocks! {
         |config| config.desktop.as_ref();
     /// Who logs in over SSH, and how.
     Ssh: "ssh" of "ssh", crate::schema::Ssh, |config| config.ssh.as_ref();
+    /// Whose detail the machine raises.
+    Diagnostics: "diagnostics" of "journal",
+        Spanned<crate::schema::diagnostics::Diagnostics>, |config| config.diagnostics.as_ref();
     /// The machine's `WireGuard` networks.
     Wireguard: "wireguard" of "wireguard", Vec<crate::schema::wireguard::WireGuard>,
         |config| Some(&config.wireguard);
