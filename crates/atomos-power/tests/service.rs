@@ -121,7 +121,13 @@ fn written(root: &Path) -> Written {
 /// logind's record of the person's desktop session `c1` on the first seat,
 /// opened at the machine, in `state`.
 fn desktop(state: &str) -> String {
-    format!("CLASS=user\nSERVICE=atomos-desktop\nLEADER=7\nSTATE={state}\nSEAT=seat0\nREMOTE=0\n")
+    seated("seat0", state)
+}
+
+/// logind's record of a desktop session on `seat`, opened at the machine,
+/// in `state`.
+fn seated(seat: &str, state: &str) -> String {
+    format!("CLASS=user\nSERVICE=atomos-desktop\nLEADER=7\nSTATE={state}\nSEAT={seat}\nREMOTE=0\n")
 }
 
 /// The test's process, the service's every caller, put in the group
@@ -686,6 +692,82 @@ fn the_person_s_session_from_afar_and_a_job_of_cron_s_are_refused_a_change() {
                 "{why}: {journal}"
             );
         }
+    }
+}
+
+/// Verifies: REQ-PERM-149, REQ-PERM-170. Technique: partition. Oracle: specification.
+///
+/// The person in front of any seat changes the profile -- the second seat
+/// as the first, while another person sits in front of the first --, and a
+/// person behind at either seat, their session switched away from, may
+/// read and not change (decision 0202 as amended 2026-12-23 and 2026-12-28:
+/// a person at the second seat is as present as one at the first, the
+/// coordinator's ruling): the test's process in its desktop session, whose
+/// record is moved between the seats and the foreground, judged by
+/// logind's records (systemd 263).
+#[test]
+fn the_person_in_front_of_any_seat_changes_and_one_behind_at_either_does_not() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let root = service.root.path();
+    let user = uid(root);
+    // Another person in front of the first seat.
+    atomos_testkit::peers::session(
+        &written(root),
+        "c2",
+        user.wrapping_add(1),
+        &seated("seat0", "active"),
+        &[],
+    );
+    let seats = [
+        ("seat1", "active", true),
+        ("seat1", "online", false),
+        ("seat0", "online", false),
+        ("seat0", "active", true),
+    ];
+    let mut client = service.client();
+    let mut chosen = "balanced";
+    for (seat, held, admitted) in seats {
+        atomos_testkit::peers::session(
+            &written(root),
+            "c1",
+            user,
+            &seated(seat, held),
+            &[std::process::id()],
+        );
+        let wanted = if chosen == "performance" {
+            "power-saver"
+        } else {
+            "performance"
+        };
+        let reply = asked(
+            &mut client,
+            &call("SetProfile", &json!({"profile": wanted}), false),
+        );
+        if admitted || user == 0 {
+            assert_eq!(reply, Reply::new(Map::new()), "{seat} {held}");
+            chosen = wanted;
+        } else {
+            assert_eq!(
+                reply.error.as_deref(),
+                Some("org.varlink.service.PermissionDenied"),
+                "{seat} {held}"
+            );
+        }
+        assert_eq!(
+            state(&asked(&mut client, &call("GetState", &json!({}), false)))["profile"],
+            chosen,
+            "{seat} {held}"
+        );
+    }
+    let (_, journal) = service.stopped();
+    if user != 0 {
+        // Said with why: nobody of the person's in front.
+        let refused = format!(
+            "a change of uid {user} was refused: process {} of user {user} is admitted by none \
+             of the rules: not user 0; no session of user {user}'s is in front of a seat",
+            std::process::id()
+        );
+        assert!(journal.contains(&refused), "{journal}");
     }
 }
 
