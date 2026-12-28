@@ -29,6 +29,9 @@ name = "isolation"
 # unpacked by the one bounded decoder (roadmap M4.80), by Debian's libzstd
 # and liblzma (decision 0039).
 atomos-archive-decoder = { workspace = true }
+# What a family's numbers measure, written as its metric's unit in UCUM's
+# spelling (decision 0324 as amended on 2026-12-27).
+atomos-catalogue = { workspace = true }
 # The certificate the machine shows the receiver, issued by the internal CA
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
