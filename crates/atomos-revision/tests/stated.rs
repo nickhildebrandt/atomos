@@ -2,7 +2,7 @@
 
 //! What a revision stated makes the build script of atomos-version say
 //! (decision 0068): the statement read both or neither, the toolchain
-//! beside it (Q-328, roadmap M2.7), and the five lines it says to Cargo -- one line each, nothing in them but what was
+//! beside it (Q-328, roadmap M2.7), and the four lines it says to Cargo -- one line each, nothing in them but what was
 //! stated.
 
 use atomos_revision::{BuiltFrom, Error, Statement, stated};
@@ -32,17 +32,12 @@ fn a_revision_stated_whole_is_said_whole() {
         built_from.commit().map(ToString::to_string),
         Some(NAME.to_owned())
     );
-    assert_eq!(
-        built_from.date().map(ToString::to_string),
-        Some("2026-12-13".to_owned())
-    );
     assert_eq!(stated.toolchain, None);
     assert_eq!(
         stated.directives("0.1.0"),
         [
             format!("cargo:rustc-env=ATOMOS_VERSION_STATED=0.1.0 ({NAME} 2026-12-13)"),
             format!("cargo:rustc-env=ATOMOS_VERSION_COMMIT={NAME}"),
-            "cargo:rustc-env=ATOMOS_VERSION_DAY=2026-12-13".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_RELEASE=".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_COMMIT=".to_owned(),
         ]
@@ -69,7 +64,7 @@ fn a_dirty_tree_is_said_with_its_commit() {
 /// Verifies: REQ-BUILD-707. Technique: equivalence partitioning over what
 /// is stated beside the compiler -- a dirty revision, nothing. Oracle:
 /// Q-328 and decision 0068 -- the compiler is a fact of its own, said to
-/// Cargo in two lines of its own beside the revision's three, and in no
+/// Cargo in two lines of its own beside the revision's two, and in no
 /// program's `--version`.
 #[test]
 fn the_toolchain_is_said_beside_the_revision_and_not_in_its_line() {
@@ -91,7 +86,6 @@ fn the_toolchain_is_said_beside_the_revision_and_not_in_its_line() {
         [
             format!("cargo:rustc-env=ATOMOS_VERSION_STATED=0.1.0 ({dirty} 2026-12-13)"),
             format!("cargo:rustc-env=ATOMOS_VERSION_COMMIT={dirty}"),
-            "cargo:rustc-env=ATOMOS_VERSION_DAY=2026-12-13".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_RELEASE=1.101.0".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_COMMIT=0123456789abcdef0123456789abcdef01234567"
                 .to_owned(),
@@ -156,13 +150,11 @@ fn nothing_stated_is_unknown_and_the_version_is_said_all_the_same() {
     let built_from = &stated.built_from;
     assert_eq!(built_from, &BuiltFrom::Unknown);
     assert_eq!(built_from.commit(), None);
-    assert_eq!(built_from.date(), None);
     assert_eq!(
         stated.directives("0.1.0"),
         [
             "cargo:rustc-env=ATOMOS_VERSION_STATED=0.1.0 (unknown)".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_COMMIT=".to_owned(),
-            "cargo:rustc-env=ATOMOS_VERSION_DAY=".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_RELEASE=".to_owned(),
             "cargo:rustc-env=ATOMOS_VERSION_TOOLCHAIN_COMMIT=".to_owned(),
         ]

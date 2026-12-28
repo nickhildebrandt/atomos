@@ -9,10 +9,9 @@
 //! The commands that are not for people, hidden from `--help`, have none.
 //!
 //! The help is the program's: what a page says, `atomos <command> --help`
-//! says, in the same words. And [`missing`] holds both outputs to the
-//! grammar: every command a page and a manual page, every option on both --
-//! the manual pages as `atomos __manual` writes them, by
-//! `atomos_cli::man`.
+//! says, in the same words. And [`missing`] holds the pages to the grammar:
+//! every command a page, every option on its page. atomos has no manual
+//! pages: the manual and `--help` are its help (D-20261227-1912-7).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -126,12 +125,11 @@ fn page(words: &[String], command: &Command) -> String {
         }
     }
 
-    let _ = writeln!(page, "## See also\n");
     if words.len() > 1 {
         let parent = &words[..words.len() - 1];
+        let _ = writeln!(page, "## See also\n");
         let _ = writeln!(page, "- [`{}`]({}.md)", parent.join(" "), page_name(parent));
     }
-    let _ = writeln!(page, "- the manual page, `man {}`", page_name(words));
     page
 }
 
@@ -231,69 +229,43 @@ fn escaped(text: &str) -> String {
 }
 
 /// What the generated reference leaves out of the grammar: a command with
-/// no page or no manual page, an option or an argument missing from either
-/// -- a line each.
-pub(super) fn missing(
-    grammar: &Command,
-    pages: &BTreeMap<String, Generated>,
-    manuals: &BTreeMap<String, Vec<u8>>,
-) -> Vec<String> {
+/// no page, an option or an argument missing from its page -- a line each.
+pub(super) fn missing(grammar: &Command, pages: &BTreeMap<String, Generated>) -> Vec<String> {
     let mut found = Vec::new();
     for (words, command) in documented(grammar) {
         let name = page_name(&words);
-        let page = pages
-            .get(&format!("reference/commands/{name}.md"))
-            .map(|page| page.content.as_str());
-        let manual = manuals
-            .get(&format!("{name}.1"))
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned());
-        if page.is_none() {
+        let Some(page) = pages.get(&format!("reference/commands/{name}.md")) else {
             found.push(format!(
                 "`{}` has no page in the command reference",
                 words.join(" ")
             ));
-        }
-        if manual.is_none() {
-            found.push(format!(
-                "`{}` has no manual page, {name}(1)",
-                words.join(" ")
-            ));
-        }
+            continue;
+        };
         for argument in listed(&command) {
-            let (in_page, in_manual) = match (argument.get_long(), argument.is_positional()) {
-                (Some(long), _) => (
-                    format!("`--{long}`"),
-                    format!("\\-\\-{}", long.replace('-', "\\-")),
-                ),
+            let written = match (argument.get_long(), argument.is_positional()) {
+                (Some(long), _) => format!("`--{long}`"),
                 (None, true) => {
                     // Unnamed, the reference writes its id as clap's help
-                    // does, in capitals, and clap_mangen as it is.
+                    // does, in capitals.
                     let named = argument
                         .get_value_names()
                         .and_then(|names| names.first().map(ToString::to_string));
-                    let id = argument.get_id().as_str();
-                    (
-                        format!("<{}>", named.clone().unwrap_or_else(|| id.to_uppercase())),
-                        named.unwrap_or_else(|| id.to_owned()),
+                    format!(
+                        "<{}>",
+                        named.unwrap_or_else(|| argument.get_id().as_str().to_uppercase())
                     )
                 }
                 (None, false) => {
                     let short = argument.get_short().map_or_default(String::from);
-                    (format!("`-{short}`"), format!("\\-{short}"))
+                    format!("`-{short}`")
                 }
             };
-            let id = argument.get_id().as_str();
-            if page.is_some_and(|page| !page.contains(&in_page)) {
+            if !page.content.contains(&written) {
                 found.push(format!(
-                    "`{}`'s page does not list {id}, written {in_page}",
-                    words.join(" ")
+                    "`{}`'s page does not list {}, written {written}",
+                    words.join(" "),
+                    argument.get_id().as_str()
                 ));
-            }
-            if manual
-                .as_deref()
-                .is_some_and(|manual| !manual.contains(&in_manual))
-            {
-                found.push(format!("{name}(1) does not list {id}, written {in_manual}"));
             }
         }
     }
@@ -304,7 +276,6 @@ pub(super) fn missing(
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_cli::man;
     use clap::{Arg, ArgAction, Command};
 
     use super::{escaped, missing, pages};
@@ -349,22 +320,23 @@ mod tests {
     #[test]
     fn a_command_without_help_and_arguments_named_only_by_a_letter_or_a_position_are_found() {
         // No `about`, a positional with no value name, a flag with a letter
-        // alone: each as the reference and the manual page write it.
+        // alone: each as the reference writes it.
         let bare = Command::new("bare")
             .arg(Arg::new("thing"))
             .arg(Arg::new("quiet").short('q').action(ArgAction::SetTrue));
-        let written = pages(&bare);
+        let mut written = pages(&bare);
         let page = &written["reference/commands/bare.md"].content;
         assert!(page.starts_with("# `bare`\n\n## Synopsis\n"), "{page}");
-        let manuals = man::pages(&bare, "0.1.0", "2026-12-13");
-        assert_eq!(missing(&bare, &written, &manuals), Vec::<String>::new());
-        let mut without = manuals.clone();
-        without.insert("bare.1".into(), b".TH BARE 1\n".to_vec());
+        assert_eq!(missing(&bare, &written), Vec::<String>::new());
+        let page = written
+            .get_mut("reference/commands/bare.md")
+            .expect("a page");
+        page.content = page.content.replace("<THING>", "").replace("`-q`", "");
         assert_eq!(
-            missing(&bare, &written, &without),
+            missing(&bare, &written),
             [
-                "bare(1) does not list thing, written thing",
-                "bare(1) does not list quiet, written \\-q",
+                "`bare`'s page does not list thing, written <THING>",
+                "`bare`'s page does not list quiet, written `-q`",
             ]
         );
     }
@@ -411,13 +383,39 @@ mod tests {
              set pppoe-isp --file -\n```\n\nPut a random secret of 48 letters and digits in the \
              vault.\n\n```text\n$ atomos vault set database-password --generate --length \
              48\n```\n\n## See also\n\n- [`atomos \
-             vault`](atomos-vault.md)\n- the manual page, `man atomos-vault-set`\n"
+             vault`](atomos-vault.md)\n"
         );
         let top = &pages(&grammar())["reference/commands/atomos.md"].content;
         assert!(
             top.contains("## Commands\n\n[`atomos vault`](atomos-vault.md)\n: Keep the secrets\n")
         );
         assert!(!top.contains("__sandbox"));
+    }
+
+    /// Verifies: REQ-DOCS-17. Technique: partition (the top page, under
+    /// no command, and a page under one). Oracle: decision 0071, amended
+    /// 2026-12-28 -- a page reads on at the command it is under, and atomos
+    /// has no manual page to name.
+    #[test]
+    fn a_page_reads_on_at_the_command_it_is_under_and_the_top_page_has_none_to_read_on_at() {
+        let pages = pages(&grammar());
+        let headings = |path: &str| -> Vec<String> {
+            pages[path]
+                .content
+                .lines()
+                .filter(|line| line.starts_with("## "))
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(
+            headings("reference/commands/atomos.md"),
+            ["## Synopsis", "## Options", "## Commands", "## Examples"]
+        );
+        assert!(
+            pages["reference/commands/atomos-vault.md"]
+                .content
+                .ends_with("## See also\n\n- [`atomos`](atomos.md)\n")
+        );
     }
 
     #[test]
@@ -431,46 +429,33 @@ mod tests {
     #[test]
     fn the_reference_of_the_real_grammar_misses_no_command_and_no_option() {
         let grammar = atomos_cli::command_line::command();
-        let found = missing(
-            &grammar,
-            &pages(&grammar),
-            &man::pages(&grammar, "0.1.0", "2026-12-13"),
-        );
+        let found = missing(&grammar, &pages(&grammar));
         assert!(found.is_empty(), "{found:#?}");
     }
 
     #[test]
     fn a_command_without_its_pages_or_an_option_left_off_is_named() {
         let grammar = grammar();
-        let found = missing(&grammar, &BTreeMap::new(), &BTreeMap::new());
-        assert!(
-            found.contains(&"`atomos vault set` has no page in the command reference".to_owned())
-        );
-        assert!(
-            found
-                .contains(&"`atomos vault set` has no manual page, atomos-vault-set(1)".to_owned())
+        assert_eq!(
+            missing(&grammar, &BTreeMap::new()),
+            [
+                "`atomos` has no page in the command reference",
+                "`atomos vault` has no page in the command reference",
+                "`atomos vault set` has no page in the command reference",
+            ]
         );
 
         let mut pages = pages(&grammar);
-        let mut manuals = man::pages(&grammar, "0.1.0", "2026-12-13");
-        assert_eq!(missing(&grammar, &pages, &manuals), Vec::<String>::new());
+        assert_eq!(missing(&grammar, &pages), Vec::<String>::new());
         let set = pages
             .get_mut("reference/commands/atomos-vault-set.md")
             .expect("a page");
         set.content = set.content.replace("`--length`", "").replace("<ENTRY>", "");
-        let manual = manuals
-            .get_mut("atomos-vault-set.1")
-            .expect("a manual page");
-        *manual = String::from_utf8_lossy(manual)
-            .replace("\\-\\-length", "")
-            .into_bytes();
-        let found = missing(&grammar, &pages, &manuals);
         assert_eq!(
-            found,
+            missing(&grammar, &pages),
             [
                 "`atomos vault set`'s page does not list entry, written <ENTRY>",
                 "`atomos vault set`'s page does not list length, written `--length`",
-                "atomos-vault-set(1) does not list length, written \\-\\-length",
             ]
         );
     }
