@@ -6,6 +6,7 @@
 0171](../measurements/0171-the-broker-s-budgets-measured.md) · roadmap
 M22.37 (B3), M22.38 (B4) · Q-590 · **Amended by:** block
 busquotas (2026-12-26, M22.38's remainder: "Accounting per principal"
+below) · block busreadshare (2026-12-28: "No user stops another's reads"
 below)
 
 ## Context
@@ -259,7 +260,8 @@ connection.
   nobody -- no worse than before 07-busquotas, and a plain gate on the
   user's share would let a receiver block a sender; the fair read is its
   own block, 01-busreadshare, and `dbus-daemon` leaves the images only
-  after it.
+  after it. (Amended 2026-12-28: it came -- "No user stops another's
+  reads" below.)
 - **What a connection that reads may still lose:** a signal of a sender
   beyond its share, while the receiver has not read what that sender sent
   before; and every sender's unasked frames while one frame longer than
@@ -415,6 +417,10 @@ process, a test's or the testkit's, is told that process's own soft limit
 go (`broker/ledger.rs`), never by walking what the bus holds, and so is
 each user's number of connections:
 
+(Amended 2026-12-28: the three points that follow held until block
+busreadshare; "No user stops another's reads" below says what a
+connection holds and where each count is asked since.)
+
 - **What a connection holds:** its socket and pidfd, the descriptors that
   came from it that no message took yet, and the descriptors of its
   frames while any outbox holds them -- one count shared by every frame a
@@ -454,7 +460,116 @@ descriptors are let go; a second user is still accepted, within its own
 share, and its connections are read again as the first user's are
 written or hang up. Holding a user's connections to its share as they are
 read, too, is the per-user quota left in row M22.38 ("What it still
-leaves").
+leaves"). (Amended 2026-12-28: it came, with a reserve for each user's
+reads -- below.)
+
+### No user stops another's reads (amended 2026-12-28, block busreadshare)
+
+**The property.** Whatever a user does, as sender or as receiver, every
+other user can always have one more message with its descriptors read:
+any of its connections where none of them holds descriptors waiting, and
+its holder (below), so that a message whose descriptors came in one read
+is always read whole. The form above did not hold it: one user's
+connections, each read within its own 506, could hold what all users
+share, and the bus then read nobody (found by train F's port of
+busquotas, `a44567bc5c`, whose test stated it as the rule).
+
+**What is charged to a user** (`broker/ledger.rs`, one ledger, each count
+kept as descriptors come and go):
+
+- **its connections' sockets and pidfds;**
+- **a reserve of `CONNECTION_DESCRIPTORS`, 506,** for as long as it holds
+  a connection: room for the descriptors waiting in one of its
+  connections, its *holder* -- the first of them to take descriptors while
+  the user has none, until nothing waits in it or it leaves; then the next
+  to take descriptors, which brings what waited in it from the pool into
+  the reserve. Nothing but the holder's own reads fills it, so no other
+  user can take it;
+- **its part of the pool,** what the users share less every socket and
+  pidfd and every reserve: the descriptors waiting in its other
+  connections; those of frames queued for any of its connections --
+  charged to it as their receiver once queued, a broadcast's once for
+  each connection it is queued for, by whose doing they are, their
+  sender's user; a
+  pidfd the bus lends it in an answer, by its own doing; and those of its
+  messages that wait for a name's start, by its own doing. The pool is
+  shared by the one rule (`dbus-broker`'s, "Shares by user" above):
+  among the users holding of it, then, within a user's part, among those
+  whose doing it holds, the user itself among them -- as `dbus-broker`
+  charges a receiver's user's quota by the sending user, its actor.
+
+Each descriptor is still counted once in what the bus holds
+(`Broker::descriptors_held`), however many receivers it is charged to.
+
+**Where each is asked:**
+
+- **a connection is accepted** only where what is charged to the users
+  leaves room for its socket and pidfd and, where it is its user's first,
+  its user's reserve (`Unadmitted::Descriptors`, said in the journal with
+  its user, what it needed, what was charged and what the users share);
+- **a connection is read** only where what waits in it admits one read
+  more within 506, and where it is its user's holder or none of its
+  user's connections is, else where its user's part of the pool admits one
+  read more by its own doing;
+- **a frame with descriptors is queued** only where its receiver's user's
+  part of the pool admits them by its sender's user's doing; beyond it, a
+  call is refused `LimitsExceeded` ("the sender's share of the descriptors
+  the destination's user may hold is full"), a signal or a monitor's copy
+  goes to nobody there, a reply is answered in its place by the bus's
+  `LimitsExceeded`, a pidfd to be lent refuses its call, and a message to
+  wait for a start is refused, each as its outbox's share is.
+
+**Why it holds.** What is charged never exceeds what the users share: the
+share's rule keeps the pool's parts within the pool, and a reserve or a
+socket is added only where the room holds it. What the bus holds never
+exceeds what is charged. A holder's read, within its user's reserve, adds
+nothing to what is charged, so it is admitted whatever the others hold;
+and nothing another user does fills a reserve -- a sender's frames are
+its receivers', a receiver's unread frames are its own. The model test in
+`broker/ledger.rs` asks the three over random users, connections, reads,
+messages, frames and departures.
+
+**How many users it holds.** Each user costs at least its reserve and a
+connection's two. A system bus whose broker may hold 65 536 descriptors
+shares 65 278 among its users: 128 users of one connection each
+(65 278 / 508), 64 at the cap of 256 connections each. A connection of a
+user new to the bus beyond that is refused as it is accepted, with its
+journal line; the users that hold connections keep theirs. A desktop's
+system bus held six users (measurement 0171's addendum): 21 times, the
+room the other budgets have. A session bus is one user's.
+
+**Why not the others:**
+
+- **The frames' descriptors their sender's, a read gated by the sender's
+  user's share** (busquotas' first form): a receiver that never takes
+  holds a sender's frames, and every connection of the sender's user
+  stops (the review of block busquotas, finding 5).
+- **A read gated by its connection's own count and the bus's total**
+  (the ruling (a) of 2026-12-26, above): one user's connections, each
+  within its bound, fill the room, and the bus reads nobody.
+- **The descriptors charged to their receiver, a read gated by its
+  user's fair share, no reserve:** a share shrinks with the users holding
+  of it, and what each holds already is not given back. Fifteen users that
+  took their shares in turn leave a sixteenth less than a read
+  (65 278 / (16 × 17) = 239 < 253), and a message whose descriptors came
+  in its first read would wait for ever.
+- **A fixed quota per user** (`dbus-broker`'s maxima): holds the property,
+  but bounds the bus to users times quota and leaves most of the room
+  idle where few users hold much, as on every bus measured.
+- **A deadline on frames with descriptors** (finding 5's option c): ends
+  readers that read, and bounds no room.
+- **A receiver over its part ended as `Stalled`:** a receiver over its
+  part is refused more of it and holds only its share; the outbox's own
+  patience still ends one that takes nothing of an outbox over its
+  budget. Ending it for its part would end readers that read.
+
+**What it costs.** A broadcast's descriptors are charged once for each
+connection it is queued for -- signals that carry descriptors are rare;
+a frame costs its outbox nothing more, its counts kept in one record
+(`FRAME_COST` unchanged). The pool is asked -- a walk of the users holding
+of it, and of those whose doing the asker's user holds -- for each
+receiver of a frame that carries descriptors, and for a read only where
+another connection of its user is the holder.
 
 ### Each bus's longest message
 
@@ -510,7 +625,10 @@ budget uses too):
   count -- its own, its user's and the bus's -- until the frame it
   becomes is written in its owner's outbox, or its sender leaves; so its
   sender is read no further than what it holds allows, waiting
-  descriptors among them.
+  descriptors among them. (Amended 2026-12-28: held once, and charged to
+  its sender's user by its own doing while it waits, to its owner's user
+  once queued; a connection is read as "No user stops another's reads"
+  says.)
 
 ### What it still leaves
 
@@ -531,12 +649,55 @@ budget uses too):
   row M22.38.
 - **What one user's connections hold of the descriptors, together, as
   they are read** ("What the ruling leaves", above): the same per-user
-  quota.
+  quota. (Amended 2026-12-28: built for descriptors, "No user stops
+  another's reads"; a user's bytes, rules, names and pending replies
+  summed across its connections stay.)
+- **The property between units, not users alone.** A user's other
+  connections, while its holder holds descriptors waiting, are read
+  within its part of the pool; where that is spent, they wait until
+  nothing waits in the holder -- even for messages that carry none, as a
+  read may bring descriptors. So one unit of a user can stop the user's
+  other units from being read: it becomes the holder by sending a
+  message's descriptors and never the rest, and its other connections
+  fill the user's own part with messages they never finish. On a person's
+  bus, every app is that person's, and so is every app's connection on
+  the system bus -- the defect this section mends, one level down, while
+  the outboxes already share by unit ("Shares by user, then unit, then
+  connection"). Carried by block busunitshare: the reserve and the pool
+  carried down
+  to the unit, as `outbox::Shares` walks the three levels, one reserve
+  per unit holding a connection. A holder that never finishes then
+  stalls its own unit alone, and needs no patience of its own. It lands
+  before the broker serves any bus: 07-busimages1 waits for it (the
+  coordinator, 2026-12-28, ruling 2 (b), on the review of block
+  busreadshare, finding 2).
+- **One person as many users.** A user is a uid. A person whose account
+  maps a subordinate range -- decision 0298's environments,
+  `systemd-nsresourced` on request -- connects as many uids, each a user
+  of its own: 128 such uids take every reserve on a system bus, and their
+  further connections' sockets the pool. From then on every later user's
+  first connection is refused (a service started later under an account
+  of its own, a second person), and every frame with descriptors to
+  anyone is refused `LimitsExceeded`, as a frame is charged to its
+  receiver's part of the pool and never to its reserve: logind's
+  `TakeDevice` reply among them. Connections already held stay read.
+  Before this section a user's fair share at accept refused new users in
+  the same way, at about 255 uids. Carried by row M22.38's named part
+  "a connection charged to the owner of its user namespace": its pidfd's
+  user namespace (`PIDFD_GET_USER_NAMESPACE`), that namespace's owner
+  (`NS_GET_OWNER_UID`) as its user, so that one person's IDs are one
+  user (the coordinator, 2026-12-28, ruling 1 (a) and (b), on the review
+  of block busreadshare, finding 1).
 - **The rate of connections made and closed** (above).
 - **A socket test of two users** needs processes of two users, which a
   test may make only in a user namespace; the shares between users are
   tested on the broker without a socket, and the reserve on sockets of
-  one user under the kernel's limit.
+  one user under the kernel's limit. (Amended 2026-12-28: the test of
+  two users on a real bus is 07-busimages1's -- the first block whose
+  images run the broker with a person and the system's services -- and
+  its brief carries it: two real users on a real bus, one of them with
+  subordinate IDs, holding descriptors back, and the other user's first
+  connection still served (the coordinator, 2026-12-28, ruling 3 (a)).)
 
 ## What checks it
 
@@ -605,44 +766,61 @@ budget uses too):
     frame waits in the owner's outbox, and let go when written or when
     its sender leaves;
   - `broker/ledger.rs`: a count kept in each count it is in until the
-    last holder lets go; a user's share at its last descriptor, alone and
-    beside another; a connection's own bound and the bus's at their last
-    read; a user's part kept while its frames hold descriptors after its
-    last connection left;
+    last holder lets go; a user admitted where the room holds its
+    reserve, at its last descriptor, a further connection of a user for
+    its socket alone, the reserve let go of with the last connection, a
+    user's part kept while the pool holds of it; the holder read within
+    its reserve whatever the pool holds, a sibling within the pool, the
+    holder let go of when nothing waits in it or it leaves; the pool
+    shared by user and then by whose doing, at each share's last
+    descriptor; and a model over random users, connections, reads,
+    messages, frames queued from one user to another and departures, that
+    what is charged never exceeds what the users share, what the bus holds
+    never exceeds what is charged, and every user's holder -- or any
+    connection of a user where nothing waits in its connections -- is
+    read (amended 2026-12-28);
   - the broker's unit tests: a user's cap at n - 1, n and n + 1
-    connections while another user connects; one user's descriptors
-    leave another user room to connect and pass one, never past the
-    users' part; a connection beyond its user's share of descriptors
-    refused, naming it, at its boundary for a lone user and a second, and
-    none where the users share nothing; a connection read within what it
-    holds -- not while its frames wait with two reads' descriptors, its
-    sibling read meanwhile, and read again once they are written -- and
-    the bus within its share; each descriptor counted once, to its
-    sender's user -- a broadcast's, a pidfd in a reply, a frame of a
-    sender gone; a message of the longest taken, a byte longer ending its
-    sender at its first sixteen bytes, one its sender's name makes too
-    long refused;
-  - the event loop's: a connection read only while what it holds admits
-    a read, not read with two reads' descriptors waiting, and let go
+    connections while another user connects; the two attacks by name
+    (amended 2026-12-28) -- a flooding sender, whose connections hold a
+    message's descriptors not yet whole and send calls with descriptors
+    to readers that take nothing, held to its share while every other
+    user's connections are read, read a message whose descriptors came in
+    its first read whole, pass descriptors among themselves and a user new
+    to the bus is admitted; and a receiver that never takes, whose user is
+    charged what it was sent and held to its share, its sender told so,
+    read on and still served by a third user; a user refused where the
+    room holds no reserve for it, naming it, a further connection of a
+    user admitted, and none where the users share nothing; a connection
+    read within its bound, its user's holder within the reserve and a
+    sibling within the pool, another user read whatever the first holds
+    (the 2026-12-26 test's last part turned round); each descriptor held
+    once and charged to its receivers' users -- a broadcast's, a pidfd
+    lent, a frame of a sender gone; a message of the longest taken, a
+    byte longer ending its sender at its first sixteen bytes, one its
+    sender's name makes too long refused;
+  - the event loop's: a connection read only while what waits in it
+    admits a read, not read with two reads' descriptors waiting, and let go
     unread when it hangs up; a connection beyond its user's cap closed as
     it is accepted;
   - `tests/program.rs`: the broker's program refuses a connection beyond
     a cap of one and says so in the journal, naming the user, and serves
     the first; and, its `RLIMIT_NOFILE` lowered to 1 774 so that its
-    users share 1 516, one user's 252 connections and four reads of 253
-    descriptors fill the share to the descriptor: a connection more is
-    accepted and refused for its user's share, said with the 1 516 held
-    (no `EMFILE`), every connection stays open (none ended for
-    descriptors cut), two hung up are let go and two more admitted and
-    filled again, and with the share held whole the launcher's message of
-    253 descriptors is read whole -- one descriptor of the bus's own more
-    than its five would have the kernel cut it;
+    users share 1 516, one user's 505 connections and its holder's two
+    reads of 253 descriptors fill the share to the descriptor (amended
+    2026-12-28: the reserve): a connection more is accepted and refused
+    by the bus's count, said with the 1 516 charged (no `EMFILE`), every
+    connection stays open (none ended for descriptors cut), the holder
+    and another hung up are let go, a sibling read again, and two more
+    admitted and filled again, and with the share held whole the
+    launcher's message of 253 descriptors is read whole -- one descriptor
+    of the bus's own more than its five would have the kernel cut it;
   - the fuzz target `drive_dbus_broker`: its four connections act for
     users and units of their own, a hang-up chooses the next one's, a user
     may hold two connections and a third is refused for exactly that, a
-    connection is read only while its user's share admits a read, what
-    the bus counts never passes what the connections can hold, and the
-    seed `many-principals`.
+    connection is read only while the broker admits a read, what the bus
+    holds never passes what is charged nor what the connections can hold,
+    what is charged never what the users share (amended 2026-12-28), and
+    the seed `many-principals`.
 - **A property test:** no run of requests, rules, calls, replies of up to
   2 100 bytes and floods, read or left unread, grows any connection past
   three times its budget or one frame, no connection is ended but for the

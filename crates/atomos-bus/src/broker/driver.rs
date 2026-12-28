@@ -235,20 +235,33 @@ impl Broker {
             message = message.lending(fds.len());
             Frame::new(message.encode(serial).ok()?, fds)
         };
-        self.watch(&message, &frame, &Charge::Bus);
         // The bus answers a connection that has not said Hello yet, too:
         // its Hello's refusal. A connection gone -- the owner a name was
-        // lost by as it left -- is told nothing.
-        self.peers
+        // lost by as it left -- is told nothing, and a monitor is shown it
+        // either way: after the connection's copy is posted, so that a
+        // monitor's copy charges nothing before the descriptors lent to
+        // the connection are, as `answer` found they may be.
+        let told = self
+            .peers
             .get(&peer)
-            .filter(|recipient| !recipient.is_monitor())?;
-        self.post(peer, frame, &Charge::Bus);
-        Some(())
+            .is_some_and(|recipient| !recipient.is_monitor());
+        if told {
+            self.post(peer, frame.clone(), &Charge::Bus);
+        }
+        self.watch(&message, &frame, &Charge::Bus);
+        told.then_some(())
     }
 
     /// `answer` sent to `peer` for its call `call`, where it waits for one.
     fn answer(&mut self, peer: PeerId, call: &Message, answer: Answer) {
         match answer {
+            // A descriptor lent is charged to the caller's user, by its own
+            // doing, as long as its outbox holds it: beyond what that user
+            // may hold, the call is refused.
+            Ok((_, fds)) if super::expects_reply(call) && !self.lends(peer, fds.len()) => {
+                let (name, text) = super::DESCRIPTORS_WAITING;
+                self.refuse(peer, call, name, text);
+            }
             Ok((body, fds)) => {
                 if super::expects_reply(call) {
                     let reply =

@@ -82,10 +82,11 @@ pub use scope::{Instance, Monitoring, Options, Scope};
 /// taken before its user is known, fit in the room of that read: the bus
 /// never reads its controller while it accepts, and a connection accepted
 /// is counted in its user's share or closed before the next is. The users
-/// share the rest ([`Broker::descriptors_of`]), so that what one user's
-/// connections hold and pass never brings the bus to its limit, where the
-/// kernel drops the descriptors a sender passes (`MSG_CTRUNC`) and the bus
-/// must end that sender (decision 0228, "What exhaustion still costs").
+/// share the rest ([`Broker::descriptors_charged`]), so that what one
+/// user's connections hold and pass never brings the bus to its limit,
+/// where the kernel drops the descriptors a sender passes (`MSG_CTRUNC`)
+/// and the bus must end that sender (decision 0228, "What exhaustion still
+/// costs").
 pub const RESERVED_DESCRIPTORS: usize = 5 + MAX_DESCRIPTORS;
 
 /// A connection's number on its bus, which its unique name, `:1.N`, says.
@@ -221,12 +222,12 @@ impl Broker {
     /// # Errors
     ///
     /// [`Unadmitted`] where its user holds as many connections as one user
-    /// may ([`Limits::connections`]), or its user's share of the bus's
-    /// descriptors ([`Broker::descriptors_of`]) does not admit what it
-    /// takes -- its socket and its process's pidfd -- and one read of it
-    /// besides: no connection is accepted that could not be read. It is
-    /// refused alone, as it was accepted, and the bus goes on. Its socket
-    /// is to be closed.
+    /// may ([`Limits::connections`]), or what is charged to the bus's users
+    /// ([`Broker::descriptors_charged`]) leaves no room for what it takes
+    /// -- its socket and its process's pidfd -- and, where it is its user's
+    /// first, for its user's reserve of [`CONNECTION_DESCRIPTORS`]: no
+    /// connection is accepted that could not be read. It is refused alone,
+    /// as it was accepted, and the bus goes on. Its socket is to be closed.
     pub fn connect(&mut self, credentials: Credentials) -> Result<PeerId, Unadmitted> {
         let user = credentials.uid;
         let connections = self.ledger.connections(user);
@@ -234,10 +235,12 @@ impl Broker {
             return Err(Unadmitted::Connections { user, connections });
         }
         let taken = 1 + usize::from(credentials.pidfd.is_some());
-        if !self.ledger.admits(user, taken + MAX_DESCRIPTORS) {
+        if !self.ledger.admits_connection(user, taken) {
             return Err(Unadmitted::Descriptors {
                 user,
-                held: self.ledger.of(user),
+                needed: self.ledger.joining(user, taken),
+                charged: self.ledger.charged(),
+                shared: self.ledger.capacity(),
             });
         }
         let id = PeerId(self.next);
@@ -249,11 +252,21 @@ impl Broker {
         Ok(id)
     }
 
-    /// The descriptors the bus's connections hold, all told, and their
-    /// frames, counted as they come and go: never more than they share.
+    /// The descriptors the bus holds for its users, each once, counted as
+    /// they come and go: never more than is charged to them
+    /// ([`Broker::descriptors_charged`]).
     #[must_use]
     pub fn descriptors_held(&self) -> usize {
         self.ledger.total()
+    }
+
+    /// The descriptors charged to the bus's users (decision 0240's ledger):
+    /// every connection's socket and pidfd, every user's reserve, and every
+    /// user's part of what they share beyond those -- never more than they
+    /// share ([`Broker::descriptors_shared`]).
+    #[must_use]
+    pub fn descriptors_charged(&self) -> usize {
+        self.ledger.charged()
     }
 
     /// The descriptors the bus's users share: what its process may hold,
@@ -263,23 +276,30 @@ impl Broker {
         self.ledger.capacity()
     }
 
-    /// The descriptors `user`'s connections hold, and their frames,
-    /// counted as they come and go.
+    /// The descriptors charged to `user` (decision 0240's ledger): its
+    /// connections' sockets and pidfds, its reserve while it holds a connection, and its
+    /// part of what the users share beyond those -- what waits in its
+    /// connections but the holder, what is queued for them and what its
+    /// messages hold that wait for a name's start.
     #[must_use]
     pub fn descriptors_of(&self, user: u32) -> usize {
         self.ledger.of(user)
     }
 
-    /// Whether `peer` may be read: what it holds of its own admits one read
-    /// more within [`CONNECTION_DESCRIPTORS`], and the bus's whole count one
-    /// read more within what its users share -- so that the bus never reads
-    /// past its limit, where the kernel drops the descriptors a sender
-    /// passes. `false` for a connection that is gone.
+    /// Whether `peer` may be read: what waits in it admits one read more
+    /// within [`CONNECTION_DESCRIPTORS`], and its user's reserve does --
+    /// where it is the connection of its user that holds descriptors
+    /// waiting, or none does -- or its user's part of what the users share
+    /// (decision 0240's ledger). So whatever another user does, as sender
+    /// or as receiver, a connection of every user is always read, and the bus
+    /// never reads past its limit, where the kernel drops the descriptors a
+    /// sender passes. `false` for a connection that is gone.
     #[must_use]
     pub fn admits_read(&self, peer: PeerId) -> bool {
-        self.peers
-            .get(&peer)
-            .is_some_and(|connection| self.ledger.admits_read(connection.own_fds()))
+        self.peers.get(&peer).is_some_and(|connection| {
+            self.ledger
+                .admits_read(connection.credentials.uid, peer, connection.waiting_fds())
+        })
     }
 
     /// Who `peer` is, `verdict`, settled: its `Hello`, and what followed
@@ -481,7 +501,20 @@ impl Broker {
         let Some(connection) = self.peers.get_mut(&peer) else {
             return Ok(());
         };
+        let user = connection.credentials.uid;
+        if !fds.is_empty() {
+            connection.count_waiting(self.ledger.waiting(user, peer));
+        }
         connection.take(bytes, fds)?;
+        let handled = self.messages(peer);
+        let waiting = self.peers.get(&peer).map_or(0, Peer::waiting_fds);
+        self.ledger.settled(user, peer, waiting);
+        handled
+    }
+
+    /// The whole messages that came from `peer` handled, while it is not to
+    /// be ended nor held.
+    fn messages(&mut self, peer: PeerId) -> Result<(), Violation> {
         // A connection the bus is to end is read no further, nor one held
         // until who it is is settled.
         let longest = self.options.limits.longest_message;
@@ -593,7 +626,7 @@ impl Broker {
             return;
         };
         self.activations.gone(peer);
-        self.ledger.left(connection.credentials.uid);
+        self.ledger.left(connection.credentials.uid, peer);
         if !matches!(connection.state, State::Registered) {
             return;
         }
@@ -640,7 +673,7 @@ impl Broker {
                 self.watched(&message, &charge);
                 self.peer_interface(peer, &message);
             }
-            None if message.kind() == Kind::Signal => self.broadcast(&charge, peer, message),
+            None if message.kind() == Kind::Signal => self.broadcast(sender, message),
             // A reply to nobody answers no call.
             None => self.watched(&message, &charge),
             Some(destination) => self.unicast(sender, &destination, message),
@@ -673,9 +706,9 @@ impl Broker {
             self.await_activation(principal, destination, message, cost);
             return;
         }
-        match self.route(sender, peer, destination, &message, cost) {
+        match self.route(principal, destination, &message, cost) {
             Ok(callee) => {
-                let frame = self.carried(peer, bytes, message.take_fds());
+                let frame = self.carried(principal.user, bytes, message.take_fds());
                 // A call or a signal with a `REPLY_SERIAL` ended its sender
                 // before: one with it is a reply. A monitor is shown what
                 // is delivered: a reply with no room, the bus's error in
@@ -685,12 +718,20 @@ impl Broker {
                     Some(_) => Charge::Asked,
                     None => sender.clone(),
                 };
+                // What a reply lacks is asked before it is posted, which
+                // changes it: its refusal says which room it had none in.
+                let lacking =
+                    reply.and_then(|_| self.lacks(callee, frame.cost(), &charge, frame.sender()));
                 let delivered = self.deliver(callee, frame.clone(), &charge);
                 if delivered {
                     self.watch(&message, &frame, sender);
                 }
                 if !delivered && let Some(serial) = reply {
-                    self.refuse_to(callee, serial, Named::Coined(NO_ROOM.0), NO_ROOM.1);
+                    let (name, text) = match lacking {
+                        Some(Lack::Descriptors) => NO_ROOM_FOR_DESCRIPTORS,
+                        _ => NO_ROOM,
+                    };
+                    self.refuse_to(callee, serial, Named::Coined(name), text);
                 }
             }
             Err((name, text)) => {
@@ -700,19 +741,20 @@ impl Broker {
         }
     }
 
-    /// The connection `message` from `peer` to `destination`, costing
-    /// `cost`, goes to, or the error that refuses it: a destination nobody
-    /// holds, descriptors to one that takes none, a call or a signal beyond
-    /// `peer`'s share of the callee's outbox, or what the waiting replies
-    /// refuse.
+    /// The connection `message` from `principal`'s connection to
+    /// `destination`, costing `cost`, goes to, or the error that refuses
+    /// it: a destination nobody holds, descriptors to one that takes none,
+    /// a call or a signal beyond the sender's share of the callee's outbox
+    /// or of what the callee's user holds of the users' share by its user's
+    /// doing ([`Broker::lacks`]), or what the waiting replies refuse.
     fn route(
         &mut self,
-        sender: &Charge,
-        peer: PeerId,
+        principal: &Principal,
         destination: &str,
         message: &Message,
         cost: Cost,
     ) -> Result<PeerId, (ReverseDomainName, &'static str)> {
+        let peer = principal.connection;
         let callee = if destination.starts_with(':') {
             PeerId::of(destination)
                 .filter(|id| self.peers.get(id).is_some_and(Peer::is_registered))
@@ -746,13 +788,17 @@ impl Broker {
         // A call or a signal beyond the sender's share of the callee's
         // outbox is the sender's to be told of; a reply is the caller's
         // (`Broker::unicast`).
-        if matches!(message.kind(), Kind::MethodCall | Kind::Signal)
-            && !self
-                .peers
-                .get(&callee)
-                .is_some_and(|callee| callee.outbox.takes(cost, sender, &self.options.limits))
-        {
-            return Err(FULL);
+        if matches!(message.kind(), Kind::MethodCall | Kind::Signal) {
+            match self.lacks(
+                callee,
+                cost,
+                &Charge::Sender(principal.clone()),
+                Some(principal.user),
+            ) {
+                Some(Lack::Outbox) => return Err(FULL),
+                Some(Lack::Descriptors) => return Err(DESCRIPTORS),
+                None => {}
+            }
         }
         self.expected(peer, callee, message).map_or(Ok(callee), Err)
     }
@@ -786,14 +832,16 @@ impl Broker {
     /// A signal from `peer` to every connection with a rule that matches
     /// it and room for it in `peer`'s share of its outbox: there being
     /// nobody to tell, a recipient beyond it is not sent it.
-    fn broadcast(&mut self, charge: &Charge, peer: PeerId, mut message: Message) {
+    fn broadcast(&mut self, principal: &Principal, mut message: Message) {
+        let peer = principal.connection;
+        let charge = &Charge::Sender(principal.clone());
         let sender = peer.unique_name();
         let mut senders: Vec<&str> = vec![&sender];
         senders.extend(self.names.owned_by(peer));
         let recipients = self.rules.recipients(&message, &senders);
         // A signal too long to be written with its sender goes to nobody:
         // nobody waits for it.
-        let Some(frame) = self.forwarded(peer, &mut message) else {
+        let Some(frame) = self.forwarded(principal.user, &mut message) else {
             return;
         };
         self.watch(&message, &frame, charge);
@@ -813,42 +861,80 @@ impl Broker {
         ))
     }
 
-    /// A message from a connection written once: with the serial it came
-    /// with -- none where its sender's name, written in, makes it longer
-    /// than the bus takes ([`Limits::longest_message`]). The bus's own
-    /// messages are its own to keep short.
-    fn forwarded(&mut self, peer: PeerId, message: &mut Message) -> Option<Frame> {
+    /// A message from a connection of `sender` written once: with the
+    /// serial it came with -- none where its sender's name, written in,
+    /// makes it longer than the bus takes ([`Limits::longest_message`]).
+    /// The bus's own messages are its own to keep short.
+    fn forwarded(&self, sender: u32, message: &mut Message) -> Option<Frame> {
         let serial = message.serial().unwrap_or(NonZeroU32::MIN);
         let bytes = message
             .encode(serial)
             .ok()
             .filter(|bytes| bytes.len() <= self.options.limits.longest_message)?;
-        Some(self.carried(peer, bytes, message.take_fds()))
+        Some(self.carried(sender, bytes, message.take_fds()))
     }
 
-    /// `bytes` and the descriptors `fds` that came from `peer`, made a
-    /// frame: its descriptors counted as `peer`'s own, its user's and the
-    /// bus's while any outbox holds the frame ([`ledger`]).
-    fn carried(&mut self, peer: PeerId, bytes: Vec<u8>, fds: Vec<OwnedFd>) -> Frame {
-        let held = self.holding(peer, fds.len());
-        Frame::new(bytes, fds.into_iter().map(Rc::new).collect()).held(held)
+    /// `bytes` and the descriptors `fds` that came from a connection of
+    /// `sender`, made a frame: its descriptors counted once in what the bus
+    /// holds while any outbox holds the frame, and charged to each
+    /// receiver as it is queued ([`Broker::post`]).
+    fn carried(&self, sender: u32, bytes: Vec<u8>, fds: Vec<OwnedFd>) -> Frame {
+        let frame = Frame::new(bytes, fds.into_iter().map(Rc::new).collect());
+        match frame.fd_count() {
+            0 => frame,
+            count => frame.carried(Held::new(count, self.ledger.counted()), sender),
+        }
     }
 
-    /// `count` descriptors that came from `peer`, held for it: counted as
-    /// its own, its user's and the bus's for as long as what is returned
-    /// is held -- nothing where there are none.
-    fn holding(&mut self, peer: PeerId, count: usize) -> Option<Held> {
-        let sender = self
-            .peers
-            .get(&peer)
-            .map(|connection| (connection.credentials.uid, Rc::clone(&connection.sent)));
-        match sender {
-            Some((user, sent)) if count > 0 => {
-                let mut counts = self.ledger.counts(user);
-                counts.push(sent);
-                Some(Held::new(count, counts))
+    /// What `peer`'s outbox lacks for a frame costing `cost`, charged to
+    /// `charge`, whose descriptors are `sender`'s doing -- the receiver's
+    /// own where the bus made it: room within the outbox's budget
+    /// ([`Outbox::takes`]), or, for its descriptors, within the part of
+    /// what the users share that `peer`'s user may hold by `sender`'s
+    /// doing ([`ledger`]); nothing where it takes it, or where `peer` is
+    /// gone.
+    fn lacks(
+        &self,
+        peer: PeerId,
+        cost: Cost,
+        charge: &Charge,
+        sender: Option<u32>,
+    ) -> Option<Lack> {
+        let receiver = self.peers.get(&peer)?;
+        let user = receiver.credentials.uid;
+        if !receiver.outbox.takes(cost, charge, &self.options.limits) {
+            Some(Lack::Outbox)
+        } else if cost.fds() > 0 && !self.ledger.admits(user, sender.unwrap_or(user), cost.fds()) {
+            Some(Lack::Descriptors)
+        } else {
+            None
+        }
+    }
+
+    /// Whether `count` descriptors the bus keeps may be lent to `peer` in
+    /// its answer to `peer`'s call: within what `peer`'s user may hold by
+    /// its own doing ([`ledger`]). `false` for a connection that is gone.
+    fn lends(&self, peer: PeerId, count: usize) -> bool {
+        count == 0
+            || self.peers.get(&peer).is_some_and(|caller| {
+                let user = caller.credentials.uid;
+                self.ledger.admits(user, user, count)
+            })
+    }
+
+    /// The descriptors of `frame`, queued for `peer`, whose doing they are
+    /// `sender`'s -- the receiver's own where the bus made it --, charged
+    /// to `peer`'s user ([`ledger`]): the frame as its outbox is to hold
+    /// it.
+    fn charged(&mut self, peer: PeerId, frame: Frame) -> Frame {
+        match (frame.fd_count(), self.peers.get(&peer)) {
+            (0, _) | (_, None) => frame,
+            (count, Some(receiver)) => {
+                let user = receiver.credentials.uid;
+                let actor = frame.sender().unwrap_or(user);
+                let counts = self.ledger.charge(user, actor);
+                frame.charged(Held::new(count, counts))
             }
-            _ => None,
         }
     }
 
@@ -861,28 +947,33 @@ impl Broker {
     }
 
     /// `frame` queued for `peer`, charged to `charge`, where its outbox
-    /// has room for it ([`Outbox`]): whether it is. A frame of a sender's
-    /// or a reply that has none is the poster's to deal with; the bus's
-    /// own message that has none ends `peer` -- what it asked for, unread,
-    /// as `dbus-broker` ends it, rather than left with a wrong picture of
-    /// the bus. One to be ended takes nothing more.
+    /// has room for it, and its user's part of what the users share for
+    /// its descriptors ([`Broker::lacks`]): whether it is. A frame of a
+    /// sender's or a reply that has none is the poster's to deal with; the
+    /// bus's own message that has no room in the outbox ends `peer` --
+    /// what it asked for, unread, as `dbus-broker` ends it, rather than
+    /// left with a wrong picture of the bus. The bus's own frames that
+    /// carry descriptors are its answers to `peer`'s own calls, which the
+    /// bus asks of the ledger before it answers ([`Broker::lends`]), and
+    /// monitors' copies. One to be ended takes nothing more.
     fn post(&mut self, peer: PeerId, frame: Frame, charge: &Charge) -> bool {
-        let limits = self.options.limits;
-        let Some(outbox) = self
-            .peers
-            .get_mut(&peer)
-            .filter(|connection| !connection.is_ending())
-            .map(|connection| &mut connection.outbox)
-        else {
+        if self.peers.get(&peer).is_none_or(Peer::is_ending) {
             return false;
-        };
-        let fits = outbox.takes(frame.cost(), charge, &limits);
-        if fits {
-            outbox.push(frame, charge);
-        } else if *charge == Charge::Bus {
-            self.end(peer, Ending::Unread);
         }
-        fits
+        match self.lacks(peer, frame.cost(), charge, frame.sender()) {
+            None => {
+                let frame = self.charged(peer, frame);
+                self.peers
+                    .get_mut(&peer)
+                    .map(|connection| connection.outbox.push(frame, charge))
+                    .is_some()
+            }
+            Some(Lack::Outbox) if *charge == Charge::Bus => {
+                self.end(peer, Ending::Unread);
+                false
+            }
+            Some(_) => false,
+        }
     }
 
     /// The bus's own refusal of `peer`'s `message`, the error `name` saying
@@ -968,12 +1059,24 @@ impl Broker {
     /// `message` from `sender`'s connection to the activatable `name`,
     /// costing `cost`, put in `name`'s queue -- the name asked to be
     /// started where its queue begins --, or refused `LimitsExceeded`
-    /// where its bounds do not take it. It counts to `sender` while it
-    /// waits: its share of the queue, of its budget, and its descriptors,
-    /// as its sender's own, its user's and the bus's ([`activation`]).
+    /// where its bounds do not take it, or its descriptors do not fit in
+    /// what its sender's user may hold of what the users share by its own
+    /// doing. It counts to `sender` while it waits: its share of the queue,
+    /// of its budget, and its descriptors, once in what the bus holds and
+    /// charged to its sender's user ([`activation`], [`ledger`]).
     fn await_activation(&mut self, sender: &Principal, name: &str, message: Message, cost: Cost) {
         let peer = sender.connection;
-        let held = self.holding(peer, message.fds().len());
+        let count = message.fds().len();
+        if count > 0 && !self.ledger.admits(sender.user, sender.user, count) {
+            self.watched(&message, &Charge::Sender(sender.clone()));
+            self.refuse(peer, &message, DESCRIPTORS_WAITING.0, DESCRIPTORS_WAITING.1);
+            return;
+        }
+        let held = (count > 0).then(|| {
+            let mut counts = self.ledger.charge(sender.user, sender.user);
+            counts.extend(self.ledger.counted());
+            Held::new(count, counts)
+        });
         let waiting = Waiting::Message {
             sender: sender.clone(),
             message,
@@ -1096,7 +1199,8 @@ impl Broker {
     /// as a broadcast's is, to every name the sender owns --, charged to
     /// `charge`, its sender's: a connection's copy, beyond its share, is
     /// not shown; the bus's own is, or ends a monitor that does not read
-    /// it.
+    /// it -- but for one whose descriptors are beyond the monitor's user's
+    /// part of what the users share, which is not shown.
     fn watch(&mut self, message: &Message, frame: &Frame, charge: &Charge) {
         let sender = message.sender().map_or("", |name| &**name);
         let from = PeerId::of(sender);
@@ -1161,6 +1265,16 @@ enum Named<'name> {
     Relayed(&'name ErrorName),
 }
 
+/// What a receiver lacks for a frame ([`Broker::lacks`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lack {
+    /// Room in its outbox, within the sender's share of it.
+    Outbox,
+    /// Room for the frame's descriptors in what its user may hold by the
+    /// sender's user's doing.
+    Descriptors,
+}
+
 /// What a call of a serial that waits for its reply already is answered
 /// with. A reply no call waits for is dropped: a reply is answered by
 /// nothing.
@@ -1179,12 +1293,41 @@ const FULL: (ReverseDomainName, &str) = (
      what the sender sent it",
 );
 
+/// What a call is refused with where its descriptors are beyond what its
+/// callee's user may hold by its sender's user's doing ([`ledger`]): the
+/// callee's connections have not read what was sent them. A signal so
+/// refused goes to nobody.
+const DESCRIPTORS: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
+    "the sender's share of the descriptors the destination's user may hold is full: the \
+     destination's connections have not read what was sent them",
+);
+
+/// What a call is answered with by the bus where its reply's descriptors
+/// are beyond what the caller's user may hold by the replier's user's
+/// doing ([`ledger`]).
+const NO_ROOM_FOR_DESCRIPTORS: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
+    "the reply's descriptors have no room in what the caller's user may hold: the caller's \
+     connections have not read what was sent them",
+);
+
 /// What a call is answered with by the bus where its reply has no room in
 /// the caller's outbox: the caller holds a budget of replies unread.
 const NO_ROOM: (ReverseDomainName, &str) = (
     specified::LIMITS_EXCEEDED,
     "the reply has no room in the caller's outbox: the caller has not read as many replies as \
      it may hold",
+);
+
+/// What a call is refused with where descriptors it would have the bus
+/// hold for its sender -- its own, waiting for its callee's start, or a
+/// process's pidfd its answer would lend -- are beyond what its sender's
+/// user may hold by its own doing ([`ledger`]).
+pub(super) const DESCRIPTORS_WAITING: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
+    "the sender's user holds its share of the descriptors the bus's users share: its \
+     connections' messages wait to be read or written",
 );
 
 /// What a call is refused with by a caller that waits for as many replies

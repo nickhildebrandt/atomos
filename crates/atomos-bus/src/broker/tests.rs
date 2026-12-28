@@ -156,7 +156,7 @@ impl Bus {
 
     /// A bus of no connection whose users share `capacity` descriptors,
     /// as many connections a user may hold as there are descriptors.
-    fn sharing(capacity: usize) -> Self {
+    pub(in crate::broker) fn sharing(capacity: usize) -> Self {
         let mut bus = Self::new(Monitoring::Refused);
         bus.broker = Broker::new(
             Options {
@@ -2108,163 +2108,416 @@ fn a_user_holds_at_most_its_cap_of_connections_and_another_user_still_connects()
     assert!(bus.broker.connect(credentials(1000)).is_ok());
 }
 
-/// Requirement: the bus keeps [`super::RESERVED_DESCRIPTORS`] for
-/// itself and its users share the rest, so that the descriptors one
-/// user's connections take and pass -- each read only while what it holds
-/// admits a read's [`MAX_DESCRIPTORS`], and accepted only while its user's
-/// share admits one more connection and its read -- leave another user
-/// able to connect and pass a descriptor, and never take the bus past its
-/// users' part (decision 0240, amended 2026-12-26; decision 0228, "What
-/// exhaustion still costs"). The breaker of the row's "many connections of
-/// one user can still bring the bus to its descriptor limit". Technique:
-/// state transition -- one user's connections each read, until its share
-/// admits no connection, then another user. Oracle: the share's rule, and
-/// the limit.
-#[test]
-fn one_user_s_descriptors_leave_another_user_room_to_connect_and_pass_one() {
-    room_for(900);
-    let capacity = 1600;
-    let mut bus = Bus::sharing(capacity);
-    // One user's connections, each sent the descriptors of a message
-    // not yet whole, read as the event loop reads them, until its user's
-    // share admits no more.
-    let mut flooders = Vec::new();
-    while let Some(flooder) = bus.try_join(1000) {
-        assert!(bus.broker.admits_read(flooder));
-        assert_eq!(
-            bus.broker.receive(flooder, b"", nulls(MAX_DESCRIPTORS)),
-            Ok(())
-        );
-        flooders.push(flooder);
-    }
-    let held = bus.broker.descriptors_of(1000);
-    // Its share: at most half of what the users share, it alone.
-    assert!(held <= capacity / 2, "{held}");
-    assert!(held + 1 + MAX_DESCRIPTORS > capacity / 2, "{held}");
-    assert_eq!(flooders.len(), held / (MAX_DESCRIPTORS + 1));
-    // Another user connects, and passes a descriptor to itself.
-    let sender = bus.join(1001);
-    let taker = bus.join(1001);
-    assert!(bus.broker.admits_read(sender));
-    let (call, fds) = call_with_fds(&taker.unique_name(), "Passed", 1, 0);
-    assert_eq!(bus.broker.receive(sender, &call, fds), Ok(()));
-    let arrived = bus.take(taker);
-    assert_eq!(member(&arrived[0]), "Passed");
-    assert_eq!(arrived[0].fds().len(), 1);
-    // Never past the users' part: the reserve stays the bus's.
-    assert!(bus.broker.descriptors_held() <= capacity);
-    assert_eq!(
-        bus.broker.descriptors_held(),
-        bus.broker.descriptors_of(1000) + bus.broker.descriptors_of(1001)
-    );
+/// A call of `member` to `destination` carrying `count` descriptors that
+/// waits for its reply.
+pub(in crate::broker) fn asking_with_fds(destination: &str, member: &str, count: usize) -> Message {
+    call_to(destination, member)
+        .with_body(vec![Value::UnixFd(0)])
+        .expect("a call")
+        .with_fds(nulls(count))
 }
 
-/// Requirement: a connection is refused as it is accepted where its
-/// user's share of the bus's descriptors does not admit its socket and
-/// pidfd and one read of it besides -- no connection accepted that could
-/// not be read -- with its user named. Technique: boundary -- the share
-/// at its last connection, for a lone user and for a second. Oracle: the
-/// share's rule, `capacity / 2` for a lone user, a third of what it left
-/// for a second.
+/// Requirement: whatever a user does as a sender -- its connections each
+/// sent a message's descriptors not yet whole, and calls with descriptors
+/// sent to another user's connections that read nothing -- every other
+/// user's connections are read, its holder within its reserve and a sibling
+/// within its part of the pool, a message of theirs whose descriptors came
+/// in one read is read whole, they pass descriptors among themselves, and a
+/// user new to the bus is admitted and read; the flooder's siblings are
+/// read within its part of the pool and no further (decision 0240, amended
+/// 2026-12-28). The breaker of the row's "one user can fill the shared room
+/// through a few connections, and the bus then reads nobody". Technique:
+/// attack, the flooding sender. Oracle: the property; the share's rule,
+/// worked by hand; what arrives; the ledger's counts.
 #[test]
-fn a_connection_beyond_its_user_s_share_of_descriptors_is_refused() {
-    let capacity = 1600;
+fn a_flooding_sender_leaves_every_other_user_read_and_served() {
+    room_for(900);
+    let reserve = super::CONNECTION_DESCRIPTORS;
+    // Room for two users' reserves and their twelve sockets, and a pool of
+    // 3 200: the flooder's user's share 1 600, its own doing's 800.
+    let capacity = 2 * reserve + 12 + 3200;
     let mut bus = Bus::sharing(capacity);
-    // A connection of no pidfd takes one, and a read may bring
-    // MAX_DESCRIPTORS: the last taken where its user holds half, less
-    // them.
-    let mut first = 0;
-    while bus.broker.connect(credentials(1000)).is_ok() {
-        first += 1;
+    let victim = bus.join(1001);
+    let other = bus.join(1001);
+    let sibling = bus.join(1001);
+    let taker = bus.join(1001);
+    let holders: Vec<PeerId> = (0..6).map(|_| bus.join(1000)).collect();
+    let senders: Vec<PeerId> = (0..2).map(|_| bus.join(1000)).collect();
+    // Its connections each sent a message's 150 descriptors, not yet
+    // whole, as long as the bus reads them: the first within its user's
+    // reserve, four more within its 800 of the pool -- a read admitted
+    // while 253 more fit --, and the last not.
+    let read: Vec<bool> = holders
+        .iter()
+        .map(|holder| {
+            let admitted = bus.broker.admits_read(*holder);
+            if admitted {
+                assert_eq!(bus.broker.receive(*holder, b"", nulls(150)), Ok(()));
+            }
+            admitted
+        })
+        .collect();
+    assert_eq!(read, [true, true, true, true, true, false]);
+    assert_eq!(bus.broker.descriptors_of(1000), 8 + reserve + 4 * 150);
+    // Calls with descriptors to the victim's connections, which read
+    // nothing, until refused.
+    let mut refusals = Vec::new();
+    for _ in 0..16 {
+        for (sender, target) in senders.iter().zip([victim, other]) {
+            bus.send(*sender, asking_with_fds(&target.unique_name(), "Flood", 8))
+                .expect("sent");
+            refusals.extend(bus.take(*sender).iter().map(error));
+        }
     }
-    assert_eq!(first, capacity / 2 - MAX_DESCRIPTORS);
-    let refused = bus.broker.connect(credentials(1000));
+    // Two calls taken by each, a lone sender's quarter of an outbox's 64
+    // descriptors; the rest refused.
+    assert_eq!(refusals.len(), 2 * (16 - 2));
+    assert!(
+        refusals
+            .iter()
+            .all(|refusal| refusal == "org.freedesktop.DBus.Error.LimitsExceeded")
+    );
+    // Every other user's connection is read.
+    for peer in [victim, other, sibling, taker] {
+        assert!(bus.broker.admits_read(peer));
+    }
+    // A message of the victim's whose descriptors came in its first read
+    // is read whole, its holder within its reserve; meanwhile a sibling is
+    // read within its user's part of the pool.
+    let (call, fds) = call_with_fds(&taker.unique_name(), "Whole", 32, 64);
+    assert_eq!(bus.broker.receive(victim, &call[..16], fds), Ok(()));
+    assert!(bus.broker.admits_read(victim));
+    assert!(bus.broker.admits_read(sibling));
+    assert_eq!(bus.broker.receive(sibling, b"", nulls(8)), Ok(()));
+    assert_eq!(bus.broker.descriptors_of(1001), 4 + reserve + 2 * 16 + 8);
+    assert_eq!(bus.broker.receive(victim, &call[16..], Vec::new()), Ok(()));
+    let arrived = bus.take(taker);
+    assert_eq!(member(&arrived[0]), "Whole");
+    assert_eq!(arrived[0].fds().len(), 32);
+    // They pass a descriptor among themselves.
+    let (call, fds) = call_with_fds(&taker.unique_name(), "Passed", 1, 0);
+    assert_eq!(bus.broker.receive(other, &call, fds), Ok(()));
+    assert_eq!(member(&bus.take(taker)[0]), "Passed");
+    // A user new to the bus is admitted, and read.
+    let newcomer = bus.try_join(1002).expect("admitted");
+    assert!(bus.broker.admits_read(newcomer));
+    // Never past what the users share.
+    assert!(bus.broker.descriptors_charged() <= capacity);
+    assert!(bus.broker.descriptors_held() <= bus.broker.descriptors_charged());
+}
+
+/// Requirement: whatever a user does as a receiver -- its connections take
+/// nothing of the descriptors another user's calls passed them, more than a
+/// read's -- the sender is read on, its descriptors charged to the
+/// receiver's user once queued, the receiver's user held to its share of
+/// what the users share and the sender told so, and the sender's calls to a
+/// third user still delivered (decision 0240, amended 2026-12-28; the
+/// review of block busquotas, finding 5, where 253 of a sender's
+/// descriptors left unread stopped its user's reads). Technique: attack,
+/// the receiver that never takes. Oracle: the property; the share's rule,
+/// worked by hand; the refusals said; the counts by user.
+#[test]
+fn a_receiver_that_never_takes_leaves_its_senders_read() {
+    room_for(400);
+    // Room for three users' reserves and their fourteen sockets, and a pool
+    // of 1 100: the receivers' user's share 550, a lone sender's of it 275.
+    let reserve = super::CONNECTION_DESCRIPTORS;
+    let capacity = 3 * reserve + 14 + 1100;
+    let mut bus = Bus::sharing(capacity);
+    let sender = bus.join(1000);
+    let takers: Vec<PeerId> = (0..12).map(|_| bus.join(1001)).collect();
+    let third = bus.join(1002);
+    let before = bus.broker.descriptors_of(1000);
+    let mut refused = Vec::new();
+    for _ in 0..4 {
+        for taker in &takers {
+            assert!(bus.broker.admits_read(sender));
+            bus.send(sender, asking_with_fds(&taker.unique_name(), "Held", 32))
+                .expect("sent");
+            refused.extend(bus.take(sender).iter().map(first_text));
+        }
+    }
+    // Charged to the receiver's user, not to the sender's: eight calls',
+    // more than a read's descriptors, unread.
+    assert_eq!(bus.broker.descriptors_of(1000), before);
+    assert_eq!(bus.broker.descriptors_of(1001), 12 + reserve + 8 * 32);
+    // Each first call beyond the receivers' share, and each after it to
+    // those takers, refused for the descriptors; each further call to a
+    // taker that holds one, for its outbox.
+    let descriptors = "the sender's share of the descriptors the destination's user may hold is \
+                       full: the destination's connections have not read what was sent them";
+    let full = "the sender's share of the destination's outbox is full: the destination has not \
+                read what the sender sent it";
+    assert_eq!(
+        refused.iter().filter(|text| *text == descriptors).count(),
+        4 * 4
+    );
+    assert_eq!(refused.iter().filter(|text| *text == full).count(), 3 * 8);
+    assert_eq!(refused.len(), 4 * 12 - 8);
+    // Still read, and still served by a third user.
+    assert!(bus.broker.admits_read(sender));
+    bus.send(sender, asking_with_fds(&third.unique_name(), "Served", 32))
+        .expect("sent");
+    let arrived = bus.take(third);
+    assert_eq!(member(&arrived[0]), "Served");
+    assert_eq!(arrived[0].fds().len(), 32);
+    assert!(bus.broker.descriptors_charged() <= capacity);
+}
+
+/// Requirement: a reply's descriptors are charged to its caller's user by
+/// the replier's user's doing, and a pidfd the bus lends to its caller's
+/// user by its own: beyond what that user may hold of the pool, the reply
+/// is answered by the bus's `LimitsExceeded` in its place and the lending
+/// call is refused, each saying why (decision 0240, amended 2026-12-28).
+/// Technique: boundary -- each share at its last descriptor and one past
+/// it. Oracle: the share's rule, worked by hand; the answers' texts.
+#[test]
+fn a_reply_s_and_a_lent_descriptor_beyond_the_caller_s_part_are_refused() {
+    room_for(64);
+    let reserve = super::CONNECTION_DESCRIPTORS;
+    // Two users' reserves and sockets, and a pool of 40: the asker's
+    // user's share 20, the giver's user's doing 10 of it.
+    let mut bus = Bus::sharing(2 * reserve + 2 + 40);
+    let asker = bus.join(1000);
+    let giver = bus.join(1001);
+    let replies = |bus: &mut Bus, count: usize| {
+        bus.send(asker, call_to(&giver.unique_name(), "Give"))
+            .expect("sent");
+        let arrived = bus.take(giver);
+        let reply = Message::method_return(&arrived[0])
+            .and_then(|reply| reply.with_body(vec![Value::UnixFd(0)]))
+            .expect("a reply")
+            .with_fds(nulls(count));
+        bus.send(giver, reply).expect("sent");
+        bus.take(asker)
+    };
+    let answered = replies(&mut bus, 10);
+    assert_eq!(answered[0].fds().len(), 10);
+    let refused = replies(&mut bus, 11);
+    assert_eq!(
+        error(&refused[0]),
+        "org.freedesktop.DBus.Error.LimitsExceeded"
+    );
+    assert_eq!(
+        first_text(&refused[0]),
+        "the reply's descriptors have no room in what the caller's user may hold: the \
+         caller's connections have not read what was sent them"
+    );
+    // A pidfd lent, by the caller's user's own doing: a pool of 4 gives
+    // its user 2 and its own doing 1; a pool of 1, nothing.
+    for (pool, lent) in [(4, true), (1, false)] {
+        let mut bus = Bus::sharing(2 * reserve + 3 + pool);
+        let borrower = bus.join(1000);
+        let own = atomos_syscall::process::pidfd_open(
+            atomos_syscall::process::getpid().expect("ours"),
+            atomos_syscall::process::PidfdFlags::empty(),
+        )
+        .expect("a pidfd");
+        let holder = bus.connected(Credentials {
+            uid: 1002,
+            gids: Vec::new(),
+            pid: None,
+            pidfd: Some(Rc::new(own)),
+        });
+        bus.clients.insert(holder, Client::default());
+        bus.send_bytes(holder, GREETING).expect("greeted");
+        bus.send(holder, bus_call("Hello", Vec::new()))
+            .expect("Hello");
+        let answer = bus.ask(
+            borrower,
+            "GetConnectionCredentials",
+            vec![holder.unique_name().into()],
+        );
+        if lent {
+            assert_eq!(answer.fds().len(), 1);
+        } else {
+            // The one text of a sender's user's own part held, as for a
+            // message waiting for its callee's start.
+            assert_eq!(error(&answer), "org.freedesktop.DBus.Error.LimitsExceeded");
+            assert_eq!(
+                first_text(&answer),
+                "the sender's user holds its share of the descriptors the bus's users share: \
+                 its connections' messages wait to be read or written"
+            );
+        }
+    }
+}
+
+/// Requirement: a pidfd the bus lends is posted to its caller before a
+/// monitor's copy of the answer is charged, so that no monitor takes the
+/// room its caller's call was found to have: the caller is answered with
+/// it, and the monitor is shown the answer only where its own user's part
+/// holds it (decision 0240, amended 2026-12-28). Technique: state
+/// transition, with a monitor of another user. Oracle: the share's rule,
+/// worked by hand -- a pool of 4: the caller's user's share 2, its own
+/// doing's 1; then the monitor's user's 1, its own doing's nothing.
+#[test]
+fn a_lent_descriptor_is_posted_to_its_caller_before_a_monitor_is_charged() {
+    let reserve = super::CONNECTION_DESCRIPTORS;
+    let mut bus = Bus::sharing(3 * reserve + 4 + 4);
+    let mut options = bus.broker.options().clone();
+    options.monitoring = Monitoring::Permitted;
+    bus.broker.configure(options);
+    let monitor = bus.join(0);
+    let rules = Value::Array(
+        atomos_dbus::value::Array::new(atomos_dbus::signature::Type::String, Vec::new())
+            .expect("no rule"),
+    );
+    bus.send(
+        monitor,
+        bus_call_of(MONITORING, "BecomeMonitor", vec![rules, Value::Uint32(0)]),
+    )
+    .expect("sent");
+    let borrower = bus.join(1000);
+    let own = atomos_syscall::process::pidfd_open(
+        atomos_syscall::process::getpid().expect("ours"),
+        atomos_syscall::process::PidfdFlags::empty(),
+    )
+    .expect("a pidfd");
+    let holder = bus.connected(Credentials {
+        uid: 1002,
+        gids: Vec::new(),
+        pid: None,
+        pidfd: Some(Rc::new(own)),
+    });
+    bus.clients.insert(holder, Client::default());
+    bus.send_bytes(holder, GREETING).expect("greeted");
+    bus.send(holder, bus_call("Hello", Vec::new()))
+        .expect("Hello");
+    bus.take(monitor);
+    let answer = bus.ask(
+        borrower,
+        "GetConnectionCredentials",
+        vec![holder.unique_name().into()],
+    );
+    assert_eq!(answer.kind(), Kind::MethodReturn);
+    assert_eq!(answer.fds().len(), 1);
+    // The monitor is shown the call, not the answer its user has no room
+    // for.
+    let seen = bus.take(monitor);
+    assert_eq!(seen.len(), 1);
+    assert_eq!(member(&seen[0]), "GetConnectionCredentials");
+}
+
+/// Requirement: a connection is accepted only where what is charged to
+/// the bus's users leaves room for its socket and pidfd, and its user's
+/// reserve where it is its user's first -- so many users as the room
+/// holds reserves -- the next refused alone with its journal line naming
+/// its user, a further connection of a user admitted still (decision 0240,
+/// amended 2026-12-28). Technique: boundary -- the room at its last
+/// reserve. Oracle: the rule, worked by hand.
+#[test]
+fn a_user_is_refused_where_the_room_holds_no_reserve_for_it() {
+    let reserve = super::CONNECTION_DESCRIPTORS;
+    let capacity = 3 * (reserve + 1) + 2;
+    let mut bus = Bus::sharing(capacity);
+    for user in 1000..1003 {
+        assert!(bus.broker.connect(credentials(user)).is_ok());
+    }
+    let refused = bus.broker.connect(credentials(1003));
     assert_eq!(
         refused,
         Err(super::Unadmitted::Descriptors {
-            user: 1000,
-            held: first
+            user: 1003,
+            needed: reserve + 1,
+            charged: 3 * (reserve + 1),
+            shared: capacity,
         })
     );
     assert_eq!(
         refused.map(|_| ()).unwrap_err().to_string(),
-        format!("its user 1000 holds {first} of the bus's descriptors, its share of them")
+        format!(
+            "its user 1003 would take {} of the bus's descriptors, and its users are charged {} \
+             of the {capacity} they share",
+            reserve + 1,
+            3 * (reserve + 1)
+        )
     );
-    // Another user's share is a third of what the first left.
-    let mut second = 0;
-    while bus.broker.connect(credentials(1001)).is_ok() {
-        second += 1;
-    }
-    assert_eq!(second, (capacity - first) / 3 - MAX_DESCRIPTORS);
-    assert_eq!(bus.broker.descriptors_shared(), capacity);
-    assert_eq!(bus.broker.descriptors_held(), first + second);
+    // A user that holds a connection: its socket alone, to the last.
+    assert!(bus.broker.connect(credentials(1000)).is_ok());
+    assert!(bus.broker.connect(credentials(1001)).is_ok());
+    assert!(bus.broker.connect(credentials(1002)).is_err());
+    assert_eq!(bus.broker.descriptors_charged(), capacity);
+    assert_eq!(bus.broker.descriptors_of(1000), reserve + 2);
+    assert_eq!(bus.broker.descriptors_held(), 5);
     // A bus told less than its reserve shares nothing.
     let mut none = Broker::new(options(Monitoring::Refused, true), 3);
     assert_eq!(none.descriptors_shared(), 0);
     assert!(none.connect(credentials(1000)).is_err());
 }
 
-/// Requirement: a connection is read only while what it holds of its own
-/// -- the descriptors waiting from it and those of its frames that
-/// outboxes hold -- admits one read more within
-/// [`super::CONNECTION_DESCRIPTORS`], read again once its frames are
-/// written, and no other connection of its user is held for it; and the
-/// bus reads no connection once its whole count leaves no read's room in
-/// what its users share, whoever holds it (decision 0240, amended
-/// 2026-12-26: the review of block busquotas, finding 5). Technique:
-/// boundary -- a connection at its bound; the bus at its own. Oracle: the
-/// read gate's rule.
+/// Requirement: a connection is read only while what waits in it admits
+/// one read more within [`super::CONNECTION_DESCRIPTORS`]; the one of its
+/// user's that holds descriptors waiting is read within its user's
+/// reserve, another of its user's within its user's part of the pool; a
+/// bus whose first user's connections hold all their user may of the pool
+/// still reads the other user (decision 0240, amended 2026-12-28: the form
+/// before, which read nobody there, turned round); and the holder gone, a
+/// sibling's descriptors move into the reserve as it takes more. Technique:
+/// state transition -- a connection's bound, its user's holder, its user's
+/// part spent, the holder gone. Oracle: the rule, and the share's, worked
+/// by hand.
 #[test]
-fn a_connection_is_read_within_what_it_holds_and_the_bus_within_its_share() {
-    room_for(3 * MAX_DESCRIPTORS);
-    let mut bus = Bus::new(Monitoring::Refused);
-    let sender = bus.join(1000);
-    let sibling = bus.join(1000);
-    let takers = [bus.join(1001), bus.join(1001)];
-    // Its frames, one in each taker's outbox, unwritten: a message's
-    // worth each.
-    for taker in takers {
-        assert!(bus.broker.admits_read(sender));
-        let (call, fds) = call_with_fds(&taker.unique_name(), "Held", MAX_DESCRIPTORS, 0);
-        assert_eq!(bus.broker.receive(sender, &call, fds), Ok(()));
-    }
-    assert_eq!(bus.broker.descriptors_of(1000), 2 + 2 * MAX_DESCRIPTORS);
-    assert!(!bus.broker.admits_read(sender));
-    assert!(bus.broker.admits_read(sibling));
-    // Written: read again.
-    bus.take(takers[0]);
-    assert!(bus.broker.admits_read(sender));
-    // A bus whose users hold all but less than a read of what they share
-    // reads nobody: one user's connections, each within its own bound.
-    let capacity = 1100;
-    let mut bus = Bus::sharing(capacity);
+fn a_connection_is_read_within_its_bound_and_its_user_s_reserve_or_share() {
+    room_for(700);
+    // Two users' reserves and their four sockets, and a pool of 1 100: the
+    // first user's own doing's share 275, one read and 22.
+    let reserve = super::CONNECTION_DESCRIPTORS;
+    let mut bus = Bus::sharing(2 * reserve + 4 + 1100);
     let other = bus.join(1001);
-    let flooders: Vec<PeerId> = (0..2).map(|_| bus.join(1000)).collect();
-    for flooder in &flooders {
-        for _ in 0..2 {
-            if bus.broker.admits_read(*flooder) {
-                assert_eq!(
-                    bus.broker.receive(*flooder, b"", nulls(MAX_DESCRIPTORS)),
-                    Ok(())
-                );
-            }
-        }
+    let first = bus.join(1000);
+    let second = bus.join(1000);
+    let third = bus.join(1000);
+    // Nothing waits: each is read.
+    for peer in [other, first, second, third] {
+        assert!(bus.broker.admits_read(peer));
     }
-    assert!(bus.broker.descriptors_held() + MAX_DESCRIPTORS > capacity);
-    assert!(bus.broker.descriptors_held() <= capacity);
-    assert!(!bus.broker.admits_read(other));
+    // A message's descriptors, not yet whole, twice: its bound reached.
+    assert_eq!(
+        bus.broker.receive(first, b"", nulls(MAX_DESCRIPTORS)),
+        Ok(())
+    );
+    assert!(bus.broker.admits_read(first));
+    assert_eq!(
+        bus.broker.receive(first, b"", nulls(MAX_DESCRIPTORS)),
+        Ok(())
+    );
+    assert!(!bus.broker.admits_read(first));
+    // A sibling within its user's part of the pool, once; then no more,
+    // nor the third.
+    assert!(bus.broker.admits_read(second));
+    assert_eq!(bus.broker.receive(second, b"", nulls(50)), Ok(()));
+    assert!(!bus.broker.admits_read(second));
+    assert!(!bus.broker.admits_read(third));
+    assert_eq!(bus.broker.descriptors_charged(), 2 * reserve + 4 + 50);
+    // Every other user is read, whatever the first holds.
+    assert!(bus.broker.admits_read(other));
+    let (call, fds) = call_with_fds(&other.unique_name(), "Whole", 32, 0);
+    assert_eq!(bus.broker.receive(other, &call, fds), Ok(()));
+    assert_eq!(bus.take(other)[0].fds().len(), 32);
+    assert!(bus.broker.admits_read(other));
+    assert!(bus.broker.descriptors_held() <= bus.broker.descriptors_charged());
+    // The holder gone: its sibling is read within the reserve, and what
+    // waited in it moves there as more comes; the third within the pool.
+    bus.broker.hang_up(first);
+    assert!(bus.broker.admits_read(second));
+    assert_eq!(bus.broker.receive(second, b"", nulls(1)), Ok(()));
+    assert_eq!(bus.broker.descriptors_charged(), 2 * reserve + 3);
+    assert!(bus.broker.admits_read(third));
     assert!(!bus.broker.admits_read(PeerId::new(999)));
 }
 
-/// Requirement: each descriptor the bus holds is counted once, to the
-/// user it is charged to: one a broadcast shares among outboxes once, a
-/// process's pidfd handed on in a reply as its own connection's, and what
-/// a sender's frames hold as its user's after it left, until written
-/// (decision 0240, amended 2026-12-26). Technique: state transition --
-/// broadcast, reply, sender gone, written. Oracle: the descriptors the
-/// test opened and the bus took.
+/// Requirement: each descriptor the bus holds is counted once in what it
+/// holds, and charged to each user whose connection's outbox holds it --
+/// a broadcast's to each of its receivers' users, by its sender's doing --
+/// until written; a process's pidfd counted with its connection and
+/// charged to the caller it is lent to; a sender's frames its receivers'
+/// after it left (decision 0240, amended 2026-12-28). Technique: state
+/// transition -- broadcast, a pidfd lent, sender gone, written. Oracle:
+/// the descriptors the test opened and the bus took, and the reserves.
 #[test]
-fn each_descriptor_the_bus_holds_is_counted_once_and_to_its_sender_s_user() {
+fn each_descriptor_the_bus_holds_is_counted_once_and_charged_to_its_receivers() {
+    let reserve = super::CONNECTION_DESCRIPTORS;
     let mut bus = Bus::new(Monitoring::Refused);
     let sender = bus.join(1000);
     let takers = [bus.join(1001), bus.join(1001), bus.join(1001)];
@@ -2287,25 +2540,27 @@ fn each_descriptor_the_bus_holds_is_counted_once_and_to_its_sender_s_user() {
     bus.send(holder, bus_call("Hello", Vec::new()))
         .expect("Hello");
     bus.take(holder);
-    let held = |bus: &Bus| {
+    let counted = |bus: &Bus| {
         (
-            bus.broker.descriptors_of(1000),
-            bus.broker.descriptors_of(1001),
-            bus.broker.descriptors_of(1002),
+            bus.broker.descriptors_of(1000) - reserve,
+            bus.broker.descriptors_of(1001) - reserve,
+            bus.broker.descriptors_of(1002) - reserve,
             bus.broker.descriptors_held(),
         )
     };
     // Sockets, and the holder's pidfd.
-    assert_eq!(held(&bus), (1, 3, 2, 6));
-    // One descriptor broadcast to three outboxes: one more.
+    assert_eq!(counted(&bus), (1, 3, 2, 6));
+    // One descriptor broadcast to three outboxes: held once, charged to
+    // its receivers' user three times.
     bus.send(
         sender,
         signal("Fd", vec![Value::UnixFd(0)])
             .with_fds(vec![std::fs::File::open("/dev/null").expect("null").into()]),
     )
     .expect("sent");
-    assert_eq!(held(&bus), (2, 3, 2, 7));
-    // The holder's pidfd in a reply to another's call: still the one.
+    assert_eq!(counted(&bus), (1, 6, 2, 7));
+    // The holder's pidfd lent in a reply to another's call: held once,
+    // with its connection, and charged to the caller's user.
     bus.send(
         takers[0],
         bus_call(
@@ -2314,15 +2569,22 @@ fn each_descriptor_the_bus_holds_is_counted_once_and_to_its_sender_s_user() {
         ),
     )
     .expect("sent");
-    assert_eq!(held(&bus), (2, 3, 2, 7));
-    // The sender gone: its socket closed, its frame still its user's.
+    assert_eq!(counted(&bus), (1, 7, 2, 7));
+    // The sender gone: its socket closed, its frame still its receivers'.
     bus.broker.hang_up(sender);
-    assert_eq!(held(&bus), (1, 3, 2, 6));
+    assert_eq!(bus.broker.descriptors_of(1000), 0);
+    assert_eq!(bus.broker.descriptors_held(), 6);
     // Written: what is left are the sockets and the pidfd.
     for taker in takers {
         bus.take(taker);
     }
-    assert_eq!(held(&bus), (0, 3, 2, 5));
+    assert_eq!(
+        (
+            bus.broker.descriptors_of(1001),
+            bus.broker.descriptors_held()
+        ),
+        (3 + reserve, 5)
+    );
 }
 
 /// The signal `Big` of `length` bytes, written, found by lengthening
