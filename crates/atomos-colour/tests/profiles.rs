@@ -214,6 +214,43 @@ fn srgb_into_srgb_keeps_its_colours() {
     }
 }
 
+/// Verifies: a profile written as ICC bytes is the profile (decision 0254
+/// §6, the output intent of a PDF/A file). Technique: example, round trip.
+/// Oracle: specification (ISO 15076-1 section 7.2, the profile header: its
+/// size, version, class, space, connection space and signature at their
+/// offsets) and the crate's own reader: sRGB's bytes read back as RGB and
+/// keep every colour of a lattice within a step of eight bits into sRGB.
+#[test]
+fn srgb_written_as_icc_bytes_reads_back_as_srgb() {
+    let bytes = Profile::srgb().encoded().expect("sRGB is written");
+    let field = |at: usize| bytes.get(at..at + 4).expect("a header field");
+    assert_eq!(
+        field(0),
+        u32::try_from(bytes.len()).expect("a size").to_be_bytes(),
+        "the size is the profile's"
+    );
+    assert_eq!(field(8), [4, 0x30, 0, 0], "version 4.3.0");
+    assert_eq!(field(12), b"mntr", "a display profile");
+    assert_eq!(field(16), b"RGB ", "of RGB");
+    assert_eq!(field(20), b"XYZ ", "on XYZ");
+    assert_eq!(field(36), b"acsp", "the profile's signature");
+    let read = Profile::read(&bytes).expect("the bytes read");
+    assert_eq!(read.kind(), Some(Kind::Rgb));
+    let lattice: Vec<u8> = (0..=255_u8)
+        .step_by(51)
+        .flat_map(|level| [level, 255 - level, level / 2])
+        .collect();
+    let mut out = vec![0; lattice.len()];
+    read.transform_8bit(Layout::Rgb, &Profile::srgb(), Layout::Rgb)
+        .expect("8 bits")
+        .apply(&lattice, &mut out)
+        .expect("whole pixels");
+    assert!(
+        lattice.iter().zip(&out).all(|(a, b)| a.abs_diff(*b) <= 1),
+        "{out:?}"
+    );
+}
+
 /// Verifies: the transform's refusal of samples (decision 0254 §3).
 /// Technique: boundary, state-transition. Oracle: specification: a grey
 /// pixel of sRGB's grey is that grey in sRGB, its alpha carried; samples

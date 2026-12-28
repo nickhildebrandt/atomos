@@ -104,3 +104,30 @@ move into the decode helper (row M22.140) is unchanged by this.
 - Point 1's `png` and `zune-jpeg` become atomos's own code, adopted into
   `atomos-png` and `atomos-jpeg`; the page's decoding moves into the
   decode helper as before (24-picturehelper2).
+
+### 2026-12-27: the PDF written by the one PDF writer, to PDF/A-2b's rules
+
+Point 3's writer of the model's own is gone: the model hands its pages to
+`atomos-pdf-write`, atomos's one PDF writer (decision 0254 §6, roadmap
+M22.200, block pdfwrite), which writes them as a new document of image
+pages. What point 3 chose stays: an uncropped JPEG page is embedded as the
+scanner sent it, turned by `/Rotate`; any other page is the smaller of its
+Flate-compressed and its JPEG pixels, cropped first. What changes:
+
+- The file is written to PDF/A-2b's rules (ISO 19005-2), with an output
+  intent of sRGB and XMP metadata in step with its information
+  dictionary, but it does not claim the conformance (no `pdfaid` part and
+  conformance) until veraPDF has passed the Document Scanner's files in
+  the lab: a conformance claim is never written without its proof (the
+  owner, D-20261227-2102). The consequence that upstream's PDF/A claim is
+  not carried over still holds until then.
+- Its `/Producer` is "atomos", the writer's; its `/Creator` the Document
+  Scanner; its `/ID` a digest of the file, no longer sixteen random bytes.
+- A page smaller than 3 points a side, PDF/A's least (ISO 19005-2
+  §6.1.13), is refused, with the advice to save it as an image.
+- Flate comes from the workspace's one encoder (`atomos-archive-encoder`);
+  `flate2` stays in the model only for its tests, which decode.
+- The written file is read back by the one reader of PDF before it is put
+  on the disk. The image documents' writer is held by the writer's own
+  tests; the fuzz target `apply_pdf_overlay` exercises the incremental
+  writer beneath it, not this path, which reads nothing from outside.

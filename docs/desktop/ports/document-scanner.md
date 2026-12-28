@@ -149,13 +149,20 @@ texture reduced to fit the list by a box filter, decoded once on a worker.
 Each file is written beside its name, synced and renamed over it, so that
 a file is written whole or not at all.
 
-- **PDF** (`export::pdf`), one file of every page, PDF 1.3: object 1 the
-  catalog, 2 the page tree, 3 the information dictionary (`/Creator` and
-  `/Producer` "atomos Document Scanner", `/CreationDate`, `/ModDate`), then
-  three objects a page -- the page, its content stream, its image -- a
-  cross-reference table and a trailer whose `/ID` is sixteen random bytes.
-  A page's `/MediaBox` is its pixels at its resolution in points, to the
-  hundredth. Its image is `DeviceGray` or `DeviceRGB` at eight bits:
+- **PDF** (`export::pdf`), one file of every page, written by
+  `atomos-pdf-write`, atomos's one PDF writer (decision 0254 §6; decision
+  0246 as amended 2026-12-27), to PDF/A-2b's rules but claiming no
+  conformance until veraPDF has passed its files (D-20261227-2102): a
+  catalogue with an output
+  intent of sRGB and XMP metadata in step with the information dictionary
+  (`/Creator` "atomos Document Scanner", `/Producer` "atomos",
+  `/CreationDate`, `/ModDate`), the pages, object streams and a
+  cross-reference stream, and a trailer whose `/ID` is a digest of the
+  file; the file is read back by the one reader of PDF before it is put on
+  the disk. A page's `/MediaBox` is its pixels at its resolution in
+  points; a page smaller than 3 points a side, PDF/A's least, is refused
+  with the advice to save it as an image. Its image is `DeviceGray` or
+  `DeviceRGB` at eight bits:
   - a JPEG page that is not cropped: the scanner's JPEG itself
     (`DCTDecode`), its turn the page's `/Rotate`;
   - any other page: its pixels turned and cropped, then the smaller of

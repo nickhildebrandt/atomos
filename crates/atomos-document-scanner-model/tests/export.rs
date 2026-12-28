@@ -1,25 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The document saved: a PDF read back here object by object -- its
-//! cross-reference table pointing at each object, its pages, their turn,
-//! their size in points and their images: the scanner's JPEG passed through
-//! where the page is not cropped, pixels deflated or encoded anew where it
-//! is, whichever is smaller, nothing cropped away left in the file -- and a
-//! page saved as an image file: the scanner's JPEG itself where nothing was
-//! done to the page, a PNG that decodes to the page as shown and says its
-//! resolution. The program's JPEG encoder is a stand-in of the test's.
+//! The document saved: a PDF read back by the one reader of PDF -- its
+//! pages, their turn, their size in points and their images: the
+//! scanner's JPEG passed through where the page is not cropped, pixels
+//! deflated or encoded anew where it is, whichever is smaller, nothing
+//! cropped away left in the file; its document information naming the
+//! program and the moment -- and a page saved as an image file: the
+//! scanner's JPEG itself where nothing was done to the page, a PNG that
+//! decodes to the page as shown and says its resolution. The program's JPEG
+//! encoder is a stand-in of the test's.
 
 mod common {
     pub(crate) mod pages;
 }
 
 use std::cell::RefCell;
-use std::io::{self, Read as _, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use atomos_document_scanner_model::export::{self, Created, Error, JpegEncoder, Kind, Saving};
+use atomos_budget::{Budget, Limits as BudgetLimits};
+use atomos_document_scanner_model::export::{self, Error, JpegEncoder, Kind, Saving};
 use atomos_document_scanner_model::page::{CropChoice, Page};
 use atomos_document_scanner_model::pixels::{Colour, Format, Pixels, Undecodable};
+use atomos_pdf_syntax::context::{Context, Limits};
+use atomos_pdf_syntax::document::Document;
+use atomos_pdf_syntax::object::{DateTime, ObjectIdentifier};
+use atomos_pdf_write::image::Unwritten;
+use atomos_pdf_write::object::{Dictionary, Indirect, Object, Reference, read_indirect};
 use proptest::prelude::{prop_assert_eq, proptest};
 
 use common::pages::{GREY_JPEG, RGB_JPEG, jpeg_page, page_of, pattern};
@@ -79,23 +86,11 @@ fn outcome(result: &Result<(), Error>) -> String {
     }
 }
 
-/// What the tests save with.
+/// What the tests save with: in Berlin's winter, an hour east of UTC.
 fn saving() -> Saving {
     Saving {
         quality: 85,
-        created: Created {
-            year: 2026,
-            month: 12,
-            day: 21,
-            hour: 9,
-            minute: 5,
-            second: 7,
-            offset: 60,
-        },
-        identifier: [
-            0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
-            0xee, 0xff,
-        ],
+        created: export::moment(2026, 12, 21, 9, 5, 7, 60),
     }
 }
 
@@ -121,114 +116,105 @@ fn noise(width: u32, height: u32) -> Pixels {
 /// `pages` as a PDF, saved with `encoder`.
 fn pdf_of(pages: &[Page], encoder: &dyn JpegEncoder) -> Vec<u8> {
     let mut written = Vec::new();
-    export::pdf(pages, &saving(), encoder, &mut written)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    export::pdf(pages, &saving(), encoder, &mut written).expect("the PDF is saved");
     written
 }
 
-/// The position of `needle` in `haystack` from `from`.
-fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
-    haystack[from..]
+/// The position of `needle` in `haystack`.
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
         .windows(needle.len())
         .position(|window| window == needle)
-        .map(|position| position + from)
 }
 
-/// The number after `key` in `text`, up to the next space, `]` or `>`.
-fn after<'a>(text: &'a str, key: &str) -> &'a str {
-    let start = text
-        .find(key)
-        .unwrap_or_else(|| panic!("no {key} in {text}"))
-        + key.len();
-    let rest = &text[start..];
-    let end = rest.find([' ', ']', '>', '\n']).unwrap_or(rest.len());
-    &rest[..end]
+/// `pdf` opened by the one reader of PDF.
+fn read(pdf: &[u8]) -> Document {
+    let context = Context::new(Budget::new(BudgetLimits::UNLIMITED), Limits::DEFAULT);
+    Document::read(pdf.to_vec(), context).expect("the PDF reads")
 }
 
-/// A PDF read back: its objects' dictionaries and streams, by the offsets
-/// of its cross-reference table, and its trailer.
-struct Read {
-    objects: Vec<(String, Option<Vec<u8>>)>,
-    trailer: String,
+/// The dictionary of object `number` of `document`, or its stream's.
+fn dictionary(document: &Document, number: u32) -> Dictionary {
+    read_indirect(document.cross_reference(), Reference::new(number))
+        .expect("an object")
+        .dictionary()
+        .expect("a dictionary")
+        .clone()
 }
 
-impl Read {
-    /// Object `number`: its dictionary and stream.
-    fn object(&self, number: usize) -> &(String, Option<Vec<u8>>) {
-        &self.objects[number - 1]
+/// The page dictionary of page `index` (from nought) of `document`, by the
+/// page tree.
+fn page_at(document: &Document, index: usize) -> Dictionary {
+    let catalogue = dictionary(document, document.cross_reference().catalogue().number);
+    let tree = dictionary(
+        document,
+        catalogue.reference(b"Pages").expect("a page tree").number,
+    );
+    let Some(Object::Array(kids)) = tree.get(b"Kids") else {
+        panic!("no kids: {tree:?}");
+    };
+    let Some(Object::Reference(kid)) = kids.get(index) else {
+        panic!("no page {index}: {kids:?}");
+    };
+    dictionary(document, kid.number)
+}
+
+/// The image page `page` draws: its dictionary, its data as the file holds
+/// it, and its data decoded by the one reader, an image filter's left as
+/// the file holds it.
+fn image_of(document: &Document, page: &Dictionary) -> (Dictionary, Vec<u8>, Vec<u8>) {
+    let resources = page
+        .get(b"Resources")
+        .and_then(Object::as_dictionary)
+        .expect("resources");
+    let images = resources
+        .get(b"XObject")
+        .and_then(Object::as_dictionary)
+        .expect("images");
+    let number = images.reference(b"Im0").expect("an image").number;
+    let Ok(Indirect::Stream(stream)) =
+        read_indirect(document.cross_reference(), Reference::new(number))
+    else {
+        panic!("the image is a stream");
+    };
+    let decoded = document
+        .cross_reference()
+        .get::<atomos_pdf_syntax::object::Stream<'_>>(ObjectIdentifier::new(number, 0))
+        .expect("a stream")
+        .decode(document.context(), None)
+        .into_bytes();
+    (stream.dictionary().clone(), stream.data().to_vec(), decoded)
+}
+
+/// The name at `key` of `dictionary`, as text.
+fn name(dictionary: &Dictionary, key: &[u8]) -> String {
+    String::from_utf8_lossy(dictionary.name(key).expect("a name").as_bytes()).into_owned()
+}
+
+/// The page's `/MediaBox`, its numbers.
+fn media_box(page: &Dictionary) -> Vec<f64> {
+    let Some(Object::Array(corners)) = page.get(b"MediaBox") else {
+        panic!("no media box: {page:?}");
+    };
+    corners
+        .iter()
+        .map(|corner| match corner {
+            Object::Integer(value) => i32::try_from(*value).map(f64::from).expect("small"),
+            Object::Real(value) => value.get(),
+            other => panic!("a corner {other:?}"),
+        })
+        .collect()
+}
+
+/// The bytes of the string at `key` of the document information of
+/// `document`.
+fn information(document: &Document, key: &[u8]) -> Vec<u8> {
+    let trailer = document.cross_reference().trailer().expect("a trailer");
+    let info = trailer.reference(b"Info").expect("document information");
+    match dictionary(document, info.number).get(key) {
+        Some(Object::String(string)) => string.as_bytes().to_vec(),
+        other => panic!("no string: {other:?}"),
     }
-}
-
-/// `pdf` read back, every offset checked to point at its object.
-fn read(pdf: &[u8]) -> Read {
-    assert!(pdf.starts_with(b"%PDF-1.3\n%\xe2\xe3\xcf\xd3\n"));
-    assert!(pdf.ends_with(b"%%EOF\n"));
-    let at = find(pdf, b"startxref\n", 0).expect("a startxref");
-    let tail = std::str::from_utf8(&pdf[at..]).expect("text");
-    let start: usize = tail
-        .lines()
-        .nth(1)
-        .and_then(|line| line.parse().ok())
-        .expect("the table's offset");
-    let table = std::str::from_utf8(&pdf[start..]).expect("the table is text");
-    let mut lines = table.lines();
-    assert_eq!(lines.next(), Some("xref"));
-    let count: usize = lines
-        .next()
-        .and_then(|line| line.strip_prefix("0 "))
-        .and_then(|count| count.parse().ok())
-        .expect("the table's count");
-    assert_eq!(lines.next(), Some("0000000000 65535 f "));
-    let mut objects = Vec::new();
-    for number in 1..count {
-        let entry = lines.next().expect("an entry");
-        assert_eq!(
-            entry.len(),
-            19,
-            "{entry:?}: twenty bytes with its end of line"
-        );
-        assert!(entry.ends_with(" 00000 n "), "{entry:?}");
-        let offset: usize = entry[..10].parse().expect("an offset");
-        let begun = format!("{number} 0 obj\n");
-        assert!(
-            pdf[offset..].starts_with(begun.as_bytes()),
-            "object {number} at {offset}"
-        );
-        let body = offset + begun.len();
-        let stream = find(pdf, b">>\nstream\n", body);
-        let end = find(pdf, b"endobj\n", body).expect("its end");
-        if let Some(stream) = stream.filter(|stream| *stream < end) {
-            let dictionary = std::str::from_utf8(&pdf[body..stream + 2])
-                .expect("a dictionary")
-                .to_owned();
-            let length: usize = after(&dictionary, "/Length ").parse().expect("a length");
-            let data = stream + ">>\nstream\n".len();
-            let stream_end = data + length;
-            assert!(
-                pdf[stream_end..].starts_with(b"\nendstream\nendobj\n")
-                    || pdf[stream_end..].starts_with(b"endstream\nendobj\n"),
-                "object {number} ends after its length"
-            );
-            objects.push((dictionary, Some(pdf[data..stream_end].to_vec())));
-        } else {
-            let dictionary = std::str::from_utf8(&pdf[body..end])
-                .expect("a dictionary")
-                .to_owned();
-            objects.push((dictionary, None));
-        }
-    }
-    let trailer = lines.collect::<Vec<_>>().join("\n");
-    assert!(trailer.starts_with("trailer\n"), "{trailer}");
-    Read { objects, trailer }
-}
-
-/// `data` inflated.
-fn inflated(data: &[u8]) -> Vec<u8> {
-    let mut inflated = Vec::new();
-    flate2::read::ZlibDecoder::new(data)
-        .read_to_end(&mut inflated)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    inflated
 }
 
 #[test]
@@ -260,19 +246,53 @@ fn the_formats_are_named_by_media_type_and_extension() {
     }
 }
 
+/// Verifies: REQ-PDF-235. Technique: partition, boundary. Oracle:
+/// specification (ISO 32000-1 section 7.9.4): a local time's offset from
+/// UTC in minutes is its hours and minutes, both of its sign -- east,
+/// west, under an hour west, at UTC -- and an offset of a day or more is
+/// left for the writer to refuse; the date the PDF says, read back by the
+/// one reader of PDF.
 #[test]
 fn a_date_is_written_as_a_pdf_writes_it_with_its_offset() {
-    assert_eq!(saving().created.pdf(), "D:20261221090507+01'00'");
-    let west = Created {
-        offset: -210,
-        ..saving().created
+    let offset = |minutes: i16| {
+        let date = export::moment(2026, 12, 21, 9, 5, 7, minutes);
+        (date.utc_offset_hour, date.utc_offset_minute)
     };
-    assert_eq!(west.pdf(), "D:20261221090507-03'30'");
-    let utc = Created {
-        offset: 0,
-        ..saving().created
+    assert_eq!(offset(60), (1, 0));
+    assert_eq!(offset(-210), (-3, -30));
+    assert_eq!(offset(-30), (0, -30));
+    assert_eq!(offset(0), (0, 0));
+    assert_eq!(offset(1440), (24, 0));
+    assert_eq!(offset(i16::MAX), (i8::MAX, 7));
+    let date = export::moment(2026, 12, 21, 9, 5, 7, 60);
+    assert_eq!(
+        (
+            date.year,
+            date.month,
+            date.day,
+            date.hour,
+            date.minute,
+            date.second
+        ),
+        (2026, 12, 21, 9, 5, 7)
+    );
+    let pdf = pdf_of(&[jpeg_page(RGB_JPEG, 72)], &Failing);
+    let document = read(&pdf);
+    for key in [&b"CreationDate"[..], b"ModDate"] {
+        let said = information(&document, key);
+        assert_eq!(said, b"D:20261221090507+01'00'");
+        assert_eq!(DateTime::read(&said).expect("a date"), saving().created);
+    }
+    let far = Saving {
+        created: export::moment(2026, 12, 21, 9, 5, 7, 1440),
+        ..saving()
     };
-    assert_eq!(utc.pdf(), "D:20261221090507+00'00'");
+    let refused = export::pdf(&[jpeg_page(RGB_JPEG, 72)], &far, &Failing, &mut Vec::new());
+    assert!(
+        matches!(refused, Err(Error::Pdf(Unwritten::Date))),
+        "{}",
+        outcome(&refused)
+    );
 }
 
 #[test]
@@ -318,6 +338,10 @@ fn errors_say_which_page_and_what_failed() {
         "page 3 could not be encoded"
     );
     assert_eq!(
+        atomos_error::said(&Error::Pdf(Unwritten::Size { page: 4 })),
+        "the PDF could not be made: page 4 is not 3 to 14 400 points each way at its resolution"
+    );
+    assert_eq!(
         Error::Write(io::ErrorKind::StorageFull.into()).to_string(),
         "the file could not be written"
     );
@@ -327,11 +351,24 @@ fn errors_say_which_page_and_what_failed() {
     );
 }
 
+/// Verifies: REQ-PDF-235. Technique: example, each kind of page (the
+/// scanner's JPEG at each turn, pixels deflated, pixels encoded as JPEG).
+/// Oracle: the PDF read back by the one reader of PDF: the scanner's JPEG
+/// byte for byte with the page's turn its `/Rotate`; the deflated samples
+/// as the page shows them; the encoder's JPEG where it is the smaller;
+/// each page's size its pixels times 72/dpi points (arithmetic); the
+/// document information naming this program and atomos as its producer.
 #[test]
 fn a_pdf_holds_every_page_its_turn_its_size_and_its_image() {
-    // The scanner's JPEG, turned but not cropped: passed through.
-    let mut turned = jpeg_page(RGB_JPEG, 300);
-    turned.rotate_right();
+    // The scanner's JPEG, turned each way but not cropped: passed through.
+    let mut turned = Vec::new();
+    for turns in 0..4 {
+        let mut page = jpeg_page(RGB_JPEG, 72);
+        for _ in 0..turns {
+            page.rotate_right();
+        }
+        turned.push(page);
+    }
     // A grey page of one sample: deflated, far smaller than any JPEG.
     let flat = Pixels {
         width: 20,
@@ -339,79 +376,68 @@ fn a_pdf_holds_every_page_its_turn_its_size_and_its_image() {
         colour: Colour::Grey,
         samples: vec![200; 200],
     };
-    let flat_page = page_of(&flat, 150);
     // Noise: the encoder's JPEG is the smaller.
     let noisy = noise(32, 32);
-    let noisy_page = page_of(&noisy, 600);
+    let mut pages = turned;
+    pages.push(page_of(&flat, 150));
+    pages.push(page_of(&noisy, 600));
     let encoder = Fixed::new(GREY_JPEG);
-    let pdf = pdf_of(&[turned, flat_page, noisy_page], &encoder);
-    let read = read(&pdf);
-    assert_eq!(read.objects.len(), 3 + 3 * 3);
-    assert_eq!(read.object(1).0, "<< /Type /Catalog /Pages 2 0 R >>\n");
+    let pdf = pdf_of(&pages, &encoder);
+    assert!(pdf.starts_with(b"%PDF-1.7\n"));
+    let document = read(&pdf);
+    assert_eq!(document.page_count(), 6);
     assert_eq!(
-        read.object(2).0,
-        "<< /Type /Pages /Kids [4 0 R 7 0 R 10 0 R] /Count 3 >>\n"
+        information(&document, b"Creator"),
+        b"atomos Document Scanner"
     );
+    assert_eq!(information(&document, b"Producer"), b"atomos");
+    // The first four: 16 by 8 pixels at 72 dpi are 16 by 8 points, the
+    // page's quarter turns its /Rotate, the image the scanner's JPEG.
+    for (index, degrees) in [0, 90, 180, 270].into_iter().enumerate() {
+        let page = page_at(&document, index);
+        assert_eq!(media_box(&page), [0.0, 0.0, 16.0, 8.0]);
+        assert_eq!(page.get(b"Rotate"), Some(&Object::Integer(degrees)));
+        let (image, data, _) = image_of(&document, &page);
+        assert_eq!(
+            (
+                name(&image, b"Filter"),
+                name(&image, b"ColorSpace"),
+                image.get(b"Width"),
+                image.get(b"Height"),
+            ),
+            (
+                "DCTDecode".to_owned(),
+                "DeviceRGB".to_owned(),
+                Some(&Object::Integer(16)),
+                Some(&Object::Integer(8)),
+            )
+        );
+        assert_eq!(data, RGB_JPEG, "the scanner's own JPEG");
+    }
+    // The fifth: deflated, as it was; 20 by 10 pixels at 150 dpi are 9.6
+    // by 4.8 points.
+    let page = page_at(&document, 4);
     assert_eq!(
-        read.object(3).0,
-        "<< /Creator (atomos Document Scanner) /Producer (atomos Document Scanner) /CreationDate (D:20261221090507+01'00') /ModDate (D:20261221090507+01'00') >>\n"
+        media_box(&page),
+        [0.0, 0.0, 20.0 * 72.0 / 150.0, 10.0 * 72.0 / 150.0]
     );
+    assert_eq!(page.get(b"Rotate"), Some(&Object::Integer(0)));
+    let (image, _, samples) = image_of(&document, &page);
+    assert_eq!(name(&image, b"ColorSpace"), "DeviceGray");
+    assert_eq!(name(&image, b"Filter"), "FlateDecode");
+    assert_eq!(samples, flat.samples);
+    // The sixth: the encoder's JPEG, its colour space read from it; 32
+    // pixels at 600 dpi are 3.84 points.
+    let page = page_at(&document, 5);
     assert_eq!(
-        read.trailer,
-        format!(
-            "trailer\n<< /Size 13 /Root 1 0 R /Info 3 0 R /ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>] >>\nstartxref\n{}\n%%EOF",
-            find(&pdf, b"xref\n", 0).expect("the table")
-        )
+        media_box(&page),
+        [0.0, 0.0, 32.0 * 72.0 / 600.0, 32.0 * 72.0 / 600.0]
     );
-    // The first page: 16 by 8 pixels at 300 dpi are 3.84 by 1.92 points,
-    // its quarter turn its /Rotate.
-    let (page, _) = read.object(4);
-    assert_eq!(
-        page,
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 3.84 1.92] /Rotate 90 /Resources << /XObject << /Im0 6 0 R >> >> /Contents 5 0 R >>\n"
-    );
-    let (content, drawn) = read.object(5);
-    assert_eq!(
-        drawn.as_deref(),
-        Some(&b"q\n3.84 0 0 1.92 0 0 cm\n/Im0 Do\nQ\n"[..])
-    );
-    assert_eq!(
-        content,
-        &format!("<< /Length {} >>", drawn.as_ref().map_or(0, Vec::len))
-    );
-    let (image, data) = read.object(6);
-    assert_eq!(
-        image,
-        &format!(
-            "<< /Type /XObject /Subtype /Image /Width 16 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>",
-            RGB_JPEG.len()
-        )
-    );
-    assert_eq!(data.as_deref(), Some(RGB_JPEG), "the scanner's own JPEG");
-    // The second: deflated, as it was.
-    let (page, _) = read.object(7);
-    assert!(
-        page.contains("/MediaBox [0 0 9.60 4.80] /Rotate 0 "),
-        "{page}"
-    );
-    assert!(page.contains("/Im1 9 0 R"), "{page}");
-    let (image, data) = read.object(9);
-    assert_eq!(after(image, "/Width "), "20");
-    assert_eq!(after(image, "/Height "), "10");
-    assert_eq!(after(image, "/ColorSpace /"), "DeviceGray");
-    assert_eq!(after(image, "/Filter /"), "FlateDecode");
-    assert_eq!(inflated(data.as_deref().expect("a stream")), flat.samples);
-    // The third: the encoder's JPEG, its colour space read from it.
-    let (page, _) = read.object(10);
-    assert!(
-        page.contains("/MediaBox [0 0 3.84 3.84] /Rotate 0 "),
-        "{page}"
-    );
-    let (image, data) = read.object(12);
-    assert_eq!(after(image, "/Width "), "32");
-    assert_eq!(after(image, "/ColorSpace /"), "DeviceGray");
-    assert_eq!(after(image, "/Filter /"), "DCTDecode");
-    assert_eq!(data.as_deref(), Some(GREY_JPEG));
+    let (image, data, _) = image_of(&document, &page);
+    assert_eq!(image.get(b"Width"), Some(&Object::Integer(32)));
+    assert_eq!(name(&image, b"ColorSpace"), "DeviceGray");
+    assert_eq!(name(&image, b"Filter"), "DCTDecode");
+    assert_eq!(data, GREY_JPEG);
     // The encoder was asked for the pages it did not pass through, at the
     // person's quality and each page's resolution.
     let asked = encoder.asked.borrow();
@@ -420,24 +446,28 @@ fn a_pdf_holds_every_page_its_turn_its_size_and_its_image() {
     assert_eq!(asked[1], (noisy, 85, 600));
 }
 
+/// Verifies: REQ-PDF-235. Technique: example, both outcomes of the
+/// weighing. Oracle: the PDF read back by the one reader of PDF: the
+/// cropped pixels as composed, deflated where that is no larger than the
+/// encoder's JPEG, else the encoder's JPEG; the scanner's JPEG nowhere in
+/// the file.
 #[test]
 fn a_cropped_jpeg_page_is_written_anew_with_nothing_cropped_away() {
     for encoder in [Fixed::new(GREY_JPEG), Fixed::new(&[0xff; 4096])] {
-        let mut cropped = jpeg_page(RGB_JPEG, 300);
+        let mut cropped = jpeg_page(RGB_JPEG, 72);
         cropped.set_crop(CropChoice::Custom);
         let composed = cropped.composed().expect("composed");
         assert_eq!((composed.width, composed.height), (13, 6));
         let pdf = pdf_of(std::slice::from_ref(&cropped), &encoder);
-        assert_eq!(find(&pdf, RGB_JPEG, 0), None, "the scanner's JPEG is gone");
-        let read = read(&pdf);
-        let (image, data) = read.object(6);
-        assert_eq!(after(image, "/Width "), "13");
-        assert_eq!(after(image, "/Height "), "6");
-        let data = data.as_deref().expect("a stream");
-        match after(image, "/Filter /") {
+        assert_eq!(find(&pdf, RGB_JPEG), None, "the scanner's JPEG is gone");
+        let document = read(&pdf);
+        let (image, data, decoded) = image_of(&document, &page_at(&document, 0));
+        assert_eq!(image.get(b"Width"), Some(&Object::Integer(13)));
+        assert_eq!(image.get(b"Height"), Some(&Object::Integer(6)));
+        match name(&image, b"Filter").as_str() {
             "FlateDecode" => {
-                assert_eq!(after(image, "/ColorSpace /"), "DeviceRGB");
-                assert_eq!(inflated(data), composed.samples);
+                assert_eq!(name(&image, b"ColorSpace"), "DeviceRGB");
+                assert_eq!(decoded, composed.samples);
                 assert!(data.len() <= encoder.jpeg.len());
             }
             "DCTDecode" => assert_eq!(data, encoder.jpeg.as_slice()),
@@ -447,13 +477,17 @@ fn a_cropped_jpeg_page_is_written_anew_with_nothing_cropped_away() {
     }
 }
 
+/// Verifies: REQ-PDF-235. Technique: partition. Oracle: specification:
+/// no pages, a full disk, an encoder that fails or answers no JPEG, pixels
+/// that cannot be decoded and a page smaller than PDF/A's 3 points (ISO
+/// 19005-2 section 6.1.13) are each refused, named by their page.
 #[test]
 fn a_pdf_of_no_pages_a_page_that_fails_or_a_full_disk_is_refused() {
     assert!(matches!(
         export::pdf(&[], &saving(), &Failing, &mut Vec::new()),
         Err(Error::Empty)
     ));
-    let good = jpeg_page(GREY_JPEG, 300);
+    let good = jpeg_page(GREY_JPEG, 72);
     let written = export::pdf(std::slice::from_ref(&good), &saving(), &Failing, &mut Full);
     assert!(
         matches!(&written, Err(Error::Write(error)) if error.kind() == io::ErrorKind::StorageFull),
@@ -494,7 +528,7 @@ fn a_pdf_of_no_pages_a_page_that_fails_or_a_full_disk_is_refused() {
     let mut broken = jpeg_page(&GREY_JPEG[..scan + 12], 300);
     broken.set_crop(CropChoice::Custom);
     let failed = export::pdf(
-        &[good, broken],
+        &[good.clone(), broken],
         &saving(),
         &Fixed::new(GREY_JPEG),
         &mut Vec::new(),
@@ -509,6 +543,14 @@ fn a_pdf_of_no_pages_a_page_that_fails_or_a_full_disk_is_refused() {
         ),
         "{}",
         outcome(&failed)
+    );
+    // 8 pixels at 300 dpi are 1.92 points: smaller than a PDF/A page.
+    let small = jpeg_page(GREY_JPEG, 300);
+    let refused = export::pdf(&[good, small], &saving(), &Failing, &mut Vec::new());
+    assert!(
+        matches!(&refused, Err(Error::Pdf(Unwritten::Size { page: 2 }))),
+        "{}",
+        outcome(&refused)
     );
 }
 

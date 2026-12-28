@@ -2,9 +2,9 @@
 
 //! Each compression a stream is written in, encoded by Debian's library of
 //! it ([decision 0039](../../../docs/decisions/0039-linked-against-debian.md)):
-//! gzip and zlib's own wrapper (RFC 1950) by zlib, bzip2 by libbz2, xz and
-//! lzma by liblzma, Zstandard by libzstd -- the encoders, and nothing that
-//! decodes.
+//! gzip and zlib's own wrapper (RFC 1950, PDF's `FlateDecode`) by zlib,
+//! bzip2 by libbz2, xz and lzma by liblzma, Zstandard by libzstd -- the
+//! encoders, and nothing that decodes.
 //!
 //! The crates of those libraries each hold a decoder beside their encoder.
 //! A crate that writes compressed streams and must decode none -- the
@@ -30,7 +30,7 @@ pub enum Encoding {
     /// gzip, at a level of 0 to 9.
     Gzip(u32),
     /// A deflate stream in zlib's own wrapper (RFC 1950), as a PNG's rows
-    /// are compressed, at a level of 0 to 9.
+    /// are compressed and PDF's `FlateDecode` reads, at a level of 0 to 9.
     Zlib(u32),
     /// bzip2, at a level of 1 to 9.
     Bzip2(u32),

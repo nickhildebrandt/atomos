@@ -30,7 +30,7 @@ use atomos_desktop_kit::label;
 use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::book::Every;
 use atomos_document_scanner_model::draft;
-use atomos_document_scanner_model::export::{self, Created, Kind, Saving};
+use atomos_document_scanner_model::export::{self, Kind, Saving};
 use atomos_document_scanner_model::options::{self, Choices, DocumentType, PageSide, ScanType};
 use atomos_document_scanner_model::page::{self, CropChoice, Page};
 use atomos_document_scanner_model::pixels::Rectangle;
@@ -1116,11 +1116,8 @@ impl Window {
         // `named` leaves a file's name, so the path has a folder.
         let directory = path.parent().unwrap_or(&path);
         let _ = settings.set_string(keys::SAVE_DIRECTORY, &gio::File::for_path(directory).uri());
-        let saving = Saving {
-            quality: u8::try_from(settings.int(keys::JPEG_QUALITY).clamp(1, 100)).unwrap_or(75),
-            created: created(),
-            identifier: identifier(),
-        };
+        let saving =
+            saving(u8::try_from(settings.int(keys::JPEG_QUALITY).clamp(1, 100)).unwrap_or(75));
         let pages = self.pages();
         let version = self.imp().book.borrow().version();
         let target = path.display().to_string();
@@ -1282,37 +1279,21 @@ fn pixels(value: f64) -> u32 {
     value.round().max(0.0) as u32
 }
 
-/// The local time now, as a PDF says when it was made.
-fn created() -> Created {
+/// What a document is saved with now: at JPEG `quality`, made at the
+/// local time now, as a PDF dates it.
+fn saving(quality: u8) -> Saving {
     let now = glib::DateTime::now_local().ok();
     let part = |value: i32| u8::try_from(value).unwrap_or(0);
-    now.map_or(
-        Created {
-            year: 1970,
-            month: 1,
-            day: 1,
-            hour: 0,
-            minute: 0,
-            second: 0,
-            offset: 0,
-        },
-        |now| Created {
-            year: u16::try_from(now.year()).unwrap_or(1970),
-            month: part(now.month()),
-            day: part(now.day_of_month()),
-            hour: part(now.hour()),
-            minute: part(now.minute()),
-            second: part(now.second()),
-            offset: i16::try_from(now.utc_offset().as_minutes()).unwrap_or(0),
-        },
-    )
-}
-
-/// Sixteen bytes of GLib's random numbers, a PDF's identifier.
-fn identifier() -> [u8; 16] {
-    let mut identifier = [0; 16];
-    for chunk in identifier.chunks_mut(4) {
-        chunk.copy_from_slice(&glib::random_int().to_le_bytes());
-    }
-    identifier
+    let created = now.map_or(export::moment(1970, 1, 1, 0, 0, 0, 0), |now| {
+        export::moment(
+            u16::try_from(now.year()).unwrap_or(1970),
+            part(now.month()),
+            part(now.day_of_month()),
+            part(now.hour()),
+            part(now.minute()),
+            part(now.second()),
+            i16::try_from(now.utc_offset().as_minutes()).unwrap_or(0),
+        )
+    });
+    Saving { quality, created }
 }
