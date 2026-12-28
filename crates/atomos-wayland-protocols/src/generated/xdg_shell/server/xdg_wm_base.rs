@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::wayland::server::wl_surface;
 use crate::xdg_shell::interfaces::XDG_WM_BASE_INTERFACE;
@@ -130,7 +133,7 @@ pub const EVENT_PING_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_PING_OPCODE: u16 = 0;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// destroy `xdg_wm_base`
@@ -145,6 +148,33 @@ pub enum Request {
     ///
     /// A destructor: once it is received, the object is gone.
     Destroy,
+    /// respond to a ping event
+    ///
+    /// ```text
+    /// A client must respond to a ping event with a pong request or
+    /// the client may be deemed unresponsive. See xdg_wm_base.ping
+    /// and xdg_wm_base.error.unresponsive.
+    /// ```
+    Pong {
+        /// serial of the ping event
+        serial: u32,
+    },
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Destroy => 0,
+            Self::Pong { .. } => 3,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// create a positioner object
     ///
     /// ```text
@@ -178,28 +208,15 @@ pub enum Request {
         /// The `wl_surface`.
         surface: wl_surface::WlSurface,
     },
-    /// respond to a ping event
-    ///
-    /// ```text
-    /// A client must respond to a ping event with a pong request or
-    /// the client may be deemed unresponsive. See xdg_wm_base.ping
-    /// and xdg_wm_base.error.unresponsive.
-    /// ```
-    Pong {
-        /// serial of the ping event
-        serial: u32,
-    },
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::Destroy => 0,
             Self::CreatePositioner { .. } => 1,
             Self::GetXdgSurface { .. } => 2,
-            Self::Pong { .. } => 3,
         }
     }
 }
@@ -292,6 +309,8 @@ impl std::hash::Hash for XdgWmBase {
 impl Resource for XdgWmBase {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -314,7 +333,7 @@ impl Resource for XdgWmBase {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -331,8 +350,8 @@ impl Resource for XdgWmBase {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -348,8 +367,9 @@ impl Resource for XdgWmBase {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -357,10 +377,10 @@ impl Resource for XdgWmBase {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_create_positioner(display, arguments),
-            2 => read_get_xdg_surface(display, arguments),
-            3 => read_pong(arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_create_positioner(display, permit, arguments).map(Parsed::Making),
+            2 => read_get_xdg_surface(display, permit, arguments).map(Parsed::Making),
+            3 => read_pong(arguments).map(Parsed::Request),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -392,29 +412,32 @@ impl Resource for XdgWmBase {
 /// `create_positioner`, read from its arguments; none where they are not what its table says.
 fn read_create_positioner(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(id)) = arguments.next() else {
         return None;
     };
-    let id = New::wrap(xdg_positioner::XdgPositioner::from_id(display, id).ok()?);
-    Some(Request::CreatePositioner { id })
+    let id = permit
+        .new_object(xdg_positioner::XdgPositioner::from_id(display, id).ok()?);
+    Some(Making::CreatePositioner { id })
 }
 
 /// `get_xdg_surface`, read from its arguments; none where they are not what its table says.
 fn read_get_xdg_surface(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::NewId(id)), Some(Argument::Object(surface))) = (
         arguments.next(),
         arguments.next(),
     ) else {
         return None;
     };
-    let id = New::wrap(xdg_surface::XdgSurface::from_id(display, id).ok()?);
+    let id = permit.new_object(xdg_surface::XdgSurface::from_id(display, id).ok()?);
     let surface = wl_surface::WlSurface::from_id(display, surface).ok()?;
-    Some(Request::GetXdgSurface {
+    Some(Making::GetXdgSurface {
         id,
         surface,
     })
@@ -422,12 +445,29 @@ fn read_get_xdg_surface(
 
 /// `pong`, read from its arguments; none where they are not what its table says.
 fn read_pong(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(serial)) = arguments.next() else {
         return None;
     };
     Some(Request::Pong { serial })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for XdgWmBase {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl XdgWmBase {
@@ -454,8 +494,8 @@ impl XdgWmBase {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: XDG_WM_BASE_INTERFACE.name,
         opcode,
