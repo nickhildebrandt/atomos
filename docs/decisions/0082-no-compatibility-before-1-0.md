@@ -2,7 +2,10 @@
 
 **Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
 owner's voice (Q-452), to be asked again at 1.0; in the owner's register D-20260923-0320 (the owner, 2026-09-23 03:20: the networks and firewall schema may be thrown away whole) · **Amended by:** Q-535 (2026-12-23: no
-version or format number in any format of our own) · **Supersedes:** the automatic
+version or format number in any format of our own);
+[0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md)
+(2026-12-27: the release notes' "what changed" from the interface
+ledger, recorded before 1.0 and binding from 1.0) · **Supersedes:** the automatic
 translation of former spellings in Q-331 and Q-337 (the rulebook's "Former
 spellings"), and the `atomos migrate` of the configuration-language audit's
 migration plan · **Amends:** CONTRIBUTING §13a, the
@@ -176,3 +179,19 @@ labels), which name a purpose, not a form. **The versioninimage block's:**
 an update's manifest's first line `atomos-update 1` and a build's proof's
 `atomos-proof 1` -- that block rewrites the manifest and takes both
 numbers with it (the coordinator, 2026-12-24).
+
+## Amended 2026-12-27 by [decision 0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md)
+
+The consequence "the release notes say what changed" gets its source:
+one interface ledger records, for each release, every promise atomos
+makes -- the configuration's keys, the command tree, the settings'
+definitions, our stored formats, the protocols' messages, the module
+interface and the API surface -- and one check compares a build with the
+release before it, classing each difference as compatible, deprecating
+or removing (0412 point 8). The notes' "what changed" is that
+difference. **Before 1.0 the ledger is recorded and compared and refuses
+nothing**: this decision stands, and a removed spelling is still refused
+at its line, never translated. From 1.0 the comparison refuses a removal
+that no release warned of (Q-583's N and N-1). What a maintainer does at
+a change of a promise is [the interfaces' runbook](../upkeep/interfaces.md);
+the ledger is built by the block interfaceledger.

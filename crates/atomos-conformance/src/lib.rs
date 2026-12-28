@@ -588,7 +588,7 @@ pub const RULES: &[Rule] = &[
     documents::RUNTIME_CHECKS,
     documents::API_STANDARD,
     documents::DATABASE_STANDARDS,
-    documents::MODULE_PAGES,
+    documents::PAGE_SECTIONS,
     documents::CUT_TO_ATOMOS,
     documents::TECHNOLOGY,
     dependencies::RULE,
