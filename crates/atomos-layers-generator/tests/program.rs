@@ -89,6 +89,6 @@ fn a_machine_whose_image_carries_no_texts_lays_nothing_and_says_so_as_an_error()
     }
     said_as_an_error(&said(&output), |said| {
         said.starts_with("<3>atomos-layers-generator: the layers' memory is unbounded, as ")
-            && said.contains(atomos_layers_generator::BASE_MEMORY_TEXT)
+            && said.contains(atomos_init_interface::layers::BASE_MEMORY_TEXT)
     });
 }
