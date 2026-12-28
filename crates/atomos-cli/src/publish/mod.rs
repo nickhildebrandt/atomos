@@ -108,6 +108,9 @@ pub(crate) fn command(
     let reading::Place::Machine { project, name, .. } = place else {
         anyhow::bail!("a version is published to a machine of a project: name the machine's file");
     };
+    // Its settings, held to it as every command that builds holds them,
+    // before anybody is asked for a key or anything is written.
+    let machine = crate::assignment::alone(place, arguments.settings.as_ref())?;
     let asking = vault::Asking::new(yes);
     let key = vault::administrator_key(&asking)?;
     let keys = arguments.keys.clone().unwrap_or_else(|| place.keys());
@@ -126,13 +129,13 @@ pub(crate) fn command(
         programs: crate::shipped::Directory::of(&arguments.programs),
         cache: arguments.cache.as_ref(),
         keys: arguments.keys.as_ref(),
-        settings: arguments.settings.as_ref(),
         ..crate::program::Where::default()
     };
     let asked = Asked {
         place,
         image: arguments.image.as_deref().map_or(
             Image::Built {
+                machine,
                 building: &building,
                 yes,
             },
@@ -165,6 +168,8 @@ pub(crate) enum Image<'a> {
     /// Built here first, as `atomos install` builds one, asking without a
     /// person where `yes` says so.
     Built {
+        /// The machine, with the settings file given for it.
+        machine: crate::assignment::Assigned<'a>,
         /// Where and from what.
         building: &'a crate::program::Where<'a>,
         /// Whether nobody is asked.
@@ -345,7 +350,11 @@ pub(crate) fn published(
     }
     let uki = match &asked.image {
         Image::Finished(uki) => uki.to_path_buf(),
-        Image::Built { building, yes } => install::image(asked.place, building, *yes, output)?,
+        Image::Built {
+            machine,
+            building,
+            yes,
+        } => install::image(*machine, building, *yes, output)?,
     };
     let keys = asked.keys.to_path_buf();
     let uki = install::finished::verified(asked.place, &uki, Some(&keys), output)?;
@@ -2463,12 +2472,21 @@ mod tests {
     fn a_version_built_here_is_built_once_the_machine_is_settled_and_a_failed_build_pushes_nothing()
     {
         // Built as `atomos install` builds one: here, from settings that
-        // are not there, so the build stops at once and says why.
+        // bind a network the image does not declare, so the build stops at
+        // the binding and says why.
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101t0000z");
         let place = project.place();
         let keys = project.keys();
-        let settings = project.at.join("nowhere.settings.yaml");
+        let settings = project.at.join("gw.settings.yaml");
+        std::fs::write(
+            &settings,
+            "hostname: gw\nnetworks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    \
+             tagged: false\n  - network: nowhere\n    socket: pci-0000:00:11.0\n    tagged: \
+             false\n",
+        )
+        .expect("written");
+        let assigned = crate::assignment::alone(&place, Some(&settings)).expect("it names gw");
         let into = project.at.join("built");
         // The programs its modules run -- the keyring of a vault that opens
         // at boot among them -- read before anything else: one stand-in for
@@ -2489,7 +2507,6 @@ mod tests {
         );
         let building = crate::program::Where {
             output: Some(&into),
-            settings: Some(&settings),
             keys: Some(&keys),
             programs: crate::shipped::Directory::named(&every),
             ..crate::program::Where::default()
@@ -2498,6 +2515,7 @@ mod tests {
             &Asked {
                 place: &place,
                 image: Image::Built {
+                    machine: assigned,
                     building: &building,
                     yes: true,
                 },
@@ -2513,7 +2531,10 @@ mod tests {
         )
         .expect_err("no settings");
         let said = atomos_error::said(refused.as_ref());
-        assert!(said.contains("nowhere.settings.yaml"), "{said}");
+        assert!(
+            said.contains("the settings bind nowhere, and this image declares no network"),
+            "{said}"
+        );
         assert_eq!(machine.written(), []);
     }
 

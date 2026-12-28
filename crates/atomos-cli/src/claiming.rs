@@ -41,15 +41,16 @@ pub(crate) struct Binding<'a> {
     pub(crate) keys: Vec<PathBuf>,
     /// Where the machine's own keys are kept: its SSH host certificate.
     pub(crate) machine_keys: PathBuf,
-    /// The machine's settings file, where one is named.
-    pub(crate) settings: Option<&'a PathBuf>,
+    /// The machine's settings file, where one is given for it
+    /// ([`crate::assignment`]).
+    pub(crate) settings: Option<&'a Path>,
 }
 
 impl<'a> Binding<'a> {
     /// As a command that keeps nothing binds `place`: from the keys beside
     /// its project, and by `settings` where they are named -- as a build
     /// that is not given `--keys` binds it.
-    pub(crate) fn beside(place: &Place, settings: Option<&'a PathBuf>) -> Self {
+    pub(crate) fn beside(place: &Place, settings: Option<&'a Path>) -> Self {
         Self {
             keys: vec![place.shared_keys()],
             machine_keys: place.keys(),
