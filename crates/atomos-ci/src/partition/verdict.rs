@@ -604,7 +604,7 @@ pub(super) fn verdict(runs: &[String], output: &Output) -> ExitCode {
         .reds
         .splice(0..0, unindexed.into_iter().chain(unread));
     let said = said(&verdict);
-    atomos_output::answer(&said);
+    output.answer(&said);
     if verdict.status() == 1 {
         output.error("the parts do not make one passed stage: the reds above");
     }

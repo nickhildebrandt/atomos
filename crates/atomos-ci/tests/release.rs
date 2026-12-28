@@ -1444,7 +1444,7 @@ fn a_release_build_past_its_deadline_is_ended_and_leaves_no_release() {
             within: Duration::from_secs(1),
             stop: None,
         },
-        &atomos_output::Output::new(false),
+        &atomos_output::Output::kept(false).0,
     );
     let Err(error) = built else {
         panic!(
@@ -1513,7 +1513,7 @@ fn a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so() {
                 within: WITHIN,
                 stop: Some(&stop),
             },
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("ended");
         (error, asker.join().expect("the asker ended"))

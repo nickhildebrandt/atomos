@@ -21,8 +21,7 @@ use crate::task::{RECORDED, USAGE, failed, usage_error};
 use crate::{history, times};
 
 /// `cargo xtask judge`.
-pub(crate) fn judge(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub(crate) fn judge(arguments: &[String], output: &Output) -> ExitCode {
     let (replay, rest) = match arguments.split_first() {
         Some((first, rest)) if first == "--replay" => (true, rest),
         _ => (false, arguments),
@@ -38,6 +37,7 @@ pub(crate) fn judge(arguments: &[String]) -> ExitCode {
         ),
         _ => {
             usage_error(
+                output,
                 "judge takes a history, a tier and the tree the run was on, and a run's records \
                  of its tests with the history of their phases: judge <history> <tier> <tree> \
                  [<records> <phases>], judge --replay <history> <tier>",
@@ -47,11 +47,11 @@ pub(crate) fn judge(arguments: &[String]) -> ExitCode {
     };
     let (history, mut left) = match history::read_file(Path::new(path)) {
         Ok(read) => (read.kept, left_behind(read.left_behind, path)),
-        Err(error) => return failed(&output, &atomos_error::said(&error)),
+        Err(error) => return failed(output, &atomos_error::said(&error)),
     };
     if replay {
-        said_anew(&output, &left);
-        atomos_output::answer(&crate::judge::replay(
+        said_anew(output, &left);
+        output.answer(&crate::judge::replay(
             &history,
             tier,
             crate::judge::Time::Wall,
@@ -61,7 +61,7 @@ pub(crate) fn judge(arguments: &[String]) -> ExitCode {
     let mut results = String::new();
     if let Err(error) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut results) {
         return failed(
-            &output,
+            output,
             &format!(
                 "the results could not be read: {}",
                 atomos_error::said(&error)
@@ -74,12 +74,12 @@ pub(crate) fn judge(arguments: &[String]) -> ExitCode {
                 left.extend(left_behind(anew, file));
                 Some(phases)
             }
-            Err(error) => return failed(&output, &atomos_error::said(&error)),
+            Err(error) => return failed(output, &atomos_error::said(&error)),
         },
         None => None,
     };
     // Said once, whichever of the two was left behind.
-    said_anew(&output, &left);
+    said_anew(output, &left);
     // A record that could not be read is said whatever its test's verdict:
     // the judge holds the test to its time alone.
     for (test, recorded) in phases.iter().flat_map(|phases| &phases.of) {
@@ -89,7 +89,7 @@ pub(crate) fn judge(arguments: &[String]) -> ExitCode {
     }
     let answer = match crate::judge::judge(&history, tier, tree, &results, phases.as_ref()) {
         Ok(answer) => answer,
-        Err(error) => return failed(&output, &atomos_error::said(&error)),
+        Err(error) => return failed(output, &atomos_error::said(&error)),
     };
     if let (Some(phases), Some((_, file))) = (&phases, recorded) {
         let when = std::time::SystemTime::now()
@@ -99,11 +99,11 @@ pub(crate) fn judge(arguments: &[String]) -> ExitCode {
             .to_string();
         for row in phases.rows(&answer, tier, (&when, tree)) {
             if let Err(error) = history::append(file, &row) {
-                return failed(&output, &atomos_error::said(&error));
+                return failed(output, &atomos_error::said(&error));
             }
         }
     }
-    atomos_output::answer(&answer);
+    output.answer(&answer);
     ExitCode::SUCCESS
 }
 
@@ -175,44 +175,47 @@ fn recorded_phases(
 /// counts, which is the ceiling of a run that hung too. The shell script's
 /// test steps and acceptance tests are held to it, rather than to a rule
 /// of the script's own.
-pub(crate) fn deadlines(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub(crate) fn deadlines(arguments: &[String], output: &Output) -> ExitCode {
     if let Some((first, histories)) = arguments.split_first()
         && first == "--replay"
     {
-        return replayed(&output, histories);
+        return replayed(output, histories);
     }
     let [path, tier, floor, unmeasured, counted] = arguments else {
         usage_error(
+            output,
             "deadlines takes a history, a tier, a floor, a bound and the results counted: \
              deadlines <history> <tier> <floor> <unmeasured> <counted>",
         );
         return ExitCode::from(USAGE);
     };
     let (Ok(floor), Ok(unmeasured)) = (floor.parse::<u64>(), unmeasured.parse::<u64>()) else {
-        usage_error("deadlines takes its floor and its bound in whole seconds");
+        usage_error(
+            output,
+            "deadlines takes its floor and its bound in whole seconds",
+        );
         return ExitCode::from(USAGE);
     };
     let history = match history::read(Path::new(path)) {
         Ok(read) => {
-            said_anew(&output, &left_behind(read.left_behind, path));
+            said_anew(output, &left_behind(read.left_behind, path));
             read.kept
         }
-        Err(error) => return failed(&output, &atomos_error::said(&error)),
+        Err(error) => return failed(output, &atomos_error::said(&error)),
     };
     // Read, matched and answered as the script's awk did, by their bytes,
     // whatever they are: a name is answered as it was asked, never refused.
     let mut names = Vec::new();
     if let Err(error) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut names) {
         return failed(
-            &output,
+            output,
             &format!(
                 "the names could not be read: {}",
                 atomos_error::said(&error)
             ),
         );
     }
-    atomos_output::answer_bytes(&deadline::said(
+    output.answer_bytes(&deadline::said(
         &history::fields(&history),
         tier,
         counted,
@@ -231,6 +234,7 @@ pub(crate) fn deadlines(arguments: &[String]) -> ExitCode {
 fn replayed(output: &Output, histories: &[String]) -> ExitCode {
     if histories.is_empty() {
         usage_error(
+            output,
             "deadlines --replay takes the stage histories to replay: \
              deadlines --replay <history>...",
         );
@@ -248,7 +252,7 @@ fn replayed(output: &Output, histories: &[String]) -> ExitCode {
         };
         let replay = deadline::replay(&history);
         passed_ended += replay.passed_ended();
-        atomos_output::answer(&format!("{path}\n{replay}"));
+        output.answer(&format!("{path}\n{replay}"));
     }
     said_anew(output, &left);
     if passed_ended == 0 {
@@ -274,10 +278,10 @@ fn replayed(output: &Output, histories: &[String]) -> ExitCode {
 /// machine's load a core the runs were made under: 0 where there is a
 /// figure, 1 where no run was kept since, or what was to be read could not
 /// be.
-pub(crate) fn stage_one_figure(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub(crate) fn stage_one_figure(arguments: &[String], output: &Output) -> ExitCode {
     if arguments.is_empty() {
         usage_error(
+            output,
             "stage-one takes the stage histories of the machines that ran stage 1: \
              stage-one <history>...",
         );
@@ -297,10 +301,10 @@ pub(crate) fn stage_one_figure(arguments: &[String]) -> ExitCode {
                 left.extend(left_behind(rows.left_behind, path));
                 kept.push((machine_of(path), rows.kept));
             }
-            Err(error) => return failed(&output, &atomos_error::said(&error)),
+            Err(error) => return failed(output, &atomos_error::said(&error)),
         }
     }
-    said_anew(&output, &left);
+    said_anew(output, &left);
     let stepped = std::env::current_dir()
         .map_err(crate::task::Error::Unplaced)
         .and_then(|here| Ok(crate::repository::root(&here)?))
@@ -313,7 +317,7 @@ pub(crate) fn stage_one_figure(arguments: &[String]) -> ExitCode {
         Ok((bound, Some(stepped))) => (bound, stepped),
         Ok((_, None)) => {
             return failed(
-                &output,
+                output,
                 &format!(
                     "no commit up to HEAD wrote stage 1's bound, the row {} of {}",
                     times::STAGE_ONE,
@@ -321,11 +325,11 @@ pub(crate) fn stage_one_figure(arguments: &[String]) -> ExitCode {
                 ),
             );
         }
-        Err(error) => return failed(&output, &atomos_error::said(&error)),
+        Err(error) => return failed(output, &atomos_error::said(&error)),
     };
     let Some(figures) = times::stage_one(&kept, since) else {
         return failed(
-            &output,
+            output,
             &format!(
                 "no whole run of the commit tier that says its processor time was kept since \
                  {commit}, which last stepped the bound, the row {} of {}: there is no figure \
@@ -338,7 +342,7 @@ pub(crate) fn stage_one_figure(arguments: &[String]) -> ExitCode {
     let mut machines: Vec<&str> = kept.iter().map(|(machine, _)| machine.as_str()).collect();
     machines.sort_unstable();
     machines.dedup();
-    atomos_output::answer(&said_figure(&figures, &bound, &commit, &machines));
+    output.answer(&said_figure(&figures, &bound, &commit, &machines));
     ExitCode::SUCCESS
 }
 
@@ -348,10 +352,10 @@ pub(crate) fn stage_one_figure(arguments: &[String]) -> ExitCode {
 /// keeps every row ([`history::append`]): ended now, under the tier and
 /// the tree named, the fields it does not measure unsaid. 0 where it was
 /// kept, 1 where it could not be.
-pub(crate) fn keep(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub(crate) fn keep(arguments: &[String], output: &Output) -> ExitCode {
     let [path, tier, tree, seconds, result, name] = arguments else {
         usage_error(
+            output,
             "keep takes a history, a tier, a tree, the seconds, the result and the name: \
              keep <history> <tier> <tree> <seconds> <result> <name>",
         );
@@ -362,7 +366,7 @@ pub(crate) fn keep(arguments: &[String]) -> ExitCode {
         .ok()
         .filter(|seconds| seconds.is_finite())
     else {
-        usage_error("keep takes its seconds as a finite number");
+        usage_error(output, "keep takes its seconds as a finite number");
         return ExitCode::from(USAGE);
     };
     let row = history::Row {
@@ -382,7 +386,7 @@ pub(crate) fn keep(arguments: &[String]) -> ExitCode {
     };
     match history::append(Path::new(path), &row) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => failed(&output, &atomos_error::said(&error)),
+        Err(error) => failed(output, &atomos_error::said(&error)),
     }
 }
 
