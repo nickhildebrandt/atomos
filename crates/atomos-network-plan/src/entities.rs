@@ -10,7 +10,7 @@ use std::net::IpAddr;
 use serde::{Deserialize, Serialize};
 
 use crate::authentication::Authentication;
-use crate::names::{InterfaceName, SecretReference, VlanId};
+use crate::names::{Country, InterfaceName, SecretReference, VlanId};
 use crate::prefixes::{Family, Prefix};
 
 /// A machine's network plan.
@@ -39,6 +39,10 @@ pub struct Plan {
     pub wlans: Vec<Wlan>,
     /// The VRRP groups the machine is a member of (RFC 9568).
     pub vrrp: Vec<VrrpGroup>,
+    /// The country the machine is in, whose regulatory domain its radios
+    /// obey (Q-067, Q-518): none where the configuration derives none, and
+    /// the kernel keeps its world domain, the most restrictive.
+    pub country: Option<Country>,
 }
 
 impl Plan {
@@ -174,6 +178,10 @@ pub enum LinkKind {
         key: SecretReference,
         /// Its peers.
         peers: Vec<Peer>,
+        /// The link of the network whose wire it is beside (Q-017, Q-132):
+        /// the wire's clients reach its peers as neighbours, the wire
+        /// answering ARP for them. None for a tunnel of its own.
+        beside: Option<InterfaceName>,
     },
 }
 

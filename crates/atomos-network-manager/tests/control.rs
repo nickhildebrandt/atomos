@@ -196,7 +196,7 @@ fn subscribe_reads_its_kinds_once_each() {
     assert_eq!(
         request(
             "Subscribe",
-            json!({ "kinds": ["network", "link", "lease", "servedLease", "enforcement", "learntRoute", "neighbour", "link"] })
+            json!({ "kinds": ["network", "link", "lease", "servedLease", "enforcement", "learntRoute", "neighbour", "radio", "link"] })
         ),
         Request::Subscribe(Kind::ALL.into_iter().collect())
     );

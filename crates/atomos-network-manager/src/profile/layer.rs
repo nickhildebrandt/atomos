@@ -42,7 +42,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::intended::Card;
 use crate::profile::{self, Kind, MOST_PROFILES, Owner, Profile, Wired};
-use crate::wifi::station;
+use crate::wifi::{rfkill, station};
 
 /// A profile's place in the layer: its owner and its name, as its file is
 /// named ([`crate::profile::file_name`]).
@@ -93,6 +93,16 @@ pub enum Change {
     },
     /// What is joined on a link left.
     Leave(InterfaceName),
+    /// Every radio of a kind blocked by software, or let go (rfkill): the
+    /// airplane mode of the desktop's network interface (roadmap M21.31),
+    /// Wi-Fi off and on. The reconciler is the one writer of the radios'
+    /// soft blocks (research atomos-network-manager, section 4.5).
+    Block {
+        /// The kind.
+        kind: rfkill::Kind,
+        /// Whether its radios are to be blocked.
+        blocked: bool,
+    },
 }
 
 /// Why a change of the layer is refused at T0, before anything of it is
@@ -152,14 +162,16 @@ pub enum Refusal {
 }
 
 /// Layer U: whether persons sit at the machine, their profiles, the link
-/// each joined profile is joined on, and which of the profiles were made
-/// for a card and are kept nowhere.
+/// each joined profile is joined on, which of the profiles were made for a
+/// card and are kept nowhere, and the soft block a person asked of each
+/// kind of radio.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Layer {
     seated: bool,
     profiles: BTreeMap<Key, Profile>,
     joined: BTreeMap<InterfaceName, Key>,
     made: BTreeSet<Key>,
+    radios: BTreeMap<rfkill::Kind, bool>,
 }
 
 impl Layer {
@@ -179,7 +191,15 @@ impl Layer {
             },
             joined: BTreeMap::new(),
             made: BTreeSet::new(),
+            radios: BTreeMap::new(),
         }
+    }
+
+    /// The soft block a person asked of each kind of radio: none of a kind
+    /// no one asked about.
+    #[must_use]
+    pub const fn radios(&self) -> &BTreeMap<rfkill::Kind, bool> {
+        &self.radios
     }
 
     /// Whether persons sit at the machine.
@@ -289,6 +309,7 @@ impl Layer {
             Change::Leave(link) => {
                 (!self.joined.contains_key(link)).then(|| Refusal::NotJoined(link.clone()))
             }
+            Change::Block { .. } => None,
         }
     }
 
@@ -342,6 +363,14 @@ impl Layer {
                 {
                     self.profiles.remove(&key);
                 }
+            }
+            // A word of every kind's is said over each kind's own: airplane
+            // mode blocks the Wi-Fi let go before it too.
+            Change::Block { kind, blocked } => {
+                if kind == rfkill::Kind::All {
+                    self.radios.clear();
+                }
+                self.radios.insert(kind, blocked);
             }
         }
     }

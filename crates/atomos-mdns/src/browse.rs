@@ -2218,7 +2218,7 @@ mod tests {
                 carrier: true,
                 state,
                 multicast: true,
-                promote_secondaries: None,
+                inet: None,
                 port: None,
             }
         }

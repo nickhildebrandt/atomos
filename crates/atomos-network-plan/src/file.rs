@@ -146,7 +146,23 @@ fn lowers(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Er
                 });
             }
         }
-        if let LinkKind::Wireguard { peers, .. } = &link.kind {
+        if let LinkKind::Wireguard { peers, beside, .. } = &link.kind {
+            // The wire a tunnel is beside answers ARP for its peers: a link
+            // of the plan that carries frames.
+            if let Some(wire) = beside {
+                let found = links.get(wire).ok_or_else(|| Error::Undeclared {
+                    what: what(),
+                    name: wire.to_string(),
+                })?;
+                if matches!(found.kind, LinkKind::Wireguard { .. } | LinkKind::Dummy) {
+                    return Err(Error::Mismatched {
+                        what: what(),
+                        name: wire.to_string(),
+                        found: kind_of(found),
+                        wanted: "a wire, a link that carries frames",
+                    });
+                }
+            }
             let mut keys = BTreeSet::new();
             for peer in peers {
                 if !keys.insert(&peer.public) {

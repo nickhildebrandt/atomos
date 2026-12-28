@@ -47,6 +47,9 @@ pub use entities::{
     Place, Plan, Route, Rule, Session, VrrpGroup, WayOut, Wlan,
 };
 pub use file::{Error, read};
-pub use names::{InterfaceName, SecretReference, Unnamed, Unreferenced, Untagged, VlanId};
+pub use names::{
+    Country, InterfaceName, SecretReference, Uncountried, Unnamed, Unreferenced, Untagged, VlanId,
+    WORLD,
+};
 pub use prefixes::{Family, Prefix, Unprefixed};
 pub use stack::OrderedPlan;

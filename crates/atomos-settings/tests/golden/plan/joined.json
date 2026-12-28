@@ -61,7 +61,8 @@
               "endpoint": null,
               "keepalive": null
             }
-          ]
+          ],
+          "beside": "private"
         }
       },
       "master": null
@@ -92,5 +93,6 @@
       "passphrase": "office-wlan"
     }
   ],
-  "vrrp": []
+  "vrrp": [],
+  "country": null
 }

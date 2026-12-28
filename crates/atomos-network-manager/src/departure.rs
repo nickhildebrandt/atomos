@@ -5,14 +5,23 @@
 //! D-20261223-0423-2 and D-20261223-0659-5).
 //!
 //! **Written until held, then only said.** Each object of the plan -- a
-//! link, an address, a route, a rule ([`Planned`]) -- is written until the
-//! kernel holds it as planned; the reconciler then records the kernel
-//! object it is held on ([`Incarnation`]). From then on, in this run of the
-//! service and on that kernel object, a difference is another's change: a
-//! [`Departed`] object, said at `warning` as it begins and at `notice` as
-//! it ends, and never written. A change to the network by hand needs an
-//! administrator's rights and is therefore allowed; it lasts until the
-//! service or the machine starts again, which writes the whole plan.
+//! link, an address, a route, a rule, a link's IPv4 setting and offload,
+//! the regulatory domain, a kind of radio's soft block ([`Planned`]) -- is
+//! written until the kernel holds it as planned; the reconciler then
+//! records the kernel object it is held on ([`Incarnation`]). From then on,
+//! in this run of the service and on that kernel object, a difference is
+//! another's change: a [`Departed`] object, said at `warning` as it begins
+//! and at `notice` as it ends, and never written. How it differs is one of
+//! a closed set ([`Departure`]), each said in one way. A change to the
+//! network by hand needs an administrator's rights and is therefore
+//! allowed; it lasts until the service or the machine starts again, which
+//! writes the whole plan.
+//!
+//! **One type of deviation** (CONTRIBUTING §11e): what the reconciler
+//! records is how the network's objects differ, not the machine's
+//! deviation. Each departed object is made the one
+//! [`atomos_status::Deviation`] by [`Departed::deviation`] alone, so that
+//! whatever reports the machine's state maps nothing a second time.
 //!
 //! An object is written again only where it is another object: a new
 //! intent -- a lease renewed at another router is another route -- or a
@@ -31,17 +40,25 @@
 //!
 //! **One departure per root cause** (Q-338). A link set down takes its
 //! routes with it in the kernel; a bond taken away takes the VLAN on it,
-//! and its members leave it. That is one [`Departure`], of the object the
+//! and its members leave it. That is one departure's [`Record`], of the object the
 //! change began at, naming what departs with it and what waits for it,
 //! not one per object -- and it stays one while anything of it still
 //! differs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::net::IpAddr;
 
-use atomos_network_plan::InterfaceName;
+use atomos_catalogue::Severity;
+use atomos_netlink::route::KernelKind;
+use atomos_network_plan::{Country, InterfaceName};
+use atomos_status::{Deviation, Subject, SubjectKind, Timestamp, Value};
 
-use crate::intended::{Intended, IntendedAddress, IntendedLink, IntendedRoute, IntendedRule};
+use crate::intended::{
+    Intended, IntendedAddress, IntendedLink, IntendedOffload, IntendedRadio, IntendedRoute,
+    IntendedRule, IntendedSetting,
+};
+use crate::wifi::rfkill;
 
 /// An object of the plan the reconciler writes, each by all of it that is
 /// written, so that an intent that changes is another object: a link by
@@ -64,6 +81,14 @@ pub enum Planned {
     Route(IntendedRoute),
     /// A rule.
     Rule(IntendedRule),
+    /// A setting of a link's IPv4 configuration.
+    Setting(IntendedSetting),
+    /// An offload of a link's.
+    Offload(IntendedOffload),
+    /// The regulatory domain, by its country.
+    Country(Country),
+    /// The soft block of every radio of a kind.
+    Radio(IntendedRadio),
 }
 
 impl fmt::Display for Planned {
@@ -90,6 +115,34 @@ impl fmt::Display for Planned {
                 "the {} rule of priority {}",
                 rule.family, rule.priority
             ),
+            Self::Setting(setting) => write!(
+                formatter,
+                "the IPv4 setting {} of {}",
+                setting.setting, setting.link
+            ),
+            Self::Offload(offload) => write!(
+                formatter,
+                "the offload {} of {}",
+                offload.offload, offload.link
+            ),
+            Self::Country(_) => formatter.write_str("the regulatory domain"),
+            Self::Radio(radio) if radio.kind == rfkill::Kind::All => {
+                formatter.write_str("the soft block of every radio")?;
+                for (place, kind) in radio.apart.iter().enumerate() {
+                    let word = match place {
+                        0 => " but the",
+                        _ if place + 1 == radio.apart.len() => " and the",
+                        _ => ", the",
+                    };
+                    write!(formatter, "{word} {kind}")?;
+                }
+                if radio.apart.is_empty() {
+                    Ok(())
+                } else {
+                    formatter.write_str(" radios")
+                }
+            }
+            Self::Radio(radio) => write!(formatter, "the soft block of the {} radios", radio.kind),
         }
     }
 }
@@ -137,21 +190,197 @@ pub struct Departed {
     pub planned: Planned,
     /// The kernel object it was held on.
     pub incarnation: Incarnation,
-    /// The link it rests on: an address's or a route's link, a link's
-    /// master or the link it is on; none for a rule or a link on nothing.
+    /// The link it rests on: an address's, a route's, a setting's or an
+    /// offload's link, a link's master or the link it is on; none for a
+    /// rule, the regulatory domain, a radio, or a link on nothing.
     pub on: Option<InterfaceName>,
-    /// How it is to be, in words.
-    pub wanted: String,
-    /// How the kernel has it, in words.
-    pub found: String,
+    /// How the kernel has it apart from the plan.
+    pub departure: Departure,
+}
+
+impl Departed {
+    /// The machine's deviation it is (CONTRIBUTING §11e: one type of
+    /// deviation), seen `since` then: of the network, named as the object is
+    /// said, what it is to be and what it is in words. A change by hand is
+    /// allowed (D-20261223-0659-5), and what it changes is one machine's
+    /// network: something at stake for one machine's people, medium (Q-338).
+    /// Where the project said it is not known here: no origin.
+    #[must_use]
+    pub fn deviation(&self, since: Timestamp) -> Deviation {
+        Deviation {
+            subject: Subject {
+                kind: SubjectKind::Network,
+                name: self.planned.to_string(),
+            },
+            wanted: Some(Value::Name(self.departure.wanted())),
+            is: self.departure.is().map(Value::Name),
+            since,
+            origin: None,
+            severity: Severity::Medium,
+        }
+    }
 }
 
 impl fmt::Display for Departed {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} {}", self.planned, self.departure)
+    }
+}
+
+/// How the kernel has an object of the plan apart from it: each way it
+/// can, said in one sentence -- how the object is to be, and how it is. It
+/// is what differs, not the machine's deviation, which
+/// [`Departed::deviation`] makes of it (the glossary's `departure`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Departure {
+    /// To be there, and gone.
+    Gone,
+    /// A link to be there, and made again by another as another kind, or on
+    /// another link: what the kernel has under its name.
+    Remade(KernelKind),
+    /// To be there, and another's under its key in its place: the protocol
+    /// of who made it.
+    Foreign {
+        /// The protocol number the kernel says it was made by.
+        protocol: u8,
+    },
+    /// An IPv6 address to be there, and held at another length as another
+    /// added it.
+    ForeignLength {
+        /// The length it is held at.
+        length: u8,
+        /// The protocol number the kernel says it was added by.
+        protocol: u8,
+    },
+    /// An IPv6 address to be there, and atomos's own held at another
+    /// length.
+    Length(u8),
+    /// A route to be there, and atomos's own under its key replaced by
+    /// another through another router, link or of another type.
+    Replaced {
+        /// The router it goes through.
+        gateway: Option<IpAddr>,
+        /// The link it leaves by, by name; none for none.
+        link: Option<String>,
+        /// Its type (`RTN_*`).
+        kind: u8,
+    },
+    /// A link to be up or down, and the other.
+    State {
+        /// Whether it is to be up.
+        up: bool,
+        /// The master it is down until, where it is down only until its
+        /// master is there.
+        until: Option<InterfaceName>,
+    },
+    /// A link to be in one master or in none, and in another or in none.
+    Membership {
+        /// The master it is to be in.
+        wanted: Option<String>,
+        /// The master it is in.
+        found: Option<String>,
+    },
+    /// A setting of a link's IPv4 configuration to have one value, and
+    /// having another.
+    Setting {
+        /// The value it is to have.
+        wanted: u32,
+        /// The value it has.
+        found: u32,
+    },
+    /// An offload, a soft block, to be on or off, and the other.
+    Switched {
+        /// Whether it is to be on.
+        on: bool,
+    },
+    /// The regulatory domain to be a country's, and another's.
+    Country {
+        /// The country it is to be.
+        wanted: Country,
+        /// What the kernel says it is: a country, `00` for the world's, or
+        /// its words for an intersection or none.
+        found: String,
+    },
+}
+
+impl Departure {
+    /// How the object is to be, in words.
+    #[must_use]
+    pub fn wanted(&self) -> String {
+        match self {
+            Self::Gone
+            | Self::Remade(_)
+            | Self::Foreign { .. }
+            | Self::ForeignLength { .. }
+            | Self::Length(_)
+            | Self::Replaced { .. } => "there".to_owned(),
+            Self::State { up: true, .. } => "up".to_owned(),
+            Self::State {
+                up: false,
+                until: Some(master),
+            } => format!("down until its master {master} is there"),
+            Self::State {
+                up: false,
+                until: None,
+            } => "down".to_owned(),
+            Self::Membership { wanted, .. } => in_master(wanted.as_deref()),
+            Self::Setting { wanted, .. } => wanted.to_string(),
+            Self::Switched { on } => switched(*on).to_owned(),
+            Self::Country { wanted, .. } => format!("{wanted}'s"),
+        }
+    }
+
+    /// How the kernel has it, in words; none where it is gone.
+    #[must_use]
+    pub fn is(&self) -> Option<String> {
+        Some(match self {
+            Self::Gone => return None,
+            Self::Remade(kind) => format!("made again as another ({kind:?})"),
+            Self::Foreign { protocol } => format!("made by another (protocol {protocol})"),
+            Self::ForeignLength { length, protocol } => {
+                format!("held at the length {length} as another added it (protocol {protocol})")
+            }
+            Self::Length(length) => format!("held at the length {length}"),
+            Self::Replaced {
+                gateway,
+                link,
+                kind,
+            } => {
+                let through =
+                    gateway.map_or_else(|| "no router".to_owned(), |gateway| gateway.to_string());
+                let by = link.as_deref().unwrap_or("no link");
+                format!("replaced by one through {through} by {by} of type {kind}")
+            }
+            Self::State { up, .. } => if *up { "down" } else { "up" }.to_owned(),
+            Self::Membership { found, .. } => in_master(found.as_deref()),
+            Self::Setting { found, .. } => found.to_string(),
+            Self::Switched { on } => switched(!*on).to_owned(),
+            Self::Country { found, .. } => found.clone(),
+        })
+    }
+}
+
+/// A link in `master`, or in none, in words.
+fn in_master(master: Option<&str>) -> String {
+    master.map_or_else(
+        || "in no master".to_owned(),
+        |master| format!("a member of {master}"),
+    )
+}
+
+/// On or off, in words.
+const fn switched(on: bool) -> &'static str {
+    if on { "on" } else { "off" }
+}
+
+impl fmt::Display for Departure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let is = self.is();
         write!(
             formatter,
-            "{} is to be {}, and is {}",
-            self.planned, self.wanted, self.found
+            "is to be {}, and is {}",
+            self.wanted(),
+            is.as_deref().unwrap_or("gone")
         )
     }
 }
@@ -177,7 +406,7 @@ impl fmt::Display for Waiting {
 /// each object of it that differs from the plan now, and what waits for a
 /// link of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Departure {
+pub struct Record {
     /// The object it began at, and the kernel object that was held on:
     /// what tells one departure from another.
     pub root: (Planned, Incarnation),
@@ -187,7 +416,7 @@ pub struct Departure {
     pub taken: Vec<Waiting>,
 }
 
-impl Departure {
+impl Record {
     /// Whether `planned`, held on `incarnation`, is of it.
     #[must_use]
     pub fn contains(&self, planned: &Planned, incarnation: Incarnation) -> bool {
@@ -212,7 +441,7 @@ impl Departure {
     }
 }
 
-impl fmt::Display for Departure {
+impl fmt::Display for Record {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let departed: Vec<String> = self.departed.iter().map(ToString::to_string).collect();
         let taken: Vec<String> = self.taken.iter().map(ToString::to_string).collect();
@@ -261,7 +490,7 @@ impl fmt::Display for Ending {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ended {
     /// The departure.
-    pub departure: Departure,
+    pub departure: Record,
     /// How it ended.
     pub ending: Ending,
 }
@@ -296,7 +525,13 @@ impl Planned {
     pub fn link(&self) -> Option<&InterfaceName> {
         match self {
             Self::Link { name, .. } => Some(name),
-            Self::Address(_) | Self::Route(_) | Self::Rule(_) => None,
+            Self::Address(_)
+            | Self::Route(_)
+            | Self::Rule(_)
+            | Self::Setting(_)
+            | Self::Offload(_)
+            | Self::Country(_)
+            | Self::Radio(_) => None,
         }
     }
 
@@ -307,6 +542,18 @@ impl Planned {
         let addresses = intended.addresses.iter().cloned().map(Self::Address);
         let routes = intended.routes.iter().cloned().map(Self::Route);
         let rules = intended.rules.iter().copied().map(Self::Rule);
-        links.chain(addresses).chain(routes).chain(rules).collect()
+        let settings = intended.settings.iter().cloned().map(Self::Setting);
+        let offloads = intended.offloads.iter().cloned().map(Self::Offload);
+        let country = intended.country.map(Self::Country);
+        let radios = intended.radios.iter().cloned().map(Self::Radio);
+        links
+            .chain(addresses)
+            .chain(routes)
+            .chain(rules)
+            .chain(settings)
+            .chain(offloads)
+            .chain(country)
+            .chain(radios)
+            .collect()
     }
 }

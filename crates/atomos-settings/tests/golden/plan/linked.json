@@ -49,7 +49,8 @@
               "endpoint": "198.51.100.20:51820",
               "keepalive": 25
             }
-          ]
+          ],
+          "beside": null
         }
       },
       "master": null
@@ -100,5 +101,6 @@
       "passphrase": "office-wlan"
     }
   ],
-  "vrrp": []
+  "vrrp": [],
+  "country": null
 }

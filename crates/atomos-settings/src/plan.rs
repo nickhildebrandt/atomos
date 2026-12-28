@@ -35,8 +35,8 @@
 use std::net::IpAddr;
 
 use atomos_network_plan::{
-    Addressing, BondMode, Family, InterfaceName, Link, LinkKind, Network, Plan, Prefix, Route,
-    Rule, SecretReference, Session, VlanId, WayOut,
+    Addressing, BondMode, Country, Family, InterfaceName, Link, LinkKind, Network, Plan, Prefix,
+    Route, Rule, SecretReference, Session, VlanId, WayOut,
 };
 
 use crate::profiles::{
@@ -62,7 +62,10 @@ const A_VLAN_ID: &str = "a VLAN id, 1 to 4094 (IEEE 802.1Q reserves 0 and 4095)"
 
 /// The network plan that binds these networks to this machine: its links,
 /// networks, addresses, routes, rules, sessions and wireless networks, each
-/// table in an order of its own.
+/// table in an order of its own; and the machine's `country`, whose
+/// regulatory domain its radios obey -- what the configuration derives,
+/// `atomos_config::country::of`, made one by
+/// [`atomos_network_plan::Country::of_domain`]: none for the world's.
 ///
 /// # Errors
 ///
@@ -70,7 +73,11 @@ const A_VLAN_ID: &str = "a VLAN id, 1 to 4094 (IEEE 802.1Q reserves 0 and 4095)"
 /// situations, [`Unbound::Unplannable`] for a value of the configuration
 /// that is not of the shape the plan holds it in, and [`Unbound::Unheld`]
 /// for a plan the Network Manager's reader refuses.
-pub fn plan(declared: &[Declared], settings: &Settings) -> Result<Plan, Unbound> {
+pub fn plan(
+    declared: &[Declared],
+    settings: &Settings,
+    country: Option<Country>,
+) -> Result<Plan, Unbound> {
     let machine = named(declared, settings)?;
     // Every network bound before any is planned: a binding the profiles
     // refuse is refused here first, as they refuse it.
@@ -80,6 +87,7 @@ pub fn plan(declared: &[Declared], settings: &Settings) -> Result<Plan, Unbound>
         .collect::<Result<Vec<_>, _>>()?;
     let mut plan = Plan {
         machine: machine.to_owned(),
+        country,
         ..Plan::default()
     };
     for (network, binding) in bindings {
@@ -114,7 +122,7 @@ fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<()
     // The link the network's frames are on: for a session, the link it is
     // dialled over.
     let carrier = match binding {
-        Bound::Tunnel(tunnel) => tunnelled(plan, name, tunnel)?,
+        Bound::Tunnel(tunnel) => tunnelled(plan, name, tunnel, None)?,
         Bound::Tagged { id, parent } => {
             let id =
                 VlanId::try_from(id).map_err(|_| unplannable(name, &id.to_string(), A_VLAN_ID))?;
@@ -182,7 +190,7 @@ fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<()
         });
     }
     if let Some(tunnel) = &network.joined {
-        tunnelled(plan, name, tunnel)?;
+        tunnelled(plan, name, tunnel, Some(link.clone()))?;
     }
     let way_out = if network.way_out {
         Some(way_out(plan, network, addressing, &link)?)
@@ -269,9 +277,15 @@ fn way_out(
 }
 
 /// A `WireGuard` link (Q-132), with the machine's address on it: a network
-/// of its own, or beside the wire of the network `name`. Its interface's
-/// name, which a network of its own is on.
-fn tunnelled(plan: &mut Plan, name: &str, tunnel: &Tunnel) -> Result<InterfaceName, Unbound> {
+/// of its own, or `beside` the wire of the network `name`, which answers
+/// ARP for its peers. Its interface's name, which a network of its own is
+/// on.
+fn tunnelled(
+    plan: &mut Plan,
+    name: &str,
+    tunnel: &Tunnel,
+    beside: Option<InterfaceName>,
+) -> Result<InterfaceName, Unbound> {
     let interface_name = interface(name, &tunnel.interface)?;
     let peers = tunnel
         .peers
@@ -288,6 +302,7 @@ fn tunnelled(plan: &mut Plan, name: &str, tunnel: &Tunnel) -> Result<InterfaceNa
             port: tunnel.port,
             key: secret(name, &tunnel.entry)?,
             peers,
+            beside,
         },
     ));
     Ok(interface_name)

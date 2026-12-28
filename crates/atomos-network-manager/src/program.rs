@@ -66,7 +66,7 @@
 //! connections beside the rest, and on the next restart's wait among its
 //! deadlines.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
@@ -85,12 +85,13 @@ use crate::hosting::{Engines, Heard, Machine};
 use crate::intended::awaited;
 use crate::kernel::Kernel;
 use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
+use crate::netlink::devices::DeviceFamilies;
 use crate::netlink::netfilter::protection;
 use crate::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket};
 use crate::profile;
 use crate::profile::layer::{Layer, Retained, Stored};
 use crate::profile::store::Profiles;
-use crate::reconciler::{Missing, Pass};
+use crate::reconciler::{Finding, Missing, Pass};
 use crate::scope::{ACCOUNTS, Scopes};
 use crate::server::Server;
 use crate::snapshot::{self, Kept, Store};
@@ -239,6 +240,7 @@ struct Said {
     waiting: BTreeSet<String>,
     absent: BTreeSet<String>,
     missing: BTreeSet<String>,
+    findings: BTreeSet<String>,
     departures: usize,
     status: String,
 }
@@ -281,6 +283,35 @@ impl Said {
             say(journal, Priority::Notice, format!("not there: {words}"));
         }
         self.absent = absent;
+        let findings = pass
+            .findings
+            .iter()
+            .map(|finding| (finding.to_string(), finding))
+            .collect::<BTreeMap<_, _>>();
+        for (words, finding) in &findings {
+            if !self.findings.contains(words) {
+                // What a driver keeps of an offload or a radio's block
+                // weakens what was asked of it; the regulatory domain is the
+                // kernel's word.
+                let priority = match finding {
+                    Finding::Offload { .. } | Finding::Radios { .. } => Priority::Warning,
+                    Finding::Country { .. } | Finding::Uncountried { .. } => Priority::Notice,
+                };
+                say(journal, priority, words);
+            }
+        }
+        // One that ended is said to have ended, as a departure is: the
+        // regulatory core that took a country after the pass that asked.
+        for words in &self.findings {
+            if !findings.contains_key(words) {
+                say(
+                    journal,
+                    Priority::Notice,
+                    format!("no longer found: {words}"),
+                );
+            }
+        }
+        self.findings = findings.into_keys().collect();
         for departure in &pass.begun {
             say(journal, Priority::Warning, departure);
         }
@@ -701,6 +732,7 @@ impl Looping {
         .map(|at| at.saturating_duration_since(now));
         let watched = around.server.watched();
         let engines = around.engines.watched();
+        let devices = around.kernel.watched();
         let polled: Vec<PollFd<'_>> = watched
             .iter()
             .map(|(descriptor, events)| PollFd::new(descriptor, *events))
@@ -709,12 +741,24 @@ impl Looping {
                     .iter()
                     .map(|(descriptor, events)| PollFd::new(descriptor, *events)),
             )
+            .chain(
+                devices
+                    .iter()
+                    .map(|(descriptor, events)| PollFd::new(descriptor, *events)),
+            )
             .collect();
         let announced = around.waiting.wait(&polled, longest)?;
+        drop(polled);
+        drop(devices);
+        // What the devices' families told -- an offload, the regulatory
+        // domain, a radio's switch changed -- is a look as the route
+        // family's announcements are; taken in here, so that a pass that
+        // fails before it reads them does not wake the next wait at once.
+        let told = around.kernel.heard()? | announced;
         let now = around.waiting.now();
         // Converged and nothing announced: the watchdog's time alone
         // passed, and no look is made for it.
-        self.look = if announced {
+        self.look = if told {
             Some(CauseKind::Kernel)
         } else {
             self.retry_at
@@ -825,12 +869,15 @@ pub struct Places<'a> {
     /// The engines' socket, where systemd starts an engine for each
     /// connection.
     pub engines: &'a Path,
+    /// The kernel's radio switches.
+    pub rfkill: &'a Path,
 }
 
 impl Places<'static> {
     /// The machine's own: [`PLAN`], [`CONTAINER`], [`UDEV_QUEUE`],
-    /// [`SOCKET`], [`PASSWD`], [`DEVICES`] and the engines' socket,
-    /// [`crate::engine::interface::SOCKET`]; and no profiles' directory, as
+    /// [`SOCKET`], [`PASSWD`], [`DEVICES`], the engines' socket,
+    /// [`crate::engine::interface::SOCKET`], and the radio switches,
+    /// [`crate::wifi::rfkill::DEVICE`]; and no profiles' directory, as
     /// the plan does not say yet whether persons sit at the machine (roadmap
     /// M21.31: the plan's word for a desktop session comes with the
     /// desktop's interface).
@@ -845,6 +892,7 @@ impl Places<'static> {
             devices: Path::new(DEVICES),
             profiles: None,
             engines: Path::new(crate::engine::interface::SOCKET),
+            rfkill: Path::new(crate::wifi::rfkill::DEVICE),
         }
     }
 }
@@ -989,9 +1037,14 @@ pub fn serve(
     journal: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
 ) -> u8 {
-    let sockets = Socket::announcements(GROUPS)
-        .and_then(|announcements| Ok((announcements, Socket::requests()?)));
-    let (mut announcements, requests) = match sockets {
+    let sockets = Socket::announcements(GROUPS).and_then(|announcements| {
+        Ok((
+            announcements,
+            Socket::requests()?,
+            DeviceFamilies::new(places.rfkill)?,
+        ))
+    });
+    let (mut announcements, requests, families) = match sockets {
         Ok(sockets) => sockets,
         Err(error) => {
             say(
@@ -1052,7 +1105,7 @@ pub fn serve(
             return 1;
         }
     };
-    let mut kernel = Rtnetlink::new(requests, protected, places.devices);
+    let mut kernel = Rtnetlink::new(requests, protected, places.devices, families);
     let mut engines = Engines::new(
         Box::new(Machine {
             socket: places.engines.to_owned(),
@@ -1143,4 +1196,44 @@ fn profiles_at(
         );
     }
     layer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Said;
+    use crate::reconciler::{Finding, Pass};
+
+    #[test]
+    fn a_finding_is_said_as_it_begins_and_as_it_ends_once_each() {
+        let found = Pass {
+            findings: vec![Finding::Uncountried {
+                holds: "00".to_owned(),
+            }],
+            ..Pass::default()
+        };
+        let mut said = Said::default();
+        let mut journal = Vec::new();
+        for pass in [&found, &found, &Pass::default(), &Pass::default()] {
+            said.pass(pass, &mut journal);
+        }
+        let journal = String::from_utf8(journal).unwrap();
+        let words = "the plan names no country: the kernel's regulatory domain, 00, is left as it is \
+                     (00 is the world's, the most restrictive)";
+        assert_eq!(
+            journal
+                .matches(&format!("<5>atomos-network-manager: {words}\n"))
+                .count(),
+            1,
+            "{journal}"
+        );
+        assert_eq!(
+            journal
+                .matches(&format!(
+                    "<5>atomos-network-manager: no longer found: {words}\n"
+                ))
+                .count(),
+            1,
+            "{journal}"
+        );
+    }
 }

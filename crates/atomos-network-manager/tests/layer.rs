@@ -21,6 +21,9 @@
 //!   raised and never lowered -- property.
 //! - What a restart keeps (research section 4.10, RFC 6241 section 8.4):
 //!   the joins again, or the checkpoint's rolled back -- state transitions.
+//! - A person's radios (research section 4.5, roadmap M21.31): a kind's
+//!   soft block kept, every kind's replacing the kinds' before it --
+//!   state transitions.
 
 mod common;
 
@@ -31,6 +34,7 @@ use atomos_network_manager::profile::layer::{
     stored,
 };
 use atomos_network_manager::profile::{self, Kind, MOST_PROFILES, Owner, Profile, Wireguard, Wlan};
+use atomos_network_manager::wifi::rfkill;
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_manager::wifi::station;
 use atomos_network_plan::Peer;
@@ -108,6 +112,10 @@ fn without_a_desktop_session_every_change_is_refused_and_no_card_is_joined() {
         Change::Forget(wireless_home().key()),
         join(&wireless_home(), "wlp2s0"),
         Change::Leave(name("wlp2s0")),
+        Change::Block {
+            kind: rfkill::Kind::Wlan,
+            blocked: true,
+        },
     ] {
         assert_eq!(
             layer.refusal(&change, &laptop()),
@@ -653,4 +661,40 @@ fn a_restart_joins_again_or_rolls_its_open_checkpoint_back() {
         ..Retained::default()
     };
     assert!(!control.holds_together());
+}
+
+#[test]
+fn a_person_s_block_of_a_kind_of_radio_is_admitted_and_every_kind_s_replaces_the_kinds() {
+    // State transitions: a kind's block, every kind's after it, a kind let
+    // go after that.
+    let mut layer = seated_layer([]);
+    made(
+        &mut layer,
+        Change::Block {
+            kind: rfkill::Kind::Bluetooth,
+            blocked: false,
+        },
+    );
+    assert_eq!(
+        layer.radios(),
+        &BTreeMap::from([(rfkill::Kind::Bluetooth, false)])
+    );
+    made(
+        &mut layer,
+        Change::Block {
+            kind: rfkill::Kind::All,
+            blocked: true,
+        },
+    );
+    made(
+        &mut layer,
+        Change::Block {
+            kind: rfkill::Kind::Wlan,
+            blocked: false,
+        },
+    );
+    assert_eq!(
+        layer.radios(),
+        &BTreeMap::from([(rfkill::Kind::All, true), (rfkill::Kind::Wlan, false)])
+    );
 }

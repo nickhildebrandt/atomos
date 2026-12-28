@@ -23,6 +23,7 @@ use std::time::Duration;
 use atomos_json::{Value, json};
 use atomos_network_manager::control::REFUSED;
 use atomos_network_manager::hosting::{Engines, FIRST_RESTART, PACE};
+use atomos_network_manager::kernel::Regulatory;
 use atomos_network_manager::model::{self, HISTORY, Model, Object};
 use atomos_network_manager::profile::layer::{Change, Layer};
 use atomos_network_manager::profile::store::Profiles;
@@ -44,8 +45,8 @@ use atomos_varlink::message::Call;
 
 use common::persons::wireless_home;
 use common::{
-    CARDS, EVERYTHING, Fake, Heard, Hosting, Keeping, Told, call, called, engine_reply, gateway,
-    lineage, name, server, switch_port,
+    CARDS, EVERYTHING, Fake, Heard, Hosting, Keeping, Told, call, called, engine_reply, features,
+    gateway, lineage, name, server, switch_port,
 };
 
 /// udev as a test makes it: whether coldplug is over at each question, the
@@ -246,6 +247,34 @@ fn a_card_not_there_is_said_and_keeps_nothing_else_from_being_ready() {
         1,
         "{journal}"
     );
+}
+
+/// Verifies: REQ-NET-666 (research atomos-network-manager, section 4.5:
+/// what the kernel cannot hold is a finding, said and never asked again).
+/// Technique: state-transition. Oracle: specification.
+/// A finding is said once while it lasts, by its weight: an offload a
+/// driver cannot change weakens what was asked, a warning; the kernel's
+/// regulatory domain left as it is where the plan names no country is the
+/// kernel's word, a notice.
+#[test]
+fn a_finding_is_said_once_by_its_weight() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let uplink = fake.indices()["uplink"];
+    fake.devices
+        .features
+        .insert(uplink, features(uplink, "uplink", true, &[]));
+    fake.devices.regulatory = Some(Regulatory {
+        country: "00".to_owned(),
+    });
+    let (_, journal) = ran(&mut fake, &mut Heard::default(), &mut Told::default(), 3);
+    for said in [
+        "<4>atomos-network-manager: the driver of uplink cannot turn the offload rx-gro-list off, \
+         and it is left on\n",
+        "<5>atomos-network-manager: the plan names no country: the kernel's regulatory domain, 00, \
+         is left as it is (00 is the world's, the most restrictive)\n",
+    ] {
+        assert_eq!(journal.matches(said).count(), 1, "{said}{journal}");
+    }
 }
 
 #[test]
@@ -790,6 +819,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        rfkill: &directory.path().join("rfkill"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping::default();
@@ -895,6 +925,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        rfkill: &directory.path().join("rfkill"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {
@@ -942,6 +973,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        rfkill: &directory.path().join("rfkill"),
     };
     let mut journal = Vec::new();
     assert_eq!(
@@ -980,6 +1012,7 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
+        rfkill: &directory.path().join("rfkill"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {

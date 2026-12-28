@@ -7,16 +7,17 @@
 //! What reads holds together, and is written again as a plan that reads
 //! back as itself; its links have the order they are made in, as the
 //! program reads it; its intended state, compared with a kernel that has
-//! nothing, makes links and rules, and takes nothing away.
+//! nothing -- no link, no device beside --, makes links and rules, and
+//! takes nothing away.
 //!
 //! Checksums: none.
 
 use atomos_netlink::route::Observed;
 use atomos_network_manager::departure::Held;
 use atomos_network_manager::intended::{Facts, intended};
-use atomos_network_manager::kernel::Action;
+use atomos_network_manager::kernel::{Action, Devices};
 use atomos_network_manager::profile::layer::Layer;
-use atomos_network_manager::reconciler::compare;
+use atomos_network_manager::reconciler::{Asked, compare};
 
 /// One run: read the input as a network plan.
 fn exercise(data: &[u8]) {
@@ -34,7 +35,13 @@ fn exercise(data: &[u8]) {
     };
     let wanted = intended(&plan, &Layer::default(), &Facts::default());
     assert_eq!(wanted.links.len(), plan.links.len());
-    let comparison = compare(&wanted, &Observed::default(), false, &Held::new());
+    let comparison = compare(
+        &wanted,
+        &Observed::default(),
+        &Devices::default(),
+        false,
+        (&Held::new(), &Asked::new()),
+    );
     assert!(comparison.conflicts.is_empty());
     for action in &comparison.actions {
         assert!(

@@ -69,5 +69,6 @@
     }
   ],
   "wlans": [],
-  "vrrp": []
+  "vrrp": [],
+  "country": null
 }

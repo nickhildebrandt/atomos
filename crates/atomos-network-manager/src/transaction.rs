@@ -71,7 +71,7 @@ use atomos_network_plan::{Addressing, InterfaceName, OrderedPlan, Plan, Prefix};
 use crate::control::{ElementRequest, Fact};
 use crate::hosting::reply::Neighbour;
 use crate::intended::{Card, Facts, intended};
-use crate::kernel::Kernel;
+use crate::kernel::{Devices, Kernel};
 use crate::model::{Cause, CauseKind, Delta, Enforced, Enforcement, Kind, Model, objects};
 use crate::netlink::Error;
 use crate::profile::layer::{
@@ -305,6 +305,8 @@ pub struct Transactions {
     unacknowledged: Vec<(u64, u64)>,
     /// What the kernel had at the last pass's last look.
     observed: Observed,
+    /// What the kernel had of the machine's devices then.
+    devices: Devices,
     /// A transaction past T1 whose pass and T7 are still to be made.
     open: Option<Open>,
     /// Whether the enforcement a restart took up is still to be held by
@@ -429,6 +431,7 @@ impl Transactions {
             lost: BTreeMap::new(),
             unacknowledged: Vec::new(),
             observed: Observed::default(),
+            devices: Devices::default(),
             open: None,
             unheld: !admitted.enforcement.elements.is_empty(),
             checkpoint: None,
@@ -1020,7 +1023,7 @@ impl Transactions {
         model.commit(
             &objects(
                 &self.plan,
-                (&intended, &self.observed, &self.reconciler),
+                (&intended, &self.observed, &self.devices, &self.reconciler),
                 facts,
                 enforcement,
             ),
@@ -1417,6 +1420,7 @@ impl Transactions {
         let intended = intended(&self.plan, &self.admitted.profiles, &self.admitted.facts);
         let pass = self.reconciler.pass(kernel, &intended)?;
         self.observed = pass.observed.clone();
+        self.devices = pass.devices.clone();
         Ok(pass)
     }
 
