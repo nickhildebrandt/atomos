@@ -8,8 +8,8 @@
 //! made and the answering end reads it behind the binder. The key stays
 //! inside this crate: what leaves is the binder, which anybody holding the
 //! contact key can make. Behind the feature `harness`, which the crate's
-//! manifest names `fuzzing-only` and no build of the main workspace turns
-//! on (C-CRYPTO-3, the `deps` stage's), the fuzz targets' alone.
+//! manifest names `fuzzing-only` and no build root of the main workspace
+//! turns on (C-CRYPTO-3, the `deps` stage's), the fuzz targets' alone.
 //!
 //! The binder's HMAC is OpenSSL's, called here, and not the crate's
 //! [`crate::mac::Key`]: that key is pinned to [`policy::MAC`], SHA-256,
