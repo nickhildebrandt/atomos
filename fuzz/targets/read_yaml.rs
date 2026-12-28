@@ -32,6 +32,17 @@
 //! - **A typed reading** of a table of fields and a choice of every shape,
 //!   with their places (`Spanned`): never a panic, and every place inside
 //!   the text with its line and column right.
+//! - **What a refusal says** (C-SECRET-1): a refusal of any value or of the
+//!   typed reading names what it read by its kind, and no run of the
+//!   text's letters and digits longer than the words a refusal names back
+//!   (`LONGEST_NAMED_WORD`) is in its text, its kind's `Debug` or the error
+//!   said whole. And the text's twin -- each letter and digit of the
+//!   scalars it reads before it stops turned to another, where no scalar's
+//!   kind changes so -- is refused as any value in the same words, with the
+//!   same kind at the same place: a refusal that said a word read, of
+//!   letters alone or short, would say another of the twin. The field's
+//!   path is left out of both: it is the place, in the keys of the file
+//!   (`Error::field`).
 //!
 //! The input is the text; bytes that are no UTF-8 are no text and are left
 //! out, as every caller reads a file into a `String` first.
@@ -42,6 +53,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
 use atomos_json::Value as Json;
+use atomos_testkit::withheld::run_said;
 use atomos_text_location::{Location, Span};
 use atomos_yaml::events::{self, Event, Notation, Style};
 use atomos_yaml::{
@@ -718,6 +730,176 @@ fn hold_untagged(text: &str, read: &[(Event<'_>, Span)], value: &Json) {
     );
 }
 
+/// `refused`, a refusal of `text`, held to say no run of it but a word as
+/// short as a refusal names back: its text, its kind's `Debug` and the
+/// error said whole -- its field's path, the keys of the tables it is in,
+/// is the place it names, not what it read.
+fn hold_withheld(text: &str, refused: &Error) {
+    for said in [
+        refused.to_string(),
+        format!("{:?}", refused.kind()),
+        atomos_error::said(refused),
+    ] {
+        assert_eq!(
+            run_said(text, &said, LONGEST_NAMED_WORD),
+            None,
+            "a refusal says nothing it read: {said}"
+        );
+    }
+}
+
+/// `byte` turned to another of its kind: a letter by 13, a digit from 1 to
+/// 9 by 4 among them, a nought kept, so that no number gains a leading
+/// nought; any other byte kept.
+fn turned(byte: u8) -> u8 {
+    match byte {
+        b'a'..=b'z' => b'a' + (byte - b'a' + 13) % 26,
+        b'A'..=b'Z' => b'A' + (byte - b'A' + 13) % 26,
+        b'1'..=b'9' => b'1' + (byte - b'1' + 4) % 9,
+        _ => byte,
+    }
+}
+
+/// The most digits a plain number may have to be turned: of fewer than
+/// 16, a whole number stays inside 64 bits and a decimal one inside
+/// `f64`'s range, either way.
+const TURNED_DIGITS: usize = 15;
+
+/// What a plain scalar's text is, as any value reads it: its resolution,
+/// and whether it is a word YAML 1.1 or 1.2 types otherwise.
+fn plain_kind(text: &str) -> (Resolution, bool) {
+    (resolution(text), elsewhere(text).is_some())
+}
+
+/// The bytes of `text` in `range` turned.
+fn turn(text: &mut [u8], range: std::ops::Range<usize>) {
+    for byte in text.get_mut(range).unwrap_or_default() {
+        *byte = turned(*byte);
+    }
+}
+
+/// The text of `scalar` turned, as [`twin`] turns it.
+fn turned_text(scalar: &str) -> String {
+    scalar
+        .bytes()
+        .map(|byte| char::from(turned(byte)))
+        .collect()
+}
+
+/// `text`'s twin: each letter and digit of each scalar its events `read`
+/// before it stops turned -- a double-quoted one's escapes kept whole, a
+/// literal block's header kept -- the same document, or the same fault at
+/// the same place, but for what its scalars hold. None where turning a
+/// plain scalar would change its kind -- `true` to text, `yes` to a word
+/// read otherwise -- or a number's turned digits could leave its type's
+/// range, a double-quoted one escapes a character by its number, or a
+/// scalar holds more than ASCII; and where a plain scalar is
+/// a word YAML 1.1 or 1.2 types otherwise, which a refusal names where it
+/// is short (Q-525): the twin would be another document, or another
+/// refusal by design.
+fn twin(text: &str, read: &[(Event<'_>, Span)]) -> Option<String> {
+    let mut twin = text.as_bytes().to_vec();
+    for (event, span) in read {
+        let Event::Scalar {
+            text: scalar,
+            style,
+        } = event
+        else {
+            continue;
+        };
+        let written = text.get(span.start..span.end)?;
+        if !written.is_ascii() {
+            return None;
+        }
+        match style {
+            Style::Plain => {
+                let kind = plain_kind(scalar);
+                if kind.1 || kind != plain_kind(&turned_text(scalar)) {
+                    return None;
+                }
+                if matches!(kind.0, Resolution::Integer | Resolution::Float)
+                    && (scalar.bytes().filter(u8::is_ascii_digit).count() > TURNED_DIGITS
+                        || scalar.bytes().any(|byte| byte.is_ascii_alphabetic()))
+                {
+                    return None;
+                }
+                turn(&mut twin, span.start..span.end);
+            }
+            Style::SingleQuoted => turn(&mut twin, span.start..span.end),
+            // An escape of a character by its number may write a letter
+            // or a digit, which the twin cannot turn: two keys equal as
+            // read would be two keys in the twin.
+            Style::DoubleQuoted
+                if ["\\x", "\\u", "\\U"]
+                    .iter()
+                    .any(|escape| written.contains(escape)) =>
+            {
+                return None;
+            }
+            Style::DoubleQuoted => {
+                let bytes = written.as_bytes();
+                let mut index = 0;
+                while let Some(&byte) = bytes.get(index) {
+                    if byte == b'\\' {
+                        index += match bytes.get(index + 1) {
+                            Some(b'x') => 4,
+                            Some(b'u') => 6,
+                            Some(b'U') => 10,
+                            _ => 2,
+                        };
+                    } else {
+                        turn(&mut twin, span.start + index..span.start + index + 1);
+                        index += 1;
+                    }
+                }
+            }
+            Style::Literal => {
+                let header = written.find('\n').map_or(written.len(), |end| end + 1);
+                turn(&mut twin, span.start + header..span.end);
+            }
+        }
+    }
+    String::from_utf8(twin).ok()
+}
+
+/// What a refusal of any value says that its twin must say alike: its
+/// text, its kind, its place and its key's place.
+fn twin_said(refused: &Error) -> (String, String, Location, Option<Location>) {
+    (
+        refused.to_string(),
+        format!("{:?}", refused.kind()),
+        refused.location(),
+        refused.key(),
+    )
+}
+
+/// `text`, whose events as far as it reads are `read`, refused as any
+/// value as its twin is, where it has one. Not a key refused as written
+/// twice: the key it is refused at is the one the reading stops before,
+/// which the twin leaves as it is while it turns the first -- the twin is
+/// another document, its keys two. Such a refusal names the two places
+/// alone, which [`hold_withheld`] holds.
+fn hold_twin(text: &str, read: &[(Event<'_>, Span)]) {
+    let Some(twin) = twin(text, read) else {
+        return;
+    };
+    let refused = atomos_yaml::read::<Json>(text).err();
+    if refused
+        .as_ref()
+        .is_some_and(|refused| matches!(refused.kind(), Kind::DuplicateKey { .. }))
+    {
+        return;
+    }
+    assert_eq!(
+        refused.as_ref().map(twin_said),
+        atomos_yaml::read::<Json>(&twin)
+            .err()
+            .as_ref()
+            .map(twin_said),
+        "a refusal says nothing of what its scalars hold: {twin:?}"
+    );
+}
+
 /// A typed reading of `text`, each place it holds or refuses at inside it.
 fn hold_typed(text: &str) {
     match atomos_yaml::read::<Record<'_>>(text) {
@@ -728,7 +910,10 @@ fn hold_typed(text: &str) {
                 hold_place(text, location, "a field's place");
             }
         }
-        Err(error) => hold_place(text, error.location(), "a record refused"),
+        Err(error) => {
+            hold_place(text, error.location(), "a record refused");
+            hold_withheld(text, &error);
+        }
     }
 }
 
@@ -739,7 +924,11 @@ fn exercise(data: &[u8]) {
     };
     let read = events::read(text);
     let first = hold_reading(text, &read);
+    hold_twin(text, &events::prefix(text).events);
     let value = hold_value(text, &read, first);
+    if let Err(refused) = &value {
+        hold_withheld(text, refused);
+    }
     if let (Ok(read), Ok(value)) = (&read, &value) {
         hold_written(value);
         hold_untagged(text, read, value);

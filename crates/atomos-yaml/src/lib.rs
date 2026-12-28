@@ -9,7 +9,8 @@
 //!
 //! - [`read`], a type through serde: each field's type says what its value
 //!   is, and every refusal names the line and column and what the field
-//!   takes there, in the words of the file.
+//!   takes there, in the words of the file; a value it refuses it names by
+//!   its kind, never by the value or the word (C-SECRET-1).
 //! - [`events`], the text as events with the bytes each covers, comments
 //!   among them: what the configuration editor lays a file out from.
 //! - [`document`], the text as nodes, a scalar value replaceable by data
@@ -57,7 +58,7 @@ use serde::Deserialize;
 
 pub use crate::elsewhere::{Elsewhere, Other, Versions, elsewhere};
 pub use crate::error::{
-    Construct, Error, Expected, Found, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, MOST_BYTES,
+    Construct, Error, Expected, Found, Key, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, MOST_BYTES,
     MOST_DEPTH, MOST_VALUES, Refusals, Shape, Trap,
 };
 pub use crate::resolution::{Resolution, is_number_elsewhere, is_truth_elsewhere, resolution};

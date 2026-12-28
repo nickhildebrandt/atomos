@@ -43,6 +43,20 @@ that come from outside the machine, so its level is major (decision 0259,
 section 6), and its reading is fuzzed through the target `decode_jpeg`
 (CONTRIBUTING §7).
 
+## What a reader of a text format refuses
+
+`atomos-json` and `atomos-yaml`, the two readers that implement serde's
+errors, say a value a type refused by its kind (`ValueKind`, in
+`atomos-text-location`, beside the place type), with its place and what
+the type took there; neither says the value or the word it read, which
+may be a secret written in the wrong place (CONTRIBUTING §6, C-SECRET-1).
+Their property tests seed a secret where each refusal follows, held by
+one oracle (`atomos_testkit::withheld`), and their fuzz targets hold
+every refusal to its input's twin, the input's letters and digits turned,
+which must be refused in the same words.
+
+## Requirements
+
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
 | REQ-FORMAT-1 | `atomos-gettext` shall read a PO file as GNU gettext's lexer does -- contexts, plural forms, every escape, `#, fuzzy`, obsolete entries left out, UTF-8 alone -- naming its line in every refusal. | [0105](../decisions/0105-the-message-catalogues-are-ours.md) | in force | functional.correctness | major | test: syntax, property, differential |
@@ -317,3 +331,4 @@ section 6), and its reading is fuzzed through the target `decode_jpeg`
 | REQ-FORMAT-280 | When a URI reference is normalised, `atomos-uri` shall decode every escape of an unreserved character, write every other escape's digits in upper case and remove the dot segments of a path that is not relative (RFC 3986 section 6.2.2), and if the path holds an escaped `/`, `\`, zero byte or dot segment, or a `;` where the caller refuses parameters, then it shall refuse it at that byte. | [0366](../decisions/0366-one-percent-encoding-and-one-file-uri.md), amended 2026-12-29 | in force | security.integrity | major | test: partition, boundary, property; analysis: fuzz target `read_uri_reference` |
 | REQ-FORMAT-281 | `atomos-uri` shall read a query as its names and values, every escape decoded and each UTF-8, `+` kept as `+`, and write one with every byte of a name or value but the unreserved characters escaped, so that what it writes reads back as the pairs written. | [0366](../decisions/0366-one-percent-encoding-and-one-file-uri.md), amended 2026-12-29 | in force | functional.correctness | major | test: partition, property; analysis: fuzz target `read_uri_reference` |
 | REQ-FORMAT-282 | When a URI reference is shown in a refusal or a log line, `atomos-uri` shall leave out its user information, its query and its fragment. | [0366](../decisions/0366-one-percent-encoding-and-one-file-uri.md), amended 2026-12-29; the coordinator's ruling of 2026-12-28 00:32 | in force | security.confidentiality | major | test: partition, property |
+| REQ-FORMAT-261 | When a reader of JSON or of YAML refuses a value, a word or a key it read (of another type, out of range, an unknown variant, an unknown field, a field or a key written twice, a value after the document's end), the refusal shall name the kind of what it read, its place and what was expected, and no part of what it read shall be in the refusal's text, its debug form, or the error said whole with every cause (the path of a field, which names its place by the keys of the tables it is in, excepted). | CONTRIBUTING §6 (C-SECRET-1, C-REFUSALS-1) | in force | security.confidentiality | major | test: property, partition |

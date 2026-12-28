@@ -938,14 +938,22 @@ pub(crate) fn synced(journalctl: &str, patience: Duration) -> Result<(), String>
 /// it says nothing.
 fn json_entries(argv: &[&str], patience: Duration) -> Result<Vec<atomos_json::Value>, String> {
     let read = argv.join(" ");
+    // A line that is no JSON is said by its number and the reader's place
+    // in it, never by what it held, which may be anything a program logged
+    // (C-SECRET-1).
     printed_whole(argv, patience)?
         .lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| {
-            atomos_json::from_str::<atomos_json::Value>(line).map_err(|_| {
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(index, line)| {
+            atomos_json::from_str::<atomos_json::Value>(line).map_err(|refused| {
+                // The place is said once, here: atomos-json's words
+                // without theirs (clarity-r23 C23-a).
                 format!(
-                    "{read} wrote a line that is no JSON: {}",
-                    crate::answer::shorten(line)
+                    "{read} wrote a line that is no JSON, its line {}, column {}: {}",
+                    index + 1,
+                    refused.column(),
+                    refused.fault()
                 )
             })
         })
@@ -1835,8 +1843,12 @@ pub(crate) mod tests {
                     &Logged::of(&["u.service", "err", "-"]).expect("fields"),
                     (logged, super::Since::Boot),
                 );
+                // A line that is no JSON is said by its kind, never
+                // quoted: it may be anything a program wrote (C-SECRET-1).
                 assert!(
-                    matches!(&answer, Answer::Failed(why) if why.contains(said)),
+                    matches!(&answer, Answer::Failed(why)
+                        if why.contains(said) && !why.contains("not json")
+                            && !why.contains("at line")),
                     "{script}: {answer:?}"
                 );
             }
@@ -2199,6 +2211,7 @@ pub(crate) mod tests {
                  the machine started, of 3 line(s); the lines journald gave no unit, which may \
                  hold it, could not be read: "
             ) && why.contains("_PID=12 wrote a line that is no JSON")
+                && !why.contains("not json")
         ));
     }
 
@@ -2399,7 +2412,8 @@ pub(crate) mod tests {
                         "unbound.service logged no line holding \"{rpz}\" under its unit since \
                          the act before it, of 0 line(s); the lines journald gave no unit, which \
                          may hold it, could not be read: "
-                    )) && why.ends_with("wrote a line that is no JSON: not json")
+                    )) && why.contains("wrote a line that is no JSON, its line 1, column ")
+                        && !why.contains("not json")
             ),
             "{:?}",
             asked(&journalctl)

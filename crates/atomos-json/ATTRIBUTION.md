@@ -185,7 +185,7 @@ version it follows; the crate takes none beyond it.
 - `serde_json` issue 979 -> `src/de.rs`, `tests/regression.rs` -- an enum's variant named by an object member whose name is no string is refused
 - `serde_json` issue 1083 -> `src/read.rs`, `tests/regression.rs` -- a byte beyond UTF-8 in a string is refused at its own place, not at the string's start
 - `serde_json` issue 1110 -> `src/read.rs`, `tests/regression.rs` -- the place of a refused unicode code point is the code point's own
-- `serde_json` issue 1364 -> `src/de.rs`, `tests/regression.rs` -- a map key read as a boolean from a key holding a character of several bytes made an invalid `&str` in safe code; the key is refused whole, its characters intact
+- `serde_json` issue 1364 -> `src/de.rs`, `tests/regression.rs` -- a map key read as a boolean from a key holding a character of several bytes made an invalid `&str` in safe code; the key is refused at its end, its characters intact and never said (C-SECRET-1)
 
 ## Upstream tests
 
@@ -204,9 +204,9 @@ are not ported.
 
 Where upstream's assertion is kept, the port asserts the same thing. Where
 upstream only ran code, the port asserts the result (`num.rs`, the
-`json!` macro's cases, serde_json issue 845's test). The messages the
-ports of serde_json issue 795's and issue 1364's tests expect are checked
-against the unchanged serde_json too.
+`json!` macro's cases, serde_json issue 845's test). The message the
+port of serde_json issue 795's test expects, and the place the port of
+issue 1364's names, are checked against the unchanged serde_json too.
 
 `tests/test.rs`'s helpers `test_encode_ok`, `test_pretty_encode_ok`,
 `test_parse_ok`, `test_parse_unusual_ok`, `test_parse_err` and
@@ -367,8 +367,8 @@ its input written again with JSON's escapes for what is not ASCII; additions to 
 - `serde_json:tests/regression/issue1083.rs` `invalid_utf8_at_start_of_string` -> `tests/regression.rs` `a_bad_byte_at_a_string_s_start_is_refused_at_itself` -- asserts what upstream asserts
 - `serde_json:tests/regression/issue1083.rs` `invalid_utf8_raw_value_matches_value` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
 - `serde_json:tests/regression/issue1083.rs` `invalid_utf8_in_multiline_raw_value` -- not ported: tests `RawValue` (`## Not taken`: `serde_json:src/raw.rs`)
-- `serde_json:tests/regression/issue1364.rs` `map_key_deserialize_bool_keeps_full_key` -> `tests/regression.rs` `a_boolean_key_refused_is_named_whole` -- asserts the whole message, and serde_json's
-- `serde_json:tests/regression/issue1364.rs` `map_key_deserialize_bool_multibyte_key_is_valid_utf8` -> `tests/regression.rs` `a_boolean_key_of_wide_characters_refused_is_named_whole` -- the key written as `\u{e9}` in the source, which CONTRIBUTING §1 holds to ASCII
+- `serde_json:tests/regression/issue1364.rs` `map_key_deserialize_bool_keeps_full_key` -> `tests/regression.rs` `a_boolean_key_refused_is_said_by_its_kind_at_its_end` -- asserts the whole message, the key said by its kind alone (C-SECRET-1), and serde_json's place of it
+- `serde_json:tests/regression/issue1364.rs` `map_key_deserialize_bool_multibyte_key_is_valid_utf8` -> `tests/regression.rs` `a_boolean_key_of_wide_characters_refused_is_placed_by_its_characters` -- the key written as `\u{e9}` in the source, which CONTRIBUTING §1 holds to ASCII, placed by its characters and never said (C-SECRET-1)
 - `serde_json:tests/regression/issue1364.rs` `map_key_deserialize_bool_true_still_works` -> `tests/regression.rs` `a_true_key_reads_as_a_boolean` -- adds `"false"`
 - `serde_json:tests/regression/issue520.rs` `test` -> `tests/regression.rs` `an_f32_in_a_tagged_enum_converts_back_exactly` -- asserts what upstream asserts
 - `serde_json:tests/regression/issue795.rs` `test` -> `tests/regression.rs` `a_struct_variant_left_unread_is_refused` -- asserts both messages; adds a one-field variant read
