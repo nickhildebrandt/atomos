@@ -140,6 +140,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-crc | yes | yes | yes | yes |
 | atomos-monotonic | yes | no -- a seam of two calls and its two clocks, held by its unit tests and by every wait of atomos-cli's and atomos-testd's that counts on it | no -- it computes nothing over an input: a clock read and moved | no -- it reads nothing |
 | atomos-erasure | yes | yes | yes | yes |
+| atomos-fnmatch | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
 | atomos-json | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |

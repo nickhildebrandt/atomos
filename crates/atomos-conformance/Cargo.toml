@@ -29,6 +29,9 @@ atomos-ecmascript-pattern = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# The places, members and pathspecs a rule reads matched by the one matcher
+# of shell patterns.
+atomos-fnmatch = { workspace = true }
 # The project's one namespace and address, which an API's problem types,
 # its events' types and its contact are built from (Q-417, F43): a leaf.
 atomos-namespace = { workspace = true }
