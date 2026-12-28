@@ -3652,3 +3652,11 @@ path = "targets/judge_parts_evidence.rs"
 [[bin]]
 name = "read_firewall_requests"
 path = "targets/read_firewall_requests.rs"
+
+[[bin]]
+name = "read_subordinate_ids"
+path = "targets/read_subordinate_ids.rs"
+
+[[bin]]
+name = "read_sssd_reply"
+path = "targets/read_sssd_reply.rs"

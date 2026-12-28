@@ -34,6 +34,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_accounts::subid;
 use atomos_debian::status;
 use atomos_directories::{Base, Directories};
 use atomos_output::Output;
@@ -589,6 +590,12 @@ pub struct Host {
     pub user: String,
     /// `/etc/subuid` and `/etc/subgid`.
     pub subordinate: (String, String),
+    /// `/etc/nsswitch.conf`, whose `subid:` line names where the ranges
+    /// are given.
+    pub nsswitch: String,
+    /// `/etc/passwd`, which gives the person's user id and every other name
+    /// of it.
+    pub passwd: String,
     /// How each program of [`STATICALLY_LINKED`] is linked.
     pub linked: BTreeMap<PathBuf, Linked>,
     /// Whether the machine is a gate host: its group of slots there.
@@ -663,7 +670,9 @@ impl Host {
             user: variable("USER")
                 .or_else(|| variable("LOGNAME"))
                 .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
-            subordinate: (text("/etc/subuid"), text("/etc/subgid")),
+            subordinate: (text(subid::SUBUID), text(subid::SUBGID)),
+            nsswitch: text(subid::NSSWITCH),
+            passwd: text("/etc/passwd"),
             linked: STATICALLY_LINKED
                 .iter()
                 .map(|(_, program)| (PathBuf::from(program), linking(&read(program))))
@@ -812,19 +821,7 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
                 )
             })
         }
-        Kind::Setting if tool.name == "subordinate-ids" => {
-            let mine = |table: &str| {
-                table
-                    .lines()
-                    .any(|line| line.split(':').next() == Some(host.user.as_str()))
-            };
-            (!(mine(&host.subordinate.0) && mine(&host.subordinate.1))).then(|| {
-                format!(
-                    "no range of subordinate IDs for {:?} in /etc/subuid and /etc/subgid",
-                    host.user
-                )
-            })
-        }
+        Kind::Setting if tool.name == "subordinate-ids" => subordinate_ids(host),
         // On a gate host, PipeWire's session units masked where they are
         // installed, and served by no manager the run sees: the run's own.
         Kind::Setting if tool.name == "pipewire-session" => {
@@ -1701,6 +1698,50 @@ pub fn page(tools: &[Tool]) -> String {
         }
     }
     page
+}
+
+/// How many ids the build sandbox maps besides the person's own: 1 to
+/// 65,535, `atomos_engine::sandbox::subordinate::MAPPED`.
+const MAPPED: u64 = 65_535;
+
+/// What the build sandbox lacks of the person's subordinate ids, read as
+/// `newuidmap` and `newgidmap` read them (`atomos_accounts::subid`, the one
+/// reader of subuid(5) and subgid(5)): a range of [`MAPPED`] ids of each
+/// kind, by the person's name or user id, in any base, run on across
+/// lines. Where `/etc/nsswitch.conf` names a library for `subid:` -- SSSD's
+/// for a directory's ranges -- the programs ask it and not the files, and
+/// what it grants is theirs to say when a build asks: nothing is lacking
+/// here.
+fn subordinate_ids(host: &Host) -> Option<String> {
+    let source = subid::source(&host.nsswitch);
+    if let subid::Source::Module(_) = source {
+        return None;
+    }
+    let accounts: Vec<_> = atomos_accounts::passwd::entries(&host.passwd).collect();
+    let uid_of = |name: &str| {
+        accounts
+            .iter()
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.uid)
+    };
+    let owner = subid::Owner {
+        name: Some(host.user.as_str()),
+        uid: uid_of(&host.user).unwrap_or(u32::MAX),
+    };
+    let granted = |text: &str| {
+        let ranges = subid::Ranges::read(text);
+        ranges
+            .owned(owner, &uid_of)
+            .any(|range| ranges.grants(owner, &uid_of, range.first, MAPPED))
+    };
+    (!(granted(&host.subordinate.0) && granted(&host.subordinate.1))).then(|| {
+        format!(
+            "no range of {MAPPED} subordinate IDs for {:?} in {} and {}, read from {source}",
+            host.user,
+            subid::SUBUID,
+            subid::SUBGID
+        )
+    })
 }
 
 #[cfg(test)]

@@ -71,7 +71,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive`, `atomos-archive-decoder`, `atomos-archive-methods`, `atomos-archive-read`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-image-names`, `atomos-intake`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-terminal-text`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-uri`; `hex`, `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-archive`, `atomos-archive-decoder`, `atomos-archive-methods`, `atomos-archive-read`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-image-names`, `atomos-intake`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-terminal-text`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-uri`; `hex`, `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-accounts` | the one reader of the account databases' lines ([decision 0290](0290-one-reader-of-the-account-databases.md)): subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads them, which the host's check of the build sandbox's range asks; atomos-accounts is a leaf with thiserror alone, so the driver still builds while the product does not, which is what the rule protects; one reader is right (amendment of 2026-12-28) | `thiserror` |
 | `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to: the gzip of a kept run's consoles, which `cargo xtask claims` reads; one decoder for the whole tree, for which the driver pays its C libraries' build, about six seconds cold (amendment of 2026-12-28) | `atomos-archive-methods`; `brotli-decompressor`, `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
 | `atomos-archive-methods` | the one name of each compression method and its settings, which the decoder reads by and the encoder writes by: types alone, no code of either (the coordinator's ruling R1 of 2026-12-27) | nothing |
 | `atomos-archive` | a tar member's kind and the one checked name of an archive's member ([decision 0135](0135-tar-and-zip-are-atomos-s-own.md) §7), which the upstream watch names each member of an upstream's archive by (amendment of 2026-12-30; roadmap M24.101) | `atomos-archive-encoder`, `atomos-archive-methods`, `atomos-checksum`; `thiserror` |
@@ -1133,6 +1134,17 @@ the modules write every unit from, in one fixed order. It owns the format
 (`ci/formats.tsv`, C-FORMATS-1); its fuzz target is `read_unit_file`. A
 Desktop Entry's key file stays `atomos-desktop-entry`'s (decision 0342):
 another dialect, with no continued line and a key's locale.
+
+## Amendment of 2026-12-28: the sandbox's range read by the one reader of the account databases (M15.115, block subidranges)
+
+The host's check `subordinate-ids` reads subuid(5), subgid(5) and
+nsswitch's `subid:` through `atomos-accounts`, the one reader of the
+account databases ([decision 0290](0290-one-reader-of-the-account-databases.md)),
+as `newuidmap` reads them: by name or by number, in any base, with lines
+that run on. atomos-accounts is a leaf with thiserror alone, so the
+driver still builds while the product does not, which is what the rule
+protects; one reader is right. It joins the table with its row, and
+`atomos-ci`'s links name it.
 
 ## Amendment of 2026-12-29: the driver's SHA-256 is `atomos-cryptography`'s (M3.310, block checksumleaf)
 

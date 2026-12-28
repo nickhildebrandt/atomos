@@ -5,16 +5,18 @@
 //! `SO_PEERPIDFD` and `UDP_GRO` are atomos's own.
 //!
 //! A socket's options, socket(7), ip(7) and ipv6(7): each read or set by a
-//! function of its own, with its value's own type.
+//! function of its own, with its value's own type; and the one connect a
+//! timeout bounds, [`connect_unix_stream_within`], which takes it off again.
 
 use std::net::Ipv4Addr;
 use std::os::fd::{AsFd, OwnedFd};
-use std::time::Duration;
+use std::os::unix::net::UnixStream;
+use std::time::{Duration, Instant};
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
-use super::{AddressFamily, SocketType};
+use super::{AddressFamily, SocketAddrUnix, SocketType};
 use crate::process::{Gid, Uid};
 use crate::raw;
 
@@ -120,6 +122,49 @@ pub fn socket_timeout(socket: impl AsFd, which: Timeout) -> Result<Option<Durati
     let micros = u64::try_from(value.tv_usec).map_err(|_| Errno::INVAL)?;
     let timeout = Duration::from_secs(seconds) + Duration::from_micros(micros);
     Ok((!timeout.is_zero()).then_some(timeout))
+}
+
+/// A Unix stream socket connected to `address` within `within`, handed out
+/// with no timeout. connect(2) of a Unix stream socket waits while the
+/// listener's queue of connections is full, woken by the kernel when it has
+/// room, for as long as the socket's send timeout lets it, and then answers
+/// `EAGAIN` (Linux's `unix_stream_connect`, `net/unix/af_unix.c`): the
+/// timeout is set for the connect alone and taken off before the stream is
+/// returned, so that whatever reads and writes it bounds that by its own
+/// means -- `atomos_cryptography::tls::Uninterrupted`, or a poll with a
+/// deadline (CONTRIBUTING.md §5d rule 38). A connect a signal interrupts is
+/// made again with what is left, by the monotonic clock from the first.
+///
+/// # Errors
+///
+/// [`Errno::TIMEDOUT`] where `within` passes, at once where it is none;
+/// what the kernel answered: [`Errno::NOENT`] where no socket is at the
+/// address, [`Errno::CONNREFUSED`] where nothing listens on it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the connect's own bound, taken off before the stream is handed out: nothing is read or written on the socket while it has a timeout (CONTRIBUTING.md §5d rule 38)"
+)]
+pub fn connect_unix_stream_within(
+    address: &SocketAddrUnix,
+    within: Duration,
+) -> Result<UnixStream, Errno> {
+    let started = Instant::now();
+    let stream = super::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    loop {
+        let left = within.saturating_sub(started.elapsed());
+        if left.is_zero() {
+            return Err(Errno::TIMEDOUT);
+        }
+        set_socket_timeout(&stream, Timeout::Send, Some(left))?;
+        match super::connect(&stream, address) {
+            Ok(()) => break,
+            Err(Errno::INTR) => {}
+            Err(Errno::AGAIN) => return Err(Errno::TIMEDOUT),
+            Err(errno) => return Err(errno),
+        }
+    }
+    set_socket_timeout(&stream, Timeout::Send, None)?;
+    Ok(UnixStream::from(stream))
 }
 
 /// `setsockopt(SO_LINGER)`: how long a close waits for what is unsent;
@@ -1584,5 +1629,113 @@ mod tests {
         let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let made = begun(listener.local_addr().expect("its address"));
         assert_eq!(super::socket_error(&made), Ok(None));
+    }
+
+    /// A listener of the test's own on a Unix stream socket of an abstract
+    /// name, `name` and the process's ID, taking `backlog` connections
+    /// waiting: its address, and the listener, held by the test.
+    fn listening(name: &str, backlog: i32) -> (crate::net::SocketAddrUnix, std::os::fd::OwnedFd) {
+        let name = format!("atomos-syscall-{name}-{}", std::process::id());
+        let address =
+            crate::net::SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short");
+        let listener =
+            crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
+        crate::net::bind(&listener, &address).expect("bound");
+        crate::net::listen(&listener, backlog).expect("listening");
+        (address, listener)
+    }
+
+    /// Verifies: REQ-SYSCALL-117. Technique: boundary, fault-injection. Oracle: specification.
+    ///
+    /// A listener whose queue of connections stays full holds a connect no
+    /// longer than it is given. Inputs: a listener with a backlog of none,
+    /// one client already waiting in it; 100 ms, once alone and once with
+    /// signals interrupting the wait at 20 ms and 50 ms; and no time at
+    /// all. Against Linux's `unix_stream_connect` (`net/unix/af_unix.c`),
+    /// which waits for room for the socket's send timeout and then answers
+    /// `EAGAIN`, and signal(7), by which a connect with a timeout that a
+    /// signal ends answers `EINTR` and is not restarted.
+    #[test]
+    fn a_connect_to_a_full_queue_ends_when_its_time_is_up() {
+        let answer = atomos_testkit::timeout::Timeout::Answer.duration();
+        let (address, _listener) = listening("full-queue", 0);
+        let _waiting =
+            super::connect_unix_stream_within(&address, answer).expect("one waits in the queue");
+        let given = Duration::from_millis(100);
+        let started = std::time::Instant::now();
+        let full = super::connect_unix_stream_within(&address, given);
+        let took = started.elapsed();
+        assert_eq!(full.err(), Some(Errno::TIMEDOUT));
+        assert!(took >= given && took < answer, "{took:?}");
+        // Interrupted twice: made again with what is left, never longer in
+        // all.
+        let sender = crate::event::tests::signalled_at(vec![
+            Duration::from_millis(20),
+            Duration::from_millis(50),
+        ]);
+        let started = std::time::Instant::now();
+        let interrupted = super::connect_unix_stream_within(&address, given);
+        let took = started.elapsed();
+        sender.join().expect("the sender ended well");
+        assert_eq!(interrupted.err(), Some(Errno::TIMEDOUT));
+        assert!(took >= given && took < answer, "{took:?}");
+        // No time at all: not tried.
+        assert_eq!(
+            super::connect_unix_stream_within(&address, Duration::ZERO).err(),
+            Some(Errno::TIMEDOUT)
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-117. Technique: state-transition, partition. Oracle: observation.
+    ///
+    /// A stream connected within a time is handed out with neither of its
+    /// timeouts set, as the kernel reads them back (`socket_timeout`); a
+    /// connect that fails answers what the kernel answered: nothing at a
+    /// path, nothing listening at an abstract name.
+    #[test]
+    fn a_stream_connected_within_a_time_is_handed_out_with_no_timeout() {
+        let answer = atomos_testkit::timeout::Timeout::Answer.duration();
+        let (address, _listener) = listening("handed-out", 1);
+        let stream = super::connect_unix_stream_within(&address, answer).expect("connected");
+        assert_eq!(super::socket_timeout(&stream, Timeout::Send), Ok(None));
+        assert_eq!(super::socket_timeout(&stream, Timeout::Recv), Ok(None));
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let nowhere =
+            crate::net::SocketAddrUnix::new(directory.path().join("none")).expect("short");
+        assert_eq!(
+            super::connect_unix_stream_within(&nowhere, answer).err(),
+            Some(Errno::NOENT)
+        );
+        let name = format!("atomos-syscall-unheard-{}", std::process::id());
+        let unheard =
+            crate::net::SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short");
+        assert_eq!(
+            super::connect_unix_stream_within(&unheard, answer).err(),
+            Some(Errno::CONNREFUSED)
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-117. Technique: fault-injection. Oracle: observation.
+    ///
+    /// The breaker of the stream handed out with no timeout: a connect
+    /// bounded as `connect_unix_stream_within` bounds it, its timeout left
+    /// set, is read back with that timeout -- so the reading back the
+    /// function is held to tells a stream handed out with its timeout from
+    /// one without.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the breaker: a connect's timeout left set, read back and never read or written through (CONTRIBUTING.md §5d rule 38)"
+    )]
+    fn a_connect_that_leaves_its_timeout_set_is_told_by_it() {
+        let (address, _listener) = listening("left-set", 1);
+        let left = crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
+        super::set_socket_timeout(&left, Timeout::Send, Some(Duration::from_secs(3))).expect("set");
+        crate::net::connect(&left, &address).expect("connected");
+        assert_eq!(
+            super::socket_timeout(&left, Timeout::Send),
+            Ok(Some(Duration::from_secs(3)))
+        );
     }
 }

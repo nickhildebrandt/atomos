@@ -195,13 +195,17 @@ pub const REQUIREMENTS: [Requirement; 12] = [
     Requirement {
         id: "build.subordinate-ids",
         role: Role::Build,
-        holds: "this user's subordinate ids are mapped by `newuidmap` and `newgidmap`, whose \
-                verdict is the one that counts (decision 0055)",
+        holds: "this user's subordinate ids, from the source /etc/nsswitch.conf names for \
+                `subid:`, are mapped by `newuidmap` and `newgidmap`, whose verdict is the one \
+                that counts (decision 0055)",
         runs: Runs::PackageSteps,
         failing: Failing::Informs,
-        remedy: "install `uidmap`, give the user a range of 65536 (`usermod --add-subuids \
-                 100000-165535 --add-subgids 100000-165535 <user>`) and build from a process \
-                 without no_new_privs; until then a package step runs only from the cache",
+        remedy: "install `uidmap`, give the user a range of 65536 -- a local account by \
+                 `usermod --add-subuids 100000-165535 --add-subgids 100000-165535 <user>`, an \
+                 account from a directory through /etc/nsswitch.conf's `subid:` source (FreeIPA: \
+                 `ipa subid-generate --owner <user>`, `subid: sss`) or a line above the \
+                 directory's highest uidNumber -- and build from a process without \
+                 no_new_privs; until then a package step runs only from the cache",
         check: Check::SubordinateIds,
     },
     Requirement {

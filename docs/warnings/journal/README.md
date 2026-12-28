@@ -55,6 +55,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`recipe-said`](#recipe-said) | `atomos` | What a recipe's build said |
 | [`sandbox-asked`](#sandbox-asked) | `atomos` | A question was asked in the build sandbox |
 | [`program-wrote`](#program-wrote) | `atomos` | A program of the build sandbox wrote a line |
+| [`sssd-asked`](#sssd-asked) | `atomos` | SSSD was asked for the subordinate ids of the account that builds |
 | [`variable-resolved`](#variable-resolved) | `atomos` | A variable was resolved |
 | [`variable-command-run`](#variable-command-run) | `atomos` | A variable's command was run |
 | [`stage-overran`](#stage-overran) | `atomos` | A stage of the build ran past its limit |
@@ -1581,6 +1582,18 @@ A line a program a step runs in the build sandbox wrote, indented, its ending wh
 ### What to do
 
 Nothing; what a failing program wrote is where its failure is explained.
+
+## sssd-asked
+
+**SSSD was asked for the subordinate ids of the account that builds.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a74a8c79c763495cbfb290a146fda4ae`
+
+### What it says
+
+The host's nsswitch.conf names SSSD as the source of subordinate ids, and the build asks it over its socket as newuidmap does, so that the range it chooses is the one newuidmap grants: the line names the socket, the question -- the account's name or its ranges -- and how long the build waits for the answer at most. It is said before the question, since the build waits in silence otherwise.
+
+### What to do
+
+Nothing. A build that waits here waits on SSSD, whose own log says why it does not answer.
 
 ## variable-resolved
 

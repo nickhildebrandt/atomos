@@ -365,6 +365,7 @@ version = "0.1.0"
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-methods",

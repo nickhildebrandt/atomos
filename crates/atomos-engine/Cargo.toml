@@ -262,6 +262,9 @@ atomos-layer-memory = { workspace = true }
 # A test's program's application identifier, a name within the namespace
 # made as the table's are (decision 0319).
 atomos-namespace = { workspace = true }
+# A test's own server, whose connections are accepted as atomos-serving
+# accepts them (decision 0381).
+atomos-serving = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }
