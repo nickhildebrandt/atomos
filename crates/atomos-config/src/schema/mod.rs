@@ -28,6 +28,7 @@ pub mod dyndns;
 pub mod environment;
 pub(crate) mod files;
 pub mod firewall;
+pub mod fonts;
 pub mod hardware;
 pub mod journal;
 pub mod key_value_stores;
@@ -1548,6 +1549,12 @@ impl Config {
         self.validate_identity(path)?;
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
+        if let Some(desktop) = &self.desktop {
+            fonts::validate(path, &desktop.value.fonts, "desktop.fonts")?;
+        }
+        if let Some(kiosk) = &self.kiosk {
+            fonts::validate(path, &kiosk.value.fonts, "kiosk.fonts")?;
+        }
         operator_tests::validate(path, &self.tests)?;
         services::validate(path, self)?;
         users::validate(path, &self.users)?;

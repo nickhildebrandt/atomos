@@ -155,6 +155,8 @@ struct Whole {
     _tooling: IgnoredAny,
     #[serde(rename = "laid")]
     _laid: IgnoredAny,
+    #[serde(rename = "fonts")]
+    _fonts: IgnoredAny,
     #[serde(rename = "accounts")]
     _accounts: IgnoredAny,
     #[serde(rename = "copied")]
@@ -1232,7 +1234,7 @@ mod tests {
     /// The seeds of the fuzz target `read_build_record`, each by its file's
     /// name and its text as [`written`] writes it; the dirty one's commit
     /// `dirty`.
-    fn seeds(dirty: &str) -> [(&'static str, String); 9] {
+    fn seeds(dirty: &str) -> [(&'static str, String); 10] {
         [
             (
                 "record.json",
@@ -1287,6 +1289,18 @@ mod tests {
                 }),
             ),
             (
+                "font.json",
+                written(|value| {
+                    value["fonts"] = atomos_json::json!([
+                        {"path": "/usr/share/fonts/project/Mono.ttf", "file": "fonts/Mono.ttf",
+                         "sha256": "05".repeat(32), "licence": "OFL-1.1",
+                         "embedding": "installable",
+                         "faces": [{"family": "Liberation Mono", "style": "Regular",
+                                    "whole_only": false, "bitmaps_only": false}]},
+                    ]);
+                }),
+            ),
+            (
                 "nothing-installed.json",
                 written(|value| {
                     value["archive"] = atomos_json::Value::Null;
@@ -1326,7 +1340,8 @@ mod tests {
     /// carries reads, decision 0318), the one that copied a file with its
     /// supplier's documents and a tree and names the bill it wrote (what
     /// [`crate::manifest::bills_written`] reads, roadmap M4.105), the one that
-    /// laid a download, a Go program (roadmap M15.69), and the one that
+    /// laid a download, a Go program (roadmap M15.69), the one that carries
+    /// a project's font (D-20261227-1526-29) and the one that
     /// installed nothing are taken, the dirty one by its own mark; the one
     /// by another atomos is refused for its version, the one by another
     /// compiler for that, and the one whose release files do not make its
@@ -1351,6 +1366,7 @@ mod tests {
             ("laid.json", BUILDER),
             ("copied.json", BUILDER),
             ("downloaded.json", BUILDER),
+            ("font.json", BUILDER),
             ("nothing-installed.json", BUILDER),
             ("dirty.json", dirty.as_str()),
         ] {

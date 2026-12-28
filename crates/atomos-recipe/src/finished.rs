@@ -164,8 +164,8 @@ pub enum Left {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawLicensing {
-    #[serde(default)]
-    expression: Option<super::value::Licence>,
+    #[serde(default, deserialize_with = "super::value::own_licence")]
+    expression: Option<atomos_cargo::licence::Licence>,
     #[serde(default)]
     verified_in: Option<Citations>,
     #[serde(default)]

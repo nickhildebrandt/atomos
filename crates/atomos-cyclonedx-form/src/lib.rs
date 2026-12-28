@@ -81,7 +81,8 @@ mod vocabulary;
 mod vulnerability;
 
 pub use component::{
-    Algorithm, Component, Entity, ExternalReference, Hash, Kind, Pedigree, Property, Scope,
+    Algorithm, Component, Entity, ExternalReference, Hash, Kind, Licensed, Pedigree, Property,
+    Scope,
 };
 pub use document::{
     Contact, DataFlow, Dependency, Document, FORMAT, Flow, Formula, Lifecycle, Metadata, Service,

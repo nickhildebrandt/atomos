@@ -117,15 +117,23 @@ fn what_it_shows_goes_with_what_it_is_shown_on(path: &str, kiosk: &Kiosk) -> Res
                     "how long the screen is lit",
                 )
             }),
+            kiosk.fonts.first().map(|font| {
+                (
+                    location(&font.file),
+                    "kiosk.fonts",
+                    "a font the screen draws with",
+                )
+            }),
         ];
         if let Some(anchor) = screen.into_iter().flatten().next() {
             return Err(refused(
                 path,
                 "a graphical screen's setting, for a kiosk on the console",
                 anchor,
-                "the administrator's key and the blanking are the compositor's, and a kiosk \
-                 on `display: text` has none. Leave the field out, or show the application on \
-                 `display: graphical`",
+                "the administrator's key, the blanking and the fonts are a graphical \
+                 screen's, and a kiosk on `display: text` has none: its console draws with its \
+                 own font. Leave the field out, or show the application on `display: \
+                 graphical`",
             ));
         }
     }

@@ -30,6 +30,9 @@ atomos-backup-moment = { workspace = true }
 # 0097): what a project's `brake` block writes, read into the limits every
 # machine carries.
 atomos-brake = { workspace = true }
+# The one SPDX licence expression, its grammar and its type, which a
+# project's font's licence is read into (D-20261227-1526-29): a leaf.
+atomos-cargo = { workspace = true }
 # The shape of the catalogue's entries and the one severity (decision
 # 0154, roadmap M3.114): the entries are raised here, as that leaf's type,
 # which `atomos-output` says them as. And the words the health watch tells
@@ -79,6 +82,10 @@ atomos-feeds = { workspace = true }
 # The hardening claims' unit patterns matched as sh's case reads them: the
 # one matcher of shell patterns.
 atomos-fnmatch = { workspace = true }
+# The one reader of fonts (decision 0254), which a project's own font file
+# is read by -- its faces and the embedding right each states -- before an
+# image carries it (D-20261227-1526-29): a pure leaf.
+atomos-font = { workspace = true }
 # The directories the C library looks a locale's catalogue up in, which a
 # desktop session's claims that its toolkit speaks its person's language
 # name (roadmap M12.36): GNU gettext's leaf, which the daemon reads the

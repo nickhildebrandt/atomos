@@ -119,6 +119,13 @@ pub struct Kiosk {
     /// presses nothing. Absent, it never blanks.
     #[serde(default)]
     pub blank_after: Option<Spanned<Duration>>,
+
+    /// The project's own fonts a graphical kiosk's page or application is
+    /// drawn with beside the image's own, each once by its file's name:
+    /// none where absent. Never on `display: text`, whose console draws
+    /// with its own font.
+    #[serde(default)]
+    pub fonts: Vec<super::fonts::Font>,
 }
 
 /// The longest `blank_after` may be, in seconds: a day, the bound the
@@ -161,7 +168,7 @@ impl<'de> Deserialize<'de> for AdministratorKey {
 
 impl Described for Kiosk {
     const BLOCK: &'static Block = {
-        let (user, url, command, allow, deny, display, administrator_key, blank_after) =
+        let (user, url, command, allow, deny, display, administrator_key, blank_after, fonts) =
             match None::<&Self> {
                 Some(Self {
                     user,
@@ -172,6 +179,7 @@ impl Described for Kiosk {
                     display,
                     administrator_key,
                     blank_after,
+                    fonts,
                 }) => (
                     Some(user),
                     Some(url),
@@ -181,8 +189,9 @@ impl Described for Kiosk {
                     Some(display),
                     Some(administrator_key),
                     Some(blank_after),
+                    Some(fonts),
                 ),
-                None => (None, None, None, None, None, None, None, None),
+                None => (None, None, None, None, None, None, None, None, None),
             };
         &Block {
             name: "Kiosk",
@@ -272,6 +281,18 @@ impl Described for Kiosk {
                     "How long a graphical kiosk's screen stays lit with nobody touching the \
                         machine, `10min`; the first touch after lights it again and presses \
                         nothing. Absent, it never blanks.",
+                ),
+                Field::of(
+                    fonts,
+                    "fonts",
+                    Kind::List,
+                    Absence::Nothing(
+                        "none: the kiosk draws with the image's own fonts alone; refused on \
+                            `display: text`, whose console draws with its own font",
+                    ),
+                    "The project's own fonts a graphical kiosk's page or application is drawn \
+                        with beside the image's own, each once by its file's name: none where \
+                        absent. Never on `display: text`, whose console draws with its own font.",
                 ),
             ],
         }

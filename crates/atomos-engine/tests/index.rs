@@ -274,6 +274,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             packages,
             tooling: atomos_engine::manifest::Tooling::default(),
             laid: Vec::new(),
+            fonts: Vec::new(),
             accounts: atomos_engine::manifest::Accounts::default(),
             taken: Vec::new(),
             copied: Vec::new(),
@@ -1192,6 +1193,117 @@ fn the_object_and_the_trees_atomos_laid_are_components_of_the_image_too() {
     );
 }
 
+/// Two fonts of the project's: one of two faces, the second of which may be
+/// embedded whole alone and of the first only its bitmaps, and one of a face
+/// that sets neither.
+fn project_fonts() -> Vec<atomos_engine::manifest::Font> {
+    let face =
+        |family: &str, style: &str, whole_only, bitmaps_only| atomos_engine::manifest::FontFace {
+            family: family.to_owned(),
+            style: style.to_owned(),
+            whole_only,
+            bitmaps_only,
+        };
+    vec![
+        atomos_engine::manifest::Font {
+            path: "/usr/share/fonts/project/House.ttc".to_owned(),
+            file: "fonts/House.ttc".to_owned(),
+            sha256: "b1".repeat(32),
+            licence: "LicenseRef-House-Fonts".to_owned(),
+            embedding: "preview_and_print",
+            faces: vec![
+                face("House Sans", "Regular", false, true),
+                face("House Sans", "Bold", true, false),
+            ],
+        },
+        atomos_engine::manifest::Font {
+            path: "/usr/share/fonts/project/Mono.ttf".to_owned(),
+            file: "fonts/Mono.ttf".to_owned(),
+            sha256: "b2".repeat(32),
+            licence: "OFL-1.1 OR MIT".to_owned(),
+            embedding: "installable",
+            faces: vec![face("Liberation Mono", "", false, false)],
+        },
+    ]
+}
+
+/// Verifies: REQ-IMAGE-361. Technique: partition. Oracle: specification.
+///
+/// A project's font is a component of the image -- its place, the SHA-256
+/// of its bytes, the SPDX licence expression the project names, its
+/// embedding right and each face, and the faces that set conditions on
+/// embedding them (D-20261227-1526-29): two fonts, between them each
+/// condition and none.
+#[test]
+fn each_font_of_the_project_s_is_a_file_of_its_hash_under_the_licence_the_project_names() {
+    let mut record = record();
+    record.fonts = project_fonts();
+    let sbom: atomos_json::Value =
+        atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    assert_eq!(
+        *component(&sbom, "/usr/share/fonts/project/House.ttc"),
+        atomos_json::json!({
+            "type": "file",
+            "bom-ref": "font-0-usr-share-fonts-project-House.ttc",
+            "name": "/usr/share/fonts/project/House.ttc",
+            "hashes": [{"alg": "SHA-256", "content": "b1".repeat(32)}],
+            "licenses": [{"expression": "LicenseRef-House-Fonts"}],
+            "properties": [
+                {"name": "atomos:path", "value": "/usr/share/fonts/project/House.ttc"},
+                {"name": "atomos:embedding", "value": "preview_and_print"},
+                {"name": "atomos:face", "value": "House Sans Regular"},
+                {"name": "atomos:face", "value": "House Sans Bold"},
+                {"name": "atomos:embedding-whole-only", "value": "House Sans Bold"},
+                {"name": "atomos:embedding-bitmaps-only", "value": "House Sans Regular"}
+            ]
+        })
+    );
+    let mono = component(&sbom, "/usr/share/fonts/project/Mono.ttf");
+    assert_eq!(mono["bom-ref"], "font-1-usr-share-fonts-project-Mono.ttf");
+    assert_eq!(
+        mono["licenses"],
+        atomos_json::json!([{"expression": "OFL-1.1 OR MIT"}])
+    );
+    // A face without a style is named by its family alone.
+    assert_eq!(
+        mono["properties"],
+        atomos_json::json!([
+            {"name": "atomos:path", "value": "/usr/share/fonts/project/Mono.ttf"},
+            {"name": "atomos:embedding", "value": "installable"},
+            {"name": "atomos:face", "value": "Liberation Mono"}
+        ])
+    );
+    // Each is in the image.
+    let held = sbom["dependencies"][0]["dependsOn"]
+        .as_array()
+        .expect("a list");
+    for reference in [
+        "font-0-usr-share-fonts-project-House.ttc",
+        "font-1-usr-share-fonts-project-Mono.ttf",
+    ] {
+        assert_eq!(
+            held.iter().filter(|named| **named == reference).count(),
+            1,
+            "{reference}"
+        );
+    }
+    // And in the record, as the build read them.
+    let written: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
+    assert_eq!(
+        written["fonts"][1],
+        atomos_json::json!({
+            "path": "/usr/share/fonts/project/Mono.ttf", "file": "fonts/Mono.ttf",
+            "sha256": "b2".repeat(32), "licence": "OFL-1.1 OR MIT", "embedding": "installable",
+            "faces": [{"family": "Liberation Mono", "style": "", "whole_only": false,
+                       "bitmaps_only": false}]
+        })
+    );
+    // A record without one says so, as every key of the record is written.
+    record.fonts.clear();
+    let without: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
+    assert_eq!(without["fonts"], atomos_json::json!([]));
+}
+
 /// The component of the bill of materials `sbom` named `name`.
 fn component<'a>(sbom: &'a atomos_json::Value, name: &str) -> &'a atomos_json::Value {
     sbom["components"]
@@ -1780,6 +1892,8 @@ fn the_sbom_is_valid_cyclonedx() {
     record.downloaded = downloaded_by_the_build();
     record.packages.push(tooling("dpkg"));
     record.tooling.removed = vec!["dpkg".to_owned()];
+    // And the project's own fonts, each under its licence (REQ-IMAGE-361).
+    record.fonts = project_fonts();
     let whole: atomos_json::Value =
         atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
     let found = violations(&whole);

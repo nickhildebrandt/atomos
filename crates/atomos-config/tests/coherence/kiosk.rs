@@ -93,6 +93,13 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
             "  command: [/usr/bin/htop]\n  display: text\n  blank_after: 10min\n",
             "a graphical screen's setting, for a kiosk on the console",
         ),
+        // And so are the fonts a screen draws with: the console draws with
+        // its own (REQ-IMAGE-358).
+        (
+            "  command: [/usr/bin/htop]\n  display: text\n  fonts:\n    - file: Acme.otf\n      \
+             licence: OFL-1.1\n      embedding: installable\n",
+            "a graphical screen's setting, for a kiosk on the console",
+        ),
     ] {
         let refused = expect_contradiction(&kiosk(body));
         assert!(
@@ -104,7 +111,8 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
     accepts(&kiosk("  command: [/usr/bin/htop]\n  display: text\n"));
     accepts(&kiosk(
         "  command: [/usr/bin/foot]\n  display: graphical\n  administrator_key: \
-         Ctrl+Alt+F12\n  blank_after: 10min\n",
+         Ctrl+Alt+F12\n  blank_after: 10min\n  fonts:\n    - file: Acme.otf\n      licence: \
+         OFL-1.1\n      embedding: installable\n",
     ));
     accepts(&kiosk(
         "  url: https://example.com/\n  administrator_key: Ctrl+Super+F1\n  blank_after: 1s\n",

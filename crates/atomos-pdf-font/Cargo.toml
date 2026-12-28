@@ -45,6 +45,10 @@ atomos-archive-decoder = { features = ["brotli"], workspace = true }
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
 atomos-budget = { workspace = true }
+# The endings a font file's name has, the font reader's one list of them,
+# which the index of the machine's faces walks for and a project's font is
+# named by (D-20261227-1526-29).
+atomos-font = { workspace = true }
 atomos-pdf-syntax = { workspace = true }
 # The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
 # roadmap M3.403): a font of the machine read whole to the length its budget

@@ -23,6 +23,7 @@ pub(crate) mod claims;
 mod desktop;
 mod dyndns;
 mod firewall;
+mod fonts;
 mod kiosk;
 mod networks;
 mod operator_tests;
@@ -81,6 +82,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     inward_services_know_their_subnet(path, config)?;
     kiosk::validate(path, config)?;
     desktop::validate(path, config)?;
+    fonts::validate(path, config)?;
 
     updates_name_its_networks(path, config)?;
     a_vm_is_sized_by_its_image(path, config)?;

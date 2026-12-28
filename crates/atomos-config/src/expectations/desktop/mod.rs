@@ -103,6 +103,8 @@
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
 
+mod fonts;
+
 use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why};
 use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
 use crate::schema::{Config, FileCopy};
@@ -218,8 +220,16 @@ fn lays_its_own_defaults(files: &[FileCopy]) -> bool {
     })
 }
 
-/// What a desktop session's machine claims.
+/// What a desktop session's machine claims, and the project's own fonts
+/// a desktop or a kiosk carries ([`fonts`]).
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let mut out = session(config);
+    out.extend(fonts::derive(config));
+    out
+}
+
+/// What a desktop session's machine claims of its session.
+fn session(config: &Config) -> Vec<Expectation> {
     let Some(desktop) = &config.desktop else {
         return Vec::new();
     };

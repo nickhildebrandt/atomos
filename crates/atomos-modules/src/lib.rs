@@ -53,6 +53,7 @@ pub mod networks;
 pub mod nss;
 pub mod openssl;
 pub mod packages;
+pub mod project_fonts;
 pub mod reflect;
 pub mod rooms;
 pub mod services;

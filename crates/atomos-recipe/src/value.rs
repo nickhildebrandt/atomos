@@ -2,9 +2,11 @@
 
 //! The value types a recipe is written in, each read from its text and
 //! refused there when it is not one: a recipe's name, an HTTPS address, a
-//! SHA-256, a git object's name, a citation of a release's build file, an
-//! SPDX licence expression, a path of the image, a release's version, and
-//! a moment.
+//! SHA-256, a git object's name, a citation of a release's build file, a
+//! path of the image, a release's version, and a moment; and an SPDX
+//! licence expression, read into the one type of it,
+//! [`atomos_cargo::licence::Licence`], which a configuration's font licence
+//! is read into too.
 //!
 //! Each is a type with its invariant: a value of it has been read, so a
 //! recipe that holds one never holds a malformed one.
@@ -65,12 +67,10 @@ pub enum Malformed {
     /// No [`Citations`]: an empty list.
     #[error("it says nowhere where the release says it: verified_in names one file:lines at least")]
     Uncited,
-    /// No [`Licence`].
-    #[error(
-        "{0:?} is no SPDX licence expression: identifiers such as Apache-2.0 or \
-         LGPL-2.1-or-later, joined by AND, OR or WITH, grouped by parentheses"
-    )]
-    Licence(String),
+    /// No [`atomos_cargo::licence::Licence`], said as the one grammar of
+    /// it says it.
+    #[error(transparent)]
+    Licence(#[from] atomos_cargo::licence::NoExpression),
     /// No [`ImagePath`].
     #[error("{0:?} is no path of the image: absolute, normalised, of printable ASCII")]
     ImagePath(String),
@@ -436,92 +436,28 @@ impl TryFrom<Vec<Citation>> for Citations {
     }
 }
 
-/// An SPDX licence expression (SPDX specification 3.0.1, annex B, "SPDX license
-/// expressions"): identifiers joined by `AND`, `OR` and `WITH`, grouped by
-/// parentheses -- what a release's own files say it is licensed under.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
-#[serde(try_from = "String")]
-pub struct Licence(String);
-
-impl Licence {
-    /// The expression as written.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
+/// Reads a release's SPDX licence expression into the one type of it,
+/// [`atomos_cargo::licence::Licence`], refused as [`Malformed::Licence`]
+/// at its line.
+pub(crate) fn licence<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<atomos_cargo::licence::Licence, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    atomos_cargo::licence::Licence::try_from(text)
+        .map_err(|no| serde::de::Error::custom(Malformed::Licence(no)))
 }
 
-impl TryFrom<String> for Licence {
-    type Error = Malformed;
-
-    fn try_from(text: String) -> Result<Self, Malformed> {
-        if spdx_expression(&text) {
-            Ok(Self(text))
-        } else {
-            Err(Malformed::Licence(text))
-        }
-    }
-}
-
-/// Whether `text` is an SPDX licence expression: a compound expression of
-/// simple ones, as the specification's grammar has it, spaced by single
-/// spaces.
-fn spdx_expression(text: &str) -> bool {
-    let spaced = text.replace('(', " ( ").replace(')', " ) ");
-    let tokens: Vec<&str> = spaced.split_whitespace().collect();
-    let mut at = 0;
-    compound(&tokens, &mut at) && at == tokens.len()
-}
-
-/// A compound expression from `tokens[*at]`: terms joined by `AND` or `OR`.
-fn compound(tokens: &[&str], at: &mut usize) -> bool {
-    if !term(tokens, at) {
-        return false;
-    }
-    while matches!(tokens.get(*at), Some(&("AND" | "OR"))) {
-        *at += 1;
-        if !term(tokens, at) {
-            return false;
-        }
-    }
-    true
-}
-
-/// A term: a parenthesised compound, or an identifier, with an exception
-/// after `WITH`.
-fn term(tokens: &[&str], at: &mut usize) -> bool {
-    match tokens.get(*at) {
-        Some(&"(") => {
-            *at += 1;
-            let inner = compound(tokens, at);
-            let closed = tokens.get(*at) == Some(&")");
-            *at += 1;
-            inner && closed
-        }
-        Some(identifier) if spdx_identifier(identifier) => {
-            *at += 1;
-            if tokens.get(*at) == Some(&"WITH") {
-                *at += 1;
-                let exception = tokens.get(*at).is_some_and(|word| spdx_identifier(word));
-                *at += 1;
-                exception
-            } else {
-                true
-            }
-        }
-        _ => false,
-    }
-}
-
-/// Whether `word` is an SPDX licence or exception identifier: letters,
-/// digits, `-` and `.`, with a `+` only at its end; not an operator.
-fn spdx_identifier(word: &str) -> bool {
-    let body = word.strip_suffix('+').unwrap_or(word);
-    !body.is_empty()
-        && !matches!(word, "AND" | "OR" | "WITH")
-        && body
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.')
+/// Reads a licence where a file may name one -- an output's own, a finished
+/// release's --, as [`licence`] reads a release's.
+pub(crate) fn own_licence<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<atomos_cargo::licence::Licence>, D::Error> {
+    Option::<String>::deserialize(deserializer)?
+        .map(|text| {
+            atomos_cargo::licence::Licence::try_from(text)
+                .map_err(|no| serde::de::Error::custom(Malformed::Licence(no)))
+        })
+        .transpose()
 }
 
 /// An absolute path of the image a recipe installs into: normalised, one
@@ -739,8 +675,8 @@ impl fmt::Display for Day {
 #[cfg(test)]
 mod tests {
     use super::{
-        Citation, Day, GitObject, Https, HttpsFile, ImagePath, Licence, Malformed, Moment, Name,
-        Sha256, Version, Word,
+        Citation, Day, GitObject, Https, HttpsFile, ImagePath, Malformed, Moment, Name, Sha256,
+        Version, Word,
     };
 
     /// Requirement: a recipe's name and version are held as what the
@@ -1064,12 +1000,49 @@ mod tests {
         }
     }
 
-    /// Requirement: a licence is an SPDX expression (addendum item 1).
-    /// Technique: grammar-based partitioning. Oracle: the SPDX
-    /// specification's expression grammar.
+    /// Requirement: a licence is an SPDX expression (addendum item 1),
+    /// read into the one type of it (D-20261227-1526-29), an output's own
+    /// where it names one. Technique: grammar-based partitioning. Oracle:
+    /// the SPDX specification's expression grammar.
     #[test]
     fn a_licence_is_an_spdx_expression() {
-        let licence = |text: &str| Licence::try_from(text.to_owned()).is_ok();
+        #[derive(Debug, serde::Deserialize)]
+        struct Held {
+            #[serde(deserialize_with = "super::licence")]
+            licence: atomos_cargo::licence::Licence,
+            #[serde(default, deserialize_with = "super::own_licence")]
+            own: Option<atomos_cargo::licence::Licence>,
+        }
+        let read = |text: &str| {
+            atomos_json::from_value::<Held>(atomos_json::json!({ "licence": text }))
+                .map(|held| held.licence.as_str().to_owned())
+        };
+        let licence = |text: &str| read(text).is_ok();
+        assert_eq!(
+            read("MIT OR Apache-2.0").ok().as_deref(),
+            Some("MIT OR Apache-2.0")
+        );
+        assert_eq!(
+            read("MIT and BSD").map_err(|error| atomos_error::said(&error)),
+            Err(atomos_error::said(&super::Malformed::Licence(
+                atomos_cargo::licence::NoExpression("MIT and BSD".to_owned())
+            )))
+        );
+        let own = |value| {
+            atomos_json::from_value::<Held>(value)
+                .map(|held| held.own.map(|licence| licence.as_str().to_owned()))
+                .map_err(|error| atomos_error::said(&error))
+        };
+        assert_eq!(own(atomos_json::json!({ "licence": "MIT" })), Ok(None));
+        assert_eq!(
+            own(atomos_json::json!({ "licence": "MIT", "own": null })),
+            Ok(None)
+        );
+        assert_eq!(
+            own(atomos_json::json!({ "licence": "MIT", "own": "Zlib" })),
+            Ok(Some("Zlib".to_owned()))
+        );
+        assert!(own(atomos_json::json!({ "licence": "MIT", "own": "MIT, BSD" })).is_err());
         for read in [
             "Apache-2.0",
             "Zlib",

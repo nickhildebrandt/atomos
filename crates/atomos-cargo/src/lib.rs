@@ -13,10 +13,11 @@
 //! every other line refused ([`configuration`]); the checksum file of a
 //! crate laid as a directory source ([`vendored`]); what `cargo package`
 //! writes into a crate beside its sources -- its file of the commit it was
-//! packaged from read strictly, the names of the others ([`packaged`]); and
-//! what of a caller's environment a build of the workspace never inherits
-//! ([`environment`]),
-//! the release's and a test's alike. A manifest and the
+//! packaged from read strictly, the names of the others ([`packaged`]); what
+//! of a caller's environment a build of the workspace never inherits
+//! ([`environment`]), the release's and a test's alike; and the one grammar
+//! of an SPDX licence expression, a manifest's `license`, with the one type
+//! read by it ([`licence`]). A manifest and the
 //! workspace's members are read on the `toml` crate's document by
 //! `atomos-cargo-workspace`, which no shipped program links: this crate,
 //! which the image programs' build, the recipes and the recipe runner link,
@@ -43,6 +44,7 @@
 
 pub mod configuration;
 pub mod environment;
+pub mod licence;
 pub mod lock;
 pub mod packaged;
 pub mod resolved;
