@@ -5,8 +5,8 @@
 
 use atomos_text_location::Location;
 use atomos_xml::{
-    Bounds, Construct, Element, Error, Invalid, LONGEST_NAMESPACE, Malformed, Spaces, escaped,
-    holds, read,
+    Bounds, Construct, Element, Error, Invalid, LONGEST_NAMESPACE, Malformed, Spaces, document,
+    escaped, holds, read,
 };
 use proptest::prelude::*;
 
@@ -281,6 +281,103 @@ fn an_attribute_given_twice_under_one_expanded_name_is_refused() {
     ));
     let apart = root("<a xmlns:p=\"urn:one\" xmlns:q=\"urn:two\" p:v=\"1\" q:v=\"2\"/>");
     assert_eq!(apart.attributes.len(), 2);
+    let respelled = refused(
+        b"<a xmlns:p=\"urn:one\" xmlns:q=\"urn:&#111;ne\" p:v=\"1\" q:v=\"2\"/>",
+        (1, 1),
+    );
+    assert!(
+        matches!(&respelled, Invalid::Repeated(name) if name == "v"),
+        "one namespace however spelled: {respelled:?}"
+    );
+}
+
+/// Verifies: REQ-SIGN-157. Technique: partition. Oracle: specification.
+///
+/// A namespace's spellings -- literal, by a character reference, by a
+/// predefined entity -- are held to the URI they resolve to (Namespaces in
+/// XML 1.0, section 3), which is what canonicalisation renders. A reader
+/// that took the declaration as written would put a respelled default
+/// namespace's elements out of the document's namespace, where a signature
+/// over the canonical form would not see the difference; and a reserved
+/// namespace respelled is refused as the one written plainly is.
+#[test]
+fn a_namespace_is_its_uri_however_its_declaration_spells_it() {
+    let read = root(
+        "<a xmlns=\"urn:one\"><b xmlns=\"urn:&#111;ne\"/><c xmlns:p=\"urn:o&#x6e;e\"><p:d/></c></a>",
+    );
+    assert!(read.is(Space::One, "a"));
+    assert!(read.children[0].is(Space::One, "b"), "{read:?}");
+    assert!(read.children[1].children[0].is(Space::One, "d"), "{read:?}");
+    let amp = root("<a xmlns=\"urn:x?a&amp;b\"/>");
+    assert_eq!(amp.space, Space::Other);
+    let undeclared = root("<a xmlns=\"urn:one\"><b xmlns=\"\"/></a>");
+    assert!(undeclared.children[0].is(Space::None, "b"));
+    assert!(matches!(
+        refused(b"<a xmlns:p=\"urn:one\"><b xmlns:p=\"\"><p:c/></b></a>", (1, 22)),
+        Invalid::Reserved(name) if name == "xmlns:p"
+    ));
+    assert!(matches!(
+        refused(b"<a><b:c/></a>", (1, 4)),
+        Invalid::Unbound(prefix) if prefix == "b"
+    ));
+    for (text, name) in [
+        (
+            &b"<a xmlns:p=\"http&#58;//www.w3.org/XML/1998/namespace\"/>"[..],
+            "xmlns:p",
+        ),
+        (
+            b"<a xmlns:p=\"http&#x3a;//www.w3.org/2000/xmlns/\"/>",
+            "xmlns:p",
+        ),
+        (
+            b"<a xmlns=\"http&#58;//www.w3.org/XML/1998/namespace\"/>",
+            "xmlns",
+        ),
+        (b"<a xmlns=\"http&#58;//www.w3.org/2000/xmlns/\"/>", "xmlns"),
+    ] {
+        assert!(
+            matches!(refused(text, (1, 1)), Invalid::Reserved(said) if said == name),
+            "{}",
+            String::from_utf8_lossy(text)
+        );
+    }
+    assert!(matches!(
+        refused(b"<a xmlns:p=\"&x;\"/>", (1, 1)),
+        Invalid::Entity(name) if name == "x"
+    ));
+}
+
+/// Verifies: REQ-SIGN-157. Technique: boundary. Oracle: specification.
+///
+/// A document as written keeps its processing instructions, and counts
+/// them against the bound of elements as elements, so that a document of
+/// many short instructions holds no more than its bound; the resolved tree
+/// passes over them, and holds them to nothing but the bytes.
+#[test]
+fn processing_instructions_count_against_the_bound_of_elements_where_kept() {
+    let read_whole = |text: &str| document::read(text.as_bytes(), &BOUNDS);
+    let seven = format!("<a>{}</a>", "<?p?>".repeat(7));
+    assert_eq!(
+        read_whole(&seven).map(|read| read.root.content.len()).ok(),
+        Some(7)
+    );
+    for (text, at) in [
+        (format!("<a>{}</a>", "<?p?>".repeat(8)), (1, 39)),
+        (format!("{}<a/>", "<?p?>".repeat(8)), (1, 41)),
+    ] {
+        let error = read_whole(&text).expect_err("crowded");
+        assert_eq!((error.at.line(), error.at.column()), at, "{text}");
+        assert!(matches!(error.why, Invalid::Crowded { limit: 8 }), "{text}");
+        assert_eq!(root(&text).name, "a");
+    }
+    assert!(matches!(
+        refused(b"<a><?p \xff?></a>", (1, 8)),
+        Invalid::Unicode
+    ));
+    assert!(matches!(
+        refused(b"<a><?p \x01?></a>", (1, 4)),
+        Invalid::Character
+    ));
 }
 
 #[test]
@@ -392,6 +489,7 @@ fn a_name_of_what_xml_cannot_hold_is_refused() {
     for (document, at) in [
         (b"<a\x01/>" as &[u8], (1, 1)),
         (b"<a>\n  <a b\x01=\"1\"/></a>", (2, 3)),
+        (b"<p\x01:a/>", (1, 1)),
     ] {
         let error = refused(document, at);
         assert!(

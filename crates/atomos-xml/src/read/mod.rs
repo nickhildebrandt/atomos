@@ -11,6 +11,7 @@ mod references;
 mod tokens;
 
 use std::borrow::Cow;
+use std::marker::PhantomData;
 
 use atomos_text_location::{Lines, Location};
 
@@ -57,25 +58,155 @@ impl<'a> Places<'a> {
     }
 }
 
-/// An element open while the reader goes through it: the element, and
-/// how many namespace declarations it made.
-struct Open<S> {
+/// What the reader builds of a document: the resolved tree [`read`] gives,
+/// or the document as written ([`crate::document`]). One walk through the
+/// tokeniser holds both to the same bounds and the same refusals, and
+/// hands each what it keeps.
+pub(crate) trait Build<'a> {
+    /// An element as it is built: open while the walk is inside it, whole
+    /// once it is closed.
+    type Node;
+
+    /// Whether a processing instruction is kept, and so counted among the
+    /// elements [`Bounds::elements`] allows; where it is not, it is passed
+    /// over.
+    const INSTRUCTIONS: bool;
+
+    /// The element `start` opens.
+    fn element(&mut self, start: Start<'_, 'a>) -> Self::Node;
+
+    /// `node`'s attribute `local`, written under `prefix`, in `namespace`,
+    /// of the value `value`, normalised.
+    fn attribute(
+        &mut self,
+        node: &mut Self::Node,
+        prefix: Option<&'a str>,
+        local: &'a str,
+        namespace: Option<&str>,
+        value: Cow<'a, str>,
+    );
+
+    /// `text` added to `node`'s text.
+    fn text(node: &mut Self::Node, text: &str);
+
+    /// `child`, closed, added to `parent`.
+    fn child(parent: &mut Self::Node, child: Self::Node);
+
+    /// The processing instruction of `target` and `data` (its whitespace
+    /// before taken away, its line ends normalised): inside `innermost`, or
+    /// outside the root element, `after` it or before.
+    fn instruction(
+        &mut self,
+        innermost: Option<&mut Self::Node>,
+        after: bool,
+        target: &'a str,
+        data: String,
+    );
+}
+
+/// What a start tag opens, as the walk hands it to a [`Build`].
+pub(crate) struct Start<'s, 'a> {
+    /// The prefix the element is written under; none for none.
+    pub(crate) prefix: Option<&'a str>,
+    /// Its local name.
+    pub(crate) local: &'a str,
+    /// Its namespace's URI; none for none.
+    pub(crate) namespace: Option<&'s str>,
+    /// The place of its start tag's `<`.
+    pub(crate) at: Location,
+    /// The comment just before it, as [`Element::comment`] says.
+    pub(crate) comment: Option<String>,
+    /// Its attributes but its namespace declarations: how many.
+    pub(crate) attributes: usize,
+    /// The namespaces in scope, its own declarations the innermost.
+    scope: &'s Namespaces<'a>,
+    /// Its depth, the root element's 1.
+    depth: usize,
+}
+
+impl<'s, 'a> Start<'s, 'a> {
+    /// The namespace declarations it makes, in the order written: the
+    /// prefix each binds, none for the default namespace, and the URI,
+    /// empty where `xmlns=""` takes the default away. A declaration of
+    /// `xml` to its own namespace, which binds nothing that was not bound,
+    /// is none of them.
+    pub(crate) fn declarations(&self) -> impl Iterator<Item = (Option<&'a str>, &'s str)> {
+        self.scope.made(self.depth)
+    }
+}
+
+/// The tree [`read`] gives: each name resolved into the caller's `S`.
+struct Resolve<S>(PhantomData<S>);
+
+impl<'a, S: Spaces> Build<'a> for Resolve<S> {
+    type Node = Element<S>;
+
+    const INSTRUCTIONS: bool = false;
+
+    fn element(&mut self, start: Start<'_, 'a>) -> Element<S> {
+        Element {
+            space: S::named(start.namespace.map(str::as_bytes)),
+            name: start.local.to_owned(),
+            at: start.at,
+            attributes: Vec::with_capacity(start.attributes),
+            text: String::new(),
+            children: Vec::new(),
+            comment: start.comment,
+        }
+    }
+
+    fn attribute(
+        &mut self,
+        node: &mut Element<S>,
+        _prefix: Option<&'a str>,
+        local: &'a str,
+        namespace: Option<&str>,
+        value: Cow<'a, str>,
+    ) {
+        node.attributes.push(Attribute {
+            space: S::named(namespace.map(str::as_bytes)),
+            name: local.to_owned(),
+            value: value.into_owned(),
+        });
+    }
+
+    fn text(node: &mut Element<S>, text: &str) {
+        node.text.push_str(text);
+    }
+
+    fn child(parent: &mut Element<S>, child: Element<S>) {
+        parent.children.push(child);
+    }
+
+    fn instruction(&mut self, _: Option<&mut Element<S>>, _: bool, _: &'a str, _: String) {}
+}
+
+/// An element open while the reader goes through it: the element, how
+/// many namespace declarations it made and how many bytes of text it
+/// holds.
+struct Open<N> {
     /// The element, its children so far.
-    element: Element<S>,
+    element: N,
     /// Its namespace declarations.
     declarations: usize,
+    /// The bytes of its text so far.
+    text: usize,
 }
 
 /// The tree as the reader builds it: the elements open, innermost last,
 /// the root once closed, and what the bounds count.
-struct Tree<'a, S> {
+struct Tree<'a, B: Build<'a>> {
+    /// What builds the tree.
+    build: B,
     /// The elements open.
-    open: Vec<Open<S>>,
+    open: Vec<Open<B::Node>>,
     /// The root element, once closed.
-    root: Option<Element<S>>,
-    /// The root element's name as written, prefix and all, once opened.
-    root_name: Option<&'a str>,
-    /// The elements met so far.
+    root: Option<B::Node>,
+    /// The root element's name as written, prefix and all, and its place,
+    /// once opened.
+    root_name: Option<(&'a str, Location)>,
+    /// The elements met so far, and the processing instructions where the
+    /// build keeps them.
     elements: usize,
     /// The namespace declarations in scope.
     in_scope: usize,
@@ -94,7 +225,19 @@ struct Tree<'a, S> {
 /// its whole name.
 type Expanded<'n> = (Option<&'n str>, &'n str);
 
-impl<'a, S: Spaces> Tree<'a, S> {
+impl<'a, B: Build<'a>> Tree<'a, B> {
+    /// One more element, or processing instruction kept, held to
+    /// [`Bounds::elements`].
+    fn counted(&mut self, bounds: &Bounds) -> Result<(), Invalid> {
+        self.elements += 1;
+        if self.elements > bounds.elements {
+            return Err(Invalid::Crowded {
+                limit: bounds.elements,
+            });
+        }
+        Ok(())
+    }
+
     /// The element of the start tag `name` with its `written` attributes,
     /// at `at`, opened inside the innermost one, within `bounds`; the
     /// tokeniser has held them to their bound.
@@ -114,14 +257,9 @@ impl<'a, S: Spaces> Tree<'a, S> {
                 limit: bounds.depth,
             });
         }
-        self.elements += 1;
-        if self.elements > bounds.elements {
-            return Err(Invalid::Crowded {
-                limit: bounds.elements,
-            });
-        }
+        self.counted(bounds)?;
         if self.open.is_empty() {
-            self.root_name = Some(name);
+            self.root_name = Some((name, at));
         }
         let depth = self.open.len() + 1;
         let mut names: Vec<Expanded<'_>> = Vec::with_capacity(written.len());
@@ -150,8 +288,16 @@ impl<'a, S: Spaces> Tree<'a, S> {
         }
         self.in_scope += declarations;
         let (prefix, local) = namespaces::qualified(name)?;
-        let space = S::named(self.namespaces.element(prefix)?.map(str::as_bytes));
-        let mut attributes = Vec::with_capacity(written.len() - declarations);
+        let mut element = self.build.element(Start {
+            prefix,
+            local,
+            namespace: self.namespaces.element(prefix)?,
+            at,
+            comment,
+            attributes: written.len() - declarations,
+            scope: &self.namespaces,
+            depth,
+        });
         for attribute in written {
             if namespaces::declared(attribute.name).is_some() {
                 continue;
@@ -168,23 +314,14 @@ impl<'a, S: Spaces> Tree<'a, S> {
                 return Err(Invalid::Repeated(abridged(local)));
             }
             names.push((namespace, local));
-            attributes.push(Attribute {
-                space: S::named(namespace.map(str::as_bytes)),
-                name: local.to_owned(),
-                value: self.value(attribute.value)?.into_owned(),
-            });
+            let value = self.value(attribute.value)?;
+            self.build
+                .attribute(&mut element, prefix, local, namespace, value);
         }
         self.open.push(Open {
-            element: Element {
-                space,
-                name: local.to_owned(),
-                at,
-                attributes,
-                text: String::new(),
-                children: Vec::new(),
-                comment,
-            },
+            element,
             declarations,
+            text: 0,
         });
         Ok(())
     }
@@ -202,14 +339,13 @@ impl<'a, S: Spaces> Tree<'a, S> {
         self.comment = None;
         // The tokeniser holds every end to its start, so an end always
         // closes an element that is open.
-        let depth = self.open.len();
-        let closed = self.open.pop();
-        self.namespaces.ended(depth);
-        self.in_scope -= closed.as_ref().map_or(0, |closed| closed.declarations);
-        let element = closed.map(|closed| closed.element);
-        match self.open.last_mut() {
-            Some(parent) => parent.element.children.extend(element),
-            None => self.root = element,
+        self.namespaces.ended(self.open.len());
+        if let Some(closed) = self.open.pop() {
+            self.in_scope -= closed.declarations;
+            match self.open.last_mut() {
+                Some(parent) => B::child(&mut parent.element, closed.element),
+                None => self.root = Some(closed.element),
+            }
         }
     }
 
@@ -223,11 +359,11 @@ impl<'a, S: Spaces> Tree<'a, S> {
         }
         match self.open.last_mut() {
             Some(innermost) => {
-                let element = &mut innermost.element;
-                if element.text.len() + text.len() > bounds.text {
+                if innermost.text + text.len() > bounds.text {
                     return Err(Invalid::Long { limit: bounds.text });
                 }
-                element.text.push_str(text);
+                innermost.text += text.len();
+                B::text(&mut innermost.element, text);
             }
             None if !whitespace => return Err(Invalid::Outside),
             None => {}
@@ -243,6 +379,24 @@ impl<'a, S: Spaces> Tree<'a, S> {
             return Err(Invalid::Long { limit: bounds.text });
         }
         self.comment = Some(comment.into_owned());
+        Ok(())
+    }
+
+    /// The processing instruction of `target` and `data`, where the build
+    /// keeps one: counted among the elements, its data as character data
+    /// with the whitespace before it taken away.
+    fn instructed(&mut self, target: &'a str, data: &str, bounds: &Bounds) -> Result<(), Invalid> {
+        if !B::INSTRUCTIONS {
+            return Ok(());
+        }
+        self.counted(bounds)?;
+        let data = self
+            .character_data(data)?
+            .trim_start_matches(is_whitespace)
+            .to_owned();
+        let after = self.root.is_some();
+        let innermost = self.open.last_mut().map(|open| &mut open.element);
+        self.build.instruction(innermost, after, target, data);
         Ok(())
     }
 
@@ -423,7 +577,7 @@ impl<'a, S: Spaces> Tree<'a, S> {
 /// [`Error`], naming the bound exceeded or what is malformed, and the
 /// place in `input` where the reader met it.
 pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Error> {
-    document(input, bounds, None)
+    walk(input, bounds, None, Resolve(PhantomData)).map(|(root, _)| root)
 }
 
 /// The root element of `input`, as [`read`] reads it, where the document
@@ -445,16 +599,18 @@ pub fn read_declared<S: Spaces>(
     bounds: &Bounds,
     root: &str,
 ) -> Result<Element<S>, Error> {
-    document(input, bounds, Some(root))
+    walk(input, bounds, Some(root), Resolve(PhantomData)).map(|(root, _)| root)
 }
 
-/// [`read`] where `taken` is none, [`read_declared`] of `taken` where it
-/// is one.
-fn document<S: Spaces>(
-    input: &[u8],
+/// The root element of `input`, built by `build`, and `build` with what
+/// else it kept: [`read`] where `taken` is none, [`read_declared`] of
+/// `taken` where it is one.
+pub(crate) fn walk<'a, B: Build<'a>>(
+    input: &'a [u8],
     bounds: &Bounds,
     taken: Option<&str>,
-) -> Result<Element<S>, Error> {
+    build: B,
+) -> Result<(B::Node, B), Error> {
     if input.len() > bounds.bytes {
         // Refused before a byte is looked at: its start is its place.
         return Err(Error {
@@ -477,6 +633,7 @@ fn document<S: Spaces>(
     let places = Places::of(text);
     let mut tokens = Tokens::of(text, taken.is_some(), bounds.attributes);
     let mut tree = Tree {
+        build,
         open: Vec::new(),
         root: None,
         root_name: None,
@@ -542,21 +699,23 @@ fn document<S: Spaces>(
                 declared = Some(taken);
             }
             Token::Comment(written) => tree.commented(written, bounds).map_err(refused)?,
-            Token::Instruction => {}
+            Token::Instruction { target, data } => {
+                tree.instructed(target, data, bounds).map_err(refused)?;
+            }
         }
     }
     match (tree.open.is_empty(), tree.root) {
         // The document type names its root element as written, prefix and
         // all (XML 1.0, the constraint "Root Element Type").
         (true, Some(root)) => match (declared, tree.root_name) {
-            (Some(declared), Some(name)) if name != declared => Err(Error {
-                at: root.at,
+            (Some(declared), Some((name, at))) if name != declared => Err(Error {
+                at,
                 why: Invalid::Rooted {
                     declared: declared.to_owned(),
                     found: abridged(name),
                 },
             }),
-            _ => Ok(root),
+            _ => Ok((root, tree.build)),
         },
         _ => Err(places.refused(tokens.at(), Invalid::Unended)),
     }

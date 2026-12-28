@@ -60,8 +60,15 @@ pub(crate) enum Token<'a> {
     Section(&'a str),
     /// A comment's text, between `<!--` and `-->`, as written.
     Comment(&'a str),
-    /// A processing instruction.
-    Instruction,
+    /// A processing instruction: its target, and its data as written --
+    /// what stands between the target and `?>`, the whitespace before it
+    /// among it.
+    Instruction {
+        /// Its target.
+        target: &'a str,
+        /// Its data.
+        data: &'a str,
+    },
     /// The XML declaration, its text between `<?xml` and `?>`.
     Declaration(&'a str),
     /// A document type declaration, its name.
@@ -421,7 +428,10 @@ impl<'a> Tokens<'a> {
         }
         Ok(match construct {
             Construct::Declaration => Token::Declaration(content),
-            _ => Token::Instruction,
+            _ => Token::Instruction {
+                target,
+                data: content,
+            },
         })
     }
 }
@@ -465,7 +475,13 @@ mod tests {
                 (51, Token::Reference('&')),
                 (56, Token::Section("<y>")),
                 (71, Token::Comment(" c ")),
-                (81, Token::Instruction),
+                (
+                    81,
+                    Token::Instruction {
+                        target: "p",
+                        data: " d"
+                    }
+                ),
                 (
                     88,
                     Token::Start {
@@ -500,7 +516,16 @@ mod tests {
             )))
         ));
         assert_eq!(tokens.attributes()[0].value, "x>y");
-        assert!(matches!(tokens.next(), Ok(Some((11, Token::Instruction)))));
+        assert!(matches!(
+            tokens.next(),
+            Ok(Some((
+                11,
+                Token::Instruction {
+                    target: "p",
+                    data: " c > d"
+                }
+            )))
+        ));
         assert!(matches!(tokens.next(), Ok(Some((22, Token::End)))));
     }
 
