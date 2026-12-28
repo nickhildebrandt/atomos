@@ -20,7 +20,7 @@ release packs those very bytes ([decision 0069](../decisions/0069-a-debian-packa
 `ci/package-check.sh`). What holds them there:
 
 - **One path scheme.** rustc writes the path of every source file into the
-  programs' panic locations. `crates/atomos-engine/data/release-paths`
+  programs' panic locations. `crates/atomos-ci/data/release-paths`
   names where a release's programs are built -- the checkout at `/atomos`,
   cargo's home at `/cargo`, rustup's at `/rustup` -- and
   `cargo xtask release programs` remaps the build machine's own places to
