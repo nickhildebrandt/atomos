@@ -301,7 +301,10 @@ mod tests {
                 neighbour_attribute::DESTINATION,
                 IpAddr::V4(Ipv4Addr::new(192, 168, 10, 23)),
             )
-            .put(neighbour_attribute::LINK_LAYER_ADDRESS, &[2, 0, 0, 0, 0, 23]);
+            .put(
+                neighbour_attribute::LINK_LAYER_ADDRESS,
+                &[2, 0, 0, 0, 0, 23],
+            );
         let message = NeighbourMessage {
             family: family::INET,
             index: 3,
