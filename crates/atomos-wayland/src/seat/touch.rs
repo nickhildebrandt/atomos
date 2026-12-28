@@ -11,7 +11,7 @@
 //! (`ci/coverage-exceptions.tsv`).
 
 use atomos_wayland_protocols::wayland::server::wl_touch::{self, WlTouch};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle};
+use atomos_wayland_server::{Client, DataInit, Dispatch, DisplayHandle};
 
 use super::SeatState;
 

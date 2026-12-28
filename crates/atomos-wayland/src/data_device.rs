@@ -54,12 +54,13 @@ use atomos_wayland_protocols::wayland::server::wl_data_offer::{self, WlDataOffer
 use atomos_wayland_protocols::wayland::server::wl_data_source::{self, WlDataSource};
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+use atomos_wayland_server::protocol::WEnum;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
+use atomos_wayland_server::{ClientId, GlobalId};
 
-use crate::compositor::{Role, give_role, role};
+use crate::compositor::{IMPLEMENTATION, Role, give_role, role};
 use crate::data_control::Held;
 use crate::locking::locked;
 use crate::retained::RetainedHandler;
@@ -623,7 +624,10 @@ fn with_drag_offer<T>(offer: &WlDataOffer, action: impl FnOnce(&mut DragOffer) -
 
 impl<D> GlobalDispatch<WlDataDeviceManager, (), D> for DataDeviceState
 where
-    D: GlobalDispatch<WlDataDeviceManager, ()> + Dispatch<WlDataDeviceManager, ()> + 'static,
+    D: GlobalDispatch<WlDataDeviceManager, ()>
+        + Dispatch<WlDataDeviceManager, ()>
+        + Make<WlDataDeviceManager, ()>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -632,38 +636,65 @@ where
         resource: New<WlDataDeviceManager>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<WlDataDeviceManager, (), D> for DataDeviceState
 where
-    D: Dispatch<WlDataDeviceManager, ()>
+    D: Dispatch<WlDataDeviceManager, ()> + 'static,
+{
+    fn request(
+        _state: &mut D,
+        _client: &Client,
+        _manager: &WlDataDeviceManager,
+        request: wl_data_device_manager::Request,
+        _data: &(),
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            // The destructor: the backend forgets the object.
+            wl_data_device_manager::Request::Release => {}
+        }
+    }
+}
+
+/// The words a client is ended with whose request names a `wl_seat` that
+/// is none of the compositor's: `selection::seat_of`'s, and those of the
+/// object the request asked for, refused with it.
+pub(crate) const NO_SEAT_OF_OURS: &str = "the wl_seat is none of this compositor's seats";
+
+impl<D> Make<WlDataDeviceManager, (), D> for DataDeviceState
+where
+    D: Make<WlDataDeviceManager, ()>
         + Dispatch<WlDataSource, DataSourceData>
         + Dispatch<WlDataDevice, DataDeviceData>
         + Dispatch<WlDataOffer, DataOfferData>
         + 'static,
 {
-    fn request(
+    fn make(
         _state: &mut D,
         client: &Client,
         _manager: &WlDataDeviceManager,
-        request: wl_data_device_manager::Request,
+        making: wl_data_device_manager::Making,
         _data: &(),
         handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        match request {
-            wl_data_device_manager::Request::CreateDataSource { id } => {
-                data_init.init(id, DataSourceData::default());
+    ) -> Taken {
+        match making {
+            wl_data_device_manager::Making::CreateDataSource { id } => {
+                data_init.init(id, DataSourceData::default()).1
             }
-            wl_data_device_manager::Request::GetDataDevice { id, seat } => {
+            wl_data_device_manager::Making::GetDataDevice { id, seat } => {
                 let Some(shared) = selection::seat_of(client, handle, &seat) else {
-                    return;
+                    // The client was ended for the seat already: the
+                    // device is refused with the same words.
+                    return data_init.refuse_on_display(id, IMPLEMENTATION, NO_SEAT_OF_OURS);
                 };
                 let inner = Arc::clone(shared.inner());
-                let device = data_init.init(
+                let (device, taken) = data_init.init(
                     id,
                     DataDeviceData {
                         seat,
@@ -674,9 +705,8 @@ where
                 locked(&inner)
                     .selections
                     .add_device::<Clipboard>(client, handle, device);
+                taken
             }
-            // The destructor: the backend forgets the object.
-            wl_data_device_manager::Request::Release => {}
         }
     }
 }
@@ -878,7 +908,7 @@ where
                     );
                 } else {
                     let (live, source) = live_source(client, data);
-                    selection::forward::<Clipboard>(live, &source, mime_type, fd.as_fd());
+                    selection::forward::<Clipboard>(live, &source, mime_type, fd.get().as_fd());
                 }
             }
             wl_data_offer::Request::Accept { mime_type, .. } => accept(offer, data, mime_type),
@@ -1086,11 +1116,12 @@ fn is_drag_source(source: &WlDataSource) -> bool {
 #[macro_export]
 macro_rules! delegate_data_device {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource: $crate::data_device::DataSourceData] => $crate::data_device::DataDeviceState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice: $crate::data_device::DataDeviceData] => $crate::data_device::DataDeviceState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_offer::WlDataOffer: $crate::data_device::DataOfferData] => $crate::data_device::DataDeviceState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource: $crate::data_device::DataSourceData] => $crate::data_device::DataDeviceState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice: $crate::data_device::DataDeviceData] => $crate::data_device::DataDeviceState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_offer::WlDataOffer: $crate::data_device::DataOfferData] => $crate::data_device::DataDeviceState);
     };
 }
 
