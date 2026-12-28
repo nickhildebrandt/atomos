@@ -233,6 +233,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
 
     use super::{Unusable, credits, month, read, sets};
     use crate::countries::{Country, Located};
@@ -242,7 +243,7 @@ mod tests {
     /// `text` packed as DB-IP packs its months.
     fn packed(text: &str) -> Vec<u8> {
         use std::io::Write;
-        let mut encoder = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+        let mut encoder = Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
         encoder.write_all(text.as_bytes()).expect("written");
         encoder.finish().expect("packed")
     }

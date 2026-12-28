@@ -203,6 +203,10 @@ struct Frames<R> {
     place: Place,
 }
 
+/// Zstandard, by libzstd: every frame of the file, skippable ones skipped,
+/// one at least, whatever level it was written at; each held to the window
+/// and the content size its header names, whatever the pieces it is read
+/// in, and a frame of Zstandard's versions before RFC 8878 refused.
 impl Begin for Zstd {
     fn encoding(&self) -> Encoding {
         Encoding::Zstd
@@ -520,7 +524,7 @@ mod tests {
     /// [`decode`] does, in pieces of a byte and more, and into a room of
     /// 4 MiB at once -- each reading named by its piece, 0 the whole.
     fn readings(stream: &[u8], bounds: Bounds) -> Vec<(usize, Result<Vec<u8>, Error>)> {
-        let mut readings = vec![(0, decode(Zstd, stream, bounds))];
+        let mut readings = vec![(0, decode(Zstd::default(), stream, bounds))];
         for piece in [1, 2, 7, 61, 4096, 65_536, 4 << 20] {
             let (out, ended) = pieces(Encoding::Zstd, stream, bounds, piece);
             let ended = ended
@@ -594,7 +598,7 @@ mod tests {
         }
         // A frame that holds what it names is whole, however it is read.
         let bytes = text(70_000);
-        let frame = zstd_frame(3, &bytes).expect("a frame");
+        let frame = zstd_frame(Zstd(3), &bytes).expect("a frame");
         for (piece, ended) in readings(&frame, bounded(70_000)) {
             assert_eq!(ended.ok().as_ref(), Some(&bytes), "{piece}");
         }
@@ -729,8 +733,8 @@ mod tests {
         let skippable = [
             0x5f, 0x2a, 0x4d, 0x18, 0x03, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03,
         ];
-        let one = zstd_frame(3, b"one ").expect("a frame");
-        let two = zstd_frame(3, &text(3000)).expect("a frame");
+        let one = zstd_frame(Zstd(3), b"one ").expect("a frame");
+        let two = zstd_frame(Zstd(3), &text(3000)).expect("a frame");
         let stream = [&skippable[..], &one, &two].concat();
         let ends = [
             (skippable.len(), Vec::new()),
@@ -760,7 +764,7 @@ mod tests {
     fn a_frame_is_held_to_the_window_it_names_however_it_is_read() {
         // A frame of one segment names its content size as its window: 2 MiB.
         let bytes = vec![7_u8; 2 << 20];
-        let frame = zstd_frame(3, &bytes).expect("a frame");
+        let frame = zstd_frame(Zstd(3), &bytes).expect("a frame");
         let within = |memory_bytes| Bounds {
             expanded_bytes: u64::MAX,
             memory_bytes,
@@ -822,16 +826,16 @@ mod tests {
         // before it is judged.
         for magic in PREDATING {
             let stream = [&magic.to_le_bytes()[..], &[0]].concat();
-            let whole = decode(Zstd, &stream, within).expect_err("refused");
+            let whole = decode(Zstd::default(), &stream, within).expect_err("refused");
             assert!(predating(&whole), "{magic:#x}: {whole:?}");
-            let mut trickled = Decoder::new(Zstd, Trickling(&stream), within);
+            let mut trickled = Decoder::new(Zstd::default(), Trickling(&stream), within);
             let refused = trickled.read(&mut [0_u8; 64]).expect_err("refused");
             let refused = Error::of(&refused).expect("a refusal");
             assert!(predating(refused), "{magic:#x}: {refused:?}");
         }
         // Bytes of no version of Zstandard are no such stream: libzstd's
         // reader of a header refuses them, however they come.
-        let mut trickled = Decoder::new(Zstd, Trickling(b"none of it"), within);
+        let mut trickled = Decoder::new(Zstd::default(), Trickling(b"none of it"), within);
         let refused = trickled.read(&mut [0_u8; 64]).expect_err("refused");
         let refused = Error::of(&refused).expect("a refusal");
         assert!(
@@ -851,7 +855,7 @@ mod tests {
                   decoder's tests: the owner table grants this file"
     )]
     fn a_read_into_no_room_takes_nothing_from_the_stream() {
-        let frame = zstd_frame(3, b"kept").expect("a frame");
+        let frame = zstd_frame(Zstd(3), b"kept").expect("a frame");
         let mut frames = begin(
             Tapped::new(frame.as_slice()),
             bounded(4),

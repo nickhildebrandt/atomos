@@ -570,7 +570,7 @@ pub fn ended(status: ExitStatus) -> i32 {
 pub fn resume_record(packed: &[u8]) -> Result<Vec<u8>, std::io::Error> {
     use std::io::Write as _;
     let mut compressing = atomos_archive_encoder::Encoder::new(
-        atomos_archive_encoder::Encoding::Zlib(6),
+        atomos_archive_encoder::Encoding::Zlib(atomos_archive_methods::Zlib(6)),
         Vec::new(),
     )?;
     compressing.write_all(packed)?;
@@ -895,7 +895,7 @@ mod tests {
         };
         let mut inflated = Vec::new();
         atomos_archive_decoder::Decoder::new(
-            atomos_archive_decoder::Zlib,
+            atomos_archive_methods::Zlib::default(),
             record.as_slice(),
             everything,
         )

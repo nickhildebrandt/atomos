@@ -103,6 +103,9 @@ atomos-archive-decoder = { features = ["xz"], workspace = true }
 # (decision 0008) through the one encoder, which decodes nothing
 # (C-FORMATS-1): the zfs module, encoded.
 atomos-archive-encoder = { features = ["xz"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # which the snapshots' program names them by (Q-454).
 atomos-backup-moment = { workspace = true }
@@ -148,6 +151,10 @@ atomos-feeds = { workspace = true }
 # Where the updater's units record the hardware the machine has, which its
 # writer holds a version to (decision 0099).
 atomos-hardware = { workspace = true }
+# The coding the shipper's settings name, by the one table of HTTP's
+# content codings: Zstandard to the project's own stores, gzip to a
+# receiver outside its domain (roadmap M7.72).
+atomos-http = { workspace = true }
 # The commands the updater's units keep the minimum version and the
 # ledger's anchor in the TPM with, and the partition types its udev rules
 # link the slots by (decisions 0078, 0097): one description between the

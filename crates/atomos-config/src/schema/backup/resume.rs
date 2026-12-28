@@ -9,7 +9,8 @@
 
 use std::fmt;
 
-use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Zlib};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY};
+use atomos_archive_methods::Zlib;
 use atomos_replication::resumption::Resumption;
 
 use super::printable;
@@ -282,7 +283,7 @@ fn inflated(compressed: &[u8], length: usize) -> Option<Vec<u8>> {
         expanded_bytes: u64::try_from(length).ok()?,
         memory_bytes: PRESET_MEMORY,
     };
-    let packed = atomos_archive_decoder::decode(Zlib, compressed, bounds).ok()?;
+    let packed = atomos_archive_decoder::decode(Zlib::default(), compressed, bounds).ok()?;
     (packed.len() == length).then_some(packed)
 }
 

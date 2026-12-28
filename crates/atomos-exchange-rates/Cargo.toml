@@ -22,6 +22,9 @@ kind = "own"
 [dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The codings the ECB's answer is taken in, named by the one table of
+# HTTP's content codings: identity alone (decision 0369).
+atomos-http = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }

@@ -7,19 +7,21 @@
 //! | --- | --- | --- |
 //! | 2xx | moved past the batch | the next batch at once; records the receiver says it refused (`partial_success`) said as a warning |
 //! | 400 in protocol buffers, the request's encoding | moved past the batch | the batch is said as refused, at error: the receiver called the records malformed, and asking again cannot change that |
-//! | 400 in anything else -- a gateway's, a TLS front's page | kept | sent again after the backoff: no receiver judged the records |
+//! | 400 in anything else -- a store's word that it cannot decode the request, a TLS front's page | moved past the batch | the batch is said as unread, at error: a fault of the path, which the same bytes sent again would meet again (decision 0122 §5 as amended 2026-12-27) |
 //! | 413 | kept | the batch halved and sent again |
 //! | 429, 502, 503, 504 | kept | sent again after `Retry-After` where it is longer than the backoff, or the backoff |
 //! | a redirect | kept | sent again after the backoff, to the receiver the project names: no redirect is followed |
 //! | any other status, or none | kept | sent again after the backoff |
 //!
-//! Only the receiver's own "these records are wrong" lets a batch go
-//! unacknowledged: a receiver that is away, overloaded, misconfigured or
-//! refuses the machine's certificate (401, 403, 404) is asked again until
-//! it takes the batch, and the entries wait in the journal meanwhile. The
-//! specification calls a 4xx other than 429 not retryable; atomos keeps
-//! asking for them all but 400, since a receiver set up wrongly is mended,
-//! and what it missed meanwhile must still arrive.
+//! Only a 400 -- the receiver's own "these records are wrong", or a
+//! request it did not read -- lets a batch go unacknowledged: a receiver
+//! that is away, overloaded, misconfigured or refuses the machine's
+//! certificate (401, 403, 404) is asked again until it takes the batch,
+//! and the entries wait in the journal meanwhile. The specification calls
+//! a 4xx other than 429 not retryable; atomos keeps asking for them all but
+//! 400, since a receiver set up wrongly is mended, and what it missed
+//! meanwhile must still arrive -- while a 400 answers the bytes themselves,
+//! which asking again with them cannot change.
 //!
 //! The backoff begins at [`FIRST_WAIT`] and doubles to [`LONGEST_WAIT`],
 //! each wait drawn between half of it and all of it, so that a fleet whose
@@ -27,7 +29,19 @@
 
 use std::time::Duration;
 
+use atomos_archive_methods::{Gzip, Zstd};
+use atomos_http::coding::Coding;
+
 use crate::otlp;
+
+/// `zstd`, as a request is sent it: Zstandard at libzstd's own default
+/// level, 3, whose window keeps to RFC 9659's (measurement 0455: on two
+/// test machines' journals and a model of metrics Zstandard -3 is smaller
+/// than gzip -6 in less processor time).
+pub const ZSTANDARD: Zstd = Zstd(3);
+
+/// `gzip`, as a request is sent it: zlib's own default level, 6.
+pub const GZIP: Gzip = Gzip(6);
 
 /// The first wait after a batch that was not taken.
 pub const FIRST_WAIT: Duration = Duration::from_secs(1);
@@ -51,6 +65,16 @@ pub enum Outcome {
     /// Refused as malformed: the cursor moves past it all the same.
     Malformed {
         /// What the receiver said.
+        why: String,
+    },
+    /// Refused whole in no encoding of OTLP's: the receiver, or what fronts
+    /// it, did not read the request -- a content coding its version does not
+    /// decode, a front's page. A fault of the path, not of the records, said
+    /// as one; the cursor moves past it all the same, as OTLP/HTTP says of
+    /// every `400` ("not retryable"), rather than the same bytes being sent
+    /// for ever.
+    Faulted {
+        /// What the receiver answered, and in what type.
         why: String,
     },
     /// Too large for the receiver: sent again in halves.
@@ -110,10 +134,18 @@ pub fn judged(
             },
         },
         // The receiver's own "these records are wrong" answers in OTLP's
-        // encoding; a 400 in any other -- the page a TLS front answers a
-        // certificate it does not take with -- is no judgement of the
-        // records, and is asked again.
+        // encoding; a 400 in any other -- a store's word that it cannot
+        // decode the request, the page a TLS front answers a certificate it
+        // does not take with -- is no judgement of the records but a fault
+        // of the path, which the same bytes sent again would meet again.
         400 if content_type.is_some_and(otlp_encoded) => Outcome::Malformed { why: excerpt(body) },
+        400 => Outcome::Faulted {
+            why: format!(
+                "the receiver answered 400 in {}: {}",
+                content_type.unwrap_or("no type"),
+                excerpt(body)
+            ),
+        },
         413 => Outcome::TooLarge,
         429 | 502 | 503 | 504 => Outcome::Later {
             after: retry_after
@@ -182,15 +214,28 @@ pub fn draw() -> f64 {
     })
 }
 
-/// `body`, a request of OpenTelemetry's logs, sent to `url` by `client`
-/// -- one of the shipper's policy ([`atomos_http_agent::policy::NODE`]), which
-/// reaches `url`'s host: what came of it.
+/// `body`, a request of OpenTelemetry's -- the journal's logs, or a reading
+/// of the metrics -- sent to `url` by `client`, one of the shipper's policy
+/// ([`atomos_http_agent::policy::NODE`]) which reaches `url`'s host, coded in
+/// `coding`, as the settings say it ([`crate::settings::Settings::coding`]),
+/// or as it is in `identity`: what came of it. The request's bound,
+/// [`crate::program::LARGEST_REQUEST`], is its size before it is coded, so
+/// that a receiver's own bound -- after decoding, as the OTLP specification
+/// asks of it -- is never met.
 #[must_use]
-pub fn sent(client: &atomos_https::Client, url: &str, body: &[u8], now: u64) -> Outcome {
-    let answered = client
-        .post(url)
-        .header("Content-Type", otlp::CONTENT_TYPE)
-        .send(body, ANSWER);
+pub fn sent(
+    client: &atomos_https::Client,
+    url: &str,
+    body: &[u8],
+    coding: Coding,
+    now: u64,
+) -> Outcome {
+    let request = client.post(url).header("Content-Type", otlp::CONTENT_TYPE);
+    let answered = match coding {
+        Coding::Zstd => request.send_coded(body, ZSTANDARD, ANSWER),
+        Coding::Gzip => request.send_coded(body, GZIP, ANSWER),
+        Coding::Identity => request.send(body, ANSWER),
+    };
     let answer = match answered {
         Ok(answer) => answer,
         Err(error) => {
@@ -315,22 +360,44 @@ mod tests {
     }
 
     #[test]
-    fn a_400_in_no_encoding_of_otlp_s_is_no_judgement_of_the_records() {
-        // The page a TLS front answers a certificate it does not take with.
-        for content_type in [Some("text/html"), Some("application/json"), None] {
+    fn a_400_in_no_encoding_of_otlp_s_is_a_fault_of_the_path_not_sent_again() {
+        // A store's word that it cannot read a coding, and the page a TLS
+        // front answers a certificate it does not take with: neither is
+        // the receiver's judgement of the records, and neither is asked
+        // again with the same bytes.
+        for (body, content_type, said) in [
+            (
+                &b"unsupported contentType: br"[..],
+                Some("text/plain; charset=utf-8"),
+                "the receiver answered 400 in text/plain; charset=utf-8: unsupported \
+                 contentType: br",
+            ),
+            (
+                b"<html>No required SSL certificate was sent",
+                Some("text/html"),
+                "the receiver answered 400 in text/html: <html>No required SSL certificate \
+                 was sent",
+            ),
+            (b"{}", None, "the receiver answered 400 in no type: {}"),
+        ] {
             assert_eq!(
-                judged(
-                    400,
-                    (b"<html>No required SSL certificate was sent", content_type),
-                    None,
-                    0
-                ),
-                Outcome::Later {
-                    after: None,
-                    why: "the receiver answered 400".to_owned()
+                judged(400, (body, content_type), None, 0),
+                Outcome::Faulted {
+                    why: said.to_owned()
                 }
             );
         }
+        let Outcome::Faulted { why } = judged(400, (&[b'a'; 2000], None), None, 0) else {
+            panic!("faulted");
+        };
+        assert_eq!(
+            why,
+            format!(
+                "the receiver answered 400 in no type: {} [cut short at 512 bytes of the 2000 it \
+                 said]",
+                "a".repeat(MOST_SAID)
+            )
+        );
     }
 
     #[test]

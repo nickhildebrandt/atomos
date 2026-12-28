@@ -15,8 +15,15 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# An answer's coded body decoded within its bound by atomos's one bounded
+# decoder, which the request's coding names (atomos-http's `coding`).
+atomos-archive-decoder = { workspace = true }
+# A request's body coded by the method its caller names, by the one
+# encoder (atomos-http's `coding`).
+atomos-archive-encoder = { workspace = true }
 # HTTP/1.1 itself: every request written and every answer read by its
-# client machine (decisions 0336 and 0395).
+# client machine (decisions 0336 and 0395); a body's content coding by its
+# one table.
 atomos-http = { workspace = true }
 # A forward proxy's request, its credentials in it, held as a secret: wiped
 # when it goes and never printed (decision 0156).
@@ -31,6 +38,9 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # A test server's socket and the tests' own streams, read and written
 # through `Uninterrupted`, which a signal never ends (§5d rule 38): the
 # tests' alone -- the driver links no OpenSSL.

@@ -30,7 +30,8 @@ use std::io::Cursor;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use atomos_archive_decoder::{Decoder, Gzip};
+use atomos_archive_decoder::Decoder;
+use atomos_archive_methods::Gzip;
 use atomos_oci::fetch::{Fetcher, Scheduler};
 use atomos_uri::percent::{self, Bare};
 
@@ -197,7 +198,7 @@ fn members(
     match packing {
         Packing::TarGz => {
             let mut reader = atomos_archive_read::tar::Reader::bounded(
-                Decoder::new(Gzip, Cursor::new(archive), unpacking(&limits)),
+                Decoder::new(Gzip::default(), Cursor::new(archive), unpacking(&limits)),
                 limits,
             );
             while let Some(member) = reader

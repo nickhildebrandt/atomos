@@ -330,6 +330,9 @@ atomos-archive = { workspace = true }
 # with gzip as DB-IP packs its own, by the one encoder every gzip the
 # workspace writes is written by (C-FORMATS-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # The recipe list every program an image carries is held to by its
 # DT_NEEDED in the effect stage (roadmap M24.8), the base line's, and the
 # bound of what it leaves unbuilt: a development dependency only (§5d

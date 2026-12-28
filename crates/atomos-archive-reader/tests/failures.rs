@@ -29,6 +29,7 @@ use atomos_archive_manager_model::register::{Partial, Register};
 use atomos_archive_manager_model::sources::{self, AdditionKind};
 use atomos_archive_manager_model::time::{Civil, Modified, Utc};
 use atomos_archive_manager_model::writing;
+use atomos_archive_methods::{Bzip2, Zstd};
 use atomos_syscall_process::replacement::{self, Existing, moved};
 
 use common::{Node, created, lay_out, member_name, opened, said, scratch, tar_at, tree, zip_at};
@@ -1606,8 +1607,8 @@ fn an_archive_replaced_by_garbage_after_it_was_opened_is_said_as_damage() {
 /// CRC-32 `crc`: written by hand, as this program writes neither.
 fn packed_zip(path: &Path, name: &str, method: u16, data: &[u8], crc: u32) {
     let encoding = match method {
-        12 => Encoding::Bzip2(6),
-        _ => Encoding::Zstd(3),
+        12 => Encoding::Bzip2(Bzip2(6)),
+        _ => Encoding::Zstd(Zstd(3)),
     };
     let packed = Encoder::new(encoding, Vec::new())
         .and_then(|mut encoder| {

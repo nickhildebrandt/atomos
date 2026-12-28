@@ -445,7 +445,8 @@ mod tests {
     use std::io::Write as _;
 
     use atomos_archive::tar::{Format, Header, Writer};
-    use atomos_archive_encoder::{Encoder, Encoding, Xz};
+    use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::{Gzip, Xz};
 
     use super::{Error, content};
 
@@ -468,7 +469,7 @@ mod tests {
 
     /// `bytes` compressed by gzip.
     fn gzip(bytes: &[u8]) -> Vec<u8> {
-        let mut encoder = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
+        let mut encoder = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
         encoder.write_all(bytes).expect("written");
         encoder.finish().expect("compressed")
     }

@@ -23,6 +23,9 @@ atomos-accounts = { workspace = true }
 # within the record's own length by the one bounded decoder, to read what a
 # copy at another site asks resumed (decision 0127, roadmap M4.80).
 atomos-archive-decoder = { workspace = true }
+# The compression methods' names, the one type of each, which the decoder
+# selects zlib by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # read by the one reader both sides share (Q-454).
 atomos-backup-moment = { workspace = true }

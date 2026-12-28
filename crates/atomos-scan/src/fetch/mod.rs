@@ -408,9 +408,15 @@ impl Keeper {
                 url: url.clone(),
                 why,
             };
+            // A JSON feed is taken gzip-packed, as it is kept: its coding
+            // read by the one table, the bytes kept as they came.
+            let json = feed.form() == Form::Json;
             let mut request = self.client.get(&url);
-            if feed.form() == Form::Json {
-                request = request.header("Accept-Encoding", "gzip");
+            if json {
+                request = request.accepting(
+                    atomos_http::coding::Accepted::identity()
+                        .and(atomos_archive_methods::Gzip::default()),
+                );
             }
             if let Some(last) = last {
                 if let Some(tag) = &last.entity_tag {
@@ -435,13 +441,14 @@ impl Keeper {
                 });
             }
             let said = |header: &str| answer.header(header).map(str::to_owned);
-            let (encoded, entity_tag, modified) = (
-                said("content-encoding").is_some_and(|encoding| encoding == "gzip"),
-                said("etag"),
-                said("last-modified"),
-            );
+            let (entity_tag, modified) = (said("etag"), said("last-modified"));
+            let encoded = json
+                && answer
+                    .coding()
+                    .map_err(|error| failed(atomos_error::said(&error)))?
+                    == atomos_http::coding::Coding::Gzip;
             let nvd = matches!(feed, Feed::Nvd(_));
-            let mut body = answer.reader();
+            let mut body = answer.undecoded();
             let received = arrival::received(
                 &mut body,
                 self.store.writing()?,

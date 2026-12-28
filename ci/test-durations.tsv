@@ -928,6 +928,7 @@ crates/atomos-node/src/sampling.rs	Duration::from_secs(30)	the receiver's Retry-
 crates/atomos-node/src/sampling.rs	Duration::from_secs(2)	the backoff's doubled wait at its draw, which the drain is to come to
 crates/atomos-node/src/sampling.rs	Duration::from_secs(60)	the interval handed to the code, which the battery doubles
 crates/atomos-node/tests/sampled.rs	Duration::from_secs(3600)	a moment handed to the draining that the test's draining does not reach
+crates/atomos-node/tests/shipped.rs	Duration::from_millis(18)	the absolute budget's limit of the send path on a hundred batches, the least of nine runs alone, which the budget test asserts their processor time took
 crates/atomos-oci/src/fetch/tests.rs	Duration::from_millis(1)	a moment: how long ago the holder's last write is set to have been, rather than waited for
 crates/atomos-output/src/board.rs	Duration::from_millis(250)	a window: no draw of the board is to arrive within it, two ticks and a half
 crates/atomos-testd/src/probe/clock.rs	Duration::from_millis(200)	a window: the server is not to end within it, which a failure would at once
