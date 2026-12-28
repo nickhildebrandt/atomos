@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quick-xml 0.43.0's `src/utils.rs` by Johann Tuffe and the
-// quick-xml contributors, under the MIT licence (ATTRIBUTION.md); the
-// productions of a name and of a character held, and the escaping, are
-// atomos's own.
 
+//! Follows `quick-xml`: `src/utils.rs`; the productions of a name and of a
+//! character held, and the escaping, are atomos's own.
+//!
 //! The characters of XML 1.0, as its productions name them: the characters
 //! a document may hold at all, its whitespace, the characters a name begins
 //! and goes on with, and the escaping a text is written with so that it

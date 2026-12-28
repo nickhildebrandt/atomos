@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Text wrapped as Python's `textwrap` wraps it with the settings Jinja2's
 //! `wordwrap` gives it: tabs and whitespace kept as they are, whitespace
 //! dropped where a line starts or ends, a word too long for a line broken --

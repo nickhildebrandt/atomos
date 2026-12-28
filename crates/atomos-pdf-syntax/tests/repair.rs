@@ -2,13 +2,14 @@
 
 //! The one repair (`cross_reference::repair`): cross-reference data rebuilt by a
 //! scan, each choice made by the same rule and said. The rule's decision
-//! table is tested case by case; its idempotence by property; the damaged
-//! files strand C of the engine's research named (the pdf.js test suite,
-//! Apache-2.0: `poppler-742-0-fuzzed.pdf`, `poppler-937-0-fuzzed.pdf`,
-//! `issue15590.pdf`, `encrypted-attachment.pdf`, in
-//! `tests/fixtures/repair/`) as fixtures; and, against the reading order,
-//! r40's probe, upstream's `issue83.pdf` (its #1746), r68's case N10 and
-//! two AFL mutants of the
+//! table is tested case by case; its idempotence by property; four damaged
+//! files of the pdf.js test suite (Apache-2.0: `poppler-742-0-fuzzed.pdf`,
+//! `poppler-937-0-fuzzed.pdf`, `issue15590.pdf`,
+//! `encrypted-attachment.pdf`, in `tests/fixtures/repair/`) as fixtures;
+//! and, against the reading order, a file with an object written twice
+//! and an entry pointing where no object starts, hayro's `issue83.pdf`
+//! (hayro-syntax issue 1746), a file without a table whose catalogue's
+//! number is written again later as a string, and two AFL mutants of the
 //! `read_pdf_cross_reference` target that lost their catalogue
 //! (`mutant-000262.pdf`, `mutant-003606.pdf`).
 
@@ -307,8 +308,8 @@ fn an_entry_pointing_at_the_wrong_object_is_mended_by_the_scan() {
     assert!(kept.contains(&Code::CrossReferenceRebuilt));
 }
 
-/// Verifies: REQ-PDF-2, REQ-PDF-9. Technique: fault injection (strand C's
-/// damaged files). Oracle: the reading each file allows, worked out by
+/// Verifies: REQ-PDF-2, REQ-PDF-9. Technique: fault injection (the pdf.js
+/// test suite's damaged files). Oracle: the reading each file allows, worked out by
 /// hand from its bytes: `issue15590.pdf` has no cross-reference data and
 /// a catalogue whose `/Pages` is an action (no page); `poppler-937-0`
 /// loses the bracket of `/Kids` (read as its one kid) and its page's
@@ -320,7 +321,7 @@ fn an_entry_pointing_at_the_wrong_object_is_mended_by_the_scan() {
 /// M22.194, judges it); `encrypted-attachment.pdf` is refused by its
 /// handler (M22.189).
 #[test]
-fn strand_c_s_damaged_files_open_as_far_as_they_allow() {
+fn pdf_js_damaged_files_open_as_far_as_they_allow() {
     let fixture = |name: &str| {
         std::fs::read(format!(
             "{}/tests/fixtures/repair/{name}.pdf",
@@ -546,10 +547,11 @@ fn fonts_of(document: &Document, number: usize) -> Vec<String> {
         })
 }
 
-/// Verifies: REQ-PDF-2. Technique: regression (upstream's #1746 on its
-/// own file, `tests/fixtures/repair/issue83.pdf`: the table's entry of
-/// object 10, a font every page's resources name and no header in the
-/// file numbers, points at a later occurrence of object 20, the second
+/// Verifies: REQ-PDF-2. Technique: regression
+/// (hayro-syntax issue 1746 on hayro's own file,
+/// `tests/fixtures/repair/issue83.pdf`: the table's entry of object 10,
+/// a font every page's resources name and no header in the file
+/// numbers, points at a later occurrence of object 20, the second
 /// page's content stream, there written again as a font; reading pages
 /// 1 and 3 meets the wrong entry and repairs, whose "latest in the
 /// file" makes object 20 that font, and upstream then read page 2
@@ -674,7 +676,7 @@ fn a_catalogue_whose_number_a_later_object_took_is_found_at_its_offset() {
     );
 }
 
-/// Verifies: REQ-PDF-2, REQ-PDF-9. Technique: syntax (r68's AFL mutants
+/// Verifies: REQ-PDF-2, REQ-PDF-9. Technique: syntax (the AFL mutants
 /// of `read_pdf_cross_reference` that atomos refused as without a
 /// catalogue while upstream opened them,
 /// `tests/fixtures/repair/mutant-000262.pdf` and `mutant-003606.pdf`).

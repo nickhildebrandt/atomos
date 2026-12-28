@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::jbig2` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the page decoded at the image dictionary's size, the
-// rows kept packed for every image and the fuel of the decode are atomos's
-// own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/jbig2.rs`; the page decoded
+//! at the image dictionary's size, the rows kept packed for every image and the
+//! fuel of the decode are atomos's own.
+//!
 //! `JBIG2Decode` (ISO 32000-2 section 7.4.7): a JBIG2 page embedded in a
 //! PDF stream (ITU-T T.88 Annex D.3), by `atomos-jbig2`, with the symbol
 //! dictionaries, patterns and tables of the stream's `/JBIG2Globals`.

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/lexical/exponent.rs` by Alexander Huszagh, who
-// condensed it from his rust-lexical for serde_json, under the MIT or
-// Apache-2.0 licence; adopted and changed for atomos as roadmap M3.104
-// records.
 
+//! Follows `serde_json`: `src/lexical/exponent.rs`; changed for atomos, its
+//! saturation one expression.
+//!
 //! Utilities to calculate exponents.
 
 /// Convert usize into i32 without overflow.
