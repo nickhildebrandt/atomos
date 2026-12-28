@@ -1476,7 +1476,7 @@ mod tests {
     /// where there is no prober. Oracle: the daemons' lines.
     #[test]
     fn a_check_is_asked_of_the_machine_and_of_the_prober_where_the_machine_says_elsewhere() {
-        use crate::testing::disturbing::tests::Scripted;
+        use crate::testing::tests::scripted::Scripted;
         let mut image = Scripted::saying(&["TESTD ok tests:t/1 [o]\n"]);
         let line = super::asked_of(&mut image, None, "tests:t/1").expect("answered");
         assert_eq!(line, "TESTD ok tests:t/1 [o]");
@@ -1499,7 +1499,7 @@ mod tests {
     /// `restart`. Oracle: the line format of docs/boot/testd.md.
     #[test]
     fn the_journal_is_marked_and_a_unit_restarted_by_the_machine_s_daemon_or_why_not_is_said() {
-        use crate::testing::disturbing::tests::Scripted;
+        use crate::testing::tests::scripted::Scripted;
         let mut image = Scripted::saying(&["TESTD marked\n"]);
         super::marked_by(&mut image).expect("marked");
         assert_eq!(image.done, ["mark"]);
@@ -1953,7 +1953,7 @@ mod tests {
     /// round that finds nothing held again loses of it, each claim with
     /// where it was written.
     fn holds(held: &Held) -> Vec<(String, String)> {
-        use crate::testing::disturbing::tests::Scripted;
+        use crate::testing::tests::scripted::Scripted;
         let mut image = Scripted::saying(&["TESTD summary 0 answered, 0 failed\n"]);
         let timing = (
             crate::testing::disturbing::FirstRound::Again,
