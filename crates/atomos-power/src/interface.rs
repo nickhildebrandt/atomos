@@ -19,6 +19,7 @@ use atomos_json::{Map, Value, json};
 use atomos_varlink::message::{self, Call, Message, Reply};
 use atomos_varlink::service::{self, Failure, Interface};
 
+use crate::gauge::Gauged;
 use crate::machine::Degraded;
 use crate::policy::{Battery as Held, Policy, Refused};
 use crate::profile::Profile;
@@ -288,7 +289,9 @@ impl State {
     /// written; `defaults` where the machine's own settings stand, as the
     /// service found them: on mains, nothing kept or held; `powering_off` where the
     /// empty battery's action is under way ([`crate::critical`]), which
-    /// the session warns of.
+    /// the session warns of; and what the batteries' fuel gauge says of
+    /// them, `gauged` ([`crate::gauge`]): their limit, whether they are
+    /// held at it, and the seconds until empty and until full.
     ///
     /// A hold is told by its profile, application and reason, not by its
     /// holder's user: anyone may read the state, as anyone may read
@@ -300,6 +303,7 @@ impl State {
         applied: &[Applied],
         defaults: bool,
         powering_off: bool,
+        gauged: &Gauged,
     ) -> Self {
         let supply = policy.supply();
         let unmet: Vec<Value> = applied
@@ -338,6 +342,15 @@ impl State {
                 wired.insert("percent".to_owned(), json!(percent));
             }
             wired.insert("charging".to_owned(), json!(battery.charging));
+            wired.insert("held".to_owned(), json!(gauged.held));
+            if let Some(limit) = gauged.limit {
+                wired.insert("limit".to_owned(), json!(limit));
+            }
+            for (name, time) in [("toEmpty", gauged.to_empty), ("toFull", gauged.to_full)] {
+                if let Some(time) = time {
+                    wired.insert(name.to_owned(), json!(seconds(time)));
+                }
+            }
             fields.insert("battery".to_owned(), Value::Object(wired));
         }
         Self(state)
@@ -352,9 +365,23 @@ impl State {
     }
 }
 
+/// `time` in whole seconds, as the interface's `int` carries them: at most
+/// `i64::MAX`.
+fn seconds(time: std::time::Duration) -> i64 {
+    i64::try_from(time.as_secs()).unwrap_or(i64::MAX)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{is_application, is_reason};
+    use std::time::Duration;
+
+    use super::{is_application, is_reason, seconds};
+
+    #[test]
+    fn a_time_is_carried_in_whole_seconds_within_the_interface_s_int() {
+        assert_eq!(seconds(Duration::from_millis(5_999)), 5);
+        assert_eq!(seconds(Duration::from_secs(u64::MAX)), i64::MAX);
+    }
 
     #[test]
     fn an_application_is_named_as_a_d_bus_name_is() {
