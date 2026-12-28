@@ -187,15 +187,23 @@ impl Held {
 ///
 /// # Errors
 ///
-/// A key that is no administrator's of the project, one past the days it
-/// renews itself on, a vault whose recipients differ from the list, or a
-/// file that cannot be written -- each with every file as it was.
+/// A register that takes no act now ([`crate::register::writable`]), before
+/// anything is asked; a key that is no administrator's of the project, one
+/// past the days it renews itself on, a vault whose recipients differ from
+/// the list, or a file that cannot be written -- each with every file as
+/// it was.
 pub(crate) fn renew(
     project: &Path,
     forget_previous: bool,
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
+    // A register lost, or one no act is logged in, refuses the renewal
+    // before anything is asked or written, as it could not log it
+    // (D-20261225-0413-3); taking the key before away renews nothing.
+    if !forget_previous {
+        crate::register::writable(project)?;
+    }
     vault::asked_for_opening(project, asking)?;
     let held = Held::opened(asking)?;
     let read = read(project)?;
