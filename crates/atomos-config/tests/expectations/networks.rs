@@ -1402,7 +1402,7 @@ fn a_network_that_hands_addresses_out_is_claimed_a_zone_of_its_own_under_its_nam
     assert_eq!(zone(""), None, "no pool, no zone of its name");
 }
 
-/// A server on two networks at fixed addresses, `lab` and `store`, a member
+/// A server on two networks at static addresses, `lab` and `store`, a member
 /// of its site's cluster on `lab`, its data on its pool -- or, with `cluster`
 /// false, of no cluster and with no pool, which nothing would mount.
 fn on_two_networks(cluster: bool) -> atomos_config::schema::Config {
@@ -2123,7 +2123,7 @@ fn a_member_s_network_manager_explains_a_pod_s_packet_by_its_own_pods() {
 /// A network learnt by DHCP that is no way out is claimed to keep its lease
 /// aside (finding acts-r5-1): its range where it says one, the first way out by
 /// name and an address only a default route leads to; none for a way out, a
-/// network the machine runs or one at a fixed address. Broken by develop's form
+/// network the machine runs or one at a static address. Broken by develop's form
 /// laid live and mended by the profile brought up again. Inputs: a side network
 /// with and without its range, beside a way out and on a machine with none, and
 /// the networks that get no such claim. Decided by: the configuration, by hand.

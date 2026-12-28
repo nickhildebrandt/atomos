@@ -2,7 +2,7 @@
 
 //! What the operations service's copy costs against `cp` (decision 0335,
 //! the owner's Q-629: no measurable cost in speed): a measurement, run by
-//! hand on a build machine, whose numbers go into `docs/measurements/`.
+//! hand on a build host, whose numbers go into `docs/measurements/`.
 //!
 //! Each case is copied three ways -- by `cp -a`; by `cp -a` and then
 //! `syncfs(2)` of the destination's file system, so that the copy is on

@@ -15,7 +15,7 @@
 //! configuration's `rustflags` wherever `RUSTFLAGS` or
 //! `CARGO_ENCODED_RUSTFLAGS` is set, as cargo-afl sets it, and rustdoc reads
 //! `rustdocflags` alone; and cargo-afl hands rustc `-C target-cpu=native`,
-//! the build machine's processor. So the baseline is a fact of the compile
+//! the build host's processor. So the baseline is a fact of the compile
 //! itself: `atomos-hardware`'s level module refuses, by a `compile_error!`
 //! under `#[cfg(not(all(target_feature = ...)))]`, to compile in any build
 //! not made for every instruction set of the level, as rustc's

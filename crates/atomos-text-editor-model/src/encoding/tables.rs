@@ -2,7 +2,7 @@
 
 //! The characters each offered single-byte encoding holds, byte by byte:
 //! what glibc 2.41's iconv (Debian 2.41-12+deb13u6) reads each byte as,
-//! alone, on a build machine on 2026-12-28 -- the converter the program
+//! alone, on a build host on 2026-12-28 -- the converter the program
 //! reads and GtkSourceView's saver writes through. A byte iconv refuses
 //! is [`NONE`]. Windows-1255's table holds the Hebrew presentation forms
 //! too that iconv writes as a letter and its points (U+FB1D to U+FB4E,

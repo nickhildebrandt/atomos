@@ -130,7 +130,7 @@ pub enum Act<'a> {
     System,
     /// atomos Setup, of the installed version.
     Setup,
-    /// atomos Setup on an installer medium, which installs `machine` over
+    /// atomos Setup on an installation medium, which installs `machine` over
     /// the disks its settings name: the person's choice of the entry is
     /// the consent to it.
     Install {

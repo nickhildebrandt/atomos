@@ -1,13 +1,13 @@
 # mirror-behind
 
-**The mirror of Debian's archive the build machine names is more than a week
+**The mirror of Debian's archive the build host names is more than a week
 behind.** · Category: security · Kind: [operational](README.md#four-kinds) --
 recorded and shown, never acknowledged: it is about one mirror on one day,
 not about the configuration.
 
 ## What it says
 
-The build machine names its own mirror of Debian's archive in `ATOMOS_MIRROR`
+The build host names its own mirror of Debian's archive in `ATOMOS_MIRROR`
 ([the mirror](../decisions/0357-the-archive-mirror-is-the-build-machine-s.md)),
 and the newest of that archive's release files this build verified from it --
 trixie's, and trixie-updates' where a module asks it -- was signed by Debian
