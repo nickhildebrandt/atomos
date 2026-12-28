@@ -22,10 +22,11 @@
 //! resolved features with it, and the CI's driver -- the resolved features'
 //! generator, the deps stage's hold on every configuration of Cargo's --
 //! links it and no crate of the product, as decisions 0059 and 0200 have
-//! the driver build while the product does not; the image programs' build
-//! reads the configuration with it too, and hands it the processor baseline
-//! rather than have it link the baseline's crate. One reader of each file,
-//! one writer of the resolved features, for all of them (§5d rule 28).
+//! the driver build while the product does not; the processor baseline is
+//! handed to the reader of the configuration rather than have it link the
+//! baseline's crate; the engine's reader of Rust's release manifests reads
+//! a string of TOML with it. One reader of each file, one writer of the
+//! resolved features, for all of them (§5d rule 28).
 
 #![forbid(unsafe_code)]
 

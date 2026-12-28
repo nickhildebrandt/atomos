@@ -462,7 +462,7 @@ impl Supplied<'_> {
 
     /// The result of the recipe `(what, key)`, as [`Facility::recipe`]
     /// gives it, a refusal named by `module`: the step's that asked, or
-    /// [`BUILD`] where the build's own programs did.
+    /// [`BUILD`] where the build's own facility did.
     fn made(
         &self,
         module: ModuleId,
@@ -510,12 +510,13 @@ impl Supplied<'_> {
 }
 
 /// The name a refusal of the build's own facility carries, where no
-/// module's step asked: atomos's own programs ([`crate::programs`]).
+/// module's step asked: a Debian environment laid as the facility's own
+/// ([`crate::environment`]).
 const BUILD: ModuleId = ModuleId::new("build");
 
 /// The build facility its programs run in: what the build gives a recipe,
-/// and itself as the environment's sandbox -- the facility atomos's own
-/// programs are built in ([`crate::programs`]), and the one a step that
+/// and itself as the environment's sandbox -- the facility a Debian
+/// environment is laid in ([`crate::environment`]), and the one a step that
 /// builds from source is given, through the step's watched sandbox.
 impl Facility for Supplied<'_> {
     fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {

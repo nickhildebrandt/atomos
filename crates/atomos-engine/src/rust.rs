@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Rust's toolchain, as the Rust project releases it (decision 0045, Q-283):
-//! the release the workspace's `rust-toolchain.toml` names -- read by the one
-//! reader of the pin, `atomos-toolchain-file` -- believed only
-//! through the detached signature the project's release key makes over the
-//! release's manifest, and every component held to the SHA-256 that manifest
-//! names.
+//! A release of Rust's toolchain, as the Rust project releases it (decision
+//! 0045, Q-283): believed only through the detached signature the project's
+//! release key makes over the release's manifest, `channel-rust-<version>.toml`,
+//! and read only then -- the version it is of, and for the GNU target the
+//! address and SHA-256 of `rustc`, `cargo` and `rust-std` and of every
+//! artefact rustup installs a toolchain from.
 //!
 //! - **The key** is carried in the source, `data/rust/release-key.asc`, as
 //!   `static.rust-lang.org/rust-key.gpg.ascii` serves it, and its pin beside
@@ -16,31 +16,21 @@
 //!   file holds that key and no other.
 //!   Its fingerprint, `108F 6620 5EAE B0AA A8DD 5E1C 85AB 96E6 FA1B E5FE`,
 //!   names it, as the Rust project publishes it, and pins nothing.
-//! - **The manifest**, `channel-rust-<version>.toml`, is fetched with its
-//!   `.asc`, verified by atomos's own OpenPGP reader, and only then read: the
-//!   version it is of, and for `x86_64-unknown-linux-gnu` the address and the
-//!   SHA-256 of `rustc`, `cargo` and `rust-std`, each as `.tar.xz`. A
-//!   manifest of another release than the one asked for is refused.
-//! - **The components** are fetched from where the Rust project releases
-//!   and nowhere else, held to their hashes, and kept in the blob store by
-//!   them -- the downloads every build shares. Their `bin/` and `lib/` are
-//!   one tree, which the environment holds where rustup lays a toolchain,
-//!   `/rustup/toolchains/<version>-x86_64-unknown-linux-gnu`.
+//! - **The manifest** is verified by atomos's own OpenPGP reader, and only
+//!   then read ([`verified`]): the one way a manifest of Rust's is believed,
+//!   by the CI's toolchain snapshot (`cargo xtask rust verify`, roadmap
+//!   M0.279), which holds a candidate and its release to what it names.
 //!
-//! What a toolchain is for an environment is the version and the digest of
-//! its manifest, which names every byte of it: that is what a build of the
-//! image programs records.
+//! The release programs are built by the one entry, `cargo xtask release
+//! programs` (decision 0318), with the toolchain the workspace's
+//! `rust-toolchain.toml` pins; nothing here fetches or lays one.
 
 use std::collections::BTreeMap;
 use std::time::SystemTime;
 
-use atomos_archive_decoder::{Bounds, Decoder, Xz};
-use atomos_modulekit::rootfs::{Content, Entry};
+use atomos_cargo::configuration::basic_string;
 
-use super::Error;
 use crate::openpgp::{Keyring, verify_detached};
-use crate::run::Download;
-use crate::store::Cache;
 
 /// Where a project releases Rust's toolchain, and the key it signs with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,13 +51,13 @@ pub struct Project<'a> {
 /// Signing Key)", RSA 4096.
 pub const RUST: Project<'static> = Project {
     releases: atomos_oci::bases::RUST_RELEASES,
-    key: include_bytes!("../../data/rust/release-key.asc"),
+    key: include_bytes!("../data/rust/release-key.asc"),
     pin: "53708a784e2f189c735ebaad3b86c082d564855a59f90318d905dcd52b79b7be",
 };
 
 /// The target every program is built for (§3: the GNU target), the one the
 /// workspace's pin may name.
-pub(crate) const TARGET: &str = atomos_toolchain_file::TARGET;
+const TARGET: &str = atomos_toolchain_file::TARGET;
 
 /// The components of a toolchain atomos takes, and the folder each keeps its
 /// files under in its tarball.
@@ -76,25 +66,6 @@ const COMPONENTS: [(&str, &str); 3] = [
     ("rust-std", "rust-std-x86_64-unknown-linux-gnu"),
     ("rustc", "rustc"),
 ];
-
-/// The largest manifest read: one is under a mebibyte.
-const LARGEST_MANIFEST: u64 = 8 << 20;
-
-/// The largest signature read.
-const LARGEST_SIGNATURE: u64 = 64 << 10;
-
-/// The largest component fetched: `rustc`'s is under a hundred mebibytes.
-const LARGEST_COMPONENT: u64 = 512 << 20;
-
-/// The most a toolchain may hold unpacked: one is under a gibibyte.
-const LARGEST_UNPACKED: u64 = 4 << 30;
-
-/// The memory a component's xz may make its decoder take. Rust's release
-/// tarballs name a dictionary of 128 MiB, more than any preset of xz, and
-/// decode in 129 MiB (`xz -lvv` of rust-std 1.100.1, measured 2026-12-24):
-/// twice that dictionary. A release whose tarball asks for more is refused,
-/// naming this bound, rather than decoded in whatever it asks.
-const COMPONENT_MEMORY: u64 = 256 << 20;
 
 /// A component, as a release's manifest names it for the GNU target
 /// ([`atomos_toolchain_file::TARGET`]).
@@ -116,9 +87,8 @@ pub struct Manifest {
     pub components: BTreeMap<String, Component>,
 }
 
-/// A release, as its signed manifest names it whole: what the build of the
-/// image programs takes of it, and what the CI holds a candidate and its
-/// release to -- the toolchain snapshot's candidate, recorded before the
+/// A release, as its signed manifest names it whole: what the CI holds a
+/// candidate and its release to -- the toolchain snapshot's candidate, recorded before the
 /// release and compared with it on its day (roadmap M0.279).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
@@ -156,12 +126,9 @@ pub enum Malformed {
     },
 }
 
-/// Why a release's toolchain was not taken.
+/// Why a release's manifest is not believed.
 #[derive(Debug, thiserror::Error)]
 pub enum Refused {
-    /// Its manifest, or the signature over it, could not be fetched.
-    #[error(transparent)]
-    Unfetched(crate::upstream::Unfetched),
     /// The release key atomos carries does not read, or is not the one it
     /// pins alone.
     #[error("the release key atomos carries: {0}")]
@@ -172,55 +139,13 @@ pub enum Refused {
     /// Its manifest, signed, does not read.
     #[error("its manifest: {0}")]
     Manifest(Malformed),
-    /// The manifest fetched is of another release.
-    #[error("{url} is the manifest of {release}")]
-    Other {
-        /// Where it was fetched from.
-        url: String,
-        /// The release it is of.
-        release: String,
-    },
-    /// Its manifest has no component atomos takes.
-    #[error("its manifest has no {0} for {TARGET}")]
-    Absent(&'static str),
-    /// Its manifest has a component somewhere else than where the project
-    /// releases.
-    #[error("its manifest has {component} at {url}, which is not where the project releases")]
-    Elsewhere {
-        /// The component.
-        component: &'static str,
-        /// Where the manifest has it.
-        url: String,
-    },
-    /// A component could not be had as its manifest names it.
-    #[error("{component}: {why}")]
-    Unheld {
-        /// The component.
-        component: &'static str,
-        /// Why.
-        why: super::Unheld,
-    },
-    /// A component did not unpack.
-    #[error("{component}: {why}")]
-    Unpacked {
-        /// The component.
-        component: &'static str,
-        /// Why.
-        why: super::Unpacked,
-    },
-    /// A file is in two of its components.
-    #[error("{0} is in two of its components")]
-    Twice(String),
-    /// Its components hold no program a build needs.
-    #[error("it holds no {0}")]
-    Incomplete(&'static str),
 }
 
 /// What a release's manifest, `bytes`, says: the version it is of, and the
 /// components of a toolchain for the GNU target
 /// ([`atomos_toolchain_file::TARGET`]). Read only once its signature held; a
-/// component the manifest does not have for the target is not in
-/// the answer, which the caller refuses.
+/// component the manifest does not have for the target is not in the
+/// answer.
 ///
 /// # Errors
 ///
@@ -246,7 +171,7 @@ pub fn read(bytes: &[u8]) -> Result<Manifest, Malformed> {
                 component: component.to_owned(),
             });
         };
-        if !super::sha256_like(sha256) || url.contains(char::is_whitespace) {
+        if !sha256_like(sha256) || url.contains(char::is_whitespace) {
             return Err(Malformed::Component {
                 component: component.to_owned(),
             });
@@ -306,7 +231,7 @@ pub fn artefacts(text: &str) -> BTreeMap<String, String> {
         .into_iter()
         .filter_map(|(table, (available, hash))| {
             match (available.flatten().as_deref(), hash.flatten()) {
-                (Some("true"), Some(hash)) if super::sha256_like(&hash) => Some((table, hash)),
+                (Some("true"), Some(hash)) if sha256_like(&hash) => Some((table, hash)),
                 _ => None,
             }
         })
@@ -332,8 +257,8 @@ fn artefact(header: &str) -> Option<String> {
 
 /// The release a manifest, `manifest`, signed by `signature`, is of,
 /// verified as of `now` against the key `project` carries: the one way a
-/// manifest of Rust's is believed, by the build of the image programs as by
-/// the CI's toolchain snapshot (`cargo xtask rust verify`).
+/// manifest of Rust's is believed, by the CI's toolchain snapshot (`cargo
+/// xtask rust verify`).
 ///
 /// # Errors
 ///
@@ -360,114 +285,6 @@ pub fn verified(
     })
 }
 
-/// A toolchain, fetched and verified.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Toolchain {
-    /// The release it is.
-    pub version: String,
-    /// The SHA-256 of its signed manifest, which names every byte of it.
-    pub manifest: String,
-    /// Its files, by path below its own root: `bin/rustc`, `bin/cargo`,
-    /// `lib/...`.
-    pub files: BTreeMap<String, Entry>,
-}
-
-/// The release `version` of `project`, verified as of `now`: its manifest
-/// held to the key `project` carries, and the components of a toolchain for
-/// the GNU target ([`atomos_toolchain_file::TARGET`]) -- from the blob store
-/// where an earlier build kept them, and else fetched with `download` -- each held to the hash it names.
-///
-/// # Errors
-///
-/// [`Error::Toolchain`], saying which part could not be had or did not hold.
-pub fn fetched(
-    project: &Project<'_>,
-    version: &str,
-    (cache, download): (&Cache, &Download<'_>),
-    now: SystemTime,
-) -> Result<Toolchain, Error> {
-    let refused = |why: Refused| Error::Toolchain {
-        version: version.to_owned(),
-        why,
-    };
-    let (manifest, digest) = manifest(project, version, download, now).map_err(refused)?;
-    let files = components(project, &manifest, (cache, download)).map_err(refused)?;
-    Ok(Toolchain {
-        version: manifest.version,
-        manifest: digest,
-        files,
-    })
-}
-
-/// The manifest of `project`'s release `version`, fetched with `download`
-/// and held as of `now` to the key `project` carries: what it says, and its
-/// SHA-256.
-fn manifest(
-    project: &Project<'_>,
-    version: &str,
-    download: &Download<'_>,
-    now: SystemTime,
-) -> Result<(Manifest, String), Refused> {
-    let at = format!("{}/channel-rust-{version}.toml", project.releases);
-    let fetch = |url: &str, most: u64| download(url, most).map_err(Refused::Unfetched);
-    let manifest = fetch(&at, LARGEST_MANIFEST)?;
-    let signature = fetch(&format!("{at}.asc"), LARGEST_SIGNATURE)?;
-    let release = verified(project, &manifest, &signature, now)?;
-    if release.manifest.version != version {
-        return Err(Refused::Other {
-            url: at,
-            release: release.manifest.version,
-        });
-    }
-    Ok((release.manifest, release.digest))
-}
-
-/// The components of a toolchain `manifest` names, each from the blob store
-/// or fetched with `download` from below `project`'s releases and held to
-/// its hash: their `bin/` and `lib/` one tree, holding `rustc` and `cargo`.
-fn components(
-    project: &Project<'_>,
-    manifest: &Manifest,
-    (cache, download): (&Cache, &Download<'_>),
-) -> Result<BTreeMap<String, Entry>, Refused> {
-    let mut files = BTreeMap::new();
-    let mut left = LARGEST_UNPACKED;
-    for (component, folder) in COMPONENTS {
-        let Some(named) = manifest.components.get(component) else {
-            return Err(Refused::Absent(component));
-        };
-        let below = named
-            .url
-            .strip_prefix(project.releases)
-            .is_some_and(|path| path.starts_with('/') && !path.contains(".."));
-        if !below {
-            return Err(Refused::Elsewhere {
-                component,
-                url: named.url.clone(),
-            });
-        }
-        let bytes = super::held(
-            cache,
-            download,
-            &named.url,
-            &named.sha256,
-            LARGEST_COMPONENT,
-        )
-        .map_err(|why| Refused::Unheld { component, why })?;
-        let outer = format!("{component}-{}-{TARGET}", manifest.version);
-        let unpacked = unpacked(&bytes, (&outer, folder), &mut left)
-            .map_err(|why| Refused::Unpacked { component, why })?;
-        merged(&mut files, unpacked)?;
-    }
-    match ["bin/rustc", "bin/cargo"]
-        .into_iter()
-        .find(|program| !files.contains_key(*program))
-    {
-        Some(program) => Err(Refused::Incomplete(program)),
-        None => Ok(files),
-    }
-}
-
 /// That `signature` is a signature over `manifest` by the key `project`
 /// carries -- the one key in the keyring it is checked against, its file
 /// holding that key alone ([`Keyring::pinned`]) -- as of `now`.
@@ -483,58 +300,12 @@ fn signed(
         .map_err(Refused::Unsigned)
 }
 
-/// Each file of `into` and of `more` once: a directory both hold is one, a
-/// file both hold is refused.
-fn merged(into: &mut BTreeMap<String, Entry>, more: Vec<(String, Entry)>) -> Result<(), Refused> {
-    for (path, entry) in more {
-        match into.get(&path) {
-            Some(held)
-                if matches!(held.content, Content::Directory)
-                    && matches!(entry.content, Content::Directory) => {}
-            Some(_) => return Err(Refused::Twice(path)),
-            None => {
-                into.insert(path, entry);
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The `bin/` and `lib/` of a component's `.tar.xz`, `archive`, whose every
-/// member is under `outer` -- by path below `outer/folder` -- each at most
-/// what `left` leaves, which it takes from.
-fn unpacked(
-    archive: &[u8],
-    (outer, folder): (&str, &str),
-    left: &mut u64,
-) -> Result<Vec<(String, Entry)>, super::Unpacked> {
-    // Its members to what `left` leaves, and a mebibyte for the tar's own
-    // records; a tarball that decodes past them is refused, never cut.
-    let bounds = Bounds {
-        expanded_bytes: left.saturating_add(1 << 20),
-        memory_bytes: COMPONENT_MEMORY,
-    };
-    let xz = Decoder::new(Xz, archive, bounds);
-    let members = super::tarball(xz, outer, left)?;
-    let below = format!("{folder}/");
-    Ok(members
-        .into_iter()
-        .filter_map(|(path, entry)| {
-            let path = path.strip_prefix(&below)?;
-            let kept = ["bin", "lib"]
-                .iter()
-                .any(|top| path == *top || path.starts_with(&format!("{top}/")));
-            kept.then(|| (path.to_owned(), entry))
-        })
-        .collect())
-}
-
 /// The string or the boolean `text`, read as TOML, says for `key` in its
 /// table `[section]` -- the top of the file where `section` is empty -- and
 /// nothing else of TOML: what a release's manifest writes there are `key =
 /// "value"` lines, and a value with a quote or a backslash
 /// in it is none of the ones asked for.
-pub(crate) fn field<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
+fn field<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
     let mut current = "";
     for line in text.lines().map(str::trim) {
         if let Some(header) = line.strip_prefix('[') {
@@ -562,87 +333,41 @@ pub(crate) fn field<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a s
 /// A value of a release's manifest, `value` trimmed, as read: a string, or
 /// a boolean as its word; nothing else of TOML.
 fn value_of(value: &str) -> Option<&str> {
-    super::basic_string(value).or_else(|| ["true", "false"].contains(&value).then_some(value))
+    basic_string(value).or_else(|| ["true", "false"].contains(&value).then_some(value))
+}
+
+/// Whether `word` is a SHA-256 as a manifest writes one: 64 lower-case
+/// hexadecimal digits.
+fn sha256_like(word: &str) -> bool {
+    word.len() == 64
+        && word
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use super::{Malformed, Project, RUST, Refused, artefacts, field, read, signed, verified};
 
-    use atomos_modulekit::rootfs::Entry;
-
-    use super::{
-        Component, Malformed, Manifest, Project, RUST, Refused, artefacts, components, fetched,
-        field, manifest, merged, read, signed, verified,
-    };
-    use crate::programs::tests::{fixture, serving, tar, xz};
-    use crate::store::Cache;
-
-    /// The test toolchain's project: its key, made by `make-fixtures.sh`.
-    fn project(key: &[u8], pin: &str) -> Project<'static> {
-        Project {
-            releases: "https://rust.test/dist",
-            key: Vec::leak(key.to_vec()),
-            pin: String::leak(pin.to_owned()),
-        }
+    /// A fixture of the reader's tests, by its name in `tests/fixtures/rust/`.
+    fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/rust")
+                .join(name),
+        )
+        .expect("a fixture")
     }
 
-    /// The test toolchain's project, as the fixtures sign for it.
+    /// The test toolchain's project, as the fixtures sign for it: its key,
+    /// made by `make-fixtures.sh`.
     fn signing() -> Project<'static> {
         let pin = String::from_utf8(fixture("release-key.pin")).expect("text");
-        project(&fixture("release-key.asc"), pin.trim())
-    }
-
-    /// Every file of the test toolchain's releases, by its address.
-    fn releases() -> BTreeMap<String, Vec<u8>> {
-        let mut files = BTreeMap::new();
-        for name in [
-            "channel-rust-1.100.1.toml",
-            "channel-rust-1.100.1.toml.asc",
-            "channel-rust-1.100.2.toml",
-            "channel-rust-1.100.2.toml.asc",
-            "channel-rust-0.0.0.toml",
-            "channel-rust-0.0.0.toml.asc",
-            "2026-11-27/cargo-1.100.1-x86_64-unknown-linux-gnu.tar.xz",
-            "2026-11-27/rustc-1.100.1-x86_64-unknown-linux-gnu.tar.xz",
-            "2026-11-27/rust-std-1.100.1-x86_64-unknown-linux-gnu.tar.xz",
-        ] {
-            files.insert(
-                format!("https://rust.test/dist/{name}"),
-                fixture(&format!("dist/{name}")),
-            );
+        Project {
+            releases: "https://rust.test/dist",
+            key: Vec::leak(fixture("release-key.asc")),
+            pin: String::leak(pin.trim().to_owned()),
         }
-        files
-    }
-
-    #[test]
-    fn a_release_is_its_signed_manifest_and_the_components_it_names() {
-        let download = serving(releases());
-        let now = std::time::SystemTime::now();
-        let toolchain =
-            fetched(&signing(), "1.100.1", (&Cache::none(), &download), now).expect("the release");
-        assert_eq!(toolchain.version, "1.100.1");
-        assert_eq!(
-            toolchain.manifest,
-            hex::encode(atomos_cryptography::digest::content(&fixture(
-                "dist/channel-rust-1.100.1.toml"
-            )))
-        );
-        let files: Vec<&str> = toolchain.files.keys().map(String::as_str).collect();
-        for held in [
-            "bin/cargo",
-            "bin/rustc",
-            "lib/librustc_driver.so",
-            "lib/rustlib/x86_64-unknown-linux-gnu/lib/libstd.rlib",
-        ] {
-            assert!(files.contains(&held), "{held} in {files:?}");
-        }
-        assert!(
-            files
-                .iter()
-                .all(|path| path.starts_with("bin") || path.starts_with("lib")),
-            "nothing but bin/ and lib/: {files:?}"
-        );
     }
 
     /// Verifies: REQ-CI-15. Technique: equivalence partitioning -- the
@@ -750,201 +475,6 @@ mod tests {
     }
 
     #[test]
-    fn a_manifest_of_another_release_or_key_or_none_is_refused() {
-        let download = serving(releases());
-        let now = std::time::SystemTime::now();
-        let refused = |project: &Project<'_>, version: &str| {
-            manifest(project, version, &download, now).expect_err("refused")
-        };
-        let other = refused(&signing(), "1.100.2");
-        assert_eq!(
-            other.to_string(),
-            "https://rust.test/dist/channel-rust-1.100.2.toml is the manifest of 1.100.1"
-        );
-        assert!(
-            matches!(other, Refused::Other { .. }),
-            "{}",
-            atomos_error::said(&other)
-        );
-        let unversioned = refused(&signing(), "0.0.0");
-        assert!(
-            matches!(
-                &unversioned,
-                Refused::Manifest(Malformed::Unversioned(said)) if said.is_empty()
-            ),
-            "{unversioned}"
-        );
-        let absent = refused(&signing(), "9.9.9");
-        assert!(matches!(absent, Refused::Unfetched(_)), "{absent}");
-        assert!(
-            absent.to_string().contains("channel-rust-9.9.9.toml"),
-            "{absent}"
-        );
-        let rust_s = Project {
-            releases: "https://rust.test/dist",
-            ..RUST
-        };
-        let forged = refused(&rust_s, "1.100.1");
-        assert!(matches!(forged, Refused::Unsigned(_)), "{forged}");
-        let mut unsigned = releases();
-        unsigned.remove("https://rust.test/dist/channel-rust-1.100.1.toml.asc");
-        let download = serving(unsigned);
-        let refused = manifest(&signing(), "1.100.1", &download, now).expect_err("no signature");
-        assert!(
-            matches!(refused, Refused::Unfetched(_))
-                && refused
-                    .to_string()
-                    .contains("channel-rust-1.100.1.toml.asc"),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        let Err(crate::programs::Error::Toolchain { version, why }) =
-            fetched(&signing(), "1.100.1", (&Cache::none(), &download), now)
-        else {
-            panic!("a toolchain without its signature is refused");
-        };
-        assert_eq!(version, "1.100.1");
-        assert!(
-            why.to_string().contains(".asc"),
-            "{}",
-            atomos_error::said(&why)
-        );
-    }
-
-    /// A component's tarball of `files`, below its folders as the Rust
-    /// project's are.
-    fn component(name: &str, folder: &str, files: &[&str]) -> Vec<u8> {
-        let outer = format!("{name}-1.100.1-x86_64-unknown-linux-gnu");
-        let names: Vec<String> = files
-            .iter()
-            .map(|file| format!("{outer}/{folder}/{file}"))
-            .collect();
-        let members: Vec<(&str, u8, &[u8], &str)> = names
-            .iter()
-            .map(|name| (name.as_str(), b'0', &b"x"[..], ""))
-            .collect();
-        xz(&tar(&members))
-    }
-
-    /// A manifest naming `tarballs`, each of a component, at its address
-    /// below the test releases, with its hash.
-    fn naming(tarballs: &[(&str, &[u8])]) -> (Manifest, BTreeMap<String, Vec<u8>>) {
-        let mut served = BTreeMap::new();
-        let mut components = BTreeMap::new();
-        for (name, bytes) in tarballs {
-            let url = format!("https://rust.test/dist/{name}.tar.xz");
-            served.insert(url.clone(), bytes.to_vec());
-            components.insert(
-                (*name).to_owned(),
-                Component {
-                    url,
-                    sha256: hex::encode(atomos_cryptography::digest::content(bytes)),
-                },
-            );
-        }
-        let manifest = Manifest {
-            version: "1.100.1".to_owned(),
-            components,
-        };
-        (manifest, served)
-    }
-
-    #[test]
-    fn components_missing_elsewhere_broken_clashing_or_without_a_program_are_refused() {
-        let cargo = component("cargo", "cargo", &["bin/cargo"]);
-        let rustc = component("rustc", "rustc", &["bin/rustc"]);
-        let std = component(
-            "rust-std",
-            "rust-std-x86_64-unknown-linux-gnu",
-            &["lib/rustlib/libstd.rlib"],
-        );
-        let refused = |tarballs: &[(&str, &[u8])]| {
-            let (manifest, served) = naming(tarballs);
-            components(&signing(), &manifest, (&Cache::none(), &serving(served)))
-                .expect_err("refused")
-        };
-        let absent = refused(&[("rustc", &rustc), ("rust-std", &std)]);
-        assert_eq!(
-            absent.to_string(),
-            "its manifest has no cargo for x86_64-unknown-linux-gnu"
-        );
-        assert!(matches!(absent, Refused::Absent("cargo")), "{absent}");
-        let clashing = component("rustc", "rustc", &["bin/rustc", "bin/cargo"]);
-        let twice = refused(&[("cargo", &cargo), ("rustc", &clashing), ("rust-std", &std)]);
-        assert_eq!(twice.to_string(), "bin/cargo is in two of its components");
-        assert!(
-            matches!(&twice, Refused::Twice(path) if path == "bin/cargo"),
-            "{}",
-            atomos_error::said(&twice)
-        );
-        let without = component("rustc", "rustc", &["lib/librustc_driver.so"]);
-        let incomplete = refused(&[("cargo", &cargo), ("rustc", &without), ("rust-std", &std)]);
-        assert_eq!(incomplete.to_string(), "it holds no bin/rustc");
-        assert!(
-            matches!(incomplete, Refused::Incomplete("bin/rustc")),
-            "{incomplete}"
-        );
-        let broken = refused(&[("cargo", b"not xz"), ("rustc", &rustc), ("rust-std", &std)]);
-        assert!(
-            broken.to_string().starts_with("cargo: it does not read"),
-            "{broken}"
-        );
-        assert!(
-            matches!(
-                broken,
-                Refused::Unpacked {
-                    component: "cargo",
-                    why: crate::programs::Unpacked::Unreadable(_),
-                }
-            ),
-            "{broken}"
-        );
-        let (mut manifest, served) =
-            naming(&[("cargo", &cargo), ("rustc", &rustc), ("rust-std", &std)]);
-        let download = serving(served);
-        for elsewhere in [
-            "https://example.org/cargo.tar.xz",
-            "https://rust.test/dist/../cargo.tar.xz",
-            "https://rust.test/distant/cargo.tar.xz",
-        ] {
-            manifest.components.get_mut("cargo").expect("named").url = elsewhere.to_owned();
-            let refused = components(&signing(), &manifest, (&Cache::none(), &download))
-                .expect_err("not where the project releases");
-            assert_eq!(
-                refused.to_string(),
-                format!(
-                    "its manifest has cargo at {elsewhere}, which is not where the project releases"
-                )
-            );
-            assert!(
-                matches!(&refused, Refused::Elsewhere { component: "cargo", url } if url == elsewhere),
-                "{}",
-                atomos_error::said(&refused)
-            );
-        }
-        manifest.components.get_mut("cargo").expect("named").url =
-            "https://rust.test/dist/rustc.tar.xz".to_owned();
-        let other = components(&signing(), &manifest, (&Cache::none(), &download))
-            .expect_err("another file than its hash names");
-        assert!(
-            other.to_string().contains("has the SHA-256"),
-            "{}",
-            atomos_error::said(&other)
-        );
-        assert!(
-            matches!(
-                other,
-                Refused::Unheld {
-                    component: "cargo",
-                    why: crate::programs::Unheld::Mismatched { .. },
-                }
-            ),
-            "{}",
-            atomos_error::said(&other)
-        );
-    }
-
-    #[test]
     fn a_field_is_a_string_or_a_boolean_under_its_own_table_alone() {
         let text = "manifest-version = \"2\"\ndate = \"2026-11-27\"\n\n[pkg.rust]\nversion = \
                     \"1.100.1 (20ddd0171 2026-11-25)\"\n[[pkg.rust.target.x.components]]\n\
@@ -1042,38 +572,6 @@ mod tests {
             "available, and nowhere"
         );
         assert_eq!(read(b"\xff"), Err(Malformed::NotText));
-    }
-
-    #[test]
-    fn components_share_their_directories_and_never_a_file() {
-        let mut tree = BTreeMap::new();
-        merged(
-            &mut tree,
-            vec![
-                ("lib".to_owned(), Entry::directory(0o755)),
-                ("lib/a".to_owned(), Entry::file("a", 0o644)),
-            ],
-        )
-        .expect("the first");
-        merged(
-            &mut tree,
-            vec![
-                ("lib".to_owned(), Entry::directory(0o755)),
-                ("lib/b".to_owned(), Entry::file("b", 0o644)),
-            ],
-        )
-        .expect("a directory both hold is one");
-        assert_eq!(tree.len(), 3);
-        let twice = merged(
-            &mut tree,
-            vec![("lib/a".to_owned(), Entry::file("c", 0o644))],
-        )
-        .expect_err("a file both hold is refused");
-        assert!(
-            matches!(&twice, Refused::Twice(path) if path == "lib/a"),
-            "{}",
-            atomos_error::said(&twice)
-        );
     }
 
     #[test]

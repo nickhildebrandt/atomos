@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A release's manifest of Rust's toolchain, `channel-rust-<version>.toml`,
-//! as the build of the image programs reads it once its signature held
-//! (§7: every parser boundary): the release it is of, and the address and
+//! as the CI's toolchain snapshot reads it once its signature held (§7:
+//! every parser boundary): the release it is of, and the address and
 //! SHA-256 of each component of a toolchain for the GNU target.
 //!
 //! The reader answers or refuses, never panics, and stops; what it answers
 //! is a release by its whole version and, for each component, an address
-//! without white space and a hash of sixty-four digits -- what the build
-//! fetches by and holds the bytes to. A seed is a manifest as the Rust
+//! without white space and a hash of sixty-four digits. A seed is a manifest as the Rust
 //! project writes one, cut to the parts read, and one of a channel that is
 //! no release.
 //!
@@ -21,11 +20,11 @@
 //! checked before it is read; the reader behind it called directly,
 //! `read`.
 
-use atomos_engine::programs::toolchain;
+use atomos_engine::rust;
 
 fn exercise(data: &[u8]) {
     if let Ok(text) = std::str::from_utf8(data) {
-        for (artefact, hash) in toolchain::artefacts(text) {
+        for (artefact, hash) in rust::artefacts(text) {
             let named = artefact.split_once(' ').is_some_and(|(package, target)| {
                 !package.is_empty() && ["x86_64-unknown-linux-gnu", "*"].contains(&target)
             });
@@ -35,7 +34,7 @@ fn exercise(data: &[u8]) {
             );
         }
     }
-    let Ok(manifest) = toolchain::read(data) else {
+    let Ok(manifest) = rust::read(data) else {
         return;
     };
     assert!(

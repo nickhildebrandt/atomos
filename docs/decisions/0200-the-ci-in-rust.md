@@ -842,3 +842,15 @@ stage's rule C-CRATES-4 holds it: no program a release ships reaches
 `atomos-epoch`, `atomos-cargo-workspace` or `toml`, through whatever crate
 between, where `ci/legacy.sh`'s `check_epoch_unshipped` held the first
 alone.
+
+## Noted 2026-12-28: the image programs' build removed
+
+The pin's reader, `atomos-toolchain-file`, is linked by the driver and
+by the engine's reader of Rust's release manifests (`atomos_engine::rust`,
+which the CI's toolchain snapshot believes a release by) -- no longer by
+"the image programs' build" this record names:
+`atomos_engine::programs::build` was removed (decision 0318, the block
+onerelease, roadmap M2.36). Cargo's configuration, which the amendment
+above names the image programs' build reading in `atomos-cargo`, is read
+there by the `deps` stage and the lint stage's rule of the processor
+alone. The rest of this record stands.
