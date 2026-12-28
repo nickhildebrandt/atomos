@@ -970,7 +970,12 @@ mod tests {
                 &task(ManualTask::Pin),
                 (&pictured.path().join("manual"), target.path()),
                 &output,
-                (&registry, &nothing, &nothing, &crate::pdf_lab::Lab::pinned()),
+                (
+                    &registry,
+                    &nothing,
+                    &nothing,
+                    &crate::pdf_lab::Lab::pinned(),
+                ),
             )
         };
         pin().expect("pinned");

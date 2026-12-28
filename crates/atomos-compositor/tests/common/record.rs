@@ -14,11 +14,8 @@ use atomos_syscall::fs::{MemfdFlags, SealFlags};
 /// seals.
 pub(crate) fn holding(byte: u8) -> File {
     let record = File::from(
-        atomos_syscall::fs::memfd_create(
-            c"atomos-compositor-lock",
-            MemfdFlags::ALLOW_SEALING,
-        )
-        .expect("a memfd"),
+        atomos_syscall::fs::memfd_create(c"atomos-compositor-lock", MemfdFlags::ALLOW_SEALING)
+            .expect("a memfd"),
     );
     record.write_all_at(&[byte], 0).expect("written");
     atomos_syscall::fs::fcntl_add_seals(
