@@ -44,7 +44,9 @@ use atomos_ingress_definition::protected::{CARDS, DIRECTORY, FILE};
 use super::stopped::asking::{self, Child, Signal, Stop, Stops};
 use super::stopped::serving::{self, Runs};
 use super::stopped::{self, Stopped};
-use super::units::{Ended, Held, Kea, Process, Told, Units, cursor_in, machine_s_unit};
+use super::units::{
+    Ended, Held, Kea, Process, Told, Units, cursor_in, machine_s_unit, queued, upholding,
+};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
 use crate::answer::{Running, failed, output_within, talk_to};
 use crate::probe::itself;
@@ -536,7 +538,12 @@ impl Units for Machine {
             };
             let shown = properties(
                 unit,
-                &["MainPID", "InvocationID", "InactiveExitTimestampMonotonic"],
+                &[
+                    "MainPID",
+                    "InvocationID",
+                    "InactiveExitTimestampMonotonic",
+                    "Job",
+                ],
             )?;
             let pid = shown.get("MainPID").cloned().unwrap_or_default();
             if pid.is_empty() || pid == "0" {
@@ -551,6 +558,7 @@ impl Units for Machine {
                         .and_then(|value| value.parse().ok())
                         .unwrap_or_default(),
                     sockets: bound(&sockets_of(&pid))?,
+                    job: queued(&shown),
                 },
             );
         }
@@ -652,6 +660,13 @@ impl Units for Machine {
     fn card(&mut self, socket: &str) -> Option<(String, u32)> {
         let index = atomos_ingress::xdp::ports::card(Path::new(INTERFACES), socket)?;
         Some((named(index)?, index))
+    }
+
+    fn upheld(&mut self, interface: &str) -> Result<Option<BTreeSet<String>>, String> {
+        Ok(upholding(&properties(
+            &atomos_ingress_definition::units::device(interface),
+            &["ActiveState", "Upholds"],
+        )?))
     }
 
     fn unplug(&mut self, interface: &str) -> Result<(), String> {
