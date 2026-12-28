@@ -336,12 +336,16 @@ fn a_way_out_is_a_consumer_network_with_an_address_of_its_own() {
     assert!(out("lte").is_some());
     assert_eq!(out("dsl"), None);
     assert_eq!(out("lan"), None);
+    // Handed on as written, never escaped twice (tsvkinded1's review, finding 5).
+    let escaped = "a\\\\b\tconsumer\t192.0.2.2/24\t-\texposed\t-\tpci\\t0\t-\t-\t-\n";
+    let handed = super::way_out(escaped, "a\\\\b").expect("networks");
+    assert_eq!(handed.as_deref(), Some(escaped.trim_end()));
     // A line of another form is said by its number, never passed over.
     let refused =
         super::way_out(&format!("{networks}lan\tprovider\n"), "fibre").expect_err("no network");
     assert_eq!(
         atomos_error::said(&*refused),
-        "line 4 has no column `address`: write it, a tab before it"
+        "line 4, column 13 has no column `address`: write it, a tab before it"
     );
 }
 
@@ -1109,7 +1113,7 @@ fn the_networks_beside_it_are_those_its_neighbours_run_and_a_wrong_line_is_said(
     let refused = super::run_beside(std::slice::from_ref(&neighbour)).expect_err("a wrong line");
     assert_eq!(
         refused.to_string(),
-        "db2: its networks, line 3 has no column `vlan`: write it, a tab before it"
+        "db2: its networks, line 3, column 18 has no column `vlan`: write it, a tab before it"
     );
 }
 
