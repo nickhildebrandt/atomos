@@ -257,9 +257,9 @@ messages! {
     };
 
     /// How full a pool is.
-    POOL_ROOM = Message {
+    POOL_ROOM_READ = Message {
         id: 0x9149_bd85_1cda_4039_865c_1eb4_0ca6_9ed1,
-        name: "pool-room",
+        name: "pool-room-read",
         subject: "How full a pool is",
         explanation: "The watch over the pool's room says how full its root dataset is.",
         remedy: "Nothing.",
