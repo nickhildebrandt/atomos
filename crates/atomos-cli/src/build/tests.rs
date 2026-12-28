@@ -276,6 +276,47 @@ fn every_program_in(at: &std::path::Path) -> std::path::PathBuf {
     )
 }
 
+/// Verifies: REQ-CONFIG-712. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_build_for_a_test_of_a_machine_with_a_network_on_no_socket_is_refused_before_it() {
+    // The table: a build for a test or of what ships, by a machine with
+    // a network left to its installer or with every one bound. Refused
+    // only where both hold: its test would not boot it, as no card is
+    // known to carry the network.
+    use crate::program::Wanted;
+    let assembled = |machine: &str| {
+        atomos_config::recommended::machine(
+            "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: \
+             lan\n    internet: none\nmachines:\n  - name: gw\n    instances: one\n",
+            "gw",
+            machine,
+        )
+        .expect("it assembles")
+    };
+    let pool = "pools:\n  - name: data\n    disks: 1\n    datasets:\n      \
+                - name: srv\n        path: /srv\n";
+    let mut left = assembled(&format!("networks:\n  - network: lan\n{pool}"));
+    crate::machine::bound("gw.yaml", &mut left, None).expect("left to its installer");
+    let mut bound = assembled(&format!(
+        "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n{pool}"
+    ));
+    crate::machine::bound("gw.yaml", &mut bound, None).expect("bound by its own socket");
+    let refused = super::unbound_refused(Wanted::ATest, ("gw.yaml", &left))
+        .expect_err("its test would not boot it");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(
+        said.starts_with(
+            "gw.yaml: the network lan is bound to no socket -- on the machine its installer \
+             binds it -- and a test boots a machine only with each network on the card or \
+             radio that carries it, so it would not boot this one"
+        ),
+        "{said}"
+    );
+    assert!(super::unbound_refused(Wanted::WhatShips, ("gw.yaml", &left)).is_ok());
+    assert!(super::unbound_refused(Wanted::ATest, ("gw.yaml", &bound)).is_ok());
+    assert!(super::unbound_refused(Wanted::WhatShips, ("gw.yaml", &bound)).is_ok());
+}
+
 /// The programs [`super::shipped_programs`] reads for `config`, each
 /// handed as `/bin/true` in the directory `--programs` names: by name,
 /// with the place and the mode its module lays it with.
