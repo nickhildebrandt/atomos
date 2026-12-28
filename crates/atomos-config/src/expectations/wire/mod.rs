@@ -520,6 +520,11 @@ fn check(check: &Check) -> Vec<String> {
     match check {
         Check::FileEquals { path, content } => two("file-equals", path, content),
         Check::FileContains { path, needle } => two("file-contains", path, needle),
+        Check::MountOption {
+            point,
+            kind,
+            option,
+        } => three("mount-option", point, kind, option),
         Check::MemoryAvailable { bytes, at_least } => {
             two("memory-available", &bytes.to_string(), bound(*at_least))
         }

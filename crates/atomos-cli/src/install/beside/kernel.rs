@@ -207,6 +207,7 @@ mod tests {
             options: Vec::new(),
             kind: "vfat".to_owned(),
             source: "/dev/sda1".into(),
+            file_system_options: vec!["rw".to_owned()],
         }
     }
 

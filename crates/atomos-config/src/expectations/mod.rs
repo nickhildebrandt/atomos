@@ -77,7 +77,10 @@ use crate::schema::Config;
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::firewall::Port;
 
-pub use desktop::SCREEN_COMMAND_LINE;
+pub use desktop::{
+    CONTROL_GROUP_FILE_SYSTEM, CONTROL_GROUP_HIERARCHY, DESKTOP_COMMAND_LINE,
+    FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION, UNMAPPED_CONSOLES,
+};
 pub use engines::{ENGINE_UNIT, engines};
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
@@ -307,6 +310,20 @@ pub enum Check {
     ArcLimits {
         /// The file cache's share of the memory, in per cent.
         share: u8,
+    },
+    /// The file system of `kind` seen at `point` -- the last mount the
+    /// kernel's mount table names there -- has `option` among its own
+    /// options, its superblock's, the word whole (`atomos_mounts`'s one
+    /// parser of the table, on the daemon's side): asked of the mount and
+    /// not of the table's text, which a volume's place or label could make
+    /// hold.
+    MountOption {
+        /// Where the file system is mounted.
+        point: String,
+        /// Its type, as the table names it: `cgroup2`.
+        kind: String,
+        /// The option: `favordynmods`.
+        option: String,
     },
     /// The file exists and contains this substring.
     FileContains {

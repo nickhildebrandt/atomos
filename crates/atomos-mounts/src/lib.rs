@@ -2,7 +2,8 @@
 
 //! The kernel's mount table, `/proc/self/mountinfo` (`proc_pid_mountinfo(5)`),
 //! read by one pure parser: each mount's device, where it is mounted, its
-//! options, its file system's type and its source.
+//! options, its file system's type, its source and its file system's own
+//! options.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -62,6 +63,13 @@ pub struct Mount {
     /// lossily, and one that acts on it -- the central search's feed, which
     /// grants a home dataset by its name -- compares it byte for byte.
     pub source: std::ffi::OsString,
+    /// Its file system's own options, its superblock's rather than the
+    /// mount's, as the file system shows them: `rw`, and for the control
+    /// group hierarchy `nsdelegate`, `favordynmods`,
+    /// `memory_recursiveprot` -- what every mount of the same file system
+    /// shares, whoever mounted it. Empty where the line ends before them,
+    /// which no kernel writes.
+    pub file_system_options: Vec<String>,
 }
 
 /// Why the mount table was not read.
@@ -173,6 +181,14 @@ fn mount(line: &[u8], number: usize) -> Result<Mount, Error> {
         "its file system's type is not text",
     )?;
     let source = std::ffi::OsString::from_vec(unescaped(field("it ends before its source")?));
+    let file_system_options = match fields.next() {
+        Some(written) => text(written, "its file system's options are not text")?
+            .split(',')
+            .filter(|option| !option.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        None => Vec::new(),
+    };
     if device.is_empty()
         || root.as_os_str().is_empty()
         || point.as_os_str().is_empty()
@@ -188,7 +204,25 @@ fn mount(line: &[u8], number: usize) -> Result<Mount, Error> {
         options: options.split(',').map(str::to_owned).collect(),
         kind,
         source,
+        file_system_options,
     })
+}
+
+/// The file system's own options of the mount of `kind` that is seen at
+/// `point`: the last one the table names there, the one mounted over every
+/// other -- or none where nothing of `kind` is mounted there.
+#[must_use]
+pub fn file_system_options<'a>(
+    table: &'a [Mount],
+    point: &Path,
+    kind: &str,
+) -> Option<&'a [String]> {
+    table
+        .iter()
+        .rev()
+        .find(|mount| mount.point == point)
+        .filter(|mount| mount.kind == kind)
+        .map(|mount| mount.file_system_options.as_slice())
 }
 
 /// A field as the kernel writes it: a space, a tab, a newline and a
@@ -226,7 +260,7 @@ mod tests {
 
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
-    use super::{Error, Mount, read, table, table_at};
+    use super::{Error, Mount, file_system_options, read, table, table_at};
 
     #[test]
     fn a_table_is_read_mount_by_mount_with_its_optional_fields_passed_over() {
@@ -244,6 +278,7 @@ mod tests {
                     options: vec!["rw".to_owned(), "relatime".to_owned()],
                     kind: "btrfs".to_owned(),
                     source: "/dev/nvme0n1p2".into(),
+                    file_system_options: vec!["rw".to_owned()],
                 },
                 Mount {
                     id: 30,
@@ -253,9 +288,53 @@ mod tests {
                     options: vec!["rw".to_owned(), "nosuid".to_owned()],
                     kind: "vfat".to_owned(),
                     source: "/dev/sdb1".into(),
+                    file_system_options: vec!["rw".to_owned()],
                 },
             ]
         );
+    }
+
+    #[test]
+    fn the_file_system_s_options_are_the_last_field_and_the_mount_s_kept_apart() {
+        let written = b"29 22 0:26 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:4 - \
+                        cgroup2 cgroup2 rw,nsdelegate,favordynmods,memory_recursiveprot\n";
+        let mounts = read(written).expect("a table");
+        assert_eq!(
+            mounts[0].file_system_options,
+            ["rw", "nsdelegate", "favordynmods", "memory_recursiveprot"]
+        );
+        assert_eq!(
+            mounts[0].options,
+            ["rw", "nosuid", "nodev", "noexec", "relatime"]
+        );
+        let unended = read(b"22 1 0:5 / / rw - btrfs x\n").expect("a table");
+        assert_eq!(unended[0].file_system_options, Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_options_at_a_place_are_those_of_the_mount_seen_there_of_its_kind() {
+        // A volume whose source and place both name the option is not the
+        // hierarchy; a mount over the hierarchy hides it.
+        let written = b"29 22 0:26 / /sys/fs/cgroup rw shared:4 - cgroup2 cgroup2 rw,nsdelegate\n\
+                        40 22 8:17 / /media/,favordynmods rw - vfat ,favordynmods rw,favordynmods\n";
+        let table = read(written).expect("a table");
+        let hierarchy = Path::new("/sys/fs/cgroup");
+        assert_eq!(
+            file_system_options(&table, hierarchy, "cgroup2"),
+            Some(["rw".to_owned(), "nsdelegate".to_owned()].as_slice())
+        );
+        assert_eq!(file_system_options(&table, hierarchy, "tmpfs"), None);
+        assert_eq!(
+            file_system_options(&table, Path::new("/sys/fs"), "cgroup2"),
+            None
+        );
+        let covered = [
+            written.as_slice(),
+            b"41 29 0:27 / /sys/fs/cgroup rw - tmpfs tmpfs rw,favordynmods\n",
+        ]
+        .concat();
+        let table = read(&covered).expect("a table");
+        assert_eq!(file_system_options(&table, hierarchy, "cgroup2"), None);
     }
 
     #[test]
