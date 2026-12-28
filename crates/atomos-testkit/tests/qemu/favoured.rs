@@ -51,7 +51,7 @@ fn holds_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> bool {
     let mut fs = disk_guest(parts, GUEST);
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
         .expect("busybox in the guest");
-    let line = format!("console=ttyS0 panic=1 loglevel=4 {}", words.join(" "));
+    let line = format!("console=ttyS0 panic=1 loglevel=6 {}", words.join(" "));
     let uki = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
     std::fs::create_dir_all(at).expect("a directory for the boot");
     let disk = vm_disk(at, &uki, Vec::new());
