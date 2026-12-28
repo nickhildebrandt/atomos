@@ -67,6 +67,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, RwLock};
 
+use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_keyring::configuration::{self, Configuration};
@@ -254,6 +255,8 @@ fn main() -> ExitCode {
         early: Path::new(early::SOCKET),
         tpm: &sealed::on_this_machine,
     };
+    // The table beside the profiles, and the bus NetworkManager asks on.
+    let answering = (Path::new(TABLE), SYSTEM_BUS);
     let held = configured(Path::new(configuration::FILE)).and_then(|periods| {
         open(
             arguments.first().map(String::as_str),
@@ -262,16 +265,15 @@ fn main() -> ExitCode {
             &mut systemd,
         )
         .and_then(|opening| match opening {
-            Opening::Opened(vault, entries) => {
-                answer(vault, entries, periods, kept_in.as_deref(), &mut systemd)
-                    .and_then(|(vault, status)| hold(&Secrets::Open(vault), &status, &mut systemd))
-            }
+            Opening::Opened(vault, entries) => answer(vault, entries, periods, kept_in.as_deref())
+                .and_then(|(vault, status)| {
+                    hold(&Secrets::Open(vault), &status, answering, &mut systemd)
+                }),
             Opening::Degraded(cause) => degraded(
                 &cause,
                 (Path::new(keep::SOCKET), Path::new(state::MEASURED)),
-                &mut systemd,
             )
-            .and_then(|status| hold(&Secrets::Shut(cause), &status, &mut systemd)),
+            .and_then(|status| hold(&Secrets::Shut(cause), &status, answering, &mut systemd)),
         })
     });
     let Err(failure) = held;
@@ -424,17 +426,14 @@ fn outcome(opened: Result<(Vault, usize), Failure>) -> Result<Opening, Failure> 
 /// The keyring where the vault did not open, for `cause` (Q-499, roadmap
 /// M7.34): the alarm said, at the critical priority on the console and in
 /// the journal; the mark at `measured` left where the cause is the
-/// machine's measured state, for the vault's gate; then up, and ready,
-/// answering whoever hands it something to keep at `keeping` with a typed
-/// "not opened" -- NetworkManager is answered so as it is held -- and
+/// machine's measured state, for the vault's gate; then up -- and, once
+/// [`hold`] says so, ready --, answering whoever hands it something to
+/// keep at `keeping` with a typed "not opened" -- NetworkManager is
+/// answered so as it is held -- and
 /// giving nothing: no socket gives a credential, so that a unit that starts
 /// without one is given its default, and one that needs it is not started.
-/// What its status says now.
-fn degraded(
-    cause: &Cause,
-    (keeping, measured): (&Path, &Path),
-    systemd: &mut dyn Supervisor,
-) -> Result<String, Failure> {
+/// What its status says now, which [`hold`] says ready with.
+fn degraded(cause: &Cause, (keeping, measured): (&Path, &Path)) -> Result<String, Failure> {
     say!(Priority::Critical, "{}", state::alarm(Held::Vault, cause));
     if cause.is_measured_state_changed() {
         std::fs::write(measured, b"").map_err(|error| Failure::Mark(measured.to_owned(), error))?;
@@ -446,7 +445,6 @@ fn degraded(
     );
     let why = cause.to_string();
     std::thread::spawn(move || keep::refuse(keeping, why));
-    systemd.tell(&format!("READY=1\nSTATUS={status}"));
     Ok(status)
 }
 
@@ -720,15 +718,14 @@ fn early_given(
 }
 
 /// Opens the device vault in `kept_in` -- or in memory, where
-/// there is none -- and makes the sockets that give and keep its entries,
-/// then says it is ready: the vault, and what the keyring's status says now.
-/// What it issues lasts, and is watched, as `periods` say.
+/// there is none -- and makes the sockets that give and keep its entries:
+/// the vault, and what the keyring's status says now, which [`hold`] says
+/// ready with. What it issues lasts, and is watched, as `periods` say.
 fn answer(
     vault: Vault,
     entries: usize,
     periods: Periods,
     kept_in: Option<&Path>,
-    systemd: &mut dyn Supervisor,
 ) -> Result<(Arc<Vault>, String), Failure> {
     let place = place(kept_in, on_a_pool);
     let (mut kept, opened) = Kept::open(
@@ -788,7 +785,6 @@ fn answer(
     };
     std::thread::spawn(move || give::serve(&giving, &giver));
     std::thread::spawn(move || keep::serve(&keeping, &keeper));
-    systemd.tell(&format!("READY=1\nSTATUS={open}"));
     Ok((vault, open))
 }
 
@@ -839,18 +835,24 @@ fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
 }
 
 /// Holds the secrets -- the open vault, or the cause it did not open --
-/// until systemd stops the keyring, answering NetworkManager for the
-/// secrets the table beside its profiles names for as long as the system
-/// bus is there -- or, where there is no table, nobody. An agent that ended
-/// is warned of once, with what answers NetworkManager again: the machine
-/// started anew, whose keyring opens the vault as at every boot. What gives
-/// and keeps answers on.
+/// until systemd stops the keyring: says it is ready, its status `open`,
+/// then answers NetworkManager for the secrets the table at `table` names
+/// beside its profiles for as long as the bus at `bus` is there -- or,
+/// where there is no table, nobody. The readiness comes first and waits
+/// for nothing of the agent's: where the TPM opens the vault the keyring
+/// is ready before `sysinit.target`, and the system bus comes after it
+/// (decision 0032 as amended 2026-12-28). An agent that ended is warned of
+/// once, with what answers NetworkManager again: the machine started anew,
+/// whose keyring opens the vault as at every boot. What gives and keeps
+/// answers on.
 fn hold(
     secrets: &Secrets,
     open: &str,
+    (table, bus): (&Path, &str),
     systemd: &mut dyn Supervisor,
 ) -> Result<Infallible, Failure> {
-    let table = match std::fs::read_to_string(TABLE) {
+    systemd.tell(&format!("READY=1\nSTATUS={open}"));
+    let table = match std::fs::read_to_string(table) {
         Ok(text) => secrets::read(&text)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
         Err(error) => return Err(Failure::Table(error)),
@@ -864,7 +866,7 @@ fn hold(
     }
     if !table.is_empty() {
         networkmanager::agent(
-            None,
+            Some(bus),
             secrets.clone(),
             table,
             open,
@@ -896,7 +898,7 @@ mod tests {
     use super::{
         ASKED, Configuration, Failure, Opening, Periods, Systemd, Ways, asked, by_passphrase,
         by_the_handed, configured, degraded, early_at_boot, early_given, early_giving,
-        early_unlocked, hand_over, open, opened, opened_by, outcome, place, tables,
+        early_unlocked, hand_over, hold, open, opened, opened_by, outcome, place, tables,
     };
 
     /// A directory of the test's own, shallow (§5d rule 31): the program's
@@ -1906,12 +1908,7 @@ mod tests {
         use atomos_keyring::keep;
         let at = directory();
         let (keeping, measured) = (at.path().join("keep"), at.path().join("measured"));
-        let status = degraded(
-            &Cause::NoCredential,
-            (&keeping, &measured),
-            &mut Systemd::default(),
-        )
-        .expect("up");
+        let status = degraded(&Cause::NoCredential, (&keeping, &measured)).expect("up");
         assert!(
             status.contains(&Cause::NoCredential.to_string()),
             "{status}"
@@ -1927,13 +1924,12 @@ mod tests {
         );
         let changed = Cause::MeasuredStateChanged("PCR 7".to_owned());
         let again = at.path().join("keep-again");
-        degraded(&changed, (&again, &measured), &mut Systemd::default()).expect("up");
+        degraded(&changed, (&again, &measured)).expect("up");
         assert!(measured.is_file(), "the mark of the measured state");
         assert!(matches!(
             degraded(
                 &Cause::NoCredential,
-                (&at.path().join("absent/keep"), &measured),
-                &mut Systemd::default()
+                (&at.path().join("absent/keep"), &measured)
             ),
             Err(Failure::Socket(..))
         ));
@@ -1943,10 +1939,79 @@ mod tests {
                 (
                     &at.path().join("keep-third"),
                     &at.path().join("absent/measured")
-                ),
-                &mut Systemd::default()
+                )
             ),
             Err(Failure::Mark(..))
         ));
+    }
+
+    /// Verifies: REQ-VAULT-351. Technique: scenario -- the keyring held
+    /// before the system bus is there, as where the TPM opens the vault
+    /// before `sysinit.target`, the bus and NetworkManager coming after it.
+    /// Oracle: `sd_notify(3)` -- `READY=1` on the unit's notify socket with
+    /// no bus anywhere, then the status NetworkManager's taking of the
+    /// keyring sets.
+    #[test]
+    fn the_keyring_is_ready_before_the_bus_its_agent_waits_for_is_there() {
+        use atomos_keyring::networkmanager::Secrets;
+        use atomos_namespace::{ReverseDomainName, Standard};
+        use atomos_testkit::bus::{Bus, Service, answer};
+        let at = directory();
+        let table = at.path().join("secrets");
+        std::fs::write(
+            &table,
+            "0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff\toffice\t802-11-wireless-security\tpsk\toffice-wlan\n",
+        )
+        .expect("the table beside the profiles");
+        let socket = at.path().join("run/dbus/bus");
+        let address = atomos_dbus::address::Address::of_socket(&socket).to_string();
+        let notify = at.path().join("notify");
+        let told = std::os::unix::net::UnixDatagram::bind(&notify).expect("a notify socket");
+        let heard = || {
+            let mut said = [0_u8; 512];
+            let read =
+                atomos_cryptography::tls::Uninterrupted::new(&told, Timeout::Answer.duration())
+                    .received(|socket| socket.recv(&mut said))
+                    .expect("told");
+            String::from_utf8_lossy(&said[..read]).into_owned()
+        };
+        {
+            let notify = notify.to_str().expect("a path of text").to_owned();
+            std::thread::spawn(move || {
+                let mut systemd = Systemd {
+                    socket: Some(notify),
+                    watchdog: None,
+                };
+                hold(
+                    &Secrets::Shut(Cause::NoCredential),
+                    "The vault did not open",
+                    (&table, &address),
+                    &mut systemd,
+                )
+            });
+        }
+        // Ready, with no bus there and its directory not made yet.
+        assert_eq!(heard(), "READY=1\nSTATUS=The vault did not open");
+        assert!(!socket.parent().expect("its directory").exists());
+        // The bus comes after it, and NetworkManager on it: the agent,
+        // waiting, connects and is taken.
+        std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");
+        let network_manager = "org.freedesktop.NetworkManager";
+        let bus = Bus::at(
+            &socket,
+            atomos_testkit::bus::Configuration::system().owning(network_manager),
+        );
+        let _network_manager = Service::start(
+            &bus,
+            &[ReverseDomainName::standard(
+                Standard::FreeDesktop,
+                network_manager,
+            )],
+            |call| vec![answer(call, Vec::new())],
+        );
+        assert_eq!(
+            heard(),
+            "STATUS=The vault did not open; NetworkManager asks it for its networks' secrets"
+        );
     }
 }
