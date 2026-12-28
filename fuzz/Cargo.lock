@@ -173,8 +173,10 @@ dependencies = [
  "atomos-archive-manager-model",
  "atomos-archive-methods",
  "atomos-archive-read",
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-error",
+ "atomos-output",
  "atomos-syscall",
  "atomos-version",
 ]
@@ -616,6 +618,7 @@ dependencies = [
 name = "atomos-confinement"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-journal",
  "atomos-syscall",
@@ -1100,9 +1103,11 @@ dependencies = [
 name = "atomos-files-thumbnailer"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-files-model",
  "atomos-metadata",
+ "atomos-output",
  "atomos-version",
  "png",
  "zune-jpeg",
@@ -2505,11 +2510,13 @@ dependencies = [
 name = "atomos-picture-loader"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-budget",
  "atomos-colour",
  "atomos-confinement",
  "atomos-jpeg",
  "atomos-metadata",
+ "atomos-output",
  "atomos-picture",
  "atomos-resample",
  "atomos-syscall",
