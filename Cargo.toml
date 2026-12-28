@@ -228,6 +228,8 @@ members = [
     "crates/atomos-secret-patterns",
     "crates/atomos-dns",
     "crates/atomos-unbound-control",
+    "crates/atomos-trusted-list",
+    "crates/atomos-calendar",
     "crates/atomos-hardware-harness",
     "crates/atomos-qr",
     "crates/atomos-microphones",
@@ -558,6 +560,7 @@ atomos-budget = { path = "crates/atomos-budget", version = "0.1.0" }
 atomos-bus = { path = "crates/atomos-bus", version = "0.1.0" }
 atomos-bus-policy = { path = "crates/atomos-bus-policy", version = "0.1.0" }
 atomos-cache = { path = "crates/atomos-cache", version = "0.1.0" }
+atomos-calendar = { path = "crates/atomos-calendar", version = "0.1.0" }
 atomos-cargo = { path = "crates/atomos-cargo", version = "0.1.0" }
 atomos-cargo-workspace = { path = "crates/atomos-cargo-workspace", version = "0.1.0" }
 atomos-ccitt = { path = "crates/atomos-ccitt", version = "0.1.0" }

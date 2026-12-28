@@ -65,6 +65,9 @@ atomos-backup-moment = { workspace = true }
 # never the bus's program.
 atomos-bus-policy = { workspace = true }
 atomos-cache = { workspace = true }
+# The one day count of the calendar, which a moment is written and read by
+# (`moment`), to the year a SystemTime reaches.
+atomos-calendar = { workspace = true }
 # The workspace's `.cargo/config.toml`, what of it reaches the image
 # programs' compile, read by the one reader of Cargo's configuration, which
 # the CI's deps stage holds every such file to.
@@ -203,10 +206,6 @@ atomos-yaml = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
-# The calendar a moment is written and read by (`moment`): the workspace's
-# one library of time (decision 0107), in the engine as in the CI's driver
-# (decision 0200, roadmap M0.296).
-jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
@@ -244,6 +243,10 @@ atomos-testkit = { workspace = true }
 # Indexes, packages and tarballs compressed as Debian and the upstreams
 # compress them.
 flate2 = { workspace = true }
+# The oracle a moment's text is held to: RFC 3339 read by the workspace's
+# one library of time (decision 0107), apart from the day count.
+jiff = { workspace = true }
+# And the xz they compress with.
 liblzma = { workspace = true }
 # The order of a build's steps is a property of any graph of them, not of the
 # few a fixture shows (Q-106).

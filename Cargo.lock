@@ -202,6 +202,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-calendar",
  "atomos-crc",
  "atomos-error",
  "atomos-testkit",
@@ -478,6 +479,14 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-calendar"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
@@ -1541,6 +1550,7 @@ dependencies = [
  "atomos-brake",
  "atomos-bus-policy",
  "atomos-cache",
+ "atomos-calendar",
  "atomos-cargo",
  "atomos-catalogue",
  "atomos-composition",
@@ -4759,6 +4769,7 @@ version = "0.1.0"
 name = "atomos-textdomain"
 version = "0.1.0"
 dependencies = [
+ "atomos-calendar",
  "atomos-error",
  "atomos-testkit",
  "jiff",
@@ -4859,6 +4870,20 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "tempfile",
+]
+
+[[package]]
+name = "atomos-trusted-list"
+version = "0.1.0"
+dependencies = [
+ "atomos-calendar",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-xml",
+ "hex",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
