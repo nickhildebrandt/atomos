@@ -116,6 +116,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-app-id"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-app-profile"
+version = "0.1.0"
+dependencies = [
+ "atomos-app-id",
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-text-location",
+ "atomos-yaml",
+ "proptest",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
@@ -165,6 +190,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-programs",
  "atomos-syscall-process",
@@ -184,6 +210,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-encoder",
  "atomos-archive-read",
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-error",
  "atomos-matching",
@@ -424,6 +451,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-namespace",
  "atomos-programs",
@@ -459,6 +487,7 @@ dependencies = [
 name = "atomos-calculator-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-error",
  "atomos-gettext",
@@ -486,6 +515,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-layout",
  "atomos-microphones",
  "atomos-namespace",
  "atomos-qr",
@@ -508,6 +538,7 @@ dependencies = [
 name = "atomos-camera-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
@@ -612,6 +643,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "atomos-activation",
+ "atomos-app-id",
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-bluetooth",
@@ -632,6 +664,7 @@ dependencies = [
  "atomos-error",
  "atomos-example-operation",
  "atomos-feeds",
+ "atomos-frametrace",
  "atomos-hardware",
  "atomos-hardware-harness",
  "atomos-https",
@@ -736,6 +769,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-namespace",
  "atomos-palette",
@@ -806,6 +840,7 @@ dependencies = [
 name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -882,6 +917,7 @@ dependencies = [
 name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-bus",
  "atomos-bus-policy",
  "atomos-compositor-interface",
@@ -1080,6 +1116,7 @@ dependencies = [
 name = "atomos-console-host"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-console-model",
  "atomos-dbus",
  "atomos-error",
@@ -1102,6 +1139,7 @@ dependencies = [
 name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-namespace",
  "atomos-systemd-client",
  "atomos-testkit",
@@ -1187,19 +1225,25 @@ name = "atomos-desktop-kit"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-motion",
+ "atomos-mounts",
  "atomos-namespace",
  "atomos-palette",
  "atomos-programs",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
+ "atomos-wayland-protocols",
  "futures-channel",
  "gio",
  "glib",
@@ -1215,18 +1259,26 @@ name = "atomos-desktop-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-arguments",
+ "atomos-cryptography",
+ "atomos-debian",
  "atomos-desktop-entry",
  "atomos-desktop-kit",
+ "atomos-display-scale",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-palette",
- "atomos-peer",
+ "atomos-png",
+ "atomos-portal-interface",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-version",
  "atomos-xml",
  "gtk4",
+ "hex",
  "libadwaita",
  "proptest",
  "tempfile",
@@ -1367,6 +1419,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-json",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-scanner-interface",
  "atomos-syscall-process",
@@ -1385,6 +1438,7 @@ dependencies = [
 name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
  "atomos-testkit",
@@ -1495,6 +1549,7 @@ dependencies = [
  "atomos-json",
  "atomos-kernel-modules",
  "atomos-keyring",
+ "atomos-mime",
  "atomos-modulekit",
  "atomos-namespace",
  "atomos-objects",
@@ -1671,6 +1726,7 @@ dependencies = [
  "atomos-files-thumbnailer",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-mounts",
  "atomos-namespace",
@@ -1681,6 +1737,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-trash",
  "gio",
  "gio-unix",
  "glib",
@@ -1695,9 +1752,9 @@ dependencies = [
 name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-backup-moment",
  "atomos-confinement",
- "atomos-desktop-entry",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -1705,6 +1762,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-trash",
  "jiff",
  "proptest",
  "tempfile",
@@ -1939,6 +1997,7 @@ dependencies = [
 name = "atomos-hardware-harness"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-archive",
  "atomos-archive-read",
  "atomos-cryptography",
@@ -2346,6 +2405,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-layout"
+version = "0.1.0"
+dependencies = [
+ "atomos-motion",
+ "atomos-testkit",
+ "proptest",
+]
+
+[[package]]
 name = "atomos-lease-names"
 version = "0.1.0"
 dependencies = [
@@ -2557,8 +2625,14 @@ dependencies = [
 name = "atomos-metadata"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
  "atomos-png",
  "atomos-testkit",
+ "atomos-text-location",
+ "atomos-xml",
+ "hex",
+ "jiff",
  "proptest",
  "thiserror",
 ]
@@ -2620,6 +2694,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-mime"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-text-location",
+ "atomos-xml",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
@@ -2644,9 +2731,12 @@ name = "atomos-modules"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-app-id",
+ "atomos-app-profile",
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
+ "atomos-arguments",
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-brake",
@@ -2904,6 +2994,7 @@ dependencies = [
 name = "atomos-notifications"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-dbus",
  "atomos-directories",
  "atomos-error",
@@ -3164,6 +3255,7 @@ name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-app-id",
  "atomos-error",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -3177,6 +3269,7 @@ dependencies = [
 name = "atomos-permissions"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-error",
  "atomos-peer",
  "atomos-systemd-client",
@@ -3373,24 +3466,30 @@ dependencies = [
 name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-dbus",
- "atomos-desktop-entry",
  "atomos-directories",
  "atomos-error",
  "atomos-journal",
+ "atomos-mounts",
  "atomos-namespace",
  "atomos-palette",
  "atomos-peer",
+ "atomos-portal-interface",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-trash",
  "atomos-version",
- "hex",
  "jiff",
  "proptest",
  "tempfile",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-portal-interface"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-power"
@@ -3897,6 +3996,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-scene"
+version = "0.1.0"
+dependencies = [
+ "atomos-display-scale",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-search"
 version = "0.1.0"
 dependencies = [
@@ -4019,6 +4128,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-semantics"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-serving"
 version = "0.1.0"
 dependencies = [
@@ -4125,6 +4245,7 @@ name = "atomos-shell"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
@@ -4136,6 +4257,7 @@ dependencies = [
  "atomos-notifications",
  "atomos-palette",
  "atomos-peer",
+ "atomos-programs",
  "atomos-settingsd",
  "atomos-shell-interface",
  "atomos-shell-model",
@@ -4217,6 +4339,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-layout",
  "atomos-microphones",
  "atomos-namespace",
  "atomos-sound-recorder-model",
@@ -4237,6 +4360,7 @@ dependencies = [
 name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -4358,6 +4482,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-syscall-process",
  "atomos-system-monitor-model",
@@ -4374,6 +4499,7 @@ name = "atomos-system-monitor-model"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -4398,6 +4524,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-json",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-picture",
  "atomos-picture-loader",
@@ -4424,11 +4551,13 @@ dependencies = [
 name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
  "atomos-json",
  "atomos-matching",
  "atomos-namespace",
+ "atomos-picture",
  "atomos-png",
  "atomos-pulseaudio",
  "atomos-testkit",
@@ -4561,6 +4690,7 @@ dependencies = [
  "atomos-error",
  "atomos-escl-simulator",
  "atomos-etcd",
+ "atomos-frametrace",
  "atomos-hardware",
  "atomos-http",
  "atomos-https",
@@ -4661,6 +4791,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-text"
+version = "0.1.0"
+dependencies = [
+ "harfrust",
+ "icu_properties",
+ "unicode-bidi",
+ "unicode-ident",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "atomos-text-editor"
 version = "0.1.0"
 dependencies = [
@@ -4670,6 +4811,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-layout",
  "atomos-matching",
  "atomos-namespace",
  "atomos-shell-interface",
@@ -4691,6 +4833,7 @@ dependencies = [
 name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-json",
  "atomos-matching",
@@ -4797,6 +4940,22 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "hex",
+]
+
+[[package]]
+name = "atomos-trash"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-entry",
+ "atomos-error",
+ "atomos-mounts",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "jiff",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -4964,6 +5123,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-view"
+version = "0.1.0"
+dependencies = [
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-wake"
 version = "0.1.0"
 dependencies = [
@@ -4999,6 +5168,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-motion",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -5061,6 +5231,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-json",
+ "atomos-layout",
  "atomos-namespace",
  "atomos-places",
  "atomos-shell-interface",
@@ -5081,6 +5252,7 @@ dependencies = [
 name = "atomos-weather-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-forecasts-interface",
  "atomos-gettext",
@@ -5577,6 +5749,17 @@ dependencies = [
  "block-buffer",
  "const-oid",
  "crypto-common",
+]
+
+[[package]]
+name = "displaydoc"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -6346,6 +6529,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "harfrust"
+version = "0.16.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d29463af2039b1bd7ccf60cb9f11fafbfe14b18ab6fb1790dab57aba456e155f"
+dependencies = [
+ "bitflags",
+ "bytemuck",
+ "read-fonts",
+ "smallvec",
+ "yoke",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6411,6 +6607,69 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17"
 dependencies = [
  "typenum",
+]
+
+[[package]]
+name = "icu_collections"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe090a42a0d3140fed8c63263ed1fecc02422cb2f4bfe55cd8de2de1b8e105dd"
+dependencies = [
+ "displaydoc",
+ "potential_utf",
+ "utf8_iter",
+ "yoke",
+ "zerofrom",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_locale_core"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "25d29b57c17c6528d0dc4c2141cfa2d08200465acb537a3909c8b9b8a4a984c0"
+dependencies = [
+ "displaydoc",
+ "litemap",
+ "tinystr",
+ "writeable",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_properties"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ea83d991c56158f7cf898bf86436c1dfe7c07ee82fe88951f2695c9f37a379f"
+dependencies = [
+ "displaydoc",
+ "icu_collections",
+ "icu_locale_core",
+ "icu_properties_data",
+ "icu_provider",
+ "zerotrie",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_properties_data"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b98f29af82d02b163fe50161388350e743bb3107cc8e8c2f7314cb505faddfcf"
+
+[[package]]
+name = "icu_provider"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "413099315636c588ee8f011190b329b971a09a8fae9d157e01dcae8379468514"
+dependencies = [
+ "displaydoc",
+ "icu_locale_core",
+ "writeable",
+ "yoke",
+ "zerofrom",
+ "zerotrie",
+ "zerovec",
 ]
 
 [[package]]
@@ -6659,6 +6918,12 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "litemap"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "lock_api"
@@ -7233,6 +7498,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "potential_utf"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661"
+dependencies = [
+ "zerovec",
+]
+
+[[package]]
 name = "precomputed-hash"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7792,6 +8066,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinystr"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a"
+dependencies = [
+ "displaydoc",
+ "zerovec",
+]
+
+[[package]]
 name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7966,6 +8250,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
 
 [[package]]
+name = "unicode-bidi"
+version = "0.3.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8010,6 +8300,21 @@ name = "utf8-zero"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
+
+[[package]]
+name = "utf8_iter"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af3bd9d3e571c26fcce9d033b87ea5ab061b8d2ffe9b7a5675d810d68f03edf0"
+dependencies = [
+ "utf_types",
+]
+
+[[package]]
+name = "utf_types"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "vcpkg"
@@ -8249,6 +8554,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "writeable"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
 name = "xcursor"
 version = "0.3.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8352,6 +8663,39 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "zerotrie"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ea269c3bd32f0a32c321907a2ae912ba6f4649bb0fc764a15627e99a7095a3f"
+dependencies = [
+ "displaydoc",
+ "yoke",
+ "zerofrom",
+]
+
+[[package]]
+name = "zerovec"
+version = "0.11.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f58a2799cfe9a1670c7ea8edbd52ef8edb93cb37a7f83bf31ba9e35d9dae6a40"
+dependencies = [
+ "yoke",
+ "zerofrom",
+ "zerovec-derive",
+]
+
+[[package]]
+name = "zerovec-derive"
+version = "0.11.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]

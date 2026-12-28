@@ -7,7 +7,7 @@
 
 use std::any::{Any, type_name};
 use std::fmt;
-use std::hash::{BuildHasher, RandomState};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::marker::PhantomData;
 
 /// A handle to a model of type `T`, valid with the runtime that made it.
@@ -133,6 +133,10 @@ struct Slot {
     type_path: &'static str,
 }
 
+/// The identities runtimes have taken in this process: each new one takes
+/// the next, so that a handle is never taken for another runtime's.
+static IDENTITIES: AtomicU64 = AtomicU64::new(0);
+
 /// The models of one runtime. They live as long as the runtime: a model is
 /// emptied or filled again, never taken away, so that no handle outlives
 /// its model.
@@ -160,15 +164,15 @@ impl Models {
     /// No models, with an identity of their own.
     pub(crate) fn new() -> Self {
         Self {
-            identity: RandomState::new().hash_one(()),
+            identity: IDENTITIES.fetch_add(1, Ordering::Relaxed),
             slots: Vec::new(),
         }
     }
 
     /// The runtime's identity, by which its handles -- of models and of
-    /// nodes -- are known as its own: a number drawn at random for each
-    /// runtime, which no later runtime takes over as it could an address,
-    /// and which two runtimes share by a chance of one in 2^64.
+    /// nodes -- are known as its own: the next number of the process's one
+    /// count ([`IDENTITIES`]), which no later runtime takes over as it could
+    /// an address, and which no two runtimes of the process share.
     pub(crate) fn identity(&self) -> u64 {
         self.identity
     }

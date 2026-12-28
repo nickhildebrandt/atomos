@@ -1013,7 +1013,7 @@ mod tests {
         // reader, which finds no EXIF in noughts.
         assert!(matches!(
             answered(fake(&[], vec![(longest.clone(), Vec::new())])),
-            Err(Stop::Failed(Error::Metadata(_)))
+            Err(Stop::Failed(Error::Metadata))
         ));
         longest.push(0);
         assert!(matches!(
