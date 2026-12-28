@@ -57,6 +57,10 @@ impl Sandbox for Installs {
     fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
         Some(&common::sandboxes::StandIn)
     }
+
+    fn downloads(&self) -> Option<&dyn atomos_modulekit::download::Downloads> {
+        Some(&common::sandboxes::Months)
+    }
 }
 
 /// The plan of the configuration `config`, named `name`, whose files are
@@ -67,8 +71,10 @@ fn plan_of(
     sources: &Sources,
 ) -> atomos_engine::plan::Plan {
     let registry = atomos_modules::registry().expect("it registers");
-    let auxiliary = atomos_engine::plan::gather(config, &registry, sources, &Generated::default())
-        .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+    let mut auxiliary =
+        atomos_engine::plan::gather(config, &registry, sources, &Generated::default())
+            .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+    common::faces_pinned_in(&mut auxiliary);
     atomos_engine::plan::derive(config, &registry, &auxiliary)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)))
 }
