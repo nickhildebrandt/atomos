@@ -749,7 +749,7 @@ Operands:
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
-                              or 'release-signature'
+                              'release-signature', or 'release-signer'
 
 Exit status:
  0  if what was asked was done and holds
@@ -1262,7 +1262,7 @@ Operands:
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
-                              or 'release-signature'
+                              'release-signature', or 'release-signer'
 
 Exit status:
  0  if what was asked was done and holds
@@ -2852,7 +2852,7 @@ Operands:
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
-                              or 'release-signature'
+                              'release-signature', or 'release-signer'
 
 Exit status:
  0  if what was asked was done and holds
@@ -4273,15 +4273,21 @@ Do the release's steps its machines' units start
       --help                  display this help and exit
 
 Commands:
-  request                     Hand the release build to the signer and verify
-                              its answer
-  sign                        Sign the release build a request hands over
+  request                     Ask the owner to sign the release build, and lay
+                              out what he signed
 
 ==> cargo xtask __release request <==
-Usage: cargo xtask __release request [OPTION]... REVISION BUILD EXCHANGE
-Hand the release build to the signer and verify its answer
+Usage: cargo xtask __release request [OPTION]... REVISION BUILD OUTBOX
+Ask the owner to sign the release build, and lay out what he signed
 
-      --keys=DIRECTORY        the directory of the release key's public halves
+The release build checked and held to the publication's precondition, its
+request written into OUTBOX for the owner to carry to his signing computer,
+where atomos-release-signer answers it; run again, the answer he carried back
+verified and the signed release laid out whole beside it, to be copied to
+ordinary web space as it is. Status 2: attested and held; 4: asked, and not
+answered yet.
+
+      --keys=DIRECTORY        the directory of the release key's public half
                               (the repository's docs/ where not named)
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
@@ -4290,29 +4296,15 @@ Hand the release build to the signer and verify its answer
 Operands:
   REVISION                    the commit the release build is of
   BUILD                       the release build's directory
-  EXCHANGE                    the directory the signer's unit watches
+  OUTBOX                      the directory the request is written to and its
+                              answer carried back into
 
 Exit status:
  0  if what was asked was done and holds
  1  if it failed, or what was asked does not hold
  2  if it passed in part: every failure classified and said, or something held, unmet or unreadable
  3  if the command line is wrong; nothing was done
-
-==> cargo xtask __release sign <==
-Usage: cargo xtask __release sign [OPTION]... EXCHANGE
-Sign the release build a request hands over
-
-  -v, --verbose               say everything every step logs, between the steps
-      --json                  answer as one JSON document on standard output
-      --help                  display this help and exit
-
-Operands:
-  EXCHANGE                    the directory the request is in
-
-Exit status:
- 0  if what was asked was done and holds
- 1  if it failed, or what was asked does not hold
- 3  if the command line is wrong; nothing was done
+ 4  if it is not whole: a check did not run, or something was found that a person must look at
 
 ==> cargo xtask __sandbox <==
 Usage: cargo xtask __sandbox [OPTION]... WORK [COMMAND]...
@@ -4368,7 +4360,7 @@ Operands:
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
-                              or 'release-signature'
+                              'release-signature', or 'release-signer'
 
 Exit status:
  0  if what was asked was done and holds
@@ -4401,7 +4393,7 @@ Operands:
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
-                              or 'release-signature'
+                              'release-signature', or 'release-signer'
 
 Exit status:
  0  if what was asked was done and holds
