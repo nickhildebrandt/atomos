@@ -2178,6 +2178,7 @@ can test.
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; and the one FNV-1a, of 64 and of 128 bits, a non-cryptographic hash the cache epochs, a cache root's file, a USB device's mark and a test's directory are named by |
 | `atomos-monotonic` | The one monotonic clock a wait is counted on (§5d rule 28): the time a wait that asks again until a bound reads, and the pauses it takes, through one seam -- the kernel's monotonic clock and a sleep in a program, a clock only its pauses move in a test, so that the test holds the bound by its cause (§5d rule 45) |
 | `atomos-erasure` | The erasure code of atomos's S3: a Cauchy Reed-Solomon code over GF(2^8) in its XOR form, systematic, its first parity the exclusive or and its parity shards stable as more are added, each codec recorded per blob, in safe Rust, of the libraries on thiserror alone |
+| `atomos-fnmatch` | The one matcher of shell patterns in atomos: whether a name matches a pattern as the GNU C library's fnmatch(3) decides it, with its flags for paths, escapes and a leading period, in steps bounded by the lengths, never exponential; what the presets, dpkg's filters, kmod's aliases, the sysctl globs, Cargo's members and the CI's lists are matched with |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no entity of its own and no document type but one the caller names, whose internal subset declares element types and attribute lists alone, every element and every refusal at its line and column; and the escaping it is written with |
@@ -2404,8 +2405,10 @@ inherited from the workspace, each by the crate it is:
   program (§5d rule 4) -- on `atomos-etcd`, the one reader of a cluster's
   etcd, which a server of a cluster's restart into a version is admitted by
   (roadmap M5.244), on `atomos-update-interface`, the grammar its manifest
-  is written in, and on `atomos-journal`. It runs on the target,
-  as the units of the `updates` module ask it (decision 0067).
+  is written in, on `atomos-fnmatch`, the one matcher of shell patterns,
+  which systemd-boot's `default` is matched by once read as systemd-boot
+  reads it (roadmap M0.560), and on `atomos-journal`. It runs on the
+  target, as the units of the `updates` module ask it (decision 0067).
   `atomos-update-interface` depends on nothing of this project, on `hex`
   alone: a name of the project's, a version as a build writes one and a
   SHA-256 in hexadecimal, read once for the updater and `atomos-rollout`
@@ -4144,8 +4147,28 @@ inherited from the workspace, each by the crate it is:
   they saw, so that what halts a rollout is decided in one place, the
   same for one machine as for a fleet; nothing on a machine links it
   ([decision 0359](docs/decisions/0359-the-wave-plan-as-data.md)).
+<<<<<<< HEAD
 - `atomos-epoch` depends on `atomos-cargo-workspace`, which reads the
   workspace for it, on `atomos-cargo`, which reads the resolved features
+||||||| parent of 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
+- `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
+=======
+- `atomos-fnmatch` depends on nothing of this project: the one matcher of
+  shell patterns (§5d rule 28; roadmap M0.560) -- whether a name matches a
+  pattern as the GNU C library's `fnmatch(3)` decides it, with the flags
+  atomos uses: `FNM_PATHNAME` for paths, `FNM_NOESCAPE` where a backslash
+  is a character, `FNM_PERIOD` where a hidden name must be named. A leaf,
+  so that systemd's presets, dpkg's filters, kmod's aliases, the sysctl
+  globs, the hardening claims, Cargo's members and the CI's lists are
+  matched by one reading, the driver's as the product's (§5a), and none
+  matches a pattern by a copy of its own; systemd-boot's `default`, whose
+  grammar has no complement and no class, is read as systemd-boot reads
+  it into the shell pattern of the same meaning and matched by it too. A
+  grammar of another's that is no shell pattern stays its owner's:
+  EditorConfig's, Git's `**` across names, OpenSSH's host patterns and
+  the settings portal's namespaces.
+- `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
+>>>>>>> 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), on `atomos-cryptography`, whose one framed SHA-256 an
   epoch is (decision 0007: an epoch is part of every key a result is kept
@@ -4164,6 +4187,7 @@ inherited from the workspace, each by the crate it is:
   may link a SHA-256 (sharedleaves' question to the owner on decision
   0261 §5).
 - `atomos-cargo` depends on nothing of this project but `atomos-tsv`, the
+<<<<<<< HEAD
   one reader of tab-separated values, and `atomos-crc`, whose FNV-1a names
   the lock and the manifests the resolved features were written from,
   leaves too (roadmap M0.296): the one reader and writer of the resolved
@@ -4171,6 +4195,31 @@ inherited from the workspace, each by the crate it is:
   which a cargo recipe's effective features are read with too -- what the
   cache epochs read the features with, and what the CI's driver, shipping
   nothing, writes them with (`cargo xtask features`). It is also the one
+||||||| parent of 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
+  one reader of tab-separated values, and `atomos-crc`, whose FNV-1a names
+  the lock and the manifests the resolved features were written from,
+  leaves too (roadmap M0.296): the workspace's one reader of a manifest and
+  of a `Cargo.lock`, the one reader and writer of the resolved features and
+  the one reader of `cargo tree`'s answer they are made of, which a cargo
+  recipe's effective features are read with too -- what the cache epochs
+  read the workspace with, and what the CI's driver, shipping nothing,
+  reads a fold's locks with (`cargo xtask fold locks`, [decision
+  0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
+  resolved features with (`cargo xtask features`). It is also the one
+=======
+  one reader of tab-separated values, `atomos-crc`, whose FNV-1a names the
+  lock and the manifests the resolved features were written from, and
+  `atomos-fnmatch`, the one matcher of shell patterns a member's name is
+  matched by, leaves too (roadmap M0.296, M0.560): the workspace's one
+  reader of a manifest and of a `Cargo.lock`, the one reader and writer of
+  the resolved features and the one reader of `cargo tree`'s answer they
+  are made of, which a cargo recipe's effective features are read with
+  too -- what the cache epochs read the workspace with, and what the CI's
+  driver, shipping nothing, reads a fold's locks with (`cargo xtask fold
+  locks`, [decision
+  0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
+  resolved features with (`cargo xtask features`). It is also the one
+>>>>>>> 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
   reader of Cargo's configuration, its module `configuration`, an
   allow-list of the keys the repository uses, which `atomos-ci`'s deps
   stage holds every such file of the index to (decision 0149) and
@@ -5072,9 +5121,17 @@ project's programs: `atomos-syscall-process` (a process's own calls),
 `atomos-directories` (a person's directories, the XDG Base Directory
 places among them), `atomos-error` (an error said whole,
 and a JSON parser's fault, behind its `serde_json` feature), `atomos-cargo`
+<<<<<<< HEAD
 (Cargo's files a shipped program reads), `atomos-cargo-workspace` (a
 manifest, the lock and the members), `atomos-crc` (the one CRC-32 and FNV-1a), `atomos-tsv` (every table of tab-separated
 values), `atomos-output`, `atomos-debian`, `atomos-dns`,
+||||||| parent of 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
+(Cargo's files), `atomos-crc` (the one CRC-32 and FNV-1a), `atomos-tsv` (every table of tab-separated
+values), `atomos-output`, `atomos-debian`, `atomos-dns`,
+=======
+(Cargo's files), `atomos-crc` (the one CRC-32 and FNV-1a), `atomos-tsv` (every table of tab-separated
+values), `atomos-fnmatch` (the one matcher of shell patterns, roadmap M0.560), `atomos-output`, `atomos-debian`, `atomos-dns`,
+>>>>>>> 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
 `atomos-toolchain-file`, `atomos-epoch`, and `atomos-intake`, a leaf of
 the same kind the driver links (roadmap M24.9); the calendar is `jiff`'s,
 the workspace's one library of time. A leaf that is wanted and

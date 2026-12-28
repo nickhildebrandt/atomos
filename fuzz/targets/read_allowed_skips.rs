@@ -10,7 +10,7 @@
 //!
 //! Checksums: none.
 
-use atomos_ci::skips::{Allowed, matches};
+use atomos_ci::skips::Allowed;
 
 /// One run: the input as the list, and as reasons to judge by it.
 fn exercise(data: &[u8]) {
@@ -22,8 +22,9 @@ fn exercise(data: &[u8]) {
                 if let Some((pattern, _)) = line.split_once('\t')
                     && !pattern.contains(['*', '?', '[', '\\'])
                     && !pattern.starts_with('#')
+                    && !line.trim().is_empty()
                 {
-                    assert!(matches(pattern, pattern), "{pattern:?}");
+                    assert!(allowed.why(pattern).is_some(), "{pattern:?}");
                 }
             }
         }

@@ -200,6 +200,7 @@ members = [
     "crates/atomos-erasure",
     "crates/atomos-hardware-admission-interface",
     "crates/atomos-test-workspaces",
+    "crates/atomos-fnmatch",
     "crates/atomos-png",
     "crates/atomos-accounts",
     "crates/atomos-access",
@@ -683,6 +684,7 @@ atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-migrate = { path = "crates/atomos-migrate", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
 atomos-erasure = { path = "crates/atomos-erasure", version = "0.1.0" }
+atomos-fnmatch = { path = "crates/atomos-fnmatch", version = "0.1.0" }
 atomos-connection-table = { path = "crates/atomos-connection-table", version = "0.1.0" }
 atomos-monotonic = { path = "crates/atomos-monotonic", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }

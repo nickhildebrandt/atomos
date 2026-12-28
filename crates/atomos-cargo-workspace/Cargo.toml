@@ -20,6 +20,9 @@ kind = "own"
 # A directory that cannot be read, said by the one error of reading one
 # that the resolved features' inputs and the cache epochs share.
 atomos-cargo = { workspace = true }
+# A member's name pattern matched by the one matcher of shell patterns, as
+# Cargo's glob reads it without escapes.
+atomos-fnmatch = { workspace = true }
 thiserror = { workspace = true }
 # TOML read as Cargo itself reads it, the document keeping the place of
 # every key and value (decision 0200's amendment): the one reading beneath

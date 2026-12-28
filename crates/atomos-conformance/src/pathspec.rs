@@ -7,6 +7,8 @@
 //! driver that lists what a place names and for the rules' own tests that
 //! hold their cases to their places.
 
+use atomos_fnmatch::Flags;
+
 /// One step of a pathspec's path: a name, or a glob's pattern for one, or
 /// any number of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,15 +22,11 @@ enum Step<'a> {
 }
 
 /// Whether `pattern` -- of `*`, any run of bytes, and `?`, any one, the rest
-/// as written -- takes all of `name`.
+/// as written -- takes all of `name`: Git's `wildmatch` within one name,
+/// which is `fnmatch(3)`'s for the forms the driver writes ([`steps`]
+/// refuses a set and an escape).
 fn matches(pattern: &[u8], name: &[u8]) -> bool {
-    match pattern.split_first() {
-        None => name.is_empty(),
-        Some((b'*', rest)) => (0..=name.len()).any(|at| matches(rest, &name[at..])),
-        Some((&byte, rest)) => name
-            .split_first()
-            .is_some_and(|(&first, after)| (byte == b'?' || byte == first) && matches(rest, after)),
-    }
+    atomos_fnmatch::matches_bytes(pattern, name, Flags::NONE)
 }
 
 /// The steps of `place`, a pathspec of those the driver writes: a path,
