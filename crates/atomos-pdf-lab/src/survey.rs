@@ -33,7 +33,9 @@ use std::sync::{Mutex, PoisonError};
 use atomos_archive_decoder::{Decoder, Gzip};
 use atomos_oci::fetch::{Fetcher, Scheduler};
 
-use crate::manifest::{Digest, Entry, Gate, Listing, Manifest, Packing, Source, order_key};
+use crate::manifest::{
+    Digest, Entry, Gate, Listing, Manifest, Packing, Source, is_pdf_name, order_key,
+};
 use crate::store::{ASKING, MOST_ARCHIVE_BYTES, unpacking};
 
 /// How many files are the fuzz targets' seeds.
@@ -166,11 +168,6 @@ fn escaped(path: &str) -> String {
             }
         })
         .collect()
-}
-
-/// Whether `name` is a PDF file's, by its suffix.
-fn is_pdf(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".pdf")
 }
 
 /// The bytes at `url`, at most `most`, for `source`.
@@ -327,7 +324,7 @@ fn listed(
     match &source.listing {
         Listing::Tree(path) => {
             let (owner, repository) = github(source, "tree")?;
-            Ok(tree(source, path, &is_pdf, fetcher, hosts)?
+            Ok(tree(source, path, &is_pdf_name, fetcher, hosts)?
                 .into_iter()
                 .map(|(name, inside, bytes)| Listed {
                     name,
@@ -362,7 +359,7 @@ fn listed(
         }
         Listing::Archive(url) => {
             let packing = Packing::of(url).unwrap_or(Packing::TarGz);
-            Ok(members(source, url, packing, fetcher, &is_pdf)?
+            Ok(members(source, url, packing, fetcher, &is_pdf_name)?
                 .into_iter()
                 .map(|(member, bytes)| Listed {
                     name: member.clone(),
@@ -376,6 +373,7 @@ fn listed(
             let named = hayro(source, kind, fetcher, hosts)?;
             Ok(fetch_each(named, unfetched))
         }
+        Listing::Files(files) => Ok(fetch_each(files.clone(), unfetched)),
     }
 }
 
