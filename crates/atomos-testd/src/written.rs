@@ -211,7 +211,7 @@ fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
         })
         .collect();
     if undeclared.is_empty() {
-        Answer::Ok
+        Answer::Ok(crate::answer::content(written))
     } else {
         let said: Vec<String> = undeclared
             .iter()
