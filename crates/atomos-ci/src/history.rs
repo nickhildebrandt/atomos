@@ -93,7 +93,9 @@ pub(crate) const DIRECTORY: &str = "atomos-ci";
 pub const HEADER: &str = "# columns:\twhen\ttier\ttree\tseconds\tresult\tname\tprocessor\twork\t\
                           load-start\tload-end";
 
-/// What a row writes in a field that says nothing of its run.
+/// What a row writes in a field that says nothing of its run -- and the
+/// one word for a tree no run named, which is no tree's: two runs of it
+/// are never one tree's (decision 0358), whoever wrote them.
 pub const UNSAID: &str = "-";
 
 /// What a file moved aside is named after: its own name, this, and its
@@ -333,6 +335,21 @@ pub fn without_case(name: &[u8]) -> &[u8] {
             (!case.is_empty() && !case.contains(&b']')).then_some(&name[..bracket])
         })
         .unwrap_or(name)
+}
+
+/// `at` in whole seconds since the epoch, as a row's `when` says it:
+/// nought for a moment before the epoch.
+#[must_use]
+pub fn seconds(at: std::time::SystemTime) -> u64 {
+    at.duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// The `when` of a row of a run that ended at `at`: its [`seconds`], as
+/// every row of every history writes it.
+#[must_use]
+pub fn when(at: std::time::SystemTime) -> String {
+    seconds(at).to_string()
 }
 
 /// The rows of a history's text, in order: its [`fields`].
@@ -605,7 +622,7 @@ mod tests {
 
     use super::{
         ATTEMPTS, Error, HEADER, LEFT_BEHIND, Load, Places, Row, UNSAID, append, begun_anew,
-        fields, of_the_form, read, read_file, rows, without_case,
+        fields, of_the_form, read, read_file, rows, seconds, when, without_case,
     };
 
     /// The text of a history of the one form whose rows are `lines`: its
@@ -659,6 +676,20 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-777. Technique: partition. Oracle: specification.
+    /// Technique: boundary -- a moment before the epoch, the epoch, a
+    /// second after it, and a moment between two seconds. Oracle: the
+    /// `when` every row writes, whole seconds since the epoch, nought
+    /// before it.
+    #[test]
+    fn a_row_s_end_is_written_in_whole_seconds_since_the_epoch() {
+        let epoch = std::time::UNIX_EPOCH;
+        let second = std::time::Duration::from_secs(1);
+        assert_eq!(seconds(epoch - second), 0);
+        assert_eq!(seconds(epoch), 0);
+        assert_eq!(when(epoch + second), "1");
+        assert_eq!(when(epoch + second + second / 2), "1");
+    }
+
     #[test]
     fn a_name_without_its_case_is_the_test_it_is_a_run_of() {
         for (name, test) in [

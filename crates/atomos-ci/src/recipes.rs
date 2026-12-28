@@ -299,14 +299,10 @@ fn built(atomos: &Path, project: &Path, shared: &Path) -> (String, Result<(), Er
 /// The run of `seconds` written down in `history` under `tier`, as every
 /// run of the stages is.
 fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
-    let when = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
     let row = Row {
-        when: when.to_string(),
+        when: history::when(std::time::SystemTime::now()),
         tier: tier.to_owned(),
-        tree: tree(std::env::var(crate::inputs::TREE).ok()),
+        tree: crate::inputs::handed(std::env::var(crate::inputs::TREE).ok()),
         seconds,
         result: "ok".to_owned(),
         name: NAME.to_owned(),
@@ -317,15 +313,6 @@ fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
         load: None,
     };
     history::append(history, &row).map_err(Error::Unkept)
-}
-
-/// The tree the run gates, as the driver named it to the stages
-/// (`named`, [`crate::inputs::TREE`]), the one name every time of the run is
-/// kept under: `-`, no tree's, outside the driver.
-fn tree(named: Option<String>) -> String {
-    named
-        .filter(|named| !named.is_empty())
-        .unwrap_or_else(|| crate::judge::UNKNOWN_TREE.to_owned())
 }
 
 /// The store in `shared` held to the entries [`warm`] wrote down: one more,
@@ -439,8 +426,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Error, differences, entries, held, laid, listed, main, panicked, projects, read, tree,
-        unmade, unread, warm,
+        Error, differences, entries, held, laid, listed, main, panicked, projects, read, unmade,
+        unread, warm,
     };
 
     fn scratch() -> tempfile::TempDir {
@@ -714,15 +701,6 @@ mod tests {
                 store.display()
             ))
         );
-    }
-
-    #[test]
-    fn a_run_is_kept_on_the_tree_the_driver_named() {
-        // Technique: partition -- a name, none, an empty one. Oracle: the
-        // history's rows, which say the driver's name, and `-` outside it.
-        assert_eq!(tree(Some("4b825dc6".to_owned())), "4b825dc6");
-        assert_eq!(tree(None), "-");
-        assert_eq!(tree(Some(String::new())), "-");
     }
 
     #[test]
