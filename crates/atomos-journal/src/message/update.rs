@@ -1179,4 +1179,119 @@ messages! {
         remedy: "See why the ESP or the TPM's clock could not be had.",
         finding: None,
     };
+
+    /// The boot's check of the version's networks was asked wrongly.
+    UPDATE_NETWORKS_MISASKED = Message {
+        id: 0xf729_5932_2ec1_4389_a661_10ee_28d6_416c,
+        name: "update-networks-misasked",
+        subject: "The boot's check of the version's networks was asked wrongly",
+        explanation: "The boot's check of the version's own administration \
+                      and update networks is asked by its unit with each \
+                      network and its profile's uuid, `<network>:<uuid>`, \
+                      apart by commas. It was asked with none, or with \
+                      words that are no such pair -- the entry says which \
+                      --, and checked nothing.",
+        remedy: "The unit is written by the build from the machine's \
+                 configuration: where it asks wrongly, report the entry \
+                 with the configuration's networks.",
+        finding: None,
+    };
+
+    /// NetworkManager could not be asked for the version's networks, and the boot's check fails.
+    UPDATE_NETWORKS_UNASKED = Message {
+        id: 0x53e8_4ba9_2c7b_465c_9d05_52d5_ccb6_058e,
+        name: "update-networks-unasked",
+        subject: "NetworkManager could not be asked for the version's networks, and the boot's \
+                  check fails",
+        explanation: "The boot's check of the version's own networks asks \
+                      NetworkManager on the system bus of each network's \
+                      profile and device. The bus or NetworkManager could \
+                      not be asked -- the entry says what failed --, so the \
+                      check fails, and a version on trial falls back.",
+        remedy: "Read NetworkManager's entries and the bus's just before \
+                 this one: a NetworkManager that did not start is the \
+                 version's fault, as the check judges it.",
+        finding: None,
+    };
+
+    /// A network of the version is brought up, or being brought up, on its card.
+    UPDATE_NETWORK_UP = Message {
+        id: 0xef90_bfbd_72ba_4b07_8b11_2197_46a8_c752,
+        name: "update-network-up",
+        subject: "A network of the version is brought up, or being brought up, on its card",
+        explanation: "The boot's check of the version's own networks found \
+                      NetworkManager bringing up the network's profile on \
+                      its card, or finished: the entry says which, and the \
+                      state NetworkManager says where it has not finished \
+                      within the check's patience -- waiting for an answer \
+                      on the network, no fault of the version's.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A network of the version is not brought up, a fault of the version or its configuration.
+    UPDATE_NETWORK_FAULTED = Message {
+        id: 0xb5c5_1284_d4d6_4a03_bcc6_6405_92c1_c1fe,
+        name: "update-network-faulted",
+        subject: "A network of the version is not brought up, a fault of the version or its \
+                  configuration",
+        explanation: "The boot's check of the version's own networks found \
+                      that NetworkManager does not bring up the network as \
+                      the version should: no profile of it loaded, its \
+                      profile failed for a reason of the configuration's, a \
+                      wired card with its link never brought up, or the \
+                      card left alone -- the entry says which. The check \
+                      fails, and a version on trial falls back.",
+        remedy: "Read the entry's reason against the machine's \
+                 configuration of the network, and NetworkManager's entries \
+                 of the card; mend the configuration and roll out again.",
+        finding: None,
+    };
+
+    /// A network the machine is administered or updated on has no card here.
+    UPDATE_NETWORK_ABSENT = Message {
+        id: 0x4d60_410c_8a07_4bcd_9a2b_9f97_8bf3_0c31,
+        name: "update-network-absent",
+        subject: "A network the machine is administered or updated on has no card here",
+        explanation: "The boot's check of the version's own networks found \
+                      that NetworkManager knows no device for the network \
+                      within the check's patience: a fault of the machine's \
+                      hardware or its wiring, which no restart mends and no \
+                      other version would. The version is not faulted for \
+                      it, and it is said at the critical level (decision \
+                      0086).",
+        remedy: "See that the card is in the machine and seen by the \
+                 kernel, or that the configuration names the card the \
+                 machine has.",
+        finding: None,
+    };
+
+    /// A network of the version is not up for a reason of the network's.
+    UPDATE_NETWORK_UNREACHED = Message {
+        id: 0x5a87_a81a_65df_4ff3_8ba2_9cc1_3a3a_abd8,
+        name: "update-network-unreached",
+        subject: "A network of the version is not up for a reason of the network's",
+        explanation: "The boot's check of the version's own networks found \
+                      the network's card without a link -- its cable out, \
+                      the other end off, or no access point of it in range \
+                      --, or NetworkManager not bringing it up for a reason \
+                      of the network's and asking again: the entry says \
+                      which. No fault of the version's.",
+        remedy: "See to the cable, the other end or the access point.",
+        finding: None,
+    };
+
+    /// The boot's check fails: NetworkManager does not bring up the version's networks.
+    UPDATE_NETWORKS_CHECK_FAILED = Message {
+        id: 0x708e_0466_79d8_43db_b267_7cc4_b118_0e89,
+        name: "update-networks-check-failed",
+        subject: "The boot's check fails: NetworkManager does not bring up the version's networks",
+        explanation: "The boot's check of the version's own networks ends \
+                      failed, naming the networks NetworkManager does not \
+                      bring up as this version should; their entries before \
+                      this one say why. A version on trial falls back.",
+        remedy: "Read the networks' entries before this one, and mend the \
+                 configuration they name.",
+        finding: None,
+    };
 }
