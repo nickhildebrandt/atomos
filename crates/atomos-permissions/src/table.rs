@@ -19,12 +19,12 @@
 //! - the answer: for the location `precise` or `approximate`, for every
 //!   other resource `allowed`, and `denied` for any;
 //! - for a resource per object alone ([`Resource::per_object`]), the
-//!   object: for secrets the subject whose secrets -- an app, a unit or a
-//!   program of the person's --, for a file the document's id, for a
-//!   device the device's.
+//!   object: for secrets the subject whose secrets -- an app or a unit of
+//!   the person's --, for a file the document's id, for a device the
+//!   device's.
 //!
 //! Each line ends in a line feed. The lines are in the order of their keys
-//! -- the subject's kind (app, service, unit, program), its name, the
+//! -- the subject's kind (app, service, unit), its name, the
 //! resource in the order [`Resource::ALL`] lists them, the object -- and no
 //! key twice, so that a table has one text and a text read is written
 //! again byte for byte. Nothing else is in it: no comment, no blank line.
@@ -44,12 +44,13 @@
 //! ([`Refused::Privacy`]): the build refuses the rest. On a machine without
 //! one -- its accounts service accounts alone, a kiosk's among them -- the
 //! project declares what its apps and services reach, as of any other
-//! device. A person grants and denies apps, the person's own
-//! units and programs, and never a service, which the person's word does
-//! not reach, nor a subject nothing names again -- a unit whose name
-//! systemd made up, an unlinked program, an app told by a unit the image
-//! did not install ([`Subject::remembered`]) --, which is asked "only this
-//! time" alone and held in no table.
+//! device. A person grants and denies apps and the person's own units,
+//! and never a service, which the person's word does not reach, nor a
+//! subject nothing names again -- a unit whose name systemd made up, a
+//! session, a terminal's tab, an app told by a unit the image did not
+//! install ([`Subject::remembered`]) --, which is asked "only this time"
+//! alone and held in no table. So no remembered "allow" can reach a
+//! session or a command in a terminal: no table can hold one.
 //!
 //! "Only this time" is never written: it lasts while the app's instance
 //! runs, in the service's memory ([`crate::once`]).
@@ -91,7 +92,7 @@ pub enum Origin {
     /// and services, as the machine allows ([`Machine`]).
     Project(Machine),
     /// A person's, written by the permission service on the person's
-    /// answer: grants and denials, for apps, units and programs.
+    /// answer: grants and denials, for apps and units of the person's.
     Person,
 }
 
@@ -116,6 +117,17 @@ pub struct Key {
     object: Option<String>,
 }
 
+/// A key whose subject names itself again ([`Subject::remembered`]): the
+/// one key a table holds an answer by, and the one it is asked, given and
+/// told to forget by. Made by [`Lasting::new`] alone, so that no table can
+/// hold, give or lift an answer of what nothing names again -- a session, a
+/// terminal's tab, a transient unit, an app told by a unit the image did
+/// not install --, whose answers last no longer than it does
+/// ([`crate::once::Once`]; D-20261228-0320-3, decision 0274 as amended
+/// 2026-12-28).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Lasting(Key);
+
 /// A key whose resource has an approximate form ([`Resource::coarsens`]):
 /// the location's. A narrowing to approximate takes one
 /// ([`crate::decision::Narrowing::Approximate`]), and so does what makes a
@@ -135,7 +147,7 @@ pub enum Refused {
     Object(Resource),
     /// An object whose name cannot be.
     #[error(
-        "{0:?} is no object: for secrets an app, a unit or a program of the person's, else \
+        "{0:?} is no object: for secrets an app or a unit of the person's, else \
          letters, digits and `._:@+-`, 255 bytes at most"
     )]
     ObjectName(String),
@@ -156,7 +168,7 @@ pub enum Refused {
         origin: Origin,
     },
     /// A subject nothing names again -- a unit whose name systemd made up,
-    /// an unlinked program, an app told by a unit the image did not
+    /// a session, a terminal's tab, an app told by a unit the image did not
     /// install --, in a table.
     #[error("{0} is named by nothing that names it again, and is asked only this time: never kept")]
     Unremembered(Subject),
@@ -378,6 +390,42 @@ impl Key {
     pub fn object(&self) -> Option<&str> {
         self.object.as_deref()
     }
+
+    /// The key with its subject as its text names it
+    /// ([`Subject::as_named`]): the history's.
+    pub(crate) fn into_named(self) -> Self {
+        Self {
+            subject: self.subject.as_named(),
+            ..self
+        }
+    }
+}
+
+impl Lasting {
+    /// `key`, if its subject names itself again.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::Unremembered`] for a subject nothing names again.
+    pub fn new(key: Key) -> Result<Self, Refused> {
+        if key.subject.remembered() {
+            Ok(Self(key))
+        } else {
+            Err(Refused::Unremembered(key.subject))
+        }
+    }
+
+    /// The key.
+    #[must_use]
+    pub fn key(&self) -> &Key {
+        &self.0
+    }
+
+    /// The key, given back.
+    #[must_use]
+    pub fn into_key(self) -> Key {
+        self.0
+    }
 }
 
 impl Coarsenable {
@@ -454,9 +502,10 @@ impl Table {
             if last.as_ref().is_some_and(|last| *last >= key) {
                 return Err(Error::Order { line, key });
             }
-            table
-                .set(key.clone(), answer)
-                .map_err(|source| Error::Refused { line, source })?;
+            let refused = |source| Error::Refused { line, source };
+            table.admits(&key, answer).map_err(refused)?;
+            let lasting = Lasting::new(key.clone()).map_err(refused)?;
+            table.set(lasting, answer).map_err(refused)?;
             last = Some(key);
         }
         Ok(table)
@@ -484,8 +533,8 @@ impl Table {
 
     /// The answer it holds for `key`, if any.
     #[must_use]
-    pub fn answer(&self, key: &Key) -> Option<Answer> {
-        self.grants.get(key).copied()
+    pub fn answer(&self, key: &Lasting) -> Option<Answer> {
+        self.grants.get(key.key()).copied()
     }
 
     /// Holds `answer` for `key`, in place of any before.
@@ -495,22 +544,9 @@ impl Table {
     /// [`Refused`] for an answer the resource does not take, a subject the
     /// table's origin grants nothing, a person's privacy in the project's
     /// table of a machine with persons, and a denial in the project's.
-    pub fn set(&mut self, key: Key, answer: Answer) -> Result<(), Refused> {
-        if !answer.fits(key.resource) {
-            return Err(Refused::Answer {
-                resource: key.resource,
-                answer,
-            });
-        }
-        if !self.origin.takes(&key.subject) {
-            return Err(Refused::Subject {
-                subject: key.subject,
-                origin: self.origin,
-            });
-        }
-        if !key.subject.remembered() {
-            return Err(Refused::Unremembered(key.subject));
-        }
+    pub fn set(&mut self, key: Lasting, answer: Answer) -> Result<(), Refused> {
+        self.admits(key.key(), answer)?;
+        let key = key.into_key();
         if self.origin == Origin::Project(Machine::WithPersons)
             && (key.subject.kind() == Kind::App || key.resource.senses())
         {
@@ -528,10 +564,29 @@ impl Table {
         Ok(())
     }
 
+    /// Whether `answer` fits `key`'s resource and the table's origin grants
+    /// `key`'s subject anything: what is refused before whether the subject
+    /// names itself again is asked.
+    fn admits(&self, key: &Key, answer: Answer) -> Result<(), Refused> {
+        if !answer.fits(key.resource) {
+            return Err(Refused::Answer {
+                resource: key.resource,
+                answer,
+            });
+        }
+        if !self.origin.takes(&key.subject) {
+            return Err(Refused::Subject {
+                subject: key.subject.clone(),
+                origin: self.origin,
+            });
+        }
+        Ok(())
+    }
+
     /// Forgets the answer for `key`, so that the subject is asked again;
     /// the answer it held, if any.
-    pub fn remove(&mut self, key: &Key) -> Option<Answer> {
-        self.grants.remove(key)
+    pub fn remove(&mut self, key: &Lasting) -> Option<Answer> {
+        self.grants.remove(key.key())
     }
 
     /// Makes a precise grant of `key` approximate: the person narrowed the
@@ -549,8 +604,8 @@ impl Table {
     /// has found the table a person's and the subject one it takes and
     /// remembers, and a denial fits every resource, so that nothing
     /// [`Table::set`] refuses can be held by it.
-    pub(crate) fn deny(&mut self, key: Key) {
-        self.grants.insert(key, Answer::Denied);
+    pub(crate) fn deny(&mut self, key: Lasting) {
+        self.grants.insert(key.into_key(), Answer::Denied);
     }
 
     /// Forgets every answer for `subject` -- an app taken off the machine
@@ -638,12 +693,17 @@ fn is_object(resource: Resource, name: &str) -> bool {
 mod tests {
     use std::str::FromStr as _;
 
-    use super::{Answer, Coarsenable, Error, Key, Machine, Origin, Refused, SIZE, Table};
+    use super::{Answer, Coarsenable, Error, Key, Lasting, Machine, Origin, Refused, SIZE, Table};
     use crate::resource::{Access, Resource};
     use crate::subject::Subject;
 
     fn subject(text: &str) -> Subject {
         Subject::from_str(text).unwrap()
+    }
+
+    /// `key`, whose subject names itself again.
+    fn lasting(key: &Key) -> Lasting {
+        Lasting::new(key.clone()).unwrap()
     }
 
     fn key(text: &str, resource: Resource) -> Key {
@@ -654,7 +714,7 @@ mod tests {
                           app:org.gnome.Maps location approximate\n\
                           app:org.gnome.Maps camera denied\n\
                           unit:backup.service location precise\n\
-                          program:/usr/bin/ffmpeg microphone allowed\n";
+                          unit:recorder.service microphone allowed\n";
 
     #[test]
     fn a_person_s_table_reads_and_is_written_again_byte_for_byte() {
@@ -662,11 +722,11 @@ mod tests {
         assert_eq!(table.len(), 5);
         assert_eq!(table.written(), PERSON);
         assert_eq!(
-            table.answer(&key("app:org.gnome.Maps", Resource::Location)),
+            table.answer(&lasting(&key("app:org.gnome.Maps", Resource::Location))),
             Some(Answer::Approximate)
         );
         assert_eq!(
-            table.answer(&key("app:org.gnome.Maps", Resource::Microphone)),
+            table.answer(&lasting(&key("app:org.gnome.Maps", Resource::Microphone))),
             None
         );
     }
@@ -799,14 +859,20 @@ mod tests {
 
     #[test]
     fn secrets_are_named_by_an_owner_a_person_s_table_may_hold() {
-        for owner in ["app:c.d", "unit:vault.service", "program:/usr/bin/pass"] {
+        for owner in ["app:c.d", "unit:vault.service"] {
             let line = format!("app:a.b secrets allowed {owner}\n");
             assert!(
                 Table::read(line.as_bytes(), Origin::Person).is_ok(),
                 "{owner}"
             );
         }
-        for owner in ["service:a.service", "transient:run-u1.service", "c.d"] {
+        for owner in [
+            "service:a.service",
+            "transient:run-u1.service",
+            "session:c1",
+            "terminal:0123456789abcdef0123456789abcdef",
+            "c.d",
+        ] {
             let line = format!("app:a.b secrets allowed {owner}\n");
             assert_eq!(
                 Table::read(line.as_bytes(), Origin::Person),
@@ -818,6 +884,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-PERM-284. Technique: partition. Oracle: specification.
     #[test]
     fn a_subject_nothing_names_again_is_never_kept() {
         let error = Table::read(
@@ -830,14 +897,26 @@ mod tests {
             "line 1: transient:run-u42.service is named by nothing that names it again, and is \
              asked only this time: never kept"
         );
-        let unlinked = b"unlinked:/usr/bin/rec\\x20(deleted) microphone allowed\n";
-        assert!(matches!(
-            Table::read(unlinked, Origin::Person),
-            Err(Error::Refused {
-                source: Refused::Unremembered(_),
-                ..
-            })
-        ));
+        // A session and a terminal's tab, whose IDs name nothing once they
+        // end, keep no answer: no remembered "allow" reaches either
+        // (permissionseverywhere section 3; decision 0274 as amended
+        // 2026-12-28).
+        for line in [
+            "session:c4 microphone allowed\n",
+            "session:c4 camera denied\n",
+            "terminal:0123456789abcdef0123456789abcdef location precise\n",
+        ] {
+            assert!(
+                matches!(
+                    Table::read(line.as_bytes(), Origin::Person),
+                    Err(Error::Refused {
+                        source: Refused::Unremembered(_),
+                        ..
+                    })
+                ),
+                "{line}"
+            );
+        }
     }
 
     /// Verifies: R22.35. Technique: breaker. Oracle: specification --
@@ -856,26 +935,10 @@ mod tests {
             drop_ins: Vec::new(),
         };
         let key = Key::new(Subject::app(&scope).unwrap(), Resource::Location, None).unwrap();
-        for origin in [Origin::Person, Origin::Project(Machine::WithoutPerson)] {
-            let mut table = Table::new(origin);
-            assert_eq!(
-                table.set(key.clone(), Answer::Approximate),
-                Err(Refused::Unremembered(key.subject().clone())),
-                "{origin}"
-            );
-            assert_eq!(table.len(), 0);
-        }
-    }
-
-    #[test]
-    fn a_program_at_any_path_is_kept_in_its_escaped_form() {
-        let text = "program:/home/ana/T\\xc3\\xa9l\\xc3\\xa9chargements/rec microphone allowed\n";
-        let table = Table::read(text.as_bytes(), Origin::Person).unwrap();
-        assert_eq!(table.written(), text);
-        let program =
-            Subject::executable("/home/ana/T\u{e9}l\u{e9}chargements/rec".as_bytes()).unwrap();
-        let key = Key::new(program, Resource::Microphone, None).unwrap();
-        assert_eq!(table.answer(&key), Some(Answer::Allowed));
+        assert_eq!(
+            Lasting::new(key.clone()),
+            Err(Refused::Unremembered(key.subject().clone()))
+        );
     }
 
     #[test]
@@ -915,6 +978,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-283.
+    ///
     /// Requirement: on a machine without a person the project declares what
     /// its apps and services reach, and denies nothing (decision 0274; the
     /// owner, 2026-12-22, ~22:29 and ~22:31) -- a doorbell, whose
@@ -936,7 +1001,7 @@ mod tests {
         );
         for consent in [
             "unit:a.service camera allowed\n",
-            "program:/a camera allowed\n",
+            "session:c1 camera allowed\n",
         ] {
             assert!(matches!(
                 Table::read(consent.as_bytes(), unattended),
@@ -954,6 +1019,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-283.
+    ///
     /// Requirement: on a machine with persons a project never sets a
     /// person's privacy -- no app's anything, nobody's sensor, granted or
     /// denied -- and the build refuses it saying why (the owner,
@@ -1015,11 +1082,11 @@ mod tests {
     fn an_answer_set_replaces_the_one_before_and_removed_is_asked_again() {
         let mut table = Table::new(Origin::Person);
         let maps = key("app:org.gnome.Maps", Resource::Location);
-        table.set(maps.clone(), Answer::Precise).unwrap();
-        table.set(maps.clone(), Answer::Approximate).unwrap();
-        assert_eq!(table.answer(&maps), Some(Answer::Approximate));
-        assert_eq!(table.remove(&maps), Some(Answer::Approximate));
-        assert_eq!(table.remove(&maps), None);
+        table.set(lasting(&maps), Answer::Precise).unwrap();
+        table.set(lasting(&maps), Answer::Approximate).unwrap();
+        assert_eq!(table.answer(&lasting(&maps)), Some(Answer::Approximate));
+        assert_eq!(table.remove(&lasting(&maps)), Some(Answer::Approximate));
+        assert_eq!(table.remove(&lasting(&maps)), None);
         assert!(table.is_empty());
     }
 
@@ -1100,16 +1167,16 @@ mod tests {
         let chat = key("app:org.example.Chat", Resource::Location);
         let snapshot = key("app:org.gnome.Snapshot", Resource::Location);
         let absent = key("app:org.example.Absent", Resource::Location);
-        table.set(maps.clone(), Answer::Precise).unwrap();
-        table.set(chat.clone(), Answer::Approximate).unwrap();
-        table.set(snapshot.clone(), Answer::Denied).unwrap();
+        table.set(lasting(&maps), Answer::Precise).unwrap();
+        table.set(lasting(&chat), Answer::Approximate).unwrap();
+        table.set(lasting(&snapshot), Answer::Denied).unwrap();
         for held in [&maps, &chat, &snapshot, &absent] {
             table.coarsen(&Coarsenable::new(held.clone()).unwrap());
         }
-        assert_eq!(table.answer(&maps), Some(Answer::Approximate));
-        assert_eq!(table.answer(&chat), Some(Answer::Approximate));
-        assert_eq!(table.answer(&snapshot), Some(Answer::Denied));
-        assert_eq!(table.answer(&absent), None);
+        assert_eq!(table.answer(&lasting(&maps)), Some(Answer::Approximate));
+        assert_eq!(table.answer(&lasting(&chat)), Some(Answer::Approximate));
+        assert_eq!(table.answer(&lasting(&snapshot)), Some(Answer::Denied));
+        assert_eq!(table.answer(&lasting(&absent)), None);
         assert_eq!(table.len(), 3);
     }
 
@@ -1118,11 +1185,11 @@ mod tests {
         let mut table = Table::new(Origin::Person);
         let maps = key("app:org.gnome.Maps", Resource::Location);
         let snapshot = key("app:org.gnome.Snapshot", Resource::Camera);
-        table.set(maps.clone(), Answer::Precise).unwrap();
-        table.deny(maps.clone());
-        table.deny(snapshot.clone());
-        assert_eq!(table.answer(&maps), Some(Answer::Denied));
-        assert_eq!(table.answer(&snapshot), Some(Answer::Denied));
+        table.set(lasting(&maps), Answer::Precise).unwrap();
+        table.deny(lasting(&maps));
+        table.deny(lasting(&snapshot));
+        assert_eq!(table.answer(&lasting(&maps)), Some(Answer::Denied));
+        assert_eq!(table.answer(&lasting(&snapshot)), Some(Answer::Denied));
         assert_eq!(table.len(), 2);
         assert_eq!(
             Table::read(table.written().as_bytes(), Origin::Person),
