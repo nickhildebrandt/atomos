@@ -50,6 +50,7 @@ pub(crate) mod journal;
 pub(crate) mod kept;
 pub(crate) mod keyring_order;
 pub(crate) mod kiosk;
+pub(crate) mod kiosk_browser;
 pub(crate) mod kiosk_memory;
 pub(crate) mod kiosk_session;
 pub(crate) mod kiosk_world;
