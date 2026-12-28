@@ -34,6 +34,7 @@ use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use atomos_error::said;
+use atomos_hardware_address::HardwareAddress;
 use atomos_ingress::xdp::loader::{Loaded, Pinned, source};
 use atomos_ingress_definition::attachment::Protection;
 use atomos_ingress_definition::budgets::Class;
@@ -97,7 +98,11 @@ fn instance(known: &[[u8; 6]]) -> Result<Loaded, String> {
     ];
     let known: BTreeSet<[u8; 12]> = networks
         .iter()
-        .flat_map(|(_, number)| known.iter().map(|hardware| source(*number, *hardware)))
+        .flat_map(|(_, number)| {
+            known
+                .iter()
+                .map(|hardware| source(*number, HardwareAddress(*hardware)))
+        })
         .collect();
     for (at, number) in networks {
         instance

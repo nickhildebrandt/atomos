@@ -38,6 +38,9 @@ atomos-places = { workspace = true }
 # The kernel's randomness, which the identifiers' key is drawn from once
 # (decision 0074: an identifier is no secret).
 atomos-syscall-process = { workspace = true }
+# The one UUID, whose lower-case text is a boot's identity as the kernel
+# writes it (roadmap M3.339).
+atomos-uuid = { workspace = true }
 # Instants, civil times and the zones of the system's tz database, with
 # their transitions and how a wall-clock time in a gap or a fold resolves
 # (decision 0107).

@@ -1878,18 +1878,18 @@ fn a_machine_of_the_harness_is_a_pc_of_its_workspace_and_its_disks_are_said_once
 
 #[test]
 fn the_variable_store_s_vendors_are_the_signature_databases_vendors() {
-    // Two crates spell the two vendor GUIDs, each in its own type: the
-    // store's writer, and the reader of what a firmware measured. A
-    // store written with one and a log read with the other must name
-    // the same variables.
+    // Two crates spell the two vendor GUIDs: the store's writer, and the
+    // reader of what a firmware measured. A store written with one and a
+    // log read with the other must name the same variables, as the
+    // firmware stores them.
     use atomos_image::signature_list;
     use atomos_qemu::variables;
     assert_eq!(
-        variables::GLOBAL_VARIABLE.bytes(),
+        variables::GLOBAL_VARIABLE.gpt_bytes(),
         signature_list::GLOBAL_VARIABLE.bytes()
     );
     assert_eq!(
-        variables::IMAGE_SECURITY_DATABASE.bytes(),
+        variables::IMAGE_SECURITY_DATABASE.gpt_bytes(),
         signature_list::IMAGE_SECURITY_DATABASE.bytes()
     );
 }

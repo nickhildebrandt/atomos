@@ -36,6 +36,9 @@ atomos-archive-decoder = { workspace = true }
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# A neighbour's hardware address, the provider's among them, held, read and
+# written by the one hardware address (roadmap M3.339).
+atomos-hardware-address = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
@@ -45,6 +48,9 @@ atomos-https = { workspace = true }
 # What the image's other slices keep of the memory, read from its drop-ins
 # by the one reader atomos-init lays the layers by (decision 0152).
 atomos-init = { workspace = true }
+# A network kept apart named as its interface, held to the one rule of an
+# interface's name (roadmap M3.339).
+atomos-interface-name = { workspace = true }
 # A line for the journal, and the journal's files read by the one reader of
 # their format (decision 0095).
 atomos-journal = { workspace = true }

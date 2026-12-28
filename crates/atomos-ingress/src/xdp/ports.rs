@@ -24,6 +24,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use atomos_hardware_address::HardwareAddress;
+
 /// Where the kernel lists its interfaces, each a directory of its name.
 pub const INTERFACES: &str = "/sys/class/net";
 
@@ -175,18 +177,19 @@ enum Named {
 /// the one it has now. None where it is no card, or not that socket.
 fn is_socket(at: &Path, socket: &str) -> Option<Named> {
     let device = std::fs::canonicalize(at.join("device")).ok()?;
-    let is = |address: &str| address.trim().eq_ignore_ascii_case(socket);
-    match socket.strip_prefix("pci-") {
-        Some(slot) => device
+    if let Some(slot) = socket.strip_prefix("pci-") {
+        return device
             .ancestors()
             .any(|path| path.file_name().is_some_and(|name| name == slot))
-            .then_some(Named::Kept),
-        None => match std::fs::read_to_string(at.join("bonding_slave").join("perm_hwaddr")) {
-            Ok(kept) => is(&kept).then_some(Named::Kept),
-            Err(_) => std::fs::read_to_string(at.join("address"))
-                .is_ok_and(|now| is(&now))
-                .then_some(Named::Now),
-        },
+            .then_some(Named::Kept);
+    }
+    let named = HardwareAddress::read(socket).ok()?;
+    let is = |address: &str| HardwareAddress::read(address.trim()) == Ok(named);
+    match std::fs::read_to_string(at.join("bonding_slave").join("perm_hwaddr")) {
+        Ok(kept) => is(&kept).then_some(Named::Kept),
+        Err(_) => std::fs::read_to_string(at.join("address"))
+            .is_ok_and(|now| is(&now))
+            .then_some(Named::Now),
     }
 }
 

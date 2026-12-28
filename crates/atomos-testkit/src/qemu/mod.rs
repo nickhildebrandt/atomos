@@ -42,11 +42,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
-    self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, End, Format, HardwareAddress,
-    Identity, JOURNAL_PORT, Monitor, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber,
-    Sound, Start, TESTD_PORT, TRANSCRIPT_PORT, Written,
+    self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, End, Format, Identity,
+    JOURNAL_PORT, Monitor, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber, Sound,
+    Start, TESTD_PORT, TRANSCRIPT_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
@@ -379,12 +380,12 @@ pub fn beside(file: &Path, bus: Bus, n: usize) -> Disk {
 ///
 /// # Panics
 ///
-/// Where `address` is no hardware address: a test's own constant.
+/// Where `address` is no hardware address in the lower case a settings
+/// file holds: a test's own constant.
 #[must_use]
 pub fn card(address: &str, slot: Option<u8>, network: Network) -> Card {
     Card {
-        address: address
-            .parse::<HardwareAddress>()
+        address: HardwareAddress::read_lower_case(address)
             .unwrap_or_else(|why| panic!("a test's card: {why}")),
         slot,
         network,

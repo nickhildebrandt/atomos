@@ -16,6 +16,8 @@
 
 use std::fmt;
 
+use atomos_interface_name::InterfaceName;
+
 /// Why a text is no value of one of the vocabulary's validated types.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{text:?} is no {what}: {why}")]
@@ -691,10 +693,10 @@ pub fn recipe_version(text: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._+~-".contains(&byte))
 }
 
-/// A network device's name: one to 15 bytes (`IFNAMSIZ` less its zero) of
-/// letters, digits and `_.+@-`, never `.` or `..` -- of what the kernel
-/// takes (`dev_valid_name`), the characters device names are made of, so
-/// that a socket key's `;` and `=` can never be part of one.
+/// A network device's name: the one rule of an interface's name
+/// ([`InterfaceName`], systemd's), narrowed to the characters device names
+/// are made of -- letters, digits and `_.+@-` -- so that a socket key's `;`
+/// and `=` can never be part of one.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DeviceName(String);
 
@@ -707,15 +709,14 @@ impl DeviceName {
     ///
     /// [`Invalid`] for a text that is no device's name.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        if text.is_empty()
-            || text.len() > 15
-            || matches!(text, "." | "..")
+        if InterfaceName::read(text).is_err()
             || !text
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || b"_.+@-".contains(&byte))
         {
             return Err(refusal(text, "network device name")(
-                "it is not one to 15 letters, digits and _.+@-, nor . or ..",
+                "it is not one to 15 letters, digits and _.+@-, nor ., .., all, default or a \
+                 number",
             ));
         }
         Ok(Self(text.to_owned()))
@@ -1345,11 +1346,13 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-RESOURCE-2. Technique: boundary value analysis (15 bytes,
-    /// 16) and partition over the characters, a socket key's `;` and `=`
-    /// among them. Oracle: specification (IFNAMSIZ, `dev_valid_name`).
+    /// Verifies: REQ-RESOURCE-2, REQ-NET-827. Technique: boundary value
+    /// analysis (15 bytes, 16) and partition over the characters, a socket
+    /// key's `;` and `=` among them, and over the names the one rule refuses
+    /// beyond the kernel's. Oracle: specification (IFNAMSIZ, systemd's
+    /// `ifname_valid_full`).
     #[test]
-    fn a_device_name_is_one_the_kernel_takes() {
+    fn a_device_name_is_one_every_program_takes() {
         for text in [
             "lo",
             "eth0.1",
@@ -1371,6 +1374,10 @@ mod tests {
             "a=b",
             "a\"b",
             "\u{e9}",
+            "all",
+            "default",
+            "7",
+            "+7",
             &"d".repeat(16),
         ] {
             assert!(DeviceName::read(text).is_err(), "{text:?}");

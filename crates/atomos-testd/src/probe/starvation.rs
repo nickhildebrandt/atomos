@@ -31,6 +31,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_dhcp::message::Kind;
+use atomos_hardware_address::HardwareAddress;
 use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrAny, SocketType, eth};
 
@@ -300,7 +301,7 @@ fn new_client(mut randomness: impl Read) -> Result<String, String> {
     randomness
         .read_exact(&mut drawn)
         .map_err(|error| atomos_error::said(&error))?;
-    Ok(crate::ingress::hex(newcomer(drawn)))
+    Ok(HardwareAddress(newcomer(drawn)).to_string())
 }
 
 impl Prober {

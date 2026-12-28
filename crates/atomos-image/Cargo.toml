@@ -45,6 +45,9 @@ atomos-terms = { workspace = true }
 # What a version is written as (`20261209t0130z`): an image admitted says
 # one in its signed os-release (roadmap M8.51).
 atomos-update-interface = { workspace = true }
+# A partition type's GUID and a GUID's written form, by the one UUID and its
+# UEFI order (coretech-r5).
+atomos-uuid = { workspace = true }
 # Bytes written as hexadecimal (decision 0053): a partition's GUID as the
 # kernel says it, in the list of a pool's members on the ESP (Q-370), and a
 # verity partition's root hash and salt, as the kernel command line writes

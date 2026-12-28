@@ -150,6 +150,11 @@ atomos-tsv = { workspace = true }
 # URI references (RFC 3986): a pure leaf of thiserror, so that the driver
 # still builds while the product does not.
 atomos-uri = { workspace = true }
+# A hardware run's boot id, read by the one UUID's reader that the hardware
+# harness reads it by (roadmap M3.339): a pure leaf on hex and thiserror,
+# a row of decision 0200's table, so that the driver still builds while the
+# product does not.
+atomos-uuid = { workspace = true }
 # A SHA-256 written as the sums lists and crates.io's index write it, in
 # lowercase hexadecimal digits: the workspace's one codec of them until
 # atomos-hexadecimal replaces it (roadmap M0.353's carrier, smallcrates3).

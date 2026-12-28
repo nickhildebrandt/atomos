@@ -61,6 +61,9 @@ atomos-terminal-text = { workspace = true }
 # name the installation medium and atomos Setup by: a leaf that depends on
 # nothing.
 atomos-terms = { workspace = true }
+# A partition's GUID read from its text into a table's order, and the
+# machine's ID read and made, by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

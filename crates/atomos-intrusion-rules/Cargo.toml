@@ -21,6 +21,9 @@ atomos-ip-address = { workspace = true }
 # A refusal's place, line and column, in the one place type every reader
 # of a text format names (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
+# `dcerpc.iface`'s UUID read and written by the one UUID (roadmap M3.339),
+# a leaf.
+atomos-uuid = { workspace = true }
 # A content's bytes written as the rule language's hexadecimal runs by the
 # one hexadecimal codec (decision 0053).
 hex = { workspace = true }

@@ -1,71 +1,65 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The names and numbers a plan holds to their protocol's rules as it is
-//! read: a link's name as the kernel takes one, a VLAN id as IEEE 802.1Q
-//! allows one, a vault entry's name as the vault holds one, and a country
-//! as ISO 3166-1 codes one.
+//! read: a link's name as every program on the machine takes one, a VLAN id
+//! as IEEE 802.1Q allows one, a vault entry's name as the vault holds one,
+//! and a country as ISO 3166-1 codes one.
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// A link's name, as the kernel takes one (`dev_valid_name` in
-/// `net/core/dev.c`): one to fifteen bytes -- `IFNAMSIZ` less the zero that
-/// ends it -- none of them a slash, a colon, white space or a zero, and
-/// neither `.` nor `..`.
+/// A link's name, held to the one rule every crate of atomos names a card
+/// by ([`atomos_interface_name::InterfaceName`], systemd's `ifname_valid_full`):
+/// the plan's own form of it, read from and written as a string, so that a
+/// plan names no link the kernel would take and systemd would not.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-pub struct InterfaceName(String);
+pub struct InterfaceName(atomos_interface_name::InterfaceName);
 
 impl InterfaceName {
-    /// The longest name the kernel takes, in bytes.
-    pub const LONGEST: usize = 15;
+    /// The longest name, in bytes: the one rule's.
+    pub const LONGEST: usize = atomos_interface_name::InterfaceName::LONGEST;
 
     /// The name, as the kernel is told it.
     #[must_use]
     pub fn word(&self) -> &str {
-        &self.0
+        self.0.word()
     }
 }
 
-/// Why a name is no link's.
+/// Why a name is no link's: the part of the one rule it breaks.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{name:?} is no link's name: a link is named with 1 to 15 bytes, none of them a slash, a \
-     colon, white space or a zero, and neither `.` nor `..` (the kernel's dev_valid_name)"
-)]
+#[error("{name:?} is no link's name: {reason}")]
 pub struct Unnamed {
     /// The name as it was given.
     pub name: String,
+    /// The part of the rule it breaks. Said in the message rather than as
+    /// its source, because serde's reader of a plan says a refusal by its
+    /// message alone.
+    pub reason: atomos_interface_name::Unnamed,
 }
 
 impl TryFrom<String> for InterfaceName {
     type Error = Unnamed;
 
     fn try_from(name: String) -> Result<Self, Unnamed> {
-        let refused = name.is_empty()
-            || name.len() > Self::LONGEST
-            || name == "."
-            || name == ".."
-            || name
-                .bytes()
-                .any(|byte| matches!(byte, b'/' | b':' | 0) || byte.is_ascii_whitespace());
-        if refused {
-            return Err(Unnamed { name });
+        match atomos_interface_name::InterfaceName::read(&name) {
+            Ok(read) => Ok(Self(read)),
+            Err(reason) => Err(Unnamed { name, reason }),
         }
-        Ok(Self(name))
     }
 }
 
 impl From<InterfaceName> for String {
     fn from(name: InterfaceName) -> Self {
-        name.0
+        name.0.word().to_owned()
     }
 }
 
 impl fmt::Display for InterfaceName {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
+        fmt::Display::fmt(&self.0, formatter)
     }
 }
 
@@ -230,11 +224,26 @@ impl fmt::Display for Country {
 
 #[cfg(test)]
 mod tests {
+
     use super::{InterfaceName, SecretReference, VlanId};
 
+    /// Verifies: REQ-NET-827. Technique: partition. Oracle: specification
+    /// (systemd v263's `ifname_valid_full` without flags, which the kernel's
+    /// `dev_valid_name` is looser than).
+    /// A plan's link is named by the one rule: the kernel's refusals stay
+    /// refused, and so are the names only systemd refuses -- a `%`, a byte
+    /// beyond printable ASCII, `all`, `default`, an index and digits alone
+    /// --; each refusal says the name and the part of the rule it breaks.
     #[test]
-    fn a_link_s_name_is_held_to_the_kernel_s_rules() {
-        for good in ["lan", "external_port", "a", "x23456789012345", "wg-0.1"] {
+    fn a_link_s_name_is_held_to_the_one_rule() {
+        for good in [
+            "lan",
+            "external_port",
+            "a",
+            "x23456789012345",
+            "wg-0.1",
+            "a99",
+        ] {
             let name = InterfaceName::try_from(good.to_owned()).expect("a link's name");
             assert_eq!(name.word(), good);
             assert_eq!(name.to_string(), good);
@@ -250,11 +259,30 @@ mod tests {
             "a\tb",
             "x234567890123456",
             "a\0",
+            "eth%d",
+            "br\u{e9}",
+            "all",
+            "default",
+            "7",
+            "0x7",
+            "00",
         ] {
             let refused = InterfaceName::try_from(bad.to_owned()).expect_err(bad);
             assert_eq!(refused.name, bad);
-            assert!(refused.to_string().contains("dev_valid_name"));
+            assert_eq!(
+                Err(refused.reason.clone()),
+                atomos_interface_name::InterfaceName::read(bad).map(|_| ())
+            );
         }
+        assert_eq!(
+            InterfaceName::try_from("eth%d".to_owned()).map_err(|refused| refused.to_string()),
+            Err(
+                "\"eth%d\" is no link's name: byte 4 of an interface's name is '%', which no \
+                 name holds: the kernel fills `%d` with a number of its choosing"
+                    .to_owned()
+            )
+        );
+        assert_eq!(InterfaceName::LONGEST, 15);
     }
 
     #[test]

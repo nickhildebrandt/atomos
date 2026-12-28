@@ -95,6 +95,8 @@ members = [
     "crates/atomos-time-record",
     "crates/atomos-etcd",
     "crates/atomos-hardware",
+    "crates/atomos-hardware-address",
+    "crates/atomos-interface-name",
     "crates/atomos-brake",
     "crates/atomos-ledger",
     "crates/atomos-register",
@@ -192,6 +194,7 @@ members = [
     "crates/atomos-mdns",
     "crates/atomos-escl",
     "crates/atomos-usb",
+    "crates/atomos-uuid",
     "crates/atomos-device-simulator",
     "crates/atomos-escl-simulator",
     "crates/atomos-scand",
@@ -705,6 +708,8 @@ atomos-accounts = { path = "crates/atomos-accounts", version = "0.1.0" }
 atomos-access = { path = "crates/atomos-access", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
 atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
+atomos-hardware-address = { path = "crates/atomos-hardware-address", version = "0.1.0" }
+atomos-interface-name = { path = "crates/atomos-interface-name", version = "0.1.0" }
 atomos-http = { path = "crates/atomos-http", version = "0.1.0" }
 atomos-http-agent = { path = "crates/atomos-http-agent", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
@@ -736,6 +741,7 @@ atomos-kiosk-options = { path = "crates/atomos-kiosk-options", version = "0.1.0"
 atomos-mdns = { path = "crates/atomos-mdns", version = "0.1.0" }
 atomos-reflect = { path = "crates/atomos-reflect", version = "0.1.0" }
 atomos-usb = { path = "crates/atomos-usb", version = "0.1.0" }
+atomos-uuid = { path = "crates/atomos-uuid", version = "0.1.0" }
 atomos-login = { path = "crates/atomos-login", version = "0.1.0" }
 atomos-login-client = { path = "crates/atomos-login-client", version = "0.1.0" }
 atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.1.0" }

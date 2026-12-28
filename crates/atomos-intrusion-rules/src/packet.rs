@@ -10,6 +10,8 @@
 
 use std::fmt;
 
+use atomos_uuid::{Unread, Uuid};
+
 use crate::buffer::{FILES, HTTP, Layer};
 use crate::header::Protocol;
 use crate::integer::{Comparison, number};
@@ -142,41 +144,31 @@ impl FrameType {
 /// every fragment is looked at.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Interface {
-    /// The UUID, its sixteen bytes in the order written.
-    pub uuid: [u8; 16],
+    /// The UUID, read and written by the one UUID (roadmap M3.339).
+    pub uuid: Uuid,
     /// How the interface's version compares, where the rule says.
     pub version: Option<Comparison>,
     /// `any_frag`: every fragment, not the first alone.
     pub any_fragment: bool,
 }
 
-/// A UUID's text, `8-4-4-4-12` hexadecimal digits.
-fn uuid(text: &str) -> Result<[u8; 16], Error> {
-    let groups: Vec<&str> = text.split('-').collect();
-    let lengths: Vec<usize> = groups.iter().map(|group| group.len()).collect();
-    if lengths != [8, 4, 4, 4, 12]
-        || !groups
-            .iter()
-            .all(|group| group.bytes().all(|byte| byte.is_ascii_hexdigit()))
-    {
-        return Err(Error::Malformed(format!(
-            "{text} is no UUID: 8-4-4-4-12 hexadecimal digits"
-        )));
-    }
-    let digits: String = groups.concat();
-    let mut out = [0u8; 16];
-    for (index, slot) in out.iter_mut().enumerate() {
-        // Every digit is hexadecimal, checked above.
-        *slot = u8::from_str_radix(&digits[index * 2..index * 2 + 2], 16).unwrap_or(0);
-    }
-    Ok(out)
+/// Why `dcerpc.iface`'s UUID is none, said by the place that breaks it --
+/// the character, where one does -- and never by the text it read.
+fn unread(error: Unread) -> Error {
+    let place = match error {
+        Unread::Character { at, .. } => format!(" at character {at}"),
+        Unread::Length(_) | Unread::Unprefixed => String::new(),
+    };
+    Error::Malformed(format!(
+        "dcerpc.iface's UUID is no UUID{place}: 8-4-4-4-12 hexadecimal digits"
+    ))
 }
 
 impl Interface {
     /// The interface `dcerpc.iface`'s value names.
     fn read(text: &str) -> Result<Self, Error> {
         let mut parts = text.split(',').map(str::trim);
-        let uuid = uuid(parts.next().unwrap_or_default())?;
+        let uuid = Uuid::read(parts.next().unwrap_or_default()).map_err(unread)?;
         let mut version = None;
         let mut any_fragment = false;
         for part in parts {
@@ -200,13 +192,7 @@ impl Interface {
 
 impl fmt::Display for Interface {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // The UUID's groups of 8, 4, 4, 4 and 12 hexadecimal digits.
-        let (time_low, rest) = self.uuid.split_at(4);
-        let (time_mid, rest) = rest.split_at(2);
-        let (time_high, rest) = rest.split_at(2);
-        let (clock, node) = rest.split_at(2);
-        let groups = [time_low, time_mid, time_high, clock, node].map(hex::encode);
-        formatter.write_str(&groups.join("-"))?;
+        write!(formatter, "{}", self.uuid)?;
         if let Some(version) = self.version {
             write!(formatter, ",{version}")?;
         }
@@ -423,6 +409,8 @@ impl fmt::Display for Test {
 
 #[cfg(test)]
 mod tests {
+    use atomos_uuid::Uuid;
+
     use super::{Comparison, FRAME_TYPES, FrameType, Interface, Test};
 
     fn read(name: &str, value: &str) -> Result<Test, crate::refusal::Error> {
@@ -543,7 +531,7 @@ mod tests {
             assert_eq!(
                 read("dcerpc.iface", &text),
                 Ok(Test::DcerpcInterface(Interface {
-                    uuid: bytes,
+                    uuid: Uuid::from_bytes(bytes),
                     version,
                     any_fragment
                 })),
@@ -586,6 +574,42 @@ mod tests {
         assert!(matches!(Test::read("ftpbounce", Some("1")), Some(Err(_))));
     }
 
+    /// Verifies: REQ-IDS-5, REQ-BOOT-232. Technique: partition. Oracle:
+    /// specification (RFC 9562's 8-4-4-4-12 text, read by the one UUID).
+    /// `dcerpc.iface`'s UUID that is none is refused by its place -- the
+    /// character that breaks it, or its length -- and never by the text
+    /// it read; one in upper case is the same UUID.
+    #[test]
+    fn an_interface_s_uuid_that_is_none_is_refused_by_its_place_alone() {
+        for (value, place) in [
+            ("367abb81-9844-35f1-ad32-98f03800100g", " at character 36"),
+            ("367abb81_9844-35f1-ad32-98f038001003", " at character 9"),
+            ("367abb81-9844-35f1-ad32", ""),
+            ("", ""),
+        ] {
+            assert_eq!(
+                read("dcerpc.iface", value).map_err(|error| error.why().to_owned()),
+                Err(format!(
+                    "dcerpc.iface's UUID is no UUID{place}: 8-4-4-4-12 hexadecimal digits"
+                )),
+                "{value}"
+            );
+        }
+        assert_eq!(
+            read("dcerpc.iface", "367ABB81-9844-35F1-AD32-98F038001003"),
+            read("dcerpc.iface", "367abb81-9844-35f1-ad32-98f038001003")
+        );
+        assert_eq!(
+            Interface {
+                uuid: Uuid::from_bytes([0xab; 16]),
+                version: None,
+                any_fragment: false,
+            }
+            .to_string(),
+            "abababab-abab-abab-abab-abababababab"
+        );
+    }
+
     /// Verifies: REQ-IDS-8. Technique: partition. Oracle: relation.
     /// Each test written in its one spelling reads back as itself.
     #[test]
@@ -618,12 +642,12 @@ mod tests {
             Test::TlsVersion(0x0303),
             Test::DcerpcOperation(vec![(1, 1), (3, 9)]),
             Test::DcerpcInterface(Interface {
-                uuid: [0xab; 16],
+                uuid: Uuid::from_bytes([0xab; 16]),
                 version: Some(Comparison::Less(2)),
                 any_fragment: true,
             }),
             Test::DcerpcInterface(Interface {
-                uuid: [1; 16],
+                uuid: Uuid::from_bytes([1; 16]),
                 version: None,
                 any_fragment: false,
             }),

@@ -9,8 +9,10 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
+
 use super::clock::Keeping;
-use super::lookup::{a_card, found_by_card, looked_up};
+use super::lookup::{found_by_card, looked_up};
 use super::ssh::keys;
 use super::world::{Beyond, timekept, zone};
 use super::{
@@ -246,19 +248,19 @@ impl Prober {
             let (Some(lease), Some(named)) = (self.leased.get(&name), &side.named) else {
                 continue;
             };
-            let found = if a_card(named) {
-                found_by_card(&side.namespace, named)
+            // A card's hardware address -- a class's device's -- rather
+            // than a name, which has no colon.
+            let found = if let Ok(card) = HardwareAddress::read(named) {
+                found_by_card(&side.namespace, card)
             } else {
                 looked_up(&side.namespace, &lease.qualified(named))
             };
             let Some(target) = found else {
                 continue;
             };
-            if let Some(other) = side
-                .another
-                .as_deref()
-                .and_then(|another| found_by_card(&side.namespace, another))
-            {
+            if let Some(other) = side.another.as_deref().and_then(|another| {
+                found_by_card(&side.namespace, HardwareAddress::read(another).ok()?)
+            }) {
                 self.others.insert(name.clone(), other);
             }
             self.targets.insert(name, target);

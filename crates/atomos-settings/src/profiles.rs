@@ -1044,23 +1044,14 @@ fn ssid_value(ssid: &str) -> String {
 
 /// A uuid that is the same for the same thing of the same machine, and
 /// another for any other: derived from what it is -- the framed digest of
-/// its parts (§13) -- version 8 as RFC 9562 has it for one.
+/// its parts (§13) -- version 8 as RFC 9562 has it for one, made and
+/// written by the one UUID (`atomos_uuid`).
 fn uuid(what: &[&str]) -> String {
     let fields: Vec<&[u8]> = what.iter().map(|part| part.as_bytes()).collect();
     let digest = atomos_cryptography::digest::framed("atomos profile identifier", &fields);
-    let mut bytes = [0u8; 16];
-    bytes.copy_from_slice(&digest[..16]);
-    bytes[6] = (bytes[6] & 0x0f) | 0x80;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex = hex::encode(bytes);
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..]
-    )
+    let mut custom = [0u8; 16];
+    custom.copy_from_slice(&digest[..16]);
+    atomos_uuid::Uuid::new_v8(custom).to_string()
 }
 
 #[cfg(test)]
