@@ -15,14 +15,16 @@ use atomos_objects::{
     Object, ParameterName, Port, ProjectPath, SectionName, SysctlKey, TreePath, UnitName, Variable,
     Word,
 };
+use serde::de::{self, Deserializer, SeqAccess, Visitor};
+use serde::ser::{SerializeTuple as _, Serializer};
+use serde::{Deserialize, Serialize};
 
 use crate::footprint::{Grants, Read};
-use crate::record_term::termed_record;
-use crate::term::{Fields, Term, Termed, atom, refused};
 
 /// A file's or a directory's permission bits: at most `07777`, written as
 /// four octal digits (`0644`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
 pub struct Mode(u16);
 
 impl Mode {
@@ -77,7 +79,8 @@ impl fmt::Display for Mode {
 /// Who owns an entry: an account and a group, by name; `root`'s identifiers
 /// are 0 by definition, any other's the accounts' owner's to give, so
 /// naming one is a read of it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "owner")]
 pub struct Owner {
     /// The account.
     pub user: Name,
@@ -101,7 +104,7 @@ pub enum Piece {
 
 /// A value of one line, made of pieces: a directive's value, a line of a
 /// file.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
 pub struct Value(pub Vec<Piece>);
 
 impl Value {
@@ -117,14 +120,16 @@ impl Value {
 /// text), every text a [`Line`], lists and maps nested at most
 /// [`Structured::NESTING`] deep -- checked as it is made ([`Structured::new`]),
 /// so that every value made has a canonical text its reader takes back.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(try_from = "Form")]
 pub struct Structured {
     form: Form,
     nesting: usize,
 }
 
 /// What a structured value is, its parts structured values themselves.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Form {
     /// Text.
     Text(Line),
@@ -182,7 +187,8 @@ impl Structured {
 }
 
 /// The format a structured value is written in, each by its one writer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Format {
     /// JSON.
     Json,
@@ -190,22 +196,9 @@ pub enum Format {
     KeyValue,
 }
 
-impl Format {
-    /// Every format, once.
-    pub const EVERY: [Self; 2] = [Self::Json, Self::KeyValue];
-
-    /// The word a text writes it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Json => "json",
-            Self::KeyValue => "key-value",
-        }
-    }
-}
-
 /// What a file holds.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Content {
     /// Text, line by line, each line ended by a line feed.
     Lines(Vec<Value>),
@@ -231,7 +224,8 @@ pub enum Content {
 }
 
 /// A file, whole.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "file")]
 pub struct File {
     /// Where.
     pub path: NormalPath,
@@ -248,7 +242,8 @@ pub struct File {
 }
 
 /// A directory.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "directory")]
 pub struct Directory {
     /// Where.
     pub path: NormalPath,
@@ -262,7 +257,8 @@ pub struct Directory {
 }
 
 /// A symbolic link.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "link")]
 pub struct Link {
     /// Where.
     pub path: NormalPath,
@@ -279,7 +275,8 @@ pub type Directives = Vec<(DirectiveName, Value)>;
 pub type Sections = BTreeMap<SectionName, Directives>;
 
 /// A unit's definition.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "unit")]
 pub struct Unit {
     /// Its name.
     pub name: UnitName,
@@ -288,7 +285,8 @@ pub struct Unit {
 }
 
 /// A drop-in.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "drop-in")]
 pub struct DropIn {
     /// What it changes.
     pub target: DropInTarget,
@@ -299,7 +297,8 @@ pub struct DropIn {
 }
 
 /// How a unit is started.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Start {
     /// Wanted by another unit.
     WantedBy(UnitName),
@@ -312,7 +311,8 @@ pub enum Start {
 }
 
 /// A unit's enablement: the link that says how it is started.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "enablement")]
 pub struct Enablement {
     /// The unit.
     pub unit: UnitName,
@@ -321,7 +321,8 @@ pub struct Enablement {
 }
 
 /// An identifier: given by the accounts' owner, or fixed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Identifier {
     /// The accounts' owner gives it.
     Allocated,
@@ -330,7 +331,8 @@ pub enum Identifier {
 }
 
 /// What an account is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Class {
     /// A service's: the system's range, no login.
     System,
@@ -339,7 +341,8 @@ pub enum Class {
 }
 
 /// An account, contributed to the accounts' owner.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "account")]
 pub struct Account {
     /// Its name.
     pub name: Name,
@@ -356,7 +359,8 @@ pub struct Account {
 }
 
 /// A group, contributed to the accounts' owner.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "group")]
 pub struct Group {
     /// Its name.
     pub name: Name,
@@ -365,7 +369,8 @@ pub struct Group {
 }
 
 /// A kernel parameter.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "sysctl")]
 pub struct Sysctl {
     /// The key.
     pub key: SysctlKey,
@@ -374,7 +379,8 @@ pub struct Sysctl {
 }
 
 /// What is decided of a kernel module.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Setting {
     /// Loaded at boot.
     Load,
@@ -385,7 +391,8 @@ pub enum Setting {
 }
 
 /// A kernel module's setting.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "kmod")]
 pub struct KernelModule {
     /// The module.
     pub name: ModuleName,
@@ -395,7 +402,8 @@ pub struct KernelModule {
 
 /// A parameter of the kernel's command line, contributed to the command
 /// line's owner.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "cmdline")]
 pub struct Cmdline {
     /// The parameter.
     pub parameter: ParameterName,
@@ -404,7 +412,8 @@ pub struct Cmdline {
 }
 
 /// A directory systemd-tmpfiles makes at boot.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "tmpfiles")]
 pub struct Tmpfiles {
     /// The path.
     pub path: NormalPath,
@@ -416,7 +425,8 @@ pub struct Tmpfiles {
 
 /// A firewall's opening of a port to zones, contributed to the ruleset's
 /// owner.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "opening")]
 pub struct Opening {
     /// The unit that listens.
     pub unit: UnitName,
@@ -427,7 +437,8 @@ pub struct Opening {
 }
 
 /// A credential the keyring hands a unit, contributed to its table.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "credential")]
 pub struct Credential {
     /// The unit.
     pub unit: UnitName,
@@ -438,7 +449,8 @@ pub struct Credential {
 }
 
 /// A unit whose failure fails the boot's assessment, contributed to it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "boot-critical")]
 pub struct BootCritical {
     /// The unit.
     pub unit: UnitName,
@@ -446,7 +458,8 @@ pub struct BootCritical {
 
 /// An aggregate's owner: where it is written and the owner's own
 /// parameters, to which its composer adds every contribution.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "owns")]
 pub struct Owns {
     /// The aggregate.
     pub aggregate: Aggregate,
@@ -458,7 +471,8 @@ pub struct Owns {
 
 /// A structured edit of one key of a file the tree already holds
 /// (decision 0275 point 2, F5 (a)).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "edit")]
 pub struct Edit {
     /// The file.
     pub path: NormalPath,
@@ -473,7 +487,8 @@ pub struct Edit {
 /// A download through the one cache, by its name: its bytes are held to
 /// the digest the lock pins for that name, never to one a module writes
 /// (the pluginboundary study's finding, report §7).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "download")]
 pub struct Download {
     /// Its name, by which the lock pins it.
     pub name: Name,
@@ -484,7 +499,8 @@ pub struct Download {
 /// The opaque command (decision 0275 point 8): a program and its argument
 /// list, never a shell, run at build time alone, in the image's build
 /// sandbox, with the rights its grants give it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "command")]
 pub struct Command {
     /// The program, by its path in the image.
     pub program: NormalPath,
@@ -504,7 +520,8 @@ pub struct Command {
 }
 
 /// What a command generates: a path, or everything at and below one.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Output {
     /// A file, a link or a directory alone.
     Path(NormalPath),
@@ -523,399 +540,101 @@ impl Output {
     }
 }
 
-/// A refusal of a term that is none of a type's variants.
-fn no_variant(term: &Term, what: &'static str) -> Invalid {
-    refused(term, what, "it is none of the type's variants")
-}
-
-impl Termed for Mode {
-    fn term(&self) -> Term {
-        Term::atom(&self)
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        Self::read(atom(term, "mode")?)
+impl From<Mode> for String {
+    fn from(mode: Mode) -> Self {
+        mode.to_string()
     }
 }
 
-impl Termed for Piece {
-    fn term(&self) -> Term {
-        match self {
-            Self::Text(line) => line.term(),
-            Self::Uid(name) => Term::list("uid", vec![name.term()]),
-            Self::Gid(name) => Term::list("gid", vec![name.term()]),
-        }
-    }
+impl TryFrom<String> for Mode {
+    type Error = Invalid;
 
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        match term.head() {
-            None => Ok(Self::Text(Line::from_term(term)?)),
-            Some("uid") => {
-                let mut fields = Fields::of(term, "uid", "piece")?;
-                let name = fields.next()?;
-                fields.end()?;
-                Ok(Self::Uid(name))
-            }
-            Some("gid") => {
-                let mut fields = Fields::of(term, "gid", "piece")?;
-                let name = fields.next()?;
-                fields.end()?;
-                Ok(Self::Gid(name))
-            }
-            Some(_) => Err(no_variant(term, "piece")),
-        }
+    fn try_from(text: String) -> Result<Self, Invalid> {
+        Self::read(&text)
     }
 }
 
-impl Termed for Value {
-    fn term(&self) -> Term {
-        self.0.term()
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        Vec::from_term(term).map(Self)
-    }
-}
-
-impl Termed for Structured {
-    fn term(&self) -> Term {
-        match &self.form {
-            Form::Text(line) => Term::list("text", vec![line.term()]),
-            Form::Integer(integer) => Term::list("integer", vec![integer.term()]),
-            Form::Boolean(boolean) => Term::list("boolean", vec![boolean.term()]),
-            Form::List(items) => Term::list("list", items.iter().map(Termed::term).collect()),
-            Form::Map(entries) => Term::list(
-                "map",
-                entries
-                    .iter()
-                    .map(|(key, value)| Term::List(vec![key.term(), value.term()]))
-                    .collect(),
-            ),
-        }
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        let what = "structured value";
-        let one = |head| -> Result<&Term, Invalid> {
-            let mut fields = Fields::of(term, head, what)?;
-            let value = fields.term()?;
-            fields.end()?;
-            Ok(value)
+/// A piece's term: a text is its atom, bare beside the lists of the
+/// identifiers -- `(uid kea)`, `(gid adm)` --, so that a line of text is
+/// written as it reads. serde's derive cannot write it: it writes a variant
+/// without its word only as its type's last and reads it back only through
+/// a buffer of its own, which keeps a list's items and loses that its head
+/// is a word; so a piece's term is written here, in serde's data model,
+/// and read by the visitor below.
+impl Serialize for Piece {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (word, name) = match self {
+            Self::Text(line) => return line.serialize(serializer),
+            Self::Uid(name) => ("uid", name),
+            Self::Gid(name) => ("gid", name),
         };
-        let rest = |head| -> Result<Vec<&Term>, Invalid> {
-            let mut fields = Fields::of(term, head, what)?;
-            let mut items = Vec::new();
-            while let Ok(item) = fields.term() {
-                items.push(item);
-            }
-            Ok(items)
+        let mut list = serializer.serialize_tuple(2)?;
+        list.serialize_element(word)?;
+        list.serialize_element(name)?;
+        list.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Piece {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(PieceVisitor)
+    }
+}
+
+/// The visitor of a piece: a text, or the list of `uid` or `gid` and a
+/// name.
+struct PieceVisitor;
+
+impl<'de> Visitor<'de> for PieceVisitor {
+    type Value = Piece;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a line of text, or the list of uid or gid and a name")
+    }
+
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<Piece, E> {
+        Line::read(text).map(Piece::Text).map_err(E::custom)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Piece, A::Error> {
+        let identifier = match items.next_element::<String>()?.as_deref() {
+            Some("uid") => Piece::Uid,
+            Some("gid") => Piece::Gid,
+            Some(other) => return Err(de::Error::unknown_variant(other, &["uid", "gid"])),
+            None => return Err(de::Error::invalid_length(0, &self)),
         };
-        Self::new(match term.head() {
-            Some("text") => Form::Text(Line::from_term(one("text")?)?),
-            Some("integer") => Form::Integer(i64::from_term(one("integer")?)?),
-            Some("boolean") => Form::Boolean(bool::from_term(one("boolean")?)?),
-            Some("list") => Form::List(
-                rest("list")?
-                    .into_iter()
-                    .map(Self::from_term)
-                    .collect::<Result<_, _>>()?,
-            ),
-            Some("map") => Form::Map(
-                rest("map")?
-                    .into_iter()
-                    .map(<(Line, Self)>::from_term)
-                    .collect::<Result<_, _>>()?,
-            ),
-            _ => return Err(no_variant(term, what)),
-        })
+        items
+            .next_element()?
+            .map(identifier)
+            .ok_or_else(|| de::Error::invalid_length(1, &self))
     }
 }
 
-/// A type whose term is the word of one of its fieldless variants.
-macro_rules! termed_word {
-    ($type:ty, $what:literal) => {
-        impl Termed for $type {
-            fn term(&self) -> Term {
-                Term::atom(&self.word())
-            }
-
-            fn from_term(term: &Term) -> Result<Self, Invalid> {
-                let word = atom(term, $what)?;
-                <$type>::EVERY
-                    .into_iter()
-                    .find(|candidate| candidate.word() == word)
-                    .ok_or_else(|| no_variant(term, $what))
-            }
-        }
-    };
-}
-
-termed_word!(Format, "format");
-
-impl Class {
-    /// Every class, once.
-    pub const EVERY: [Self; 2] = [Self::System, Self::Person];
-
-    /// The word a text writes it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::System => "system",
-            Self::Person => "person",
-        }
+/// A structured value's term is its form's: how deep it nests is worked
+/// out again as it is read.
+impl Serialize for Structured {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.form.serialize(serializer)
     }
 }
 
-termed_word!(Class, "class");
+impl TryFrom<Form> for Structured {
+    type Error = Invalid;
 
-impl Termed for Content {
-    fn term(&self) -> Term {
-        match self {
-            Self::Lines(lines) => Term::list("lines", lines.iter().map(Termed::term).collect()),
-            Self::Structured { format, value } => {
-                Term::list("structured", vec![format.term(), value.term()])
-            }
-            Self::Template { source, values } => {
-                Term::list("template", vec![source.term(), values.term()])
-            }
-            Self::Project(path) => Term::list("project", vec![path.term()]),
-            Self::Download(name) => Term::list("download", vec![name.term()]),
-        }
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        let what = "content";
-        let head = term.head().unwrap_or_default();
-        let mut fields = Fields::of(term, head, what)?;
-        let content = match head {
-            "lines" => {
-                let mut lines = Vec::new();
-                while let Ok(line) = fields.term() {
-                    lines.push(Value::from_term(line)?);
-                }
-                Self::Lines(lines)
-            }
-            "structured" => Self::Structured {
-                format: fields.next()?,
-                value: fields.next()?,
-            },
-            "template" => Self::Template {
-                source: fields.next()?,
-                values: fields.next()?,
-            },
-            "project" => Self::Project(fields.next()?),
-            "download" => Self::Download(fields.next()?),
-            _ => return Err(no_variant(term, what)),
-        };
-        fields.end()?;
-        Ok(content)
-    }
-}
-
-impl Termed for Start {
-    fn term(&self) -> Term {
-        match self {
-            Self::WantedBy(unit) => Term::list("wanted-by", vec![unit.term()]),
-            Self::RequiredBy(unit) => Term::list("required-by", vec![unit.term()]),
-            Self::Alias(unit) => Term::list("alias", vec![unit.term()]),
-            Self::Masked => Term::atom(&"masked"),
-        }
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        let what = "start";
-        if matches!(term, Term::Atom(word) if word == "masked") {
-            return Ok(Self::Masked);
-        }
-        let head = term.head().unwrap_or_default();
-        let mut fields = Fields::of(term, head, what)?;
-        let start = match head {
-            "wanted-by" => Self::WantedBy(fields.next()?),
-            "required-by" => Self::RequiredBy(fields.next()?),
-            "alias" => Self::Alias(fields.next()?),
-            _ => return Err(no_variant(term, what)),
-        };
-        fields.end()?;
-        Ok(start)
-    }
-}
-
-impl Termed for Output {
-    fn term(&self) -> Term {
-        match self {
-            Self::Path(path) => Term::list("path", vec![path.term()]),
-            Self::Subtree(path) => Term::list("subtree", vec![path.term()]),
-        }
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        let (head, variant): (&str, fn(NormalPath) -> Self) = match term.head() {
-            Some("path") => ("path", Self::Path),
-            Some("subtree") => ("subtree", Self::Subtree),
-            _ => return Err(no_variant(term, "output")),
-        };
-        let mut fields = Fields::of(term, head, "output")?;
-        let path = fields.next()?;
-        fields.end()?;
-        Ok(variant(path))
-    }
-}
-
-impl Termed for Identifier {
-    fn term(&self) -> Term {
-        match self {
-            Self::Allocated => Term::atom(&"allocated"),
-            Self::Fixed(identifier) => Term::list("fixed", vec![identifier.term()]),
-        }
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        if matches!(term, Term::Atom(word) if word == "allocated") {
-            return Ok(Self::Allocated);
-        }
-        let mut fields = Fields::of(term, "fixed", "identifier")?;
-        let identifier = fields.next()?;
-        fields.end()?;
-        Ok(Self::Fixed(identifier))
-    }
-}
-
-impl Termed for Setting {
-    fn term(&self) -> Term {
-        match self {
-            Self::Load => Term::atom(&"load"),
-            Self::Options(options) => Term::list("options", vec![options.term()]),
-            Self::Block => Term::atom(&"block"),
-        }
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        match term {
-            Term::Atom(word) if word == "load" => Ok(Self::Load),
-            Term::Atom(word) if word == "block" => Ok(Self::Block),
-            _ => {
-                let mut fields = Fields::of(term, "options", "setting")?;
-                let options = fields.next()?;
-                fields.end()?;
-                Ok(Self::Options(options))
-            }
-        }
-    }
-}
-
-termed_record!(Owner, "owner", "owner", user, group);
-termed_record!(File, "file", "file", path, content, mode, owner, replaces);
-termed_record!(
-    Directory,
-    "directory",
-    "directory",
-    path,
-    mode,
-    owner,
-    exclusive
-);
-termed_record!(Link, "link", "link", path, target, replaces);
-termed_record!(Unit, "unit", "unit", name, sections);
-termed_record!(DropIn, "drop-in", "drop-in", target, name, sections);
-termed_record!(Enablement, "enablement", "enablement", unit, start);
-termed_record!(
-    Account, "account", "account", name, class, uid, groups, shell, home
-);
-termed_record!(Group, "group", "group", name, gid);
-termed_record!(Sysctl, "sysctl", "sysctl", key, value);
-termed_record!(KernelModule, "kmod", "kernel module", name, setting);
-termed_record!(
-    Cmdline,
-    "cmdline",
-    "parameter of the command line",
-    parameter,
-    value
-);
-termed_record!(Tmpfiles, "tmpfiles", "tmpfiles entry", path, mode, owner);
-termed_record!(Opening, "opening", "opening", unit, port, zones);
-termed_record!(Credential, "credential", "credential", unit, name, entry);
-termed_record!(BootCritical, "boot-critical", "boot-critical unit", unit);
-termed_record!(
-    Owns,
-    "owns",
-    "aggregate's owner",
-    aggregate,
-    paths,
-    parameters
-);
-termed_record!(Edit, "edit", "edit", path, format, key, value);
-termed_record!(Download, "download", "download", name, url);
-termed_record!(
-    Command,
-    "command",
-    "command",
-    program,
-    arguments,
-    environment,
-    input,
-    outputs,
-    grants,
-    reads
-);
-termed_record!(
-    Grants,
-    "grants",
-    "grants",
-    secrets,
-    project,
-    writes_tree,
-    time,
-    memory
-);
-
-impl Termed for Read {
-    fn term(&self) -> Term {
-        match self {
-            Self::Path(path) => Term::list("path", vec![path.term()]),
-            Self::Listing(path) => Term::list("listing", vec![path.term()]),
-            Self::Absence(path) => Term::list("absence", vec![path.term()]),
-            Self::Object(object) => Term::list("object", vec![object.term()]),
-            Self::Project(path) => Term::list("project", vec![path.term()]),
-            Self::Contributions(aggregate) => Term::list("contributions", vec![aggregate.term()]),
-            Self::Pin(name) => Term::list("pin", vec![name.term()]),
-            Self::Tree => Term::atom(&"tree"),
-            Self::Closure(package) => Term::list("closure", vec![package.term()]),
-            Self::SourceDate => Term::atom(&"source-date"),
-        }
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        let what = "read";
-        match term {
-            Term::Atom(word) if word == "tree" => return Ok(Self::Tree),
-            Term::Atom(word) if word == "source-date" => return Ok(Self::SourceDate),
-            _ => {}
-        }
-        let head = term.head().unwrap_or_default();
-        let mut fields = Fields::of(term, head, what)?;
-        let read = match head {
-            "path" => Self::Path(fields.next()?),
-            "listing" => Self::Listing(fields.next()?),
-            "absence" => Self::Absence(fields.next()?),
-            "object" => Self::Object(fields.next()?),
-            "project" => Self::Project(fields.next()?),
-            "contributions" => Self::Contributions(fields.next()?),
-            "pin" => Self::Pin(fields.next()?),
-            "closure" => Self::Closure(fields.next()?),
-            _ => return Err(no_variant(term, what)),
-        };
-        fields.end()?;
-        Ok(read)
+    fn try_from(form: Form) -> Result<Self, Invalid> {
+        Self::new(form)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_objects::Invalid;
+    use serde::de::DeserializeOwned;
 
-    use super::{Content, Format, Identifier, Mode, Output, Piece, Setting, Start, Structured};
+    use super::{
+        Class, Content, Format, Identifier, Mode, Output, Piece, Setting, Start, Structured,
+    };
     use crate::footprint::Read;
-    use crate::term::{Term, Termed};
+    use crate::term;
 
     /// Verifies: REQ-RESOURCE-2. Technique: boundary value analysis (07777,
     /// 010000) and syntax (four octal digits). Oracle: specification.
@@ -931,6 +650,8 @@ mod tests {
             let mode =
                 Mode::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert_eq!((mode.bits(), mode.to_string()), (bits, text.to_owned()));
+            assert_eq!(term::text(&mode), text);
+            assert_eq!(term::read::<Mode>(text), Ok(mode));
         }
         for text in ["644", "00644", "0648", "064a", ""] {
             assert_eq!(
@@ -941,98 +662,230 @@ mod tests {
         }
     }
 
-    /// The refusal a term's reader gives `text`.
-    fn refusal<T: Termed>(text: &str) -> Result<T, &'static str> {
-        Term::read(text)
-            .and_then(|term| T::from_term(&term))
-            .map_err(|error: Invalid| error.why)
+    /// The value a term's reader reads from `text`, or why it refuses it.
+    fn refusal<T: DeserializeOwned>(text: &str) -> Result<T, String> {
+        term::read(text).map_err(|error| error.why)
     }
 
-    /// Verifies: REQ-RESOURCE-13. Technique: syntax, each production mutated
-    /// once. Oracle: specification.
+    /// A reader's refusal of a text, the value read dropped.
+    type Refusal = fn(&str) -> Result<(), String>;
+
+    /// `text` read as a `T`, or why it is refused.
+    fn of<T: DeserializeOwned>(text: &str) -> Result<(), String> {
+        refusal::<T>(text).map(drop)
+    }
+
+    /// Verifies: REQ-RESOURCE-13. Technique: syntax, each variant's word
+    /// mutated once. Oracle: specification: the type's words, named.
     #[test]
-    fn a_term_that_spells_no_parameter_is_refused_saying_why() {
-        // Syntax: each variant's spelling mutated. Oracle: the grammar of
-        // each type's term.
-        let none = "it is none of the type's variants";
-        assert_eq!(refusal::<Piece>("(pid a)"), Err(none));
-        assert_eq!(refusal::<Piece>("(gid a b)"), Err("it has too many fields"));
-        assert_eq!(refusal::<Structured>("(float 1)"), Err(none));
-        assert_eq!(refusal::<Structured>("(list (float 1))"), Err(none));
-        assert_eq!(refusal::<Structured>("(map (a (float 1)))"), Err(none));
+    fn a_term_that_names_no_variant_is_refused_naming_the_words() {
+        let reads = "path, listing, absence, object, project, contributions, pin, tree, \
+                     closure, source-date";
+        let cases: [(&str, Refusal, &str); 11] = [
+            ("(pid a)", of::<Piece>, "pid is none of the words uid, gid"),
+            (
+                "(float 1)",
+                of::<Structured>,
+                "float is none of the words text, integer, boolean, list, map",
+            ),
+            (
+                "(list (float 1))",
+                of::<Structured>,
+                "float is none of the words text, integer, boolean, list, map",
+            ),
+            (
+                "(map (a (float 1)))",
+                of::<Structured>,
+                "float is none of the words text, integer, boolean, list, map",
+            ),
+            (
+                "yaml",
+                of::<Format>,
+                "yaml is none of the words json, key-value",
+            ),
+            (
+                "(blob a)",
+                of::<Content>,
+                "blob is none of the words lines, structured, template, project, download",
+            ),
+            (
+                "(started-by a)",
+                of::<Start>,
+                "started-by is none of the words wanted-by, required-by, alias, masked",
+            ),
+            (
+                "auto",
+                of::<Identifier>,
+                "auto is none of the words allocated, fixed",
+            ),
+            (
+                "unload",
+                of::<Setting>,
+                "unload is none of the words load, options, block",
+            ),
+            (
+                "(file /x)",
+                of::<Output>,
+                "file is none of the words path, subtree",
+            ),
+            ("/x", of::<Output>, "/x is none of the words path, subtree"),
+        ];
+        for (text, refusal, why) in cases {
+            assert_eq!(refusal(text), Err(why.to_owned()), "{text}");
+        }
         assert_eq!(
-            refusal::<Structured>("(text a b)"),
-            Err("it has too many fields")
+            of::<Read>("(file /x)"),
+            Err(format!("file is none of the words {reads}"))
         );
-        assert_eq!(refusal::<Format>("yaml"), Err(none));
-        assert_eq!(refusal::<Content>("(blob a)"), Err(none));
+    }
+
+    /// Verifies: REQ-RESOURCE-13. Technique: syntax, each variant's fields
+    /// mutated once; boundary value analysis over the nesting. Oracle:
+    /// specification, the part refused named.
+    #[test]
+    fn a_term_whose_fields_spell_no_parameter_is_refused_naming_the_part() {
+        let piece = "a line of text, or the list of uid or gid and a name";
+        let cases: [(&str, Refusal, String); 11] = [
+            (
+                "(gid a b)",
+                of::<Piece>,
+                "(gid a b) has too many fields".to_owned(),
+            ),
+            (
+                "(gid)",
+                of::<Piece>,
+                format!("its length is 1, not that of {piece}"),
+            ),
+            (
+                "()",
+                of::<Piece>,
+                format!("its length is 0, not that of {piece}"),
+            ),
+            (
+                "(text a b)",
+                of::<Structured>,
+                "(text a b) has too many fields".to_owned(),
+            ),
+            (
+                "(project a b)",
+                of::<Content>,
+                "(project a b) has too many fields".to_owned(),
+            ),
+            (
+                "(alias a b)",
+                of::<Start>,
+                "(alias a b) has too many fields".to_owned(),
+            ),
+            (
+                "(fixed 1 2)",
+                of::<Identifier>,
+                "(fixed 1 2) has too many fields".to_owned(),
+            ),
+            (
+                "(options a b)",
+                of::<Setting>,
+                "(options a b) has too many fields".to_owned(),
+            ),
+            (
+                "(subtree /x /y)",
+                of::<Output>,
+                "(subtree /x /y) has too many fields".to_owned(),
+            ),
+            (
+                "(pin a b)",
+                of::<Read>,
+                "(pin a b) has too many fields".to_owned(),
+            ),
+            (
+                "(link /a x no)",
+                of::<crate::Resource>,
+                "\"x\" is no absolute path in its one spelling: it does not start with /"
+                    .to_owned(),
+            ),
+        ];
+        for (text, refusal, why) in cases {
+            assert_eq!(refusal(text), Err(why), "{text}");
+        }
         assert_eq!(
-            refusal::<Content>("(project a b)"),
-            Err("it has too many fields")
-        );
-        assert_eq!(refusal::<Start>("(started-by a)"), Err(none));
-        assert_eq!(
-            refusal::<Start>("(alias a b)"),
-            Err("it has too many fields")
-        );
-        assert_eq!(
-            refusal::<Identifier>("(fixed 1 2)"),
-            Err("it has too many fields")
-        );
-        assert_eq!(
-            refusal::<Identifier>("auto"),
-            Err("it is not a list headed by its kind's word")
-        );
-        assert_eq!(
-            refusal::<Setting>("unload"),
-            Err("it is not a list headed by its kind's word")
-        );
-        assert_eq!(
-            refusal::<Setting>("(options a b)"),
-            Err("it has too many fields")
-        );
-        assert_eq!(refusal::<Output>("(file /x)"), Err(none));
-        assert_eq!(refusal::<Output>("/x"), Err(none));
-        assert_eq!(
-            refusal::<Output>("(subtree /x /y)"),
-            Err("it has too many fields")
-        );
-        assert_eq!(
-            refusal::<Structured>(&format!(
+            of::<Structured>(&format!(
                 "{}(boolean yes){}",
                 "(list ".repeat(Structured::NESTING + 1),
                 ")".repeat(Structured::NESTING + 1)
             )),
-            Err("its lists and maps nest deeper than 20")
-        );
-        assert_eq!(refusal::<Read>("(file /x)"), Err(none));
-        assert_eq!(refusal::<Read>("(pin a b)"), Err("it has too many fields"));
-        assert_eq!(
-            refusal::<crate::Resource>("(link /a x no)"),
-            Err("it does not start with /")
+            Err(
+                "\"21 levels\" is no structured value: its lists and maps nest deeper than 20"
+                    .to_owned()
+            )
         );
     }
 
-    /// Verifies: REQ-RESOURCE-13. Technique: partition, every variant. Oracle:
-    /// specification.
+    /// Verifies: REQ-RESOURCE-13. Technique: partition, every variant.
+    /// Oracle: specification.
     #[test]
     fn every_fieldless_variant_has_its_word() {
-        // Partition: every variant read from its word. Oracle: the
-        // type's grammar.
-        for (text, read) in [("tree", Read::Tree), ("source-date", Read::SourceDate)] {
-            assert_eq!(refusal::<Read>(text), Ok(read.clone()));
-            assert_eq!(read.term().text(), text);
+        // Partition: every variant written as its word and read from it.
+        // Oracle: the type's grammar.
+        fn word<T: serde::Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(
+            value: T,
+            text: &str,
+        ) {
+            assert_eq!(term::text(&value), text);
+            assert_eq!(refusal::<T>(text), Ok(value), "{text}");
         }
-        for (text, setting) in [("load", Setting::Load), ("block", Setting::Block)] {
-            assert_eq!(refusal::<Setting>(text), Ok(setting));
+        word(Read::Tree, "tree");
+        word(Read::SourceDate, "source-date");
+        word(Setting::Load, "load");
+        word(Setting::Block, "block");
+        word(Start::Masked, "masked");
+        word(Identifier::Allocated, "allocated");
+        word(Format::Json, "json");
+        word(Format::KeyValue, "key-value");
+        word(Class::System, "system");
+        word(Class::Person, "person");
+    }
+
+    /// Verifies: REQ-RESOURCE-13. Technique: partition -- a piece of each
+    /// kind. Oracle: the grammar: a text is its atom, an identifier the
+    /// list of its word and its name.
+    #[test]
+    fn a_piece_is_its_text_or_the_list_of_its_identifier() {
+        #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[serde(rename_all = "lowercase")]
+        enum Held {
+            Piece(Piece),
         }
-        assert_eq!(refusal::<Start>("masked"), Ok(Start::Masked));
+        let line = |text: &str| {
+            atomos_objects::Line::read(text)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        let name = |text: &str| {
+            atomos_objects::Name::read(text)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        for (piece, text) in [
+            (Piece::Text(line("uid")), "uid"),
+            (Piece::Text(line("a b")), "\"a b\""),
+            (Piece::Uid(name("kea")), "(uid kea)"),
+            (Piece::Gid(name("adm")), "(gid adm)"),
+        ] {
+            assert_eq!(term::text(&piece), text);
+            assert_eq!(refusal::<Piece>(text), Ok(piece));
+        }
+        // A piece as a variant's one field: an identifier's list follows
+        // the variant's word, a text is the one field.
+        for (held, text) in [
+            (Held::Piece(Piece::Uid(name("kea"))), "(piece uid kea)"),
+            (Held::Piece(Piece::Text(line("a"))), "(piece a)"),
+        ] {
+            assert_eq!(term::text(&held), text);
+            assert_eq!(refusal::<Held>(text), Ok(held));
+        }
         assert_eq!(
-            refusal::<Identifier>("allocated"),
-            Ok(Identifier::Allocated)
+            refusal::<Piece>("\"a\\\\\""),
+            Err(
+                "\"a\\\\\" is no line: it ends in a backslash, which joins it to the next line"
+                    .to_owned()
+            )
         );
-        for format in Format::EVERY {
-            assert_eq!(refusal::<Format>(format.word()), Ok(format));
-        }
     }
 }
