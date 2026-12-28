@@ -105,7 +105,8 @@ follows.
 - `ppmd` (`crates/atomos-archive-read/src/ppmd.rs`) -- `src/ppmd7.rs`, a module of
   the crate rather than of `rar`: 7z's PPMd is the same model.
 - `rar::harness` -- `src/fuzz_internals.rs` (the fuzz targets' ways in,
-  behind the feature `harness`, which no program enables).
+  behind the feature `harness`, which no build root of the main workspace
+  turns on: `fuzzing-only`, C-CRYPTO-3).
 
 Not taken: rar-reader's `blake2sp.rs` -- a BLAKE2sp written from RFC 7693,
 cryptography of a construction OpenSSL lacks, which atomos does not write
@@ -172,7 +173,7 @@ What of rar-reader's `src/` the crate did not take, a unit each, and why
 - `rar-reader:src/rar5/mod.rs` -> `src/rar/rar5/mod.rs`
 - `rar-reader:src/rar5/header.rs` -> `src/rar/rar5/header.rs`
 - `rar-reader:src/ppmd7.rs` -> `src/ppmd.rs` -- a module of the crate rather than of `rar`: 7z's PPMd is the same model
-- `rar-reader:src/fuzz_internals.rs` -> `src/rar/harness.rs` -- behind the feature `harness`, which no program enables
+- `rar-reader:src/fuzz_internals.rs` -> `src/rar/harness.rs` -- behind the feature `harness`, which no build root of the main workspace turns on (`fuzzing-only`, C-CRYPTO-3)
 - own -> `src/ar.rs`
 - own -> `src/code_page.rs`
 - own -> `src/lib.rs`

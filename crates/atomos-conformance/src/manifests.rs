@@ -2565,18 +2565,53 @@ mod tests {
         ),
         (
             "C-CRYPTO-3",
+            "a member that turns on the ACME harness through a dependency's features",
+            "the build root atomos-node turns on atomos-acme's feature `harness`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a member that turns on the recovery code's harness through a dependency's features",
+            "the build root workspace turns on atomos-recovery's feature `harness`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a program's build that turns on a test's helper",
+            "the build root workspace turns on atomos-config's feature `recommended`, which crates/atomos-config/Cargo.toml names `test-only`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a harness its crate fences in no list",
+            "atomos-recovery's feature `harness` is in no `fuzzing-only`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a harness fenced for the tests alone",
+            "atomos-acme's feature `harness` is in no `fuzzing-only`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a feature in no list",
+            "atomos-vault's feature `fixed-key` stands in none of `fuzzing-only`, `test-only` and `shipped`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a feature in two lists",
+            "atomos-config's feature `recommended` stands in both `test-only` and `shipped`",
+        ),
+        (
+            "C-CRYPTO-3",
             "a fence named but the resolution not there",
             "crates/atomos-epoch/data/resolved-features.tsv is not there",
         ),
         (
             "C-CRYPTO-3",
-            "a fence of no feature of the crate's",
+            "a list of no feature of the crate's",
             "names `harnes`, no feature of its [features]",
         ),
         (
             "C-CRYPTO-3",
-            "a fence that is no list",
-            "`fuzzing-only` is no list of the names of its features",
+            "a list that is no list",
+            "atomos-config's `test-only` is no list of the names of its features",
         ),
         (
             "C-CRYPTO-3",

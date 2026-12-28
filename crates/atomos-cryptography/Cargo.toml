@@ -10,10 +10,17 @@ description = "The one place atomos's own code chooses cryptography (decision 00
 
 [package.metadata.atomos]
 domain = "foundation"
-# The features only the fuzz targets may turn on, each opening a keyed layer
-# for them: no build of the workspace turns one on, which the `deps`
-# stage's rule C-CRYPTO-3 holds over what cargo resolves.
+# The features only the fuzz targets may turn on: no build root of the
+# main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
+# holds over what cargo resolves.
 fuzzing-only = ["harness"]
+# The features a shipped program may turn on (C-CRYPTO-3): the TLS
+# checker's handshake, the test daemon's alone (C-CRYPTO-2), and the TPM.
+shipped = ["audit", "tpm"]
+# The features only a test's build turns on, never a program's: gates of
+# tests on what is outside the machine (§5d rule 33), which the `deps`
+# stage's rule C-CRYPTO-3 holds every other build root to leave off.
+test-only = ["network"]
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -79,11 +86,11 @@ tempfile = { workspace = true }
 # C-CRYPTO-2 holds (no other package enables it or names the module).
 audit = []
 # The fuzz targets' way past the binder of the link's pre-shared key
-# (`quic::harness`): `fuzzing-only` above, which no build of the workspace
-# turns on (C-CRYPTO-3).
+# (`quic::harness`): `fuzzing-only` above (C-CRYPTO-3).
 harness = []
 # The tests that ask servers of the world's (`tests/public_time.rs`): off by
-# default, so that an ordinary test run needs no network.
+# default, so that an ordinary test run needs no network: `test-only`
+# above (C-CRYPTO-3).
 network = []
 # The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
 tpm = ["dep:tss-esapi"]

@@ -27,10 +27,10 @@
 //!   [`ContactKey::version`], the project's, whose constants are secret, so
 //!   that a datagram nobody with the key made does not open (contactproof
 //!   section 4.2).
-//! - `harness`, behind the feature of its name, which no build of the
-//!   workspace turns on (`fuzzing-only`, C-CRYPTO-3):
-//!   the binder a keyholder writes into its `ClientHello`, the fuzz
-//!   targets' way past it.
+//! - `harness`, behind the feature of its name, which no build root of the
+//!   main workspace turns on (`fuzzing-only`, C-CRYPTO-3): the binder a
+//!   keyholder writes into its `ClientHello`, the fuzz targets' way past
+//!   it.
 //!
 //! No type of OpenSSL's leaves the module (decisions 0074 and 0261).
 
