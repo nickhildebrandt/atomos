@@ -51,7 +51,7 @@ pub(in crate::testing) struct Scripted {
 }
 
 impl Scripted {
-    /// One that has said that it booted, and says each of `answers` in
+    /// One that has said nothing yet, and says each of `answers` in
     /// turn -- a line, or several -- at each line it is told, and
     /// nothing once they are said.
     pub(in crate::testing) fn saying(answers: &[&str]) -> Self {
@@ -60,7 +60,7 @@ impl Scripted {
         Self::by(Box::new(move |_| answers.pop_front()))
     }
 
-    /// One that has said that it booted, whose daemon answers each line
+    /// One that has said nothing yet, whose daemon answers each line
     /// it is told with the line `daemon` makes of it.
     pub(in crate::testing) fn answering(mut daemon: impl FnMut(&str) -> String + 'static) -> Self {
         Self::by(Box::new(move |line| Some(daemon(line))))
@@ -74,10 +74,11 @@ impl Scripted {
         }
     }
 
-    /// One that has said that it booted, whose daemon is `daemon`.
+    /// One that has said nothing yet on its daemon's line -- a console's
+    /// lines are none of its --, whose daemon is `daemon`.
     fn by(daemon: Daemon) -> Self {
         Self {
-            said: "[ 1.0] booted\n".to_owned(),
+            said: String::new(),
             daemon,
             done: Vec::new(),
             waited: Vec::new(),
@@ -120,7 +121,7 @@ impl Scripted {
 }
 
 impl Asked for Scripted {
-    fn said(&self) -> Result<String, anyhow::Error> {
+    fn said(&mut self) -> Result<String, anyhow::Error> {
         Ok(self.said.clone())
     }
 
@@ -214,7 +215,7 @@ fn a_scripted_machine_says_its_answers_in_turn_and_keeps_what_it_was_told() {
             .until("its round", Duration::ZERO, &|said| said
                 .contains("summary"))
             .expect("its round"),
-        "[ 1.0] booted\nTESTD summary 1\n"
+        "TESTD summary 1\n"
     );
     let answer = machine
         .told("ask a:b", Timeout::Answer.duration(), &|line| {
@@ -256,7 +257,7 @@ fn a_scripted_machine_says_its_answers_in_turn_and_keeps_what_it_was_told() {
     );
     assert_eq!(
         machine.said().expect("said"),
-        "[ 1.0] booted\nTESTD summary 1\nTESTD ok a:b\nTESTD summary 2\n"
+        "TESTD summary 1\nTESTD ok a:b\nTESTD summary 2\n"
     );
 }
 
@@ -307,12 +308,28 @@ fn a_step_holds_the_machine_to_the_derived_claims_that_held_and_never_to_a_test(
     assert_eq!(held.tests, Vec::<String>::new());
 }
 
+/// What came of `what` where each claim of `lost`, by its id and where
+/// it was written, did not hold again: nothing measured, nothing said.
+pub(in crate::testing) fn disturbed(what: Disturbance, lost: &[(&str, &str)]) -> Disturbed {
+    Disturbed {
+        what,
+        lost: lost
+            .iter()
+            .map(|(id, origin)| ((*id).to_owned(), (*origin).to_owned()))
+            .collect(),
+        meanwhile: None,
+        took: None,
+        said: String::new(),
+        endured: None,
+    }
+}
+
 #[test]
 fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
-    // Each line as the daemon said it, and once more as the journal
-    // gives it back to the console.
-    let filled = "TESTD full upper 1073741824\r\n\
-                      [ 9.1] atomos-testd[1]: TESTD full upper 1073741824\r\n\
+    // Each line as the daemon said it on its line; a console's line is
+    // none of its.
+    let filled = "TESTD full upper 1073741824\n\
+                      [ 9.1] atomos-testd[1]: TESTD full lower 1073741824\n\
                       TESTD full pool data at /srv/home 1006632960\nTESTD full done\n";
     assert_eq!(
         super::each_filled(filled, &["data"]).expect("each filled"),
@@ -1518,11 +1535,13 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
     use crate::testing::steps::Pair as _;
     let run = tempfile::tempdir().expect("a run");
     let serial = run.path().join("serial.log");
-    // Its kernel's verdict of Secure Boot first, as every boot says it
-    // (`Running::said`), then its daemon's summary.
-    let said = "[ 0.0] Secure boot enabled\n[ 1.0] TESTD summary 0 answered, 0 failed\n";
-    std::fs::write(&serial, said).expect("said");
-    let mut image = crate::testing::qemu::tests::running_on_a_stand_in(run.path(), serial);
+    // Its kernel's verdict of Secure Boot on its console, as every boot
+    // says it (`Running::said`), and its daemon's summary on the
+    // daemon's own line.
+    std::fs::write(&serial, "[ 0.0] Secure boot enabled\n").expect("said");
+    let said = "TESTD summary 0 answered, 0 failed\n";
+    crate::testing::daemon_line::tests::say(&run.path().join("testd.log"), &[said.trim_end()]);
+    let mut image = crate::testing::qemu::tests::heard_on_a_stand_in(run.path(), &serial);
     let links = Conditions::default();
     let mut machines = super::Machines {
         image: &mut image,
@@ -1662,7 +1681,7 @@ fn a_reboot_is_followed_by_both_rounds_and_the_name_kept_asked_after_the_reload(
     // of what each was told and what was done to the image. Oracle:
     // docs/boot/testd.md, `reboot`, `ask` and `reloaded`.
     let mut image = Scripted::saying(&[
-        &format!("TESTD rebooting\n[ 2.0] booted\n{ROUND}"),
+        &format!("TESTD rebooting\n{ROUND}"),
         "TESTD reloaded atomos-reloaded.lan.example.org",
     ]);
     let mut prober = Scripted::saying(&[PROBED]);
@@ -1683,7 +1702,7 @@ fn a_reboot_is_followed_by_both_rounds_and_the_name_kept_asked_after_the_reload(
     assert!(came.said.ends_with(PROBED), "{}", came.said);
     // The name lost with the reload after a reset: lost again.
     let mut image = Scripted::saying(&[
-        &format!("[ 2.0] booted\n{ROUND}"),
+        ROUND,
         "TESTD reloaded atomos-reloaded.lan.example.org\tanswered with nothing",
     ]);
     let mut prober = Scripted::saying(&[PROBED]);
@@ -1829,11 +1848,11 @@ fn the_world_s_dhcp_or_resolvers_are_taken_away_their_while_and_given_back() {
 fn the_machine_s_access_points_are_put_off_the_air_and_on_it_again_or_say_why_not() {
     // Requirement: the air's disturbance -- the access points the
     // machine's daemon stands for off the air, and on it again.
-    // Technique: partition -- done, done after the journal's stamp, and
+    // Technique: partition -- done off the air, done on it, and
     // refused with why. Oracle: docs/boot/testd.md, `air`.
     let mut image = Scripted::saying(&[
         "TESTD air off",
-        "[ 3.2] atomos-testd[1]: TESTD air on",
+        "TESTD air on",
         "TESTD air off\tno radio to take off the air",
     ])
     .within(|_| super::A_TEST);
@@ -1858,7 +1877,7 @@ fn each_place_the_machine_writes_to_is_filled_as_its_daemon_says_since_the_distu
              TESTD full done\n",
     ])
     .within(|_| super::FILLED);
-    let from = super::Asked::said(&image).expect("said").len();
+    let from = super::Asked::said(&mut image).expect("said").len();
     assert_eq!(
         super::filled(&mut image, from, &held).expect("filled"),
         "filled: upper, pool data at /srv"

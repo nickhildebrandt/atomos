@@ -20,8 +20,8 @@
 use std::fmt;
 
 use crate::cipher::CipherRef;
-use crate::cipher_ctx::CipherCtx;
-use crate::error::ErrorStack;
+use crate::cipher_ctx::{CipherCtx, OTHER_IV, OTHER_KEY};
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
 
@@ -62,14 +62,8 @@ impl Cipher {
 
     /// The object, for a call that takes the cipher.
     #[must_use]
-    pub fn as_ptr(self) -> *const ffi::EVP_CIPHER {
+    pub(crate) fn as_ptr(self) -> *const ffi::EVP_CIPHER {
         self.0
-    }
-
-    /// The length of the cipher's IV in bytes, or none where it takes none.
-    #[must_use]
-    pub fn iv_len(self) -> Option<usize> {
-        Some(self.borrowed().iv_length()).filter(|&length| length != 0)
     }
 
     /// The cipher's block size in bytes, 1 for a stream cipher.
@@ -115,14 +109,10 @@ pub(crate) fn context(
 ) -> Result<CipherCtx, ErrorStack> {
     let borrowed = cipher.borrowed();
     if key.len() != borrowed.key_length() {
-        return Err(ErrorStack::internal_error(
-            "a key of another length than the cipher's",
-        ));
+        return Err(ErrorStack::refused(OTHER_KEY));
     }
     if iv.map_or(0, <[u8]>::len) != borrowed.iv_length() {
-        return Err(ErrorStack::internal_error(
-            "an IV of another length than the cipher's",
-        ));
+        return Err(ErrorStack::refused(OTHER_IV));
     }
     let mut context = CipherCtx::new()?;
     match direction {
@@ -159,9 +149,9 @@ fn whole(tag: usize) -> Result<(), ErrorStack> {
     if tag == TAG {
         Ok(())
     } else {
-        Err(ErrorStack::internal_error(
+        Err(ErrorStack::refused(Refusal::WrongLength(
             "an authentication tag of another length than 16 bytes",
-        ))
+        )))
     }
 }
 
@@ -241,7 +231,8 @@ fn opened_into(
 #[cfg(test)]
 mod tests {
     use super::{Cipher, encrypt_aead, encrypt_pbes2};
-    use crate::error::ErrorStack;
+    use crate::cipher_ctx::{OTHER_IV, OTHER_KEY};
+    use crate::error::{ErrorStack, Refusal};
 
     /// What `data` opens to, as [`super::decrypt_aead`] writes it into room
     /// of `data`'s length and a block.
@@ -331,7 +322,7 @@ mod tests {
             let refused = decrypt_aead(cipher, &key, Some(&nonce), &aad, &sealed, &tag[..short])
                 .expect_err("refused");
             assert!(
-                refused.to_string().contains("another length than 16"),
+                matches!(refused.refusal(), Some(Refusal::WrongLength(_))),
                 "{}",
                 atomos_error::said(&refused)
             );
@@ -375,22 +366,22 @@ mod tests {
         let cipher = Cipher::chacha20_poly1305();
         let mut tag = [0; 16];
         for (key, iv, refusal) in [
-            (&[0; 16][..], Some(&[0; 12][..]), "a key of another length"),
-            (&[0; 33][..], Some(&[0; 12][..]), "a key of another length"),
-            (&[0; 32][..], None, "an IV of another length"),
-            (&[0; 32][..], Some(&[0; 8][..]), "an IV of another length"),
-            (&[0; 32][..], Some(&[0; 13][..]), "an IV of another length"),
+            (&[0; 16][..], Some(&[0; 12][..]), OTHER_KEY),
+            (&[0; 33][..], Some(&[0; 12][..]), OTHER_KEY),
+            (&[0; 32][..], None, OTHER_IV),
+            (&[0; 32][..], Some(&[0; 8][..]), OTHER_IV),
+            (&[0; 32][..], Some(&[0; 13][..]), OTHER_IV),
         ] {
             let refused =
                 encrypt_aead(cipher, key, iv, b"", b"data", &mut tag).expect_err("refused");
             assert!(
-                refused.to_string().contains(refusal),
+                refused.refusal() == Some(refusal),
                 "{}",
                 atomos_error::said(&refused)
             );
             let refused = decrypt_aead(cipher, key, iv, b"", b"data", &tag).expect_err("refused");
             assert!(
-                refused.to_string().contains(refusal),
+                refused.refusal() == Some(refusal),
                 "{}",
                 atomos_error::said(&refused)
             );
@@ -400,7 +391,7 @@ mod tests {
     #[test]
     fn a_cipher_says_its_lengths() {
         let cbc = Cipher::aes_256_cbc();
-        assert_eq!(cbc.iv_len(), Some(16));
+        assert_eq!(cbc.borrowed().iv_length(), 16);
         assert_eq!(cbc.block_size(), 16);
         assert_eq!(Cipher::chacha20_poly1305().block_size(), 1);
         assert_ne!(cbc, Cipher::chacha20_poly1305());

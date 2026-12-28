@@ -157,7 +157,9 @@ fn a_plain_lookup_address_is_refused_before_anything_is_sent() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
     let url = format!(
         "http://{}/v1/geolocate",
-        listener.local_addr().expect("its address")
+        atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its address")
+            .address()
     );
     let error = Asker::new(
         atomos_https::Client::new(LOCATION).reaching(&url),

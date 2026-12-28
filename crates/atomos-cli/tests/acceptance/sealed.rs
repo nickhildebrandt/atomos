@@ -104,7 +104,7 @@ impl Sealed {
     /// of the system it installed.
     pub(crate) fn sealing_start(&self, at: &Path, firmware: &qemu::Firmware) -> String {
         let Started { mut machine, .. } = self.started_as(at, firmware, machine::Reboot::Ends);
-        machine.finished(Timeout::Boot.duration() * 2)
+        machine.finished(Timeout::Scenario)
     }
 
     /// [`Self::started`], its machine starting again as `reboot` says.
@@ -168,7 +168,8 @@ impl Sealed {
         std::fs::create_dir_all(&copy).expect("a directory");
         for entry in std::fs::read_dir(&state).expect("the TPM's state") {
             let entry = entry.expect("an entry");
-            std::fs::copy(entry.path(), copy.join(entry.file_name())).expect("copied");
+            atomos_testkit::mode::copied(entry.path(), copy.join(entry.file_name()))
+                .expect("copied");
         }
         let emulator = atomos_testkit::tpm::Emulator::on(copy.clone());
         let listed = emulator.asked("tpm2_getcap", &["handles-nv-index"]);

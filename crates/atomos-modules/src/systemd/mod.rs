@@ -101,7 +101,7 @@ pub use serving::Serving;
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{
-    Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, timer, watch, watched_by,
+    Deadline, First, Reached, Timer, Watch, Watched, deadline, reached, timer, watch, watched_by,
     written_by_deadline,
 };
 pub use user::run_as;
@@ -204,10 +204,11 @@ pub struct Service {
     pub serving: Option<Serving>,
     /// How often it may be started ([`Starts`]).
     pub starts: Starts,
-    /// The service, by its name without `.service`, systemd starts once
-    /// this one succeeded (`OnSuccess=`): a step that has to run where this
-    /// one cannot reach -- the machine started again, on a reason this one
-    /// left ([`Succeeding::Restarts`]).
+    /// The unit, by its whole name, systemd starts once this one succeeded
+    /// (`OnSuccess=`): a service, a step that has to run where this one
+    /// cannot reach -- the machine started again, on a reason this one left
+    /// ([`Succeeding::Restarts`]) -- or a target this one is the way to,
+    /// reached once it ended well ([`reached`]).
     pub then_starts: Option<String>,
     /// How it comes to run: when asked, with other units of atomos's own,
     /// at every boot for its reason, or both ([`Activation`], STD-PERF-13).
@@ -391,7 +392,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         );
     }
     if let Some(then) = &service.then_starts {
-        let _ = writeln!(out, "OnSuccess={then}.service");
+        let _ = writeln!(out, "OnSuccess={then}");
     }
     let shutdown: Vec<String> = if service.early {
         vec![SHUTDOWN.to_owned()]
@@ -872,6 +873,7 @@ fn stopping(out: &mut String, service: &Service) {
     let lines: &[&str] = match service.program.stopped {
         Stopped::AsAnything if first_of_its_own(service) => &["KillSignal=SIGKILL"],
         Stopped::AsAnything => &[],
+        Stopped::AtOnce => &["KillSignal=SIGKILL"],
         Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
         Stopped::WithinSeconds => &["TimeoutStopSec=5s"],
     };
@@ -925,7 +927,7 @@ fn who(out: &mut String, service: &Service) {
             }
             // A user namespace of its own for a case that may open a local
             // socket: no other process's root opens to it (decision 0327).
-            if case.local_sockets() {
+            if case.sockets().is_some() {
                 let _ = writeln!(out, "PrivateUsers=yes");
             }
             // Among the machine's processes, and why, where the build's
@@ -1422,14 +1424,14 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
 /// A case of root's that may open a local socket sees one of its own
 /// whatever its caller says: the one way it cannot reach the manager's
 /// private socket and its Varlink services, and none a later systemd adds
-/// (`Root::local_sockets`). The manager's notify socket where systemd
+/// (`Root::sockets`). The manager's notify socket where systemd
 /// waits for the service to say it is ready ([`Kind::Notify`]); the bus's
 /// directory where its case acts on the manager over the bus
 /// (`Root::acts_on_the_manager`); and what its caller shows.
 pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
     let program = &service.program;
     let case = match program.user {
-        User::Root(case) if case.local_sockets() => Some(case),
+        User::Root(case) if case.sockets().is_some() => Some(case),
         User::Root(_) | User::Dynamic | User::Fixed(_) => None,
     };
     if program.own_run.is_none() && case.is_none() {
@@ -1564,7 +1566,7 @@ pub(crate) mod tests {
         whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
     }
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:
@@ -1611,6 +1613,8 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: specification
+    /// (systemd.service(5): the last `Restart=` wins, an empty one resets it to `no`).
     #[test]
     fn the_container_host_lifts_every_directive_of_the_baseline() {
         // `NoNewPrivileges` among them, which every container would

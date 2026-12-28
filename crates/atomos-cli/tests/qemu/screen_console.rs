@@ -79,7 +79,8 @@ fn the_boot_s_time_on_a_screen_console() {
     for number in 1..=MACHINES {
         let one = at.join(format!("machine-{number}"));
         std::fs::create_dir(&one).expect("the machine's directory");
-        std::fs::copy(started_from(&at), started_from(&one)).expect("its disk copied");
+        atomos_testkit::mode::copied(started_from(&at), started_from(&one))
+            .expect("its disk copied");
         for first in [true, false] {
             let (mut machine, port) = acceptance::kept::with_ssh_forwarded(|network| {
                 Machine::start(
@@ -93,8 +94,7 @@ fn the_boot_s_time_on_a_screen_console() {
                     },
                 )
             });
-            let _keys =
-                acceptance::kept::host_keys_at(port, "ssh-ed25519", Timeout::Boot.duration());
+            let _keys = acceptance::kept::host_keys_at(&machine, port, "ed25519", Timeout::Boot);
             let met = Contention::now();
             let said = as_root(port, &root, STAMPS);
             let stamp = |name: &str| {
@@ -120,7 +120,7 @@ fn the_boot_s_time_on_a_screen_console() {
             rows.push_str(&row);
             rows.push('\n');
             machine
-                .power_off(Timeout::Boot.duration())
+                .power_off(Timeout::Boot)
                 .unwrap_or_else(|why| panic!("{why}"));
         }
         std::fs::remove_dir_all(&one).expect("the machine's directory removed");

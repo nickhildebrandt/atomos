@@ -11,9 +11,9 @@ use std::time::Duration;
 use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{reported, tail};
+use super::booted::{reported, reported_at, starts_answered, tail};
 use super::slots::{
-    Started, Update, after_the_last, held, held_with_the_updater, starting, until_said, updated,
+    Started, Update, after_the_last, held, held_with_the_updater, said_whole, starting, updated,
     writes_said,
 };
 
@@ -65,16 +65,14 @@ fn systemd_of(unit: &str, said: &str) -> String {
 pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> String {
     let update = updated(at, Update::LaidOver(&[TPM_LATE]));
     let Started { machine, port } = update.started(at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // Its first start reported; the trial's is its daemon's second, nothing
+    // started between.
+    reported_at(&machine, 0, Timeout::Boot);
     let publishing = update.publishing(port);
     let started = starting(&update.after);
-    until_said(&machine, &started, Timeout::Scenario.duration());
-    let said = machine.waiting_for(
-        "the trial's boot to its summary",
-        Timeout::Boot.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    );
-    let booted = after_the_last(&plain(&said), &started).to_owned();
+    said_whole(&machine, &started, Timeout::Scenario);
+    let answered = reported_at(&machine, 1, Timeout::Boot);
+    let booted = after_the_last(&plain(&machine.said()), &started).to_owned();
     eprintln!("the trial's boot:\n{booted}");
     // The device came late: udev held it for as long as the rule sleeps,
     // by the kernel's clock from udev's start to systemd's finding it.
@@ -105,7 +103,7 @@ pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> String {
         "the minimum's read started more than once:\n{}",
         tail(&booted)
     );
-    held_with_the_updater(&booted, &["updates:blessed", "updates:floor"]);
+    held_with_the_updater(&answered, &["updates:blessed", "updates:floor"]);
     assert!(
         !booted.contains("reboot: Restarting system"),
         "{}",
@@ -135,42 +133,72 @@ pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> String {
 pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> String {
     let update = updated(at, Update::LaidOver(&[RULESET_UNLOADABLE]));
     let Started { machine, port } = update.started(at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // Its first start reported: its daemon's first.
+    reported_at(&machine, 0, Timeout::Boot);
     let publishing = update.publishing(port);
     let (before, started) = (starting(&update.before), starting(&update.after));
-    let said = plain(&machine.waiting_for(
-        "three tries, then the version before to its summary",
-        Timeout::Scenario.duration(),
+    // The version before said started again after the last try, in that
+    // start's first stage: the last try's daemon ended with the reset
+    // before it, and the fallback's begins only once its start has come up
+    // -- so the starts its daemon has said it began by then are the first
+    // and the tries' that came as far as it. A try the fallback restarted
+    // before its daemon began is no start of its (`answer::boots`): how
+    // many of the three did is not the test's to know.
+    let begun = std::cell::Cell::new(None);
+    let tried = plain(&machine.waiting_for(
+        "three tries, then the version before started again",
+        Timeout::Scenario,
         |said| {
             let said = plain(said);
-            said.contains(&started)
-                && after_the_last(&said, &started).contains(&before)
-                && after_the_last(&said, &before).contains("TESTD summary")
+            let back = said.contains(&started) && after_the_last(&said, &started).contains(&before);
+            if back && begun.get().is_none() {
+                begun.set(Some(starts_answered(&machine)));
+            }
+            back
         },
     ));
-    let back = after_the_last(&said, &started);
+    let begun = begun.get().unwrap_or_default();
     assert!(
-        back.contains(&before) && after_the_last(back, &before).contains("TESTD summary"),
+        after_the_last(&tried, &started).contains(&before),
         "the version before did not start again:\n{}",
-        tail(&said)
+        tail(&tried)
+    );
+    let answered = reported_at(&machine, begun, Timeout::Boot);
+    let said = plain(&machine.said());
+    let back = after_the_last(&said, &started);
+    // What the daemon answered on the tries, whichever came as far as it:
+    // none marked good.
+    let on_trial: atomos_testkit::qemu::Answered = machine
+        .answered()
+        .boots()
+        .into_iter()
+        .take(begun)
+        .skip(1)
+        .collect();
+    assert!(
+        !reported(&on_trial)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok updates:blessed ")),
+        "a try marked good:\n{}",
+        tail(&on_trial)
     );
     // Each try: one start of the check, failed, and the machine started
-    // again at once -- no restart in between, and nothing marked good.
+    // again at once -- no restart in between; nothing marked good, above.
     let failed = systemd_of("nftables.service", "Failed with result");
-    let starts = systemd_did("Starting", "nftables.service");
+    let check_starts = systemd_did("Starting", "nftables.service");
     let fallen = systemd_of("nftables.service", "Triggering OnFailure= dependencies.");
-    let tries: Vec<&str> = said
+    let tries: Vec<&str> = tried
         .split(&started)
         .skip(1)
         .map(|boot| boot.split(&before).next().unwrap_or(boot))
         .collect();
     // systemd-boot's three tries of a version on trial (`+3`), each spent.
-    assert_eq!(tries.len(), 3, "{}", tail(&said));
+    assert_eq!(tries.len(), 3, "{}", tail(&tried));
     for (number, boot) in tries.iter().enumerate() {
         eprintln!("try {}:\n{boot}", number + 1);
         assert_eq!(
             (
-                boot.matches(&starts).count(),
+                boot.matches(&check_starts).count(),
                 boot.matches(&failed).count(),
                 boot.matches(&fallen).count()
             ),
@@ -180,17 +208,14 @@ pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> String {
             tail(boot)
         );
         assert!(
-            boot.contains("reboot: Restarting system")
-                && !reported(boot)
-                    .iter()
-                    .any(|line| line.starts_with("TESTD ok updates:blessed ")),
-            "try {}: not started again at once, or marked good:\n{}",
+            boot.contains("reboot: Restarting system"),
+            "try {}: not started again at once:\n{}",
             number + 1,
             tail(boot)
         );
     }
     let booted = after_the_last(back, &before).to_owned();
-    held(&booted, &["updates:blessed"]);
+    held(&answered, &["updates:blessed"]);
     assert_eq!(writes_said(&said), 1, "written again after its tries");
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(!published, "{publication}");

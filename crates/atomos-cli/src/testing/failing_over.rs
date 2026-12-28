@@ -191,8 +191,8 @@ fn gone_by(
 /// `way`): the way out where the world answered by it, and the way, a tab
 /// and why where it did not. None where the line says nothing of it.
 fn way(line: &str, world: Ipv4Addr) -> Option<String> {
-    let (_, after) = line.split_once(&format!("TESTD way {world} "))?;
-    Some(after.trim_end().to_owned())
+    line.strip_prefix(&format!("TESTD way {world} "))
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -242,7 +242,7 @@ mod tests {
     fn the_first_way_out_is_pulled_until_the_next_answers_and_plugged_until_it_does_again() {
         let mut machine = scripted(&[
             "TESTD way 9.9.9.9 fibre\t9.9.9.9:53 did not answer",
-            "[ 12.5] atomos-testd[1]: TESTD way 9.9.9.9 lte\r",
+            "TESTD way 9.9.9.9 lte",
             "TESTD way 9.9.9.9 lte",
             "TESTD way 9.9.9.9 fibre",
         ]);
@@ -365,10 +365,15 @@ mod tests {
     fn a_way_is_read_of_the_world_it_names_and_nothing_else() {
         let world = Ipv4Addr::new(9, 9, 9, 9);
         assert_eq!(
-            super::way("TESTD way 9.9.9.9 lte\r\n", world),
+            super::way("TESTD way 9.9.9.9 lte", world),
             Some("lte".to_owned())
         );
         assert_eq!(super::way("TESTD way 9.9.9.99 lte", world), None);
+        assert_eq!(
+            super::way("[ 12.5] atomos-testd[1]: TESTD way 9.9.9.9 lte", world),
+            None,
+            "a console's line is none of the daemon's"
+        );
     }
 
     #[test]

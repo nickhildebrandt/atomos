@@ -1,0 +1,9 @@
+[   11.281789] atomos-testd[669]: TESTD ok desktop:manual/desktop/settings.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/settings.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-35bc176a.js	took=2
+[   11.282285] atomos-testd[669]: TESTD ok desktop:manual/desktop/console.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/console.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-35bc176a.js	took=0
+[   11.282792] atomos-testd[669]: TESTD ok desktop:manual/desktop/camera.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/camera.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-35bc176a.js	took=0
+[   11.283330] atomos-testd[669]: TESTD ok desktop:manual/desktop/weather.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/weather.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-35bc176a.js	took=0
+[   11.283881] atomos-testd[669]: TESTD ok desktop:manual/desktop/document-scanner.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/document-scanner.html is there with the 23 files it loads or links to and its search index, /usr/sh[   11.395357] atomos-testd[669]: TESTD ok desktop:no-kiosk [desktop:34:3]		took=116
+[   11.408426] atomos-testd[669]: TESTD ok desktop:power/answers [desktop:34:3]		took=13
+[!p]104[?7h[6n[32766;32766H[6n[   11.443029] systemd[1]: Started run-p1193-i1493.service - [systemd-run] systemd-stdio-bridge "-punix:path=\${XDG_RUNTIME_DIR}/bus".
+[   11.491224] (o-bridge)[1194]: pam_unix(login:session): session opened for user ada(uid=36398) by ada(uid=0)
+[   11.516286] systemd[1]: Started session-4.scope - Session 4 of User ada.

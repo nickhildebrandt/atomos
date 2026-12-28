@@ -154,6 +154,13 @@ pub fn of(
     said.extend(super::objectives::said(&platform));
     said.extend(super::objectives::hours(project));
     said.extend(memory(&platform));
+    // A machine of the test world alone is none of the field's.
+    let alone: Vec<String> = crate::project::of_the_test_world(
+        files.iter().map(|(entry, _, machine)| (*entry, *machine)),
+    )
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
     Ok(Shown {
         said,
         findings: findings::weighed(
@@ -162,7 +169,7 @@ pub fn of(
                 // Raised at the project's own lines: of that project alone.
                 .map(|warning| warning.in_the_project(&project.name.value))
                 .collect(),
-            crate::project::scale(project).tier(),
+            crate::project::scale(project, &alone).tier(),
         ),
     })
 }

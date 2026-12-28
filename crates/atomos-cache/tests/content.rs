@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write as _;
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -86,8 +86,14 @@ fn file(at: &Path, bytes: &[u8], mode: u32, when: SystemTime) {
     if let Some(parent) = at.parent() {
         fs::create_dir_all(parent).expect("its directory");
     }
-    fs::write(at, bytes).expect("written");
-    fs::set_permissions(at, fs::Permissions::from_mode(mode)).expect("its mode");
+    // A mode with an execute bit is written by a process of its own (§5d
+    // rule 36), the bits beside it -- setuid, setgid -- with it.
+    if mode & 0o111 == 0 {
+        fs::write(at, bytes).expect("written");
+        atomos_testkit::mode::set(at, mode).expect("its mode");
+    } else {
+        atomos_testkit::executable::write(at, bytes, mode);
+    }
     fs::File::options()
         .write(true)
         .open(at)
@@ -684,7 +690,7 @@ fn an_entry_that_is_no_record_of_its_key_is_neither_served_nor_written_over() {
             .expect("its entry")
     };
     let (at_first, at_second) = (named(&first), named(&second));
-    fs::copy(&at_first, &at_second).expect("copied over");
+    atomos_testkit::mode::copied(&at_first, &at_second).expect("copied over");
     assert_eq!(
         index.found(Namespace::Local, &second, None).expect("read"),
         Found::Unrecorded
@@ -1011,11 +1017,9 @@ fn a_key_whose_place_takes_no_entry_is_said_and_never_taken_for_written() {
         atomos_error::said(&said)
     );
     fs::create_dir_all(root.path().join("ef")).expect("a folder of entries");
-    fs::set_permissions(root.path().join("ef"), fs::Permissions::from_mode(0o555))
-        .expect("read-only");
+    atomos_testkit::mode::set(root.path().join("ef"), 0o555).expect("read-only");
     let refused = store.put_once("ef01", b"payload");
-    fs::set_permissions(root.path().join("ef"), fs::Permissions::from_mode(0o755))
-        .expect("writable again");
+    atomos_testkit::mode::set(root.path().join("ef"), 0o755).expect("writable again");
     assert!(
         matches!(&refused, Err(atomos_cache::Error::Unusable { .. })),
         "{refused:?}"
@@ -1164,16 +1168,16 @@ fn a_directory_or_a_file_its_reader_may_not_open_is_refused_naming_it() {
     let root = scratch("unopened");
     let tree = root.path().join("tree");
     fs::create_dir(&tree).expect("made");
-    fs::set_permissions(&tree, fs::Permissions::from_mode(0o000)).expect("closed");
+    atomos_testkit::mode::set(&tree, 0o000).expect("closed");
     let refused = Tree::read(&tree, &built());
-    fs::set_permissions(&tree, fs::Permissions::from_mode(0o755)).expect("opened");
+    atomos_testkit::mode::set(&tree, 0o755).expect("opened");
     assert!(
         matches!(&refused, Err(Refused::Io { path, source })
             if *path == tree && source.kind() == std::io::ErrorKind::PermissionDenied),
         "{refused:?}"
     );
     fs::write(tree.join("closed"), b"not for this reader").expect("written");
-    fs::set_permissions(tree.join("closed"), fs::Permissions::from_mode(0o000)).expect("closed");
+    atomos_testkit::mode::set(tree.join("closed"), 0o000).expect("closed");
     let refused = Tree::read(&tree, &built());
     assert!(
         matches!(&refused, Err(Refused::Io { path, source })

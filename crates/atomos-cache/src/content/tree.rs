@@ -507,22 +507,27 @@ impl Tree {
             .map_err(io(root))?;
         let laid = self.laid(root, content);
         if laid.is_err() {
-            // Every directory opened to its owner again, where the second
-            // pass closed it, so that all of it can be taken away.
-            for (path, entry) in &self.entries {
-                if matches!(entry.kind, Kind::Directory { .. }) {
-                    let _ = std::fs::set_permissions(
-                        path.below(root),
-                        std::fs::Permissions::from_mode(0o700),
-                    );
-                }
-            }
+            self.opened_to_be_removed(root);
             let _ = std::fs::remove_dir_all(root);
         }
         laid
     }
 
-    /// [`Tree::lay`]'s work, into `root`, made already.
+    /// Every directory of the tree laid at `root` opened to its owner
+    /// again, where the second pass of [`Tree::laid`] closed it, so that a
+    /// laying that failed can take all of it away. One that cannot be
+    /// opened is left: the removal after it leaves what it cannot reach.
+    fn opened_to_be_removed(&self, root: &Path) {
+        for (path, entry) in &self.entries {
+            if matches!(entry.kind, Kind::Directory { .. }) {
+                let _ = given_mode(&path.below(root), 0o700);
+            }
+        }
+    }
+
+    /// [`Tree::lay`]'s work, into `root`, made already. Each laid entry
+    /// takes the mode its manifest records, without its powers: a build's
+    /// input as its tree had it.
     fn laid<'s>(
         &self,
         root: &Path,
@@ -567,8 +572,7 @@ impl Tree {
         for (path, entry) in self.entries.iter().rev() {
             let at = path.below(root);
             if let Kind::Directory { mode } | Kind::File { mode, .. } = &entry.kind {
-                std::fs::set_permissions(&at, std::fs::Permissions::from_mode(mode & !POWERS))
-                    .map_err(io(&at))?;
+                given_mode(&at, mode & !POWERS).map_err(io(&at))?;
             }
             timed(&at, entry.time).map_err(io(&at))?;
         }
@@ -579,6 +583,22 @@ impl Tree {
         }
         Ok(())
     }
+}
+
+/// What is at `path` given `mode`, a link followed: the one place a laid
+/// tree's modes are set -- the store's trees, and the sandbox's of the
+/// engine: the image's, a recipe's place, a kept tree.
+///
+/// # Errors
+///
+/// What the system said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a laid tree's entries take the modes their manifest, package or recipe records, \
+              for the programs among them to run"
+)]
+pub fn given_mode(path: &Path, mode: u32) -> Result<(), std::io::Error> {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
 }
 
 /// The file `at` written with what `content` reads -- no more than one

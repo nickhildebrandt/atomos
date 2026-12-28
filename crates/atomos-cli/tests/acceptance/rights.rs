@@ -81,6 +81,7 @@ fn admitted_holding_diagnostics(at: &Path, name: &str, machine: &str) -> PathBuf
 /// What `ssh` said, and how it ended, offering `key` alone as `user` to
 /// the server at `port` on this host.
 fn offered(user: &str, port: u16, key: &Path) -> std::process::Output {
+    // A connection to the machine and its login: a program's start.
     atomos_testkit::run::command("ssh")
         .args(["-n", "-i"])
         .arg(key)
@@ -100,6 +101,7 @@ fn offered(user: &str, port: u16, key: &Path) -> std::process::Output {
             &format!("{user}@127.0.0.1"),
             "true",
         ])
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .expect("ssh runs; the effect stage checks that it is installed")
 }
@@ -143,7 +145,9 @@ fn relayed(port: u16) -> Relayed {
     listener
         .set_nonblocking(true)
         .expect("a listener that does not wait");
-    let listening = listener.local_addr().expect("its address").port();
+    let listening = atomos_testkit::port::Port::of_listener(&listener)
+        .expect("its port")
+        .number();
     let onward = TcpStream::connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
         .expect("the forwarded port answers");
     let source = onward.local_addr().expect("its address").port();

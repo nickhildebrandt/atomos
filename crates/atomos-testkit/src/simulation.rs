@@ -526,6 +526,8 @@ where
             scope.spawn(move || {
                 let mut counted = 0;
                 // A case past one found failing is no longer the first.
+                // Ordering: Relaxed -- only the index's own value is read, and a stale one
+                // only runs a case more; what failed comes back by the join.
                 let unsettled = cases
                     .iter()
                     .enumerate()
@@ -541,6 +543,8 @@ where
                         Ok(Err(error)) => Failed::Error(error),
                         Err(panic) => Failed::Panic(panic),
                     };
+                    // Ordering: Relaxed -- the minimum is atomic and only its own value is
+                    // read; the failed case is returned by the join.
                     earliest.fetch_min(index, Ordering::Relaxed);
                     *outcome = Some(Err((index, failed)));
                     return;

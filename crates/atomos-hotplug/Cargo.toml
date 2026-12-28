@@ -9,12 +9,18 @@ rust-version.workspace = true
 description = "The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it"
 
 [package.metadata.atomos]
-carried = false
 domain = "machine"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [package.metadata.atomos.origin]
 kind = "own"
+
+[[test]]
+# `SIGTERM` sent to the test's process, which every thread blocks before
+# libtest's are made (decision 0104).
+harness = false
+name = "terminated"
 
 [dependencies]
 # A device's mark named by the workspace's one FNV-1a (roadmap M0.296): a
@@ -24,8 +30,11 @@ atomos-crc = { workspace = true }
 # 0150).
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
-# The decision and the kernel's switches, the same PID 1 decides by while
-# it looks for the system (decision 0310).
+# The kernel's switches of the bus, read and written as PID 1 reads and
+# writes them, and the Landlock domain it lays on itself (decision 0310).
+atomos-hardware-admission-interface = { workspace = true }
+# The decision, the same PID 1 decides by while it looks for the system
+# (decision 0310).
 atomos-init = { workspace = true }
 # Its journal lines' priorities, and READY told to systemd (§5d rule 27).
 atomos-journal = { workspace = true }
@@ -41,6 +50,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests a `harness = false` target lists and runs, with libtest's
+# options read by the one reader of command lines (decision 0104).
+atomos-test-harness = { workspace = true }
 # A test's system bus with logind played on it (§7), and every wait of a
 # test bounded by its category (§5d rule 35).
 atomos-testkit = { workspace = true }

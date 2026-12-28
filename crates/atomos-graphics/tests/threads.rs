@@ -70,7 +70,7 @@ fn renderers_made_and_dropped_on_many_threads_at_once_never_wait_on_each_other_g
     }
     for thread in 0..THREADS {
         assert!(
-            finished.recv_timeout(Timeout::Answer.duration()).is_ok(),
+            atomos_testkit::waited::received(&finished, Timeout::Answer).is_ok(),
             "{thread} of {THREADS} threads came back; the rest hang in EGL"
         );
     }

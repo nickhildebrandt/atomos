@@ -2,7 +2,8 @@
 
 //! The kernel and the units asked about the ingress program: the image's
 //! object loaded through `atomos-ingress`'s own loader and run by
-//! `BPF_PROG_TEST_RUN`, `ip` asked what runs on a port; and the machine
+//! `BPF_PROG_TEST_RUN`, the kernel asked what runs on a port -- the
+//! program route netlink names, described by its id; and the machine
 //! around it -- `/sys/class/net`, the claims' scripts, each network's Kea
 //! and its packet sockets in `/proc`, the networks' statements, the journal
 //! of the boot's assessment, the service manager's times, a unit's run
@@ -47,9 +48,6 @@ use super::units::{Ended, Held, Kea, Process, Units, cursor_in, machine_s_unit};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
 use crate::answer::{Running, output_within, talk_to};
 use crate::probe::itself;
-
-/// How long `ip` is given.
-const PATIENCE: Duration = Duration::from_secs(10);
 
 /// How long `systemctl`, `journalctl` and a claim's script are given: a
 /// restart of a network's unit, and of Kea after it.
@@ -263,8 +261,11 @@ impl Kernel for Machine {
             .collect()
     }
 
-    fn shown(&mut self, interface: &str) -> Result<String, String> {
-        ip(&["-details", "link", "show", "dev", interface])
+    fn program(&mut self, interface: &str) -> Result<Option<(String, u64)>, String> {
+        let Some(id) = crate::interfaces::xdp_attached(interface)? else {
+            return Ok(None);
+        };
+        atomos_ingress::xdp::loader::running(id).map_err(|error| said(&error))
     }
 
     fn refused(&mut self, card: u32) -> Result<Option<String>, String> {
@@ -304,17 +305,6 @@ impl Kernel for Machine {
     fn stopped(&mut self, frame: &[u8]) -> Result<Stopped, String> {
         let (mut runner, says) = Runner::started(frame)?;
         asking::asked(&mut runner, says, asking::WITHIN)
-    }
-}
-
-/// What `ip` prints, asked `arguments`.
-fn ip(arguments: &[&str]) -> Result<String, String> {
-    let command: Vec<&str> = ["ip"].iter().chain(arguments).copied().collect();
-    let ran = output_within(&command, PATIENCE)?;
-    if ran.worked {
-        Ok(ran.printed)
-    } else {
-        Err(ran.said)
     }
 }
 
@@ -541,6 +531,10 @@ impl Units for Machine {
         .collect())
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the owner's write taken from the links' pins' directory and given back, the rest of its mode as found: without it the kernel's refusal of a card's unit's pin (EACCES) is never provoked, and a claim that the unit is judged by its own refused run proves nothing"
+    )]
     fn refusing(&mut self, refused: bool) -> Result<(), String> {
         let links = Path::new(PINS).join(LINKS);
         let unchanged = |error: std::io::Error| format!("{}: {}", links.display(), said(&error));

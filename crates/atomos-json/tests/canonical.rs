@@ -357,8 +357,7 @@ fn a_long_name_named_twice_is_refused_in_one_pass() {
     std::thread::spawn(move || {
         let _ = sender.send(read(input.as_bytes()));
     });
-    let refused = receiver
-        .recv_timeout(Timeout::Answer.duration())
+    let refused = atomos_testkit::waited::received(&receiver, Timeout::Answer)
         .expect("refused within the bound of an answer");
     let Err(Error::Twice { at, name: said }) = refused else {
         panic!("not refused as a member named twice");

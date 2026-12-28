@@ -41,6 +41,8 @@ use atomos_secret_service::transfer::{byte_array, bytes_value};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::peers::own_uid;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 use common::{
     Bus, DEFAULT, DH, PATIENCE, SERVICE, attributes, connected, item_properties, object_paths,
@@ -215,9 +217,7 @@ impl Provider {
 
     /// The exit code, once its bus went.
     fn ended(&self) -> u8 {
-        self.ended
-            .recv_timeout(PATIENCE)
-            .expect("the provider ends")
+        waited::received(&self.ended, Timeout::Answer).expect("the provider ends")
     }
 }
 
@@ -810,6 +810,49 @@ fn raw(connection: &PeerConnection) -> UnixStream {
     stream
 }
 
+/// What `write` writes down `stream`, read by its peer, within
+/// [`PATIENCE`]. The kernel frees what a Unix stream socket wrote as its
+/// peer reads it, and then says the writer has room again
+/// (`unix_write_space`, `net/unix/af_unix.c`): an edge that an
+/// edge-triggered epoll(7) watch of `EPOLLOUT` tells each time it comes.
+/// An edge says only that something written was read, so at each the
+/// socket is asked what is still unread (`SIOCOUTQ`, unix(7)), and the
+/// wait ends at nought; it is waited for before `write` writes too, so
+/// that what was read is what `write` wrote, not an earlier write.
+fn read_by_the_peer(stream: &UnixStream, write: impl FnOnce()) {
+    use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
+    let watch = epoll::create().expect("an epoll descriptor");
+    epoll::add(
+        &watch,
+        stream,
+        Event {
+            flags: EventFlags::OUT | EventFlags::EDGE_TRIGGERED,
+            data: 0,
+        },
+    )
+    .expect("the socket watched");
+    let mut events = Events::with_capacity(1);
+    let deadline = Instant::now() + PATIENCE;
+    let mut all_read = || loop {
+        let unsent = atomos_syscall::net::ioctl_siocoutq(stream)
+            .unwrap_or_else(|error| panic!("what is unread: {}", atomos_error::said(&error)));
+        if unsent == 0 {
+            return;
+        }
+        let told = atomos_testkit::polled::within(deadline, |left| {
+            epoll::wait(&watch, &mut events, Some(left))
+        })
+        .unwrap_or_else(|error| panic!("the peer's read: {}", atomos_error::said(&error)));
+        assert_eq!(
+            told, 1,
+            "the peer did not read what was written: {unsent} unread"
+        );
+    };
+    all_read();
+    write();
+    all_read();
+}
+
 /// `ping` written down `stream`, a peer's socket that reads no more: the
 /// provider's answer fails and it lets the peer go -- its end closed hangs
 /// the socket up -- and what the peer writes then is refused.
@@ -864,27 +907,35 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
         assert_eq!(answer.kind(), Kind::MethodReturn);
     };
 
-    // A message in two parts, a pause between: answered once whole.
+    // Two messages in one write: both answered.
     let mut parted = provider.direct();
     let mut stream = raw(&parted);
-    let first = ping(1);
-    stream.write_all(&first[..10]).expect("written");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): a message's first part let be read alone, 200 ms before the rest is written; the event would be the provider's read of the part, which it says to nobody"
-    )]
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    stream.write_all(&first[10..]).expect("written");
-    stream.set_nonblocking(true).expect("as it was");
-    answered(&mut parted);
-
-    // Two messages in one write: both answered.
-    let mut stream = raw(&parted);
     stream
-        .write_all(&[ping(2), ping(3)].concat())
+        .write_all(&[ping(1), ping(2)].concat())
         .expect("written");
     stream.set_nonblocking(true).expect("as it was");
     answered(&mut parted);
+    answered(&mut parted);
+
+    // A message in two parts, the first read alone before the second is
+    // written: answered once whole. On a connection the provider took and
+    // answered on already: what a peer writes right after its
+    // authentication the provider may read in one with its `BEGIN`, never
+    // as a part alone. The first part read, and then a call on another
+    // connection answered: the provider, which does one thing at a time,
+    // is done with the part by then, and waits for the rest.
+    let mut stream = raw(&parted);
+    let first = ping(3);
+    read_by_the_peer(&stream, || {
+        (&stream).write_all(&first[..10]).expect("written");
+    });
+    let mut other = provider.direct();
+    let mut asked = raw(&other);
+    asked.write_all(&ping(1)).expect("written");
+    asked.set_nonblocking(true).expect("as it was");
+    answered(&mut other);
+    stream.write_all(&first[10..]).expect("written");
+    stream.set_nonblocking(true).expect("as it was");
     answered(&mut parted);
 
     // A peer that hears no more: its answer fails, and it is let go.
@@ -1078,11 +1129,7 @@ fn a_start_that_cannot_be_says_why() {
     std::fs::remove_file(base.join("data/key")).expect("removed");
 
     std::fs::write(base.join("data/key"), [7_u8; 32]).expect("a key");
-    std::fs::set_permissions(
-        base.join("data/key"),
-        std::os::unix::fs::PermissionsExt::from_mode(0o600),
-    )
-    .expect("the person's alone");
+    atomos_testkit::mode::set(base.join("data/key"), 0o600).expect("the person's alone");
     std::fs::write(base.join("data").join(FILE), "no store").expect("no store");
     assert!(started(&unbussed).contains("is no secret store of the provider's"));
     std::fs::remove_file(base.join("data").join(FILE)).expect("removed");
@@ -1118,6 +1165,8 @@ fn a_start_that_cannot_be_says_why() {
     assert!(started(&unbound).contains("could not be bound"));
 }
 
+/// Verifies: REQ-PERM-80. Technique: partition. Oracle: specification (the unit `atomos-peer`
+/// places the pidfd's process in, or why it is untold).
 #[test]
 fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     let uid = own_uid();
@@ -1127,10 +1176,10 @@ fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     let pidfd =
         || atomos_syscall::net::sockopt::socket_peerpidfd(&ours).expect("the test's own pidfd");
-    let told_by = |uid: u32, process: OwnedFd, processes: &Path| {
+    let told_by = |user: u32, process: OwnedFd, processes: &Path| {
         told(identified(
-            &Credentials { uid, process },
-            own_uid(),
+            &Credentials { uid: user, process },
+            uid,
             processes,
         ))
     };
@@ -1160,7 +1209,10 @@ fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
             .starts_with("the bus did not say who it is: the bus handed no pidfd")
     );
     let other = uid.wrapping_add(1);
-    assert!(untold(told_by(other, pidfd(), &app)).contains(&format!("as user {other},")));
+    assert_eq!(
+        untold(told_by(other, pidfd(), &app)),
+        format!("it runs as user {other}, not as the person")
+    );
     let (reader, _writer) = std::io::pipe().expect("a pipe");
     assert!(
         untold(told_by(uid, OwnedFd::from(reader), &app))

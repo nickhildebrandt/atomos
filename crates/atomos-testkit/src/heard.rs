@@ -23,7 +23,9 @@
 
 use std::marker::PhantomData;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::Duration;
+
+use crate::timeout::Timeout;
 
 /// A log nobody speaks to, known to `tracing` from the first capture on and
 /// for as long as the process runs. While `tracing` knows a single log, it
@@ -102,28 +104,31 @@ impl Heard {
         self.lines.said.lock().expect("what was heard").clone()
     }
 
-    /// Whether a line `matching` is heard by `until` -- a deadline a
-    /// [`Timeout`](crate::timeout::Timeout) sets: at once where one was
-    /// heard already, and otherwise as soon as one is said -- an event waited
-    /// for, never a while (§5d rule 44): what a sandbox's programs print,
-    /// say, which their build logs from a thread of its own.
+    /// Whether a line `matching` is heard within `within`: at once where one
+    /// was heard already, and otherwise as soon as one is said -- an event
+    /// waited for, never a while (§5d rule 44): what a sandbox's programs
+    /// print, say, which their build logs from a thread of its own.
     ///
     /// # Panics
     ///
     /// Where a thread panicked while it held what was heard.
     #[must_use]
-    pub fn awaited(&self, matching: impl Fn(&str) -> bool, until: Instant) -> bool {
+    pub fn awaited(&self, matching: impl Fn(&str) -> bool, within: Timeout) -> bool {
+        self.awaited_by(matching, within.duration())
+    }
+
+    /// [`Self::awaited`] with a bound of any length: its tests show a bound
+    /// of none, which no category is.
+    fn awaited_by(&self, matching: impl Fn(&str) -> bool, bound: Duration) -> bool {
         let heard =
             |held: &Vec<(tracing::Level, String)>| held.iter().any(|(_, line)| matching(line));
-        let (held, _) = self
-            .lines
-            .told
-            .wait_timeout_while(
-                self.lines.said.lock().expect("what was heard"),
-                until.saturating_duration_since(Instant::now()),
-                |held| !heard(held),
-            )
-            .expect("what was heard");
+        let (held, _) = crate::waited::notified_by(
+            &self.lines.told,
+            self.lines.said.lock().expect("what was heard"),
+            bound,
+            |held| !heard(held),
+        )
+        .expect("what was heard");
         heard(&held)
     }
 }
@@ -231,7 +236,7 @@ impl tracing::field::Visit for Message {
 #[cfg(test)]
 mod tests {
     use std::sync::Barrier;
-    use std::time::Instant;
+    use std::time::Duration;
 
     use super::{inherited, listen};
     use crate::timeout::Timeout;
@@ -274,24 +279,23 @@ mod tests {
     }
 
     #[test]
-    fn a_line_is_awaited_as_it_is_said_and_one_never_said_is_not() {
+    fn a_line_is_awaited_as_it_is_said_and_found_once_it_was() {
         let log = listen();
         let said = |line: &str| line == "said by another thread";
-        let until = || Instant::now() + Timeout::Answer.duration();
         // Said from a thread the capture is handed to, once the waiter
         // waits or before; a line said earlier is found at once.
         std::thread::scope(|scope| {
-            let waiting = scope.spawn(|| log.awaited(said, until()));
+            let waiting = scope.spawn(|| log.awaited(said, Timeout::Answer));
             scope
                 .spawn(inherited(|| tracing::info!("said by another thread")))
                 .join()
                 .expect("said");
             assert!(waiting.join().expect("awaited"), "heard as it was said");
         });
-        assert!(log.awaited(said, until()), "and afterwards");
-        // A line never said is not heard once its deadline has passed: one
-        // passed already here.
-        assert!(!log.awaited(|line| line == "never said", Instant::now()));
+        assert!(log.awaited(said, Timeout::Answer), "and afterwards");
+        // A line never said is not heard once its bound has passed: one of
+        // none here.
+        assert!(!log.awaited_by(|line| line == "never said", Duration::ZERO));
     }
 
     /// Requirement: a capture hears its own test's lines and no other's

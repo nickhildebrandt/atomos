@@ -451,7 +451,6 @@ fn below(directory: &Path, uid: u32, room: usize) -> Result<Vec<String>, Refusal
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
     use atomos_error::said;
@@ -1055,9 +1054,9 @@ mod tests {
         // A group whose processes read and whose groups cannot be listed.
         let closed = roots.groups.join("user.slice/user-1000.slice/closed");
         group(&roots, "/user.slice/user-1000.slice/closed", &[]);
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o100)).expect("a mode");
+        atomos_testkit::mode::set(&closed, 0o100).expect("a mode");
         let refused = session_of(PERSON, PID, &roots);
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("a mode");
+        atomos_testkit::mode::set(&closed, 0o700).expect("a mode");
         assert!(
             matches!(&refused, Err(Refusal::Unreadable { path, .. }) if *path == closed),
             "{refused:?}"

@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Handed, Network};
-use atomos_testkit::qemu::{Machine, booted_from, card, described};
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, described};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{reported, tail};
@@ -18,6 +18,24 @@ use super::vm::{alone_in_a_project, assembled, changed_in_its_project};
 /// A gateway with three networks, each on a card of its own, the cards in the
 /// PCI slots its configuration names them by.
 pub(crate) const GATEWAY_CONFIGURATION: &str = "data/machines/gateway/gateway.atomos.yaml";
+
+/// The families of the gateway's claims as it ships that the threat feed's
+/// router test breaks, on its own gateway, which makes them alike, and the
+/// answers test answers and leaves unbroken outside the release tier
+/// (measurement 0073's `--unbroken`): the DHCP floods, some 65 s each to
+/// break and mend, the lease names, some 33 s each, and the scans of every
+/// port of each network, some 25 s each, of the answers test's 1,072 s of
+/// breaking what the prober asks (measurement 0342) -- so that neither of
+/// the two is the effect stage's longest alone.
+pub(crate) const BROKEN_WITH_THE_FEEDS: &[&str] = &[
+    "firewall:answers/",
+    "ingress:dhcp_flood/",
+    "ingress:dhcp_flood_spoofed_source/",
+    "ingress:dhcp_flood_double_tagged/",
+    "networks:lease_name_held/",
+    "networks:lease_name_never_given/",
+    "networks:lease_name_in_its_subdomain/",
+];
 
 /// The machine at the other end of every wire (Q-144).
 pub(crate) const PROBER_CONFIGURATION: &str = "data/prober.atomos.yaml";
@@ -93,12 +111,12 @@ pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
     // under: firmware that trusts another would start nothing, and `atomos
     // test` refuses the image's boot loader before it boots (commit
     // 91718bcc).
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         at.join("keys").join("secure-boot-db.crt"),
         at.join("atomos.project.keys").join("secure-boot-db.crt"),
     )
     .expect("the db certificate the image was signed under");
-    (gateway, vault_secret(at, "passphrase_gateway"))
+    (gateway, vault_secret(at, "machines/gateway/passphrase"))
 }
 
 /// The prober, built in `at`, goes without the package tooling as every
@@ -311,6 +329,8 @@ pub(crate) fn the_world(
         disks: vec![booted_from(&started_from(world_at))],
         cards: vec![card(its_card, None, wire(world_at, 0, true))],
         handed,
+        // Its daemon's line, which the prober's lines come back on.
+        ports: vec![asked(world_at)],
         ..described(world_at)
     }
 }
@@ -330,7 +350,7 @@ pub(crate) fn standing(world_at: &Path, described: &machine::Machine) -> Machine
         world_at,
         described,
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wires:\n{}",
@@ -346,13 +366,14 @@ pub(crate) fn handed(at: &Path, name: &str, text: &str) -> PathBuf {
 }
 
 /// Every claim of the gateway's that is asked from a network was asked by the
-/// prober, and held.
+/// prober, and held, as the prober's daemon `prober_answered` on its own
+/// line (`Machine::answered`).
 pub(crate) fn the_prober_asked_every_one(
     claims: &[atomos_config::expectations::Expectation],
-    prober_said: &str,
+    prober_answered: &atomos_testkit::qemu::Answered,
 ) {
     use atomos_config::expectations::Check;
-    let probed: Vec<&str> = reported(prober_said)
+    let probed: Vec<&str> = reported(prober_answered)
         .into_iter()
         .filter_map(|line| line.strip_prefix("TESTD probed "))
         .collect();
@@ -362,7 +383,7 @@ pub(crate) fn the_prober_asked_every_one(
                 .iter()
                 .any(|line| line.starts_with(&format!("failed {id} ["))),
             "{id} is not true of the gateway, and the prober did not say so:\n{}",
-            tail(prober_said)
+            tail(prober_answered)
         );
     }
     let failed: Vec<String> = probed
@@ -412,7 +433,7 @@ pub(crate) fn the_prober_asked_every_one(
                 .iter()
                 .any(|line| line.starts_with(&format!("ok {id} ["))),
             "{id} was not asked by the prober:\n{}",
-            tail(prober_said)
+            tail(prober_answered)
         );
     }
     // What the reflector passes from the DMZ into the private network,

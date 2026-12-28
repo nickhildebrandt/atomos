@@ -577,6 +577,31 @@ pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<(Priori
     }
 }
 
+/// What `session` said once it read what logind said, until it said
+/// `wanted`: a line it said before the change -- a question refused while
+/// away, say -- is no word of the change, and a test that took it for one
+/// went on before the session had read logind (measurement 0476).
+pub(crate) fn said_by_logind_until<S: Screen>(
+    session: &mut Session<S>,
+    wanted: &str,
+) -> Vec<(Priority, String)> {
+    let started = Instant::now();
+    let mut said = Vec::new();
+    loop {
+        session
+            .read_logind(session.now_us().expect("the clock"))
+            .expect("logind read");
+        said.extend(session.take_said());
+        if said.iter().any(|(_, line)| line == wanted) {
+            return said;
+        }
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "never said {wanted}: {said:?}"
+        );
+    }
+}
+
 /// A descriptor of `/dev/null`, as logind hands one over.
 pub(crate) fn null() -> OwnedFd {
     OwnedFd::from(File::open("/dev/null").expect("/dev/null"))

@@ -187,8 +187,12 @@ pub(crate) struct Evidence {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kept {
-    /// A machine's serial console: the daemon's lines, the kernel's and the
-    /// journal's.
+    /// What a machine's test daemon said on its own line, a record each
+    /// (docs/boot/testd.md, "Said on its line"): the answers as they were
+    /// read.
+    DaemonLog,
+    /// A machine's serial console: the kernel's lines and the journal's,
+    /// the daemon's among them as the journal forwards them.
     SerialLog,
     /// Every frame of a card of the machine's, as pcap.
     Capture,
@@ -201,7 +205,7 @@ impl Kept {
     /// Its media type, as an attachment names it.
     pub(crate) const fn media_type(self) -> &'static str {
         match self {
-            Self::SerialLog | Self::ProviderLog => "text/plain",
+            Self::DaemonLog | Self::SerialLog | Self::ProviderLog => "text/plain",
             Self::Capture => "application/vnd.tcpdump.pcap",
         }
     }
@@ -457,7 +461,8 @@ impl Subject {
     }
 
     /// The files kept of `asker`'s answers in `phase` that are there now:
-    /// the daemon's console where a daemon answered, and every card's
+    /// the daemon's line and the machine's console where a daemon answered,
+    /// the run's console where the run answered itself, and every card's
     /// frames and every provider's log where the answer is about what
     /// crossed the wires -- the prober's or the run's. None where nobody
     /// answered.
@@ -471,22 +476,36 @@ impl Subject {
         };
         // The breaking run's both: the prober breaks what it asks while it
         // asks, and the machine says how each came out.
-        let consoles: &[&str] = match (phase, asker) {
-            (Phase::Breaking, _) => &["image.serial.log", "prober.serial.log"],
-            (_, Some(Asker::Machine)) => &["image.serial.log"],
-            (_, Some(Asker::Prober)) => &["prober.serial.log"],
-            (_, Some(Asker::Run)) => &[report::RUN_CONSOLE],
-            (_, None) => &[],
+        let machines: &[&str] = match (phase, asker) {
+            (Phase::Breaking, _) => &["image", "prober"],
+            (_, Some(Asker::Machine)) => &["image"],
+            (_, Some(Asker::Prober)) => &["prober"],
+            (_, Some(Asker::Run) | None) => &[],
         };
-        let mut kept: Vec<Evidence> = consoles
+        let mut kept: Vec<Evidence> = machines
             .iter()
-            .map(|console| at.join(console))
-            .filter(|path| path.is_file())
-            .map(|path| Evidence {
-                what: Kept::SerialLog,
-                path,
+            .flat_map(|machine| {
+                [
+                    (Kept::DaemonLog, format!("{machine}.testd.log")),
+                    (Kept::SerialLog, format!("{machine}.serial.log")),
+                ]
             })
+            .map(|(what, file)| Evidence {
+                what,
+                path: at.join(file),
+            })
+            .filter(|kept| kept.path.is_file())
             .collect();
+        // The run's own console, where the run answered itself.
+        if phase != Phase::Breaking && asker == Some(Asker::Run) {
+            let path = at.join(report::RUN_CONSOLE);
+            if path.is_file() {
+                kept.push(Evidence {
+                    what: Kept::SerialLog,
+                    path,
+                });
+            }
+        }
         // Each card's and each provider's, from the first, up to the first
         // a run kept none of.
         if matches!(asker, Some(Asker::Prober | Asker::Run)) {
@@ -769,7 +788,15 @@ impl Subject {
         line: &str,
         kinds: &BTreeMap<String, String>,
     ) -> Option<Entry> {
-        let kind = |id: &str| kinds.get(id).map(String::as_str);
+        // A case of a person's suite is of its suite's kind.
+        let kind = |id: &str| {
+            kinds
+                .get(id)
+                .or_else(|| {
+                    atomos_test_world::answer::suite_of(id).and_then(|suite| kinds.get(suite))
+                })
+                .map(String::as_str)
+        };
         if phase == Phase::Breaking {
             let claim = report::broken(line)?;
             return Some(self.came((&claim.id, &claim.origin, kind(&claim.id)), &claim));
@@ -779,6 +806,7 @@ impl Subject {
             Verdict::Ok => (Outcome::Held, said.reason.clone()),
             Verdict::Failed => (Outcome::Failed, said.reason.clone()),
             Verdict::Unbuilt => (Outcome::NotBuilt, said.reason.clone()),
+            Verdict::Skipped => (Outcome::NotAsked, report::unasked(&said)),
             Verdict::Unjudged => (Outcome::Failed, format!("not judged: {}", said.reason)),
             Verdict::Elsewhere => return None,
         };
@@ -844,6 +872,8 @@ static BEGUN: AtomicU64 = AtomicU64::new(0);
 /// process's recordings it is -- its own, as CTRF's `runId` and every event
 /// of its stream name it.
 fn run_id(started: u64, process: u32) -> String {
+    // Ordering: Relaxed -- a sequence that makes ids unique; the read-modify-write alone
+    // yields distinct values, and no other data is published through it.
     let which = BEGUN.fetch_add(1, Ordering::Relaxed);
     format!("atomos-test-{started}-{process}-{which}")
 }
@@ -1223,17 +1253,31 @@ impl<'a> Recorder<'a> {
     }
 
     /// The breaking run's entries, as [`Subject::broken`] makes them, taken
-    /// into the record.
+    /// into the record; and what each breaker did -- each claim's line, with
+    /// what it was answered while broken and once mended
+    /// ([`atomos_test_world::broken::kept`]) -- kept in the breaking run's
+    /// directory, `broken/breakers.log`, which the run keeps with its
+    /// machines' consoles, passed or failed (docs/cli.md "Its machines'
+    /// consoles").
     ///
     /// # Errors
     ///
-    /// A report that cannot be written.
+    /// What each breaker did cannot be kept, or a report cannot be written.
     pub(crate) fn broken(
         &self,
         broken: &[BrokenClaim],
         unbroken: &BTreeMap<String, String>,
         claims: &str,
     ) -> Result<(), Error> {
+        let lines: String = broken
+            .iter()
+            .map(|claim| report::broken_line(claim) + "\n")
+            .collect();
+        let at = self.subject.run.join("broken");
+        let kept = at.join(atomos_test_world::broken::BREAKERS);
+        std::fs::create_dir_all(&at)
+            .and_then(|()| std::fs::write(&kept, atomos_test_world::broken::kept(&lines)))
+            .with_context(|| format!("keeping what each breaker did in {}", kept.display()))?;
         self.add(self.subject.broken(broken, unbroken, claims))
     }
 

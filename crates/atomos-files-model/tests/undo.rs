@@ -14,7 +14,6 @@ mod common {
 }
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -109,7 +108,7 @@ fn remaining(stopped: &Stopped) -> Option<&Record> {
 
 /// Closes the folder `path` to new names and removals.
 fn closed(path: &Path) {
-    sure(fs::set_permissions(path, fs::Permissions::from_mode(0o555)));
+    sure(atomos_testkit::mode::set(path, 0o555));
 }
 
 #[test]
@@ -691,8 +690,14 @@ fn a_cancelled_undo_or_redo_hands_back_what_it_did_not_reach() {
     assert_eq!(remaining(&stopped), Some(&trashed));
     // A copy undone part way: the copies after the cancel stay to undo,
     // the one deleted to redo.
-    sure(fs::copy(&sources[1], root.path().join("to/b")));
-    sure(fs::copy(&sources[1], root.path().join("to/a")));
+    sure(atomos_testkit::mode::copied(
+        &sources[1],
+        root.path().join("to/b"),
+    ));
+    sure(atomos_testkit::mode::copied(
+        &sources[1],
+        root.path().join("to/a"),
+    ));
     let later = AtomicBool::new(false);
     let Err(stopped) = undo::undo(
         &copies,
@@ -700,6 +705,8 @@ fn a_cancelled_undo_or_redo_hands_back_what_it_did_not_reach() {
         false,
         &later,
         &mut |progress: &Progress| {
+            // Ordering: Relaxed -- a cancel flag that publishes no data: the undo that polls
+            // it only stops, reading nothing written before it.
             later.store(progress.items >= 1, Ordering::Relaxed);
         },
     ) else {
@@ -750,6 +757,8 @@ fn a_trash_cancelled_part_way_keeps_both_what_it_did_and_what_it_did_not_reach()
         false,
         &cancel,
         &mut |progress: &Progress| {
+            // Ordering: Relaxed -- a cancel flag that publishes no data: the undo that polls
+            // it only stops, reading nothing written before it.
             cancel.store(progress.items >= 1, Ordering::Relaxed);
         },
     ) else {
@@ -766,6 +775,8 @@ fn a_trash_cancelled_part_way_keeps_both_what_it_did_and_what_it_did_not_reach()
     // Restore the first too, then redo both, cancelled after the first.
     let _ = sure(undone(&Record::Trashed(entries[..1].to_vec()), &trash));
     let cancel = AtomicBool::new(false);
+    // Ordering: Relaxed -- a cancel flag that publishes no data: the redo that polls it only
+    // stops, reading nothing written before it.
     let Err(stopped) = undo::redo(
         &record,
         &trash,

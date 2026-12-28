@@ -13,6 +13,10 @@ description = "atomos Setup's install program, in every image (roadmap M8.29): t
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 domain = "machine"
+# The C library and OpenSSL -- whose generator the machine's ID is drawn
+# from (decision 0074), started with its TLS half: what the `setup` module
+# installs into every image beside the program (`atomos_modules::setup::LINKS`).
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libssl.so.3"]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -50,7 +54,8 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039).
+# A property test's configuration, and the program started under its
+# bound (tests/program.rs, tests/version.rs).
 atomos-testkit = { workspace = true }
 # The properties of what it reads of the line that started the machine
 # (src/started.rs).

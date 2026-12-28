@@ -282,6 +282,8 @@ impl Accounting {
     /// at a time, as the run takes them.
     pub fn begin(&self) -> Begun<'_> {
         let group = self.memory.as_ref().ok().map(|above| {
+            // Ordering: Relaxed -- a counter that only makes each name its
+            // own, publishing no data.
             let name = format!(
                 "atomos-step-{}-{}",
                 std::process::id(),
@@ -848,7 +850,7 @@ mod tests {
         assert_eq!(
             atomos_testkit::processes::ended_within(
                 child.id(),
-                atomos_testkit::timeout::Timeout::Start.duration()
+                atomos_testkit::timeout::Timeout::Start
             ),
             Ok(true),
             "the program ended by its deadline"

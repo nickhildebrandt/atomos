@@ -820,13 +820,13 @@ fn what_a_release_is_unpacked_into_is_held() {
     // A directory this user may not make in is refused, named.
     let closed = directory.path().join("closed");
     std::fs::create_dir(&closed).expect("a directory");
-    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o555)).expect("closed");
+    atomos_testkit::mode::set(&closed, 0o555).expect("closed");
     let with_a_directory = released(&[
         ("c/", Member::Directory(0o755)),
         ("c/d/", Member::Directory(0o755)),
     ]);
     let refused = unpack("c.tar.gz", with_a_directory.as_slice(), &closed).expect_err("closed");
-    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o755)).expect("opened");
+    atomos_testkit::mode::set(&closed, 0o755).expect("opened");
     assert!(
         matches!(&refused, Refused::Io { path, cause }
             if path == &closed.join("d") && cause.kind() == std::io::ErrorKind::PermissionDenied),

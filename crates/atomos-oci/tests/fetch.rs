@@ -7,12 +7,14 @@
 //! way, a place that has not got the file, a build killed halfway -- met
 //! as the module says.
 
+use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_oci::fetch::controller::MOST;
-use atomos_oci::fetch::{Error, Fetcher, Scheduler, Settings, Totals, Wanted};
-use atomos_syscall::fs::inotify::WatchFlags;
+use atomos_oci::fetch::{Error, Fetcher, STILL, Scheduler, Settings, Totals, Wanted};
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
 use atomos_testkit::hosted::{Fault, Hosted};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
@@ -68,7 +70,7 @@ fn wanted(sources: &[String], cache: &Path, content: &[u8]) -> Wanted {
 /// a build has its file, have ended and taken their names with them.
 fn held(cache: &Path) -> Vec<(String, Vec<u8>)> {
     let names = WatchFlags::DELETE | WatchFlags::MOVED_FROM | WatchFlags::MOVED_TO;
-    let _ = atomos_testkit::watched::until(cache, names, Timeout::Answer.duration(), || {
+    let _ = atomos_testkit::watched::until(cache, names, Timeout::Answer, || {
         !listed(cache).iter().any(|(name, _)| name.starts_with('.'))
     });
     listed(cache)
@@ -79,7 +81,7 @@ fn held(cache: &Path) -> Vec<(String, Vec<u8>)> {
 fn grown(path: &Path, least: u64, within: Timeout) -> bool {
     let directory = path.parent().expect("a directory");
     let writes = WatchFlags::MODIFY | WatchFlags::CREATE | WatchFlags::MOVED_TO;
-    atomos_testkit::watched::until(directory, writes, within.duration(), || {
+    atomos_testkit::watched::until(directory, writes, within, || {
         std::fs::metadata(path).map_or(0, |metadata| metadata.len()) >= least
     })
 }
@@ -98,6 +100,70 @@ fn listed(cache: &Path) -> Vec<(String, Vec<u8>)> {
         .collect();
     held.sort();
     held
+}
+
+/// The tries of a file's lock, as the kernel tells of each: a build that
+/// tries the lock opens its file and closes it again (the cache's
+/// `arriving::Lock::taken`), so each close is a try that ended -- one that
+/// found it held, while another holds it. Watched from when this is made.
+struct Tries {
+    watch: std::os::fd::OwnedFd,
+}
+
+impl Tries {
+    /// The tries of the lock at `lock`, from now on.
+    fn of(lock: &Path) -> Self {
+        let watch = inotify::init(CreateFlags::NONBLOCK).expect("an inotify descriptor");
+        // Its opens too, so that two closes in a row are never told as one
+        // (inotify(7) joins an event to the same one unread before it).
+        inotify::add_watch(&watch, lock, WatchFlags::OPEN | WatchFlags::CLOSE_WRITE)
+            .expect("the lock's file watched");
+        Self { watch }
+    }
+
+    /// Returns once `times` tries have ended.
+    ///
+    /// # Panics
+    ///
+    /// Where they have not within `within`: saying how many had.
+    fn awaited(&self, times: usize, within: Timeout) {
+        let deadline = Instant::now() + within.duration();
+        let mut ended = 0;
+        let mut events = [0_u8; 4096];
+        while ended < times {
+            let ready = atomos_testkit::polled::within(deadline, |left| {
+                poll(&mut [PollFd::new(&self.watch, PollFlags::IN)], Some(left))
+            })
+            .expect("the lock's file waited on");
+            assert!(
+                ready > 0,
+                "{ended} of {times} tries of the lock within {:?}",
+                within.duration()
+            );
+            let told = inotify::read_events(&self.watch, &mut events).expect("told");
+            ended += told
+                .iter()
+                .filter(|event| event.mask.contains(EventFlags::CLOSE_WRITE))
+                .count();
+        }
+    }
+}
+
+/// Whether a descriptor of this process names the file at `path`, as the
+/// kernel lists them (`/proc/self/fd`, `proc_pid_fd(5)`): the same file by
+/// its device and inode, whatever name it was opened by. None where no file
+/// is there.
+fn held_open(path: &Path) -> bool {
+    let Ok(file) = std::fs::metadata(path) else {
+        return false;
+    };
+    std::fs::read_dir("/proc/self/fd")
+        .expect("this process's descriptors")
+        .flatten()
+        .any(|entry| {
+            std::fs::metadata(entry.path())
+                .is_ok_and(|held| held.dev() == file.dev() && held.ino() == file.ino())
+        })
 }
 
 /// The file `have` handed over, read whole.
@@ -455,7 +521,8 @@ fn a_build_killed_halfway_leaves_its_transfer_for_the_next_to_go_on_with() {
             ..Fault::default()
         },
     );
-    let first = Scheduler::new(quick()).fetcher();
+    let scheduler = Scheduler::new(quick());
+    let first = scheduler.fetcher();
     first.ahead([one.clone()]);
     let partial = cache.path().join(format!(".{}.0.partial", one.sha256));
     assert!(
@@ -467,15 +534,17 @@ fn a_build_killed_halfway_leaves_its_transfer_for_the_next_to_go_on_with() {
             .collect::<Vec<_>>()),
         host.heard()
     );
-    // The build ends: its fetcher dropped, what nobody else wants stops.
+    // Written by its transfer, which holds it open.
+    assert!(held_open(&partial), "no descriptor holds the partial file");
+    // The build ends: its fetcher dropped, what nobody else wants stops,
+    // as the scheduler tells -- and as the kernel does: no descriptor of
+    // the process holds the partial file any more.
     drop(first);
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the dropped build's transfer stopped, assumed after \
-                  100 ms; the event it should wait on instead: the transfer's end, which the \
-                  fetcher does not yet say"
-    )]
-    std::thread::sleep(Duration::from_millis(100));
+    assert!(
+        scheduler.transfers_ended_within(Timeout::Answer.duration()),
+        "the dropped build's transfer never stopped"
+    );
+    assert!(!held_open(&partial), "the partial file is still held open");
     let partly = std::fs::metadata(&partial)
         .expect("the partial file stays")
         .len();
@@ -946,10 +1015,12 @@ fn a_small_file_of_no_known_hash_is_fetched_whole_and_bounded() {
 }
 
 proptest! {
-    // Each case starts a host and fetches up to a dozen files over the
-    // loopback with two builds at once, some cut short and asked again: a
-    // tier's case count would take minutes for what two dozen cases cover.
-    #![proptest_config(atomos_testkit::properties::with_cases(24))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        24,
+        "Each case starts a host and fetches up to a dozen files over the loopback with two \
+        builds at once, some cut short and asked again: a tier's case count would take \
+        minutes for what two dozen cases cover."
+    ))]
 
     /// Whatever the number of connections, the size from which files come
     /// in ranges, the transfers cut short or reset on the way, a host that
@@ -1139,7 +1210,14 @@ fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
             (hosted(&host, cache.path(), &path, &content, paced), content)
         })
         .collect();
-    let fetcher = Scheduler::new(bounded()).fetcher();
+    // A host's silence given the fetch's own bound ([`STILL`]): the share
+    // is what is asked here, not the 300 ms of [`bounded`], a silence a
+    // loaded build machine's scheduler makes alone.
+    let fetcher = Scheduler::new(Settings {
+        still: STILL,
+        ..bounded()
+    })
+    .fetcher();
     let waits = fetcher.waits();
     fetcher.ahead(files.iter().map(|(one, _)| one.clone()));
     let began = std::time::Instant::now();
@@ -1156,42 +1234,125 @@ fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
     );
 }
 
+/// What `heard` asked for, held to what a fetch means: each file asked for
+/// once from its start, and again only as a range that begins past where
+/// the ask before it began and runs to the file's end -- the rest, from the
+/// byte already held, never the file anew. Says what was heard where not.
+fn asked_from_where_held(heard: &[atomos_testkit::hosted::Request], size: usize) {
+    let mut began: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for request in heard {
+        let from = match request.range.as_deref() {
+            None => 0,
+            Some(range) => {
+                let (from, to) = range
+                    .strip_prefix("bytes=")
+                    .and_then(|span| span.split_once('-'))
+                    .unwrap_or_else(|| panic!("a range of bytes: {heard:?}"));
+                assert_eq!(to, (size - 1).to_string(), "to the file's end: {heard:?}");
+                from.parse().unwrap_or_else(|_| panic!("a byte: {heard:?}"))
+            }
+        };
+        match began.insert(&request.path, from) {
+            None => assert_eq!(from, 0, "first asked from its start: {heard:?}"),
+            Some(before) => assert!(from > before, "asked again for bytes it had: {heard:?}"),
+        }
+    }
+}
+
 /// The line is shared by every host's transfers, not by one host's: a file
 /// of a second host -- security.debian.org beside deb.debian.org -- that
 /// comes at its share of a line the first host's transfers fill is had,
 /// asked once. Four transfers at 4 kB a second each, 16 kB together, above
 /// the slowest 10 kB: the second host's one was given up after 0.8 s when
-/// it was held to the whole floor, its host carrying it alone.
+/// it was held to the whole floor, its host carrying it alone. A host's
+/// silence is given the fetch's own bound ([`STILL`]): the share is what
+/// is asked here, and the 300 ms of [`bounded`] is a silence a loaded build
+/// machine's scheduler makes alone -- a crowd's file was asked again for
+/// its rest so under the coverage job (2026-12-28), which
+/// [`a_crowd_s_file_that_stands_still_is_asked_again_from_the_byte_it_held`]
+/// makes by construction.
 #[test]
 fn a_file_of_a_second_host_is_held_to_its_share_of_the_whole_line() {
     let (busy, second) = (Hosted::start(), Hosted::start());
     let cache = directory();
-    let paced = || Fault {
-        slow: Some(4_000),
-        ..Fault::default()
-    };
-    let crowd: Vec<Wanted> = (0..3u8)
-        .map(|seed| {
-            let path = format!("/pool/crowd{seed}.deb");
-            hosted(
-                &busy,
-                cache.path(),
-                &path,
-                &bytes(80 + seed, 20_000),
-                paced(),
-            )
-        })
-        .collect();
+    let crowd = crowded(&busy, cache.path(), |_| paced());
     let content = bytes(90, 8_000);
     let lone = hosted(&second, cache.path(), "/pool/lone.deb", &content, paced());
-    let fetcher = Scheduler::new(bounded()).fetcher();
+    let fetcher = Scheduler::new(Settings {
+        still: STILL,
+        ..bounded()
+    })
+    .fetcher();
     fetcher.ahead(crowd.iter().cloned().chain(std::iter::once(lone.clone())));
     assert_eq!(had(&fetcher, &lone), content);
-    assert_eq!(second.heard().len(), 1, "asked once, never given up");
+    let lone_heard = second.heard();
+    assert_eq!(
+        lone_heard.len(),
+        1,
+        "asked once, never given up: {lone_heard:?}"
+    );
     for one in &crowd {
         drop(had(&fetcher, one));
     }
-    assert_eq!(busy.heard().len(), 3, "each asked once");
+    asked_from_where_held(&busy.heard(), CROWDED);
+}
+
+/// A crowd's file whose host stands still halfway -- after 10 000 of its
+/// 20 000 bytes, nothing more sent -- is asked again for its rest alone,
+/// from the byte it held, once nothing came for [`bounded`]'s `still`; the
+/// others of the crowd, each once.
+#[test]
+fn a_crowd_s_file_that_stands_still_is_asked_again_from_the_byte_it_held() {
+    let busy = Hosted::start();
+    let cache = directory();
+    let crowd = crowded(&busy, cache.path(), |seed| {
+        if seed == 0 {
+            Fault {
+                cut_after: Some(10_000),
+                still: true,
+                times: 1,
+                ..paced()
+            }
+        } else {
+            paced()
+        }
+    });
+    let fetcher = Scheduler::new(bounded()).fetcher();
+    fetcher.ahead(crowd.iter().cloned());
+    for (seed, one) in (0..3u8).zip(&crowd) {
+        assert_eq!(had(&fetcher, one), bytes(80 + seed, CROWDED));
+    }
+    let heard = busy.heard();
+    asked_from_where_held(&heard, CROWDED);
+    let ranges: Vec<Option<&str>> = heard
+        .iter()
+        .filter(|request| request.path == "/pool/crowd0.deb")
+        .map(|request| request.range.as_deref())
+        .collect();
+    assert_eq!(ranges, [None, Some("bytes=10000-19999")], "{heard:?}");
+    assert_eq!(heard.len(), 4, "the others once each: {heard:?}");
+}
+
+/// How long each crowd's file is ([`crowded`]).
+const CROWDED: usize = 20_000;
+
+/// A host's body at 4 kB a second.
+fn paced() -> Fault {
+    Fault {
+        slow: Some(4_000),
+        ..Fault::default()
+    }
+}
+
+/// Three files of [`CROWDED`] bytes on `busy`, `/pool/crowd<seed>.deb`,
+/// each served as `fault` says of its seed, wanted into `cache`.
+fn crowded(busy: &Hosted, cache: &Path, fault: impl Fn(u8) -> Fault) -> Vec<Wanted> {
+    (0..3u8)
+        .map(|seed| {
+            let path = format!("/pool/crowd{seed}.deb");
+            hosted(busy, cache, &path, &bytes(80 + seed, CROWDED), fault(seed))
+        })
+        .collect()
 }
 
 /// A file whose line is slower than the slowest waited out is given up by
@@ -1213,9 +1374,13 @@ fn a_file_slower_than_the_floor_is_given_up_with_its_address_bytes_and_rate() {
             ..Fault::default()
         },
     );
-    // One connection: the whole floor is its share.
+    // One connection: the whole floor is its share. A host's silence is
+    // given the fetch's own bound ([`STILL`]): each attempt is to end as
+    // slower than the floor, never as standing still for the 300 ms of
+    // [`bounded`] a loaded build machine's scheduler makes alone.
     let fetcher = Scheduler::new(Settings {
         most: 1,
+        still: STILL,
         ..bounded()
     })
     .fetcher();
@@ -1591,20 +1756,19 @@ fn a_small_file_cut_short_every_time_or_stopped_between_attempts_is_not_had() {
     .fetcher();
     let cache = directory();
     let missing = wanted(&[host.url("/pool/missing.deb")], cache.path(), b"missing");
+    let heard = atomos_testkit::heard::listen();
+    let url = host.url("/dists/sid/InRelease");
     let stopped = std::thread::scope(|scope| {
-        let (url, patient) = (host.url("/dists/sid/InRelease"), &patient);
-        let asking = scope.spawn(move || patient.bytes(&url, 64));
-        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-        while host.heard().len() < 5 && std::time::Instant::now() < deadline {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the host's fifth request, its list asked \
-                          again every 10 ms; the event it should wait on instead: the hosted \
-                          server's word of each request it hears, a channel the test kit's Hosted \
-                          does not yet offer"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        // Its lines said where this thread's go, to the capture above.
+        let asking = scope.spawn(atomos_testkit::heard::inherited(|| patient.bytes(&url, 64)));
+        // Refused once, and waiting to ask again, as the fetcher says
+        // before its pause.
+        let again = format!("GET {url}: answered 503; asked again");
+        assert!(
+            heard.awaited(|line| line == again, Timeout::Answer),
+            "never refused: {:?}",
+            host.heard()
+        );
         // A file the build asked for ahead cannot be had: its fetching stops.
         patient.ahead([missing.clone()]);
         asking.join().expect("the asking thread")
@@ -1925,29 +2089,16 @@ fn a_file_one_build_asked_for_ahead_stops_that_build_alone() {
         Err(Error::Refused { status: 404, .. })
     ));
     assert_eq!(fast.heard().len(), before + 1);
-    // The slow file nobody wants any more was let go: its partial file
-    // stays, short of the file, for a later build.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the transfer nobody wants stopped, assumed after 200 \
-                  ms; the event it should wait on instead: the transfer's end, which the fetcher \
-                  does not yet say"
-    )]
-    std::thread::sleep(Duration::from_millis(200));
-    let partial = cache.path().join(format!(".{}.0.partial", slowly.sha256));
-    let partly = std::fs::metadata(&partial).map_or(0, |metadata| metadata.len());
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): nothing written to the stopped transfer's file within \
-                  300 ms, the window the claim is about; the event it should wait on instead: the \
-                  transfer's end, after which the file's length is read once"
-    )]
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(
-        std::fs::metadata(&partial).map_or(0, |metadata| metadata.len()),
-        partly,
-        "nothing more written"
+    // The slow file nobody wants any more was let go: its transfer ended,
+    // as the scheduler tells, and was never kept.
+    assert!(
+        scheduler.transfers_ended_within(Timeout::Answer.duration()),
+        "the transfer nobody wants never stopped"
     );
+    // And as the kernel tells: no descriptor of the process holds its
+    // partial file, so nothing can write it from now on.
+    let partial = cache.path().join(format!(".{}.0.partial", slowly.sha256));
+    assert!(!held_open(&partial), "the partial file is still held open");
     assert!(!slowly.into.exists());
 }
 
@@ -2110,20 +2261,17 @@ fn a_build_killed_with_the_files_lock_leaves_it_for_the_next_to_go_on_with() {
         &large[..100_000],
     )
     .expect("a range half written");
-    // While it is held, nothing is fetched.
+    // While it is held, nothing is fetched: the fetcher tries the lock --
+    // opens its file, finds it held and closes it -- and tries it again
+    // after its pause, and asks the host nothing.
+    let tries = Tries::of(&lock);
     let fetcher = Scheduler::new(Settings {
         ranged: 64 << 10,
         ..quick()
     })
     .fetcher();
     fetcher.ahead([one.clone()]);
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): nothing fetched while another holds the file's lock, \
-                  assumed after 300 ms; the event it should wait on instead: the fetcher blocked \
-                  on the lock, the waiter /proc/locks lists, or the fetcher's word that it waits"
-    )]
-    std::thread::sleep(Duration::from_millis(300));
+    tries.awaited(2, Timeout::Answer);
     assert_eq!(host.heard(), Vec::new(), "held by another");
     // Killed: the lock released, its name left.
     drop(holder);
@@ -2184,7 +2332,7 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
         "the child wrote nothing"
     );
     child.kill().expect("killed");
-    let _ = child.wait().expect("ended");
+    let _ = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("ended");
     let partly = written();
     assert!(partly > 0 && partly < large.len() as u64, "{partly}");
     let lock = cache.path().join(format!(".{}.lock", one.sha256));

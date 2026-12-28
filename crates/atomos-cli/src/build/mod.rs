@@ -180,24 +180,30 @@ impl Carried {
     }
 }
 
-/// The machine's vault in `kept_in` and its passphrase in its project's
-/// vault one pair ([`crate::vault::paired_as_kept`]), for a machine of a
-/// project, where its own vault opens at boot
-/// ([`atomos_config::schema::Config::vault_opened_at_boot`]), held before
-/// the build writes anything. A project without its vault is
-/// [`own_vault`]'s to say.
-fn whole_pair(
+/// What a build holds of the machine's vault before it writes anything: no
+/// vault of the machine's left in `kept_in`, the keys directory it reads
+/// ([`material::no_machine_vault`]); and, for a machine of a project whose
+/// own vault opens at boot
+/// ([`atomos_config::schema::Config::vault_opened_at_boot`]), its
+/// compartment of the project's vault there wherever a build here kept it,
+/// keeping the vault a build here kept
+/// ([`crate::vault::witnessed_as_kept`], which asks for the administrator's
+/// key by `asking` only where a build here kept one). A project without its
+/// vault is [`own_vault`]'s to say.
+fn machine_vault_held(
     place: &Place,
     config: &atomos_config::schema::Config,
     kept_in: &Path,
+    asking: &crate::vault::Asking,
 ) -> Result<(), Error> {
+    material::no_machine_vault(kept_in)?;
     let (Place::Machine { name, .. }, Some(_)) = (place, config.vault_opened_at_boot()) else {
         return Ok(());
     };
     if !crate::vault::beside(place.home()).is_file() {
         return Ok(());
     }
-    crate::vault::paired_as_kept(place.home(), name, kept_in)
+    crate::vault::witnessed_as_kept(place.home(), name, asking)
 }
 
 /// How the machine's vault opens, where it opens at boot -- and, for a
@@ -206,7 +212,6 @@ fn whole_pair(
 fn own_vault(
     place: &Place,
     config: &atomos_config::schema::Config,
-    kept_in: &Path,
     (route, asking): (&Route, &crate::vault::Asking),
 ) -> Result<
     (
@@ -236,10 +241,7 @@ fn own_vault(
     }
     crate::vault::asked_for_opening(place.home(), asking)?;
     let own = route.step(
-        format!(
-            "Bring the machine's vault in {} up to date",
-            kept_in.display()
-        ),
+        format!("Bring the machine's vault in compartment machines/{name} up to date"),
         || {
             let mut wanted: std::collections::BTreeMap<String, Vec<crate::vault::Reason>> =
                 std::collections::BTreeMap::new();
@@ -254,7 +256,7 @@ fn own_vault(
                         floor: reference.floor(),
                     });
             }
-            crate::vault::of_the_machine(place.home(), asking, name, &wanted, kept_in)
+            crate::vault::of_the_machine(place.home(), asking, name, &wanted)
         },
     )?;
     Ok((opens, Some(own)))
@@ -366,9 +368,11 @@ fn ready(
     let programs = shipped_programs(&read.config, &registry, asked)?;
     // Where the build keeps what is the machine's own.
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
-    // The machine's vault and its passphrase one pair before anything is
-    // written: a build on another computer, without the vault, stops here.
-    whole_pair(place, &read.config, &kept_in)?;
+    // The machine's vault held before anything is written: a compartment
+    // lost where a build here kept it, or keeping another vault than it
+    // kept, stops the build here, as does a vault left beside the machine's
+    // keys.
+    machine_vault_held(place, &read.config, &kept_in, asking)?;
     // What the project derives and its vault lacks, made before anything of
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).
@@ -412,10 +416,7 @@ fn ready(
             Ok((wants, made, handed))
         })?;
     let config = &read.config;
-    let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
-    if let Some(made) = own.as_ref().and_then(|own| own.pair_made(place.home())) {
-        output.note(&made);
-    }
+    let (opens, own) = own_vault(place, config, (route, asking))?;
     let (booted, vaulted, crates, named, servers) =
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
@@ -555,9 +556,10 @@ pub(crate) struct Made {
     /// what it says -- after a test, where one follows.
     pub(crate) warnings: Vec<Said>,
     /// The machine's own vault the image carries, for a machine of a project
-    /// whose vault opens at boot: where it is kept, and its passphrase, which
-    /// a test opens a copy of it by rather than asking again.
-    pub(crate) vault: Option<(PathBuf, atomos_secret::SecretBox<str>)>,
+    /// whose vault opens at boot: as the image carries it, and its
+    /// passphrase, which a test opens a copy of it by rather than asking
+    /// again.
+    pub(crate) vault: Option<(String, atomos_secret::SecretBox<str>)>,
     /// For a class's image, the class's name: each device it boots is named
     /// of it at boot (Q-273), and a test boots two.
     pub(crate) class: Option<String>,
@@ -828,7 +830,7 @@ impl Made {
     fn carrying(mut self, vaulted: Option<Carried>, output: &Output) -> Self {
         if let Some(own) = vaulted.and_then(|carried| carried.own) {
             output.note(&own.said());
-            self.vault = Some((own.path, own.passphrase));
+            self.vault = Some((own.written, own.passphrase));
         }
         self
     }
@@ -981,7 +983,7 @@ fn beside_the_images<'a>(
 
 /// The engine's stages, each a step on the route, timed as what it is
 /// (roadmap M15.49); the first of them.
-fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
+pub(crate) fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
     let placed: Vec<usize> = stages
         .names()
         .iter()
@@ -1054,8 +1056,17 @@ fn needs(requirements: &atomos_hardware::requirements::Requirements) -> Summary 
 /// build's last, and `atomos doctor`'s beside what the machine has.
 pub(crate) const NEEDS: &str = "What the image needs";
 
+/// How a stage that ended is shown on the route: done where it ran, cached
+/// where the cache served it.
+fn shown(how: &Ended) -> atomos_output::Ended {
+    match how {
+        Ended::Done | Ended::Ran { .. } => atomos_output::Ended::Done,
+        Ended::FromTheCache { .. } => atomos_output::Ended::Cached,
+    }
+}
+
 /// The engine's stages, as steps on the route from `first` on.
-struct Leg<'a> {
+pub(crate) struct Leg<'a> {
     route: &'a Route,
     first: usize,
     /// Stages that began and have not ended: the one a build fails in is one
@@ -1070,7 +1081,7 @@ struct Leg<'a> {
 impl<'a> Leg<'a> {
     /// The stages on `route`, the first of them its step `first`: none
     /// running yet.
-    fn from(route: &'a Route, first: usize) -> Self {
+    pub(crate) fn from(route: &'a Route, first: usize) -> Self {
         Self {
             route,
             first,
@@ -1108,7 +1119,7 @@ impl<'a> Leg<'a> {
     }
 
     /// The build failed: in every stage still running.
-    fn failed(&self) {
+    pub(crate) fn failed(&self) {
         for stage in std::mem::take(&mut *self.running()) {
             self.route.fail(self.first + stage);
         }
@@ -1123,18 +1134,14 @@ impl Progress for Leg<'_> {
 
     fn ended(&self, stage: usize, how: Ended) {
         self.running().retain(|running| *running != stage);
-        let (how, key) = match how {
-            Ended::Done => (atomos_output::Ended::Done, None),
-            Ended::Ran { key } => (atomos_output::Ended::Done, Some(key)),
-            Ended::FromTheCache { key } => (atomos_output::Ended::Cached, Some(key)),
-        };
-        if let Some(key) = key {
+        let shown = shown(&how);
+        if let Ended::Ran { key } | Ended::FromTheCache { key } = how {
             self.keys
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .insert(self.first + stage, key);
         }
-        self.route.end(self.first + stage, how);
+        self.route.end(self.first + stage, shown);
     }
 }
 

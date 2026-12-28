@@ -13,6 +13,7 @@ domain = "machine"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -43,8 +44,7 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# How long a test waits for the program (§5d rule 35), and what the
-# program is linked against (tests/linked.rs, decision 0039).
+# How long a test waits for the program (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The watch's changes held to any sequence of readings (§7).
 proptest = { workspace = true }

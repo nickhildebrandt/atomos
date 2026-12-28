@@ -12,7 +12,7 @@ use atomos_test_world::early::EarlyTasks;
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{claim_held, it_handed_over, reported, tail};
+use crate::acceptance::booted::{claim_held, it_handed_over, reported, reported_at, tail};
 use crate::acceptance::building::{
     enrolled_firmware, its_raw_disk, on_what_it_needs, started_from,
 };
@@ -29,19 +29,20 @@ const HARDWARE: [&str; 4] = [
     "updates:hardware_memory",
 ];
 
-/// That the machine that `said` it bounded its early units' tasks at the
-/// default every later unit has: the test daemon's reading as it started,
-/// before any claim reloaded systemd (roadmap M4.231, decision 0152 §4),
-/// which proves the start -- the journal made before `systemd-sysctl`, and
-/// no reload since -- or the test fails saying why.
-fn the_early_units_share_one_figure(said: &str, machine: &str) {
-    let line = reported(said)
+/// That the machine whose daemon `answered` it on its own line bounded its
+/// early units' tasks at the default every later unit has: the test
+/// daemon's reading as it started, before any claim reloaded systemd
+/// (roadmap M4.231, decision 0152 §4), which proves the start -- the
+/// journal made before `systemd-sysctl`, and no reload since -- or the test
+/// fails saying why.
+fn the_early_units_share_one_figure(answered: &atomos_testkit::qemu::Answered, machine: &str) {
+    let line = reported(answered)
         .into_iter()
         .find(|line| line.starts_with(atomos_test_world::early::PREFIX))
         .unwrap_or_else(|| {
             panic!(
                 "the {machine} machine's daemon read no early bound:\n{}",
-                tail(said)
+                tail(answered)
             )
         });
     let early = EarlyTasks::read(line)
@@ -57,13 +58,14 @@ fn the_early_units_share_one_figure(said: &str, machine: &str) {
 /// The vaulted machine built in `at`, its own vault's passphrase `own`,
 /// booted in `memory` mebibytes -- on its floor where `floored` -- behind its
 /// provider, from its overlay in `at`, its own files in `at`'s `name`: what
-/// it said until its daemon summed its claims up.
+/// its daemon answered on its own line, up to its summary and every answer
+/// the summary counts read.
 fn the_vaulted_machine_booted(
     at: &std::path::Path,
     name: &str,
     own: &str,
     (memory, floored): (u64, bool),
-) -> String {
+) -> atomos_testkit::qemu::Answered {
     let here = at.join(name);
     std::fs::create_dir_all(&here).expect("a directory for the machine");
     let provider = its_provider(&here, Proof::Pap);
@@ -81,6 +83,8 @@ fn the_vaulted_machine_booted(
         credentials: std::iter::once(credential("atomos.vault", own))
             .chain(qemu::failing(&behind_the_provider))
             .collect(),
+        // Its daemon's line, which its answers come back on.
+        ports: vec![qemu::asked(&here)],
         ..described(&here)
     };
     let described = if floored {
@@ -93,15 +97,13 @@ fn the_vaulted_machine_booted(
         &here,
         &described,
     );
-    let said = plain(&started.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let answered = reported_at(&started, 0, Timeout::Boot);
+    let said = plain(&started.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
     started
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
-    said
+    answered
 }
 
 /// `described` with a disk of each class QEMU makes beside its own (the

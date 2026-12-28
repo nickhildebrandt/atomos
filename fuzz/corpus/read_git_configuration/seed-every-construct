@@ -1,0 +1,8 @@
+[Section.Sub] key = "  a ; b # c  " ; comment
+[s "q\"x\\y"]
+	k = one\
+  two\t\n\b
+	flag
+[t]
+	v = 0x10k
+	w = ends\

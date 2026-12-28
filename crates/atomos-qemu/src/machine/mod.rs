@@ -3,9 +3,10 @@
 //! The virtual PC a machine runs on outside its hardware, described once
 //! ([`Machine`]) and told to QEMU by one function ([`Machine::arguments`]):
 //! for `atomos test` and for the acceptance tests' harness alike, which
-//! each start QEMU themselves and neither says a word of its command line
-//! of its own. Nothing else in the project does: the `contract` stage
-//! refuses QEMU's options anywhere but in this module (CONTRIBUTING §5).
+//! each have it started by [`Machine::started`] and neither says a word of
+//! its command line of its own. What QEMU is told is a [`CommandLine`], a
+//! value this module alone makes and alone starts QEMU with; each side
+//! reads it, for its goldens and what it prints (CONTRIBUTING §5).
 //! The record and its values are here; where each device goes is
 //! `slots.rs`'s, what QEMU is told of it `arguments.rs`'s.
 //!
@@ -91,23 +92,38 @@
 //! A socket's address holds 107 bytes, which the path of a run's directory
 //! under a deep cache, and a long machine name in it, exceed together
 //! ([`crate::directory`]). So QEMU is started in [`Machine::directory`] and
-//! told every socket by its name there -- its serial line's, QMP's, its
-//! TPM's, its cards' and its ports' -- never by its path: a socket that is
-//! not below the directory is refused ([`Error::Socket`]), as is a name
-//! longer than an address holds. Every other file -- a disk, a log, the
-//! variables -- is told by its path as the record holds it, which no address
-//! need hold: an absolute one, as each side's is, or else one QEMU reads
-//! from the directory it is started in.
+//! told every socket it connects to by its name there -- its TPM's, a
+//! wire's end that connects, its cards' datagram ends -- never by its path:
+//! a socket that is not below the directory is refused ([`Error::Socket`]),
+//! as is a name longer than an address holds. Every other file -- a disk, a
+//! log, the variables -- is told by its path as the record holds it, which
+//! no address need hold: an absolute one, as each side's is, or else one
+//! QEMU reads from the directory it is started in.
 //!
-//! It starts nothing and writes nothing: the side that starts QEMU writes
-//! the variable store, the bench's firmware table ([`bench_table`]) and the
-//! TPM's state where the record says they are, first.
+//! ## The sockets it serves, handed to it
+//!
+//! QEMU makes no listening socket of its own. Every socket it serves -- its
+//! serial line's where a test types at it, QMP's, a wire's end that
+//! listens, its ports' -- is bound at its name in the directory and
+//! listening before QEMU starts, and handed to it as a descriptor: told by
+//! its number, `fd=` ([`Machine::served`] says which is which), as libvirt
+//! hands QEMU its monitor. A client connects the moment QEMU is started,
+//! and nobody waits for a socket to appear ([`Machine::started`]).
+//!
+//! It writes nothing a machine starts from: the side that starts QEMU
+//! writes the variable store, the bench's firmware table ([`bench_table`])
+//! and the TPM's state where the record says they are, and starts its TPM,
+//! first. QEMU itself is started here, by [`Machine::started`], for both
+//! sides: its serial line's log made empty, the sockets it serves made,
+//! and QEMU started on them.
 
 mod arguments;
 mod display;
 mod slots;
+mod started;
 
 use std::num::{NonZeroU32, NonZeroU64};
+use std::os::fd::RawFd;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -116,14 +132,36 @@ use jiff::civil::Date;
 use crate::directory::Unaddressed;
 use crate::tpm::Tpm;
 
+pub use arguments::CommandLine;
 pub use display::{Display, HEADS, Monitor, Monitors};
 pub use slots::{Device, Place, Slots};
+/// A process of a test's own held as QEMU is, for the serial line's tests.
+#[cfg(test)]
+pub(crate) use started::tests::running;
+pub use started::{Hypervisor, Unstarted, uninstalled};
 
-/// QEMU, where Debian's [`QEMU_PACKAGE`] installs it.
-pub const QEMU: &str = "/usr/bin/qemu-system-x86_64";
+/// QEMU, where Debian's [`QEMU_PACKAGE`] installs it: this module's alone,
+/// which starts it ([`Machine::started`]), so that no other side names the
+/// program it would start with a command line of its own (roadmap M0.265).
+const QEMU: &str = "/usr/bin/qemu-system-x86_64";
+
+/// [`QEMU`]'s process as the kernel names it (`comm`, `proc_pid_stat(5)`):
+/// its program's file name, cut to its first fifteen bytes -- what a reader
+/// of the host's processes finds a machine's QEMU by, never a program to
+/// start.
+#[must_use]
+pub fn process_name() -> String {
+    Path::new(QEMU)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(QEMU)
+        .chars()
+        .take(15)
+        .collect()
+}
 
 /// The Debian package that installs [`QEMU`].
-pub const QEMU_PACKAGE: &str = "qemu-system-x86";
+const QEMU_PACKAGE: &str = "qemu-system-x86";
 
 /// QEMU's own system call filter, as every machine is told it (roadmap
 /// M9.53; the owner, 2026-12-17: every QEMU that runs a guest runs
@@ -158,6 +196,10 @@ pub const FIRST_SLOT: u8 = 0x02;
 
 /// The last: the slot after it, the 32nd, is the ICH9 chipset's.
 pub const LAST_SLOT: u8 = 0x1e;
+
+/// The descriptor the first socket QEMU serves is handed at: the one after
+/// its standard error ([`Machine::served`]).
+pub const FIRST_SERVED: RawFd = 3;
 
 /// The slot of the display, where a PC's graphics port is.
 pub const DISPLAY_SLOT: u8 = 0x01;
@@ -671,11 +713,11 @@ pub enum Serial {
         socket: PathBuf,
         /// The file.
         log: PathBuf,
-        /// Whether QEMU makes the socket and listens on it -- for a test
-        /// that types at the machine -- or connects to one somebody else
-        /// listens on, and again each second its other end is gone or not
-        /// there yet -- the line a supervisor holds that a machine
-        /// outlives.
+        /// Whether QEMU listens on the socket, made and handed to it
+        /// ([`Machine::served`]) -- for a test that types at the machine --
+        /// or connects to one somebody else listens on, and again each
+        /// second its other end is gone or not there yet -- the line a
+        /// supervisor holds that a machine outlives.
         listens: bool,
     },
 }
@@ -852,11 +894,12 @@ impl std::fmt::Display for HardwareAddress {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Network {
     /// One end of a wire between two machines: a Unix stream socket, which
-    /// the end that `listens` makes and the other connects to.
+    /// the end that `listens` serves -- made and handed to its QEMU
+    /// ([`Machine::served`]) -- and the other connects to.
     Stream {
         /// The socket.
         socket: PathBuf,
-        /// Whether this end makes it.
+        /// Whether this end serves it.
         listens: bool,
     },
     /// A port of a switch or a provider: frames are datagrams sent from the
@@ -1020,6 +1063,10 @@ impl Credential {
     }
 
     /// `line` written into `file`, made new and read by this user alone.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a credential's file is this user's alone at 0600"
+    )]
     fn written(file: &Path, line: &str) -> Result<Self, std::io::Error> {
         use std::io::Write as _;
         use std::os::unix::fs::OpenOptionsExt as _;
@@ -1034,13 +1081,25 @@ impl Credential {
 }
 
 /// A virtio-serial port of a machine: `/dev/virtio-ports/<name>` inside it,
-/// and outside its other end.
+/// and outside its other end: a socket QEMU serves ([`Machine::served`]),
+/// or a file.
+///
+/// The machine's end waits to write while nobody is connected to a socket
+/// (Linux's `virtio_console` holds a write until the host's end is open),
+/// so a harness that reads what is said on it connects for the machine's
+/// life.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Port {
     /// Its name.
     pub name: String,
     /// Its end outside the machine.
     pub end: End,
+    /// Where QEMU writes everything the machine says on its socket, as it
+    /// hands it to whoever is connected -- the test daemon's records
+    /// (docs/boot/testd.md, "Said on its line") -- or none: emptied as QEMU
+    /// starts, as the serial line's log is. A file's end has none: the file
+    /// is the record.
+    pub log: Option<PathBuf>,
 }
 
 /// The end of a port outside the machine.
@@ -1078,6 +1137,16 @@ pub enum Sound {
     /// played and records silence, each at the pace of the host's clock
     /// -- the timing of a card, and nothing of the host's own sound.
     Hda,
+}
+
+/// A socket QEMU serves ([`Machine::served`]): made, bound and listening by
+/// the side that starts it, and handed to it at `number`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Served {
+    /// The socket.
+    pub socket: PathBuf,
+    /// The descriptor QEMU is handed it at, and told of it by.
+    pub number: RawFd,
 }
 
 impl Machine {

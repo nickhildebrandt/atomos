@@ -9,7 +9,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -150,13 +149,22 @@ fn written(
     for (name, (bytes, mode)) in order {
         let at = root.join(name);
         fs::create_dir_all(at.parent().expect("a directory")).expect("made");
-        fs::write(&at, bytes).expect("written");
+        // A mode with an execute bit is written by a process of its own
+        // (§5d rule 36); its owner may still write it, to give its time.
+        let executable = mode & 0o111 != 0;
+        if executable {
+            atomos_testkit::executable::write(&at, bytes, *mode);
+        } else {
+            fs::write(&at, bytes).expect("written");
+        }
         fs::File::options()
             .write(true)
             .open(&at)
             .and_then(|opened| opened.set_modified(when))
             .expect("its time");
-        fs::set_permissions(&at, fs::Permissions::from_mode(*mode)).expect("its mode");
+        if !executable {
+            atomos_testkit::mode::set(&at, *mode).expect("its mode");
+        }
     }
     let (first, _) = files.iter().next().expect("one file at least");
     fs::hard_link(root.join(first), root.join("second-name")).expect("linked");

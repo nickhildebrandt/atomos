@@ -120,7 +120,7 @@ fn a_gateway_whose_ruleset_does_not_load_brings_no_card_up_and_answers_nothing()
         &world_at,
         &world_described,
     );
-    let standing = world.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = world.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand as the router's world:\n{}",
@@ -137,7 +137,7 @@ fn a_gateway_whose_ruleset_does_not_load_brings_no_card_up_and_answers_nothing()
             "Dependency failed for NetworkManager.service",
             &format!("Finished {LISTS}"),
         ],
-        Timeout::Scenario.duration(),
+        Timeout::Scenario,
     ));
     let cards = links(&router_said);
     assert!(
@@ -150,10 +150,11 @@ fn a_gateway_whose_ruleset_does_not_load_brings_no_card_up_and_answers_nothing()
 
     // The world never saw the router on its way out: it took no address
     // there, and nothing of it could be asked.
-    let stood = plain(&world.until_any(
-        &["TESTD probed summary", "TESTD probed nothing"],
-        Timeout::Scenario.duration(),
-    ));
+    let stood = world.waiting_for_answers(Timeout::Scenario, |answered| {
+        ["TESTD probed summary", "TESTD probed nothing"]
+            .iter()
+            .any(|marker| answered.contains(marker))
+    });
     let asked: Vec<Answer> = reported(&stood)
         .into_iter()
         .filter_map(Answer::read)

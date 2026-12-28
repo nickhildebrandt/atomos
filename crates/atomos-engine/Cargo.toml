@@ -151,13 +151,17 @@ atomos-json = { workspace = true }
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
-# The paths of a tree's files its edges are drawn on, in their one
-# spelling (decision 0275; roadmap M15.62).
+# The owned objects' paths an edge names, normal and under a tree, in
+# their one spelling, from the leaf both the composition and the claims
+# link (decision 0275; roadmap M15.62).
 atomos-objects = { workspace = true }
 atomos-oci = { workspace = true }
 # The one mapping of a person's bus's service to the person's unit that
 # starts it, which every such file of an image is held to (decision 0228).
 atomos-peer = { workspace = true }
+# What the test world's certificates and the Secure Boot signer's say:
+# their profiles (decision 0346).
+atomos-pki = { workspace = true }
 # The plugin registries of an image's libraries, each read by its one
 # reader, whose entries draw the composition's registry edges (roadmap
 # M15.63); and PAM's stacks a unit's program is read from.

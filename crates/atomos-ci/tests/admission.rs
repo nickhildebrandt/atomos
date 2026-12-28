@@ -29,7 +29,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_testkit::watched::made;
 
 /// How long any one step of a run is waited for.
-const PATIENCE: Duration = Timeout::Start.duration();
+const PATIENCE: Timeout = Timeout::Start;
 
 /// Nanoseconds since the epoch.
 fn nanoseconds_now() -> u128 {
@@ -228,8 +228,7 @@ fn run_admitted(
         let _ = sender.send(run(&asked, tests, |_| 1));
     });
     steer();
-    let most = ended
-        .recv_timeout(PATIENCE)
+    let most = atomos_testkit::waited::received(&ended, PATIENCE)
         .expect("the run ended")
         .expect("the run ran");
     running.join().expect("the run's thread");
@@ -429,7 +428,10 @@ fn the_memory_of_a_killed_test_s_machine_is_given_back_and_only_then_granted_aga
                 "a_machine_killed_while_it_holds_the_room",
                 Duration::from_secs(1),
             ),
-            ("a_machine_that_waits_for_the_killed_one", PATIENCE),
+            (
+                "a_machine_that_waits_for_the_killed_one",
+                PATIENCE.duration(),
+            ),
         ],
         || {
             assert!(made(

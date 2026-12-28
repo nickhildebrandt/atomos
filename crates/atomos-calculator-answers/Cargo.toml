@@ -10,6 +10,14 @@ description = "The helper that answers the shell's search for the Calculator: a 
 
 [package.metadata.atomos]
 domain = "desktop/apps/calculator"
+libraries = [
+    "libc.so.6",
+    "libgcc_s.so.1",
+    "libgmp.so.10",
+    "libm.so.6",
+    "libmpc.so.3",
+    "libmpfr.so.6",
+]
 role = "helper"
 
 [package.metadata.atomos.origin]

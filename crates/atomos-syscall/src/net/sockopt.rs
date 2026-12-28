@@ -1330,7 +1330,8 @@ mod tests {
         receiver
             .join_multicast_v4(&group, &Ipv4Addr::LOCALHOST)
             .expect("joined on the loopback");
-        let port = receiver.local_addr().expect("its port").port();
+        let receiving = atomos_testkit::port::Port::of_datagrams(&receiver).expect("its port");
+        let port = receiving.number();
         let sender =
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
         super::set_ip_multicast_if(&sender, 1, Ipv4Addr::LOCALHOST).expect("the loopback");
@@ -1480,7 +1481,8 @@ mod tests {
         assert_eq!(super::socket_error(&refused), Ok(Some(Errno::CONNREFUSED)));
         assert_eq!(super::socket_error(&refused), Ok(None));
         let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let made = begun(listener.local_addr().expect("its address"));
+        let port = atomos_testkit::port::Port::of_listener(&listener).expect("its address");
+        let made = begun(port.address());
         assert_eq!(super::socket_error(&made), Ok(None));
     }
 }

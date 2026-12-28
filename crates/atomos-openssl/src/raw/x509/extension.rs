@@ -12,7 +12,7 @@
 //! certificate's builder appends.
 
 use crate::asn1::Asn1Object;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::nid::Nid;
 use crate::raw::foreign::ForeignType;
 use crate::x509::{GeneralName, Stack, X509Extension, X509v3Context};
@@ -285,7 +285,9 @@ impl SubjectAlternativeName {
                 Entry::Dns(dns) => GeneralName::new_dns(dns.as_bytes())?,
                 Entry::Uri(uri) => GeneralName::new_uri(uri.as_bytes())?,
                 Entry::Ip(ip) => GeneralName::new_ip(ip.parse().map_err(|_| {
-                    ErrorStack::internal_error("an alternative name's address is no address")
+                    ErrorStack::refused(Refusal::Malformed(
+                        "an alternative name's address is no address",
+                    ))
                 })?)?,
             };
             names.push(name)?;

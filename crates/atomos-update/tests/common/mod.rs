@@ -1097,7 +1097,7 @@ fn copied(from: &Path, to: &Path) {
         if entry.file_type().expect("a type").is_dir() {
             copied(&entry.path(), &target);
         } else {
-            std::fs::copy(entry.path(), &target).expect("copied");
+            atomos_testkit::mode::copied(entry.path(), &target).expect("copied");
         }
     }
 }

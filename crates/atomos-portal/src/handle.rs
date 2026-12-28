@@ -570,13 +570,14 @@ mod tests {
     use atomos_dbus::message::Message;
     use atomos_dbus::specified::{self, ACCESS_DENIED, BUS_PATH, INVALID_ARGS, LIMITS_EXCEEDED};
     use atomos_dbus::value::{Array, Value};
+    use atomos_peer::unit::Principal;
     use proptest::prelude::*;
 
     use super::{
         Error, HandleToken, Handles, LIVE, TOKEN_LENGTH, departed, departures, element, token,
     };
     use crate::call::{EXISTS, FAILED};
-    use crate::caller::{App, Caller};
+    use crate::caller::Caller;
 
     /// The bus's name, as a sender's is said.
     const BUS: &str = specified::BUS.word();
@@ -588,7 +589,7 @@ mod tests {
     fn host(name: &str) -> Caller {
         Caller {
             name: name.to_owned(),
-            app: App::Host,
+            app: Principal::Host,
         }
     }
 
@@ -965,7 +966,7 @@ mod tests {
         assert_eq!(handles.held(&path, &host(":1.8")), None);
         let app = Caller {
             name: ":1.7".to_owned(),
-            app: App::Confined("org.x".to_owned()),
+            app: Principal::App("org.x".to_owned()),
         };
         assert_eq!(handles.held(&path, &app), None);
         assert!(!handles.is_held_by("/nothing", ":1.7"));

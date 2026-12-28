@@ -11,6 +11,7 @@
 //! - [`saved`]: the time the clock was last saved at, systemd's clock file,
 //!   which the clock is raised to as the service starts.
 //! - [`lookup`]: a time server's addresses, asked with checking disabled.
+//! - [`waiting`]: whether the kernel says the clock is synchronised.
 //! - [`hypervisor`]: the hypervisor's clock, read on a virtual machine.
 //! - [`steered`]: the synchronising process's side of the steerer's socket.
 //! - [`synchronise`]: the clock kept, the process with the network.
@@ -21,9 +22,10 @@
 //! - [`record`]: what the steerer records of the clock in the journal.
 //! - [`retention`]: the journal kept for `retention.security_evidence` days by the clock
 //!   as the service set it, judged across the boot's step.
-//! - [`trust`]: the one rule by which the record's clock keeps time, and
-//!   the time trusted -- nothing where it keeps none, said as jumped where
-//!   it ran ahead of the time service's own steering in this boot.
+//! - [`trust`]: the one rule by which the synchronisation's clock keeps
+//!   time, and the time trusted -- nothing where it keeps none, said as
+//!   jumped where it ran ahead of the time service's own steering in this
+//!   boot.
 
 #![forbid(unsafe_code)]
 
@@ -41,3 +43,4 @@ pub mod steered;
 pub mod steering;
 pub mod synchronise;
 pub mod trust;
+pub mod waiting;
