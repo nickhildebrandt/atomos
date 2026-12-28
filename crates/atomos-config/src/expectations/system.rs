@@ -41,8 +41,8 @@ pub const UPDATED_IN_THE_BUILD: [(&str, &str); 5] = [
     ),
     (
         "systemd-journal-catalog-update.service",
-        "the build makes the journal's catalogue from the image's catalogue files, after the \
-         image's cache builders",
+        "the image's journalctl makes the journal's catalogue from the image's catalogue files \
+         last in the build (CONTRIBUTING §15.18)",
     ),
     (
         "systemd-update-done.service",
@@ -50,10 +50,10 @@ pub const UPDATED_IN_THE_BUILD: [(&str, &str); 5] = [
     ),
     (
         "systemd-hwdb-update.service",
-        "udev's package compiles the hardware database into /usr/lib/udev/hwdb.bin as it is \
-         installed, and the unit's other conditions -- a database or its files in /etc -- are \
-         false in the image: the build refuses an image with this unit and without that file, \
-         or with either in /etc",
+        "the image's systemd-hwdb compiles the hardware database into /usr/lib/udev/hwdb.bin \
+         last in the build (CONTRIBUTING §15.18), and the unit's other conditions -- a database \
+         or its files in /etc -- are false in the image: the build refuses an image with this \
+         unit and neither that file nor what compiles it, or with either in /etc",
     ),
     (
         "systemd-sysusers.service",
