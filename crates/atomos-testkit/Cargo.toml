@@ -32,6 +32,15 @@ required-features = ["network", "qemu"]
 harness = false
 name = "card"
 
+# The console raced for and the compositor's stand-in, the parts a desktop
+# machine's QEMU test hands its machine: its `main` plays the part its
+# variable names -- each part that takes or gives up a terminal blocks
+# SIGHUP before any thread is made -- and runs its tests where none is
+# named.
+[[test]]
+harness = false
+name = "console_race"
+
 [dependencies]
 # A package's files told apart by kind, as the build's reader of its data.tar
 # gives them, and the ZIP archives the scan's tests are published, by
