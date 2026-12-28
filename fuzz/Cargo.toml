@@ -855,6 +855,12 @@ atomos-desktop-entry = { path = "../crates/atomos-desktop-entry" }
 # A person's user-dirs.dirs, read as the user directories of xdg-user-dirs
 # (`read_user_directories`, roadmap M22.621).
 atomos-directories = { path = "../crates/atomos-directories" }
+# A tablet file and a stylus file of libwacom's, read as the drawing
+# tablets' generator reads the release's files, the tablet's pad grouped
+# and the two assembled into a database (`read_tablet_description`, roadmap
+# M22.705), and an input device's group as atomos-tablet-group gives it of
+# any `phys` (`group_tablet_device`).
+atomos-drawing-tablets = { path = "../crates/atomos-drawing-tablets" }
 # The moment a snapshot's stamp is judged at (`read_deps_inputs`), as the
 # workspace takes it.
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
@@ -1254,6 +1260,14 @@ path = "targets/read_tcp_segment.rs"
 [[bin]]
 name = "read_key_file"
 path = "targets/read_key_file.rs"
+
+[[bin]]
+name = "read_tablet_description"
+path = "targets/read_tablet_description.rs"
+
+[[bin]]
+name = "group_tablet_device"
+path = "targets/group_tablet_device.rs"
 
 [[bin]]
 name = "read_exec_line"
