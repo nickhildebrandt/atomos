@@ -1,0 +1,10 @@
+Front Camera
+node.name=lut.™
+api.libcamera.location=frontde
+api.libcamera.rotation=9; GRAY8 640 3 15/1
+mode imaZe/jpag - 640 480 30/111
+
+Integrated IRw GR.™ront
+apira.lAY8 79 Camera
+node.name=v4l2_input.ir
+mode video/x-raw GRAY8 6ame=libcamera_input.f40 360 15/1

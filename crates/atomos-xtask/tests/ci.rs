@@ -1943,6 +1943,52 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     );
 }
 
+/// Verifies: REQ-CI-6118. Technique: error guessing -- `Ctrl-C` while
+/// the setup's `cargo install` runs, in a group of its own the terminal's
+/// signal does not reach. Oracle: specification -- the driver notes the
+/// signal, ends the install's group, and fails, said; no installer runs
+/// on.
+#[test]
+fn a_signal_to_the_setup_ends_the_install_it_runs() {
+    let fixture = Fixture::new(&format!(
+        "{TOOLS}cargo\tatomos-no-such-tool\t1.0.0\tall\tthe test's install\n"
+    ));
+    let bin = fixture.directory.path().join("bin");
+    std::fs::create_dir_all(&bin).expect("made");
+    let left = fixture.directory.path().join("left");
+    // The install starts a program of its own and asks the driver, its
+    // parent, to end, as the terminal's Ctrl-C would.
+    atomos_testkit::executable::write(
+        bin.join("cargo"),
+        format!(
+            "#!/bin/sh\nsleep {0} & echo $! > {1}\nkill -INT $PPID\nsleep {0}\n",
+            Timeout::Answer.duration().as_secs(),
+            left.display()
+        ),
+        0o755,
+    );
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let said = fixture.xtask(&["setup"], &[("PATH", &path)]);
+    assert_eq!(
+        said.code,
+        Some(1),
+        "ended by itself, not by the signal: {said:?}"
+    );
+    assert!(
+        said.errors
+            .contains("cargo install --locked atomos-no-such-tool --version 1.0.0 was ended, as the driver was asked to end by signal"),
+        "{said:?}"
+    );
+    gone(
+        "the program the install started",
+        std::fs::read_to_string(&left).expect("its number").trim(),
+    );
+}
+
 /// Verifies: REQ-CI-787. Technique: partition (a run of the mechanism
 /// stage, the setup). Oracle: specification (the need named, no job run).
 #[test]
@@ -2649,6 +2695,8 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
         "-m",
         "a fixture",
     ]);
+    // The import judges by develop's line, as a checkout of develop has it.
+    fixture.git(&["update-ref", "refs/heads/develop", "HEAD"]);
     let results = fixture.directory.path().join("results");
     std::fs::create_dir_all(results.join("crashes/edit")).expect("made");
     std::fs::write(results.join("crashes/edit/c1"), "crash one").expect("written");
@@ -2663,23 +2711,23 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     );
     let results = results.to_str().expect("a path in UTF-8");
     let cargo = cargo.to_str().expect("a path in UTF-8");
+    // The campaign ran the targets of the checkout's newest commit.
+    let head = Run::new("git")
+        .args(["rev-parse", "--short=8", "HEAD"])
+        .current_dir(fixture.root())
+        .output()
+        .expect("git ran");
+    let head = String::from_utf8_lossy(&head.stdout).trim().to_owned();
 
     let said = fixture.xtask(
-        &[
-            "continuous",
-            "record",
-            results,
-            "edit",
-            "0123abcd",
-            "completed",
-        ],
+        &["continuous", "record", results, "edit", &head, "completed"],
         &[],
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     let record =
         std::fs::read_to_string(PathBuf::from(results).join("fuzzing.tsv")).expect("recorded");
     assert!(
-        record.ends_with("Z\t0123abcd\tedit\tcompleted\n"),
+        record.ends_with(&format!("Z\t{head}\tedit\tcompleted\n")),
         "{record}"
     );
 
@@ -2691,7 +2739,12 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     assert!(crashes.contains("\tcrashes/edit/c1\t"), "{crashes}");
     let jobs =
         std::fs::read_to_string(fixture.root().join("ci/continuous-jobs.tsv")).expect("written");
-    assert!(jobs.contains("edit: ran its campaign"), "{jobs}");
+    assert!(
+        jobs.contains(&format!(
+            "\t{head}\t1 target(s) campaigned in the day before\t"
+        )) && jobs.contains("\tedit: ran its campaign\n"),
+        "a good run of the newest programs: {jobs}"
+    );
     let said = fixture.xtask(&["continuous", "import", results], &[("CARGO", cargo)]);
     assert_eq!(said.code, Some(0), "{said:?}");
 

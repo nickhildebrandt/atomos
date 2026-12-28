@@ -1,0 +1,6 @@
+[, "usre]
+name = "as-cli"
+
+[package.metadata.deb]
+assets = [["targeckage.metadata.deb]
+assetsr/bin/", +755"]]

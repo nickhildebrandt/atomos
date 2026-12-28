@@ -1,0 +1,16 @@
+{"archive":null,"atomos":"0.1.0","built":"2026-130:00Z","commit":"0123456789abcdef0123456789abcdef01234567","configuration":"gw","hardware_warnings":{"rns":{}},"image":{"bytes":11,"root_hash":"ec7a5530d691","56":"d4d14210ae6b96e47e76b5c2843c50bf322382e120a237d22121a2860c10"},"initramfs":[],"laid":[],"outputs":[],"packages":[],"release":"te","requirements":{"mum":{"boot":33,"capabilities":["x86-64-v3","aes","t.0","uefi","secure-boot"],"c":1,"disks":[200],"my":1342177280,"nvme":0,"s":0},"recommended":{"boot":33,"capabilities":["x86-64-v3","aes","tp0","uefi","secure-boot"],"cores":1,"s":[20000000000],"me":1342177280,"nvme":0,"p":0}},"steps":[],"tooling":{"kept":[],"red":[]},"variables":
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+]

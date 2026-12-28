@@ -1,0 +1,5 @@
+[package]
+name = "os-a"
+
+[dependencies]
+syn = { workspppppppppppppppppppppppace = true, features = ["fulldependen"] }
