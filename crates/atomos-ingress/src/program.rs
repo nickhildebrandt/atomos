@@ -1059,11 +1059,14 @@ mod tests {
     /// What `journal` was told, each entry a line as a stream carries it:
     /// its message's name, then its text.
     fn written(journal: &Recording) -> String {
-        journal.entries.iter().fold(String::new(), |mut lines, entry| {
-            let name = entry.message.map_or("", |message| message.name);
-            writeln!(lines, "[{name}] {}", entry.text).expect("a string takes every line");
-            lines
-        })
+        journal
+            .entries
+            .iter()
+            .fold(String::new(), |mut lines, entry| {
+                let name = entry.message.map_or("", |message| message.name);
+                writeln!(lines, "[{name}] {}", entry.text).expect("a string takes every line");
+                lines
+            })
     }
 
     /// The text of the one entry `journal` holds, asserted an instance of
