@@ -113,6 +113,11 @@ covers it** -- a span RFC 5905's select finds allowing for wrong
 operators may hold a gap, and a liar's certainty set the clock where no
 honest interval reached. Written in *Agreement is counted per
 operator*. ·
+**Amended 2026-12-29** (the coordinator's ruling of that day on the
+clientdns review): a machine whose own resolver asks every name of the
+project's resolvers over TLS asks them itself for its servers' names,
+over TLS, their chain judged by the rule of *Certificates and the clock*.
+Written in *Names over TLS*. ·
 **Amended a fourth time 2026-12-31** (the owner, voice, 2026-12-25
 09:26, D-20261225-0926-2: the operators of the preset servers are not
 asked; his leave for TimeNL's, D-20261229-1147-17; the coordinator's
@@ -622,6 +627,47 @@ else (`atomos_time::lookup`). That weakens nothing: the key exchange
 proves the server's name with TLS whatever address DNS gave, and a forged
 answer leads to a handshake that fails, not to a clock that is set.
 
+**Names over TLS** (amended 2026-12-29, the coordinator's ruling on the
+clientdns review). A machine whose own resolver asks every name of the
+project's resolvers over TLS -- a machine on a network a router of its
+project runs, which asks nothing in the clear on port 53 (Q-634) --
+cannot have its servers' names answered while its clock is wrong: Unbound
+judges the router's certificate by that clock, finds it not valid yet,
+and answers every name with SERVFAIL, and the clock that would make it
+right is never set. So `synchronise` asks those resolvers itself, for its
+NTS servers' names and nothing else: over TLS on port 853 under each
+one's name, as the machine's resolver asks them
+(`atomos_time::lookup::over_tls`, `atomos_cryptography::tls::ResolverClient`).
+The build hands it the resolvers and the root in its file
+(`names_over_tls`), written by the `time` module from what the `unbound`
+module forwards to (`atomos_modules::unbound::names_over_tls`). The chain
+must end in the project's root -- the file the machine's resolver proves
+them by, never the store of the world's authorities -- and name the
+resolver, whatever the clock; its dates are judged by the rule of
+*Certificates and the clock*: while the clock is not set, a certificate
+not valid yet is taken, one that ended after the image's date is taken
+as lapsed, and one that ended before it is refused; once the clock is
+set, by the clock. Three things bound a certificate taken while the clock
+is not set: it chains to the project's own root alone, so no authority of
+the world's can vouch for a resolver; the image's build date is the floor
+of the moment it is judged at, so one that ended before the image was
+built is refused at any clock; and it stands only until the clock is set,
+when the connection it was taken for is judged anew. Each lookup is a
+connection of its own, judged by the
+dates of the key exchange it is made for, and a key exchange made while
+the clock was not set is made again once it is: its names are asked again
+over a connection judged by the clock, and a resolver the clock refuses
+gives no address, so its answer is dropped and the server is not asked. A
+resolver that does not answer fails the key exchange, which says so in
+its one line (`NTS_KEYS_NOT_AGREED`), naming the resolver and its
+address, and is asked again at the key exchange's own pace: no wait or
+loop of its own. Nothing is asked in the clear, and the machine's resolver
+is not asked for these names. This is the general rule for a wrong
+clock. A router leaf that begins no later than the oldest image's epoch
+(06-issuingkey, roadmap M4.207) makes it needed less often and does not
+replace it: a clock ahead of the leaf's end, or a leaf issued anew after
+an image's date, still needs it.
+
 **Certificates and the clock** (Q-244, narrowed; amended 2026-12-22 and
 2026-12-23): a server's chain is verified at the later of the clock and
 the image's date. While the clock is not yet set, the moment it is
@@ -729,7 +775,9 @@ networks unserved.
 **Where the build writes it:** `/etc/atomos/time.yaml`, one type the
 module writes and the program reads (`atomos_time::configuration`): the
 servers in the order they are asked (the clocks of the machines that run
-its networks first, `nearby`), the hypervisor and the image's date. The
+its networks first, `nearby`), the hypervisor, the image's date and,
+where the machine asks its servers' names over TLS, the resolvers and the
+project's root (*Names over TLS*). The
 authority a test's world signs its servers with is no part of it: a test
 image tells `atomos-time` of it as every TLS client of atomos's, by
 `SSL_CERT_DIR` in a drop-in of the test's over its unit.

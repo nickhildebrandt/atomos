@@ -256,7 +256,12 @@ issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw\tgw.office.exa
 ```
 
 It alone of the time service waits for the keyring, so a keyring that does
-not start leaves the networks unserved and the machine's own clock kept.
+not start leaves the networks unserved and the machine's own clock kept. The
+resolver's service of DNS over TLS, `atomos-resolver-tls.service`, is issued
+`dns.pem` and `dns.key` the same way and serves port 853 with them in front
+of Unbound (Q-634,
+[`unbound`](../modules/unbound.md#the-front-atomos-resolver-tls)): it alone
+waits for the keyring, and Unbound answers on port 53 without it.
 
 **A machine not updated for ninety days** has an intermediate that has
 ended. The keyring issues the time server no certificate and says so every
@@ -484,8 +489,8 @@ Where it issues, the keyring watches what it issued for as long as it runs
   and never past its intermediate. On a machine up for longer, thirty days
   before it ends the keyring issues another, gives it from then on, and asks
   systemd over the system bus (`TryRestartUnit`) to restart the units given
-  it, which take it as they start: `atomos-time-serve.service`. A unit
-  systemd did not restart is said as critical, with the date the certificate
+  it, which take it as they start: `atomos-time-serve.service` and
+  `atomos-resolver-tls.service`. A unit systemd did not restart is said as critical, with the date the certificate
   it still serves ends, and asked for again the next day. Not where its
   authority ends first, as another would end with it: the authority's line
   is the one to heed then. Nothing is renewed by hand.

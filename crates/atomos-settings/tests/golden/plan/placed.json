@@ -5,8 +5,7 @@
       "name": "guests",
       "link": "guests",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     },
     {
       "name": "office",
@@ -18,18 +17,13 @@
           "table": 1002
         },
         "congestion": "bbr"
-      },
-      "resolvers": [
-        "9.9.9.9",
-        "149.112.112.112"
-      ]
+      }
     },
     {
       "name": "private",
       "link": "private",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     }
   ],
   "links": [
