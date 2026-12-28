@@ -292,6 +292,80 @@ fn a_twin_left_alone_is_found_in_the_set_it_was_arranged_in() {
     assert_eq!(chosen.layout.shown().len(), 1);
 }
 
+/// Verifies: REQ-DISPLAY-2, REQ-DISPLAY-5. Technique: partition. Oracle: relation.
+/// The desk arranged with the lid open, the dock's twins DP-6 left of DP-5;
+/// the lid closed, the twins on DP-5 and DP-6 or the dock on the other port,
+/// DP-7 and DP-8: one desk, reduced alike, each twin where its connector's
+/// natural order puts it (decision 0341 point 2). Before, the reduction
+/// asked for the same connectors, and the moved desk stood in a row
+/// (dock.rs's kept case of 2026-12-26 and 2026-12-27).
+#[test]
+fn the_desk_with_the_lid_closed_is_one_desk_with_the_dock_on_another_port() {
+    let open = [
+        panel(),
+        desk("HDMI-A-1", 3, Some("P")),
+        desk("DP-5", 7, None),
+        desk("DP-6", 7, None),
+    ];
+    let (all, _) = recognised(&open);
+    let place = |connector| place_of(&all, &open, connector);
+    let layout = Layout::of(
+        vec![
+            shown(place("DP-6"), 2560, 1440, Rotation::Normal),
+            shown(place("DP-5"), 2560, 1440, Rotation::Normal),
+            shown(place("HDMI-A-1"), 2560, 1440, Rotation::Normal),
+            shown(place("eDP-1"), 1920, 1200, Rotation::Normal),
+        ],
+        Arrangement::of(vec![
+            Attachment::Origin,
+            beside(0, Side::Left, Alignment::Start),
+            beside(0, Side::Right, Alignment::Start),
+            beside(1, Side::Left, Alignment::Start),
+        ])
+        .expect("an arrangement"),
+    )
+    .expect("a layout");
+    let mut layouts = Layouts::default();
+    layouts.remember(all.set.clone(), layout);
+    let closed = [
+        desk("HDMI-A-1", 3, Some("P")),
+        desk("DP-5", 7, None),
+        desk("DP-6", 7, None),
+    ];
+    let moved = [
+        desk("HDMI-A-1", 3, Some("P")),
+        desk("DP-7", 7, None),
+        desk("DP-8", 7, None),
+    ];
+    let mut reduced = Vec::new();
+    for plugged in [&closed, &moved] {
+        let (set, facts) = recognised(plugged);
+        assert!(layouts.knows(&set.set, &facts));
+        let chosen = layouts.choose(&set.set, &facts, &[]).expect("a layout");
+        assert_eq!(chosen.source, Source::Reduced);
+        reduced.push((connectors(&chosen.layout, plugged), areas(&chosen.layout)));
+    }
+    let row = |x| Rectangle {
+        x,
+        y: 0,
+        width: 2560,
+        height: 1440,
+    };
+    assert_eq!(
+        reduced,
+        [
+            (
+                vec!["DP-6".to_owned(), "DP-5".to_owned(), "HDMI-A-1".to_owned()],
+                vec![row(2560), row(0), row(5120)]
+            ),
+            (
+                vec!["DP-8".to_owned(), "DP-7".to_owned(), "HDMI-A-1".to_owned()],
+                vec![row(2560), row(0), row(5120)]
+            ),
+        ]
+    );
+}
+
 /// Verifies: REQ-DISPLAY-9. Technique: partition. Oracle: specification.
 #[test]
 fn a_mode_the_monitor_no_longer_offers_is_replaced_by_its_own_and_said() {

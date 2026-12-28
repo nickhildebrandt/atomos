@@ -346,6 +346,19 @@ pub fn said(outcome: Outcome) -> String {
     }
 }
 
+/// How a wait for a step that ended without one is said in the journal,
+/// the step waited for `within`.
+#[must_use]
+pub fn silent_said(silent: Silent, within: Duration) -> String {
+    match silent {
+        Silent::Late => format!(
+            "failed closed (no step of PAM's within {} s)",
+            within.as_secs_f64()
+        ),
+        Silent::Gone => "failed closed (the transaction's thread is gone)".to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -357,6 +370,7 @@ mod tests {
 
     use super::{
         Authentication, Bridge, Event, Outcome, SERVICE, Silent, recorded, said, same_account,
+        silent_said,
     };
     use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
 
@@ -607,6 +621,14 @@ mod tests {
         assert_eq!(
             said(Outcome::Unavailable(Status::CONV_ERR)),
             "failed closed (PAM_CONV_ERR)"
+        );
+        assert_eq!(
+            silent_said(Silent::Late, Duration::from_millis(10)),
+            "failed closed (no step of PAM's within 0.01 s)"
+        );
+        assert_eq!(
+            silent_said(Silent::Gone, Duration::from_millis(10)),
+            "failed closed (the transaction's thread is gone)"
         );
     }
 
