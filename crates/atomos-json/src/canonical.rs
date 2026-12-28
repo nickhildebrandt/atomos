@@ -203,7 +203,7 @@ where
         form: crate::value::Form::Canonical,
     })?;
     let mut text = String::with_capacity(128);
-    written(&value, &mut text)?;
+    written(&value, &mut text, &crate::ser::quoted)?;
     Ok(text)
 }
 
@@ -219,8 +219,49 @@ where
     to_string(value).map(String::into_bytes)
 }
 
-/// Appends `value`'s canonical text to `text`.
-fn written(value: &Value, text: &mut String) -> Result<(), Error> {
+/// The canonical text of `value`, as [`to_string`] writes it, with each
+/// character of its strings and its members' names that `picked` chooses
+/// written as JSON's escape of its UTF-16 code units (RFC 8259 §7): the
+/// same value, its text changed only inside its strings, where an escape
+/// stands for the character it names. A character the form escapes
+/// already -- a quotation mark, a reverse solidus, a control character --
+/// keeps the form's escape. So a value's text can stand where a character
+/// must not, as `<` in an HTML page's data block, written by this crate's
+/// one writer of strings.
+///
+/// ```
+/// use atomos_json::canonical::to_string_escaping;
+///
+/// let value = atomos_json::json!({"<": "</script>A"});
+/// let text = to_string_escaping(&value, |character| character == '<' || character == 'A')
+///     .expect("canonical");
+/// assert_eq!(text, r#"{"\u003c":"\u003c/script>\u0041"}"#);
+/// ```
+///
+/// # Errors
+///
+/// As [`to_string`].
+pub fn to_string_escaping<T>(value: &T, picked: impl Fn(char) -> bool) -> Result<String, Error>
+where
+    T: ?Sized + Serialize,
+{
+    let value = value.serialize(crate::value::Serializer {
+        form: crate::value::Form::Canonical,
+    })?;
+    let mut text = String::with_capacity(128);
+    written(&value, &mut text, &|text, string| {
+        crate::ser::quoted_picking(text, string, &picked);
+    })?;
+    Ok(text)
+}
+
+/// Appends `value`'s canonical text to `text`, each string and member's
+/// name as `quoted` writes it.
+fn written(
+    value: &Value,
+    text: &mut String,
+    quoted: &dyn Fn(&mut String, &str),
+) -> Result<(), Error> {
     match value {
         Value::Null => text.push_str("null"),
         Value::Bool(true) => text.push_str("true"),
@@ -235,14 +276,14 @@ fn written(value: &Value, text: &mut String) -> Result<(), Error> {
                 });
             }
         },
-        Value::String(string) => crate::ser::quoted(text, string),
+        Value::String(string) => quoted(text, string),
         Value::Array(items) => {
             text.push('[');
             for (index, item) in items.iter().enumerate() {
                 if index > 0 {
                     text.push(',');
                 }
-                written(item, text)?;
+                written(item, text, quoted)?;
             }
             text.push(']');
         }
@@ -258,9 +299,9 @@ fn written(value: &Value, text: &mut String) -> Result<(), Error> {
                 if index > 0 {
                     text.push(',');
                 }
-                crate::ser::quoted(text, name);
+                quoted(text, name);
                 text.push(':');
-                written(member, text)?;
+                written(member, text, quoted)?;
             }
             text.push('}');
         }
@@ -285,7 +326,7 @@ where
 {
     let value = read(input)?;
     let mut canonical = String::with_capacity(input.len());
-    written(&value, &mut canonical)?;
+    written(&value, &mut canonical, &crate::ser::quoted)?;
     if let Some(offset) = difference(canonical.as_bytes(), input) {
         let at = located(input, offset);
         return Err(match input.get(offset) {
