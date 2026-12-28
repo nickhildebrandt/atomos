@@ -76,10 +76,12 @@ STAGES=(deps contract clippy docbuild affected mechanism coverage fuzz effect pa
 # The acceptance tests of the release tier alone, which it boots with every
 # other and the effect stage named alone leaves out, each for the time it
 # takes: a router left to itself on the virtual clock (P3, the ageing test),
-# and every example built again from a cache past its hour (roadmap M15.90,
-# some six minutes).
+# every example built again from a cache past its hour (roadmap M15.90,
+# some six minutes), and a pressure trigger left at rest for half an hour
+# (roadmap M7.93, some 33 minutes).
 RELEASE_TIER_TESTS=(a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds
-                    warmed::every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_checkout)
+                    warmed::every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_checkout
+                    pressed::a_pressure_trigger_stays_quiet_through_half_an_hour_at_rest)
 
 # ---------------------------------------------------------------------------
 # Output. §6 applies to the pipeline too: a failure says where it happened,
