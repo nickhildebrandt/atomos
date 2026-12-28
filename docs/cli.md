@@ -653,7 +653,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  202                                                                                │
+│ Expectations  204                                                                                │
 │ Build steps   21                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   a literal                                                                              │
@@ -715,7 +715,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  442                                                                                │
+│ Expectations  444                                                                                │
 │ Build steps   39                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │

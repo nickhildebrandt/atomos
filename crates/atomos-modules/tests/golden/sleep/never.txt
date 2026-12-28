@@ -29,6 +29,7 @@ After=atomos-power.socket
 [Service]
 Type=notify
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
