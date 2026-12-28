@@ -24,7 +24,8 @@ pub(crate) use atomos_test_world::answer::Said;
 pub(crate) use atomos_test_world::patience::PATIENCE;
 pub(crate) use ownership::ACL;
 pub(crate) use running::{
-    Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
+    Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, unwatched, weighed_run,
+    weighing,
 };
 
 mod attack;
