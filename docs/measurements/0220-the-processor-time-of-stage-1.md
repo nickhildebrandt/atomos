@@ -604,7 +604,7 @@ in the three runs; every run found nothing.
 | C-ORACLES-2 | 2.72 s | 2.54 to 2.75 s | 2.62 s | 28,935 | 0 | 270 | 5,831 | 270 | 0 |
 | C-DATA-1 | 2.44 s | 2.42 to 2.44 s | 2.44 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-NAMES-1 | 1.59 s | 1.44 to 1.70 s | 1.59 s | 28,935 | 0 | 0 | 0 | 6,312 | 0 |
-| C-BUDGET-1 | 1.50 s | 1.49 to 1.50 s | 1.50 s | 28,935 | 0 | 0 | 0 | 5,836 | 0 |
+| C-BUDGETS-3 | 1.50 s | 1.49 to 1.50 s | 1.50 s | 28,935 | 0 | 0 | 0 | 5,836 | 0 |
 | C-INVENTORY-3 | 1.29 s | 1.16 to 2.01 s | 1.29 s | 28,935 | 0 | 0 | 0 | 5,093 | 0 |
 | C-RUSTDOC-1 | 1.22 s | 1.18 to 1.32 s | 1.22 s | 28,935 | 0 | 0 | 0 | 5,838 | 0 |
 | C-HARDENING-2 | 1.08 s | 1.06 to 1.24 s | 0.02 s | 28,935 | 0 | 0 | 0 | 4,036 | 4,077 |
@@ -682,7 +682,7 @@ in the three runs; every run found nothing.
 | C-MODULES-2 | 0.00 s | 0.00 to 0.01 s | 0.00 s | 28,935 | 0 | 0 | 0 | 82 | 0 |
 | C-HELPERS-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 7 | 0 | 0 |
 | C-HELPERS-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 62 | 0 | 0 | 0 | 1 | 43 |
-| C-BENCH-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 1 | 0 | 0 |
+| C-BUDGETS-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 1 | 0 | 0 |
 | C-GENERATED-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-HARDENING-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 1 | 0 | 0 |
 | C-INVENTORY-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
@@ -691,6 +691,10 @@ in the three runs; every run found nothing.
 | C-PROCESSOR-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-REFUSALS-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 10 | 0 | 0 |
 | C-TEMPORARY-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+
+The rows C-BUDGETS-3 and C-BUDGETS-2 carry the ids the one table of
+budgets gave the rules of processor time and of accepted slowdowns; they
+were measured under the ids those rules had before.
 
 **What each set's job holds.** The largest resident set of each set's
 job, the same build without the timer, on the same VM just before: over
