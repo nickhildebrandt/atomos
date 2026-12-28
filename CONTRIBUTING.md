@@ -5516,9 +5516,7 @@ source until the base's SDK lays that library's headers in the sysroot
 7. **What a library compiles in is in its `data/`.** (C-DATA-1) Nothing but Rust is under
    `src/`. A crate reads nothing from another crate's `src/` or `tests/`. A
    fact a script under `ci/` needs as well is read by the script from there,
-   and never written a second time in the script
-   (`crates/atomos-engine/data/release-paths`, which the engine's build
-   script and atomos-ci's `release programs` both read). **A table of data a
+   and never written a second time in the script. **A table of data a
    published source defines is generated from that source, never written
    by hand** (learned from Microsoft Edit, which generates its Unicode
    tables from the Unicode Character Database): the generator and the
@@ -14772,8 +14770,8 @@ originally specified is gone.
 
 **The package path's namespace maps a range of subordinate ids** ([decision
 0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md), Q-375,
-roadmap M15.20 and M15.23) -- dpkg's, the facility's Debian environment and
-the image programs' cargo build until the exit's stage B5 (M24.29); a
+roadmap M15.20 and M15.23) -- dpkg's and the facility's Debian
+environment's until the exit's stage B5 (M24.29); a
 recipe's is below: 0 is the person building, and 1 to 65535 the
 range `/etc/subuid` and `/etc/subgid` give them, mapped through `newuidmap`
 and `newgidmap` (§15's exception 4), so that dpkg and the maintainer scripts
@@ -15060,8 +15058,8 @@ and the fifth narrowed to dpkg when apt left:
    0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)), and
    built: the owners emulation 0050 brought is gone (§14). **Narrowed
    2026-12-23** (roadmap M24.6): for the package path alone -- dpkg
-   and what it runs, the build facility's Debian environment laid by it,
-   and the image programs' cargo build until it is a recipe (M24.4) --
+   and what it runs, and the build facility's Debian environment laid by
+   it --
    which the exit's stage B5 removes (M24.29); a recipe of the build
    facility maps the builder's own id with no helper. **Amended
    2026-12-24** (the owner, D-20261224-0205, -0207; [decision

@@ -22,11 +22,7 @@
 //! `deps` stage of the CI's driver holds every configuration of Cargo's the
 //! index holds to it, wherever it stands, since any cargo run below it would
 //! take it (`atomos-ci`, decision 0149), and the repository's rules hold its
-//! processor (`atomos-conformance`). What a build that runs cargo from `/`
-//! hands the compile is written into the one file cargo then reads, its
-//! home's `config.toml` ([`Settings::written`]); decision 0045's builder of
-//! the image programs, its one caller, is gone (2026-12-26), and the recipe
-//! form that replaces it (roadmap M2.2) takes it up.
+//! processor (`atomos-conformance`).
 //!
 //! What it reads is an allow-list, line by line -- every line one this
 //! reader knows, in the one spelling the repository writes it -- never a
@@ -64,12 +60,7 @@
 //!
 //! `[env] ATOMOS_SYSROOT` is read by its one value: the sysroot beneath
 //! the workspace, `target/sysroot` whatever target directory cargo builds
-//! into (`atomos-sysroot`, roadmap M24.8). It is left out of what a build
-//! that runs cargo from `/` is written ([`Settings::written`]), whose
-//! environment does not hold the sysroot: a crate that links a library of
-//! the sysroot is refused there by its build script, naming what lays it,
-//! until the environment carries the sysroot -- never linked against what
-//! the environment's packages happen to hold.
+//! into (`atomos-sysroot`, roadmap M24.8).
 //!
 //! What cargo gives every program it runs from the file's `[env]` -- a
 //! build script, a test program, what `cargo run` runs -- is said here too,
@@ -410,38 +401,6 @@ impl Settings {
         }
         given
     }
-
-    /// cargo's home's `config.toml`: crates.io answered from `crates`, a
-    /// directory of them, nothing fetched, and these settings.
-    #[must_use]
-    pub fn written(&self, crates: &str) -> String {
-        use std::fmt::Write as _;
-        let mut config = format!(
-            "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
-             \"{crates}\"\n\n[net]\noffline = true\n"
-        );
-        // Writing into a String cannot fail.
-        let array = |flags: &[String]| {
-            flags
-                .iter()
-                .map(|flag| format!("\"{flag}\""))
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
-        if !self.rustflags.is_empty() || !self.rustdocflags.is_empty() {
-            let _ = write!(config, "\n{TARGET_TABLE}\n");
-        }
-        if !self.rustflags.is_empty() {
-            let _ = writeln!(config, "rustflags = [{}]", array(&self.rustflags));
-        }
-        if !self.rustdocflags.is_empty() {
-            let _ = writeln!(config, "{RUSTDOCFLAGS} = [{}]", array(&self.rustdocflags));
-        }
-        if let Some(cflags) = &self.cflags {
-            let _ = write!(config, "\n{ENV_TABLE}\n{CFLAGS} = \"{cflags}\"\n");
-        }
-        config
-    }
 }
 
 /// The flags of `flags`, rustc's or rustdoc's for the target, line
@@ -527,7 +486,7 @@ mod tests {
         text.replace("BASELINE", BASELINE.word())
     }
 
-    /// The build's reading: `text` held to the baseline.
+    /// The processor rule's reading: `text` held to the baseline.
     fn read(text: &str) -> Result<Settings, Malformed> {
         super::read(text, Processor::Baseline(BASELINE.word()))
     }
@@ -541,8 +500,8 @@ mod tests {
     const OURS: &str = include_str!("../../../.cargo/config.toml");
 
     /// Verifies: REQ-DEP-2. Technique: scenario, the workspace's own file.
-    /// Oracle: specification -- read, the processor's flags given, and
-    /// written for cargo's home as they are.
+    /// Oracle: specification -- read, the processor's flags given as they
+    /// are.
     #[test]
     fn the_workspace_s_own_file_gives_the_processor_and_nothing_else() {
         let settings = read(OURS).expect("ours reads");
@@ -552,22 +511,12 @@ mod tests {
         );
         assert_eq!(settings.rustdocflags, settings.rustflags);
         assert_eq!(settings.cflags, Some(on_the_baseline("-march=BASELINE")));
-        assert_eq!(
-            settings.written("/cargo/registry/src/index"),
-            on_the_baseline(
-                "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
-             \"/cargo/registry/src/index\"\n\n[net]\noffline = true\n\n\
-             [target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
-             rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]\n\n\
-             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n"
-            )
-        );
     }
 
     /// Verifies: REQ-DEP-2, decision 0301. Technique: equivalence
     /// partitioning -- rustdoc's flags there with the processor, there with
-    /// none, there alone, and not there. Oracle: specification -- read and
-    /// written back where they name the baseline, refused naming rustdoc
+    /// none, there alone, and not there. Oracle: specification -- read
+    /// where they name the baseline, refused naming rustdoc
     /// where they name none, and a file without them read.
     #[test]
     fn rustdoc_s_flags_name_the_processor_where_the_file_gives_them() {
@@ -626,17 +575,6 @@ mod tests {
             })
         );
         assert_eq!(keys(&none).map(|read| read.rustdocflags), Ok(Vec::new()));
-        // rustdoc's flags alone are written in the target's table.
-        let alone = Settings {
-            rustdocflags: vec!["-C".to_owned(), "target-cpu=x".to_owned()],
-            ..Settings::default()
-        };
-        assert_eq!(
-            alone.written("/c"),
-            "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
-             \"/c\"\n\n[net]\noffline = true\n\n[target.x86_64-unknown-linux-gnu]\n\
-             rustdocflags = [\"-C\", \"target-cpu=x\"]\n"
-        );
     }
 
     /// Verifies: REQ-CI-6121. Technique: scenario, the workspace's own file,
@@ -675,17 +613,6 @@ mod tests {
             .collect();
         assert_eq!(names, super::ENVIRONMENT);
         assert_eq!(Settings::default().environment(workspace), []);
-    }
-
-    /// Verifies: REQ-DEP-2. Technique: boundary value -- settings of
-    /// nothing. Oracle: specification -- written with the sources alone.
-    #[test]
-    fn settings_of_nothing_give_cargo_its_sources_alone() {
-        assert_eq!(
-            Settings::default().written("/c"),
-            "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
-             \"/c\"\n\n[net]\noffline = true\n"
-        );
     }
 
     /// Verifies: REQ-DEP-2, decision 0301. Technique: equivalence
@@ -1213,24 +1140,17 @@ mod tests {
         /// Verifies: REQ-DEP-2. Technique: property, over configurations
         /// drawn line by line from [`LINES`]. Oracle: specification -- a
         /// text is read only where every line of it is the repository's
-        /// own, and what is read is what [`Settings::written`] writes back.
+        /// own.
         #[test]
         fn a_configuration_is_read_only_of_the_lines_the_repository_uses(
             drawn in proptest::collection::vec(proptest::sample::select(lines()), 0..8)
         ) {
             let text = drawn.join("\n");
-            if let Ok(settings) = read(&text) {
+            if read(&text).is_ok() {
                 proptest::prop_assert!(
                     drawn.iter().all(|line| lines()[..OURS_LINES].contains(line)),
                     "{text}"
                 );
-                let tables: String = settings
-                    .written("/c")
-                    .split("\n\n")
-                    .filter(|table| table.starts_with("[target.") || table.starts_with("[env]"))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                proptest::prop_assert_eq!(read(&tables), Ok(settings));
             }
         }
 

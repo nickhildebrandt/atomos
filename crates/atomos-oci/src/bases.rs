@@ -22,7 +22,7 @@ pub const DEBIAN_ARCHIVE: &str = "https://deb.debian.org/";
 pub const DEBIAN_ARCHIVE_PLAIN: &str = "http://deb.debian.org/";
 
 /// The Rust project's releases: a toolchain and its signature, below which
-/// the reader of a Rust release (`atomos_engine::programs::toolchain`)
+/// the reader of a Rust release (`atomos_engine::rust`)
 /// holds a release's components to be. Not in [`ALL`]: no build fetches
 /// below it since decision 0045's builder went (2026-12-26) --
 /// `atomos-manual-build`'s `rust verify` reads the files it is handed -- so

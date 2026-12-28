@@ -93,3 +93,14 @@ environment, never against the build machine's libraries, Rust's toolchain
 held to its release key (Q-283, REQ-SIGN-34) -- and is that recipe's to
 meet; until it is built, the effect stage builds the image programs on the
 build machine ([the image programs](../build/programs.md)).
+
+**Changed 2026-12-27** (block onerelease; the owner's one build,
+D-20261223-0852-2, [0318](0318-one-build-for-every-image.md)): what was
+left of the builder goes too -- its fetching and unpacking of Rust's
+components and the writing of `.cargo/config.toml` into cargo's home
+(`atomos-cargo`'s `Settings::written`), which nothing called. The reader
+of a Rust release stays, as `atomos_engine::rust`, for `rust verify`; the
+release paths' scheme moved to the one build that reads it
+(`crates/atomos-ci/data/release-paths`); and the release programs are
+built twice on one machine and compared byte for byte by the job
+`effect/repeated` (roadmap M2.36).
