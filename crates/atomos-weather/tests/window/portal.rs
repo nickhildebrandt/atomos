@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait::{BUS, answered_through, followed};
 use atomos_weather::portal::{self, Watch};
 use atomos_weather::window::{Location, Shown};
 
@@ -255,17 +256,22 @@ fn malformed() {
         window.location() == Location::Unavailable
     });
     window.destroy();
-    drop(portal);
     let connection = crate::registered()
         .dbus_connection()
         .unwrap_or_else(|| panic!("no bus"));
+    // The portal gone from the bus, the session a watch asks for is
+    // refused by the bus itself.
+    let leaving = followed(&connection, portal::BUS_NAME);
+    drop(portal);
+    leaving.until_gone();
     let said_updates = Rc::new(RefCell::new(Vec::new()));
     let noted = said_updates.clone();
     let watch: Watch = portal::watch(&connection, "dropped", move |update| {
         noted.borrow_mut().push(update.is_ok());
     });
     drop(watch);
-    drained();
+    // The refusal taken in: a watch dropped says nothing of it.
+    answered_through(&connection, BUS);
     assert!(said_updates.borrow().is_empty());
 }
 
