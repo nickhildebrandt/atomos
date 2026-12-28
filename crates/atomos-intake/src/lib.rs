@@ -22,13 +22,22 @@
 //! What the rule decides is a dated work item, addressed by what it is of
 //! ([`item::Item`]): the record a bump of the line is traced to.
 //!
-//! A leaf of `jiff` and `thiserror` alone: the CI's driver, which links
-//! nothing of the product (decision 0200), and the product's own readers of
-//! advisories decide by the same function. Severe is no word of this
-//! crate's: it asks the finding ([`rule::Finding::urgent`]).
+//! A source's own form is read here where the CI's driver and the product
+//! are both to read it, by its one reader: Google's listing of Chromium's
+//! releases ([`chromiumdash`]), which the software-advisory step holds an
+//! image's browser to (roadmap M4.257) and which the watch of every
+//! upstream is to read for the recipes' `chromium` kind (02-watchall); no
+//! watch reads it yet.
+//!
+//! A leaf of no crate of the workspace's but `atomos-error`'s one wording
+//! of a JSON fault: the CI's driver, which links nothing of the product
+//! (decision 0200), and the product's own readers of advisories decide by
+//! the same function. Severe is no word of this crate's: it asks the
+//! finding ([`rule::Finding::urgent`]).
 
 #![forbid(unsafe_code)]
 
+pub mod chromiumdash;
 pub mod item;
 pub mod rule;
 pub mod version;
