@@ -23,6 +23,7 @@ use atomos_ingress_definition::units::instance;
 use super::units::{PACE, Pace, Units, answered, kea_of, undisturbed, within};
 use super::{Kernel, program_on};
 use crate::answer::Answer;
+use crate::answer::{Failing, Outcome};
 
 /// The kind it answers.
 pub(crate) const KIND: &str = "xdp-late-port";
@@ -49,10 +50,11 @@ fn late(
     networks: &[&str],
     (kernel, units): (&mut dyn Kernel, &mut dyn Units),
     pace: &Pace,
-) -> Result<(), String> {
+) -> Result<(), Failing> {
     if units.index(interface).is_none() {
-        return Err(format!(
-            "{interface} is not there: no card of it is taken off its bus"
+        return Err(Failing::new(
+            Outcome::Otherwise,
+            format!("{interface} is not there: no card of it is taken off its bus"),
         ));
     }
     let before = units.keas()?;
@@ -60,54 +62,88 @@ fn late(
         .iter()
         .find(|network| !before.contains_key(**network))
     {
-        return Err(format!(
-            "the Kea of {network} does not run before {interface}'s card is taken off its bus"
+        return Err(Failing::new(
+            Outcome::Stopped,
+            format!(
+                "the Kea of {network} does not run before {interface}'s card is taken off its bus"
+            ),
         ));
     }
-    units
-        .unplug(interface)
-        .map_err(|why| format!("{interface}'s card was not taken off its bus: {why}"))?;
+    units.unplug(interface).map_err(|why| {
+        Failing::new(
+            Outcome::Otherwise,
+            format!("{interface}'s card was not taken off its bus: {why}"),
+        )
+    })?;
     // The buses looked through again whatever the card's absence showed:
     // the machine is left with its card.
     let absent = absent(interface, networks, units, pace)
         .and_then(|()| undisturbed(units, &before, networks));
-    let rescanned = units
-        .rescan()
-        .map_err(|why| format!("the buses were not looked through again: {why}"));
+    let rescanned = units.rescan().map_err(|why| {
+        Failing::new(
+            Outcome::Otherwise,
+            format!("the buses were not looked through again: {why}"),
+        )
+    });
     absent.and(rescanned)?;
     for network in networks {
         back(network, units, pace)?;
     }
     undisturbed(units, &before, networks)?;
-    program_on(interface, kernel).map_err(|why| format!("once {interface} was back, {why}"))
+    program_on(interface, kernel).map_err(|why| {
+        Failing::new(
+            Outcome::Otherwise,
+            format!("once {interface} was back, {why}"),
+        )
+    })
 }
 
 /// `network` back, and its Kea started again after its unit attached the
-/// program, holding a socket on it.
-pub(super) fn back(network: &str, units: &mut dyn Units, pace: &Pace) -> Result<(), String> {
+/// program, holding a socket on it -- a stopped unit where the last look
+/// found its Kea not running, or its unit not active.
+pub(super) fn back(network: &str, units: &mut dyn Units, pace: &Pace) -> Result<(), Failing> {
     let index = within(pace, || Ok(units.index(network)))
-        .map_err(|why| format!("{network} did not come back: {why}"))?;
+        .map_err(|why| why.reworded(|why| format!("{network} did not come back: {why}")))?;
     let unit = instance(network);
+    // Whether the last look found the Kea or its unit not running: a look
+    // that could not be made found nothing.
+    let mut stopped = false;
     let (kea, attached) = within(pace, || {
+        stopped = false;
         let Some(kea) = kea_of(units, network)? else {
+            stopped = true;
             return Ok(None);
         };
         if !kea.sockets.contains(&index) {
             return Ok(None);
         }
-        Ok(units.active_since(&unit)?.map(|attached| (kea, attached)))
+        let attached = units.active_since(&unit)?;
+        stopped = attached.is_none();
+        Ok(attached.map(|attached| (kea, attached)))
     })
     .map_err(|why| {
-        format!(
-            "once {network} was back at the index {index}, its Kea did not start again holding \
-             a packet socket on it: {why}"
-        )
+        let said = |why: &str| {
+            format!(
+                "once {network} was back at the index {index}, its Kea did not start again \
+                 holding a packet socket on it: {why}"
+            )
+        };
+        match why {
+            Failing {
+                outcome: Outcome::Otherwise,
+                why,
+            } if stopped => Failing::new(Outcome::Stopped, said(&why)),
+            why => why.reworded(said),
+        }
     })?;
     if attached > kea.started {
-        return Err(format!(
-            "the Kea of {network} started again at {} us, before {unit} attached the program at \
+        return Err(Failing::new(
+            Outcome::Otherwise,
+            format!(
+                "the Kea of {network} started again at {} us, before {unit} attached the program at \
              {attached} us: it answered on {network} before the program protected it",
-            kea.started
+                kea.started
+            ),
         ));
     }
     Ok(())
@@ -120,12 +156,14 @@ fn absent(
     networks: &[&str],
     units: &mut dyn Units,
     pace: &Pace,
-) -> Result<(), String> {
-    within(pace, || Ok(units.index(interface).is_none().then_some(())))
-        .map_err(|why| format!("{interface} did not go with its card: {why}"))?;
+) -> Result<(), Failing> {
+    within(pace, || Ok(units.index(interface).is_none().then_some(()))).map_err(|why| {
+        why.reworded(|why| format!("{interface} did not go with its card: {why}"))
+    })?;
     for network in networks {
-        within(pace, || Ok(kea_of(units, network)?.is_none().then_some(())))
-            .map_err(|why| format!("the Kea of {network} ran on without its interface: {why}"))?;
+        within(pace, || Ok(kea_of(units, network)?.is_none().then_some(()))).map_err(|why| {
+            why.reworded(|why| format!("the Kea of {network} ran on without its interface: {why}"))
+        })?;
     }
     Ok(())
 }
@@ -135,6 +173,7 @@ pub(crate) mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::late;
+    use crate::answer::{Failing, Outcome};
     use crate::ingress::Kernel;
     use crate::ingress::units::tests::stand::{AT_ONCE, Looks, Machine, PATIENT, kea, running};
     use crate::ingress::units::{Kea, Pace};
@@ -198,7 +237,7 @@ pub(crate) mod tests {
     fn asked(machine: &mut Machine, attached: bool, pace: &Pace) -> String {
         match late("lan", &["lan"], (&mut Attached(attached), machine), pace) {
             Ok(()) => "held".to_owned(),
-            Err(why) => why,
+            Err(why) => why.to_string(),
         }
     }
 
@@ -275,6 +314,55 @@ pub(crate) mod tests {
             asked(&mut unasked, true, &AT_ONCE),
             "once lan was back at the index 9, its Kea did not start again holding a packet \
              socket on it: no manager"
+        );
+    }
+
+    /// Requirement: M3.226 -- the claim's own reads of the network's
+    /// Kea and unit finding them not running are a stopped unit: the Kea
+    /// before the card is taken off, and the Kea or its unit at the last
+    /// look of the wait once the card is back -- what the rule held aside
+    /// makes of it; a Kea back without its socket is another answer.
+    /// Technique: equivalence partitioning over what the last look found.
+    /// Oracle: the variant the check fails with.
+    #[test]
+    fn a_kea_or_unit_the_check_finds_not_running_is_a_stopped_unit() {
+        let checked =
+            |machine: &mut Machine| late("lan", &["lan"], (&mut Attached(true), machine), &AT_ONCE);
+        let not_back = "once lan was back at the index 9, its Kea did not start again holding a \
+                        packet socket on it: not within 0 s";
+        let mut unstarted = machine(
+            vec![with(Some(kea("a", 10, &[3]))), with(None), with(None)],
+            None,
+        );
+        assert_eq!(
+            checked(&mut unstarted),
+            Err(Failing::new(Outcome::Stopped, not_back.to_owned()))
+        );
+        let mut inactive = machine(right(), None);
+        assert_eq!(
+            checked(&mut inactive),
+            Err(Failing::new(Outcome::Stopped, not_back.to_owned()))
+        );
+        let mut unserved = machine(
+            vec![
+                with(Some(kea("a", 10, &[3]))),
+                with(None),
+                with(None),
+                with(Some(kea("b", 50, &[]))),
+            ],
+            Some(40),
+        );
+        assert_eq!(
+            checked(&mut unserved),
+            Err(Failing::new(Outcome::Otherwise, not_back.to_owned()))
+        );
+        let mut serverless = machine(vec![with(None)], Some(40));
+        assert_eq!(
+            checked(&mut serverless),
+            Err(Failing::new(
+                Outcome::Stopped,
+                "the Kea of lan does not run before lan's card is taken off its bus".to_owned()
+            ))
         );
     }
 

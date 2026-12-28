@@ -18,7 +18,7 @@ use atomos_yaml::Spanned;
 
 use super::{
     Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom, Origin,
-    PageFrom, PathKind, Why,
+    Outcome, PageFrom, PathKind, Why,
 };
 use crate::schema::Config;
 use crate::schema::firewall::parse_port;
@@ -109,6 +109,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 Breaker::Commands {
                     breaks: format!("mkdir {}", super::quoted(&directory.value)),
                     mends: format!("rmdir {}", super::quoted(&directory.value)),
+                    outcome: Outcome::Otherwise,
                 }
             } else {
                 Breaker::OfItsKind
@@ -224,6 +225,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 Breaker::Commands {
                     breaks: format!("mv -T -- {link} {aside}"),
                     mends: format!("mv -T -- {aside} {link}"),
+                    outcome: Outcome::Otherwise,
                 }
             },
         ),
@@ -652,6 +654,7 @@ fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -
 /// How a name's test is broken: the machine's resolver told, for a moment,
 /// that the name is nowhere -- or, where it is not to resolve, or not to
 /// `address`, that it is there, at that address or at one of TEST-NET-1's.
+/// The test meets another answer: the resolver answers as it is told.
 fn answered_otherwise(name: &str, address: Option<&str>, not: bool) -> Breaker {
     let told = if not {
         format!(
@@ -707,24 +710,27 @@ fn loaded(module: &str, not: bool) -> Check {
 
 /// A mount broken by its unit, as systemd mounts it -- the path escaped as
 /// systemd names the unit; and where nothing is to be mounted there, by a
-/// memory file system mounted there for a moment.
+/// memory file system mounted there for a moment. The test, asked of
+/// `findmnt`, meets another answer.
 fn mounted(path: &str, not: bool) -> Breaker {
     if not {
         return Breaker::Commands {
             breaks: format!("mount -t tmpfs atomos-broken {}", super::quoted(path)),
             mends: format!("umount {}", super::quoted(path)),
+            outcome: Outcome::Otherwise,
         };
     }
-    super::stopped(format!(
-        "{}.mount",
-        crate::schema::mounts::escaped_path(path)
-    ))
+    super::stopped(
+        format!("{}.mount", crate::schema::mounts::escaped_path(path)),
+        Outcome::Otherwise,
+    )
 }
 
 /// How a file's test is broken: as its kind is, where the daemon breaks a
 /// file by its kind -- moved aside, its content replaced -- and where it is
 /// to be absent, or not to hold a line, by making it there, or holding it,
-/// and putting it back as it was.
+/// and putting it back as it was. Broken so, the test meets another
+/// answer: the file there, or holding the line.
 fn file_breaker(name: &str, path: &str, contains: Option<&str>, not: bool) -> Breaker {
     let file = super::quoted(path);
     match (contains, not) {
@@ -732,6 +738,7 @@ fn file_breaker(name: &str, path: &str, contains: Option<&str>, not: bool) -> Br
         (None, true) => Breaker::Commands {
             breaks: format!("touch {file}"),
             mends: format!("rm {file}"),
+            outcome: Outcome::Otherwise,
         },
         (Some(needle), true) => {
             let aside = format!("/run/atomos-test-{name}");
@@ -741,20 +748,24 @@ fn file_breaker(name: &str, path: &str, contains: Option<&str>, not: bool) -> Br
                     super::quoted(needle)
                 ),
                 mends: format!("cat {aside} > {file} && rm {aside}"),
+                outcome: Outcome::Otherwise,
             }
         }
     }
 }
 
 /// How a unit's test is broken: the unit stopped and held so -- or, where
-/// it is not to be active, started -- and put back.
+/// it is not to be active, started -- and put back. The test, a command
+/// that reads the unit's state as `systemctl` says it, meets another
+/// answer: the other state.
 fn started_otherwise(unit: &str, not: bool) -> Breaker {
     if !not {
-        return super::stopped(unit);
+        return super::stopped(unit, Outcome::Otherwise);
     }
     Breaker::Commands {
         breaks: format!("systemctl start {}", super::quoted(unit)),
         mends: format!("systemctl stop {}", super::quoted(unit)),
+        outcome: Outcome::Otherwise,
     }
 }
 

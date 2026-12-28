@@ -43,6 +43,7 @@ fn asked_of(at: &Path, script: &str) -> bool {
 fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     use atomos_config::expectations::{Breaker, Check, derive};
     use atomos_secret::SecretBox;
+    use atomos_test_world::answer::Outcome;
 
     // A machine of a project whose vault is its own: what it refers to, as
     // its build makes it.
@@ -79,9 +80,15 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
             .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
             .collect::<Vec<_>>()
             .join(" ");
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             panic!("{}: {:?}", claim.id, claim.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise, "{}", claim.id);
         assert!(asked_of(&at, &asked), "{} does not hold", claim.id);
         assert!(asked_of(&at, breaks), "{}: the breaker failed", claim.id);
         assert!(!asked_of(&at, &asked), "{} held while broken", claim.id);

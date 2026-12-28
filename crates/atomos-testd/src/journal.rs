@@ -52,7 +52,7 @@ use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 
-use crate::answer::{Answer, Ran, ran_once};
+use crate::answer::{Answer, Ran, Unran, ran_once};
 
 /// How often a journal read is asked at most: once, and twice again where
 /// `journalctl` says it left a file out ([`left_a_file_out`]).
@@ -90,11 +90,7 @@ fn within_of(value: &str) -> Result<Duration, String> {
 /// [`ran_once`] -- and a journal read that `journalctl` says left a file
 /// out read again, `pause` apart, [`READS`] times at most: the last read's
 /// answer, [`Ran::whole`] where it was read whole.
-pub(crate) fn read_whole(
-    argv: &[&str],
-    patience: Duration,
-    pause: Duration,
-) -> Result<Ran, String> {
+pub(crate) fn read_whole(argv: &[&str], patience: Duration, pause: Duration) -> Result<Ran, Unran> {
     let mut ran = ran_once(argv, patience)?;
     for _ in 1..READS {
         if !left_a_file_out(argv, &ran) {
@@ -144,7 +140,7 @@ fn ran_read(
     synchronising: bool,
 ) -> Result<Ran, String> {
     if synchronising {
-        synced(journalctl, patience)?;
+        synced(journalctl, patience).map_err(|unsynced| unsynced.detail().to_owned())?;
     }
     let argv: Vec<&str> = std::iter::once(journalctl)
         .chain(arguments.iter().copied())
@@ -271,7 +267,7 @@ pub(crate) fn says(
 /// Where the journal ends now: the cursor of its last entry, read whole,
 /// from which [`says`] and `--after-cursor=` read what came after.
 pub(crate) fn cursor(journalctl: &str, patience: Duration) -> Result<String, String> {
-    synced(journalctl, patience)?;
+    synced(journalctl, patience).map_err(|unsynced| unsynced.detail().to_owned())?;
     let argv = [
         journalctl,
         "--quiet",
@@ -343,7 +339,7 @@ pub(crate) fn after(
     // The line may have come and lost its unit: said so, as the way out --
     // within [`EXPLAINING`], as the wait has used the test's time.
     let deadline = Instant::now() + EXPLAINING;
-    let unattributed = (|| {
+    let unattributed = (|| -> Result<Vec<Unattributed>, Answer> {
         synced(journalctl, left(deadline)?)?;
         let entries = json_entries(&whose_read(journalctl, &unit), left(deadline)?)?;
         let user = users_number(asking, unit_name, left(deadline)?)?;
@@ -365,7 +361,7 @@ pub(crate) fn after(
             left(deadline)?,
         )
     })()
-    .map_err(|unread| format!("{why}; {}", unread_lines(&unread)))?;
+    .map_err(|unread| format!("{why}; {}", unread_lines(unread.detail())))?;
     Err(match unattributed.first() {
         Some(first) => format!("{why}; {}", first.said(unattributed.len())),
         None => why,
@@ -386,7 +382,8 @@ pub(crate) fn said_since(
     patience: Duration,
 ) -> Result<String, String> {
     let journalctl = asking.journalctl;
-    synced(journalctl, patience)?;
+    let unsaid = |unread: Answer| unread.detail().to_owned();
+    synced(journalctl, patience).map_err(unsaid)?;
     let selected = format!("--unit={unit}");
     let after = format!("--after-cursor={cursor}");
     let argv = [
@@ -406,8 +403,8 @@ pub(crate) fn said_since(
             crate::answer::shorten(own.said.trim())
         ));
     }
-    let entries = json_entries(&whose_read(journalctl, &selected), patience)?;
-    let user = users_number(asking, unit, patience)?;
+    let entries = json_entries(&whose_read(journalctl, &selected), patience).map_err(unsaid)?;
+    let user = users_number(asking, unit, patience).map_err(unsaid)?;
     let whose = Whose::of(unit, &entries, user);
     let narrowing = Narrowing {
         whose: Some(&whose),
@@ -415,7 +412,8 @@ pub(crate) fn said_since(
         message_id: None,
         text: None,
     };
-    let unattributed = unattributed(journalctl, (Some(cursor), narrowing), |_| true, patience)?;
+    let unattributed =
+        unattributed(journalctl, (Some(cursor), narrowing), |_| true, patience).map_err(unsaid)?;
     Ok(own
         .printed
         .lines()
@@ -437,14 +435,14 @@ pub(crate) fn said_since(
 const EXPLAINING: Duration = Duration::from_secs(6);
 
 /// What a read of the journal is given, each of its [`READS`] at most, of
-/// what is left until `deadline` -- or that nothing is left.
-fn left(deadline: Instant) -> Result<Duration, String> {
+/// what is left until `deadline` -- or that nothing is left: no answer.
+fn left(deadline: Instant) -> Result<Duration, Answer> {
     let left = deadline.saturating_duration_since(Instant::now());
     if left.is_zero() {
-        return Err(format!(
+        return Err(Answer::Silent(format!(
             "the {} s the test gives them, past its wait, had passed",
             EXPLAINING.as_secs()
-        ));
+        )));
     }
     Ok(left / u32::try_from(READS).unwrap_or(u32::MAX))
 }
@@ -836,8 +834,8 @@ fn about_by(asking: Asking<'_>, kind: &str, fields: &[&str]) -> Option<Answer> {
 /// program's.
 fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
     let journalctl = asking.journalctl;
-    if let Err(why) = synced(journalctl, crate::answer::PATIENCE) {
-        return Answer::Failed(why);
+    if let Err(unsynced) = synced(journalctl, crate::answer::PATIENCE) {
+        return unsynced;
     }
     let unit = format!("--unit={}", asked.unit);
     let argv = [
@@ -851,7 +849,7 @@ fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
     ];
     let entries = match json_entries(&argv, crate::answer::PATIENCE) {
         Ok(entries) => entries,
-        Err(why) => return Answer::Failed(why),
+        Err(unread) => return unread,
     };
     let what = asked.to_string();
     if let Some(entry) = entries.iter().find(|entry| asked.is(entry)) {
@@ -866,14 +864,19 @@ fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
             ))
         };
     }
-    let unread = |why: String| {
-        Answer::Failed(format!(
-            "{} logged no line {what} under its unit since the machine started, of {} line(s); \
-             {}",
-            asked.unit,
-            entries.len(),
-            unread_lines(&why)
-        ))
+    // Failed as the read that could not be made failed: one that did not
+    // end in time leaves the claim with no answer, whatever the unit's own
+    // lines said.
+    let unread = |failed: Answer| {
+        failed.reworded(|why| {
+            format!(
+                "{} logged no line {what} under its unit since the machine started, of {} \
+                 line(s); {}",
+                asked.unit,
+                entries.len(),
+                unread_lines(why)
+            )
+        })
     };
     let every = !logged && (asked.contains.is_some() || asked.message_id.is_some());
     let whose = if every {
@@ -945,26 +948,29 @@ impl Asking<'static> {
 /// or of a user of the moment, whom the accounts do not hold -- the
 /// numbers its own lines came from stand for that ([`Whose`]). Asked of
 /// `systemctl show`, given `patience`.
-fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Option<u32>, String> {
+fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Option<u32>, Answer> {
     let argv = [asking.systemctl, "show", unit, "--property=User", "--value"];
     let ran = crate::answer::ran_once(&argv, patience)?;
     if !ran.worked {
-        return Err(format!(
+        return Err(Answer::Failed(format!(
             "{} exited with {}, so the unit's user is not known: {}",
             argv.join(" "),
             ran.status(),
             crate::answer::shorten(ran.said.trim())
-        ));
+        )));
     }
     let name = ran.printed.trim();
     if name.is_empty() {
         return Ok(None);
     }
     let accounts = std::fs::read_to_string(asking.passwd).map_err(|error| {
-        format!(
-            "{} could not be read for the number of the unit's user {name}: {}",
-            asking.passwd,
-            atomos_error::said(&error)
+        Answer::failed_by(
+            error.kind(),
+            format!(
+                "{} could not be read for the number of the unit's user {name}: {}",
+                asking.passwd,
+                atomos_error::said(&error)
+            ),
         )
     })?;
     Ok(atomos_accounts::Database::Passwd
@@ -978,53 +984,53 @@ fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Op
 /// sent before it once it returns (journalctl(1)), so that a line still in
 /// journald's queue is read -- or why it did not say so, where a read
 /// after it would say nothing of such a line.
-fn synced(journalctl: &str, patience: Duration) -> Result<(), String> {
+fn synced(journalctl: &str, patience: Duration) -> Result<(), Answer> {
     let argv = [journalctl, "--sync"];
     let ran = crate::answer::ran_once(&argv, patience)?;
     if ran.worked {
         Ok(())
     } else {
-        Err(format!(
+        Err(Answer::Failed(format!(
             "{} exited with {}, so a line journald has not written yet would not be read: {}",
             argv.join(" "),
             ran.status(),
             crate::answer::shorten(ran.said.trim())
-        ))
+        )))
     }
 }
 
 /// What `journalctl` at `argv[0]` printed with `argv`, an entry of its
 /// `--output=json` a line, each read given `patience`: read whole, or why
 /// it says nothing.
-fn json_entries(argv: &[&str], patience: Duration) -> Result<Vec<serde_json::Value>, String> {
+fn json_entries(argv: &[&str], patience: Duration) -> Result<Vec<serde_json::Value>, Answer> {
     let ran = read_whole(argv, patience, PAUSE)?;
     let read = argv.join(" ");
     if grepped_nothing(argv, &ran) {
         return Ok(Vec::new());
     }
     if !ran.worked {
-        return Err(format!(
+        return Err(Answer::Failed(format!(
             "{read} exited with {}: {}",
             ran.status(),
             crate::answer::shorten(ran.said.trim())
-        ));
+        )));
     }
     if !ran.whole {
-        return Err(format!(
+        return Err(Answer::Failed(format!(
             "{read} left a journal file out in each of its {READS} reads, so what it did not \
              print says nothing: {}",
             crate::answer::shorten(ran.complained().trim())
-        ));
+        )));
     }
     ran.printed
         .lines()
         .filter(|line| !line.trim().is_empty())
         .map(|line| {
             serde_json::from_str::<serde_json::Value>(line).map_err(|_| {
-                format!(
+                Answer::Failed(format!(
                     "{read} wrote a line that is no JSON: {}",
                     crate::answer::shorten(line)
-                )
+                ))
             })
         })
         .collect()
@@ -1250,7 +1256,7 @@ fn unattributed(
     (after, narrowing): (Option<&str>, Narrowing<'_>),
     wanted: impl Fn(&serde_json::Value) -> bool,
     patience: Duration,
-) -> Result<Vec<Unattributed>, String> {
+) -> Result<Vec<Unattributed>, Answer> {
     let after = after.map(|cursor| format!("--after-cursor={cursor}"));
     let narrowed = narrowing.words();
     let mut argv = vec![journalctl, "--boot"];
@@ -1628,6 +1634,12 @@ pub(crate) mod tests {
             why.contains("exited with exit status: 3: not refused"),
             "{why}"
         );
+
+        // A journal that could not be synced is read no further: a line
+        // journald has not written yet would not be in it.
+        let why = super::said_since(asking("false"), line.0, "before", limit)
+            .expect_err("a journal not synced");
+        assert!(why.contains("would not be read"), "{why}");
 
         let elsewhere = ("named.service", line.1);
         let why = super::after(asking(&journalctl), &command, elsewhere, Duration::ZERO)
@@ -2241,6 +2253,32 @@ pub(crate) mod tests {
         assert!(super::json_entries(&[&failing, "--grep=\\Qx\\E"], patience()).is_err());
     }
 
+    /// Requirement: M3.226 -- a read of the journal that does not end
+    /// within its patience leaves a journal claim with no answer, never
+    /// with another one. Technique: error guessing, a `journalctl` that
+    /// never ends, asked to write journald's queue and to read. Oracle: the
+    /// failed answer's kind, and what it says it waited for.
+    #[test]
+    fn a_journal_read_that_does_not_end_in_time_is_no_answer() {
+        let (_directory, journalctl) = counting("journalctl", "exec sleep 30");
+        // Given no time at all: what never ends is given up on at once.
+        let within = Duration::ZERO;
+        let Err(Answer::Silent(why)) = super::synced(&journalctl, within) else {
+            panic!("a sync that never ended was answered");
+        };
+        assert!(
+            why.ends_with("--sync did not answer within 0 seconds"),
+            "{why}"
+        );
+        let Err(Answer::Silent(why)) = super::json_entries(&[&journalctl, "--boot"], within) else {
+            panic!("a read that never ended was answered");
+        };
+        assert!(
+            why.ends_with("--boot did not answer within 0 seconds"),
+            "{why}"
+        );
+    }
+
     /// Review 2's second finding: what `journal-after` says past its wait
     /// is bounded -- each read is given its share of what is left of
     /// [`super::EXPLAINING`], and none once it has passed, said.
@@ -2253,9 +2291,12 @@ pub(crate) mod tests {
             share <= super::EXPLAINING / 3 && share > Duration::ZERO,
             "{share:?}"
         );
+        // A wait whose time has passed met no answer (M3.226).
         assert_eq!(
             super::left(start),
-            Err("the 6 s the test gives them, past its wait, had passed".to_owned())
+            Err(Answer::Silent(
+                "the 6 s the test gives them, past its wait, had passed".to_owned()
+            ))
         );
     }
 

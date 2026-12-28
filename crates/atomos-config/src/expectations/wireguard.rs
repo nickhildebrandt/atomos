@@ -21,7 +21,7 @@
 //! handed it -- where the build made its pair, which is the one file of a
 //! device's there is to have (Q-159).
 
-use super::{Breaker, Check, Expectation, Level, Origin, quoted, reassigned, unreachable};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, quoted, reassigned, unreachable};
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, mask, parse_octets, parse_range};
 use crate::schema::wireguard::WireGuard;
@@ -83,6 +83,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
         breaker: Breaker::Commands {
             breaks: format!("wg set {} listen-port {other}", quoted(device)),
             mends: format!("wg set {} listen-port {port}", quoted(device)),
+            outcome: Outcome::Otherwise,
         },
         id: format!("wireguard:listens/{network}"),
         level: Level::Three,
@@ -101,6 +102,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
         breaker: Breaker::Commands {
             breaks: format!("wg set {} private-key /dev/null", quoted(device)),
             mends: again(device),
+            outcome: Outcome::Otherwise,
         },
         id: format!("wireguard:keyed/{network}"),
         level: Level::Three,
@@ -124,6 +126,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
                     quoted(peer.public_key())
                 ),
                 mends: again(device),
+                outcome: Outcome::Otherwise,
             },
             id: format!("wireguard:peer/{network}/{}", peer.name.value),
             level: Level::Two,
@@ -174,7 +177,8 @@ fn written(config: &Config, (whole, project): Field, line: Option<u64>) -> Origi
 /// What the prober asks as each device whose pair the build made, with the
 /// file it was handed (Q-159): that it joins, and -- where it sends
 /// everything through the tunnel -- that it reaches the world, this machine
-/// its way out (Q-197). Broken by taking the device off the tunnel `device`.
+/// its way out (Q-197). Broken by taking the device off the tunnel `device`,
+/// which then leaves its handshake unanswered.
 fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation> {
     let network = &access.network.value;
     let mut out = Vec::new();
@@ -186,6 +190,7 @@ fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation>
                 quoted(peer.public_key())
             ),
             mends: again(device),
+            outcome: Outcome::Silent,
         };
         out.push(Expectation {
             breaker: breaker.clone(),
@@ -230,6 +235,7 @@ fn the_tests_own(config: &Config, access: &WireGuard, device: &str) -> Option<Ex
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(device)),
             mends: again(device),
+            outcome: Outcome::Otherwise,
         },
         id: format!("wireguard:test_peer/{}", access.network.value),
         level: Level::Two,
@@ -258,6 +264,7 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(device)),
             mends: again(device),
+            outcome: Outcome::Otherwise,
         },
         id: format!("wireguard:up/{network}"),
         level: Level::Three,
@@ -276,7 +283,11 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         },
     });
     out.push(Expectation {
-        breaker: reassigned(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
+        breaker: reassigned(
+            &format!("net/ipv4/conf/{network}/proxy_arp"),
+            "1",
+            Outcome::Otherwise,
+        ),
         id: format!("wireguard:proxied/{network}"),
         level: Level::Two,
         origin: joined.clone(),
@@ -290,7 +301,12 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
     // network.
     for peer in &access.peers.value {
         out.push(Expectation {
-            breaker: reassigned(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
+            // Asked for the peer, the wire hears nothing back.
+            breaker: reassigned(
+                &format!("net/ipv4/conf/{network}/proxy_arp"),
+                "1",
+                Outcome::Silent,
+            ),
             id: format!("wireguard:answered_for/{network}/{}", peer.name.value),
             level: Level::Four,
             origin: written(config, ADDRESS, Some(peer.address.defined.line())),

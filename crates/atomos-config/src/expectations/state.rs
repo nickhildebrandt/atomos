@@ -39,7 +39,7 @@
 //! The record of the last version marked good, the anchored class, is the
 //! TPM's, and claimed with the minimum beside it (`updates:floor`).
 
-use super::{Breaker, Check, Expectation, Level, Origin, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, quoted};
 use crate::schema::Config;
 use crate::state::Place;
 
@@ -48,12 +48,14 @@ use crate::state::Place;
 /// made by systemd only as the service starts (`StateDirectory=`), so the
 /// place may not be there yet when it is broken: its directory is made
 /// first, as systemd would make it, and left -- the service's start makes
-/// it its own, as it does a directory it finds.
+/// it its own, as it does a directory it finds. Its claim meets another
+/// answer: something mounted at the place.
 fn laid_over(path: &str) -> Breaker {
     let path = quoted(path);
     Breaker::Commands {
         breaks: format!("mkdir -p {path} && mount -t tmpfs atomos-broken {path}"),
         mends: format!("umount {path}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -110,6 +112,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                         "{owner} mv {witness}.kept {witness} && echo {said}\"$({owner} head -n 1 \
                          {witness})\" | systemd-cat -t atomos-claim && journalctl --sync"
                     ),
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("state:outlived{}", place.path),
                 level: Level::Three,

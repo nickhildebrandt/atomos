@@ -10,7 +10,7 @@
 
 use atomos_yaml::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Why};
 use crate::schema::Config;
 
 /// The machine's identity, declared or entirely defaulted.
@@ -43,6 +43,7 @@ fn no_policy_against_starting_services() -> Expectation {
                      /usr/sbin/policy-rc.d"
                 .to_owned(),
             mends: "rm /usr/sbin/policy-rc.d".to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: "system:services/no_start_policy".to_owned(),
         level: Level::One,
@@ -76,6 +77,7 @@ fn root_cannot_be_logged_into() -> Expectation {
                 .to_owned(),
             mends: "cp -p /run/atomos-broken-shadow /etc/shadow && rm /run/atomos-broken-shadow"
                 .to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: "system:root/no_password".to_owned(),
         level: Level::Two,
@@ -138,6 +140,7 @@ fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
                     "cp /etc/hostname {HOSTNAME_ASIDE} && echo broken-by-a-test > /etc/hostname"
                 ),
                 mends: format!("cp {HOSTNAME_ASIDE} /etc/hostname"),
+                outcome: Outcome::Otherwise,
             },
             id: "system:hostname/file".to_owned(),
             level: Level::Three,
@@ -274,6 +277,7 @@ fn keymap_compiled_once(origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("touch {cache}"),
             mends: format!("touch -d @0 {cache}"),
+            outcome: Outcome::Otherwise,
         },
         id: "system:keyboard/compiled_once".to_owned(),
         level: Level::Three,
@@ -331,6 +335,7 @@ fn locale(config: &Config) -> Vec<Expectation> {
                 // directory, as C.UTF-8 is.
                 breaks: "mv /usr/lib/locale /usr/lib/atomos-broken-locale".to_owned(),
                 mends: "mv /usr/lib/atomos-broken-locale /usr/lib/locale".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "system:locale/compiled".to_owned(),
             level: Level::Two,
@@ -363,11 +368,12 @@ fn locale(config: &Config) -> Vec<Expectation> {
 /// codeset is UTF-8, so `de_DE.UTF-8` is listed as `de_DE.utf8` and
 /// `sr_RS.UTF-8@latin` as `sr_RS.utf8@latin`.
 /// A breaker for what the machine calls itself: another name, and back to
-/// `name`.
+/// `name`. Its claim, the name asked of the machine, meets another answer.
 fn renamed(name: &str) -> Breaker {
     Breaker::Commands {
         breaks: "hostname broken-by-a-test".to_owned(),
         mends: format!("hostname {}", super::quoted(name)),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -375,11 +381,13 @@ fn renamed(name: &str) -> Breaker {
 /// over it: in memory, gone at the next boot.
 const HOSTNAME_ASIDE: &str = "/run/atomos-hostname-aside";
 
-/// [`renamed`], for a class's device, whose name only its file knows.
+/// [`renamed`], for a class's device, whose name only its file knows: its
+/// claim meets another answer too.
 fn renamed_back() -> Breaker {
     Breaker::Commands {
         breaks: "hostname broken-by-a-test".to_owned(),
         mends: "hostname \"$(cat /etc/hostname)\"".to_owned(),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -450,6 +458,7 @@ fn sleep(config: &Config) -> Vec<Expectation> {
                 mends: format!(
                     "mv /run/atomos-broken-logind {SLEEP_LOGIND} && systemctl reload systemd-logind"
                 ),
+                outcome: Outcome::Otherwise,
             },
             id: "system:sleep/lid".to_owned(),
             level: Level::Three,
@@ -470,6 +479,7 @@ fn sleep(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("mv {SLEEP_CONFIGURATION} /run/atomos-broken-sleep"),
                 mends: format!("mv /run/atomos-broken-sleep {SLEEP_CONFIGURATION}"),
+                outcome: Outcome::Otherwise,
             },
             id: "system:sleep/refused".to_owned(),
             level: Level::Three,

@@ -232,7 +232,7 @@ impl Prober {
         (status, seconds, held): (&str, &str, &Held<'_>),
         should: bool,
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let (Some(page), Ok(status), Ok(seconds)) = (
             crate::page::Page::of(url),
             status.parse::<u16>(),
@@ -261,18 +261,32 @@ impl Prober {
         let asked = format!("{} {url} at {address} from {network}", requested.method);
         let ran = match output_within(&argv, Duration::from_secs(u64::from(seconds) + 10)) {
             Ok(ran) if ran.worked => ran,
-            Ok(ran) => {
-                return Answer::Failed(format!(
-                    "{asked} is not answered: {}",
-                    ran.said
-                        .lines()
-                        .find(|line| line.starts_with("curl:"))
-                        .unwrap_or("curl failed")
-                ));
-            }
-            Err(why) => return Answer::Failed(why),
+            Ok(ran) => return unfetched(ran.code(), &ran.said, &asked),
+            Err(why) => return why.into(),
         };
         judged(&ran.printed, (status, held), should, &asked)
+    }
+}
+
+/// The answer to a page `asked` that curl fetched none of, by the status
+/// it exited with, `code` (curl(1), "EXIT CODES"), said with its line of
+/// why, `curl: (N) ...`, from what it `said` -- after what it printed, where
+/// that ends in no line break: the `000` its `--write-out` says of no
+/// status. Turned away where it could not connect -- refused, or no route
+/// to the host, an ICMP unreachable -- where the server closed or reset the
+/// connection with nothing said, or where TLS's handshake failed (7, 52,
+/// 55, 56, 35); unanswered where its time ran out (28); failed otherwise,
+/// a certificate refused among them (60).
+fn unfetched(code: Option<i32>, said: &str, asked: &str) -> Answer {
+    let line = said
+        .lines()
+        .find_map(|line| line.find("curl: (").map(|at| &line[at..]))
+        .unwrap_or("curl failed");
+    let why = format!("{asked} is not answered: {line}");
+    match code {
+        Some(7 | 35 | 52 | 55 | 56) => Answer::Refused(why),
+        Some(28) => Answer::Silent(why),
+        _ => Answer::Failed(why),
     }
 }
 
@@ -454,6 +468,13 @@ mod tests {
             paged.map(|ran| ran.said)
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        // Its time run out: no answer.
+        let (code, said) =
+            paged.map_or_else(|_| (None, String::new()), |ran| (ran.code(), ran.said));
+        assert!(
+            matches!(super::unfetched(code, &said, "GET /"), Answer::Silent(_)),
+            "{code:?} {said}"
+        );
         let connect = format!("127.0.0.1:{port}");
         let started = std::time::Instant::now();
         let certified = crate::answer::output_within(
@@ -470,7 +491,68 @@ mod tests {
             certified.map(|ran| ran.said)
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        // Ended by the limit it was run under: no answer either.
+        assert!(matches!(
+            certified.map_or_else(Answer::from, |_| Answer::Ok),
+            Answer::Silent(_)
+        ));
         drop(silent);
+    }
+
+    #[test]
+    fn a_page_curl_could_not_fetch_is_refused_unanswered_or_failed_as_its_exit_status_says() {
+        // Technique: partition -- curl's exit statuses for a page fetched
+        // none of, as curl 8 prints them with `--show-error`. Oracle:
+        // curl(1)'s EXIT CODES and the outcome rules (M3.226): a
+        // connection refused, reset or closed, an ICMP unreachable and a
+        // failed handshake turn the asker away, a time run out is no
+        // answer, a certificate refused is another answer.
+        let asked = "GET https://shop.example/ at 10.0.0.1 from lan";
+        for (code, line) in [
+            (
+                7,
+                "curl: (7) Failed to connect to shop.example port 443 after 0 ms: Couldn't \
+                 connect to server",
+            ),
+            (
+                7,
+                "curl: (7) Failed to connect to shop.example port 443 after 3 ms: No route to \
+                 host",
+            ),
+            (56, "curl: (56) Recv failure: Connection reset by peer"),
+            (52, "curl: (52) Empty reply from server"),
+            (
+                35,
+                "curl: (35) OpenSSL/3.5.1: error:0A000410:SSL routines::sslv3 alert handshake \
+                 failure",
+            ),
+        ] {
+            assert_eq!(
+                super::unfetched(Some(code), line, asked),
+                Answer::Refused(format!("{asked} is not answered: {line}"))
+            );
+        }
+        let timed_out =
+            "curl: (28) Operation timed out after 5001 milliseconds with 0 bytes received";
+        // Alone on its line, and after the `000` its `--write-out` printed
+        // with no line break after it.
+        for said in [format!("\n{timed_out}\n"), format!("000{timed_out}\n")] {
+            assert_eq!(
+                super::unfetched(Some(28), &said, asked),
+                Answer::Silent(format!("{asked} is not answered: {timed_out}"))
+            );
+        }
+        let unverified = "curl: (60) SSL certificate problem: unable to get local issuer \
+                          certificate";
+        assert_eq!(
+            super::unfetched(Some(60), unverified, asked),
+            Answer::Failed(format!("{asked} is not answered: {unverified}"))
+        );
+        // A curl a signal ended said no status: another answer.
+        assert_eq!(
+            super::unfetched(None, "", asked),
+            Answer::Failed(format!("{asked} is not answered: curl failed"))
+        );
     }
 
     /// Requirement M3.150 (`method`, `body`), the oracle curl's own options

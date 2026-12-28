@@ -20,7 +20,7 @@ use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::measuring::{recorded, services};
 use super::record::{Phase, Recorder};
-use super::report::{Answer, Broken};
+use super::report::Answer;
 use super::summary::summary;
 use super::{
     Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, plan,
@@ -414,10 +414,7 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
     boot.recorder
         .broken(&broken, boot.unbroken, &boot.carried.claims)?;
     output.summary(&broken_summary(display, &broken));
-    let wrong = broken
-        .iter()
-        .filter(|claim| matches!(claim.broken, Broken::Held(_) | Broken::Unmended(_)))
-        .count();
+    let wrong = broken.iter().filter(|claim| claim.broken.wrong()).count();
     if wrong > 0 {
         bail!(
             "{wrong} of the claims about {display} that held were not shown able to fail; what \

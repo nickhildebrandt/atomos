@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -279,7 +280,11 @@ fn the_running_system_is_claimed_to_name_itself_atomos_with_its_release() {
     {
         Some((
             Check::CommandOutputContains { needle, .. },
-            Breaker::Commands { breaks, mends },
+            Breaker::Commands {
+                breaks,
+                mends,
+                outcome: Outcome::Otherwise,
+            },
         )) => {
             assert!(
                 breaks.contains("/etc/os-release") && breaks.contains("ID=debian"),

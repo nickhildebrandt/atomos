@@ -2773,7 +2773,7 @@ it, as its summary says. Each entry holds:
 | Outcome | | CTRF | JUnit | TAP |
 | --- | --- | --- | --- | --- |
 | `held` | It holds; broken, it failed and held again once mended | `passed` | a case | `ok` |
-| `failed` | It does not; broken, it could not be broken or did not hold again | `failed` | `failure` | `not ok` |
+| `failed` | It does not; broken, it could not be broken, failed but not as its fault makes it fail, or did not hold again | `failed` | `failure` | `not ok` |
 | `held_while_broken` | It held while broken, which proves nothing (Q-230) | `failed` | `failure` | `not ok` |
 | `not_asked` | Nobody asked it -- left out, or no daemon answered -- and why | `skipped` | `skipped` | `ok # SKIP` |
 | `not_built` | It is about what is not built yet | `skipped` | `skipped` | `ok # SKIP` |
@@ -3021,10 +3021,18 @@ How many claims are broken is said once both machines have answered: every
 one that held, from the networks and from inside, each counted as it is
 broken (round 15's 3.2).
 
-`✓` is a claim that failed while broken and held again once mended, as it
+`✓` is a claim that failed while broken as the fault its breaker planted
+makes it fail -- another answer, a refusal, no answer or a stopped unit,
+which the image says as it breaks it -- and held again once mended, as it
 should, and says why it failed while broken -- what was asked found instead;
-`✗` one that held while broken, or did not hold again once mended —
-either fails the command; `-` one nothing broke, and why. The record holds
+`✗` one that held while broken, failed while broken but never as its fault
+makes it fail (`failed, but not for this fault:`, what was seen -- a
+question that went unanswered beside a fault that changes an answer shows
+nothing of the breaker), or did not hold again once mended — each fails
+the command, and the summary counts the second as `Failed for another
+reason`; `-` one nothing broke, and why. A claim the prober asks while it
+is broken is asked again within its window until it fails as its fault
+makes it fail. The record holds
 each as an entry of the phase `breaking` ([the record of a
 run](#the-record-of-a-run)). Each `✗` is said again once the run has broken
 everything, with what the image's console said while it was broken -- the

@@ -691,7 +691,7 @@ impl Prober {
                 Some((*seconds, tls::When::Beyond)),
                 true,
             ),
-            _ => Answer::Failed("not asked: no horizon of a certificate to ask beyond".to_owned()),
+            _ => Answer::Unasked("not asked: no horizon of a certificate to ask beyond".to_owned()),
         }
     }
 
@@ -701,7 +701,7 @@ impl Prober {
     /// address, which a machine broken since may no longer do.
     fn answered(&self, claim: &Claim, afresh: bool) -> Option<Answer> {
         let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         Some(match (claim.kind.as_str(), &fields[..]) {
             (kind @ ("port-open" | "port-closed"), [network, port, on]) => {
                 self.approached((network, on), port, kind == "port-open", afresh)
@@ -791,7 +791,7 @@ impl Prober {
                 (&run, &std::thread::sleep),
                 std::path::Path::new("/dev/urandom"),
             ),
-            None => Answer::Failed(format!("not asked: {manner:?} is no manner of flood")),
+            None => Answer::Unasked(format!("not asked: {manner:?} is no manner of flood")),
         }
     }
 
@@ -801,7 +801,7 @@ impl Prober {
     /// kind's other name. What a machine broken since may no longer do
     /// asked `afresh`, as [`Prober::answered`] asks it.
     fn tested(&self, kind: &str, fields: &[&str], afresh: bool) -> Option<Answer> {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let (asked, should) = match kind.strip_suffix("-not") {
             Some(asked) => (asked, false),
             None => (kind, true),
@@ -899,7 +899,7 @@ impl Prober {
     /// its method and its content, and held to its status and its text or
     /// its node -- or `None` where the fields are none of its lines.
     fn page_asked(&self, kind: &str, fields: &[&str], should: bool) -> Option<Answer> {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let [
             network,
             on,
@@ -1746,7 +1746,7 @@ mod tests {
             };
             assert_eq!(
                 prober.answered(&claim, false),
-                Some(Answer::Failed("not asked: no wire is on lan".to_owned())),
+                Some(Answer::Unasked("not asked: no wire is on lan".to_owned())),
                 "{kind}"
             );
         }
@@ -1765,7 +1765,7 @@ mod tests {
         };
         assert_eq!(
             standing(Vec::new()).answered(&claim, false),
-            Some(Answer::Failed("not asked: no wire is on lan".to_owned()))
+            Some(Answer::Unasked("not asked: no wire is on lan".to_owned()))
         );
     }
 
@@ -1790,7 +1790,7 @@ mod tests {
             };
             assert_eq!(
                 prober.answered(&claim, false),
-                Some(Answer::Failed("not asked: no wire is on lan".to_owned())),
+                Some(Answer::Unasked("not asked: no wire is on lan".to_owned())),
                 "{kind}"
             );
         }
@@ -1812,13 +1812,13 @@ mod tests {
         for manner in ["made-up", "spoofed-source", "double-tagged"] {
             assert_eq!(
                 prober.answered(&flood(manner), false),
-                Some(Answer::Failed("not asked: no wire is on lan".to_owned())),
+                Some(Answer::Unasked("not asked: no wire is on lan".to_owned())),
                 "{manner}"
             );
         }
         assert_eq!(
             prober.answered(&flood("triple-tagged"), false),
-            Some(Answer::Failed(
+            Some(Answer::Unasked(
                 "not asked: \"triple-tagged\" is no manner of flood".to_owned()
             ))
         );
@@ -1844,7 +1844,7 @@ mod tests {
             };
             assert_eq!(
                 prober.answered(&claim, false),
-                Some(Answer::Failed("not asked: no wire is on dmz".to_owned())),
+                Some(Answer::Unasked("not asked: no wire is on dmz".to_owned())),
                 "{kind}"
             );
         }
@@ -2225,7 +2225,7 @@ mod tests {
         ] {
             let fields: Vec<&str> = page.iter().chain(held).copied().collect();
             assert!(
-                matches!(tested(kind, &fields), Some(Answer::Failed(why)) if why.starts_with("not asked: ")),
+                matches!(tested(kind, &fields), Some(Answer::Unasked(why)) if why.starts_with("not asked: ")),
                 "{kind} {fields:?}"
             );
         }
@@ -2238,7 +2238,7 @@ mod tests {
         assert_eq!(refused("http-node", &["$", "1", "2"]), None, "two values");
         assert!(matches!(
             refused("http-node", &["a"]),
-            Some(Answer::Failed(why)) if why.contains("is no JSONPath query")
+            Some(Answer::Unasked(why)) if why.contains("is no JSONPath query")
         ));
         // A content the claims were handed without is not asked at all;
         // one whose fields contradict each other cannot be.
@@ -2250,14 +2250,14 @@ mod tests {
         contradicting[6] = "text/plain";
         assert!(matches!(
             tested("http", &contradicting),
-            Some(Answer::Failed(why)) if why.contains("no media type")
+            Some(Answer::Unasked(why)) if why.contains("no media type")
         ));
         for fields in [
             &["lan", "lan", "x.example", "443"][..],
             &["lan", "lan", "x.example", "443", "86400"][..],
         ] {
             assert!(
-                matches!(tested("tls", fields), Some(Answer::Failed(_))),
+                matches!(tested("tls", fields), Some(Answer::Unasked(_))),
                 "{fields:?}"
             );
         }

@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 
 use atomos_config::expectations::{Breaker, Check, Level, Stopped};
 use atomos_config::schema::time::PROGRAM;
+use atomos_test_world::answer::Outcome;
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME, check_of};
@@ -90,13 +91,14 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
         "from the role that serves"
     );
     // Broken by the server's sockets and the server stopped: nothing is
-    // bound to the port; mended by both started again.
+    // bound to the port, and the kernel turns the request away; mended by
+    // both started again.
     assert_eq!(
         answers[0].breaker,
-        Breaker::Stopped(Stopped::units([
-            "atomos-time-serve.socket",
-            "atomos-time-serve.service"
-        ]))
+        Breaker::Stopped(Stopped::units(
+            ["atomos-time-serve.socket", "atomos-time-serve.service"],
+            Outcome::Refused
+        ))
     );
     // And the time service keeps the router's clock as every machine's.
     let ids: Vec<&str> = gateway.iter().map(|claim| claim.id.as_str()).collect();
@@ -153,7 +155,8 @@ fn the_server_is_issued_its_certificate_where_it_serves_nts() {
     assert_eq!(
         served.breaker,
         Breaker::Stopped(
-            Stopped::units(["atomos-time.service"]).then("rm -f /run/atomos-time/status")
+            Stopped::units(["atomos-time.service"], Outcome::Otherwise)
+                .then("rm -f /run/atomos-time/status")
         )
     );
     // A router whose vault the TPM opens serves NTS all the same: every
@@ -338,7 +341,8 @@ fn the_time_service_is_kept_where_it_says_what_it_knows() {
     assert_eq!(
         kept.breaker,
         Breaker::Stopped(
-            Stopped::units(["atomos-time.service"]).then("rm -f /run/atomos-time/status")
+            Stopped::units(["atomos-time.service"], Outcome::Otherwise)
+                .then("rm -f /run/atomos-time/status")
         )
     );
 }
@@ -383,9 +387,15 @@ fn the_steerer_holds_the_clock_alone_and_the_synchronising_process_nothing() {
         assert_eq!(said, "CapBnd:\t0000000002002000\n", "{id}");
         // Broken by a drop-in that gives the unit CAP_NET_RAW besides, the
         // unit started again over it.
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             panic!("commands");
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.contains("CapabilityBoundingSet=CAP_NET_RAW"),
             "{id}: {breaks}"
@@ -399,9 +409,13 @@ fn the_steerer_holds_the_clock_alone_and_the_synchronising_process_nothing() {
         .iter()
         .find(|claim| claim.id == "time:steerer_alone")
         .expect("claimed");
-    let Breaker::Commands { breaks, .. } = &steerer.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &steerer.breaker
+    else {
         panic!("commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.ends_with(
             "systemctl reset-failed atomos-time-steer.service && systemctl restart \
@@ -461,13 +475,19 @@ fn the_time_service_synchronises_the_clock_where_anything_can_set_it() {
     assert!(!with_the_time_service(argv, None, &[], "", "none").0);
     // Broken by every source out of its reach: no network -- and on a
     // virtual machine no device, its hypervisor's clock among them.
-    let Breaker::Commands { breaks, .. } = &synchronised.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &synchronised.breaker
+    else {
         panic!("commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(breaks.contains("IPAddressDeny=any\n"), "{breaks}");
     assert!(!breaks.contains("DeviceAllow="), "{breaks}");
     let guest = claims("target: vm\n");
-    let Breaker::Commands { breaks, .. } = &guest
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &guest
         .iter()
         .find(|claim| claim.id == "time:synchronised")
         .expect("a hypervisor's clock may set it")
@@ -475,6 +495,7 @@ fn the_time_service_synchronises_the_clock_where_anything_can_set_it() {
     else {
         panic!("commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("IPAddressDeny=any\nDeviceAllow=\n"),
         "{breaks}"
@@ -524,9 +545,15 @@ fn time_sync_target_is_reached_by_the_waiter_once_the_clock_is_set() {
             "atomos-time-wait.service is not before time-sync.target\n".to_owned()
         )
     );
-    let Breaker::Commands { breaks, mends } = &target.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &target.breaker
+    else {
         panic!("commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("ExecStart=\nExecStart=/bin/false\n"),
         "{breaks}"
@@ -595,9 +622,15 @@ fn the_target_of_the_clock_synchronised_is_reached_by_its_path_unit_where_anythi
             "SubState of atomos-time-synchronised.path is waiting\n".to_owned()
         )
     );
-    let Breaker::Commands { breaks, mends } = &target.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &target.breaker
+    else {
         panic!("commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("[Path]\nPathExists=\nPathExists=/run/atomos-time/never-made\n"),
         "{breaks}"
@@ -717,9 +750,13 @@ fn the_time_service_of_a_virtual_machine_reads_its_hypervisor_s_clock_on_kvm() {
             "no hypervisor clock here: the machine runs on no KVM\n".to_owned()
         )
     );
-    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &claim.breaker
+    else {
         panic!("commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(breaks.contains("DeviceAllow=\n"), "{breaks}");
     assert!(
         breaks.ends_with("systemctl restart atomos-time.service"),
@@ -777,9 +814,15 @@ fn the_time_service_asks_its_router_first_and_is_answered_by_it() {
         let other = answering.replace("source gw.home.arpa", other);
         assert!(!with_the_time_service(argv, Some(&other), &[], "", "none").0);
     }
-    let Breaker::Commands { breaks, mends } = &reached.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &reached.breaker
+    else {
         panic!("commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.starts_with(
             "at=$(getent ahosts 'gw.home.arpa' | cut -d ' ' -f 1 | sort -u | paste -s -d ' ') \
@@ -825,9 +868,15 @@ fn the_server_holds_no_capability_at_all() {
     assert_eq!(said, "CapPrm:\t0000000000000400\n");
     // Broken by a drop-in that gives it CAP_NET_RAW in its bounding set,
     // its sockets and itself started again over it.
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &claim.breaker
+    else {
         panic!("commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("atomos-time-serve.service.d")
             && breaks.contains("CapabilityBoundingSet=CAP_NET_RAW"),

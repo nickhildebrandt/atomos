@@ -30,9 +30,9 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_image_names::BREAK;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_test_world::answer::Takes;
+use atomos_test_world::answer::{Judged, Takes, astray};
 
-use crate::answer::{self, Answer};
+use crate::answer::{self, Answer, Outcome};
 use crate::claim::{Claim, unescape};
 use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
@@ -65,10 +65,15 @@ pub(crate) fn asked() -> bool {
 /// How the build says a claim is broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Declared {
-    /// As its module says -- the breaking taking this server's voter of its
+    /// As its module says, and the outcome the fault it plants makes of the
+    /// claim (M3.226) -- the breaking taking this server's voter of its
     /// cluster, where `voter` (decision 0148, amended 2026-12-26), and so
     /// run only once the other voters keep the quorum without it.
-    Module { module: Module, voter: bool },
+    Module {
+        module: Module,
+        outcome: Outcome,
+        voter: bool,
+    },
     /// None, and why.
     Unbreakable(String),
 }
@@ -92,9 +97,11 @@ enum Module {
 /// `<id>\tstopped\t<units>\t<breaks>\t<mends>` -- `stopped-alone` where
 /// the units that require them are left running, `stopped-by-script`
 /// where the script that breaks stops them; the units a space apart, at
-/// least one, a script empty where there is none -- each with `\tvoter`
-/// after it where the breaking takes this server's voter, the one word the
-/// build writes there, any other a line it does not write; or
+/// least one, a script empty where there is none -- each with the
+/// outcome's word after it ([`Outcome::word`], M3.226), a line with any
+/// other or none a line the build does not write, and `\tvoter` after that
+/// where the breaking takes this server's voter, the one word the build
+/// writes there, any other a line it does not write; or
 /// `<id>\tunbreakable\t<why>`, a line each.
 fn declared(text: &str) -> BTreeMap<String, Declared> {
     text.split('\n')
@@ -105,18 +112,18 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
                     Some((id.clone(), Declared::Unbreakable(why.clone())))
                 }
                 [id, kind, fields @ ..] => {
-                    let (module, takes) = if kind == "commands" {
-                        let [breaks, mends, takes @ ..] = fields else {
+                    let (module, outcome, takes) = if kind == "commands" {
+                        let [breaks, mends, outcome, takes @ ..] = fields else {
                             return None;
                         };
                         let module = Module::Commands {
                             breaks: breaks.clone(),
                             mends: mends.clone(),
                         };
-                        (module, takes)
+                        (module, outcome, takes)
                     } else {
                         let stop = stop_of(kind)?;
-                        let [units, breaks, mends, takes @ ..] = fields else {
+                        let [units, breaks, mends, outcome, takes @ ..] = fields else {
                             return None;
                         };
                         let units = distinct(units);
@@ -129,14 +136,22 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
                             breaks: script(breaks),
                             mends: script(mends),
                         };
-                        (module, takes)
+                        (module, outcome, takes)
                     };
+                    let outcome = Outcome::read(outcome)?;
                     let voter = match takes {
                         [] => false,
                         [takes] if takes == Takes::Voter.word() => true,
                         _ => return None,
                     };
-                    Some((id.clone(), Declared::Module { module, voter }))
+                    Some((
+                        id.clone(),
+                        Declared::Module {
+                            module,
+                            outcome,
+                            voter,
+                        },
+                    ))
                 }
                 _ => None,
             }
@@ -376,11 +391,15 @@ enum ByItsKind {
     Scripted { breaks: String, mends: String },
 }
 
-/// How `kind` breaks a claim with `fields` -- the table of
+/// How `kind` breaks a claim with `fields`, and the outcome that fault makes
+/// of it -- the table of
 /// [the specification](../../../docs/boot/testd.md#how-each-claim-is-broken)
-/// -- or why it says nothing.
-fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
-    Ok(match (kind, fields) {
+/// -- or why it says nothing. What changes a file, a link or a setting the
+/// claim reads makes another answer; what drops a question on its way, no
+/// answer; what refuses it with a reset, a refusal; what lets in or answers
+/// what is to be turned away, another answer.
+fn by_its_kind(kind: &str, fields: &[&str]) -> Result<(ByItsKind, Outcome), String> {
+    let fault = match (kind, fields) {
         // Not built yet, and holding all the same: as the claim inside it.
         ("unbuilt", [_, inner, rest @ ..]) => return by_its_kind(inner, rest),
         ("file-equals" | "file-contains", [path, _]) => {
@@ -419,6 +438,8 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
         ),
+        // The kinds the prober asks: what their fault makes of them is
+        // the network's to say.
         (
             kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
             | "echoed" | "not-echoed" | "http" | "http-node" | "tls" | "tls-audited"
@@ -443,7 +464,8 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
                  cannot"
             ));
         }
-    })
+    };
+    Ok((fault, Outcome::Otherwise))
 }
 
 /// Break a claim as its kind says to, and how to put it back.
@@ -660,34 +682,50 @@ fn answers_dropped(network: &str) -> Result<ByItsKind, String> {
     })
 }
 
+/// What arrives at `hook` and `matched` ended by `verdict`, in a table of
+/// the breaker's own, and the table taken away again.
+fn ended(hook: &str, matched: &str, verdict: &str) -> ByItsKind {
+    ByItsKind::Scripted {
+        breaks: format!(
+            "nft add table {OWN_TABLE} && nft add chain {OWN_TABLE} {hook} '{{ type filter hook \
+             {hook} priority 0; }}' && nft add rule {OWN_TABLE} {hook} {matched} {verdict}"
+        ),
+        mends: format!("nft delete table {OWN_TABLE}"),
+    }
+}
+
+/// A connection from `network` to `port` refused with a reset on its way
+/// in: a refusal, which the client hears at once.
+fn refused(network: &str, port: u16) -> Result<(ByItsKind, Outcome), String> {
+    Ok((
+        ended(
+            "input",
+            &format!("iifname {} tcp dport {port}", device(network)?),
+            "reject with tcp reset",
+        ),
+        Outcome::Refused,
+    ))
+}
+
 /// How the prober's kinds are broken, from the claim's own fields: a port
 /// or a route dropped in a table of the breaker's own -- or, where a TLS
 /// handshake or a page is asked for, refused with a reset, which the client
 /// hears at once where a drop leaves it waiting out its patience; one atomos
 /// refuses let in ahead of atomos's rules, and the ruleset as it was put
 /// back; an address answered for by a proxy entry.
-fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
-    let ended = |hook: &str, matched: String, verdict: &str| ByItsKind::Scripted {
-        breaks: format!(
-            "nft add table {OWN_TABLE} && nft add chain {OWN_TABLE} {hook} '{{ type filter hook \
-             {hook} priority 0; }}' && nft add rule {OWN_TABLE} {hook} {matched} {verdict}"
-        ),
-        mends: format!("nft delete table {OWN_TABLE}"),
-    };
-    let dropped = |hook: &str, matched: String| ended(hook, matched, "drop");
-    let refused = |network: &str, port: u16| {
-        Ok::<_, String>(ended(
-            "input",
-            format!("iifname {} tcp dport {port}", device(network)?),
-            "reject with tcp reset",
-        ))
-    };
+fn network_s(kind: &str, fields: &[&str]) -> Result<(ByItsKind, Outcome), String> {
+    // A question dropped on its way: no answer.
+    let dropped = |hook: &str, matched: String| (ended(hook, &matched, "drop"), Outcome::Silent);
+    // What is to be turned away let in, or answered for: another answer.
+    let otherwise = |fault: ByItsKind| (fault, Outcome::Otherwise);
     Ok(match (kind, fields) {
         // DHCP on the network it serves, which the prober asks as a client
         // asks: Kea hears that client on a packet socket, before any rule
         // on the way in does (measurement 0095), so its answers are dropped
         // on their way out, as an address is.
-        ("port-open", [network, DHCP_SERVER, on]) if network == on => answers_dropped(network)?,
+        ("port-open", [network, DHCP_SERVER, on]) if network == on => {
+            (answers_dropped(network)?, Outcome::Silent)
+        }
         // Dropped as it arrives, before anything decides where it goes: a
         // port the machine answers on itself. And a connection timed,
         // dropped the same: none is made in time.
@@ -698,14 +736,19 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         // A port that is to be closed, or to speak TLS, answered in the
         // clear by the breaker's own.
         ("port-closed", [network, asked, _]) | ("encrypted", [network, _, asked]) => {
-            answered_after_all(network, asked)?
+            otherwise(answered_after_all(network, asked)?)
         }
         // What answers: one port more than the test names, answered by the
         // breaker's own -- or, turned round, the first it names.
-        ("exposed", [network, _, _]) => answered_after_all(network, &format!("tcp/{ANSWERING}"))?,
+        ("exposed", [network, _, _]) => {
+            otherwise(answered_after_all(network, &format!("tcp/{ANSWERING}"))?)
+        }
         ("exposed-not", [network, _, ports]) => {
             let first = ports.split(',').next().filter(|port| *port != "-");
-            answered_after_all(network, first.ok_or("no port is named")?)?
+            otherwise(answered_after_all(
+                network,
+                first.ok_or("no port is named")?,
+            )?)
         }
         ("routes" | "forwards-port", [from, to, ..]) => dropped(
             "forward",
@@ -735,7 +778,7 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             format!("iifname {} udp dport 123", device(network)?),
         ),
         // An address: what the server answers dropped as it leaves.
-        ("leased", [network, _]) => answers_dropped(network)?,
+        ("leased", [network, _]) => (answers_dropped(network)?, Outcome::Silent),
         ("echoed", [from, to]) => dropped(
             "forward",
             format!(
@@ -744,7 +787,7 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
                 device(to)?
             ),
         ),
-        ("not-echoed", [from, to]) => ByItsKind::Scripted {
+        ("not-echoed", [from, to]) => otherwise(ByItsKind::Scripted {
             breaks: format!(
                 "{SAVE_RULESET} && nft insert rule inet atomos forward \
                  iifname {} oifname {} icmp type echo-request accept",
@@ -752,11 +795,11 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
                 device(to)?
             ),
             mends: PUT_BACK_RULESET.to_owned(),
-        },
+        }),
         // Let through -- and forwarded at all, on a machine that forwards
         // nothing, where a rule alone lets nothing cross: a machine on two
         // networks of other people's.
-        ("no-route", [from, to, ..]) => ByItsKind::Scripted {
+        ("no-route", [from, to, ..]) => otherwise(ByItsKind::Scripted {
             breaks: format!(
                 "sysctl -n net.ipv4.ip_forward > {SAVED_FORWARDING} && sysctl -q -w \
                  net.ipv4.ip_forward=1 && {SAVE_RULESET} && nft insert rule \
@@ -768,7 +811,7 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
                 "{PUT_BACK_RULESET} && sysctl -q -w \
                  net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
             ),
-        },
+        }),
         ("answers-not-for", [network, address]) => {
             let address: std::net::Ipv4Addr = address
                 .parse()
@@ -776,14 +819,14 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             // The kernel answers a proxy entry only for an address whose
             // way is through another device than the question came in on.
             let network = named(network)?;
-            ByItsKind::Scripted {
+            otherwise(ByItsKind::Scripted {
                 breaks: format!(
                     "ip route add {address}/32 dev lo && ip neigh add proxy {address} dev {network}"
                 ),
                 mends: format!(
                     "ip neigh del proxy {address} dev {network} && ip route del {address}/32 dev lo"
                 ),
-            }
+            })
         }
         (kind, _) => return Err(format!("a {kind} claim of {} field(s)", fields.len())),
     })
@@ -844,28 +887,40 @@ impl<'a> OneByOne<'a> {
     }
 
     /// Break the claim `id` of `claims`, as its module says or its kind is:
-    /// why not, where it was not -- none of the machine's among them.
-    pub(crate) fn broke(&mut self, claims: &[Claim], id: &str) -> Result<(), String> {
+    /// the outcome the fault it planted makes of the claim, which whoever
+    /// asks it holds its answer to (M3.226) -- or why not, where it was
+    /// not, none of the machine's among them.
+    pub(crate) fn broke(&mut self, claims: &[Claim], id: &str) -> Result<Outcome, String> {
         let claim = crate::claim::by_id(claims, id).ok_or("no such claim")?;
         if self.mending.contains_key(&claim.id) {
             return Err("it is broken already".to_owned());
         }
-        let undo = match self.declared.get(&claim.id) {
+        let (undo, outcome) = match self.declared.get(&claim.id) {
             Some(Declared::Unbreakable(why)) => return Err(why.clone()),
-            Some(Declared::Module { module, voter }) => taken(*voter, self.kept)
-                .and_then(|()| systemd::forget_starts(self.machine.forget))
-                .and_then(|()| by_its_module(module, self.machine.units))
-                .map_err(|why| format!("it could not be broken: {why}"))?,
+            Some(Declared::Module {
+                module,
+                outcome,
+                voter,
+            }) => (
+                taken(*voter, self.kept)
+                    .and_then(|()| systemd::forget_starts(self.machine.forget))
+                    .and_then(|()| by_its_module(module, self.machine.units))
+                    .map_err(|why| format!("it could not be broken: {why}"))?,
+                *outcome,
+            ),
             None => {
                 let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-                let planned = by_its_kind(&claim.kind, &fields)?;
-                systemd::forget_starts(self.machine.forget)
-                    .and_then(|()| applied(planned))
-                    .map_err(|why| format!("it could not be broken: {why}"))?
+                let (planned, outcome) = by_its_kind(&claim.kind, &fields)?;
+                (
+                    systemd::forget_starts(self.machine.forget)
+                        .and_then(|()| applied(planned))
+                        .map_err(|why| format!("it could not be broken: {why}"))?,
+                    outcome,
+                )
             }
         };
         self.mending.insert(claim.id.clone(), undo);
-        Ok(())
+        Ok(outcome)
     }
 
     /// Mend the claim `id` broke: why not, where it was not broken. Mended
@@ -896,11 +951,15 @@ fn by_its_module(module: &Module, units: held::Units<'_>) -> Result<Undo, String
 /// How one claim came out of being broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Broken {
-    /// It failed while broken, for this reason, and held again once mended:
-    /// as it should.
+    /// It failed while broken as the fault it planted makes it fail, for
+    /// this reason, and held again once mended: as it should.
     Failed(String),
     /// It held while broken: it proves nothing.
     Held(String),
+    /// It failed while broken, but not as the fault it planted makes it
+    /// fail -- what was seen and why: it shows nothing of its breaker, and
+    /// the claim stays unproven (M3.226).
+    Unproven(String),
     /// It did not hold again once mended, or could not be broken: the
     /// breaker is wrong.
     Unmended(String),
@@ -913,6 +972,7 @@ impl Broken {
         match self {
             Self::Failed(_) => "failed",
             Self::Held(_) => "held",
+            Self::Unproven(_) => "unproven",
             Self::Unmended(_) => "unmended",
             Self::None(_) => "none",
         }
@@ -923,7 +983,11 @@ impl Broken {
     /// it reaches the run (a command's why is a script and what it said,
     /// over many lines), on the one line of the claim.
     fn line(&self, claim: &Claim, took: u128) -> String {
-        let (Self::Failed(why) | Self::Held(why) | Self::Unmended(why) | Self::None(why)) = self;
+        let (Self::Failed(why)
+        | Self::Held(why)
+        | Self::Unproven(why)
+        | Self::Unmended(why)
+        | Self::None(why)) = self;
         format!(
             "TESTD broken {} {} [{}]\t{}\ttook={took}",
             self.word(),
@@ -950,14 +1014,18 @@ fn broken(
     ask: &dyn Fn(&Claim) -> Answer,
 ) -> Broken {
     let manager = machine.forget;
-    let undo = match declared {
+    let (undo, planted) = match declared {
         Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
-        Some(Declared::Module { module, voter }) => {
+        Some(Declared::Module {
+            module,
+            outcome,
+            voter,
+        }) => {
             match taken(*voter, kept)
                 .and_then(|()| systemd::forget_starts(manager))
                 .and_then(|()| by_its_module(module, machine.units))
             {
-                Ok(undo) => undo,
+                Ok(undo) => (undo, *outcome),
                 Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
             }
         }
@@ -965,10 +1033,12 @@ fn broken(
         // breaker that is wrong, as a module's script that fails is.
         None => {
             let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-            match by_its_kind(&claim.kind, &fields)
-                .map(|planned| systemd::forget_starts(manager).and_then(|()| applied(planned)))
-            {
-                Ok(Ok(undo)) => undo,
+            match by_its_kind(&claim.kind, &fields).map(|(planned, outcome)| {
+                systemd::forget_starts(manager)
+                    .and_then(|()| applied(planned))
+                    .map(|undo| (undo, outcome))
+            }) {
+                Ok(Ok(planned)) => planned,
                 Ok(Err(why)) => {
                     return Broken::Unmended(format!("it could not be broken: {why}"));
                 }
@@ -976,27 +1046,65 @@ fn broken(
             }
         }
     };
-    let failed = why_failed(asked_until((claim, ask), patience.breaking, |answer| {
-        !answer.holds()
-    }));
+    // A claim about what is not built is asked as the claim inside it,
+    // whose answer says how it failed.
+    let asked = inside(claim);
+    // Asked until it fails as its fault makes it fail, within the
+    // patience: a failure of another kind before -- the first question
+    // asked while a service the breaker started again was still starting
+    // -- is no answer to the fault yet.
+    let while_broken = asked_until((&asked, ask), patience.breaking, |answer| {
+        answer.outcome() == Some(planted)
+    });
     // What the manager said of the units held stopped, read before the mend
     // starts them: what started one again, or asked to, where something did.
-    let said = match (&failed, &undo) {
-        (None, Undo::Release { held, .. }) => format!("; {}", held.said(machine.units)),
+    let said = match (while_broken.holds(), &undo) {
+        (true, Undo::Release { held, .. }) => format!("; {}", held.said(machine.units)),
         _ => String::new(),
     };
     let mended = mend(undo, machine);
-    let again = asked_until((claim, ask), patience.mending, Answer::holds);
-    match (failed, mended, again) {
-        (_, Err(why), _) => Broken::Unmended(why),
-        (_, Ok(()), Answer::Elsewhere(whose)) => {
+    let again = asked_until((&asked, ask), patience.mending, Answer::holds);
+    match (mended, again) {
+        (Err(why), _) => Broken::Unmended(why),
+        (Ok(()), Answer::Elsewhere(whose)) => {
             Broken::Unmended(format!("it is asked elsewhere now: {whose}"))
         }
-        (_, Ok(()), again) if !again.holds() => {
+        (Ok(()), again) if !again.holds() => {
             Broken::Unmended(format!("it does not hold again: {}", again.detail()))
         }
-        (None, Ok(()), _) => Broken::Held(format!("it held while it was broken{said}")),
-        (Some(why), Ok(()), _) => Broken::Failed(why),
+        (Ok(()), _) => judged(planted, &while_broken, &said),
+    }
+}
+
+/// The claim `claim` is asked as: the claim inside one about what is not
+/// built, which holds where it does -- and the claim itself otherwise.
+fn inside(claim: &Claim) -> Claim {
+    crate::answer::unbuilt(claim).map_or_else(|| claim.clone(), |(_, inside)| inside)
+}
+
+/// What a claim's last answer while it was broken, `answer`, shows of a
+/// breaker whose fault makes `planted` of it (M3.226): failed as the
+/// fault makes it fail, as it should; held, which proves nothing -- with
+/// what the manager `said` of the units held stopped; failed otherwise,
+/// asked elsewhere, or not answered as asked -- not asked, or about what is
+/// not built -- which shows nothing of the breaker: unproven, with what was
+/// seen.
+fn judged(planted: Outcome, answer: &Answer, said: &str) -> Broken {
+    if let Answer::Elsewhere(whose) = answer {
+        return Broken::Unproven(format!(
+            "it was asked elsewhere while it was broken: {whose}"
+        ));
+    }
+    if !answer.holds() && answer.outcome().is_none() {
+        return Broken::Unproven(format!(
+            "it was not answered as asked while it was broken: {}",
+            answer.detail()
+        ));
+    }
+    match Judged::of(planted, answer.outcome()) {
+        Judged::Shown => Broken::Failed(answer.detail().to_owned()),
+        Judged::Held => Broken::Held(format!("it held while it was broken{said}")),
+        Judged::Astray(seen) => Broken::Unproven(astray(planted, seen, answer.detail())),
     }
 }
 
@@ -1011,16 +1119,6 @@ fn mend(undo: Undo, machine: systemd::Machine<'_>) -> Result<(), String> {
     undo.apply(machine.units)
         .and(forgotten)
         .and_then(|()| systemd::finished_starting(machine.startup))
-}
-
-/// Why `answer` says a claim failed: what it found instead, or whose
-/// question it is -- none where it holds.
-fn why_failed(answer: Answer) -> Option<String> {
-    match answer {
-        held if held.holds() => None,
-        Answer::Elsewhere(whose) => Some(format!("asked elsewhere: {whose}")),
-        failed => Some(failed.detail().to_owned()),
-    }
 }
 
 /// Ask `claim` as `ask` asks until `enough` is true of the answer, or
@@ -1075,7 +1173,7 @@ pub(crate) fn run_over(
         let took = began.elapsed().as_millis();
         match &came {
             Broken::Failed(_) => failed += 1,
-            Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
+            Broken::Held(_) | Broken::Unproven(_) | Broken::Unmended(_) => wrong += 1,
             Broken::None(_) => none += 1,
         }
         println!("{}", came.line(claim, took));
@@ -1095,8 +1193,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        BROKEN, Broken, ByItsKind, Declared, Module, OneByOne, Patience, Undo, broken, by_its_kind,
-        declared, keymap_broken, run_over,
+        BROKEN, Broken, ByItsKind, Declared, Module, OneByOne, Outcome, Patience, Undo, broken,
+        by_its_kind, declared, keymap_broken, run_over,
     };
     use crate::answer::{self, Answer};
     use crate::claim::Claim;
@@ -1209,7 +1307,7 @@ mod tests {
     fn a_keymap_is_broken_and_the_compiled_one_loaded_back() {
         assert!(matches!(
             by_its_kind("keymap", &["de"]),
-            Ok(ByItsKind::Keymap)
+            Ok((ByItsKind::Keymap, Outcome::Otherwise))
         ));
         let temporary = scratch("keymap");
         let at = temporary.path();
@@ -1302,7 +1400,11 @@ mod tests {
         std::fs::write(&path, "gw\n").expect("written");
         let marked = at.join("broke");
         let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
-        let breakers = format!("{}\tcommands\ttouch {}\ttrue\n", held.id, marked.display());
+        let breakers = format!(
+            "{}\tcommands\ttouch {}\ttrue\totherwise\n",
+            held.id,
+            marked.display()
+        );
         let claims = std::slice::from_ref(&held);
         let manager = Manager::forgetting();
         assert!(
@@ -1336,6 +1438,7 @@ mod tests {
                     breaks,
                     mends,
                 },
+            outcome: Outcome::Otherwise,
             voter: false,
         } = &read["memory:zram/swap"]
         else {
@@ -1360,22 +1463,29 @@ mod tests {
     #[test]
     fn the_breakers_file_is_read_as_the_document_writes_it() {
         let read = declared(
-            "system:hostname/live\tcommands\thostname broken-by-a-test\thostname 'gw'\n\
+            "system:hostname/live\tcommands\thostname broken-by-a-test\thostname 'gw'\totherwise\n\
              system:locale/live\tunbreakable\tthe daemon's own environment\n\
-             k3s:running\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\tvoter\n\
-             k3s:ready\tcommands\tstop\tstart\tworkload\n\
-             k3s:node\tcommands\tstop\tstart\tvoter\tvoter\n\
-             k3s:voters\tcommands\tstop\tstart\tthe pool\n\
-             time:kept\tstopped\tatomos-time.service\trm -f /run/x\t\n\
-             ssh:host_key_agent\tstopped-alone\ta.service b.socket a.service\t\tsystemctl start c\n\
-             mounts:mounted/home\tstopped-by-script\thome.mount\tumount --lazy /home\t\n\
-             a:b\tstopped-otherwise\ta.service\t\t\n\
-             a:c\tstopped\t \tx\t\n\
+             k3s:running\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\t\
+             refused\tvoter\n\
+             k3s:ready\tcommands\tstop\tstart\tsilent\tworkload\n\
+             k3s:node\tcommands\tstop\tstart\tsilent\tvoter\tvoter\n\
+             k3s:voters\tcommands\tstop\tstart\tsilent\tthe pool\n\
+             k3s:said\tcommands\tstop\tstart\n\
+             k3s:quiet\tcommands\tstop\tstart\tquiet\n\
+             time:kept\tstopped\tatomos-time.service\trm -f /run/x\t\tstopped\n\
+             ssh:host_key_agent\tstopped-alone\ta.service b.socket a.service\t\tsystemctl start c\t\
+             otherwise\n\
+             mounts:mounted/home\tstopped-by-script\thome.mount\tumount --lazy /home\t\tsilent\n\
+             a:b\tstopped-otherwise\ta.service\t\t\totherwise\n\
+             a:c\tstopped\t \tx\t\totherwise\n\
              a:d\tcommands\tonly a break\n\
-             a:e\tstopped\ta.service\tx\n\
+             a:e\tstopped\ta.service\tx\totherwise\n\
+             a:f\tstopped\ta.service\tx\t\n\
              not a line the build writes\n",
         );
-        // Its breaking takes this server's voter.
+        // Its breaking takes this server's voter, and the outcome its fault
+        // makes of the claim is read by its word, each of the four
+        // (M3.226).
         assert_eq!(
             read["k3s:running"],
             Declared::Module {
@@ -1383,19 +1493,23 @@ mod tests {
                     breaks: "systemctl stop k3s.service".to_owned(),
                     mends: "systemctl start k3s.service".to_owned(),
                 },
+                outcome: Outcome::Refused,
                 voter: true,
             }
         );
         assert_eq!(
             read["time:kept"],
-            module(Module::Stopped {
-                stopped: Stopped {
-                    units: vec!["atomos-time.service".to_owned()],
-                    stop: Stop::WithWhatRequiresThem,
+            failing(
+                Module::Stopped {
+                    stopped: Stopped {
+                        units: vec!["atomos-time.service".to_owned()],
+                        stop: Stop::WithWhatRequiresThem,
+                    },
+                    breaks: Some("rm -f /run/x".to_owned()),
+                    mends: None,
                 },
-                breaks: Some("rm -f /run/x".to_owned()),
-                mends: None,
-            })
+                Outcome::Stopped
+            )
         );
         assert_eq!(
             read["ssh:host_key_agent"],
@@ -1421,26 +1535,38 @@ mod tests {
         );
         assert_eq!(
             read["mounts:mounted/home"],
-            module(Module::Stopped {
-                stopped: Stopped {
-                    units: vec!["home.mount".to_owned()],
-                    stop: Stop::ByTheScript,
+            failing(
+                Module::Stopped {
+                    stopped: Stopped {
+                        units: vec!["home.mount".to_owned()],
+                        stop: Stop::ByTheScript,
+                    },
+                    breaks: Some("umount --lazy /home".to_owned()),
+                    mends: None,
                 },
-                breaks: Some("umount --lazy /home".to_owned()),
-                mends: None,
-            })
+                Outcome::Silent
+            )
         );
         // A unit named twice is held once; a line that names none, stops
-        // otherwise, or is short of a script, is read as no breaker. A breaker says it takes
-        // the voter once, by that word alone: a line that says more, or
-        // another word -- the workload's too, which an attack says and a
+        // otherwise, or is short of a script, is read as no breaker; nor one
+        // that names no outcome, or a word that is none. A breaker says it
+        // takes the voter once, by that word alone: a line that says more,
+        // or another word -- the workload's too, which an attack says and a
         // breaker never -- is none the build writes.
-        assert!(!read.contains_key("a:c") && !read.contains_key("a:b"));
-        assert!(
-            !read.contains_key("a:d") && !read.contains_key("a:e"),
-            "{read:?}"
-        );
-        assert!(!read.contains_key("k3s:ready"), "{read:?}");
+        for none in [
+            "a:b",
+            "a:c",
+            "a:d",
+            "a:e",
+            "a:f",
+            "k3s:ready",
+            "k3s:node",
+            "k3s:voters",
+            "k3s:said",
+            "k3s:quiet",
+        ] {
+            assert!(!read.contains_key(none), "{none}: {read:?}");
+        }
         assert_eq!(read.len(), 6);
     }
 
@@ -1470,6 +1596,7 @@ mod tests {
                 ),
                 mends: format!("echo gw > '{}'", path.display()),
             },
+            outcome: Outcome::Otherwise,
             voter: true,
         };
         let manager = Manager::forgetting();
@@ -1497,7 +1624,7 @@ mod tests {
         // One by one, as the line asks it.
         std::fs::remove_file(&marked).expect("taken away");
         let breakers = format!(
-            "{}\tcommands\ttouch '{}'\ttrue\tvoter\n",
+            "{}\tcommands\ttouch '{}'\ttrue\totherwise\tvoter\n",
             held.id,
             marked.display()
         );
@@ -1508,15 +1635,25 @@ mod tests {
         );
         assert!(!marked.exists(), "its breaker was not run");
         let mut keeping = OneByOne::keeping(&breakers, manager.machine(), kept);
-        assert_eq!(keeping.broke(std::slice::from_ref(&held), &held.id), Ok(()));
+        assert_eq!(
+            keeping.broke(std::slice::from_ref(&held), &held.id),
+            Ok(Outcome::Otherwise)
+        );
         assert!(marked.exists(), "its breaker was run");
         assert_eq!(keeping.mended(&held.id), Ok(()));
     }
 
     /// The module's breaker `module`, whose breaking takes no voter.
     fn module(module: Module) -> Declared {
+        failing(module, Outcome::Otherwise)
+    }
+
+    /// The breaker its module declares, `module`, whose fault makes
+    /// `outcome` of its claim.
+    fn failing(module: Module, outcome: Outcome) -> Declared {
         Declared::Module {
             module,
+            outcome,
             voter: false,
         }
     }
@@ -1678,12 +1815,12 @@ mod tests {
         let manager = Manager::forgetting();
         let held = claim("command-succeeds", &["true"]);
         let mut one_by_one = OneByOne::new(
-            "a:b\tstopped\ta.service\t\techo stuck >&2; false\n",
+            "a:b\tstopped\ta.service\t\techo stuck >&2; false\totherwise\n",
             manager.machine(),
         );
         assert_eq!(
             one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Ok(())
+            Ok(Outcome::Otherwise)
         );
         assert!(manager.units.stopped("a.service").exists());
         // Its drop-in taken away behind the daemon's back, and its mend's
@@ -1697,17 +1834,22 @@ mod tests {
         );
         assert!(!manager.units.stopped("a.service").exists());
         // Its drop-in taken away alone: the release says so.
-        let mut one_by_one = OneByOne::new("a:b\tstopped\ta.service\t\t\n", manager.machine());
+        let mut one_by_one = OneByOne::new(
+            "a:b\tstopped\ta.service\t\t\totherwise\n",
+            manager.machine(),
+        );
         assert_eq!(
             one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Ok(())
+            Ok(Outcome::Otherwise)
         );
         std::fs::remove_file(manager.units.drop_in("a.service")).expect("taken away");
         let why = one_by_one.mended("a:b").expect_err("released partway");
         assert!(why.contains("a.service.d/atomos-held.conf: "), "{why}");
         // A hold that fails one by one is said as the breaker's.
-        let mut one_by_one =
-            OneByOne::new("a:b\tstopped\trefused.service\t\t\n", manager.machine());
+        let mut one_by_one = OneByOne::new(
+            "a:b\tstopped\trefused.service\t\t\totherwise\n",
+            manager.machine(),
+        );
         let why = one_by_one
             .broke(std::slice::from_ref(&held), &held.id)
             .expect_err("refused");
@@ -1866,6 +2008,7 @@ mod tests {
                 breaks: "true".to_owned(),
                 mends: "true".to_owned(),
             },
+            outcome: Outcome::Otherwise,
             voter: false,
         };
         let asked = |answers: fn(&Claim) -> Answer| {
@@ -1970,6 +2113,77 @@ mod tests {
             .collect()
     }
 
+    /// The header of the specification's table of the kinds the daemon
+    /// breaks as they are, with the outcome each one's fault makes.
+    const BROKEN_BY: &str = "| Kind | Broken by | Its claim meets |";
+
+    /// Requirement: M3.226 -- every claim's outcome filled in from what
+    /// its fault does. Technique: specification-based, each row of the
+    /// table. Oracle: the specification's third column, the outcome's word,
+    /// against the outcome the daemon plants with each kind of the row.
+    #[test]
+    fn a_kind_s_fault_makes_the_outcome_the_specification_says() {
+        // Fields of every shape a kind's claim has, as the table above
+        // plans them.
+        let shapes: [&[&str]; 11] = [
+            &["/nowhere", "x"],
+            &["de"],
+            &[],
+            &["private"],
+            &["private", "192.0.2.1"],
+            &["private", "tcp/22", "private"],
+            &["private", "private", "tcp/443"],
+            &["private", "private", "wiki.example", "443"],
+            &["private", "private", "tcp/443", "5"],
+            &[
+                "private",
+                "private",
+                "http://wiki.example:8080/",
+                "200",
+                "10",
+            ],
+            &[
+                "private",
+                "wiki.example",
+                "private",
+                "internal",
+                "443",
+                "page",
+            ],
+        ];
+        let rows: Vec<&str> = SPECIFIED
+            .lines()
+            .skip_while(|line| *line != BROKEN_BY)
+            .skip(2)
+            .take_while(|line| line.starts_with('|'))
+            .collect();
+        assert!(rows.len() > 20, "{rows:?}");
+        let mut seen = 0;
+        for row in rows {
+            let cells: Vec<&str> = row.split('|').collect();
+            let [_, kinds, _, meets, ..] = &cells[..] else {
+                panic!("a row of three cells: {row}");
+            };
+            let [word] = &quoted(meets)[..] else {
+                panic!("one outcome's word: {row}");
+            };
+            let outcome = Outcome::read(word).expect("an outcome's word");
+            for kind in quoted(kinds) {
+                let planted: Vec<Outcome> = shapes
+                    .iter()
+                    .filter_map(|shape| by_its_kind(kind, shape).ok().map(|(_, outcome)| outcome))
+                    .collect();
+                assert!(!planted.is_empty(), "{kind}: no shape plans its fault");
+                assert!(
+                    planted.iter().all(|planted| *planted == outcome),
+                    "{kind}: {planted:?}, the specification {outcome:?}"
+                );
+                seen += 1;
+            }
+        }
+        assert!(seen > 25, "{seen}");
+    }
+
     /// The kinds the specification says are not broken at all.
     fn not_broken_at_all() -> Vec<&'static str> {
         let from = SPECIFIED
@@ -1981,7 +2195,7 @@ mod tests {
 
     #[test]
     fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
-        let broken = tabled("| Kind | Broken by |");
+        let broken = tabled(BROKEN_BY);
         let every = tabled("| Kind | Fields |");
         assert!(
             broken.len() > 10 && every.len() > 20,
@@ -2034,7 +2248,7 @@ mod tests {
     fn the_kinds_not_broken_at_all_are_ones_nobody_asks_on_a_running_machine() {
         // Asked elsewhere -- by the build, not the prober -- and broken by no
         // kind's breaker.
-        let broken = tabled("| Kind | Broken by |");
+        let broken = tabled(BROKEN_BY);
         let unbroken = not_broken_at_all();
         assert_ne!(unbroken, Vec::<&str>::new());
         for kind in unbroken {
@@ -2056,7 +2270,7 @@ mod tests {
     #[test]
     fn what_the_prober_asks_is_broken_from_the_claim_s_own_fields_and_mended() {
         let planned = |kind: &str, fields: &[&str]| match by_its_kind(kind, fields) {
-            Ok(ByItsKind::Scripted { breaks, mends }) => (breaks, mends),
+            Ok((ByItsKind::Scripted { breaks, mends }, _)) => (breaks, mends),
             other => panic!("{kind}: {other:?}"),
         };
         let (breaks, mends) = planned("port-open", &["private", "tcp/22", "private"]);
@@ -2157,7 +2371,7 @@ mod tests {
     #[test]
     fn what_an_operator_s_test_asks_from_outside_is_broken_at_its_port() {
         let planned = |kind: &str, fields: &[&str]| match by_its_kind(kind, fields) {
-            Ok(ByItsKind::Scripted { breaks, mends }) => (breaks, mends),
+            Ok((ByItsKind::Scripted { breaks, mends }, _)) => (breaks, mends),
             other => panic!("{kind}: {other:?}"),
         };
         for (kind, fields, matched) in [
@@ -2269,7 +2483,7 @@ mod tests {
         assert_eq!(manager.times_asked(), 0);
         assert_eq!(
             one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Ok(())
+            Ok(Outcome::Otherwise)
         );
         assert_eq!(std::fs::read(&path).expect("there"), BROKEN);
         assert_eq!(
@@ -2334,7 +2548,7 @@ mod tests {
         // same, and said.
         let manager = Manager::start(0);
         let mut one_by_one = OneByOne::new(
-            &format!("a:b\tcommands\t{}", "true\ttrue"),
+            &format!("a:b\tcommands\t{}", "true\ttrue\totherwise"),
             manager.machine(),
         );
         assert_eq!(
@@ -2351,7 +2565,7 @@ mod tests {
         let mut one_by_one = OneByOne::new("", manager.machine());
         assert_eq!(
             one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Ok(())
+            Ok(Outcome::Otherwise)
         );
         assert_eq!(
             one_by_one.mended("a:b"),
@@ -2400,8 +2614,9 @@ mod tests {
         // One at a time, on its line, the same.
         std::fs::write(&path, "gw\n").expect("written");
         let manager = Manager::forgetting();
-        let breakers =
-            format!("a:b\tcommands\techo broken > {quoted} && false\techo gw > {quoted}\n");
+        let breakers = format!(
+            "a:b\tcommands\techo broken > {quoted} && false\techo gw > {quoted}\totherwise\n"
+        );
         let mut one_by_one = OneByOne::new(&breakers, manager.machine());
         let held = claim("file-equals", &[&path_text, "gw"]);
         let why = one_by_one
@@ -2489,46 +2704,198 @@ mod tests {
         );
     }
 
+    /// Requirement: M3.226 -- a claim broken counts only where it
+    /// failed as the fault its breaker planted makes it fail. Technique:
+    /// decision table over the planted outcome and the answer while broken:
+    /// every pair of the four outcomes, held, and asked elsewhere. Oracle:
+    /// the brief's rule -- the planted outcome alone is shown, any other
+    /// failure is "failed, but not for this fault" with what was seen.
     #[test]
-    fn why_a_claim_failed_while_broken_is_what_its_answer_said() {
+    fn a_claim_broken_counts_only_where_it_failed_as_its_fault_makes_it_fail() {
         use crate::answer::Answer;
-        assert_eq!(super::why_failed(Answer::Ok), None);
+        let failing = |outcome: Outcome| match outcome {
+            Outcome::Otherwise => Answer::Failed("why".to_owned()),
+            Outcome::Refused => Answer::Refused("why".to_owned()),
+            Outcome::Silent => Answer::Silent("why".to_owned()),
+            Outcome::Stopped => Answer::Stopped("why".to_owned()),
+        };
+        for planted in Outcome::ALL {
+            for seen in Outcome::ALL {
+                let came = super::judged(planted, &failing(seen), "");
+                if seen == planted {
+                    assert_eq!(came, Broken::Failed("why".to_owned()));
+                } else {
+                    assert_eq!(
+                        came,
+                        Broken::Unproven(format!(
+                            "failed, but not for this fault: {} where its fault makes {}: why",
+                            seen.said(),
+                            planted.said()
+                        ))
+                    );
+                }
+            }
+            for held in [Answer::Ok, Answer::Measured("38 ns".to_owned())] {
+                assert_eq!(
+                    super::judged(planted, &held, "; a.service was started by b.service"),
+                    Broken::Held(
+                        "it held while it was broken; a.service was started by b.service"
+                            .to_owned()
+                    )
+                );
+            }
+            assert_eq!(
+                super::judged(planted, &Answer::Elsewhere("the prober's"), ""),
+                Broken::Unproven(
+                    "it was asked elsewhere while it was broken: the prober's".to_owned()
+                )
+            );
+            // Not asked, and about what is not built: no outcome of the
+            // machine's either way, as the networks' window judges it.
+            for (unanswered, why) in [
+                (
+                    Answer::Unasked("not asked: no wire".to_owned()),
+                    "not asked: no wire",
+                ),
+                (Answer::Unbuilt("not built".to_owned()), "not built"),
+            ] {
+                assert_eq!(
+                    super::judged(planted, &unanswered, ""),
+                    Broken::Unproven(format!(
+                        "it was not answered as asked while it was broken: {why}"
+                    ))
+                );
+            }
+        }
+        // A comparison that does not hold is another answer.
         assert_eq!(
-            super::why_failed(Answer::Measured("38 ns".to_owned())),
-            None
+            super::judged(
+                Outcome::Otherwise,
+                &Answer::compared(false, "it is 1".to_owned(), "0".to_owned(), "1".to_owned()),
+                ""
+            ),
+            Broken::Failed("it is 1".to_owned())
+        );
+    }
+
+    /// Regression of the gap the brief names, on the machine's side: a
+    /// claim whose breaker changes what it reads, asked while a program it
+    /// runs does not end -- a silence -- and silent still when the
+    /// breaking's patience is over, is unproven, never shown.
+    #[test]
+    fn a_silence_beside_a_fault_that_changes_an_answer_proves_nothing() {
+        let temporary = scratch("silence");
+        let path = temporary.path().join("hostname");
+        std::fs::write(&path, "gw\n").expect("written");
+        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
+        let manager = Manager::forgetting();
+        let came = broken(
+            (&held, None),
+            Patience {
+                breaking: Duration::ZERO,
+                mending: Duration::ZERO,
+            },
+            (manager.machine(), unasked),
+            &|claim| {
+                if std::fs::read_to_string(&path).is_ok_and(|said| said == "gw\n") {
+                    crate::answer::about(claim)
+                } else {
+                    crate::answer::Answer::Silent(
+                        "hostname did not answer within 60 seconds".to_owned(),
+                    )
+                }
+            },
         );
         assert_eq!(
-            super::why_failed(Answer::Failed("found nothing".to_owned())),
-            Some("found nothing".to_owned())
+            came,
+            Broken::Unproven(
+                "failed, but not for this fault: no answer where its fault makes another \
+                 answer: hostname did not answer within 60 seconds"
+                    .to_owned()
+            )
         );
-        assert_eq!(
-            super::why_failed(Answer::Unbuilt("not yet".to_owned())),
-            Some("not yet".to_owned())
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+    }
+
+    /// Requirement: M3.226 -- each way a claim comes out of being broken
+    /// is said by its own word, as `atomos test` reads it. Technique:
+    /// every variant. Oracle: docs/boot/testd.md, "Breaking what it asked".
+    #[test]
+    fn each_way_out_of_breaking_is_said_by_its_word() {
+        for (came, word) in [
+            (Broken::Failed(String::new()), "failed"),
+            (Broken::Held(String::new()), "held"),
+            (Broken::Unproven(String::new()), "unproven"),
+            (Broken::Unmended(String::new()), "unmended"),
+            (Broken::None(String::new()), "none"),
+        ] {
+            assert_eq!(came.word(), word);
+        }
+    }
+
+    /// Requirement: M3.226 -- a failure of another kind while broken is no
+    /// answer to the fault yet: the claim is asked again within the
+    /// breaking's patience, and shown where it then fails as planted.
+    /// Technique: a stand-in asker silent at the first question while
+    /// broken -- a service the breaker started again still starting -- and
+    /// the claim's own answer after. Oracle: docs/boot/testd.md, "Breaking
+    /// what it asked".
+    #[test]
+    fn a_claim_that_fails_otherwise_first_is_asked_again_until_it_fails_as_planted() {
+        let temporary = scratch("asked-again");
+        let path = temporary.path().join("hostname");
+        std::fs::write(&path, "gw\n").expect("written");
+        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
+        let manager = Manager::forgetting();
+        let silenced = std::cell::Cell::new(false);
+        let came = broken(
+            (&held, None),
+            Patience {
+                breaking: Duration::from_secs(10),
+                mending: Duration::ZERO,
+            },
+            (manager.machine(), unasked),
+            &|claim| {
+                let broken = std::fs::read_to_string(&path).is_ok_and(|said| said != "gw\n");
+                if broken && !silenced.replace(true) {
+                    crate::answer::Answer::Silent(
+                        "hostname did not answer within 60 seconds".to_owned(),
+                    )
+                } else {
+                    crate::answer::about(claim)
+                }
+            },
         );
-        assert_eq!(
-            super::why_failed(Answer::Elsewhere("the prober's")),
-            Some("asked elsewhere: the prober's".to_owned())
-        );
+        assert!(silenced.get(), "it was asked while broken");
+        assert!(matches!(&came, Broken::Failed(_)), "{came:?}");
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+    }
+
+    #[test]
+    fn a_claim_about_what_is_not_built_is_asked_as_the_claim_inside_it_while_broken() {
         // A claim about what is not built, broken as the claim inside it:
-        // its own reason is why it failed.
+        // the inside's answer says how it failed, and why.
         let temporary = scratch("unbuilt-reason");
         let path = temporary.path().join("file");
         std::fs::write(&path, "gw\n").expect("written");
         let path = path.display().to_string();
-        assert_eq!(
-            quick(
-                &claim("unbuilt", &["the installer", "file-equals", &path, "gw"]),
-                None
-            ),
-            Broken::Failed("the installer".to_owned())
-        );
+        let Broken::Failed(why) = quick(
+            &claim("unbuilt", &["the installer", "file-equals", &path, "gw"]),
+            None,
+        ) else {
+            panic!("as the claim inside it");
+        };
+        assert!(why.starts_with(&format!("{path} holds ")), "{why}");
     }
 
     #[test]
     fn a_claim_about_what_is_not_built_is_broken_as_the_claim_inside_it() {
         assert_eq!(
             by_its_kind("unbuilt", &["the installer", "file-mode", "/etc/x", "644"]),
-            Ok(ByItsKind::Flipped(PathBuf::from("/etc/x")))
+            Ok((
+                ByItsKind::Flipped(PathBuf::from("/etc/x")),
+                Outcome::Otherwise
+            ))
         );
         let why = by_its_kind("unbuilt", &["the installer", "command-succeeds", "true"])
             .expect_err("a command's claim");

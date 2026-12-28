@@ -17,7 +17,7 @@
 //! let in and routed to of where `between` names it, the rest of its name.
 
 use super::wireguard::{again, wg};
-use super::{Breaker, Check, Expectation, Level, Origin, quoted, unreachable};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, quoted, unreachable};
 use crate::project::LinkEnd;
 use crate::schema::Config;
 
@@ -94,6 +94,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             Breaker::Commands {
                 breaks: format!("wg set {} listen-port {other}", quoted(device)),
                 mends: format!("wg set {} listen-port {}", quoted(device), link.port),
+                outcome: Outcome::Otherwise,
             },
         ),
         claim(
@@ -112,6 +113,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             Breaker::Commands {
                 breaks: format!("wg set {} private-key /dev/null", quoted(device)),
                 mends: again(device),
+                outcome: Outcome::Otherwise,
             },
         ),
         claim(
@@ -122,6 +124,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             Breaker::Commands {
                 breaks: format!("wg set {} peer {} remove", quoted(device), quoted(&key)),
                 mends: again(device),
+                outcome: Outcome::Otherwise,
             },
         ),
         claim(

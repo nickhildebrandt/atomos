@@ -10,8 +10,8 @@
 use proptest::prelude::*;
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, SCAN_EXPOSURE, UNHELD, confinement_of, pattern_matches,
-    scan_service,
+    A_32_BIT_PROGRAM, Breaker, Check, Outcome, SCAN_EXPOSURE, UNHELD, confinement_of,
+    pattern_matches, scan_service,
 };
 
 /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 as jiff's
@@ -315,7 +315,10 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     );
     assert_eq!(
         listening.breaker,
-        Breaker::Stopped(crate::expectations::Stopped::units(["atomos-scand.socket"]))
+        Breaker::Stopped(crate::expectations::Stopped::units(
+            ["atomos-scand.socket"],
+            Outcome::Otherwise
+        ))
     );
     let at = claim("hardening:listening_at/atomos-scand.socket");
     assert_eq!(
@@ -332,9 +335,16 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
             needle: "Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)".to_owned(),
         }
     );
-    let Breaker::Commands { breaks, mends } = &at.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &at.breaker
+    else {
         panic!("{:?}", at.breaker);
     };
+    // A socket that listens elsewhere is another answer of systemd's.
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains(
             "[Socket]\nListenStream=\nListenStream=/run/atomos-scand/de.ts13.atomos.Scanner.elsewhere\n"

@@ -222,7 +222,11 @@ fn main() -> ExitCode {
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, &breakers, systemd::MACHINE);
         }
-        asked::Command::Break(id) => reply("broke", &id, one_by_one.broke(&claims, &id)),
+        // Broken: said with the outcome its fault makes of the claim, which
+        // whoever asks it holds its answer to (M3.226).
+        asked::Command::Break(id) => {
+            println!("{}", said_broken(&id, one_by_one.broke(&claims, &id)));
+        }
         asked::Command::Mend(id) => reply("mended", &id, one_by_one.mended(&id)),
         // Started again cleanly, as an operator would: the daemon answers
         // on the way up as at the first boot. Said first, as nothing is
@@ -454,6 +458,17 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
     match came {
         Ok(()) => format!("TESTD {word} {id}"),
         Err(why) => format!("TESTD {word} {id}\t{why}"),
+    }
+}
+
+/// What came of breaking the claim `id`, as the daemon says it: `TESTD broke
+/// <id> <outcome>` -- the outcome its fault makes of the claim, which whoever
+/// asks it holds its answer to (M3.226) -- and after a tab why it was
+/// not broken, where it was not.
+fn said_broken(id: &str, came: Result<answer::Outcome, String>) -> String {
+    match came {
+        Ok(outcome) => format!("TESTD broke {id} {}", outcome.word()),
+        Err(why) => said("broke", id, Err(why)),
     }
 }
 
@@ -689,9 +704,11 @@ fn listening(arguments: &[String]) -> ExitCode {
 
 /// `ask-time <address>`: whether the clock there answers a time request,
 /// as a client asks it -- what the prober runs in a network's namespace to
-/// ask the machine's clock from there.
+/// ask the machine's clock from there -- and where it does not, how, on a
+/// line of its own ([`answer::Failing`]).
 #[expect(
     clippy::print_stderr,
+    clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn asking_the_time(arguments: &[String]) -> ExitCode {
@@ -704,8 +721,11 @@ fn asking_the_time(arguments: &[String]) -> ExitCode {
     };
     match answer::asked_for_the_time(std::net::SocketAddrV4::new(address, answer::NTP)) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("{why}");
+        // How it failed, on the line the prober reads it from
+        // ([`answer::Failing`]), and why beside it.
+        Err(unanswered) => {
+            println!("{}", unanswered.written());
+            eprintln!("{}", unanswered.why);
             ExitCode::FAILURE
         }
     }
@@ -765,7 +785,7 @@ fn answering_told(arguments: &[String]) -> Option<(std::net::Ipv4Addr, String, C
 mod tests {
     use std::cell::RefCell;
 
-    use crate::answer::Answer;
+    use crate::answer::{self, Answer};
     use crate::settling::tests::Moved;
     use crate::settling::{Clock as _, DAEMON_PAUSE, SETTLING};
 
@@ -1111,14 +1131,29 @@ mod tests {
     }
 
     #[test]
-    fn what_came_of_a_break_is_said_with_why_nothing_was() {
-        assert_eq!(super::said("broke", "dns:x", Ok(())), "TESTD broke dns:x");
+    fn what_came_of_a_break_is_said_with_its_outcome_or_why_nothing_was() {
+        // Technique: partition -- broken, each outcome, and not broken.
+        // Oracle: the daemon's line, docs/boot/testd.md ("Asked on its
+        // line").
+        assert_eq!(super::said("mended", "dns:x", Ok(())), "TESTD mended dns:x");
         assert_eq!(
             super::said("mended", "dns:x", Err("no such claim".to_owned())),
             "TESTD mended dns:x\tno such claim"
         );
+        for (outcome, line) in [
+            (answer::Outcome::Otherwise, "TESTD broke dns:x otherwise"),
+            (answer::Outcome::Refused, "TESTD broke dns:x refused"),
+            (answer::Outcome::Silent, "TESTD broke dns:x silent"),
+            (answer::Outcome::Stopped, "TESTD broke dns:x stopped"),
+        ] {
+            assert_eq!(super::said_broken("dns:x", Ok(outcome)), line);
+        }
+        assert_eq!(
+            super::said_broken("dns:x", Err("no such claim".to_owned())),
+            "TESTD broke dns:x\tno such claim"
+        );
         // And answered so on the daemon's line, its standard output.
-        super::reply("broke", "dns:x", Ok(()));
+        super::reply("mended", "dns:x", Ok(()));
     }
 
     #[test]

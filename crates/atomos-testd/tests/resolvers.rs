@@ -19,6 +19,7 @@
 use std::path::Path;
 
 use atomos_config::expectations::{Breaker, Check};
+use atomos_test_world::answer::Outcome;
 
 /// The daemon, as cargo built it for this test.
 const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
@@ -86,9 +87,15 @@ fn the_machine() -> (String, Reaches) {
     let Check::CommandOutputContains { argv, needle } = reaches.check else {
         panic!("a command: {:?}", reaches.check);
     };
-    let Breaker::Commands { breaks, mends } = reaches.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = reaches.breaker
+    else {
         panic!("broken by commands: {:?}", reaches.breaker);
     };
+    assert_eq!(outcome, Outcome::Otherwise);
     let asked = argv
         .iter()
         .map(|word| quoted(word))

@@ -315,6 +315,7 @@ fn an_unknown_field_in_the_block_is_refused() {
 #[test]
 fn the_retention_is_broken_by_journald_told_to_keep_the_days_itself() {
     use atomos_config::expectations::Breaker;
+    use atomos_test_world::answer::Outcome;
     // Decision 0295: journald's own limit by age judges an entry by the
     // clock as it read when the entry came; told the days again, the claim
     // that it removes nothing by age fails.
@@ -324,10 +325,14 @@ fn the_retention_is_broken_by_journald_told_to_keep_the_days_itself() {
     ] {
         let claims = claims_on(&written, "");
         let keep = claim(&claims, "journal:keep");
-        let Breaker::Commands { breaks, .. } = &keep.breaker else {
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &keep.breaker
+        else {
             panic!("broken by commands: {:?}", keep.breaker);
         };
         assert!(breaks.contains(broken), "{broken} in {breaks}");
+        assert_eq!(*outcome, Outcome::Otherwise);
     }
 }
 
@@ -338,15 +343,25 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
     // to when the pool has no room. Broken by telling journald to write to
     // memory, mended by moving it back.
     use atomos_config::expectations::Breaker;
+    use atomos_test_world::answer::Outcome;
     let pooled = journal_claims(WITH_A_POOL);
     let kept = claim(&pooled, "journal:boot_kept");
     assert_eq!(kept.level, Level::Three);
-    let Breaker::Commands { breaks, mends } = &kept.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &kept.breaker
+    else {
         panic!("{:?}", kept.breaker);
     };
     assert_eq!(
-        (breaks.as_str(), mends.as_str()),
-        ("journalctl --relinquish-var", "journalctl --flush")
+        (breaks.as_str(), mends.as_str(), *outcome),
+        (
+            "journalctl --relinquish-var",
+            "journalctl --flush",
+            Outcome::Otherwise
+        )
     );
     let Check::CommandSucceeds { argv } = &kept.check else {
         panic!("{:?}", kept.check);
@@ -466,6 +481,7 @@ fn each_person_reads_their_own_entries_and_an_administrator_all_where_the_pool_k
     // reads all three, a person their own and neither other. Broken by one
     // file for everybody, mended by the split restored.
     use atomos_config::expectations::Breaker;
+    use atomos_test_world::answer::Outcome;
     let claims = journal_claims(WITH_A_POOL);
     let whom = claim(&claims, "journal:read_by_whom");
     assert_eq!(whom.level, Level::Three);
@@ -491,9 +507,15 @@ fn each_person_reads_their_own_entries_and_an_administrator_all_where_the_pool_k
         !read_by_whom_holds(script, true, true),
         "a person who reads all"
     );
-    let Breaker::Commands { breaks, mends } = &whom.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &whom.breaker
+    else {
         panic!("{:?}", whom.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert_eq!(
         breaks,
         "mkdir -p /run/systemd/journald.conf.d && printf %s '[Journal]\nSplitMode=none\n' > \
