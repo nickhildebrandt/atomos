@@ -226,6 +226,13 @@ pub enum Device {
     /// write as it imports one, which the kernel holds to the device policy
     /// of the process that asks.
     Disks,
+    /// The machine's disks to read -- every kind [`Self::Disks`] names, so
+    /// that every disk's partition table is read -- and to hand a command
+    /// passed through: what a disk's self-test is started through, on a
+    /// SCSI or SATA disk or an `NVMe` namespace (`blkext`). The kernel lets
+    /// a descriptor open to read pass a command with the capability it
+    /// asks (`CAP_SYS_RAWIO`, `CAP_SYS_ADMIN`); nothing is written.
+    DiskCommands,
     /// The PTP hardware clocks, to read: on a virtual machine whose
     /// hypervisor is KVM, the host's clock, `/dev/ptp_kvm` -- granted by
     /// its class, as udev names the device only once its driver loaded,
@@ -267,6 +274,12 @@ impl Device {
                 "block-virtblk rw",
                 "block-blkext rw",
                 "block-mmc rw",
+            ],
+            Self::DiskCommands => &[
+                "block-sd r",
+                "block-virtblk r",
+                "block-blkext r",
+                "block-mmc r",
             ],
             Self::PtpClocks => &["char-ptp r"],
             Self::SerialLine => &["/dev/ttyS0 rw"],

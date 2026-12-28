@@ -141,13 +141,13 @@ const FIXED: [&str; 5] = [
 /// A root partition's type, x86-64's -- `4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709`
 /// -- as a table stores it, its first three groups little-endian: what a
 /// slot's system partition is (the Discoverable Partitions Specification).
-const ROOT_TYPE: [u8; 16] = [
+pub const ROOT_TYPE: [u8; 16] = [
     0xE3, 0xBC, 0x68, 0x4F, 0xCD, 0xE8, 0xB1, 0x4D, 0x96, 0xE7, 0xFB, 0xCA, 0xF9, 0x84, 0xB7, 0x09,
 ];
 
 /// Its verity partition's type, `2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5`, as
 /// a table stores it.
-const ROOT_VERITY_TYPE: [u8; 16] = [
+pub const ROOT_VERITY_TYPE: [u8; 16] = [
     0xED, 0x57, 0x73, 0x2C, 0xD2, 0xEB, 0xD9, 0x46, 0xAE, 0xC1, 0x23, 0xD4, 0x37, 0xEC, 0x2B, 0xF5,
 ];
 

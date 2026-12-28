@@ -543,6 +543,16 @@ pub const SESSION_MANAGER_EXPOSURE: u32 = 10;
 /// read (V5). 2.5 leaves the room a systemd update moving a weight needs.
 pub const SMART_EXPOSURE: u32 = 25;
 
+/// The ceiling for the self-test of the disks atomos holds whole,
+/// `atomos-disk-self-test-<kind>`, in tenths (roadmap M7.92): a unit of
+/// atomos's own, written through the unit module and so under its
+/// baseline, as root with the two capabilities a disk's command passed
+/// through takes and the disks to read, no network -- scoring 1.6
+/// (`systemd-analyze security --offline`, the pinned systemd, 2026-12-27).
+/// 1.9 leaves the room a systemd update moving a weight needs, as the other
+/// ceilings do.
+pub const DISK_SELF_TEST_EXPOSURE: u32 = 19;
+
 /// The ceiling for ZFS's event daemon, `zed`, in tenths (decision 0054):
 /// OpenZFS's unit scores 9.4, root with everything root has; the drop-in
 /// brings it to 2.0 -- root still, with what reading the pools' events
@@ -1737,6 +1747,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-ingress-assessment.service"),
     unprofiled("atomos-memory-errors.service"),
     unprofiled("atomos-sensors.service"),
+    unprofiled("atomos-disk-self-test-*.service"),
     unprofiled("atomos-ptp-kvm.service"),
     unprofiled("atomos-early-unlock.service"),
     unprofiled("atomos-vault-*.service"),
@@ -2116,7 +2127,8 @@ const ONCE: [&str; 4] = [
 /// done as well (REQ-FIREWALL-214); or the journal's retention, which its
 /// timer starts every hour; or the unit that lays a cluster's authorities
 /// down before k3s starts, which k3s is part of: stopped, it would stop k3s
-/// with it.
+/// with it; or a self-test of the disks atomos holds whole, which its timer
+/// starts (roadmap M7.92).
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
         || unit == crate::project::AUTHORITIES_UNIT
@@ -2124,6 +2136,9 @@ fn once(unit: &str) -> bool {
         || unit == units::UNIT
         || unit.starts_with("atomos-ingress@")
         || unit.starts_with("atomos-ingress-cards@")
+        || super::health::SELF_TESTS
+            .iter()
+            .any(|kind| unit == super::health::self_test_unit(kind))
 }
 
 /// The time service's units on a machine of `config` and their ceilings
@@ -2191,6 +2206,12 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // The power service, on every machine as the sleep module lays it
     // (Q-631, roadmap M12.104).
     daemons.push((POWER_UNIT.to_owned(), POWER_EXPOSURE));
+    // And the self-tests of the disks atomos holds whole, on every machine
+    // (roadmap M7.92).
+    daemons.extend(
+        super::health::SELF_TESTS
+            .map(|kind| (super::health::self_test_unit(kind), DISK_SELF_TEST_EXPOSURE)),
+    );
     // The keyring runs where there is a vault, which it opens at boot.
     if config.vault.is_some() {
         daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));

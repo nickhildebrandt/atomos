@@ -1668,7 +1668,8 @@ can test.
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
-| `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP; and the ARC's most, a share of the machine's memory, written to OpenZFS at every start (decision 0054) |
+| `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP; and the ARC's most, a share of the machine's memory, written to OpenZFS at every start (decision 0054); and which disks atomos holds whole -- the one it started from and its pools' members', every partition on each one the installer recorded laying out -- found by their partitions' GUIDs (roadmap M7.92) |
+| `atomos-disk-self-test` | The self-test of the disks atomos holds whole and of no other (roadmap M7.92): the one it started from and its pools' members, where atomos took the whole disk, each given the short or extended self-test its timer asks -- an ATA disk through SAT, an NVMe namespace through its controller's admin commands -- never woken from standby, never a running test cut short, and in doubt no test, said in the journal |
 | `atomos-connection-table` | The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them |
 | `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
 | `atomos-installer` | The installer's core, behind every front end -- atomos install, atomos installer write and atomos Setup's install program: the one installation, every hold before anything is written -- the settings, the disks found by their serials and held to them, the machine's hardware -- what an image declares its installation is held to and lays out, the disks laid out by the one layout, written by the one writer, read back, and the firmware's boot entries |
@@ -1758,7 +1759,7 @@ can test.
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); and a disk's self-test, the commands ATA and NVMe standardise for it and what a disk answers (roadmap M7.92) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
@@ -1968,7 +1969,8 @@ inherited from the workspace, each by the crate it is:
   not reach. `atomos-clocks-interface`, `atomos-shell-interface`,
   `atomos-scanner-interface`, `atomos-network-plan` and
   `atomos-time-record` are of this kind, named before the rule was.
-- `atomos-init`, `atomos-pools`, `atomos-connection-table`,
+- `atomos-init`, `atomos-pools`, `atomos-disk-self-test`,
+  `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-settingsd`,
@@ -1989,6 +1991,14 @@ inherited from the workspace, each by the crate it is:
   `sysinfo(2)` counts the memory, and on `atomos-journal`. It runs on the
   target, as the units that create and import a pool, and the ARC's unit,
   ask it.
+- `atomos-disk-self-test` depends on `atomos-pools`, whose one choice of
+  the disks atomos holds whole it tests and no other, on `atomos-hardware`,
+  whose leaf holds the self-test's commands as ATA and NVMe standardise
+  them and what carries a disk (decision 0099), on `atomos-syscall`, whose
+  `SG_IO` and `NVME_IOCTL_ADMIN_CMD` hand a disk its commands, on
+  `atomos-journal`, and on `atomos-error`, which says each line with its
+  causes. It runs on the target, as the timers of the health of the disks
+  ask it (roadmap M7.92).
 - `atomos-connection-table` depends on `atomos-hardware`, whose share of
   the memory the table is sized by, as the ARC's most is, and on
   `atomos-syscall` for the memory the kernel counts, with

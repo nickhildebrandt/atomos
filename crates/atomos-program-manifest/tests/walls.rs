@@ -375,7 +375,7 @@ fn capabilities_are_bounded_and_given_once_each_in_one_order() {
 
 #[test]
 fn devices_are_allowed_one_line_each_and_a_slot_by_its_links() {
-    let cases: [(Device, &[&str]); 11] = [
+    let cases: [(Device, &[&str]); 12] = [
         (Device::Tunnel, &["/dev/net/tun rw"]),
         (Device::Virtualisation, &["/dev/kvm rw"]),
         (Device::Tpm, &["/dev/tpmrm0 rw"]),
@@ -388,6 +388,15 @@ fn devices_are_allowed_one_line_each_and_a_slot_by_its_links() {
                 "block-virtblk rw",
                 "block-blkext rw",
                 "block-mmc rw",
+            ],
+        ),
+        (
+            Device::DiskCommands,
+            &[
+                "block-sd r",
+                "block-virtblk r",
+                "block-blkext r",
+                "block-mmc r",
             ],
         ),
         (Device::PtpClocks, &["char-ptp r"]),
@@ -515,6 +524,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         Root::Update,
         Root::VaultPassphrase,
         Root::Consoles,
+        Root::DiskSelfTest,
     ] {
         let program = ProgramManifest {
             user: User::Root(case),
@@ -537,6 +547,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         Root::Update,
         Root::VaultPassphrase,
         Root::Consoles,
+        Root::DiskSelfTest,
     ] {
         assert!(case.because().contains("root"), "{case:?} says why");
     }

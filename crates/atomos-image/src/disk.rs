@@ -278,6 +278,34 @@ pub fn members_list(members: &[(&str, Guid, Transport)]) -> String {
     out
 }
 
+/// Where on the ESP the machine finds the record of the partitions the
+/// installer laid out (roadmap M7.92): `EFI/atomos/laid.id`, beside the
+/// list of the pools' members. A disk every partition of which the record
+/// or the list names is one atomos holds whole -- `atomos_pools::held`,
+/// which alone gives a disk its self-test -- and one with another partition
+/// holds another system's too. Judged by the GUIDs, never by the types: a
+/// system laid out to the same specification has atomos's types too.
+pub const LAID_FILE: &str = "EFI/ATOMOS/LAID.ID";
+
+/// The record of the partitions `layouts` lay out, as the machine reads it
+/// from [`LAID_FILE`]: every disk's ESP, its four slot partitions and its
+/// pools' members, a line each, the GUID written as the kernel says it.
+/// The installer writes it onto every disk's ESP; a machine without it --
+/// a virtual machine's, a test's -- holds no disk whole.
+#[must_use]
+pub fn laid_list(layouts: &[Layout<'_>]) -> String {
+    let mut out = String::new();
+    for layout in layouts {
+        let slots = SLOT_NAMES.map(|name| derived(layout.guid, name));
+        let data = layout.data.iter().map(|data| data.guid);
+        for guid in [layout.esp].into_iter().chain(slots).chain(data) {
+            out.push_str(&guid.written());
+            out.push('\n');
+        }
+    }
+    out
+}
+
 /// The name of the partition that is the `number`th member of the pool
 /// `pool`, counted from one: the pool's name, a colon, the number. With
 /// [`Kind::PoolMember`], what marks a partition as one the machine creates

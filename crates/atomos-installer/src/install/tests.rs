@@ -206,6 +206,8 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
         members: directory.path().join("members.id"),
         arc_share: directory.path().join("zfs-arc-share"),
         arc_parameter: directory.path().join("zfs_arc_max"),
+        laid: directory.path().join("laid.id"),
+        started_from: directory.path().join("started-from"),
     };
     // The kernel's names by the devices' numbers, as /sys/dev/block
     // links them.
@@ -782,25 +784,58 @@ fn a_machine_id_is_as_machine_id_5_writes_one() {
 }
 
 #[test]
-fn every_esp_carries_the_machine_s_id_its_settings_and_its_members_list() {
-    // Requirement: Q-130 and Q-370, the same files on every disk's ESP.
-    // Technique: example. Oracle: the names `atomos-init` and
+fn every_esp_carries_the_machine_s_id_its_settings_its_members_list_and_the_record() {
+    // Requirement: Q-130, Q-370 and roadmap M7.92, the same files on every
+    // disk's ESP. Technique: example. Oracle: the names `atomos-init` and
     // `atomos-pools` read them by.
-    let files = super::beside("0123\n", b"hostname: gw\n", "data:1 x internal\n");
+    let files = super::beside("0123\n", b"hostname: gw\n", "data:1 x internal\n", "laid\n");
     let paths: Vec<&str> = files.iter().map(|file| file.path).collect();
     assert_eq!(
         paths,
         [
             "EFI/ATOMOS/MACHINE.ID",
             "EFI/ATOMOS/SETTINGS.YML",
-            atomos_image::disk::MEMBERS_FILE
+            atomos_image::disk::MEMBERS_FILE,
+            atomos_image::disk::LAID_FILE,
         ]
     );
+    assert_eq!(files[3].contents, b"laid\n");
     assert!(
         super::ID_ON_THE_ESP.eq_ignore_ascii_case(atomos_init::esp::ID_FILE),
         "where atomos-init reads it"
     );
     assert_eq!(files[1].contents, b"hostname: gw\n");
+}
+
+#[test]
+fn the_record_names_every_partition_the_installation_lays_on_every_disk() {
+    // Requirement: roadmap M7.92 and the review's finding 6 -- the machine
+    // holds a disk whole by the partitions the installer laid out, so the
+    // record names each partition of each disk, and no other. Technique:
+    // example -- two disks of one pool; and a refused set of disks.
+    // Oracle: the slots' partitions as the table writer places them
+    // (`atomos_image::disk::slot_partitions`), each disk's ESP and member
+    // as laid out, the record read as `atomos_pools::laid` reads it.
+    let declared = declaring(2, false);
+    let targets = [target(1), target(2)];
+    let record = super::recorded(&declared, None, &targets, "gw").expect("recorded");
+    let layouts = laid_out(&declared, (b"a uki", &[]), None, &targets, "gw").expect("laid out");
+    let expected: Vec<[u8; 16]> = layouts
+        .iter()
+        .flat_map(|layout| {
+            let slots = atomos_image::disk::slot_partitions(
+                layout.guid,
+                atomos_image::disk::place(&layout.data, layout.sector).slots,
+            );
+            std::iter::once(layout.esp.bytes())
+                .chain(slots.into_iter().map(|slot| slot.guid.bytes()))
+                .chain(layout.data.iter().map(|data| data.guid.bytes()))
+        })
+        .collect();
+    assert_eq!(expected.len(), 12);
+    assert!(expected.contains(&targets[1].partition.bytes()));
+    assert_eq!(atomos_pools::laid::read(&record), Ok(expected));
+    assert!(super::recorded(&declared, None, &targets[..1], "gw").is_err());
 }
 
 #[test]

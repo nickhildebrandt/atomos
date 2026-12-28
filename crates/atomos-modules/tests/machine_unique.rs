@@ -112,8 +112,9 @@ fn the_plain_package_builds() -> ExitCode {
     // What the build lays after the steps, before its audit: the programs
     // of atomos's own the modules run, whose units start them -- every
     // image's time service (decision 0207), atomos Setup's install program
-    // (roadmap M8.29) and power service (roadmap M12.104) among them. The
-    // steps alone are assembled here, so a stand-in takes the place of each.
+    // (roadmap M8.29), power service (roadmap M12.104) and self-test of the
+    // disks atomos holds whole (roadmap M7.92) among them. The steps alone
+    // are assembled here, so a stand-in takes the place of each.
     for runs in registry.runs(&config) {
         image
             .write(runs.program.path, b"\x7fELF", runs.mode)

@@ -9,6 +9,8 @@
 //! are checked every day, and nought (Q-294); systemd keeps the hardware
 //! watchdog, where there is one, which resets a hung machine; and the
 //! temperatures and fans are watched against their limits, and within them.
+//! And `smartd` changes no disk, and the disks atomos holds whole are given their
+//! self-tests on their schedule (roadmap M7.92).
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections, quoted,
@@ -25,6 +27,34 @@ const SKIPPED: &str = "{ systemd-detect-virt --quiet && \
 
 /// The check of the memory controllers' error counters.
 const MEMORY_ERRORS: &str = "atomos-memory-errors";
+
+/// What `smartd` is told of every disk, the whole of `/etc/smartd.conf`
+/// (roadmap M7.92): every disk found, all of SMART asked, a sleeping disk
+/// not woken -- each read, and none changed: no self-test, no setting. The
+/// health module writes it from its closed list of what reads.
+pub const SMARTD_WATCHES: &str = "DEVICESCAN -a -n standby,q";
+
+/// Where `smartd` reads what it watches.
+const SMARTD_CONF: &str = "/etc/smartd.conf";
+
+/// Where the breaker keeps `smartd`'s line while it is broken.
+const SMARTD_CONF_KEPT: &str = "/run/atomos-smartd.conf.kept";
+
+/// The line every image wrote before roadmap M7.92, which gave every disk
+/// `smartd` found -- another system's too -- its self-tests and changed its
+/// settings: what the breaker puts back.
+const SMARTD_TESTED_EVERY_DISK: &str =
+    "DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)";
+
+/// The self-tests of the disks atomos holds whole, each kind its timer's
+/// (roadmap M7.92): `atomos-disk-self-test-<kind>.timer`.
+pub const SELF_TESTS: [&str; 2] = ["short", "extended"];
+
+/// The service of the self-test `kind` of the disks atomos holds whole.
+#[must_use]
+pub fn self_test_unit(kind: &str) -> String {
+    format!("atomos-disk-self-test-{kind}.service")
+}
 
 /// systemd's manager, asked and told over the bus: the watchdog's time.
 const MANAGER: &str = "busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
@@ -76,6 +106,8 @@ pub(super) fn derive() -> Vec<Expectation> {
     out.push(watchdog());
     out.extend(memory());
     out.extend(disks());
+    out.push(disks_only_read());
+    out.extend(SELF_TESTS.map(self_tested));
     out.extend(crashes());
     out
 }
@@ -378,6 +410,57 @@ fn disks() -> [Expectation; 2] {
             },
         },
     ]
+}
+
+/// `smartd` reads every disk and changes none (roadmap M7.92): its line
+/// is the one of what reads alone. A disk atomos does not hold whole --
+/// another system's -- is given no self-test and has no setting changed.
+fn disks_only_read() -> Expectation {
+    Expectation {
+        // The line before roadmap M7.92 put back, and taken away again.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "cp {SMARTD_CONF} {SMARTD_CONF_KEPT} && echo {} > {SMARTD_CONF}",
+                quoted(SMARTD_TESTED_EVERY_DISK)
+            ),
+            mends: format!("cp {SMARTD_CONF_KEPT} {SMARTD_CONF} && rm {SMARTD_CONF_KEPT}"),
+        },
+        id: "health:disks_only_read".to_owned(),
+        level: Level::One,
+        origin: Origin::defaulted("health"),
+        // The line whole, on a line of its own: `-s`, `-o`, `-S` or `-e`
+        // added to it is another line, which this does not find. A line
+        // added beside it is not seen here: that no configuration writes
+        // one is the modules' test's (`no_machine_s_smartd_tests_or_sets_a_disk`).
+        check: Check::FileContains {
+            path: SMARTD_CONF.to_owned(),
+            needle: format!("\n{SMARTD_WATCHES}\n"),
+        },
+    }
+}
+
+/// The disks atomos holds whole given their self-test of `kind` on its
+/// schedule: its timer waiting (roadmap M7.92). On a virtual machine too,
+/// whose service the condition skips when it comes.
+fn self_tested(kind: &str) -> Expectation {
+    let timer = self_test_unit(kind).replace(".service", ".timer");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("systemctl stop {}", quoted(&timer)),
+            mends: format!("systemctl start {}", quoted(&timer)),
+        },
+        id: format!("health:held_disks_self_tested/{kind}"),
+        level: Level::Three,
+        origin: Origin::defaulted("health"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "systemctl".to_owned(),
+                "is-active".to_owned(),
+                "--quiet".to_owned(),
+                timer,
+            ],
+        },
+    }
 }
 
 /// `smartd` started where it would not have been, and failing as it starts:

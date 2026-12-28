@@ -543,12 +543,14 @@ pub fn beside() -> Vec<&'static Program> {
 /// configuration: the init, which the engine lays into every initramfs,
 /// the time service, whose module runs on every machine (decision 0207),
 /// atomos Setup's install program, which the setup module lays into every
-/// image (roadmap M8.29), and the power service, whose module runs on every
+/// image (roadmap M8.29), the power service, whose module runs on every
 /// machine too: power managed by what the hardware has, never by a
-/// machine's role (Q-631, decision 0202, roadmap M12.104).
+/// machine's role (Q-631, decision 0202, roadmap M12.104), and the
+/// self-test of the disks atomos holds whole, which the health module lays
+/// into every image (roadmap M7.92).
 #[must_use]
-pub fn every_image() -> [&'static Program; 4] {
-    [&INIT, &TIME, &SETUP, &POWER]
+pub fn every_image() -> [&'static Program; 5] {
+    [&INIT, &TIME, &SETUP, &POWER, &DISK_SELF_TEST]
 }
 
 #[cfg(test)]

@@ -6,10 +6,32 @@ The machine watches its own hardware ([health and long operation](../planning/he
 V5). A disk says long before it fails that it is failing — the sectors it
 moved aside, the reads it retried, the self-test it did not pass — and nobody
 reads those counts by hand. So on every image **`smartd` watches
-every disk that answers SMART**: SATA, SAS and NVMe. Each disk runs a short
-self-test every week and a long one every month. What it finds is in the
-journal, and a disk whose health fails is said at the journal's critical
-level.
+every disk that answers SMART**: SATA, SAS and NVMe -- it reads them, and
+changes none. **Each of the disks atomos holds whole runs a short self-test every
+week and an extended one every month**, started by `atomos-disk-self-test`, a
+program of atomos's (roadmap M7.92). What either finds is in the journal, and
+a disk whose health fails, or whose last self-test failed, is said at the
+journal's critical level.
+
+**A disk atomos does not hold whole is only read.** The disks atomos holds
+whole are the one it started from and the disks its pools' members are on,
+each found by its partitions' GUIDs -- never by a name or an order the kernel
+gives -- where every partition on the disk is one the installer recorded
+laying out: the record `EFI/atomos/laid.id` it writes beside the list of the
+pools' members on every disk's ESP (`atomos_pools::held`,
+`atomos_pools::laid`). Not a disk's partition types: another system laid out
+to the Discoverable Partitions Specification has atomos's types too. Nor
+the same set as a disk of the machine's own, which is a disk fixed in the
+machine (decision 0099): an external disk atomos runs from is held whole
+and none of the machine's own. A disk of another system, a disk put in, and
+a disk `atomos install --beside` shares with another system are read by
+`smartd` and nothing is started on them: no self-test, no setting. A machine
+whose ESP holds no record -- one installed before it, a virtual machine's --
+holds no disk whole: it gives no disk a self-test, and says so at each run,
+at the journal's warning level. On the test laptop, the one disk `smartd`
+found was another system's NVMe disk: the line every image had then
+scheduled a self-test for it every Sunday; smartmontools 7.4 runs none on an
+NVMe disk, so it went untested -- 7.5 would have run it.
 
 **On real hardware alone**, as the owner decided (round 15): Debian's unit
 skips a virtual machine, whose disks are the host's to watch, and that
@@ -86,7 +108,7 @@ its disk is failing is one nobody hears from until it has.
 
 | Target | What it writes |
 | --- | --- |
-| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `atomos-memory-errors.service` and its timer, enabled for `timers.target`; `/etc/systemd/system.conf.d/90-atomos-watchdog.conf`; `atomos-sensors.service`, enabled for `multi-user.target`; `/etc/systemd/pstore.conf.d/atomos.conf` |
+| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `/usr/lib/atomos/atomos-disk-self-test`, `atomos-disk-self-test-short.service` and `atomos-disk-self-test-extended.service` and their timers, enabled for `timers.target`; `atomos-memory-errors.service` and its timer, enabled for `timers.target`; `/etc/systemd/system.conf.d/90-atomos-watchdog.conf`; `atomos-sensors.service`, enabled for `multi-user.target`; `/etc/systemd/pstore.conf.d/atomos.conf` |
 
 ## Prerequisites
 
@@ -99,16 +121,51 @@ writes the drop-in (`systemd::harden`) and the link (`systemd::presets::enable`)
 **What `smartd` watches**, the whole of `/etc/smartd.conf`:
 
 ```text
-DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)
+DEVICESCAN -a -n standby,q
 ```
 
-Every disk it finds, all of SMART asked (`-a`); the disk's own collection of
-its figures, and their keeping, on (`-o on -S on`); a sleeping disk not woken,
-and that not said (`-n standby,q`); a short self-test every Sunday at three, a
-long one on the fifteenth at four (`-s`) — **away from the pools' scrub** at
-the month's turn ([`storage`](storage.md)): each reads a whole disk, and two at
-once would each take twice as long. No `-m`: there is no mail on the machine,
-and the journal is where everything goes.
+Every disk it finds, all of SMART asked (`-a`); a sleeping disk not woken,
+and that not said (`-n standby,q`). Nothing that changes a disk: the module
+writes the line from a closed list of what reads, so no configuration can
+give `smartd` a self-test (`-s`), the disk's off-line collection (`-o`), the
+keeping of its attributes (`-S`) or a setting (`-e`). `-o on` is gone for
+every disk, the held ones too: SMART's automatic off-line data collection is
+no command of any ATA standard -- SFF-8035i alone describes it, and a disk
+is free to ignore it -- and it does nothing for a disk that its self-tests
+do not. `-S on` goes on the same ground: it too is a setting written into
+the disk, and `smartd` reads a disk without it. No
+`-m`: there is no mail on the machine, and the journal is where everything
+goes.
+
+**The self-tests of the disks atomos holds whole**: `atomos-disk-self-test short`
+every Sunday at three, `atomos-disk-self-test extended` on the fifteenth at
+four -- **away from the pools' scrub** at the month's turn
+([`storage`](storage.md)): each reads a whole disk, and two at once would
+each take twice as long. Each a timer with `Persistent=yes`, which catches up
+at the next start on a test missed while the machine was off; both due at
+once, the short one is ordered after the extended one, finds it running and
+leaves it -- a week's short test is the smaller loss. For each held
+disk, by what it is: an ATA disk, on a SATA port or behind a USB bridge that
+speaks SAT, is asked through SAT's ATA PASS-THROUGH whether it is in standby
+-- answered without waking it -- and nothing more if so; then SMART's data,
+whether it can test itself, whether a test runs and how the last ended; then
+the self-test, in the disk's background. An NVMe namespace is asked through
+its controller's admin commands whether the controller can test itself, its
+Device Self-test log, then the test of the controller and its namespace. **A
+test that runs is never cut short**, no command wakes a sleeping disk, and
+**in doubt no test**: a disk that does not answer as its standard says is
+left alone, and that is said once at the journal's warning level, naming
+its kind -- `ATA` where libata says the disk is one, `SCSI` for any other of
+the kernel's `sd`, `NVMe` -- and its kernel's name, never its serial. A disk
+whose last self-test failed is said at the critical level, and the unit
+fails. Finding the held disks reads the partition table of every disk that
+has partitions, through the page cache, and the node of each held disk the
+program opens has its table read again through the node itself: a disk
+taken out and another put in under the same name and numbers holds other
+partitions, and is not handed a command. On a disk spun down that read may
+reach the medium and wake it, which no command of the program's does; a
+disk whose table cannot be read is said and left, and the others are found
+as they are.
 
 **A machine with no disk to watch keeps `smartd` waiting** (`-q never`, in
 `/etc/default/smartmontools`), rather than failing its unit: a machine of
@@ -125,9 +182,10 @@ A machine with no memory controller EDAC knows -- a virtual one -- has
 nothing to count, and passes.
 
 **Cost (3.4).** The self-tests are run by the disks themselves: a short one,
-a minute or two, every week; a long one, which reads the whole disk at the
-disk's own pace and yields to every request, every month. `smartd` itself
-asks each disk every half hour.
+a minute or two, every week; an extended one, which reads the whole disk at
+the disk's own pace and yields to every request, every month. Starting one
+is three or four commands to each held disk. `smartd` itself asks each disk
+every half hour.
 
 ## Declared ports
 
@@ -144,6 +202,19 @@ closed device policy — writes nothing, and opens only the local sockets the
 journal and systemd are told over. `systemd-analyze security` scores Debian's
 unit 9.4 and the confined one 2.2, held under 2.5 on the running machine
 (`hardening:confined/smartmontools.service`).
+
+`atomos-disk-self-test` runs as root of its own case (`DiskSelfTest`): the
+list of the pools' members and the record of the partitions laid out, on the
+ESP, and the disks' nodes are root's. It
+keeps `CAP_SYS_RAWIO`, which an ATA command passed through takes, and
+`CAP_SYS_ADMIN`, which NVMe's admin commands take, and nothing else of
+root's; it reaches the disks to read alone -- `block-sd r`, `block-virtblk r`,
+`block-blkext r` (an NVMe namespace's node) and `block-mmc r`, every kind a
+pool is found on, so that every disk's partition table is read -- which
+suffices, since a command passed through needs no node opened to write; no network, nothing writable.
+`systemd-analyze security` scores it 1.6, held under 1.9
+(`hardening:confined/atomos-disk-self-test-<kind>.service`). On a virtual
+machine its condition skips it, as `smartd`'s does.
 
 ## Cut to atomos
 
@@ -170,6 +241,10 @@ What was decided:
 | For | Decision | Why |
 | --- | --- | --- |
 | Security | Debian's unit under the baseline, `CAP_SYS_RAWIO` and `CAP_SYS_ADMIN` alone, the disks to read alone, nothing writable, `AF_UNIX` alone | Root with everything root has scores 9.4; what asking a disk takes scores 2.2 ([measurement 0079](../measurements/0079-smartd-confined.md)) |
+| Security | `smartd` reads every disk and changes none; the self-tests go to the disks atomos holds whole alone, by a program of atomos's | A disk atomos does not hold whole may be another system's: a self-test or a setting is that system's to give (roadmap M7.92, found on the test laptop) |
+| Security | Held whole by the installer's record of the partitions it laid out, not by their types; no record, no self-test | Another system laid out to the Discoverable Partitions Specification has atomos's types too; a GUID is the one thing no other system's partition has unless it was copied (the coordinator, 2026-12-27) |
+| Stability | `-o on -S on` gone | Each a setting written into the disk, which `smartd` reads without; SMART's automatic off-line collection is in no ATA standard besides (SFF-8035i alone describes it), and adds nothing to the self-tests |
+| Stability | A disk in standby gets no self-test that turn | Waking a disk spun down wears it more than a test put off a week costs |
 | Security | No `-m`, nothing mailed | No mail on the machine; a program that mails is one more thing a finding could be turned into |
 | Stability | `-n standby,q` | A disk spun down is not woken every half hour, which would wear it more than the check helps |
 | Stability | `-q never` | A machine with no disk that answers SMART keeps its unit running, not failed |
@@ -187,7 +262,15 @@ What was decided:
 ## Tests
 
 **Mechanism (L1).** The golden case `tests/golden/health/office-gateway.txt`
-holds every file and link the module writes. `tests/health.rs` runs the
+holds every file and link the module writes. `tests/health.rs` holds
+`smartd`'s line to the one of what reads, on every example machine, and the
+self-tests' units to their schedule and their confinement;
+`atomos-disk-self-test`'s own tests hand fake ATA and NVMe disks every
+answer a standard gives -- in standby, testing, failed, unable, silent --
+and a node whose table is another disk's; `atomos-pools`' tests lay out
+machines whose disks' names and order change, shared with another system
+-- of atomos's very partition types too -- listed otherwise than found, or
+without the record. `tests/health.rs` runs the
 sensors' script over a tree laid out as `hwmon`: a processor past its critical
 mark and a fan's alarm said critical, each by its device; a memory module's
 latched high-mark alarm said as a warning; nothing at all said within every
@@ -205,6 +288,9 @@ and under the drop-in: over the ceiling bare, under it confined.
 | Claim | What it asks | Breaker |
 | --- | --- | --- |
 | `health:disks_watched` | On a virtual machine, `smartd` skipped by its unit's condition and not running; anywhere else running, and every disk `smartctl --scan` finds said by its current run as taken into its list | a drop-in that clears the condition and makes the start fail, taken away and `smartd` started again |
+| `health:disks_only_read` | `/etc/smartd.conf` is the line of what reads alone | the line before roadmap M7.92 put back -- with `-o on -S on` and `-s` -- and the kept line written again |
+| `health:held_disks_self_tested/short`, `/extended` | `atomos-disk-self-test-<kind>.timer` active | stopping it |
+| `hardening:confined/atomos-disk-self-test-short.service`, `-extended.service` | `systemd-analyze security` under 1.9, though nothing started it: systemd measures a unit it loaded | a drop-in that lifts its confinement |
 | `health:disks_healthy` | No disk `smartctl` finds says it is failing, or a figure of it past its maker's threshold | none: each disk's own verdict on itself |
 | `hardening:confined/smartmontools.service` | `systemd-analyze security` under 2.5 | the drop-in lifted |
 | `health:memory_errors_watched` | `atomos-memory-errors.timer` active | stopping it |
@@ -227,6 +313,22 @@ QEMU emulates it, and Intel's 6300ESB watchdog, which systemd keeps. `smartd` ta
 which the test reads off the console, and every claim holds; the breaking run
 breaks `health:disks_watched` and mends it. Every other acceptance test is a
 virtual machine, where the claim holds as `smartd` skipped.
+
+**Scenario (L4), the disks atomos holds whole alone**
+(`pools::the_disks_atomos_holds_whole_alone_are_given_their_self_test_whatever_their_names`,
+in `crates/atomos-cli/tests/qemu/pools.rs`): a machine installed on a mirror
+of a SATA and an NVMe disk, its boot disk carrying the record as the
+installer writes it, two disks of another system's beside them -- one SATA,
+one NVMe, as the test laptop's -- started on a bench twice, the SATA disks
+on their ports the other way round the second time. Each time both timers
+are started with their records set back, as a start after both their times
+finds them, and their services run the extended test first and the short
+one after it: each given to the SATA member, whichever name it has, and the
+NVMe member asked; neither other system's disk is named, the SATA one's
+self-test log reads the same after as before, and `smartd`, started again,
+takes both into its list. QEMU traces every administrative command an NVMe
+controller is given meanwhile (`pci_nvme_admin_cmd`): each is an Identify
+(06h) or a Get Log Page (02h), the other system's controller's too.
 
 **Scenario (L4), a kernel that panics**
 (`crashed::a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_is_off`,
@@ -280,6 +382,38 @@ watched.
 
 **A virtual machine handed a real disk** — passed through — is not watched
 either: the decision is the host's.
+
+**`smartd` still enables SMART on every ATA disk it takes into its list**: at
+its start it sends SMART ENABLE OPERATIONS to each, which no directive turns
+off (smartmontools 7.4, `smartd.cpp`), a setting on another system's disk
+too. Open, carried by roadmap M7.92 to the brief 41-smartdout, which takes
+`smartd` out.
+
+**A disk behind a USB bridge `smartd` does not know is not watched.**
+`DEVICESCAN` asks smartmontools' drive database for the bridge's USB
+identifiers and skips a disk whose bridge it does not know, saying nothing
+(`os_linux.cpp`, `get_usb_dev_type_by_id`); the external disk on the test
+laptop was such a one. Not its confinement: the disk's node opens to read.
+`atomos-disk-self-test` asks such a disk through SAT all the same, where
+atomos holds it whole and the bridge speaks SAT. Its watching is open,
+carried by roadmap M7.92 to the brief 41-smartdout.
+
+**A held disk asleep at its timer's minute is not tested that turn**, and
+one asleep at every turn -- a disk that spins down when idle, on a machine
+that idles on Sunday at three -- is never tested: the program asks whether
+it is in standby without waking it, says at the journal's info level that
+its test waits for the next turn, and stops. A look as often as every few
+minutes that starts a test due by the disk's own self-test log while the
+disk is awake, and never wakes or keeps one awake, is roadmap M7.105.
+
+**smartmontools 7.4 runs no self-test on an NVMe disk** -- `-s` is ATA's and
+SCSI's alone there (`smartd.cpp`: `DoATASelfTest`, `DoSCSISelfTest`, no
+NVMe path); 7.5 added it ("smartd: NVMe self-test support", its NEWS).
+Every image carries Debian's 7.4 -- its `smartd` says `smartd 7.4
+2023-08-01 r5530` as it starts -- though atomos's recipes build 7.5. The line
+before scheduled a self-test for every NVMe disk, and 7.4 left each
+untested: the test laptop's other system's NVMe disk held in its self-test
+log its maker's test alone, at hour 0. With 7.5 the line would have run it.
 
 ## Example
 

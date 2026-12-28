@@ -277,6 +277,58 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
     assert!(!read.partitions.contains(&guid(2).bytes()));
 }
 
+// Requirement: the record on every ESP names every partition the
+// installer laid out on every disk, and no other, as the machine reads it
+// (roadmap M7.92; the review's finding 6: a disk is held whole by the
+// partitions atomos laid out, never by their types). Technique: example --
+// two disks laid out, each read back off what was written. Oracle: the
+// tables as written, read back by the image reader, and the record read as
+// `atomos_pools::laid` reads it.
+#[test]
+fn the_record_names_every_partition_laid_out_on_every_disk() {
+    let uki = vec![0xAB; 4096];
+    let layout = |disk: u8, esp: u8| Layout {
+        sector: Size::Bytes512,
+        guid: guid(disk),
+        esp: guid(esp),
+        uki: &uki,
+        beside: &[],
+        system: None,
+        data: two_pools()
+            .into_iter()
+            .map(|mut data| {
+                data.guid = guid(esp + data.guid.bytes()[15]);
+                data
+            })
+            .collect(),
+        whole: None,
+    };
+    let layouts = [layout(10, 20), layout(30, 40)];
+    let mut tables = Vec::new();
+    for layout in &layouts {
+        let mut written = Vec::new();
+        disk::write(layout, &mut written).expect("written");
+        let read = atomos_image::read::from_reader(
+            std::io::Cursor::new(&written),
+            written.len() as u64,
+            std::path::Path::new("disk.qcow2"),
+        )
+        .expect("read back");
+        tables.extend(read.partitions);
+    }
+    assert_eq!(tables.len(), 14, "{tables:?}");
+    let record = disk::laid_list(&layouts);
+    assert_eq!(atomos_pools::laid::read(&record), Ok(tables));
+    assert_eq!(disk::laid_list(&[]), "");
+    assert_eq!(disk::LAID_FILE, "EFI/ATOMOS/LAID.ID");
+    assert!(
+        atomos_pools::laid::FILE
+            .to_ascii_uppercase()
+            .ends_with(disk::LAID_FILE),
+        "the machine reads the record where the installer writes it"
+    );
+}
+
 #[test]
 fn a_disk_of_a_pool_beside_the_one_that_boots_is_one_marked_member_and_nothing_else() {
     // Q-370: from the first mebibyte to the backup table, its type and name
