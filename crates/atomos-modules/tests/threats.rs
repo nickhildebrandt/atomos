@@ -18,7 +18,7 @@ use atomos_modulekit::written::Written;
 use atomos_modules::threats::Threats;
 
 use common::files::text;
-use common::oracle::{contained, laid_out, scratch};
+use common::oracle::{contained, laid_out, program_laid, scratch};
 use common::sandboxes::Nothing;
 use common::{build_config, of_a_project, on};
 
@@ -817,6 +817,9 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
     laid_out(&image, &["etc/unbound/"], at);
     stood_in(at);
     kept_zones(at);
+    // The breaker tells the resolver's view through the test daemon, as on
+    // the machine.
+    program_laid(at, &atomos_programs::TESTD);
     let script = format!(
         "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/var/lib /var/lib\n\
          echo checked=$(unbound-checkconf 2>&1 | grep -c ' error: ')\n{ASKED}\
@@ -857,7 +860,7 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
          unbound-control stop >/dev/null",
         at = at.display()
     );
-    let (ran, said) = contained(&[], &script);
+    let (ran, said) = contained(&[at], &script);
     let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
     assert!(ran, "{said}");
     assert_eq!(
