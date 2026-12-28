@@ -10,7 +10,7 @@ scan becomes part of this step) · **Amends:** [decision
 §6a, §12c, §13 · **Amended by:**
 [0276](0276-conflicts-one-judgement-over-claimed-objects.md) (2026-12-22,
 CD-F7): its hand list "provided by atomos" replaced by the derivation of
-claims
+claims; [0416](0416-no-firmware-updates-before-1-0.md) (2026-12-28: no firmware before 1.0)
 
 **Amended 2026-12-25** (block advisorystep, roadmap M4.82; implementation
 details within this decision, Q-479, Q-338 and Q-567): **the step is
@@ -121,7 +121,10 @@ project and only the check reruns; the image is not built again.
 of Debian's packages -- source packages, `Built-Using`, the tracker
 deciding and OSV adding -- becomes the step's Debian part; there is no
 separate scan step besides it. Roadmap M4.4 (container images, RustSec,
-firmware) is read as part of this step.
+firmware) is read as part of this step. *Amended 2026-12-28* ([decision
+0416](0416-no-firmware-updates-before-1-0.md); D-20261228-0320-2): firmware is not
+read before 1.0; the step claims nothing about a newer or an unsafe
+firmware.
 
 **CISA's catalogue of known exploited vulnerabilities (KEV) stays.** The
 owner accepted the fleet research's part 4 by voice in the night of
