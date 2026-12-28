@@ -26,7 +26,7 @@ source:
   sha256: 566d09a10498c2e60e395b34918272451fc07b49ddf3dddc2f86f9673c7340ab
   size: 783303
   revision: 7543011913203918f19d4049d8cc58ab42d67605
-  date: 2026-12-10T20:42:59Z
+  date: "2026-12-10T20:42:59Z"
   unsigned:
     reason: "k3s signs no tag, commit or file of a release: its tag v1.37.4+k3s1 is a lightweight one on an unsigned commit, and the release lists only checksums of its own binaries, beside them"
     announced: https://github.com/k3s-io/k3s/releases/tag/v1.37.4+k3s1
