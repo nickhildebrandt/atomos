@@ -50,7 +50,7 @@ use atomos_journal::accepting::Backoff;
 use atomos_journal::message::location::{
     LOCATION_CALLER_REFUSED, LOCATION_LOOKUP_FAILED, LOCATION_LOOKUP_WITHOUT_SERVICE,
     LOCATION_OFFSET_DRAWN_AFRESH, LOCATION_SERVICE_NOT_STARTED, LOCATION_SERVICE_STARTED,
-    LOCATION_SERVICE_STOPPED, LOCATION_SESSION_STARTED, LOCATION_SESSION_UNMEASURED,
+    LOCATION_SERVICE_STOPPED, LOCATION_SESSION_STARTED,
 };
 use atomos_secret::SecretString;
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -62,10 +62,10 @@ use atomos_varlink::message::{Message, Reply};
 use atomos_varlink::service::{Failure, Info};
 
 use crate::coarsening::Offset;
-use crate::interface::{self, LONGEST, NO_SOURCE, Request, TOO_MANY};
+use crate::interface::{self, LONGEST, Request, TOO_MANY};
 use crate::lookup::Answer;
 use crate::ranking::Ask;
-use crate::service::{Out, Outcome, Service, Unwatched};
+use crate::service::{Full, Out, Outcome, Service};
 use crate::settings::{Caller, Method};
 
 /// How long the service waits for a connection before it ends.
@@ -230,32 +230,30 @@ pub fn run(
             return 1;
         }
     };
-    let mut look: Option<Look> = None;
-    if let Some(lookup) = &settings.lookup {
-        let key = if lookup.service.keyed() {
-            match credential(places.credentials.as_deref()) {
-                Ok(key) => Some(key),
-                Err(unkeyed) => {
-                    journal.say(
-                        Priority::Error,
-                        &LOCATION_SERVICE_NOT_STARTED,
-                        said(&unkeyed),
-                    );
-                    return 1;
-                }
+    let lookup = &settings.lookup;
+    let key = if lookup.service.keyed() {
+        match credential(places.credentials.as_deref()) {
+            Ok(key) => Some(key),
+            Err(unkeyed) => {
+                journal.say(
+                    Priority::Error,
+                    &LOCATION_SERVICE_NOT_STARTED,
+                    said(&unkeyed),
+                );
+                return 1;
             }
-        } else {
-            None
-        };
-        let client =
-            atomos_https::Client::new(atomos_http_agent::policy::LOCATION).reaching(&lookup.url);
-        let asker = crate::asking::Asker::new(
-            client,
-            &lookup.url,
-            key.as_ref().map(SecretString::expose_secret),
-        );
-        look = Some(Arc::new(move |body: &[u8]| asker.ask(body)));
-    }
+        }
+    } else {
+        None
+    };
+    let client =
+        atomos_https::Client::new(atomos_http_agent::policy::LOCATION).reaching(&lookup.url);
+    let asker = crate::asking::Asker::new(
+        client,
+        &lookup.url,
+        key.as_ref().map(SecretString::expose_secret),
+    );
+    let look: Look = Arc::new(move |body: &[u8]| asker.ask(body));
     let offset = match kept_offset(&places.offset, hour_of(SystemTime::now()), journal) {
         Ok(offset) => offset,
         Err(error) => {
@@ -275,12 +273,12 @@ pub fn run(
     journal.say(Priority::Info, &LOCATION_SERVICE_STARTED, settings.said());
     let running = Running {
         offset: places.offset.clone(),
-        look,
+        look: Some(look),
         idle,
         callers: settings.callers.clone(),
         peers: places.peers.clone(),
     };
-    serve(&listener, Service::new(settings, offset), &running, journal)
+    serve(&listener, Service::new(offset), &running, journal)
 }
 
 /// A lookup: the request's body in, the service's answer out.
@@ -374,7 +372,8 @@ struct Held {
 pub struct Running {
     /// Where the offset is kept.
     pub offset: PathBuf,
-    /// The lookup, where the project chose a service.
+    /// The lookup of the service the settings name: the program's always;
+    /// a loop a test starts may run without one, and finds nothing.
     pub look: Option<Look>,
     /// How long it waits for a connection before it ends.
     pub idle: Duration,
@@ -458,9 +457,6 @@ fn served(
     let mut held: BTreeMap<u64, Held> = BTreeMap::new();
     let mut next = 0_u64;
     let mut accepting = Accepting::default();
-    // The sessions refused as nothing measures the position: said at the
-    // first, the second, the fourth and on, as refused connections are.
-    let mut unmeasured = 0_u64;
     let mut last = Instant::now();
     loop {
         let now = Instant::now();
@@ -515,8 +511,7 @@ fn served(
             );
         }
         held.retain(|id, connection| {
-            let kept = !readable.contains(id)
-                || read(*id, connection, (&mut service, &mut unmeasured), journal);
+            let kept = !readable.contains(id) || read(*id, connection, &mut service, journal);
             if !kept {
                 service.ended(*id);
             }
@@ -597,9 +592,9 @@ fn act(
         }
         Out::Ask(ask, body) => {
             let Some(look) = running.look.clone() else {
-                // `Service::watch` refuses every session where no service
-                // is chosen (`Unwatched::NoSource`), so nothing is asked
-                // there; and the program is told a service where one is.
+                // The program is always told the service its settings
+                // name (`Settings::lookup`, which every file writes); a
+                // loop started without one -- a test's -- finds nothing.
                 journal.say(
                     Priority::Error,
                     &LOCATION_LOOKUP_WITHOUT_SERVICE,
@@ -804,13 +799,11 @@ fn send(connection: &mut Held, mut reply: Reply, continues: bool) {
     connection.connection.send(&reply.json(), Vec::new());
 }
 
-/// What `connection` sent, read and answered: whether it is kept; each
-/// session refused as nothing measures the position counted in
-/// `unmeasured`, and said at the first, the second, the fourth and on.
+/// What `connection` sent, read and answered: whether it is kept.
 fn read(
     id: u64,
     connection: &mut Held,
-    (service, unmeasured): (&mut Service, &mut u64),
+    service: &mut Service,
     journal: &mut dyn atomos_journal::Journal,
 ) -> bool {
     match connection.connection.fill() {
@@ -856,22 +849,7 @@ fn read(
                             );
                             continue;
                         }
-                        Err(Unwatched::NoSource) => {
-                            *unmeasured = unmeasured.saturating_add(1);
-                            if unmeasured.is_power_of_two() {
-                                journal.say(
-                                    Priority::Info,
-                                    &LOCATION_SESSION_UNMEASURED,
-                                    format_args!(
-                                        "a session is refused, {unmeasured} so far: \
-                                         {application} asks where the machine is, and nothing \
-                                         measures it: the project chose no lookup service"
-                                    ),
-                                );
-                            }
-                            Reply::failed(NO_SOURCE, atomos_json::Map::new())
-                        }
-                        Err(Unwatched::Full(_)) => Reply::failed(TOO_MANY, atomos_json::Map::new()),
+                        Err(Full(_)) => Reply::failed(TOO_MANY, atomos_json::Map::new()),
                     }
                 }
                 Ok(Request::Uses) => match service.listen(id, connection.person) {
