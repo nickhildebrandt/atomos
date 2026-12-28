@@ -19,7 +19,9 @@
 //! is made there. A token is the process's ID and 64 random bits, made
 //! with the mark that holds it, which no other mark has: two processes --
 //! of one cache or of two, in one PID namespace or in two -- never share
-//! one.
+//! one. A folder's entry in a mark is written by [`mark_entry`] and a mark
+//! read by [`mark_folders`] alone (C-FORMATS-1), a pure function fuzzed as
+//! `list_register_mark`.
 //!
 //! A mark is held under a lock (`flock(2)`, [`Locked`]) for as long as its
 //! holder lives: the kernel lets the lock go the moment the process ends,
@@ -156,8 +158,10 @@ impl Register {
     ///
     /// # Errors
     ///
-    /// What the system says where the mark cannot be made or written: the
-    /// caller makes its partial file [`unrecorded`] then.
+    /// What the system says where the mark cannot be made or written, and
+    /// `InvalidInput` where the folder's path holds a NUL, which no entry of
+    /// a mark carries ([`mark_entry`]): the caller makes its partial file
+    /// [`unrecorded`] then.
     pub fn marked(&self, folder: &Path) -> Result<String, io::Error> {
         let folder = std::path::absolute(folder)?;
         let mut mark = self.mark.lock().unwrap_or_else(PoisonError::into_inner);
@@ -166,11 +170,7 @@ impl Register {
             empty => empty.insert(self.made()?),
         };
         if !mark.folders.contains(&folder) {
-            // Between two NULs: one cut short by a full disk is a name of
-            // its own, never the start of the next.
-            let mut listed = vec![0];
-            listed.extend_from_slice(folder.as_os_str().as_bytes());
-            listed.push(0);
+            let listed = mark_entry(&folder).ok_or(io::ErrorKind::InvalidInput)?;
             let mut file = mark.held.file();
             file.write_all(&listed)?;
             mark.folders.insert(folder);
@@ -316,13 +316,56 @@ fn sweep_mark(held: &Locked, token: &str, removed: &mut Vec<PathBuf>) -> Result<
     let mut listed = Vec::new();
     let mut file = held.file();
     file.read_to_end(&mut listed)?;
-    for folder in listed
-        .split(|byte| *byte == 0)
-        .filter(|folder| !folder.is_empty())
-    {
-        sweep_folder(Path::new(OsStr::from_bytes(folder)), token, removed);
+    for folder in mark_folders(&listed) {
+        sweep_folder(&folder, token, removed);
     }
     Ok(())
+}
+
+/// One folder's entry in a mark, which [`Register::marked`] appends to it:
+/// a NUL, the bytes of `folder`'s absolute path, and a NUL. Between two
+/// NULs, so that an entry a full disk cut short and the next one after it
+/// are two names, never one. Nothing where `folder` is not absolute or
+/// holds a NUL: no entry could carry it, and [`mark_folders`] would read
+/// it as none, or as two.
+#[must_use]
+pub fn mark_entry(folder: &Path) -> Option<Vec<u8>> {
+    let path = folder.as_os_str().as_bytes();
+    if !folder.is_absolute() || path.contains(&0) {
+        return None;
+    }
+    let mut entry = Vec::with_capacity(path.len() + 2);
+    entry.push(0);
+    entry.extend_from_slice(path);
+    entry.push(0);
+    Some(entry)
+}
+
+/// The folders the mark `mark` lists, in the order they were written: every
+/// run of bytes between two NULs that is an absolute path. A pure function,
+/// the one reader of a mark, which [`mark_entry`] writes the entries of.
+///
+/// - A run that is empty -- between the NUL that ends one entry and the NUL
+///   that starts the next -- is no folder.
+/// - A run that an entry cut short by a full disk left, and the next
+///   entry's first NUL ended, is a folder of its own -- a path that may
+///   name no folder, never the start of the next entry's.
+/// - The bytes after the last NUL end no entry, a write cut short, and are
+///   not read; nor are those before the first, which no writer puts there.
+/// - A run that is no absolute path is not read: the writer writes none,
+///   and a relative one would be swept in the working directory.
+#[must_use]
+pub fn mark_folders(mark: &[u8]) -> Vec<PathBuf> {
+    let Some(last) = mark.iter().rposition(|&byte| byte == 0) else {
+        return Vec::new();
+    };
+    mark[..last]
+        .split(|&byte| byte == 0)
+        .skip(1)
+        .map(|run| Path::new(OsStr::from_bytes(run)))
+        .filter(|folder| folder.is_absolute())
+        .map(Path::to_path_buf)
+        .collect()
 }
 
 /// Removes in `folder` every name of a partial file of `token`: a link
@@ -364,10 +407,15 @@ fn is_token(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
     use std::fs;
+    use std::io;
+    use std::os::unix::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
 
-    use super::{Partial, Register, is_token, living, unrecorded};
+    use atomos_testkit::golden;
+
+    use super::{Partial, Register, is_token, living, mark_entry, mark_folders, unrecorded};
 
     /// A dead holder's token.
     const DEAD: &str = "7.00000000000000a1";
@@ -620,6 +668,125 @@ mod tests {
         }
         assert_eq!(unrecorded(), format!("u{}", std::process::id()));
         assert!(!is_token(&unrecorded()));
+    }
+
+    /// The path of `bytes`.
+    fn path(bytes: &[u8]) -> PathBuf {
+        PathBuf::from(OsStr::from_bytes(bytes))
+    }
+
+    /// The entry of the folder at `bytes`, which is written.
+    fn entry(bytes: &[u8]) -> Vec<u8> {
+        mark_entry(&path(bytes))
+            .unwrap_or_else(|| panic!("{} is written", String::from_utf8_lossy(bytes)))
+    }
+
+    /// Technique: equivalence partitioning -- entries whole, one a full
+    /// disk cut short before the next, bytes after the last NUL and before
+    /// the first, a relative run, empty runs, a path of no UTF-8 and one
+    /// folder twice. Oracle: specification -- every absolute run between
+    /// two NULs, in order, and nothing else.
+    #[test]
+    fn a_mark_lists_every_absolute_run_between_two_nuls_in_order() {
+        for (mark, folders) in [
+            (&b""[..], Vec::new()),
+            (&b"\0/a\0"[..], vec![path(b"/a")]),
+            (&b"\0/a\0\0/b\0"[..], vec![path(b"/a"), path(b"/b")]),
+            (&b"\0/a/b\0/c\0"[..], vec![path(b"/a/b"), path(b"/c")]),
+            (&b"\0/a\0\0/b"[..], vec![path(b"/a")]),
+            (&b"\0/a"[..], Vec::new()),
+            (&b"/x\0/a\0"[..], vec![path(b"/a")]),
+            (&b"\0relative\0\0/a\0"[..], vec![path(b"/a")]),
+            (&b"\0\0\0"[..], Vec::new()),
+            (&b"\0/caf\xe9\0"[..], vec![path(b"/caf\xe9")]),
+            (&b"\0/a\0\0/a\0"[..], vec![path(b"/a"), path(b"/a")]),
+        ] {
+            assert_eq!(mark_folders(mark), folders, "{mark:?}");
+        }
+    }
+
+    /// Technique: equivalence partitioning and boundary value -- an
+    /// absolute path, the root, a relative path, no path, and a path that
+    /// holds a NUL. Oracle: specification -- an absolute path between two
+    /// NULs, and nothing an entry could not carry back.
+    #[test]
+    fn a_folder_s_entry_is_its_absolute_path_between_two_nuls_and_no_other_is_written() {
+        assert_eq!(mark_entry(Path::new("/a/b")), Some(b"\0/a/b\0".to_vec()));
+        assert_eq!(mark_entry(Path::new("/")), Some(b"\0/\0".to_vec()));
+        for unwritten in [&b"relative"[..], &b""[..], &b"/a\0b"[..]] {
+            assert_eq!(mark_entry(&path(unwritten)), None, "{unwritten:?}");
+        }
+        let folder = scratch();
+        let refused = Register::at(folder.path().join("register"))
+            .marked(&path(b"/a\0b"))
+            .err()
+            .map(|error| error.kind());
+        assert_eq!(refused, Some(io::ErrorKind::InvalidInput));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Technique: property -- any absolute paths of any bytes but NUL,
+        /// their entries written in order, and every proper prefix of the
+        /// mark. Oracle: the reader and the writer held to each other: the
+        /// mark reads back as the folders written, and a mark cut short
+        /// lists the folders whose entries are whole in it, the first ones,
+        /// and never another.
+        #[test]
+        fn a_mark_written_reads_back_and_each_cut_lists_the_entries_whole_in_it(
+            names in proptest::collection::vec(proptest::collection::vec(1_u8..=255, 0..12), 0..6),
+        ) {
+            let folders: Vec<PathBuf> = names
+                .iter()
+                .map(|name| path(&[&b"/"[..], name.as_slice()].concat()))
+                .collect();
+            let entries: Vec<Vec<u8>> = folders
+                .iter()
+                .map(|folder| entry(folder.as_os_str().as_bytes()))
+                .collect();
+            let mark = entries.concat();
+            proptest::prop_assert_eq!(mark_folders(&mark), folders.clone());
+            let ends: Vec<usize> = entries
+                .iter()
+                .scan(0, |end, one| {
+                    *end += one.len();
+                    Some(*end)
+                })
+                .collect();
+            for end in 0..mark.len() {
+                let whole = ends.iter().filter(|&&ended| ended <= end).count();
+                proptest::prop_assert_eq!(mark_folders(&mark[..end]), folders[..whole].to_vec());
+            }
+        }
+    }
+
+    /// The seeds of the fuzz target `list_register_mark`, each held to its
+    /// file of the corpus; `ATOMOS_BLESS=1` writes them again. Technique:
+    /// golden -- the corpus's files. Oracle: the writer, [`mark_entry`] --
+    /// a mark of one folder and of two, a path of no UTF-8, the root, a
+    /// mark cut within its second entry, and one whose first entry a full
+    /// disk cut short before the next was written.
+    #[test]
+    fn the_register_mark_s_seeds_are_what_its_writer_writes() {
+        let downloads = entry(b"/home/person/Downloads");
+        let stick = entry(b"/media/person/STICK/photos");
+        let two = [downloads.clone(), stick.clone()].concat();
+        let seeds = [
+            ("one-folder", downloads.clone()),
+            ("two-folders", two.clone()),
+            ("no-utf-8", entry(b"/home/person/caf\xe9 \xff")),
+            ("root", entry(b"/")),
+            ("cut-in-the-second", two[..downloads.len() + 8].to_vec()),
+            (
+                "cut-then-the-next",
+                [&downloads[..downloads.len() - 4], &stick[..]].concat(),
+            ),
+        ];
+        let corpus =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/list_register_mark");
+        for (file, seed) in &seeds {
+            golden::held(corpus.join(file), seed);
+        }
     }
 
     #[test]
