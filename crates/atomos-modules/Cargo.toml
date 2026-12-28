@@ -337,11 +337,12 @@ atomos-network-manager = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# How the machine finds a pool's member by its partition's name, held to
+# the image crate's and the configuration's names for it.
+atomos-pool-members = { workspace = true }
 # What the program that writes the ARC's most decides, of the share the
 # storage module carries, whose own reader and parameter are what the module
-# writes: the two held together, as the dyndns module's are; and how the
-# machine finds a pool's member by its partition's name, held to the image
-# crate's and the configuration's names for it.
+# writes: the two held together, as the dyndns module's are.
 atomos-pools-model = { workspace = true }
 # The power service, whose socket and knobs the sleep module's units
 # of it name: held together with the program's own places without the build

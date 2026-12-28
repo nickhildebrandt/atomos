@@ -2098,6 +2098,11 @@ at the rates that measurement assumes.
 | crates/atomos-pooler/src/engine/ | critical | [0158](../decisions/0158-the-postgresql-pooler.md) | lends a server connection a transaction at a time and routes its answers, so an error hands one session another's rows or transaction |
 | crates/atomos-pooler/src/fence.rs | critical | [0158](../decisions/0158-the-postgresql-pooler.md) | resolves whether a commit in flight at a failover committed, so an error reports a lost transaction committed or replays a committed one |
 | crates/atomos-pooler/src/lib.rs | major | [0158](../decisions/0158-the-postgresql-pooler.md) | declares the modules |
+| crates/atomos-pool-members/ | critical | Q-370 | which partitions are a pool's members, as atomos marks and lists them; every module of it is critical and named below |
+| crates/atomos-pool-members/src/lib.rs | critical | Q-370 | the member type, a member's name read back as its pool and number, and where the machine shows its disks, so an error takes another partition for a member or reads another machine's disks |
+| crates/atomos-pool-members/src/members.rs | critical | Q-370 | the partitions the machine may create pools on, listed on the ESP, so an error lets the machine create a pool on a disk nobody marked |
+| crates/atomos-pool-members/src/tables.rs | critical | Q-370 | reads each partition's GPT entry, so an error takes another partition for a member |
+| crates/atomos-pool-members/src/tests.rs | minor | Q-370 | the tests of a member's names and of each partition's entry, which no image carries: an error fails a test, never a disk |
 | crates/atomos-pools-model/ | major | Q-370; [0054](../decisions/0054-zfs-the-one-filesystem.md) | decides what each act of a pool does, without ZFS; the modules that decide over a disk's data are critical and named below |
 | crates/atomos-pools-model/src/acts/ | critical | Q-370; [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-ZFS-9; REQ-ZFS-10 | reads each act's words and decides of ZFS's answers, so an error imports a pool of another host or GUID, or says a failing pool healthy |
 | crates/atomos-pools-model/src/arc.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); M19.21 | the ARC's most, its share of the memory, written at every start; a wrong share starves services, visibly |
@@ -2106,10 +2111,8 @@ at the rates that measurement assumes.
 | crates/atomos-pools-model/src/datasets/ | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-ZFS-20 | reads and writes the pool's record of the datasets it was given and decides which one is made, so an error makes a lost dataset again, empty, and starts its service on nothing |
 | crates/atomos-pools-model/src/labels.rs | critical | Q-370 | reads ZFS's four labels on a member, so an error overwrites a pool that holds data |
 | crates/atomos-pools-model/src/lib.rs | critical | Q-370 | decides whether a pool is created on its members and how its members are laid out, so an error destroys the data on a disk |
-| crates/atomos-pools-model/src/members.rs | critical | Q-370 | the partitions the machine may create pools on, listed on the ESP, so an error lets the machine create a pool on a disk nobody marked |
 | crates/atomos-pools-model/src/record.rs | critical | Q-370 | keeps each pool's GUID on the ESP so that the import takes that pool and no other, so an error imports a stranger's pool of the same name |
 | crates/atomos-pools-model/src/signatures.rs | critical | Q-370 | finds a file system, encrypted volume, RAID member or table on a member, so an error overwrites another format's data |
-| crates/atomos-pools-model/src/tables.rs | critical | Q-370 | reads each partition's GPT entry, so an error takes another partition for a member |
 | crates/atomos-pools-model/src/tests.rs | minor | Q-370 | the tests of what the program reads and decides, without ZFS, which no image carries: an error fails a test, never a disk |
 | crates/atomos-pools/ | major | Q-370; [0054](../decisions/0054-zfs-the-one-filesystem.md) | the program every unit of a pool runs, its acts done through ZFS's libraries; every module of it is critical and named below |
 | crates/atomos-pools/src/acted/ | critical | Q-370; [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-ZFS-9; REQ-ZFS-10 | does each act through libzfs -- creates, imports, loads keys, reserves, looks after -- so an error creates over a disk, forces a pool or imports a stranger's |
