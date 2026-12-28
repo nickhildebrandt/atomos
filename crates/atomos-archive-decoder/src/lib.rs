@@ -2,8 +2,12 @@
 
 //! Each compression a stream is read in, decoded by Debian's library of it
 //! ([decision 0039](../../../docs/decisions/0039-linked-against-debian.md)):
-//! gzip, zlib and raw deflate by zlib, xz and lzma by liblzma, Zstandard by
-//! libzstd, bzip2 by libbz2 -- every decoder of atomos, each within
+//! gzip, zlib and raw deflate by zlib; xz and lzma by liblzma, and raw LZMA
+//! and LZMA2 chains under Delta and the eight branch converters (x86,
+//! PowerPC, IA-64, ARM, ARM-Thumb, ARM64, SPARC, RISC-V) by liblzma's raw
+//! filters ([`Raw`], [`Filter`], [`Architecture`]) -- the one
+//! implementation of each for atomos, as 7z's folders use them; Zstandard
+//! by libzstd, bzip2 by libbz2 -- every decoder of atomos, each within
 //! [`Bounds`] and nothing that encodes.
 //!
 //! A decoder of a stream from outside is the shortest way from a few bytes
@@ -91,14 +95,21 @@ pub enum Encoding {
     Zstd,
     /// bzip2 (`Bzip2`, with the feature `bzip2`).
     Bzip2,
+    /// A raw LZMA stream under its filters ([`Raw`] of [`Coder::Lzma`]).
+    RawLzma,
+    /// A raw LZMA2 stream under its filters ([`Raw`] of
+    /// [`Coder::Lzma2`]).
+    RawLzma2,
 }
 
 impl Encoding {
     /// The memory the format takes whatever the stream says: below it, no
-    /// stream of the format decodes.
-    fn least_memory(self) -> u64 {
+    /// stream of the format decodes. For deflate's framings and bzip2 it is
+    /// the most too, which no stream raises; the others name theirs.
+    #[must_use]
+    pub fn least_memory(self) -> u64 {
         match self {
-            Self::Plain | Self::Xz | Self::Lzma => 0,
+            Self::Plain | Self::Xz | Self::Lzma | Self::RawLzma | Self::RawLzma2 => 0,
             Self::Gzip | Self::Zlib | Self::Deflate => DEFLATE_MEMORY,
             Self::Zstd => ZSTD_SMALLEST_WINDOW,
             Self::Bzip2 => BZIP2_MEMORY,
@@ -118,6 +129,8 @@ impl fmt::Display for Encoding {
             Self::Lzma => "lzma",
             Self::Zstd => "Zstandard",
             Self::Bzip2 => "bzip2",
+            Self::RawLzma => "raw LZMA",
+            Self::RawLzma2 => "raw LZMA2",
         })
     }
 }
@@ -222,10 +235,10 @@ impl From<Error> for io::Error {
 }
 
 /// A format a [`Decoder`] reads: [`Plain`], [`Gzip`], [`Zlib`],
-/// [`Deflate`], [`Xz`], [`Lzma`], [`Zstd`], and `Bzip2` with the feature
-/// `bzip2`. Each is its library's alone: a program that names one links
-/// that library, and no other.
-pub trait Format: Copy + library::Begin {}
+/// [`Deflate`], [`Xz`], [`Lzma`], [`Zstd`], [`Raw`], and `Bzip2` with the
+/// feature `bzip2`. Each is its library's alone: a program that names one
+/// links that library, and no other.
+pub trait Format: library::Begin {}
 
 /// Not compressed: the stream is what it holds, held to the same bound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -266,6 +279,149 @@ pub struct Zstd;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bzip2;
 
+/// A raw chain of liblzma's filters, by liblzma's raw decoder: an LZMA or
+/// LZMA2 stream with no header of its own -- its properties are the
+/// container's, as a 7z folder's coders state them -- and up to
+/// [`Raw::MOST_FILTERS`] filters over what it decodes to, Delta and the
+/// branch converters of machine code, in the order of liblzma's chain:
+/// the filter whose output is the chain's first.
+///
+/// The memory the stream names is its dictionary, as LZMA's five bytes of
+/// properties or LZMA2's one byte state it; where the container says the
+/// size the coder decodes to and it is smaller, the dictionary is cut to
+/// it, at least liblzma's least of 4 KiB. That decodes alike: a match
+/// reaches back no further than the bytes decoded before it, and liblzma
+/// refuses one that does whatever the dictionary, so a small entry of an
+/// archive written with a dictionary of gibibytes decodes in the room it
+/// needs. Held to [`Bounds::memory_bytes`] as Zstandard's window is: the
+/// decoder's own state comes on top.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Raw {
+    /// The filters, the chain's output first.
+    filters: Vec<Filter>,
+    /// The coder beneath them.
+    coder: Coder,
+    /// The size the coder decodes to, where the container says it.
+    size: Option<u64>,
+}
+
+/// The coder at the bottom of a [`Raw`] chain, with its properties as a
+/// 7z coder's properties state them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Coder {
+    /// LZMA: its byte of literal context, literal position and position
+    /// bits, then its dictionary's size, four bytes little-endian. A
+    /// stream without the end marker ends at the size the chain was given,
+    /// as 7z's LZMA streams do; one given none ends at its marker.
+    Lzma([u8; 5]),
+    /// LZMA2: its byte of the dictionary's size, 0 to 40.
+    Lzma2(u8),
+}
+
+/// A filter of a [`Raw`] chain, with its properties as a 7z coder's
+/// properties state them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Filter {
+    /// Delta: the byte of its distance less one.
+    Delta(u8),
+    /// A branch converter of machine code, from the offset it starts
+    /// counting at -- 0 where the coder states none.
+    Branch {
+        /// The instruction set it converts.
+        architecture: Architecture,
+        /// The offset it starts at.
+        start: u32,
+    },
+}
+
+/// The instruction sets liblzma's branch converters know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Architecture {
+    /// x86, 32 and 64 bits: BCJ.
+    X86,
+    /// PowerPC, big-endian.
+    PowerPc,
+    /// Itanium.
+    Ia64,
+    /// ARM, little-endian.
+    Arm,
+    /// ARM's Thumb, little-endian.
+    ArmThumb,
+    /// ARM64.
+    Arm64,
+    /// SPARC.
+    Sparc,
+    /// RISC-V.
+    RiscV,
+}
+
+impl Raw {
+    /// The most filters a chain has over its coder: liblzma's chain holds
+    /// four.
+    pub const MOST_FILTERS: usize = 3;
+
+    /// The chain of `filters`, the one whose output is the chain's first,
+    /// over `coder`, which decodes to `size` bytes where the container says
+    /// so; nothing for more than [`Self::MOST_FILTERS`] filters.
+    #[must_use]
+    pub fn new(filters: Vec<Filter>, coder: Coder, size: Option<u64>) -> Option<Self> {
+        (filters.len() <= Self::MOST_FILTERS).then_some(Self {
+            filters,
+            coder,
+            size,
+        })
+    }
+
+    /// The memory the chain is held to: its dictionary, cut to the size it
+    /// decodes to; nothing for an LZMA2 dictionary byte past 40, which no
+    /// stream states and the decoder refuses.
+    #[must_use]
+    pub fn memory(&self) -> Option<u64> {
+        self.cut().map(|(_, dictionary)| dictionary)
+    }
+
+    /// The coder's properties with its dictionary cut to the size it
+    /// decodes to, and the dictionary's size; nothing for an LZMA2
+    /// dictionary byte past 40, which no stream states.
+    fn cut(&self) -> Option<(Coder, u64)> {
+        let size = self.size.unwrap_or(u64::MAX).max(LEAST_DICTIONARY);
+        match self.coder {
+            Coder::Lzma(properties) => {
+                let [_, a, b, c, d] = properties;
+                let stated = u64::from(u32::from_le_bytes([a, b, c, d]));
+                let cut = stated.min(size);
+                let mut kept = properties;
+                // At most the stated u32.
+                kept[1..].copy_from_slice(&u32::try_from(cut).unwrap_or(u32::MAX).to_le_bytes());
+                Some((Coder::Lzma(kept), cut))
+            }
+            Coder::Lzma2(stated) => {
+                let whole = lzma2_dictionary(stated)?;
+                let cut = (0..=stated)
+                    .find(|byte| {
+                        lzma2_dictionary(*byte).is_some_and(|bytes| bytes >= whole.min(size))
+                    })
+                    .unwrap_or(stated);
+                Some((Coder::Lzma2(cut), lzma2_dictionary(cut).unwrap_or(whole)))
+            }
+        }
+    }
+}
+
+/// liblzma's least dictionary, `LZMA_DICT_SIZE_MIN`: 4 KiB, which it takes
+/// for any smaller one.
+const LEAST_DICTIONARY: u64 = 4 << 10;
+
+/// The dictionary LZMA2's byte of properties states: 2 or 3 times a power
+/// of two from 4 KiB, and 4 GiB less a byte at 40; nothing past 40.
+fn lzma2_dictionary(byte: u8) -> Option<u64> {
+    match byte {
+        40 => Some(u64::from(u32::MAX)),
+        0..40 => Some((2 | u64::from(byte & 1)) << (byte / 2 + 11)),
+        _ => None,
+    }
+}
+
 impl Format for Plain {}
 impl Format for Gzip {}
 impl Format for Zlib {}
@@ -275,6 +431,7 @@ impl Format for Lzma {}
 impl Format for Zstd {}
 #[cfg(feature = "bzip2")]
 impl Format for Bzip2 {}
+impl Format for Raw {}
 
 /// What the formats are to the crate alone: how each begins over its input,
 /// and its library's decoder as the [`Decoder`] reads it.
@@ -351,10 +508,11 @@ mod library {
     /// How a format begins.
     pub trait Begin {
         /// Its name.
-        const ENCODING: Encoding;
+        fn encoding(&self) -> Encoding;
 
         /// Its library's decoder over `input`, held to `bounds`' memory.
         fn begin<'a, R: Read + 'a>(
+            self,
             input: Tapped<R>,
             bounds: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error>;
@@ -367,9 +525,12 @@ mod library {
     }
 
     impl Begin for super::Plain {
-        const ENCODING: Encoding = Encoding::Plain;
+        fn encoding(&self) -> Encoding {
+            Encoding::Plain
+        }
 
         fn begin<'a, R: Read + 'a>(
+            self,
             input: Tapped<R>,
             _: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
@@ -384,9 +545,12 @@ mod library {
     }
 
     impl Begin for super::Gzip {
-        const ENCODING: Encoding = Encoding::Gzip;
+        fn encoding(&self) -> Encoding {
+            Encoding::Gzip
+        }
 
         fn begin<'a, R: Read + 'a>(
+            self,
             input: Tapped<R>,
             _: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
@@ -405,9 +569,12 @@ mod library {
     }
 
     impl Begin for super::Zlib {
-        const ENCODING: Encoding = Encoding::Zlib;
+        fn encoding(&self) -> Encoding {
+            Encoding::Zlib
+        }
 
         fn begin<'a, R: Read + 'a>(
+            self,
             input: Tapped<R>,
             _: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
@@ -426,9 +593,12 @@ mod library {
     }
 
     impl Begin for super::Deflate {
-        const ENCODING: Encoding = Encoding::Deflate;
+        fn encoding(&self) -> Encoding {
+            Encoding::Deflate
+        }
 
         fn begin<'a, R: Read + 'a>(
+            self,
             input: Tapped<R>,
             _: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
@@ -484,27 +654,136 @@ mod library {
     }
 
     impl Begin for super::Xz {
-        const ENCODING: Encoding = Encoding::Xz;
+        fn encoding(&self) -> Encoding {
+            Encoding::Xz
+        }
 
         fn begin<'a, R: Read + 'a>(
+            self,
             input: Tapped<R>,
             bounds: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
             let flags = liblzma::stream::CONCATENATED | liblzma::stream::TELL_UNSUPPORTED_CHECK;
             let stream = liblzma::stream::Stream::new_stream_decoder(bounds.memory_bytes, flags);
-            lzma(Self::ENCODING, input, bounds, stream)
+            lzma(self.encoding(), input, bounds, stream)
         }
     }
 
     impl Begin for super::Lzma {
-        const ENCODING: Encoding = Encoding::Lzma;
+        fn encoding(&self) -> Encoding {
+            Encoding::Lzma
+        }
 
         fn begin<'a, R: Read + 'a>(
+            self,
             input: Tapped<R>,
             bounds: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
             let stream = liblzma::stream::Stream::new_lzma_decoder(bounds.memory_bytes);
-            lzma(Self::ENCODING, input, bounds, stream)
+            lzma(self.encoding(), input, bounds, stream)
+        }
+    }
+
+    /// A raw LZMA stream held to the size its container states: liblzma's
+    /// decoder, which ends where the size is reached, and where its
+    /// stream's end marker comes, if before.
+    struct Ended<R: Read> {
+        /// liblzma's decoder.
+        decoder: liblzma::read::XzDecoder<Tapped<R>>,
+        /// What is still to be decoded.
+        left: u64,
+    }
+
+    impl<R: Read> Read for Ended<R> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let room =
+                usize::try_from(self.left).map_or(buffer.len(), |left| left.min(buffer.len()));
+            let read = self.decoder.read(&mut buffer[..room])?;
+            self.left -= read as u64;
+            Ok(read)
+        }
+    }
+
+    impl<R: Read> Library for Ended<R> {
+        fn input_failed(&self) -> bool {
+            self.decoder.get_ref().failed
+        }
+
+        fn want(&self, error: &io::Error) -> Option<Want> {
+            lzma_want(error)
+        }
+    }
+
+    /// `filter` laid on `chain`, or why liblzma refuses its properties.
+    fn laid(
+        chain: &mut liblzma::stream::Filters,
+        filter: super::Filter,
+    ) -> Result<(), liblzma::stream::Error> {
+        use super::Architecture;
+        match filter {
+            super::Filter::Delta(distance) => chain.delta_properties(&[distance]).map(|_| ()),
+            super::Filter::Branch {
+                architecture,
+                start,
+            } => {
+                let start = start.to_le_bytes();
+                // A start of 0 is stated by no properties at all.
+                let properties: &[u8] = if start == [0; 4] { &[] } else { &start };
+                match architecture {
+                    Architecture::X86 => chain.x86_properties(properties),
+                    Architecture::PowerPc => chain.powerpc_properties(properties),
+                    Architecture::Ia64 => chain.ia64_properties(properties),
+                    Architecture::Arm => chain.arm_properties(properties),
+                    Architecture::ArmThumb => chain.arm_thumb_properties(properties),
+                    Architecture::Arm64 => chain.arm64_properties(properties),
+                    Architecture::Sparc => chain.sparc_properties(properties),
+                    Architecture::RiscV => chain.riscv_properties(properties),
+                }
+                .map(|_| ())
+            }
+        }
+    }
+
+    impl Begin for super::Raw {
+        fn encoding(&self) -> Encoding {
+            match self.coder {
+                super::Coder::Lzma(_) => Encoding::RawLzma,
+                super::Coder::Lzma2(_) => Encoding::RawLzma2,
+            }
+        }
+
+        fn begin<'a, R: Read + 'a>(
+            self,
+            input: Tapped<R>,
+            bounds: Bounds,
+        ) -> Result<Box<dyn Library + 'a>, Error> {
+            let encoding = self.encoding();
+            let refused =
+                |error: liblzma::stream::Error| lzma_refusal(encoding, bounds, error.into());
+            let (coder, dictionary) = self
+                .cut()
+                .ok_or_else(|| refused(liblzma::stream::Error::Options))?;
+            if dictionary > bounds.memory_bytes {
+                return Err(Error::Memory {
+                    encoding,
+                    limit: bounds.memory_bytes,
+                });
+            }
+            let mut chain = liblzma::stream::Filters::new();
+            for filter in self.filters {
+                laid(&mut chain, filter).map_err(refused)?;
+            }
+            match coder {
+                super::Coder::Lzma(properties) => chain.lzma1_properties(&properties),
+                super::Coder::Lzma2(properties) => chain.lzma2_properties(&[properties]),
+            }
+            .map_err(refused)?;
+            let stream = liblzma::stream::Stream::new_raw_decoder(&chain).map_err(refused)?;
+            let decoder = liblzma::read::XzDecoder::new_stream(input, stream);
+            Ok(match (coder, self.size) {
+                (super::Coder::Lzma(_), Some(left)) => Box::new(Ended { decoder, left }),
+                _ => Box::new(decoder),
+            })
         }
     }
 
@@ -551,9 +830,12 @@ mod library {
     }
 
     impl Begin for super::Zstd {
-        const ENCODING: Encoding = Encoding::Zstd;
+        fn encoding(&self) -> Encoding {
+            Encoding::Zstd
+        }
 
         fn begin<'a, R: Read + 'a>(
+            self,
             input: Tapped<R>,
             bounds: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
@@ -570,9 +852,12 @@ mod library {
 
     #[cfg(feature = "bzip2")]
     impl Begin for super::Bzip2 {
-        const ENCODING: Encoding = Encoding::Bzip2;
+        fn encoding(&self) -> Encoding {
+            Encoding::Bzip2
+        }
 
         fn begin<'a, R: Read + 'a>(
+            self,
             input: Tapped<R>,
             _: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
@@ -634,15 +919,15 @@ impl<'a> Decoder<'a> {
     /// below what every stream of the format takes, a library that could
     /// not take the memory to begin -- refuses at its first read, as a
     /// stream refused at its first byte.
-    pub fn new<F: Format, R: Read + 'a>(_: F, input: R, bounds: Bounds) -> Self {
-        let encoding = F::ENCODING;
+    pub fn new<F: Format, R: Read + 'a>(format: F, input: R, bounds: Bounds) -> Self {
+        let encoding = format.encoding();
         let state = if bounds.memory_bytes < encoding.least_memory() {
             Err(Error::Memory {
                 encoding,
                 limit: bounds.memory_bytes,
             })
         } else {
-            F::begin(Tapped::new(input), bounds)
+            format.begin(Tapped::new(input), bounds)
         };
         Self {
             encoding,
@@ -758,7 +1043,7 @@ pub fn decode<F: Format>(format: F, input: &[u8], bounds: Bounds) -> Result<Vec<
         .is_some_and(|consumed| consumed != input.len() as u64)
     {
         return Err(Error::Trailing {
-            encoding: F::ENCODING,
+            encoding: decoder.encoding,
         });
     }
     Ok(out)
@@ -770,7 +1055,7 @@ mod tests {
 
     #[cfg(feature = "bzip2")]
     use super::BZIP2_MEMORY;
-    use super::library::{Library, Tapped, Want, lzma, lzma_refusal, zstd};
+    use super::library::{Begin, Library, Tapped, Want, lzma, lzma_refusal, zstd};
     use super::{
         Bounds, DEFLATE_MEMORY, Decoder, Encoding, Error, PRESET_MEMORY, decode, refusal,
         window_log,
@@ -791,6 +1076,7 @@ mod tests {
             Encoding::Bzip2 => Decoder::new(super::Bzip2, input, bounds),
             #[cfg(not(feature = "bzip2"))]
             Encoding::Bzip2 => unreachable!("bzip2 is a feature"),
+            Encoding::RawLzma | Encoding::RawLzma2 => Decoder::new(raw(encoding), input, bounds),
         }
     }
 
@@ -808,7 +1094,40 @@ mod tests {
             Encoding::Bzip2 => decode(super::Bzip2, input, bounds),
             #[cfg(not(feature = "bzip2"))]
             Encoding::Bzip2 => unreachable!("bzip2 is a feature"),
+            Encoding::RawLzma | Encoding::RawLzma2 => decode(raw(encoding), input, bounds),
         }
+    }
+
+    /// LZMA's byte of literal context bits 3, literal position bits 0 and
+    /// position bits 2, liblzma's presets' own: (2 * 5 + 0) * 9 + 3.
+    const LCLPPB: u8 = 93;
+
+    /// LZMA2's byte of the 8 MiB dictionary of liblzma's preset 6: 2 <<
+    /// (22 / 2 + 11).
+    const PRESET_DICTIONARY: u8 = 22;
+
+    /// The raw chain of no filters over the coder `encoding` names, with
+    /// the dictionary of liblzma's preset 6 and no size: an LZMA stream
+    /// ends at its marker, which liblzma's raw encoder writes.
+    fn raw(encoding: Encoding) -> super::Raw {
+        let coder = if encoding == Encoding::RawLzma {
+            let mut properties = [LCLPPB, 0, 0, 0, 0];
+            properties[1..].copy_from_slice(&(8_u32 << 20).to_le_bytes());
+            super::Coder::Lzma(properties)
+        } else {
+            super::Coder::Lzma2(PRESET_DICTIONARY)
+        };
+        super::Raw::new(Vec::new(), coder, None).expect("no filters")
+    }
+
+    /// `bytes` encoded by liblzma's raw encoder of `chain`.
+    fn raw_encoded(chain: &liblzma::stream::Filters, bytes: &[u8]) -> Vec<u8> {
+        let stream = liblzma::stream::Stream::new_raw_encoder(chain).expect("an encoder");
+        written(
+            liblzma::write::XzEncoder::new_stream(Vec::new(), stream),
+            bytes,
+            liblzma::write::XzEncoder::finish,
+        )
     }
 
     /// `bytes` compressed as `encoding` says, by the libraries' own
@@ -847,6 +1166,16 @@ mod tests {
                 )
             }
             Encoding::Zstd => zstd::bulk::compress(bytes, 3).expect("compressed"),
+            Encoding::RawLzma | Encoding::RawLzma2 => {
+                let options = liblzma::stream::LzmaOptions::new_preset(6).expect("options");
+                let mut chain = liblzma::stream::Filters::new();
+                if encoding == Encoding::RawLzma {
+                    chain.lzma1(&options);
+                } else {
+                    chain.lzma2(&options);
+                }
+                raw_encoded(&chain, bytes)
+            }
             #[cfg(feature = "bzip2")]
             Encoding::Bzip2 => written(
                 bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::best()),
@@ -878,6 +1207,8 @@ mod tests {
             Encoding::Zstd,
             #[cfg(feature = "bzip2")]
             Encoding::Bzip2,
+            Encoding::RawLzma,
+            Encoding::RawLzma2,
         ]
     }
 
@@ -1387,6 +1718,8 @@ mod tests {
             Encoding::Lzma,
             Encoding::Zstd,
             Encoding::Bzip2,
+            Encoding::RawLzma,
+            Encoding::RawLzma2,
         ]
         .map(|encoding| encoding.to_string());
         assert_eq!(
@@ -1399,8 +1732,233 @@ mod tests {
                 "xz",
                 "lzma",
                 "Zstandard",
-                "bzip2"
+                "bzip2",
+                "raw LZMA",
+                "raw LZMA2"
             ]
         );
+    }
+
+    /// Bytes as a pseudo-random generator gives them, the same at every
+    /// run: in 64 KiB of them each branch converter finds instructions to
+    /// convert, so that a chain decoded with another's filter would differ.
+    fn noise(length: usize) -> Vec<u8> {
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        (0..length)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state.to_le_bytes()[3]
+            })
+            .collect()
+    }
+
+    /// Verifies: REQ-SEC-12. Technique: partition (each filter, with and
+    /// without a start). Oracle: liblzma's raw encoder of the same chain.
+    #[test]
+    fn a_raw_chain_decodes_what_liblzma_s_raw_encoder_of_the_same_filters_wrote() {
+        use super::{Architecture, Coder, Filter, Raw};
+        let bytes = noise(64 << 10);
+        let options = liblzma::stream::LzmaOptions::new_preset(1).expect("options");
+        let architectures = [
+            Architecture::X86,
+            Architecture::PowerPc,
+            Architecture::Ia64,
+            Architecture::Arm,
+            Architecture::ArmThumb,
+            Architecture::Arm64,
+            Architecture::Sparc,
+            Architecture::RiscV,
+        ];
+        for architecture in architectures {
+            for start in [0_u32, 0x1000] {
+                let mut chain = liblzma::stream::Filters::new();
+                let properties: &[u8] = &start.to_le_bytes();
+                let properties = if start == 0 { &[][..] } else { properties };
+                match architecture {
+                    Architecture::X86 => chain.x86_properties(properties),
+                    Architecture::PowerPc => chain.powerpc_properties(properties),
+                    Architecture::Ia64 => chain.ia64_properties(properties),
+                    Architecture::Arm => chain.arm_properties(properties),
+                    Architecture::ArmThumb => chain.arm_thumb_properties(properties),
+                    Architecture::Arm64 => chain.arm64_properties(properties),
+                    Architecture::Sparc => chain.sparc_properties(properties),
+                    Architecture::RiscV => chain.riscv_properties(properties),
+                }
+                .expect("a filter");
+                chain.delta_properties(&[3]).expect("a delta");
+                chain.lzma2(&options);
+                let stream = raw_encoded(&chain, &bytes);
+                let raw = Raw::new(
+                    vec![
+                        Filter::Branch {
+                            architecture,
+                            start,
+                        },
+                        Filter::Delta(3),
+                    ],
+                    // Preset 1's dictionary, 1 MiB: 2 << (18 / 2 + 11).
+                    Coder::Lzma2(18),
+                    Some(bytes.len() as u64),
+                )
+                .expect("two filters");
+                assert_eq!(raw.encoding(), Encoding::RawLzma2);
+                let back = decode(raw, &stream, bounded(bytes.len() as u64)).ok();
+                assert!(
+                    back.as_deref() == Some(&bytes[..]),
+                    "{architecture:?} at {start}"
+                );
+            }
+        }
+        // A converter decodes no other's: the noise holds instructions of
+        // each.
+        let mut chain = liblzma::stream::Filters::new();
+        chain.arm();
+        chain.lzma2(&options);
+        let stream = raw_encoded(&chain, &bytes);
+        let other = Raw::new(
+            vec![Filter::Branch {
+                architecture: Architecture::ArmThumb,
+                start: 0,
+            }],
+            Coder::Lzma2(18),
+            None,
+        )
+        .expect("a filter");
+        assert_ne!(
+            decode(other, &stream, bounded(u64::MAX)).ok(),
+            Some(bytes.clone())
+        );
+        assert!(
+            Raw::new(vec![Filter::Delta(0); 4], Coder::Lzma2(18), None).is_none(),
+            "liblzma's chain holds three filters and its coder"
+        );
+        assert!(Raw::new(vec![Filter::Delta(0); 3], Coder::Lzma2(18), None).is_some());
+    }
+
+    /// Verifies: REQ-SEC-12. Technique: boundary. Oracle: specification
+    /// (an LZMA stream of 7z's ends at the size its folder states).
+    #[test]
+    fn a_raw_lzma_stream_ends_at_the_size_its_container_states_and_its_bound_holds_past_it() {
+        use super::{Coder, Raw};
+        let bytes = text(10_000);
+        let stream = encoded(Encoding::RawLzma, &bytes);
+        let mut properties = [LCLPPB, 0, 0, 0, 0];
+        properties[1..].copy_from_slice(&(8_u32 << 20).to_le_bytes());
+        let sized = |size| Raw::new(Vec::new(), Coder::Lzma(properties), Some(size)).expect("raw");
+        assert_eq!(
+            decode(sized(6000), &stream[..], bounded(6000)).ok(),
+            Some(bytes[..6000].to_vec()),
+            "ended at its size, the rest of the stream unread"
+        );
+        let mut decoder = Decoder::new(sized(6000), &stream[..], bounded(5999));
+        let mut out = Vec::new();
+        let refused = decoder.read_to_end(&mut out).expect_err("past its bound");
+        assert!(matches!(
+            Error::of(&refused),
+            Some(Error::Expanded {
+                limit: 5999,
+                encoding: Encoding::RawLzma
+            })
+        ));
+        assert_eq!(
+            decode(sized(10_000), &stream[..], bounded(10_000)).ok(),
+            Some(bytes.clone())
+        );
+        // A size past the stream: its end marker ends it short of it.
+        assert_eq!(
+            decode(sized(20_000), &stream[..], bounded(20_000)).ok(),
+            Some(bytes)
+        );
+        // Its input failing, said as the input's; its stream damaged -- its
+        // range coder's first byte, which is 0 -- refused as the stream's.
+        let failing = Failing {
+            kind: Some(io::ErrorKind::ConnectionReset),
+            bytes: &stream,
+        };
+        let failed = Decoder::new(sized(6000), failing, bounded(6000))
+            .read_to_end(&mut Vec::new())
+            .expect_err("failed");
+        assert!(
+            matches!(Error::of(&failed), Some(Error::Unread { .. })),
+            "{failed:?}"
+        );
+        let mut damaged = stream.clone();
+        damaged[0] = 0xff;
+        let refused = decode(sized(6000), &damaged[..], bounded(6000)).expect_err("refused");
+        assert!(matches!(refused, Error::Damaged { .. }), "{refused:?}");
+        assert_eq!(sized(6000).memory(), Some(6000));
+    }
+
+    /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: specification
+    /// (the dictionary LZMA's and LZMA2's properties state).
+    #[test]
+    fn a_raw_chain_s_dictionary_is_held_to_its_memory_cut_to_the_size_it_decodes_to() {
+        use super::{Coder, Raw};
+        let bytes = text(3000);
+        let small = liblzma::stream::LzmaOptions::new_preset(0).expect("options");
+        let mut chain = liblzma::stream::Filters::new();
+        chain.lzma2(&small);
+        let stream = raw_encoded(&chain, &bytes);
+        let memory = |memory_bytes| Bounds {
+            expanded_bytes: 3000,
+            memory_bytes,
+        };
+        // 4 GiB less a byte, stated; 4 KiB, cut to the 3000 bytes it
+        // decodes to and raised to liblzma's least.
+        let whole = Raw::new(Vec::new(), Coder::Lzma2(40), None).expect("raw");
+        assert_eq!(whole.cut(), Some((Coder::Lzma2(40), u64::from(u32::MAX))));
+        let refused = decode(whole, &stream, memory(1 << 30)).expect_err("past its memory");
+        assert!(matches!(
+            refused,
+            Error::Memory {
+                encoding: Encoding::RawLzma2,
+                limit
+            } if limit == 1 << 30
+        ));
+        let cut = Raw::new(Vec::new(), Coder::Lzma2(40), Some(3000)).expect("raw");
+        assert_eq!(cut.cut(), Some((Coder::Lzma2(0), 4096)));
+        assert_eq!(
+            decode(cut.clone(), &stream, memory(4096)).ok(),
+            Some(bytes.clone())
+        );
+        assert!(matches!(
+            decode(cut, &stream, memory(4095)),
+            Err(Error::Memory { limit: 4095, .. })
+        ));
+        // 5000 bytes take 6 KiB, LZMA2's next dictionary: 3 << 11.
+        let between = Raw::new(Vec::new(), Coder::Lzma2(40), Some(5000)).expect("raw");
+        assert_eq!(between.cut(), Some((Coder::Lzma2(1), 6144)));
+        // LZMA states its dictionary in four bytes, cut alike.
+        let mut properties = [LCLPPB, 0xff, 0xff, 0xff, 0xff];
+        let lzma = Raw::new(Vec::new(), Coder::Lzma(properties), Some(3000)).expect("raw");
+        properties[1..].copy_from_slice(&4096_u32.to_le_bytes());
+        assert_eq!(lzma.cut(), Some((Coder::Lzma(properties), 4096)));
+        let mut small_dictionary = [LCLPPB, 0, 0, 0, 0];
+        small_dictionary[1..].copy_from_slice(&1024_u32.to_le_bytes());
+        let kept = Raw::new(Vec::new(), Coder::Lzma(small_dictionary), Some(3000)).expect("raw");
+        assert_eq!(kept.cut(), Some((Coder::Lzma(small_dictionary), 1024)));
+    }
+
+    /// Verifies: REQ-SEC-12. Technique: partition (each property out of
+    /// its range). Oracle: specification (liblzma's property decoders).
+    #[test]
+    fn a_raw_chain_whose_properties_no_stream_states_is_refused_by_liblzma_s_word() {
+        use super::{Coder, Raw};
+        let bytes = text(100);
+        let stream = encoded(Encoding::RawLzma2, &bytes);
+        let damaged = |raw: Raw| {
+            let encoding = raw.encoding();
+            let refused = decode(raw, &stream, bounded(100)).expect_err("refused");
+            assert!(
+                matches!(&refused, Error::Damaged { encoding: said, .. } if *said == encoding),
+                "{refused:?}"
+            );
+        };
+        // LZMA2's dictionary byte past 40.
+        damaged(Raw::new(Vec::new(), Coder::Lzma2(41), None).expect("raw"));
+        // LZMA's literal and position bits past (4 * 5 + 4) * 9 + 8.
+        damaged(Raw::new(Vec::new(), Coder::Lzma([225, 0, 0, 1, 0]), None).expect("raw"));
     }
 }

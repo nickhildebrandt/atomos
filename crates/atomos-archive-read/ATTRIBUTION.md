@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- |
 | rar-reader | crates.io | 0.1.0 | 0.1.0 | BSD-2-Clause |
 
-This crate is atomos's own -- tar and ZIP, read (decision 0135)
+This crate is atomos's own -- tar, ZIP and 7z, read (decision 0135)
 -- but for its RAR reader, the module `rar` and the module `ppmd` beside it,
 which are adopted code: **rar-reader** 0.1.0 by Josh Lambert (repository
 <https://github.com/centrevilletech/rar-reader>, commit
@@ -112,6 +112,22 @@ caller to check -- `crc32.rs` (atomos's one CRC-32 is `atomos-crc`'s, decision 0
 `sanitize.rs` (a name becomes a path only in the crate that writes it) --
 and its command-line program.
 
+## The LZMA SDK
+
+7z's BCJ2 decoder, `src/sevenz/bcj2.rs`, is a port to Rust of Igor
+Pavlov's **LZMA SDK** 9.20 (2010-11-18), its `C/Bcj2.c` (2008-10-04),
+which is in the public domain, as its header says:
+
+    Bcj2.c -- Converter for x86 code (BCJ2)
+    2008-10-04 : Igor Pavlov : Public domain
+
+It decodes as `Bcj2_Decode` does, made a reader of four streams rather than
+a function over four buffers; nothing else of the SDK is in this crate.
+7z's PPMd range decoder, beside RAR's in `src/ppmd.rs`, follows the SDK's
+public-domain `Ppmd7Dec.c` (2010-03-12) as rar-reader's model follows
+`Ppmd7.c`. The port is atomos's own code under atomos's licence; the
+public domain asks for no notice, and this one says where it comes from.
+
 ## Test archives
 
 `tests/fixtures/rar/` holds libarchive's own RAR test archives,
@@ -172,6 +188,13 @@ What of rar-reader's `src/` the crate did not take, a unit each, and why
 - `rar-reader:src/ppmd7.rs` -> `src/ppmd.rs` -- a module of the crate rather than of `rar`: 7z's PPMd is the same model
 - `rar-reader:src/fuzz_internals.rs` -> `src/rar/harness.rs` -- behind the feature `harness`, which no program enables
 - own -> `src/ar.rs`
+- own -> `src/sevenz/bcj2.rs` -- ported from the LZMA SDK 9.20's public-domain `C/Bcj2.c` (above)
+- own -> `src/sevenz/folder.rs`
+- own -> `src/sevenz/harness.rs`
+- own -> `src/sevenz/header.rs`
+- own -> `src/sevenz/mod.rs`
+- own -> `src/sevenz/ppmd.rs`
+- own -> `src/sevenz/tests.rs`
 - own -> `src/code_page.rs`
 - own -> `src/lib.rs`
 - own -> `src/tar/header.rs`

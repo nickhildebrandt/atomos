@@ -23,7 +23,9 @@ parser boundary):
 | `read_rar_headers` | A RAR archive's headers alone, also after an executable stub and from the middle of a larger stream | A file the Archive Manager opens |
 | `decode_rar4` | RAR 4's decoder alone on a raw compressed stream: LZSS and its Huffman tables, PPMd blocks, the standard filters | An entry of a RAR archive |
 | `decode_rar5` | RAR 5's decoder alone on a raw compressed stream, a solid stream's further entries from the same bytes | An entry of a RAR archive |
-| `decode_ppmd` | PPMd variant H with RAR's range decoder, alone | An entry of a RAR 4 archive |
+| `decode_ppmd` | PPMd variant H alone, with RAR's range decoder and with 7z's | An entry of a RAR 4 archive, a 7z folder's PPMd coder |
+| `read_7z` | A 7z archive: the start and next headers held to their CRC-32s, a packed header decoded, every folder's coders checked as a tree, then every entry's data decoded through its folder -- LZMA, LZMA2, the branch converters, Delta, Deflate, BZip2, Zstandard, PPMd, BCJ2 -- each folder once, and each entry again alone, to the same bytes where the whole extraction held. Its seeds are archives 7-Zip writes with each coder, solid and not, an empty one, and two found by the fuzzer whose Deflate stream breaks past its one entry | A file the Archive Manager opens |
+| `decode_bcj2` | BCJ2, 7z's x86 branch converter of four streams, alone | A 7z folder's BCJ2 coder |
 | `decode_rar_parts` | RAR 4's standard filters, its filter code, its prefix codes and its names, and RAR 5's decoding tables, each alone | An entry of a RAR archive |
 | `read_deb` | A Debian package: the `ar` archive, its members laid out as deb(5) says, its `data.tar` in each form, and each file's kind, mode and owners | Debian's archive, through the package cache |
 | `read_deb_members` | A package's members as deb(5) lays them out: `debian-binary` and its format, `control.tar` and `data.tar` in the forms dpkg writes, dpkg's own members skipped; laid out again, read as the same package | Debian's archive, through the package cache |

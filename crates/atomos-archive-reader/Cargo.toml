@@ -49,8 +49,9 @@ atomos-archive = { workspace = true }
 atomos-archive-decoder = { features = ["bzip2"], workspace = true }
 # The protocol the reader answers in, which the engine asks in.
 atomos-archive-manager-model = { workspace = true }
-# tar and ZIP read by atomos's own readers (decision 0135).
-atomos-archive-read = { workspace = true }
+# tar, ZIP and 7z read by atomos's own readers (decision 0135), 7z's BZip2
+# coder by libbz2, which the reader links already.
+atomos-archive-read = { features = ["bzip2"], workspace = true }
 # The layers the reader lays before it reads a byte of the archive, and
 # its list of system calls (decision 0139).
 atomos-confinement = { workspace = true }
@@ -64,6 +65,9 @@ atomos-syscall = { workspace = true }
 atomos-version = { workspace = true }
 
 [dev-dependencies]
+# The CRC-32s of the 7z archive the speed budgets lay out, atomos's one
+# (decision 0234).
+atomos-crc = { workspace = true }
 # Rule 45's sign test of a median, the one implementation, that the speed
 # budgets' verdict takes (CONTRIBUTING.md §5d rule 45).
 atomos-frametrace = { workspace = true }

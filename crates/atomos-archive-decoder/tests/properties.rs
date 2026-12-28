@@ -10,7 +10,7 @@
 
 use std::io::{Read, Write};
 
-use atomos_archive_decoder::{Bounds, Decoder, Encoding, Error, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, Coder, Decoder, Encoding, Error, PRESET_MEMORY, Raw, decode};
 use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_oneof, proptest};
 use proptest::sample::select;
 use proptest::strategy::{Just, Strategy};
@@ -26,7 +26,26 @@ fn encodings() -> impl Strategy<Value = Encoding> {
         Encoding::Lzma,
         Encoding::Zstd,
         Encoding::Bzip2,
+        Encoding::RawLzma,
+        Encoding::RawLzma2,
     ])
+}
+
+/// The raw chain of no filters over the coder `encoding` names, with the
+/// dictionary of liblzma's preset 1, 1 MiB, and no size: an LZMA stream
+/// ends at the marker liblzma's raw encoder writes.
+fn raw(encoding: Encoding) -> Raw {
+    let coder = if encoding == Encoding::RawLzma {
+        // Literal context bits 3, literal position bits 0, position bits 2:
+        // (2 * 5 + 0) * 9 + 3; then the dictionary.
+        let mut properties = [93, 0, 0, 0, 0];
+        properties[1..].copy_from_slice(&(1_u32 << 20).to_le_bytes());
+        Coder::Lzma(properties)
+    } else {
+        // 2 << (18 / 2 + 11).
+        Coder::Lzma2(18)
+    };
+    Raw::new(Vec::new(), coder, None).expect("no filters")
 }
 
 /// Bytes a compressor shrinks a little or a lot: runs of a byte, and bytes
@@ -86,6 +105,21 @@ fn encoded(encoding: Encoding, bytes: &[u8]) -> Vec<u8> {
             bytes,
             bzip2::write::BzEncoder::finish,
         ),
+        Encoding::RawLzma | Encoding::RawLzma2 => {
+            let options = liblzma::stream::LzmaOptions::new_preset(1).expect("options");
+            let mut chain = liblzma::stream::Filters::new();
+            if encoding == Encoding::RawLzma {
+                chain.lzma1(&options);
+            } else {
+                chain.lzma2(&options);
+            }
+            let stream = liblzma::stream::Stream::new_raw_encoder(&chain).expect("an encoder");
+            written(
+                liblzma::write::XzEncoder::new_stream(Vec::new(), stream),
+                bytes,
+                liblzma::write::XzEncoder::finish,
+            )
+        }
     }
 }
 
@@ -102,6 +136,7 @@ fn decoder<'a>(encoding: Encoding, input: impl Read + 'a, bounds: Bounds) -> Dec
         Encoding::Lzma => Decoder::new(Lzma, input, bounds),
         Encoding::Zstd => Decoder::new(Zstd, input, bounds),
         Encoding::Bzip2 => Decoder::new(atomos_archive_decoder::Bzip2, input, bounds),
+        Encoding::RawLzma | Encoding::RawLzma2 => Decoder::new(raw(encoding), input, bounds),
     }
 }
 
@@ -117,6 +152,7 @@ fn decoded(encoding: Encoding, input: &[u8], bounds: Bounds) -> Result<Vec<u8>, 
         Encoding::Lzma => decode(Lzma, input, bounds),
         Encoding::Zstd => decode(Zstd, input, bounds),
         Encoding::Bzip2 => decode(atomos_archive_decoder::Bzip2, input, bounds),
+        Encoding::RawLzma | Encoding::RawLzma2 => decode(raw(encoding), input, bounds),
     }
 }
 
@@ -149,6 +185,18 @@ fn referenced(encoding: Encoding, stream: &[u8]) -> Option<Vec<u8>> {
             Box::new(decoder)
         }
         Encoding::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(stream)),
+        Encoding::RawLzma | Encoding::RawLzma2 => {
+            let mut chain = liblzma::stream::Filters::new();
+            if encoding == Encoding::RawLzma {
+                chain.lzma1_properties(&[93, 0, 0, 0x10, 0]).ok()?;
+            } else {
+                chain.lzma2_properties(&[18]).ok()?;
+            }
+            Box::new(liblzma::read::XzDecoder::new_stream(
+                stream,
+                liblzma::stream::Stream::new_raw_decoder(&chain).ok()?,
+            ))
+        }
     };
     let mut out = Vec::new();
     reader.read_to_end(&mut out).ok()?;
@@ -250,8 +298,14 @@ proptest! {
             // that ends by itself is followed by bytes, and its library
             // stops before them.
             Err(Error::Trailing { .. }) => prop_assert!(
-                matches!(encoding, Encoding::Zlib | Encoding::Deflate | Encoding::Lzma)
-                    && reference.is_some()
+                matches!(
+                    encoding,
+                    Encoding::Zlib
+                        | Encoding::Deflate
+                        | Encoding::Lzma
+                        | Encoding::RawLzma
+                        | Encoding::RawLzma2
+                ) && reference.is_some()
             ),
             // Only a format that names its memory asks for more than it may
             // have, and liblzma, held to the same, refuses it too; libzstd

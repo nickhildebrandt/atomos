@@ -197,25 +197,6 @@ fn bsdtar_lists_and_extracts_every_archive_it_reads_as_the_reader_does() {
     }
 }
 
-/// The items of 7-Zip's technical listing (`7z l -slt`), each its fields
-/// by name: the blocks after the line of dashes that name a path.
-fn seven_zip_items(listing: &str) -> Vec<BTreeMap<String, String>> {
-    let Some((_, items)) = listing.split_once("\n----------\n") else {
-        panic!("7-Zip listed no item: {listing}");
-    };
-    items
-        .split("\n\n")
-        .filter(|block| block.lines().any(|line| line.starts_with("Path = ")))
-        .map(|block| {
-            block
-                .lines()
-                .filter_map(|line| line.split_once(" = "))
-                .map(|(key, value)| (key.to_owned(), value.trim().to_owned()))
-                .collect()
-        })
-        .collect()
-}
-
 /// Holds an entry to 7-Zip's listing of it: whether it is a folder, a
 /// file's size and CRC-32 or `BLAKE2sp` digest, whether it is encrypted and
 /// the volume it begins in; and, where 7-Zip read every header without an
@@ -316,7 +297,7 @@ fn seven_zip_lists_every_archive_as_the_reader_does_and_extracts_its_stored_memb
             place.path(),
         );
         let listing = String::from_utf8_lossy(&output.stdout);
-        let items = seven_zip_items(&listing);
+        let items = common::oracle::seven_zip_items(&listing);
         let mut archive = rar_archive_under(&name, &unbounded_ratio());
         assert_eq!(items.len(), archive.entries().len(), "{name}: {listing}");
         for (entry, item) in archive.entries().iter().zip(&items) {

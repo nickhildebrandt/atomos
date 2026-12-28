@@ -48,7 +48,7 @@ fn exercise(data: &[u8]) {
 /// `stream`, in the format `format` called `name`, read whole and in
 /// pieces of `piece` bytes within `bounds`, and the two readings held to
 /// each other.
-fn checked<F: Format>(format: F, name: &str, bounds: Bounds, piece: usize, stream: &[u8]) {
+fn checked<F: Format + Copy>(format: F, name: &str, bounds: Bounds, piece: usize, stream: &[u8]) {
     let limit = bounds.expanded_bytes;
     let whole = decode(format, stream, bounds);
     if let Ok(out) = &whole {

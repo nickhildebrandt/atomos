@@ -30,6 +30,20 @@ pub(crate) fn fixtures(topic: &str) -> std::path::PathBuf {
         .join(topic)
 }
 
+/// The directory of the 7z archives 7-Zip made of the 7z tests' sources,
+/// which the reader program's tests read too: the crate's `data/7z`, as
+/// what two crates need lies (§5d rule 7).
+pub(crate) fn made_by_7_zip() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/7z")
+}
+
+/// The bytes of the 7z archive `name` 7-Zip made.
+pub(crate) fn seven_zip_archive(name: &str) -> Vec<u8> {
+    let path = made_by_7_zip().join(name);
+    std::fs::read(&path)
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
+}
+
 /// The bytes of the fixture `name` of `topic`: `tar`, `zip` or `rar`.
 pub(crate) fn fixture(topic: &str, name: &str) -> Vec<u8> {
     let path = fixtures(topic).join(name);

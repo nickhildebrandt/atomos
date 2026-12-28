@@ -38,6 +38,9 @@ pub enum Container {
     Tar,
     /// A ZIP archive, PKWARE's APPNOTE.
     Zip,
+    /// A 7z archive, 7-Zip's `7zFormat.txt`: read, and not yet written
+    /// (roadmap M12.29's second part).
+    SevenZ,
     /// One file, compressed: no container at all.
     Single,
 }
@@ -47,8 +50,8 @@ pub enum Container {
 pub struct Format {
     /// What holds the entries.
     pub container: Container,
-    /// How the stream around it is compressed: ZIP compresses each entry,
-    /// and its stream is never compressed.
+    /// How the stream around it is compressed: ZIP and 7z compress each
+    /// entry or folder, and their streams are never compressed.
     pub compression: Compression,
 }
 
@@ -89,10 +92,16 @@ const ZIP: Format = Format {
     compression: Compression::None,
 };
 
+/// A 7z archive.
+const SEVEN_Z: Format = Format {
+    container: Container::SevenZ,
+    compression: Compression::None,
+};
+
 /// Every type the engine reads: first a ZIP's own type, the one a new ZIP
 /// is given rather than a comic book archive's, then upstream's order of
 /// MIME types.
-pub const TYPES: [Type; 18] = [
+pub const TYPES: [Type; 19] = [
     Type {
         format: ZIP,
         mime: "application/zip",
@@ -109,6 +118,12 @@ pub const TYPES: [Type; 18] = [
         format: ZIP,
         mime: "application/vnd.android.package-archive",
         extensions: &[".apk"],
+        creatable: false,
+    },
+    Type {
+        format: SEVEN_Z,
+        mime: "application/x-7z-compressed",
+        extensions: &[".7z"],
         creatable: false,
     },
     Type {
@@ -205,10 +220,11 @@ pub const TYPES: [Type; 18] = [
 
 impl Format {
     /// Whether an archive of the format can be changed: entries added,
-    /// deleted and renamed. A single compressed file holds one file.
+    /// deleted and renamed. A single compressed file holds one file, and a
+    /// 7z archive is not yet written (roadmap M12.29's second part).
     #[must_use]
     pub fn is_modifiable(self) -> bool {
-        self.container != Container::Single
+        matches!(self.container, Container::Tar | Container::Zip)
     }
 
     /// The type a new archive of the format is given by default: the first
@@ -275,6 +291,21 @@ mod tests {
             Some("application/x-lzma-compressed-tar")
         );
         assert_eq!(by_name("old.tlz"), None);
+    }
+
+    /// Verifies: M12.29 (7z read, written in its second part). Technique:
+    /// partition. Oracle: specification (shared-mime-info's type).
+    #[test]
+    fn a_7z_archive_is_told_by_its_name_and_read_but_not_changed() {
+        let (found, extension) = by_name("Backup.7Z").unwrap_or_else(|| panic!("no type"));
+        assert_eq!(
+            (found.mime, extension, found.creatable),
+            ("application/x-7z-compressed", ".7z", false)
+        );
+        assert_eq!(found.format.container, Container::SevenZ);
+        assert!(!found.format.is_modifiable());
+        assert!(found.format.default_type().is_none());
+        assert_eq!(stem("Backup.7z"), "Backup");
     }
 
     #[test]

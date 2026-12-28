@@ -22,16 +22,18 @@ pub struct Limits {
     pub entry_bytes: u64,
     /// The most bytes every entry's data together may expand to.
     pub expanded_bytes: u64,
-    /// The most bytes a compressed ZIP entry may expand to per byte it
-    /// stores, whatever its method: a deflated one is held to
-    /// [`DEFLATE_RATIO`] besides. bzip2, LZMA and Zstandard expand further
+    /// The most bytes a compressed ZIP entry, or a 7z folder, may expand to
+    /// per byte it stores, whatever its method: a deflated ZIP entry is
+    /// held to [`DEFLATE_RATIO`] besides. bzip2, LZMA and Zstandard expand further
     /// than deflate can, so the default -- deflate's -- refuses such an
     /// entry that does; a caller that reads them raises it and holds the
     /// expansion by [`Limits::entry_bytes`] and [`Limits::expanded_bytes`].
     pub ratio: u64,
     /// The most bytes a decoder may hold at once for one entry: a RAR
     /// archive's dictionary -- RAR 5 states its own, up to 4 GiB -- its
-    /// filters' blocks, or its PPMd model, which RAR 4 sizes up to 256 MiB.
+    /// filters' blocks, or its PPMd model, which RAR 4 sizes up to 256 MiB;
+    /// a 7z folder's coders together, their dictionaries and models as
+    /// they state them.
     pub memory: u64,
     /// The most volumes a set may span: a multi-volume RAR archive's.
     pub volumes: usize,
