@@ -380,4 +380,43 @@ messages! {
         remedy: "Nothing: the entry is what a claim reads of the search.",
         finding: None,
     };
+
+    /// The session manager answered whether an end is served in a shape
+    /// the shell does not read, and the power menu offers none of it.
+    SHELL_POWER_ANSWER_UNREAD = Message {
+        id: 0x54ab_3635_5e7b_4e0f_b5c1_c003_7398_8cba,
+        name: "shell-power-answer-unread",
+        subject: "The session manager's answer to the power menu could not be read",
+        explanation: "The power menu asks the session manager whether it \
+                      serves the session's ends -- restart, power off, log \
+                      out -- and gnome-session answers with one unsigned \
+                      number, (u). The session manager answered with the \
+                      other shape the entry names, so the menu reads the end \
+                      as not served and offers none of the session's ends; \
+                      suspending stays logind's.",
+        remedy: "See which program owns org.gnome.SessionManager on the \
+                 session bus: atomos's session manager answers as \
+                 gnome-session does. Where it is atomos's, report the entry \
+                 as a defect of atomos.",
+        finding: None,
+    };
+
+    /// The session manager came onto the session bus or left it, and the
+    /// power menu asks it again or offers none of the session's ends.
+    SHELL_SESSION_MANAGER_TURNED = Message {
+        id: 0xe506_8071_d5a0_459f_8e42_d861_b2d2_a96b,
+        name: "shell-session-manager-turned",
+        subject: "The session manager came onto the session bus or left it",
+        explanation: "The power menu's restart, power off and log out are \
+                      the session manager's, and what holds them off is \
+                      read from it. The entry says whether the session \
+                      manager's name gained an owner -- the menu then asks \
+                      it what it offers and what holds the end off -- or \
+                      lost it, and the menu offers none of the session's \
+                      ends until it is back.",
+        remedy: "Nothing, where the session was starting or ending. Where \
+                 the session manager left a running session, read its unit's \
+                 entries before this one.",
+        finding: None,
+    };
 }
