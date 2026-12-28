@@ -29,6 +29,7 @@ use atomos_syscall::net::{RecvFlags, recvmsg};
 use moxcms::{ColorProfile, DataColorSpace};
 use proptest::prelude::{Just, Strategy, TestCaseError, any, prop_assert_eq, prop_oneof, proptest};
 
+use common::decodes::{self, NotOnce};
 use common::{difference, frames, images};
 
 /// A request for a frame fitted into `width` by `height`, in the picture's
@@ -769,6 +770,64 @@ fn a_picture_that_cannot_be_read_or_is_too_long_is_refused_for_every_request() {
 #[test]
 fn a_helper_handed_no_descriptors_has_nothing_to_answer_on_and_returns() {
     work(&mut Err::<Given, _>(io::Error::other("no descriptors")));
+}
+
+/// Verifies: R22.7. Technique: partition -- one decode each, more, none.
+/// Oracle: specification, roadmap M0.504: one decode a frame; more is a
+/// decode done twice, said with the count; none is a count that does not
+/// reach its decoder.
+#[test]
+fn a_count_of_decodes_but_one_is_said_a_decode_done_twice_or_one_not_counted() {
+    assert_eq!(
+        decodes::judged(&[("the first", 1), ("the second", 1)]),
+        Ok("one decode of its picture each: the first, the second".to_owned())
+    );
+    let twice = decodes::judged(&[("the first", 1), ("the second", 2), ("the third", 0)]);
+    assert_eq!(
+        twice,
+        Err(NotOnce::Repeated {
+            what: "the second",
+            decodes: 2
+        })
+    );
+    assert!(
+        twice.is_err_and(|twice| twice
+            .to_string()
+            .starts_with("the second decoded its picture 2 times, not once: a decode done twice")),
+        "said with its count"
+    );
+    assert_eq!(
+        decodes::judged(&[("the first", 0)]),
+        Err(NotOnce::Uncounted { what: "the first" })
+    );
+}
+
+/// Verifies: R22.7. Technique: fault-injection -- the fault of measurement
+/// 0427 section 4, the shared decode done twice for one frame, laid into
+/// the span the count is taken over, a JPEG's and a PNG's. Oracle:
+/// specification: the count's judgement, as the gate takes it, fails it
+/// on any machine. The breaker of the first frame's count
+/// (`ci/budgets.tsv`, `decodes-picture-first-frame`); a test decoding
+/// beside it in this process can only raise the count.
+#[test]
+fn a_picture_decoded_twice_for_one_frame_fails_its_count() {
+    let jpeg = images::photo_jpeg(64, 48);
+    let png = images::png(2, 2, 2, 8, &[0; 12], &[]);
+    for (format, bytes) in [(Format::Jpeg, jpeg), (Format::Png, png)] {
+        let before = decode::counted::decodes();
+        for _ in 0..2 {
+            decode::decode(format, &bytes, Some((32, 32))).expect("decoded");
+        }
+        let decodes = decode::counted::decodes() - before;
+        assert!(decodes >= 2, "{format:?} decoded twice, counted {decodes}");
+        assert_eq!(
+            decodes::judged(&[("the frame", decodes)]),
+            Err(NotOnce::Repeated {
+                what: "the frame",
+                decodes
+            })
+        );
+    }
 }
 
 /// Any colour a request may ask for.
