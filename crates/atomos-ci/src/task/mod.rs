@@ -141,9 +141,9 @@
 //!   by `atomos-sysroot-check`, the program on the sysroot's own crate
 //!   ([`crate::sysroot`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-//!   `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`, `rust ...`
-//!   and `intrusion-rules ...` -- handed to `atomos-manual-build`, which links
-//!   the product the driver does not.
+//!   `wayland ...`, `pdf-lab ...`, `picture-lab ...`, `compliance ...`,
+//!   `sysroot lay|pin`, `rust ...` and `intrusion-rules ...` -- handed to
+//!   `atomos-manual-build`, which links the product the driver does not.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -317,8 +317,8 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "parts" => crate::partition::main(rest, output),
         "binding" => crate::binding::task(rest, output),
         "sysroot" if rest == ["check"] => handed(&crate::sysroot::checking(Path::new(".")), output),
-        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
-        | "sysroot" | "rust" | "intrusion-rules" => manual(&arguments, output),
+        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "picture-lab"
+        | "compliance" | "sysroot" | "rust" | "intrusion-rules" => manual(&arguments, output),
         "help" | "--help" | "-h" => {
             output.answer(&usage());
             ExitCode::SUCCESS
@@ -485,11 +485,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    and the release set, written or held to the programs' table\n\
     \x20 sysroot check      whether the sysroot is its pins (atomos-sysroot-check)\n\
     \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...,\n\
-    \x20 compliance ..., sysroot lay|pin, rust ..., intrusion-rules ...\n\
+    \x20 picture-lab ..., compliance ..., sysroot lay|pin, rust ..., intrusion-rules ...\n\
     \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-    \x20                    packages, the Wayland protocols' code, the PDF corpus,\n\
-    \x20                    the Grundschutz++ catalogue's pin, the sysroot laid or\n\
-    \x20                    pinned, a release of Rust's verified by its signed\n\
+    \x20                    packages, the Wayland protocols' code, the PDF and picture\n\
+    \x20                    corpora, the Grundschutz++ catalogue's pin, the sysroot laid\n\
+    \x20                    or pinned, a release of Rust's verified by its signed\n\
     \x20                    manifest and the pinned ET Open rule set\n\
     \x20                    (atomos-manual-build)\n\
     \x20 generate [--check] [<name>...]\n\
@@ -2507,9 +2507,9 @@ pub fn drivers(
 }
 
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-/// `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`, `rust ...`
-/// and `intrusion-rules ...`, handed to their program in the product's own debug
-/// profile, beside the crates it links.
+/// `wayland ...`, `pdf-lab ...`, `picture-lab ...`, `compliance ...`,
+/// `sysroot lay|pin`, `rust ...` and `intrusion-rules ...`, handed to their
+/// program in the product's own debug profile, beside the crates it links.
 fn manual(arguments: &[String], output: &Output) -> ExitCode {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     handed(&crate::sysroot::handed(Path::new("."), &arguments), output)
