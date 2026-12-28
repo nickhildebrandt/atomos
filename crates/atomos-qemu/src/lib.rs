@@ -6,9 +6,10 @@
 //! the [`tpm_commands`] it was given,
 //! the [`monitor`] it is asked over, QMP, the [`directory`] it is
 //! started in, which its sockets are named in, the [`verdict`] its kernel
-//! says of Secure Boot, held to what its variables say, and the
+//! says of Secure Boot, held to what its variables say, the
 //! [`reservation`] of the memory machines are given, held while they run
-//! where their run admits machines by what they are given.
+//! where their run admits machines by what they are given, and in a
+//! measured run the [`share`] each machine keeps its coverage counters on.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -16,7 +17,8 @@
 //! `atomos test`, under the ninth granted exception (§15.9), and the
 //! acceptance tests' harness, `atomos-testkit`. The product may not link the
 //! harness (§5d rule 3), so what both need is the product's, here, and the
-//! harness uses it. It depends on nothing of this project.
+//! harness uses it. Of this project it depends on the kernel's interface,
+//! `atomos-syscall`, by which a measured machine's [`share`] is copied.
 //!
 //! It starts nothing: the one file that starts QEMU and its TPM for `atomos
 //! test` is `atomos-cli`'s, and the harness's driver is the harness's. Both
@@ -30,6 +32,7 @@ pub mod directory;
 pub mod machine;
 pub mod monitor;
 pub mod reservation;
+pub mod share;
 pub mod tpm;
 pub mod tpm_commands;
 pub mod variables;
