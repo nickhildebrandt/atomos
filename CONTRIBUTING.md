@@ -1964,7 +1964,7 @@ can test.
 | `atomos-register` | The admission register (decision 0379): one append-only log of signed acts per project -- admit, supersede, lock, unlock, revoke, lift, wipe, suspend, release and the administrator list's grants, renewals, scopes and removals and the recovery key it names -- judged by one rule of who signs, which reads the register alone, braked by its writer, and kept on the one log engine |
 | `atomos-machine-ledger` | The ledger per machine (roadmap M16.2, update-compatibility §2.5): the path a machine took -- each version written with its manifest's digest, its leaving service, its trial, its blessing or fallback, each conversion with its snapshot and result -- one line an event in one form, appended to a log of the one engine (decision 0307) only where the path takes it, read back by the planner and the plane; nothing from the build side, so that the machine's updater writes it |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
-| `atomos-kubernetes` | The one client of Kubernetes' API (decision 0389): synchronous, over the one HTTPS client by its caller's policy, with the cluster's servers' authority as its only anchor and a client certificate the cluster's clients' authority issued, no redirect followed and every request bounded; the API's Status read as the refusal it is, and the objects atomos reads -- a Lease, a node, a pod -- each a view of its own on the one reader, and an object written back whole as it was read |
+| `atomos-kubernetes` | The one client of Kubernetes' API (decision 0389): synchronous, over the one HTTPS client by its caller's policy, with the cluster's servers' authority as its only anchor and a client certificate the cluster's clients' authority issued, no redirect followed and every request bounded; the API's Status read as the refusal it is, and the objects atomos reads -- a Lease, a node, a pod, a Secret -- each a view of its own on the one reader, an object written back whole as it was read, and a Secret written by server-side apply and deleted by name |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
 | `atomos-database-terms` | What a workload's database and its migrations are called, said once for the configuration, the modules' migration declarations and atomos-db: a workload's role names, each hyphen an underscore, within PostgreSQL's identifiers; a migration's phase, a contract naming the expand it completes; and the one rule that a contract completes an expand that runs before it |
@@ -2359,10 +2359,13 @@ inherited from the workspace, each by the crate it is:
   whose TLS holds the cluster's servers' authority as the only anchor and
   the client's certificate and key; on `serde` and `serde_json`, the API's
   JSON, on `jiff`, the one calendar (decision 0107), whose instants a
-  Lease's times are written in, and on `thiserror`. It is the one client
+  Lease's times are written in, on `atomos-secret`, the one box a Secret's
+  values and every answer that holds them are kept and wiped in (decision
+  0156), and on `thiserror`. It is the one client
   of Kubernetes' API in the workspace (decision 0389): synchronous, every
-  request bounded, no redirect followed, and an object written back whole
-  as it was read. It runs on the target.
+  request bounded, no redirect followed, an object written back whole
+  as it was read, and a Secret written by server-side apply, never forced.
+  It runs on the target.
 - `atomos-dbus` depends on `atomos-syscall`, whose sockets carry its
   messages and their descriptors, on `atomos-syscall-process`, whose
   error number they fail with, on `atomos-namespace`, whose typed
