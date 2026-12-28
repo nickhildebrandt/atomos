@@ -251,9 +251,14 @@ gnome-shell's order.
   asks the daemon's `State` as the daemon comes and as the bus hands it
   the name (`NameAcquired`); Suspend, Restart, Power Off and Log Out from
   the session manager (`org.gnome.SessionManager`'s `Suspend`, `Reboot`,
-  `Shutdown`, `Logout(0)`, `CanSuspend`, `CanReboot`, `CanShutdown`
+  `Shutdown`, `Logout(1)`, `CanSuspend`, `CanReboot`, `CanShutdown`
   answering gnome-session main's `ActionAvailability`), as gnome-shell main
-  asks them. The shell makes no call on the system bus (roadmap M22.377).
+  asks them, Log Out in gnome-session's `no confirmation` mode (section 9,
+  item 15); what holds the session's end off from the same owner, as
+  GNOME Shell's end-session dialog reads it (`InhibitedActions` and its
+  `PropertiesChanged`, `GetInhibitors` read again at each `InhibitorAdded`
+  and `InhibitorRemoved`, each inhibitor's `GetFlags`, `GetAppId` and
+  `GetReason`). The shell makes no call on the system bus (roadmap M22.377).
   The desktop shell ends the session no other way. Every call is made with
   `NO_AUTO_START`: the menu starts no owner.
 - **What is shown is what the owners said.** A slider dragged writes
@@ -303,6 +308,24 @@ gnome-shell's order.
   not serve them -- one serving only the inhibitions -- offers none, and
   its refusal is said to the journal. M22.94 (01-endsession, amended
   2026-12-23) serves gnome-session's five methods together.
+- **An end is offered only where it can be carried out**
+  (`PowerMenu::offers`, block sessionends), as Lock is not offered until
+  it locks: an end with nothing held off comes at once, which takes the
+  session manager alone; one an app's work holds off is asked of the
+  person in the shell's end-session dialog, which the shell does not
+  serve until the own UI library's (uiportshell4), so while an app holds
+  it, Restart, Power Off and Log Out are greyed, and under each the apps
+  are named by their desktop entries' names -- the dock's -- with their
+  own reasons and what to do next ("Files: Operations are running",
+  "Finish its work, or close it first."). An action refused when it is
+  chosen -- logind's word, passed on by its name -- is said under its
+  entry, which stays offered, until it is chosen again; a refusal that
+  comes with a hold is said by the hold instead, and what holds the end
+  off is read again at every refusal, so that a hold the shell had not
+  heard of -- its first reading failed -- is said, not "The computer did
+  not answer". Log Out has its reason line as the other three have
+  theirs (a label in the existing template, the small mend of a defect a
+  person meets that the own-library order of 2026-12-26 allows).
 - **No Lock** until the compositor locks the screen on logind's `Lock`
   (M22.109): a control that looked as if it locked and did not would leave
   a machine open. M22.109 adds the button, with its `LockedHint` case.
@@ -583,6 +606,14 @@ sees, which needs a product decision.
     amended): gnome-shell keeps its dash in place while it searches; here
     the results' cards and the dash's plate, of one colour, lay one above
     the other (seen by the owner on the test laptop).
+16. **D** Log Out, Restart and Power Off end the session at once where no
+    app's work holds it off, and are asked only where one does (the
+    owner, 2026-12-27 15:26, D-20261227-1526-19): Log Out is asked as
+    gnome-session's `Logout(1)`, `no confirmation`, where gnome-shell asks
+    `Logout(0)` and its dialog asks the person every time, and the session
+    manager reads `Shutdown` and `Reboot` alike. Until the shell serves its
+    end-session dialog, an end held off is not offered, its entry naming
+    the apps (section 3b).
 
 ## 10. Against the rulebook
 

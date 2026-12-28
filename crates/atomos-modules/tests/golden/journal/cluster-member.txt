@@ -5910,6 +5910,22 @@ Return pressed in the overview's search opens what is marked first among the res
 
 What to do: Nothing: the entry is what a claim reads of the search.
 
+-- 54ab36355e7b4e0fb5c1c00373988cba
+Subject: The session manager's answer to the power menu could not be read
+Defined-By: atomos
+
+The power menu asks the session manager whether it serves the session's ends -- restart, power off, log out -- and gnome-session answers with one unsigned number, (u). The session manager answered with the other shape the entry names, so the menu reads the end as not served and offers none of the session's ends; suspending stays logind's.
+
+What to do: See which program owns org.gnome.SessionManager on the session bus: atomos's session manager answers as gnome-session does. Where it is atomos's, report the entry as a defect of atomos.
+
+-- e5068071d5a0459f8e42d861b2d2a96b
+Subject: The session manager came onto the session bus or left it
+Defined-By: atomos
+
+The power menu's restart, power off and log out are the session manager's, and what holds them off is read from it. The entry says whether the session manager's name gained an owner -- the menu then asks it what it offers and what holds the end off -- or lost it, and the menu offers none of the session's ends until it is back.
+
+What to do: Nothing, where the session was starting or ending. Where the session manager left a running session, read its unit's entries before this one.
+
 -- dec987c8c8d945f18f0240bb67993e7b
 Subject: A recording failed
 Defined-By: atomos

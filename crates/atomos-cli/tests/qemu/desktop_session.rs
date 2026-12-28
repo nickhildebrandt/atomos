@@ -790,13 +790,17 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
     // slice, holding its name before the session starts. A page modified in
     // the Text Editor holds the session's end off in the editor's name; a
     // logout is refused while it does, no shell's dialog being there yet to
-    // ask ada, and the session goes on; saved, nothing holds the end. (Held
-    // at logind too once polkit is on the image: logind refuses a block
-    // inhibitor to all but root without it.) Then a logout with nothing held
-    // ends her graphical session alone (archreview-r31 R31-8): a program she
-    // left running from an SSH login survives it, and she has a new session.
+    // ask ada, naming the editor, and the session goes on; her power menu
+    // offers no end then, and says under Log Out that the Text Editor holds
+    // it; saved, nothing holds the end. (Held at logind too once polkit is on
+    // the image: logind refuses a block inhibitor to all but root without
+    // it.) Then Log Out chosen in her power menu by her keys, with nothing
+    // held, ends her graphical session alone and at once (the owner,
+    // 2026-12-27 15:26, D-20261227-1526-19; archreview-r31 R31-8): a program
+    // she left running from an SSH login survives it, and she has a new
+    // session.
     use acceptance::inhibitions::{
-        a_logout_ends_the_graphical_session_alone, the_session_manager_serves,
+        a_logout_from_the_power_menu_ends_the_graphical_session_alone, the_session_manager_serves,
         unsaved_work_holds_the_end,
     };
 
@@ -813,7 +817,7 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
     let root = at.join("keys/ssh-root");
     the_session_manager_serves(&machine, port, &key, &root);
     unsaved_work_holds_the_end(&machine, port, &key, &root);
-    a_logout_ends_the_graphical_session_alone(port, &key);
+    a_logout_from_the_power_menu_ends_the_graphical_session_alone(&machine, (port, &key, &root));
     nothing_failed_to_start(&plain(&machine.said()));
 }
 

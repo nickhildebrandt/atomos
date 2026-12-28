@@ -68,12 +68,16 @@ msgstr "Menu systemowe"
 msgid "Keep Awake is on"
 msgstr "Tryb bez usypiania jest włączony"
 
-msgid "Power Off Menu"
-msgstr "Menu wyłączania komputera"
+#. The group's name, as Windows' Start menu names it: gnome-shell's
+#. "Power Off" names one of the four acts below it (block sessionends).
+msgid "Power Menu"
+msgstr ""
 
+#. The heading names the group of Suspend, Restart, Power Off and
+#. Log Out, not one of them (block sessionends).
 msgctxt "title"
-msgid "Power Off"
-msgstr "Wyłączenie komputera"
+msgid "Power"
+msgstr ""
 
 msgid "Volume"
 msgstr "Głośność"
@@ -307,6 +311,22 @@ msgstr "Niedozwolone na tym komputerze"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Komputer nie odpowiedział"
+
+#. Translators: Under Restart, Power Off or Log Out, one line for each app whose work keeps the session from ending; the first %s is the app's name, the second %s the app's own reason, in its words.
+msgctxt "Why the power menu cannot end the session now"
+msgid "%s: %s"
+msgstr ""
+
+msgctxt "Why the power menu cannot end the session now"
+msgid "Finish its work, or close it first."
+msgid_plural "Finish their work, or close them first."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgctxt "Why the power menu cannot end the session now"
+msgid "An app is still at work. Finish its work, or close it first."
+msgstr ""
 
 msgid "_Suspend"
 msgstr "Uśpij"

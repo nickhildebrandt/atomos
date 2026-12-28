@@ -226,6 +226,23 @@ cookie is given back, and can refuse. The window tests read what it holds.
   refuses a `block` inhibitor to a process other than root without
   polkit's daemon, which no image has -- and an idle suspend needs the
   same; the session manager says each refusal in the journal.
+- **Amended 2026-12-28** (roadmap M22.94, block sessionends; the owner,
+  2026-12-27 15:26, D-20261227-1526-19, answering cl3-1): a logout,
+  power-off or restart with nothing held off comes at once, whoever asks
+  and in whichever of gnome-session's `Logout` modes but `force`, which
+  never asks; only an end that an app's work holds off -- `Writing` or
+  `Unsaved`, this record's table, which has every app with running or
+  unsaved work hold `LOGOUT` -- is asked of the person. Nothing is lost
+  unasked so, as no work an app holds open goes without an inhibition
+  (this round's reading of the table, which says "asks first" of the held
+  case and nothing of the unheld one). Until the shell serves its
+  end-session dialog (uiportshell4, on the own UI library), such an end
+  is refused naming the busy apps -- the one departure left, this
+  record's form of 2026-12-23 -- and the shell's menu does not offer it:
+  under Restart, Power Off and Log Out it names each app by its desktop
+  entry's name, with its own reason and what to do next. logind's own
+  refusal of an end is passed on by its own name; an end logind did not
+  answer is refused with the session manager's own error.
 - **Until the session holds them, the apps' inhibitions reach nothing** but
   the compositor's idle inhibitor of a window that plays. The session's
   part -- the atomos Desktop's session (M22.16, in place of gnome-session)

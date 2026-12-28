@@ -3968,7 +3968,12 @@ cleared -- so that the target's later tests do not pay for it.
   `AdwAlertDialog` (R23.8), whatever its label says; the label promises
   no question, and the question says so in the desktop's one sentence,
   "This cannot be undone." (`atomos_desktop_vocabulary::finality`;
-  amended 2026-12-28). Asking is the default; where an app offers the question
+  amended 2026-12-28). The session's ends are the owner's exception: Log
+  Out, Restart and Power Off ask only where an app's work holds the
+  session's end off, and come at once where none does (the owner,
+  2026-12-27 15:26, D-20261227-1526-19; [decision
+  0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md)).
+  Asking is the default; where an app offers the question
   as a preference -- the System Monitor's "Alert Before Ending or Force
   Stopping Processes" (upstream's `kill-dialog`), on unless turned off
   --, turning it off is the person's own explicit choice, and the

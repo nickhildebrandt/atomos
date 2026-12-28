@@ -25,7 +25,9 @@
 //! - [`Answer`] -- gnome-session's `ActionAvailability`, atomos-dbus's
 //!   one definition, or why there is none --, [`Hindrance`], [`Action`] and
 //!   [`PowerMenu`] decide which of the power menu's actions are offered,
-//!   and which are shown and cannot be chosen, with why.
+//!   and which are shown and cannot be chosen, with why; [`Holders`] are
+//!   the apps whose work holds the session's end off, as the menu names
+//!   them.
 //! - [`Toggle`] is a switch whose state another process owns, asked and
 //!   told, and [`Slider`] a value it owns that the person drags.
 //!
@@ -248,11 +250,8 @@ pub fn power_icon(battery: Option<u8>, charging: bool) -> String {
     )
 }
 
-/// Why the session manager could not say whether an action may be taken:
-/// the entry is shown and cannot be chosen, with its reason under its name
-/// -- never hidden as if the machine could not, and never offered to fail
-/// once chosen (roadmap M22.377; gnome-shell hides it, `_updateHaveSuspend`'s
-/// `catch`).
+/// Why the session manager did not say an action may be taken, or did not
+/// take it when chosen: its refusal, its failure, or no word of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hindrance {
     /// The question was refused: the computer does not let the session know
@@ -286,6 +285,24 @@ impl Hindrance {
             Word::Unserved | Word::Failed => Self::Unanswered,
         }
     }
+}
+
+/// Why an action the power menu shows cannot be chosen, or was refused
+/// when it was: the entry shows its reason under its name -- never hidden
+/// as if the machine could not, and never offered to fail once chosen
+/// (roadmap M22.377; gnome-shell hides it, `_updateHaveSuspend`'s
+/// `catch`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    /// What the session manager said: its answer to whether the action may
+    /// be taken, or its refusal when it was chosen.
+    Said(Hindrance),
+    /// An app's work holds the session's end off -- running, or not saved
+    /// (decision 0209) -- and the shell serves no dialog to ask the person
+    /// about it: the session manager would refuse the end (the owner,
+    /// 2026-12-27 15:26, D-20261227-1526-19). The entry names the apps
+    /// ([`Holders`]).
+    Held,
 }
 
 /// What the session manager said of an action of the machine's.
@@ -360,10 +377,27 @@ pub enum Action {
 impl Action {
     /// Every action, in the menu's order.
     pub(crate) const ALL: [Self; 4] = [Self::Suspend, Self::Restart, Self::PowerOff, Self::LogOut];
+
+    /// Its place in the menu's order.
+    const fn index(self) -> usize {
+        match self {
+            Self::Suspend => 0,
+            Self::Restart => 1,
+            Self::PowerOff => 2,
+            Self::LogOut => 3,
+        }
+    }
 }
 
+/// GNOME's inhibition flag of the session's end (gnome-session's
+/// `GSM_INHIBITOR_FLAG_LOGOUT`, GTK's `GTK_APPLICATION_INHIBIT_LOGOUT`): a
+/// bit of the session manager's `InhibitedActions` and of an inhibitor's
+/// `GetFlags`.
+pub const LOGOUT: u32 = 1;
+
 /// What the power menu's owner, the session manager, says of each action
-/// (gnome-session main's `CanSuspend`, `CanReboot`, `CanShutdown`).
+/// (gnome-session main's `CanSuspend`, `CanReboot`, `CanShutdown`), what
+/// holds the session's end off, and what it refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PowerMenu {
     /// Its `CanSuspend`.
@@ -378,6 +412,18 @@ pub struct PowerMenu {
     /// (`UnknownMethod`) offers none of it. The session's end is its
     /// alone, so without it no action that ends the session is shown.
     pub session: bool,
+    /// Whether an app's work holds the session's end off: its
+    /// `InhibitedActions` holding [`LOGOUT`].
+    pub held: bool,
+    /// Whether the shell serves the end-session dialog
+    /// (`org.gnome.SessionManager.EndSessionDialog`), in which the session
+    /// manager asks the person about an end that work holds off.
+    pub asks: bool,
+    /// What the session manager refused each action with when the person
+    /// last chose it, in the menu's order -- Suspend, Restart, Power Off,
+    /// Log Out --: said under its entry until it is chosen again or the
+    /// owner changes hands.
+    pub refusals: [Option<Hindrance>; 4],
     /// Which owner of the session manager's name it hears: counted on each
     /// time the name changes hands ([`Self::unanswered`]), so that an
     /// answer of an owner gone since is told apart ([`Self::heard`]): a
@@ -388,10 +434,11 @@ pub struct PowerMenu {
 impl PowerMenu {
     /// The session manager not answered -- gone, or come and not yet
     /// asked --: nothing is known, and the owner heard from now on is
-    /// another.
+    /// another. Whether the shell asks is the shell's own, and stays.
     pub fn unanswered(&mut self) {
         *self = Self {
             turn: self.turn.wrapping_add(1),
+            asks: self.asks,
             ..Self::default()
         };
     }
@@ -424,6 +471,31 @@ impl PowerMenu {
         self.power_off = answer;
     }
 
+    /// The session manager's `InhibitedActions`, `actions`: whether an
+    /// app's work holds the session's end off.
+    pub const fn told_inhibited(&mut self, actions: u32) {
+        self.held = actions & LOGOUT != 0;
+    }
+
+    /// The person chose `action`: what was refused of it before is said
+    /// no more.
+    pub const fn chosen(&mut self, action: Action) {
+        self.refusals[action.index()] = None;
+    }
+
+    /// The session manager refused `action`, chosen, with the D-Bus error
+    /// `name` ([`Hindrance::of_error`]): said under its entry while it is
+    /// offered. Not where work holds the end off by now -- the session
+    /// manager announces the hold before it answers a call after it, as
+    /// the bus keeps one sender's messages in order --: that is why it
+    /// refused, which the entry says ([`Reason::Held`]), and kept, it
+    /// would outlast the hold in another's words.
+    pub fn refused(&mut self, action: Action, name: &str) {
+        if self.carried_out(action) {
+            self.refusals[action.index()] = Some(Hindrance::of_error(name));
+        }
+    }
+
     /// The answer about `action`, of the three the session manager is asked
     /// whether they may be taken; none for a log out, which it is not.
     const fn answer(self, action: Action) -> Option<Answer> {
@@ -435,12 +507,11 @@ impl PowerMenu {
         }
     }
 
-    /// Whether `action` is offered -- shown and chosen --: suspending where
-    /// the session manager offers it; a restart and a power off where it
-    /// serves the session's end and offers them; a log out where it serves
-    /// the session's end.
-    #[must_use]
-    pub const fn offers(&self, action: Action) -> bool {
+    /// Whether the session manager would take `action`, as far as its
+    /// owner says: suspending where it offers it; a restart and a power
+    /// off where it serves the session's end and offers them; a log out
+    /// where it serves the session's end.
+    const fn available(&self, action: Action) -> bool {
         match (action, self.answer(action)) {
             (Action::Suspend, Some(answer)) => answer.offered(),
             (_, Some(answer)) => self.session && answer.offered(),
@@ -448,22 +519,56 @@ impl PowerMenu {
         }
     }
 
-    /// What hinders `action`, where it is shown and cannot be chosen: its
-    /// question to the session manager failed -- suspending whenever, a
-    /// restart and a power off where it serves the session's end.
+    /// Whether an end asked now is carried out, as the session manager
+    /// takes it (`atomos_session_manager::ending::course`): at once where
+    /// no app's work holds it off, which takes the session manager alone;
+    /// asked of the person where one does, which takes the shell's dialog
+    /// as well. Suspending is no end: logind honours what holds it off.
+    const fn carried_out(&self, action: Action) -> bool {
+        matches!(action, Action::Suspend) || !self.held || self.asks
+    }
+
+    /// Whether `action` is offered -- shown and chosen --: where the whole
+    /// path that carries it out exists -- the session manager would take
+    /// it, and an end that work holds off can be asked of the person:
+    /// never an entry that would do nothing, as Lock is not offered until
+    /// the screen locks.
     #[must_use]
-    pub const fn hindrance(&self, action: Action) -> Option<Hindrance> {
-        match (action, self.answer(action)) {
+    pub const fn offers(&self, action: Action) -> bool {
+        self.available(action) && self.carried_out(action)
+    }
+
+    /// What hinders `action`, where it is shown and cannot be chosen, or
+    /// was refused when it was: its question to the session manager failed
+    /// -- suspending whenever, a restart and a power off where it serves
+    /// the session's end --; else work holds the end off where it would be
+    /// offered but for that; else what the session manager refused it with
+    /// when last chosen, where it is offered.
+    #[must_use]
+    pub const fn reason(&self, action: Action) -> Option<Reason> {
+        let asked = match (action, self.answer(action)) {
             (Action::Suspend, Some(answer)) => answer.hindrance(),
             (_, Some(answer)) if self.session => answer.hindrance(),
             _ => None,
+        };
+        if let Some(hindrance) = asked {
+            Some(Reason::Said(hindrance))
+        } else if self.available(action) && !self.carried_out(action) {
+            Some(Reason::Held)
+        } else if self.offers(action) {
+            match self.refusals[action.index()] {
+                Some(hindrance) => Some(Reason::Said(hindrance)),
+                None => None,
+            }
+        } else {
+            None
         }
     }
 
     /// Whether `action`'s entry is shown: offered, or hindered.
     #[must_use]
     pub const fn shows(&self, action: Action) -> bool {
-        self.offers(action) || self.hindrance(action).is_some()
+        self.offers(action) || self.reason(action).is_some()
     }
 
     /// Whether the menu is shown at all: where it shows an action
@@ -472,6 +577,66 @@ impl PowerMenu {
     pub fn shown(&self) -> bool {
         Action::ALL.into_iter().any(|action| self.shows(action))
     }
+}
+
+/// An app whose work holds the session's end off, as the power menu names
+/// it: what GNOME Shell's end-session dialog reads of each inhibitor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Holder {
+    /// Its name, as the dock shows it.
+    pub name: String,
+    /// Why, in the app's own words (the inhibitor's `GetReason`).
+    pub reason: String,
+}
+
+/// The apps whose work holds the session's end off, as last read whole
+/// from the session manager: each reading asked has its ticket, and only
+/// the last one asked is taken, so that a reading begun before a change and
+/// answered after the next one's never shows what is gone.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Holders {
+    /// The last reading's ticket.
+    asked: u32,
+    /// The apps it found.
+    listed: Vec<Holder>,
+}
+
+impl Holders {
+    /// A new reading asked: its ticket.
+    pub const fn ask(&mut self) -> u32 {
+        self.asked = self.asked.wrapping_add(1);
+        self.asked
+    }
+
+    /// The reading of `ticket` found `listed`: taken where it is the last
+    /// asked. Whether what is listed changed.
+    pub fn told(&mut self, ticket: u32, listed: Vec<Holder>) -> bool {
+        if ticket != self.asked || listed == self.listed {
+            return false;
+        }
+        self.listed = listed;
+        true
+    }
+
+    /// Nothing known of them: the session manager gone. Whether anything
+    /// was listed.
+    pub fn forgotten(&mut self) -> bool {
+        self.asked = self.asked.wrapping_add(1);
+        !std::mem::take(&mut self.listed).is_empty()
+    }
+
+    /// The apps, in the session manager's order.
+    #[must_use]
+    pub fn listed(&self) -> &[Holder] {
+        &self.listed
+    }
+}
+
+/// Whether an inhibition of the GNOME `flags` (an inhibitor's `GetFlags`)
+/// holds the session's end off.
+#[must_use]
+pub const fn holds_the_end(flags: u32) -> bool {
+    flags & LOGOUT != 0
 }
 
 /// A switch whose state another process owns: shown as asked while the
@@ -898,8 +1063,9 @@ mod tests {
     use atomos_dbus::specified::ACCESS_DENIED;
 
     use super::{
-        Action, Answer, Device, Direction, Hindrance, Item, PowerMenu, Slider, Sound, Span, Stream,
-        Toggle, battery_icon, level_icon, percent, power_icon, rows, scrolled, submenu, written,
+        Action, Answer, Device, Direction, Hindrance, Holder, Holders, Item, LOGOUT, PowerMenu,
+        Reason, Slider, Sound, Span, Stream, Toggle, battery_icon, holds_the_end, level_icon,
+        percent, power_icon, rows, scrolled, submenu, written,
     };
 
     #[test]
@@ -1172,11 +1338,11 @@ mod tests {
             [false, false, false, true]
         );
         assert_eq!(
-            Action::ALL.map(|action| today.hindrance(action)),
+            Action::ALL.map(|action| today.reason(action)),
             [
-                Some(Hindrance::Refused),
-                Some(Hindrance::Refused),
-                Some(Hindrance::Unanswered),
+                Some(Reason::Said(Hindrance::Refused)),
+                Some(Reason::Said(Hindrance::Refused)),
+                Some(Reason::Said(Hindrance::Unanswered)),
                 None
             ]
         );
@@ -1192,6 +1358,231 @@ mod tests {
             [true, false, false, false]
         );
         assert!(unserved.shown());
+    }
+
+    /// The session manager's course for an end the shell asks -- `Logout`
+    /// in no-confirmation mode, `Reboot`, `Shutdown`: all heeding what holds
+    /// the end off --, by whether work holds it off:
+    /// `atomos_session_manager::ending::course`'s table, written out.
+    #[derive(Debug, Clone, Copy)]
+    enum Course {
+        /// Carried out at once.
+        Now,
+        /// Asked of the person in the shell's end-session dialog.
+        Ask,
+    }
+
+    /// [`Course`] of an end held off or not.
+    const fn course(held: bool) -> Course {
+        if held { Course::Ask } else { Course::Now }
+    }
+
+    /// Whether `action`, asked, is carried out: suspending is no end, which
+    /// logind takes as it is; an end by its course, an asked one where the
+    /// shell's dialog is there to ask it. The oracle, written apart from
+    /// the model's own judgement.
+    const fn carried_out(action: Action, held: bool, asks: bool) -> bool {
+        match (action, course(held)) {
+            (Action::Suspend, _) | (_, Course::Now) => true,
+            (_, Course::Ask) => asks,
+        }
+    }
+
+    #[test]
+    fn an_end_is_offered_only_where_the_session_manager_can_carry_it_out() {
+        // Requirement: the owner, 2026-12-27 15:26 (D-20261227-1526-19): an
+        // end with nothing held comes at once, one held off is asked; an
+        // entry that would end nothing is not offered; a refusal is said
+        // under its entry while it is offered. Technique: decision table,
+        // every combination of the owner's answer, the session's end served
+        // or not, the hold, the shell's dialog and a refusal said before.
+        // Oracle: the session manager's course ([`course`]) and
+        // gnome-session's availability.
+        let answers = [
+            Answer::Unasked,
+            Answer::Said(ActionAvailability::Available),
+            Answer::Said(ActionAvailability::Challenge),
+            Answer::Said(ActionAvailability::Unavailable),
+            Answer::Unserved,
+            Answer::Hindered(Hindrance::Refused),
+            Answer::Hindered(Hindrance::Unanswered),
+        ];
+        let flags = [false, true];
+        for answer in answers {
+            for (session, held, asks, refused) in flags.into_iter().flat_map(|session| {
+                flags.into_iter().flat_map(move |held| {
+                    flags.into_iter().flat_map(move |asks| {
+                        flags.map(move |refused| (session, held, asks, refused))
+                    })
+                })
+            }) {
+                let menu = PowerMenu {
+                    suspend: answer,
+                    restart: answer,
+                    power_off: answer,
+                    session,
+                    held,
+                    asks,
+                    refusals: [refused.then_some(Hindrance::Unanswered); 4],
+                    ..PowerMenu::default()
+                };
+                for action in Action::ALL {
+                    let case = format!(
+                        "{action:?} {answer:?} session {session} held {held} asks {asks} \
+                         refused {refused}"
+                    );
+                    // gnome-session's: a log out is the session's end
+                    // itself; a restart and a power off its end as the
+                    // owner says of them; suspending as the owner says.
+                    let (available, asked) = match action {
+                        Action::Suspend => (answer.offered(), answer.hindrance()),
+                        Action::LogOut => (session, None),
+                        Action::Restart | Action::PowerOff => (
+                            session && answer.offered(),
+                            answer.hindrance().filter(|_| session),
+                        ),
+                    };
+                    let offered = available && carried_out(action, held, asks);
+                    let why = asked
+                        .map(Reason::Said)
+                        .or((available && !offered).then_some(Reason::Held))
+                        .or((offered && refused).then_some(Reason::Said(Hindrance::Unanswered)));
+                    assert_eq!(menu.offers(action), offered, "{case}");
+                    assert_eq!(menu.reason(action), why, "{case}");
+                    assert_eq!(menu.shows(action), offered || why.is_some(), "{case}");
+                }
+            }
+        }
+        // The hold read of the session manager's InhibitedActions: LOGOUT
+        // alone holds the end off, whatever else is held beside it.
+        let mut menu = PowerMenu::default();
+        for (actions, held) in [
+            (0, false),
+            (LOGOUT, true),
+            (4 | 8, false),
+            (LOGOUT | 4, true),
+        ] {
+            menu.told_inhibited(actions);
+            assert_eq!(menu.held, held, "{actions:#x}");
+        }
+        // Without the session's end served, nothing of it is shown, held
+        // or not.
+        let unserved = PowerMenu {
+            held: true,
+            ..PowerMenu::default()
+        };
+        assert_eq!(Action::ALL.map(|action| unserved.shows(action)), [false; 4]);
+        // The shell's dialog is its own: the session manager gone keeps it.
+        let mut asking = PowerMenu {
+            asks: true,
+            held: true,
+            session: true,
+            ..PowerMenu::default()
+        };
+        asking.unanswered();
+        assert!(asking.asks && !asking.held && !asking.session);
+    }
+
+    #[test]
+    fn a_refused_action_is_said_under_its_entry_until_it_is_chosen_again() {
+        // Requirement: a refused end is said where it was asked (the
+        // brief's Do 3). Technique: state transition -- chosen, refused,
+        // chosen again; the owner changing hands; a refusal that came while
+        // work holds the end off. Oracle: the D-Bus Specification's errors
+        // as atomos-dbus reads them, and the hold said before a refusal.
+        let mut menu = PowerMenu {
+            suspend: Answer::Said(ActionAvailability::Available),
+            restart: Answer::Said(ActionAvailability::Available),
+            power_off: Answer::Said(ActionAvailability::Available),
+            session: true,
+            ..PowerMenu::default()
+        };
+        menu.chosen(Action::PowerOff);
+        menu.refused(Action::PowerOff, ACCESS_DENIED.word());
+        menu.refused(Action::LogOut, "org.gnome.SessionManager.GeneralError");
+        assert_eq!(
+            Action::ALL.map(|action| menu.reason(action)),
+            [
+                None,
+                None,
+                Some(Reason::Said(Hindrance::Refused)),
+                Some(Reason::Said(Hindrance::Unanswered))
+            ]
+        );
+        // Still offered: chosen again, it may be taken.
+        assert!(Action::ALL.into_iter().all(|action| menu.offers(action)));
+        menu.chosen(Action::PowerOff);
+        assert_eq!(menu.reason(Action::PowerOff), None);
+        assert_eq!(
+            menu.reason(Action::LogOut),
+            Some(Reason::Said(Hindrance::Unanswered))
+        );
+        // Work holding the end off is why it is refused, and is said in
+        // its place; a refusal that came with the hold is not kept.
+        menu.told_inhibited(LOGOUT);
+        assert_eq!(menu.reason(Action::LogOut), Some(Reason::Held));
+        menu.chosen(Action::LogOut);
+        menu.refused(Action::LogOut, "org.gnome.SessionManager.GeneralError");
+        menu.told_inhibited(0);
+        assert_eq!(menu.reason(Action::LogOut), None);
+        // A question failed now says that, not the refusal of before.
+        menu.refused(Action::Restart, "org.freedesktop.DBus.Error.NoReply");
+        menu.restart = Answer::Hindered(Hindrance::Refused);
+        assert_eq!(
+            menu.reason(Action::Restart),
+            Some(Reason::Said(Hindrance::Refused))
+        );
+        menu.restart = Answer::Said(ActionAvailability::Unavailable);
+        assert_eq!(menu.reason(Action::Restart), None);
+        assert!(!menu.shows(Action::Restart));
+        // Suspending is held off by logind, not by the session: refused,
+        // its refusal is said whatever the session holds.
+        menu.told_inhibited(LOGOUT);
+        menu.refused(Action::Suspend, ACCESS_DENIED.word());
+        assert_eq!(
+            menu.reason(Action::Suspend),
+            Some(Reason::Said(Hindrance::Refused))
+        );
+        // The owner gone, what it refused is forgotten with the rest.
+        menu.unanswered();
+        assert_eq!(menu.refusals, [None; 4]);
+    }
+
+    #[test]
+    fn the_apps_holding_the_end_are_the_last_reading_s() {
+        // Requirement: the entry names the apps whose work holds the end
+        // off, as they are now. Technique: state transition -- readings
+        // answered in and out of their order, the same answer again, the
+        // owner gone. Oracle: the last reading asked is the state.
+        let files = Holder {
+            name: "Files".to_owned(),
+            reason: "Operations are running".to_owned(),
+        };
+        let editor = Holder {
+            name: "Text Editor".to_owned(),
+            reason: "There are unsaved documents".to_owned(),
+        };
+        let mut holders = Holders::default();
+        let first = holders.ask();
+        let second = holders.ask();
+        assert!(
+            !holders.told(first, vec![files.clone()]),
+            "a later one asked"
+        );
+        assert_eq!(holders.listed(), &[] as &[Holder]);
+        assert!(holders.told(second, vec![files.clone(), editor.clone()]));
+        assert!(!holders.told(second, vec![files.clone(), editor.clone()]));
+        assert_eq!(holders.listed(), [files, editor]);
+        let late = holders.ask();
+        assert!(holders.forgotten());
+        assert!(!holders.forgotten());
+        assert!(!holders.told(late, Vec::new()));
+        assert_eq!(holders.listed(), &[] as &[Holder]);
+        // An inhibitor holds the end where its flags hold LOGOUT.
+        assert_eq!(
+            [0, LOGOUT, 4 | 8, LOGOUT | 4].map(holds_the_end),
+            [false, true, false, true]
+        );
     }
 
     #[test]
