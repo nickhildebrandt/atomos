@@ -74,7 +74,15 @@ fn directory_named(named: Option<OsString>) -> Option<PathBuf> {
 mod tests {
     use std::path::Path;
 
-    use super::{Untold, directory_named, directory_of};
+    use super::{Untold, VARIABLE, directory, directory_named, directory_of};
+
+    /// What tells this test binary, started again for the test below, that
+    /// it is the child that asks [`directory`] in its own environment.
+    const ASKING: &str = "ATOMOS_TESTKIT_DRIVER_RUN_ASKING";
+
+    /// The test the child is started for.
+    const ASKED: &str =
+        "driver_run::tests::a_test_the_runner_started_is_told_its_run_or_fails_saying_so";
 
     /// Verifies: REQ-BUILD-695. Technique: partition. Oracle: specification.
     #[test]
@@ -105,5 +113,45 @@ mod tests {
         assert_eq!(directory_of(None, None), Ok(None), "a test run by hand");
         assert_eq!(directory_of(None, Some("".into())), Ok(None));
         assert!(Untold.to_string().contains("ATOMOS_CI_RUN"));
+    }
+
+    /// Verifies: REQ-BUILD-695. Technique: equivalence classes of a
+    /// process the runner started (told its run, told none), each a
+    /// process of its own whose environment is set as the runner sets it.
+    /// Oracle: specification: a test told its run answers its directory,
+    /// and one told none fails, saying why whole.
+    #[test]
+    fn a_test_the_runner_started_is_told_its_run_or_fails_saying_so() {
+        if std::env::var_os(ASKING).is_some() {
+            println!("asked: {:?}", directory());
+            return;
+        }
+        let asked = |run: Option<&str>| {
+            let mut child = crate::run::command(std::env::current_exe().expect("this test binary"));
+            child
+                .args(["--exact", ASKED, "--test-threads=1", "--nocapture"])
+                .env(ASKING, "1")
+                .env(crate::case::VARIABLE, "/srv/target/ci/1-2/a.case");
+            match run {
+                Some(run) => child.env(VARIABLE, run),
+                None => child.env_remove(VARIABLE),
+            };
+            let output = child.output().expect("the child ran");
+            let said = [output.stdout, output.stderr].concat();
+            (
+                output.status.success(),
+                String::from_utf8_lossy(&said).into_owned(),
+            )
+        };
+        let (told, said) = asked(Some("/srv/target/ci/1-2"));
+        assert!(told, "{said}");
+        assert!(
+            said.contains("asked: Some(\"/srv/target/ci/1-2\")"),
+            "{said}"
+        );
+        let (told, said) = asked(None);
+        assert!(!told, "{said}");
+        assert!(said.contains(&Untold.to_string()), "{said}");
+        assert!(!said.contains("asked: "), "{said}");
     }
 }
