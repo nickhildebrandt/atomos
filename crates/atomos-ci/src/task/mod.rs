@@ -2285,6 +2285,9 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::Mutation => mutation_job(root, log, within, unset()),
         Work::SanitizerTargets => sanitizer_targets_job(root, log, base),
         Work::Refusals => crate::refusals::job(root, log, &unset()),
+        // The release set built twice, the second build in the run's
+        // directory.
+        Work::Repeated => crate::release::repeated::run(root, log, within),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
