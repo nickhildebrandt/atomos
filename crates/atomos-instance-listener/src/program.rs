@@ -72,16 +72,16 @@ impl Journal {
     }
 }
 
-/// The one socket systemd handed the process, where `pid` (`LISTEN_PID`)
-/// is the process's own, `ours`, and `count` (`LISTEN_FDS`) names one.
+/// The one socket systemd handed the process, as the one reader of
+/// `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES` takes it
+/// (`atomos_syscall::io::take_inherited`, which holds the variables to this
+/// process and to what it was handed at its start): none where systemd
+/// handed it none or more than one, or where they could not be taken.
 #[must_use]
-pub fn handed(pid: Option<&str>, count: Option<&str>, ours: u32) -> Option<OwnedFd> {
-    if pid? != ours.to_string() {
-        return None;
-    }
-    let count: usize = count?.parse().ok()?;
-    let mut handed = atomos_syscall::io::take_inherited(count).ok()?;
-    (handed.len() == 1).then(|| handed.remove(0))
+pub fn handed() -> Option<OwnedFd> {
+    atomos_syscall::io::take_inherited(&[])
+        .ok()?
+        .one_listening()
 }
 
 /// Why a connection is no instance's.
