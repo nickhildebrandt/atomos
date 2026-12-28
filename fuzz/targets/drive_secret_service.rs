@@ -73,7 +73,7 @@ fn program(record: u8) -> Program {
     }
     Program::Unit(Placement {
         slices: vec![FRONT_END_SLICE.to_owned()],
-        unit: FRONT_END.name().to_owned(),
+        unit: FRONT_END.name.to_owned(),
     })
 }
 
