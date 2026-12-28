@@ -7354,6 +7354,14 @@ atomos-brake-metrics@.service, started for a connection to the brake's socket, c
 
 What to do: Nothing where the reader was stopped; otherwise see the reader of the metrics, atomos-node, which asks every minute.
 
+-- a2f7e6e18b684d208a3f96b41b026b8e
+Subject: The publication's lock names no administrator
+Defined-By: atomos
+
+A second administrator asked to publish while the machine's one publication was under way, and the lock's file, where its holder writes its name, held no name as one is written. The second administrator is told that another administrator holds it. The entry names the file and why its text was refused.
+
+What to do: Nothing, where it does not come back: the receiver that holds the lock writes the file anew. Where it comes back, the receivers are of different builds: install the machine's image again.
+
 -- a30bf8442e4e4daeac130491f58bc60f
 Subject: A push is refused while another is under way
 Defined-By: atomos

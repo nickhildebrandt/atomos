@@ -1041,6 +1041,23 @@ messages! {
         finding: None,
     };
 
+    /// The lock's file of the machine's one publication holds no
+    /// administrator's name as its holder writes one.
+    PUBLICATION_HOLDER_UNREAD = Message {
+        id: 0xa2f7_e6e1_8b68_4d20_8a3f_96b4_1b02_6b8e,
+        name: "publication-holder-unread",
+        subject: "The publication's lock names no administrator",
+        explanation: "A second administrator asked to publish while the machine's one \
+                      publication was under way, and the lock's file, where its holder \
+                      writes its name, held no name as one is written. The second \
+                      administrator is told that another administrator holds it. The entry \
+                      names the file and why its text was refused.",
+        remedy: "Nothing, where it does not come back: the receiver that holds the lock \
+                 writes the file anew. Where it comes back, the receivers are of \
+                 different builds: install the machine's image again.",
+        finding: None,
+    };
+
     /// A push is refused while another publication is under way on the
     /// machine.
     PUSH_UNDER_WAY = Message {
