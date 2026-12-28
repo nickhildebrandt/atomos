@@ -16,11 +16,11 @@ use atomos_syscall_process::Errno;
 use atomos_wayland::geometry::{Point, Rectangle, Size};
 use atomos_wayland::shm::{self, BufferData, FORMATS, Layout, Unreadable};
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
+use atomos_wayland_server::ObjectId;
+use atomos_wayland_server::Resource;
 use wayland_client::WEnum;
 use wayland_client::protocol::wl_shm::{self, WlShm};
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
-use wayland_server::Resource;
-use wayland_server::backend::ObjectId;
 
 use common::client::Event;
 use common::{World, memory};

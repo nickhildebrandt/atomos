@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From wayland-backend 0.3.17's `server_api.rs`, `types/server.rs` and
+// `rs/server_impl/mod.rs` by Elinor Berger and the wayland-rs contributors,
+// under the MIT licence (ATTRIBUTION.md).
+
+//! The names of what a server holds: an object of a client, a client, a
+//! global; and why an id names nothing, and why a client went.
+//!
+//! Each carries a serial beside its number, so that a number used again --
+//! an object id a client frees and takes anew, a client's slot after it
+//! went -- never names its predecessor's successor.
+
+use std::fmt;
+
+use wayland_backend::protocol::{ANONYMOUS_INTERFACE, Interface, ProtocolError, same_interface};
+
+/// An object of a client, as the server names it.
+#[derive(Clone)]
+pub struct ObjectId {
+    /// Its id on the wire; 0 for the null object.
+    pub(crate) protocol_id: u32,
+    /// Which object of that id it is.
+    pub(crate) serial: u32,
+    /// The client it is of.
+    pub(crate) client: ClientId,
+    /// Its interface.
+    pub(crate) interface: &'static Interface,
+}
+
+impl ObjectId {
+    /// The null object: no object of any client.
+    #[must_use]
+    pub fn null() -> Self {
+        Self {
+            protocol_id: 0,
+            serial: 0,
+            client: ClientId {
+                index: 0,
+                serial: 0,
+            },
+            interface: &ANONYMOUS_INTERFACE,
+        }
+    }
+
+    /// Whether this is the null object.
+    #[must_use]
+    pub const fn is_null(&self) -> bool {
+        self.protocol_id == 0
+    }
+
+    /// Its interface.
+    #[must_use]
+    pub const fn interface(&self) -> &'static Interface {
+        self.interface
+    }
+
+    /// Whether `other` is of the same client: never for the null object,
+    /// which is of no client (wayland-rs 22e57a5, after 0.3.17, where two
+    /// null objects counted as one client's).
+    #[must_use]
+    pub fn same_client_as(&self, other: &Self) -> bool {
+        !self.is_null() && !other.is_null() && self.client == other.client
+    }
+
+    /// Its id on the wire.
+    #[must_use]
+    pub const fn protocol_id(&self) -> u32 {
+        self.protocol_id
+    }
+}
+
+impl PartialEq for ObjectId {
+    fn eq(&self, other: &Self) -> bool {
+        self.protocol_id == other.protocol_id
+            && self.serial == other.serial
+            && self.client == other.client
+            && same_interface(self.interface, other.interface)
+    }
+}
+
+impl Eq for ObjectId {}
+
+impl std::hash::Hash for ObjectId {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.protocol_id.hash(state);
+        self.serial.hash(state);
+        self.client.hash(state);
+    }
+}
+
+impl fmt::Display for ObjectId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "{}@{}[{}]",
+            self.interface.name, self.protocol_id, self.client.index
+        )
+    }
+}
+
+impl fmt::Debug for ObjectId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "ObjectId({self}, {})", self.serial)
+    }
+}
+
+/// A client of a display.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ClientId {
+    /// Its slot among the display's clients.
+    pub(crate) index: u32,
+    /// Which client of that slot it is.
+    pub(crate) serial: u32,
+}
+
+/// A global of a display.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GlobalId {
+    /// Its name in `wl_registry`: its slot, counted from 1.
+    pub(crate) name: u32,
+    /// Which global of that name it is.
+    pub(crate) serial: u32,
+}
+
+/// An id that names nothing: an object destroyed, of a client gone, or of
+/// another interface; a client or a global gone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the id names no object, client or global the display holds")]
+pub struct InvalidId;
+
+/// Why a client was disconnected.
+#[derive(Debug, Clone)]
+pub enum DisconnectReason {
+    /// Its connection ended, or the server ended it without a word.
+    ConnectionClosed,
+    /// It read too little of what it was told: the events queued for it
+    /// came past [`crate::bounds::OUTGOING_BYTES`] or
+    /// [`crate::bounds::OUTGOING_DESCRIPTORS`], and it was ended without a
+    /// word, which it would not read.
+    Backlogged,
+    /// It was told `wl_display.error`: what it was told.
+    ProtocolError(ProtocolError),
+}
+
+#[cfg(test)]
+mod tests {
+    use wayland_backend::protocol::Interface;
+
+    use super::{ClientId, ObjectId};
+
+    static SURFACE: Interface = Interface {
+        name: "wl_surface",
+        version: 6,
+        requests: &[],
+        events: &[],
+        c_ptr: None,
+    };
+
+    fn object(client: u32, protocol_id: u32) -> ObjectId {
+        ObjectId {
+            protocol_id,
+            serial: 1,
+            client: ClientId {
+                index: client,
+                serial: 1,
+            },
+            interface: &SURFACE,
+        }
+    }
+
+    /// Verifies: R22.32. Technique: partition -- two objects of one client,
+    /// of two clients, one null and two nulls (wayland-rs 22e57a5, taken
+    /// into the adopted backend). Oracle: specification -- the null object
+    /// is of no client.
+    #[test]
+    fn the_null_object_is_of_no_client_and_two_of_one_client_are() {
+        assert!(object(1, 3).same_client_as(&object(1, 4)));
+        assert!(!object(1, 3).same_client_as(&object(2, 3)));
+        assert!(!ObjectId::null().same_client_as(&object(0, 3)));
+        assert!(!object(0, 3).same_client_as(&ObjectId::null()));
+        assert!(!ObjectId::null().same_client_as(&ObjectId::null()));
+    }
+
+    /// Verifies: R22.32. Technique: partition. Oracle: specification -- an
+    /// object is named by its id, its serial, its client and its interface.
+    #[test]
+    fn an_object_is_equal_to_itself_alone_and_says_where_it_is() {
+        let surface = object(2, 7);
+        assert_eq!(surface, object(2, 7));
+        assert_ne!(surface, object(2, 8));
+        assert_ne!(surface, object(3, 7));
+        assert_eq!(surface.to_string(), "wl_surface@7[2]");
+        assert_eq!(format!("{surface:?}"), "ObjectId(wl_surface@7[2], 1)");
+        assert_eq!(surface.protocol_id(), 7);
+        assert_eq!(surface.interface().name, "wl_surface");
+        assert!(ObjectId::null().is_null());
+        assert!(!surface.is_null());
+    }
+}
