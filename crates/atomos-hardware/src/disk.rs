@@ -7,10 +7,13 @@
 //! error recovery, whether a RAID controller stands between it and the
 //! machine, the controller and the place it hangs off, and its model --
 //! each read from the file the kernel writes it in, never from a tool, and
-//! never guessed: each fact is known, not reported, unread or the host's
-//! ([`Reading`], the hostintake addendum). Only what names a disk -- its
-//! size, its identity -- is required of it; a fact whose file cannot be
-//! read is unread, and the rest are read all the same.
+//! never guessed: each fact is a [`Reading`], the one reading of a
+//! machine's facts (decision 0099 as amended 2026-12-24), in its four
+//! states -- known, not reported, unread (`error`) or the host's -- each
+//! not known with its reason. Only what names a disk -- its size, its
+//! identity -- is required of it; a fact whose file cannot be read is
+//! unread, its reason the file and its error and never what the file or
+//! another says, and the rest are read all the same.
 //!
 //! | Fact | Read from | Why there |
 //! | --- | --- | --- |
@@ -45,7 +48,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::inventory::{Unread, entries, escaped, named, said, unescaped};
+use crate::fact::{Known, Reading};
+use crate::inventory::{Unread, entries, escaped, named, recordable, said, unescaped};
 
 /// Where udev links each disk it handled by the port it hangs off, under
 /// the root.
@@ -218,57 +222,48 @@ impl Serialize for Identity {
     }
 }
 
-/// What the kernel says of one fact of a disk, in the four states of the
-/// hostintake addendum (D-20261224-0220): the fact, or why there is none.
-/// Only what names the disk -- its name, its size, its identity -- is
-/// required of a disk; a fact whose file cannot be read is `Unread`, and
-/// the record holds the rest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Reading<T> {
-    /// The kernel says it.
-    Known(T),
-    /// Nothing the kernel shows says it: the disk is asked in no way the
-    /// kernel offers, or it answers nothing.
-    NotReported,
-    /// The file that says it could not be read, or said what no kernel of
-    /// 6.12 or 7.3 writes.
-    Unread,
-    /// It is the host's: a disk another machine provides, whose medium the
-    /// guest's kernel never sees.
-    #[serde(rename = "host")]
-    Hosts,
+/// Why a disk's zone model is not reported: no file of the kernel's says
+/// it, the disk declares none, and its model is on no maker's list.
+const ZONES_NOT_REPORTED: &str = "the disk declares no zones, and its model is on no maker's list";
+
+/// Why a disk's error recovery control is not reported: only ATA's
+/// IDENTIFY says it.
+const RECOVERY_NOT_REPORTED: &str = "only ATA's IDENTIFY says it, and the disk is no ATA disk";
+
+/// A fact the kernel says, known: what this module's readers read.
+fn known<T>(fact: T) -> Reading<T> {
+    Reading::Known(Known::read(fact))
 }
 
-impl<T: Copy> Reading<T> {
-    /// The fact, where the kernel says it.
-    #[must_use]
-    pub fn known(self) -> Option<T> {
-        match self {
-            Self::Known(fact) => Some(fact),
-            Self::NotReported | Self::Unread | Self::Hosts => None,
+/// The word a record writes `reading` with: the fact's, by `word`, where
+/// it is known; else its state's, `not-reported:<why>`, `error:<why>` or
+/// `host`, as the inventory writes every reading ([`crate::inventory`]).
+fn word<T>(reading: &Reading<T>, word: impl Fn(&T) -> String) -> String {
+    match reading {
+        Reading::Known(fact) => word(fact.value()),
+        Reading::NotReported(_) | Reading::Unread(_) | Reading::Host => {
+            crate::inventory::state(reading)
         }
     }
+}
 
-    /// The word a record writes it with: the fact's, by `word`, or the
-    /// state's.
-    fn word(self, word: impl Fn(T) -> String) -> String {
-        match self {
-            Self::Known(fact) => word(fact),
-            Self::NotReported => "not-reported".to_owned(),
-            Self::Unread => "unread".to_owned(),
-            Self::Hosts => "host".to_owned(),
-        }
+/// The reading a record's word `said` says, as [`word`] writes it, its
+/// fact read by `fact`. No fact's word holds a colon or is `host`, so none
+/// is ever read as a state, nor a state as a fact.
+fn from_word<T>(said: &str, fact: impl Fn(&str) -> Option<T>) -> Option<Reading<T>> {
+    if said == "host" {
+        return Some(Reading::Host);
     }
-
-    /// The reading a record's word `said` says, its fact read by `fact`.
-    fn from_word(said: &str, fact: impl Fn(&str) -> Option<T>) -> Option<Self> {
-        match said {
-            "not-reported" => Some(Self::NotReported),
-            "unread" => Some(Self::Unread),
-            "host" => Some(Self::Hosts),
-            other => fact(other).map(Self::Known),
+    match said.split_once(':') {
+        Some((state, why)) => {
+            let why = crate::inventory::unfielded(why)?.into_boxed_str();
+            match state {
+                "not-reported" => Some(Reading::NotReported(why)),
+                "error" => Some(Reading::Unread(why)),
+                _ => None,
+            }
         }
+        None => fact(said).map(known),
     }
 }
 
@@ -462,14 +457,15 @@ impl Disk {
     /// on PCI Express.
     #[must_use]
     pub fn on_nvme(&self) -> bool {
-        self.class == Reading::Known(Class::Nvme)
+        self.class.known() == Some(&Class::Nvme)
     }
 
     /// Its line of a record, without the line's end: the name, the bytes,
     /// the identity, then each fact in its order by its word -- the class,
     /// `<logical>/<physical>`, the write cache, the zone model, the error
-    /// recovery control and RAID, each `not-reported`, `unread` or `host`
-    /// where it is not known ([`Reading`]) -- then what is said of it, each
+    /// recovery control and RAID, each `not-reported:<why>`, `error:<why>`
+    /// or `host` where it is not known, as the inventory writes every
+    /// reading ([`crate::inventory`]) -- then what is said of it, each
     /// `<key>=<value>`: `namespace=`, `controller=`, `enclosure=` and
     /// `bay=` or `port=`, `model=`, and `path=` for each other path.
     #[must_use]
@@ -479,13 +475,15 @@ impl Disk {
             self.name,
             self.bytes,
             self.identity.word(),
-            self.class.word(|class| class.word().to_owned()),
-            self.sectors
-                .word(|sectors| format!("{}/{}", sectors.logical, sectors.physical)),
-            self.cache.word(|cache| cache.word().to_owned()),
-            self.zones.word(|zones| zones.word().to_owned()),
-            self.recovery.word(|recovery| recovery.word().to_owned()),
-            self.raid.word(|raid| raid.word().to_owned())
+            word(&self.class, |class| class.word().to_owned()),
+            word(&self.sectors, |sectors| format!(
+                "{}/{}",
+                sectors.logical, sectors.physical
+            )),
+            word(&self.cache, |cache| cache.word().to_owned()),
+            word(&self.zones, |zones| zones.word().to_owned()),
+            word(&self.recovery, |recovery| recovery.word().to_owned()),
+            word(&self.raid, |raid| raid.word().to_owned())
         );
         let mut said = |key: &str, value: &str| {
             line.push(' ');
@@ -526,8 +524,8 @@ impl Disk {
         let name = next().filter(|name| canonical(name))?.to_owned();
         let bytes = crate::inventory::number(next()?)?;
         let identity = Identity::from_word(next()?)?;
-        let class = Reading::from_word(next()?, |said| worded(said, Class::ALL, Class::word))?;
-        let sectors = Reading::from_word(next()?, |said| {
+        let class = from_word(next()?, |said| worded(said, Class::ALL, Class::word))?;
+        let sectors = from_word(next()?, |said| {
             let (logical, physical) = said.split_once('/')?;
             let sectors = Sectors {
                 logical: sector(logical)?,
@@ -535,16 +533,16 @@ impl Disk {
             };
             (sectors.physical >= sectors.logical).then_some(sectors)
         })?;
-        let cache = Reading::from_word(next()?, |said| {
+        let cache = from_word(next()?, |said| {
             worded(said, WriteCache::ALL, WriteCache::word)
         })?;
-        let zones = Reading::from_word(next()?, |said| {
+        let zones = from_word(next()?, |said| {
             worded(said, ZoneModel::ALL, ZoneModel::word)
         })?;
-        let recovery = Reading::from_word(next()?, |said| {
+        let recovery = from_word(next()?, |said| {
             worded(said, ErrorRecovery::ALL, ErrorRecovery::word)
         })?;
-        let raid = Reading::from_word(next()?, |said| worded(said, Raid::ALL, Raid::word))?;
+        let raid = from_word(next()?, |said| worded(said, Raid::ALL, Raid::word))?;
         let mut disk = Self {
             name,
             bytes,
@@ -669,23 +667,25 @@ pub fn disks(root: &Path) -> Result<Vec<Disk>, Unread> {
 
 /// What the disk at `at`, the kernel's `name`, under `root`, is: refused
 /// only where what names it -- its size, its identity -- cannot be read;
-/// any other fact the kernel's file does not say is [`Reading::Unread`].
+/// any other fact the kernel's file does not say is [`Reading::Unread`],
+/// for the file and its error ([`fact`]).
 fn read(root: &Path, at: &Path, name: &OsStr) -> Result<Disk, Unread> {
     let bytes = crate::inventory::bytes_of(at)?;
     let identity = Identity::read(at, name)?;
     let namespace = crate::serial::namespace(at)?;
     let queue = |file: &str| at.join("queue").join(file);
     let class = if crate::transport::nvme(at) {
-        Reading::Known(Class::Nvme)
+        known(Class::Nvme)
     } else if crate::transport::virtualised(at) {
-        Reading::Known(Class::Virtual)
+        known(Class::Virtual)
     } else {
-        match reading(&queue("rotational"), crate::sysfs::switch) {
-            Some(true) => Reading::Known(Class::Hdd),
-            Some(false) => Reading::Known(Class::Ssd),
-            None => Reading::Unread,
+        match fact(&queue("rotational"), crate::sysfs::switch) {
+            Ok(true) => known(Class::Hdd),
+            Ok(false) => known(Class::Ssd),
+            Err(why) => Reading::Unread(why),
         }
     };
+    let provided = class.known() == Some(&Class::Virtual);
     let model = said(&at.join("device/model")).ok().flatten();
     let ancestry = ancestry(root, at);
     let controller = controller(&ancestry);
@@ -695,11 +695,11 @@ fn read(root: &Path, at: &Path, name: &OsStr) -> Result<Disk, Unread> {
         identity,
         namespace,
         class,
-        sectors: Reading::Hosts,
-        cache: Reading::Hosts,
+        sectors: Reading::Host,
+        cache: Reading::Host,
         zones: zones(at, model.as_deref()),
-        recovery: Reading::Hosts,
-        raid: Reading::Hosts,
+        recovery: Reading::Host,
+        raid: Reading::Host,
         controller: controller.as_deref().and_then(Path::file_name).map(escaped),
         place: place(root, at, name),
         model: model
@@ -710,33 +710,47 @@ fn read(root: &Path, at: &Path, name: &OsStr) -> Result<Disk, Unread> {
     // A disk another machine provides: its medium, its cache and its
     // redundancy are the host's; only zones the guest's kernel enforces
     // are the guest's to know.
-    if class == Reading::Known(Class::Virtual) {
-        let zoned = disk.zones == Reading::Known(ZoneModel::HostManaged);
-        disk.zones = if zoned { disk.zones } else { Reading::Hosts };
+    if provided {
+        if disk.zones.known() != Some(&ZoneModel::HostManaged) {
+            disk.zones = Reading::Host;
+        }
         return Ok(disk);
     }
-    let logical = reading(&queue("logical_block_size"), crate::sysfs::sector_size);
-    let physical = reading(&queue("physical_block_size"), crate::sysfs::sector_size);
+    let logical = fact(&queue("logical_block_size"), crate::sysfs::sector_size);
+    let physical = fact(&queue("physical_block_size"), crate::sysfs::sector_size);
     disk.sectors = match (logical, physical) {
-        (Some(logical), Some(physical)) if physical >= logical => {
-            Reading::Known(Sectors { logical, physical })
-        }
-        _ => Reading::Unread,
+        (Ok(logical), Ok(physical)) if physical >= logical => known(Sectors { logical, physical }),
+        (Ok(_), Ok(_)) => Reading::Unread(recordable(&format!(
+            "{} says what no kernel of 6.12 or 7.3 writes there beside {}",
+            queue("physical_block_size").display(),
+            queue("logical_block_size").display()
+        ))),
+        (Err(why), _) | (_, Err(why)) => Reading::Unread(why),
     };
-    disk.cache = reading(&queue("write_cache"), crate::sysfs::write_cache)
-        .map_or(Reading::Unread, Reading::Known);
+    disk.cache =
+        fact(&queue("write_cache"), crate::sysfs::write_cache).map_or_else(Reading::Unread, known);
     disk.recovery = recovery(at, &ancestry);
     disk.raid = raid(at, &ancestry, controller.as_deref());
     Ok(disk)
 }
 
-/// What the kernel's file at `path` says, read by `reader`: none -- the
-/// fact unread -- where it is not there, cannot be read, or says what the
-/// kernel never writes.
-fn reading<T>(path: &Path, reader: impl Fn(&str) -> Option<T>) -> Option<T> {
-    crate::inventory::text(path)
-        .ok()
-        .and_then(|said| reader(&said))
+/// What the kernel's file at `path` says, read by `reader`; else why the
+/// fact is unread, as a record carries it: the file and its error, or that
+/// it says what the kernel never writes there -- never what it says, so
+/// that nothing read beside the fact, a serial among it, is in its reason.
+fn fact<T>(path: &Path, reader: impl Fn(&str) -> Option<T>) -> Result<T, Box<str>> {
+    let said = crate::inventory::text(path).map_err(|unread| recordable(&unread.said()))?;
+    reader(&said).ok_or_else(|| {
+        recordable(&format!(
+            "{} says what no kernel of 6.12 or 7.3 writes there",
+            path.display()
+        ))
+    })
+}
+
+/// A directory of the kernel's that could not be listed, as a reason.
+fn unlisted<T>(unread: &Unread) -> Reading<T> {
+    Reading::Unread(recordable(&unread.said()))
 }
 
 /// The directories above the disk at `at` under `root`, as sysfs nests its
@@ -771,38 +785,39 @@ fn ancestry(root: &Path, at: &Path) -> Vec<PathBuf> {
 /// declaration, or its model on its maker's list; not reported where none
 /// says it.
 fn zones(at: &Path, model: Option<&[u8]>) -> Reading<ZoneModel> {
-    match reading(&at.join("queue/zoned"), crate::sysfs::zoned) {
-        Some(true) => return Reading::Known(ZoneModel::HostManaged),
-        Some(false) => {}
-        None => return Reading::Unread,
+    match fact(&at.join("queue/zoned"), crate::sysfs::zoned) {
+        Ok(true) => return known(ZoneModel::HostManaged),
+        Ok(false) => {}
+        Err(why) => return Reading::Unread(why),
     }
     // `sd` writes `zoned_cap` for every SCSI disk (`sd_disk_attrs`).
-    let Ok(scsi_disks) = entries(&at.join("device/scsi_disk"), true) else {
-        return Reading::Unread;
+    let scsi_disks = match entries(&at.join("device/scsi_disk"), true) {
+        Ok(scsi_disks) => scsi_disks,
+        Err(unread) => return unlisted(&unread),
     };
     for scsi_disk in scsi_disks {
         let declared_at = at
             .join("device/scsi_disk")
             .join(scsi_disk)
             .join("zoned_cap");
-        match reading(&declared_at, crate::sysfs::zone_capability) {
-            Some(crate::sysfs::ZoneCapability::HostManaged) => {
-                return Reading::Known(ZoneModel::HostManaged);
+        match fact(&declared_at, crate::sysfs::zone_capability) {
+            Ok(crate::sysfs::ZoneCapability::HostManaged) => {
+                return known(ZoneModel::HostManaged);
             }
-            Some(crate::sysfs::ZoneCapability::HostAware) => {
-                return Reading::Known(ZoneModel::HostAware);
+            Ok(crate::sysfs::ZoneCapability::HostAware) => {
+                return known(ZoneModel::HostAware);
             }
-            Some(crate::sysfs::ZoneCapability::DriveManaged) => {
-                return Reading::Known(ZoneModel::DriveManaged);
+            Ok(crate::sysfs::ZoneCapability::DriveManaged) => {
+                return known(ZoneModel::DriveManaged);
             }
-            Some(crate::sysfs::ZoneCapability::None) => {}
-            None => return Reading::Unread,
+            Ok(crate::sysfs::ZoneCapability::None) => {}
+            Err(why) => return Reading::Unread(why),
         }
     }
     if model.is_some_and(listed) {
-        Reading::Known(ZoneModel::DriveManagedListed)
+        known(ZoneModel::DriveManagedListed)
     } else {
-        Reading::NotReported
+        Reading::NotReported(ZONES_NOT_REPORTED.into())
     }
 }
 
@@ -826,12 +841,12 @@ pub fn listed(model: &[u8]) -> bool {
 /// for the ATA device behind the SCSI device it simulates.
 fn recovery(at: &Path, ancestry: &[PathBuf]) -> Reading<ErrorRecovery> {
     let Some(identify) = identify(at, ancestry) else {
-        return Reading::NotReported;
+        return Reading::NotReported(RECOVERY_NOT_REPORTED.into());
     };
     // Word 206: bit 0 the SCT command transport, bit 3 its Error Recovery
     // Control command.
-    reading(&identify, crate::sysfs::ata_identify).map_or(Reading::Unread, |words| {
-        Reading::Known(if words[206] & 0b1001 == 0b1001 {
+    fact(&identify, crate::sysfs::ata_identify).map_or_else(Reading::Unread, |words| {
+        known(if words[206] & 0b1001 == 0b1001 {
             ErrorRecovery::Supported
         } else {
             ErrorRecovery::Unsupported
@@ -881,35 +896,35 @@ fn ata_port(device: &Path) -> Option<u32> {
 /// a RAID bus controller above it; unread where a file it is told by
 /// cannot be read.
 fn raid(at: &Path, ancestry: &[PathBuf], controller: Option<&Path>) -> Reading<Raid> {
-    match controller.map_or(Some(false), |controller| volume(at, controller)) {
-        Some(true) => return Reading::Known(Raid::Volume),
-        Some(false) => {}
-        None => return Reading::Unread,
+    match controller.map_or(Ok(false), |controller| volume(at, controller)) {
+        Ok(true) => return known(Raid::Volume),
+        Ok(false) => {}
+        Err(why) => return Reading::Unread(why),
     }
-    let mut raid = Reading::Known(Raid::Absent);
+    let mut raid = known(Raid::Absent);
     for above in ancestry {
         match pci_class(above) {
-            Reading::Known(class) if class >> 8 == RAID_BUS => return Reading::Known(Raid::Mode),
-            Reading::Unread => raid = Reading::Unread,
-            _ => {}
+            Some(Ok(class)) if class >> 8 == RAID_BUS => return known(Raid::Mode),
+            Some(Err(why)) => raid = Reading::Unread(why),
+            Some(Ok(_)) | None => {}
         }
     }
     raid
 }
 
 /// Whether the disk at `at` is a logical volume the controller at
-/// `controller` presents, by its driver's rule ([`VOLUMES`]): none -- unread -- where
-/// its `raid_level` cannot be read -- `hpsa` answers ENODEV while the
-/// device goes -- or says no level.
-fn volume(at: &Path, controller: &Path) -> Option<bool> {
+/// `controller` presents, by its driver's rule ([`VOLUMES`]); why not --
+/// unread -- where its `raid_level` cannot be read -- `hpsa` answers ENODEV
+/// while the device goes -- or says no level.
+fn volume(at: &Path, controller: &Path) -> Result<bool, Box<str>> {
     let Some(driver) = std::fs::read_link(controller.join("driver"))
         .ok()
         .and_then(|driver| driver.file_name().map(OsStr::to_owned))
     else {
-        return Some(false);
+        return Ok(false);
     };
     let Some((_, rule)) = VOLUMES.iter().find(|(named, _)| *named == driver) else {
-        return Some(false);
+        return Ok(false);
     };
     let channel = || {
         std::fs::canonicalize(at.join("device"))
@@ -920,9 +935,9 @@ fn volume(at: &Path, controller: &Path) -> Option<bool> {
             })
     };
     match rule {
-        Volumes::Channel(volumes) => Some(channel() == Some(*volumes)),
-        Volumes::ChannelFrom(volumes) => Some(channel().is_some_and(|channel| channel >= *volumes)),
-        Volumes::RaidLevel => reading(&at.join("device/raid_level"), crate::sysfs::raid_level),
+        Volumes::Channel(volumes) => Ok(channel() == Some(*volumes)),
+        Volumes::ChannelFrom(volumes) => Ok(channel().is_some_and(|channel| channel >= *volumes)),
+        Volumes::RaidLevel => fact(&at.join("device/raid_level"), crate::sysfs::raid_level),
     }
 }
 
@@ -933,23 +948,19 @@ fn controller(ancestry: &[PathBuf]) -> Option<PathBuf> {
         .iter()
         .find(|above| {
             pci_class(above)
-                .known()
+                .and_then(Result::ok)
                 .is_some_and(|class| class >> 16 == MASS_STORAGE)
         })
         .cloned()
 }
 
-/// The class of the device at `device`, where it is a PCI function -- one
-/// on the bus `pci`, with its `class` -- not reported where it is none.
-fn pci_class(device: &Path) -> Reading<u32> {
+/// The class of the device at `device`, or why it cannot be read, where it
+/// is a PCI function -- one on the bus `pci`, with its `class`; none where
+/// it is none.
+fn pci_class(device: &Path) -> Option<Result<u32, Box<str>>> {
     let on_pci = std::fs::read_link(device.join("subsystem"))
         .is_ok_and(|bus| bus.file_name() == Some(OsStr::new("pci")));
-    if on_pci {
-        reading(&device.join("class"), crate::sysfs::pci_class)
-            .map_or(Reading::Unread, Reading::Known)
-    } else {
-        Reading::NotReported
-    }
+    on_pci.then(|| fact(&device.join("class"), crate::sysfs::pci_class))
 }
 
 /// Where the disk at `at`, the kernel's `name`, under `root`, is: the bay
@@ -1027,6 +1038,7 @@ pub(crate) mod tests {
 
     use super::{
         Class, Disk, ErrorRecovery, Identity, Place, Raid, Reading, Sectors, WriteCache, ZoneModel,
+        known,
     };
 
     /// A disk of `bytes` named `name` and identified by it, of `class`, of
@@ -1039,34 +1051,34 @@ pub(crate) mod tests {
             bytes,
             identity: Identity::Name(name.to_owned()),
             namespace: None,
-            class: Reading::Known(class),
+            class: known(class),
             sectors: if class == Class::Virtual {
-                Reading::Hosts
+                Reading::Host
             } else {
-                Reading::Known(Sectors {
+                known(Sectors {
                     logical: 512,
                     physical: 512,
                 })
             },
             cache: if class == Class::Virtual {
-                Reading::Hosts
+                Reading::Host
             } else {
-                Reading::Known(WriteCache::WriteBack)
+                known(WriteCache::WriteBack)
             },
             zones: if class == Class::Virtual {
-                Reading::Hosts
+                Reading::Host
             } else {
-                Reading::NotReported
+                Reading::NotReported(super::ZONES_NOT_REPORTED.into())
             },
             recovery: if class == Class::Virtual {
-                Reading::Hosts
+                Reading::Host
             } else {
-                Reading::NotReported
+                Reading::NotReported(super::RECOVERY_NOT_REPORTED.into())
             },
             raid: if class == Class::Virtual {
-                Reading::Hosts
+                Reading::Host
             } else {
-                Reading::Known(Raid::Absent)
+                known(Raid::Absent)
             },
             controller: None,
             place: None,
@@ -1090,15 +1102,25 @@ pub(crate) mod tests {
         std::os::unix::fs::symlink(root.join(target), at).expect("linked");
     }
 
-    /// Any reading of a fact `fact` draws: each of the four states.
-    fn any_reading<T: Copy + std::fmt::Debug>(
+    /// Any reason a reading is not known for, as a reader says it: any
+    /// text -- spaces, line ends, colons, commas, equals signs, backslashes
+    /// and every character among them -- as a record carries it.
+    pub(crate) fn any_reason() -> impl Strategy<Value = Box<str>> {
+        any::<String>()
+            .prop_filter("a reason", |why| !why.is_empty())
+            .prop_map(|why| crate::inventory::recordable(&why))
+    }
+
+    /// Any reading of a fact `fact` draws: each of the four states, each
+    /// not known with any reason.
+    fn any_reading<T: Clone + std::fmt::Debug>(
         fact: impl Strategy<Value = T>,
     ) -> impl Strategy<Value = Reading<T>> {
         prop_oneof![
-            fact.prop_map(Reading::Known),
-            Just(Reading::NotReported),
-            Just(Reading::Unread),
-            Just(Reading::Hosts),
+            fact.prop_map(known),
+            any_reason().prop_map(Reading::NotReported),
+            any_reason().prop_map(Reading::Unread),
+            Just(Reading::Host),
         ]
     }
 
@@ -1278,19 +1300,19 @@ pub(crate) mod tests {
             );
             expected.push(Disk {
                 identity: Identity::Serial(format!("S{port}")),
-                sectors: Reading::Known(Sectors {
+                sectors: known(Sectors {
                     logical: sectors.0,
                     physical: sectors.1,
                 }),
                 zones: if rotational {
-                    Reading::Known(ZoneModel::DriveManagedListed)
+                    known(ZoneModel::DriveManagedListed)
                 } else {
-                    Reading::Known(ZoneModel::DriveManaged)
+                    known(ZoneModel::DriveManaged)
                 },
                 recovery: if rotational {
-                    Reading::Known(ErrorRecovery::Supported)
+                    known(ErrorRecovery::Supported)
                 } else {
-                    Reading::Known(ErrorRecovery::Unsupported)
+                    known(ErrorRecovery::Unsupported)
                 },
                 controller: Some("0000:00:1f.2".to_owned()),
                 place: Some(Place::Port(format!("pci-0000:00:1f.2-ata-{port}"))),
@@ -1322,17 +1344,18 @@ pub(crate) mod tests {
         );
         link(at, &namespace, "sys/block/nvme0n1");
         expected.push(Disk {
-            sectors: Reading::Known(Sectors {
+            sectors: known(Sectors {
                 logical: 4096,
                 physical: 4096,
             }),
-            cache: Reading::Known(WriteCache::WriteThrough),
-            zones: Reading::Known(ZoneModel::HostManaged),
+            cache: known(WriteCache::WriteThrough),
+            zones: known(ZoneModel::HostManaged),
             controller: Some("0000:00:04.0".to_owned()),
             model: Some("QEMU\\x20NVMe\\x20Ctrl".to_owned()),
             ..plain("nvme0n1", 4_000_787_030_016, Class::Nvme)
         });
-        // A namespace lent over TCP: another machine's.
+        // A zoned namespace lent over TCP: another machine's, but for the
+        // zones this machine's kernel enforces.
         let fabric = "sys/devices/virtual/nvme-fabrics/ctl/nvme1";
         link(at, "sys/class/nvme", &format!("{fabric}/subsystem"));
         put(at, &format!("{fabric}/transport"), "tcp\n");
@@ -1343,10 +1366,13 @@ pub(crate) mod tests {
             at,
             &format!("{fabric}/nvme1n1"),
             (false, 512, 512),
-            ("write back", "none"),
+            ("write back", "host-managed"),
         );
         link(at, &format!("{fabric}/nvme1n1"), "sys/block/nvme1n1");
-        expected.push(plain("nvme1n1", 4_000_787_030_016, Class::Virtual));
+        expected.push(Disk {
+            zones: known(ZoneModel::HostManaged),
+            ..plain("nvme1n1", 4_000_787_030_016, Class::Virtual)
+        });
         // A virtio disk, which says it rotates, as virtio_blk leaves it.
         let virtio = "sys/devices/pci0000:00/0000:00:05.0";
         function(at, virtio, "0x010000", "virtio-pci");
@@ -1388,7 +1414,7 @@ pub(crate) mod tests {
         }
         expected.push(Disk {
             identity: Identity::Serial("ZL2A3".to_owned()),
-            sectors: Reading::Known(Sectors {
+            sectors: known(Sectors {
                 logical: 512,
                 physical: 4096,
             }),
@@ -1409,8 +1435,8 @@ pub(crate) mod tests {
         );
         expected.push(Disk {
             identity: Identity::Serial("V1".to_owned()),
-            cache: Reading::Known(WriteCache::WriteThrough),
-            raid: Reading::Known(Raid::Volume),
+            cache: known(WriteCache::WriteThrough),
+            raid: known(Raid::Volume),
             controller: Some("0000:01:00.0".to_owned()),
             model: Some("Logical\\x20Volume".to_owned()),
             ..plain("sde", 4_000_787_030_016, Class::Ssd)
@@ -1420,8 +1446,8 @@ pub(crate) mod tests {
         let megaraid = "sys/devices/pci0000:00/0000:02:00.0";
         function(at, megaraid, "0x010400", "megaraid_sas");
         for (channel, name, raid) in [
-            (2, "sdf", Reading::Known(Raid::Volume)),
-            (0, "sdg", Reading::Known(Raid::Mode)),
+            (2, "sdf", known(Raid::Volume)),
+            (0, "sdg", known(Raid::Mode)),
         ] {
             scsi(
                 at,
@@ -1445,8 +1471,8 @@ pub(crate) mod tests {
         let hpsa = "sys/devices/pci0000:00/0000:03:00.0";
         function(at, hpsa, "0x010400", "hpsa");
         for (target, name, level, raid) in [
-            (0, "sdh", "RAID 5", Reading::Known(Raid::Volume)),
-            (1, "sdi", "N/A", Reading::Known(Raid::Mode)),
+            (0, "sdh", "RAID 5", known(Raid::Volume)),
+            (1, "sdi", "N/A", known(Raid::Mode)),
         ] {
             let device = format!("{hpsa}/host3/target3:0:{target}/3:0:{target}:0");
             scsi(
@@ -1658,12 +1684,12 @@ pub(crate) mod tests {
             Disk {
                 identity: Identity::Serial("NS4".to_owned()),
                 namespace: Some("1".to_owned()),
-                sectors: Reading::Known(Sectors {
+                sectors: known(Sectors {
                     logical: 512,
                     physical: 4096,
                 }),
-                cache: Reading::Known(WriteCache::WriteThrough),
-                raid: Reading::Known(Raid::Mode),
+                cache: known(WriteCache::WriteThrough),
+                raid: known(Raid::Mode),
                 controller: Some("10000:e1:00.0".to_owned()),
                 model: Some("Micron\\x207450".to_owned()),
                 ..plain("nvme4n1", 4_000_787_030_016, Class::Nvme)
@@ -1676,25 +1702,25 @@ pub(crate) mod tests {
                 ..plain("nvme5n1", 4_000_787_030_016, Class::Nvme)
             },
             Disk {
-                recovery: Reading::Known(ErrorRecovery::Supported),
+                recovery: known(ErrorRecovery::Supported),
                 place: Some(Place::Port("pci-0000:00:17.0-ata-3.1".to_owned())),
                 ..sata("sdj", Class::Ssd)
             },
             Disk {
-                zones: Reading::Known(ZoneModel::HostAware),
-                recovery: Reading::Known(ErrorRecovery::Unsupported),
+                zones: known(ZoneModel::HostAware),
+                recovery: known(ErrorRecovery::Unsupported),
                 ..sata("sdk", Class::Hdd)
             },
             Disk {
                 identity: Identity::Serial("L1".to_owned()),
-                zones: Reading::Known(ZoneModel::HostManaged),
+                zones: known(ZoneModel::HostManaged),
                 controller: Some("0000:00:17.0".to_owned()),
                 model: Some("ST1000".to_owned()),
                 ..plain("sdl", 4_000_787_030_016, Class::Hdd)
             },
             Disk {
                 identity: Identity::Serial("E1".to_owned()),
-                sectors: Reading::Known(Sectors {
+                sectors: known(Sectors {
                     logical: 512,
                     physical: 4096,
                 }),
@@ -1714,92 +1740,140 @@ pub(crate) mod tests {
         }
     }
 
+    /// Why `reading` is unread; none where it is in another state.
+    fn reason<T>(reading: &Reading<T>) -> Option<Box<str>> {
+        match reading {
+            Reading::Unread(why) => Some(why.clone()),
+            Reading::Known(_) | Reading::NotReported(_) | Reading::Host => None,
+        }
+    }
+
+    /// What a reason of an unread fact says after its file, where the file
+    /// says what no kernel writes.
+    const NEVER: &str = " says what no kernel of 6.12 or 7.3 writes there";
+
+    /// The AHCI controller's port of the test machine, and the SCSI device
+    /// of its first disk, `sda`.
+    const AHCI: &str = "sys/devices/pci0000:00/0000:00:1f.2/ata1";
+
+    /// The SCSI device of the test machine's first disk, `sda`.
+    fn sda() -> String {
+        format!("{AHCI}/host0/target0:0:0/0:0:0:0")
+    }
+
+    /// Whether the path a reason `why` begins with -- up to what it says of
+    /// it -- is the file `file` under `root`, by whichever of its links.
+    fn names_the_file(why: &str, root: &Path, file: &str) -> bool {
+        let said = why
+            .split(NEVER)
+            .next()
+            .and_then(|head| head.split(" cannot be read: ").next())
+            .unwrap_or_default();
+        let real = |path: &Path| {
+            let parent = std::fs::canonicalize(path.parent()?).ok()?;
+            Some(parent.join(path.file_name()?))
+        };
+        real(Path::new(said)).is_some() && real(Path::new(said)) == real(&root.join(file))
+    }
+
+    /// The disk `name` of the test machine read after `edit`: its fact
+    /// `fact` -- taken from what is read into what is expected, its reason
+    /// returned -- unread for the file `file` and its error alone, never for
+    /// what the file or another says, and every other fact and disk as
+    /// before. The reason is returned.
+    fn unread_alone(
+        name: &str,
+        edit: &dyn Fn(&Path),
+        file: &str,
+        fact: &dyn Fn(&Disk, &mut Disk) -> Option<Box<str>>,
+    ) -> Box<str> {
+        let (root, mut expected) = machine();
+        edit(root.path());
+        let read = super::disks(root.path()).expect("read");
+        let disk = expected
+            .iter_mut()
+            .find(|disk| disk.name == name)
+            .expect("a disk of the machine");
+        let found = read
+            .iter()
+            .find(|disk| disk.name == name)
+            .expect("the disk read");
+        let why = fact(found, disk).unwrap_or_else(|| panic!("{file}: not unread"));
+        assert!(names_the_file(&why, root.path(), file), "{file}: {why}");
+        assert!(
+            why.contains(NEVER) || why.contains(" cannot be read: "),
+            "{file}: {why}"
+        );
+        assert_eq!(read, expected);
+        why
+    }
+
+    /// `said` written at `path` under a root.
+    fn written(path: String, said: &'static str) -> impl Fn(&Path) {
+        move |root: &Path| put(root, &path, said)
+    }
+
     /// Verifies: REQ-STORAGE-342. Technique: partition, fault-injection. Oracle: specification.
     ///
     /// The kernel's files read in their one way, the inventory never
-    /// guessed: a file that says what the kernel never writes, or cannot
-    /// be read, makes its fact unread and leaves every other fact and disk
-    /// read, a file each, as the readers of [`crate::sysfs`] specify it;
-    /// what names the disk is required.
+    /// guessed: a file of the block layer's queue that says what the kernel
+    /// never writes, or cannot be read, makes its fact unread for that file
+    /// and its error and leaves every other fact and disk read, a file
+    /// each, as the readers of [`crate::sysfs`] specify it; what names the
+    /// disk is required.
     #[test]
     fn what_the_kernel_never_writes_of_a_fact_is_unread_and_the_rest_read() {
-        let ahci = "sys/devices/pci0000:00/0000:00:1f.2/ata1";
-        let device = format!("{ahci}/host0/target0:0:0/0:0:0:0");
-        let hpsa = "sys/devices/pci0000:00/0000:03:00.0/host3/target3:0:0/3:0:0:0";
-        let unread = |name: &str, edit: &dyn Fn(&Path), fact: &dyn Fn(&mut Disk)| {
-            let (root, mut expected) = machine();
-            edit(root.path());
-            let disk = expected
-                .iter_mut()
-                .find(|disk| disk.name == name)
-                .expect("a disk of the machine");
-            fact(disk);
-            assert_eq!(super::disks(root.path()).expect("read"), expected);
+        let device = sda();
+        let file = format!("{device}/block/sda/queue/rotational");
+        let said = unread_alone(
+            "sda",
+            &written(file.clone(), "2\n"),
+            &file,
+            &|read, disk| {
+                disk.class = read.class.clone();
+                reason(&read.class)
+            },
+        );
+        assert!(said.ends_with(NEVER), "{said}");
+        // Sectors no kernel writes: each size alone, and physical sectors
+        // smaller than the logical ones beside them.
+        let sectors = |read: &Disk, disk: &mut Disk| {
+            disk.sectors = read.sectors.clone();
+            reason(&read.sectors)
         };
-        let written = |path: String, said: &'static str| move |root: &Path| put(root, &path, said);
-        let edit = written(format!("{device}/block/sda/queue/rotational"), "2\n");
-        unread("sda", &edit, &|disk| disk.class = Reading::Unread);
         for (file, said) in [
             ("queue/logical_block_size", "500\n"),
             ("queue/physical_block_size", "256\n"),
         ] {
-            let edit = written(format!("{device}/block/sda/{file}"), said);
-            unread("sda", &edit, &|disk| disk.sectors = Reading::Unread);
+            let file = format!("{device}/block/sda/{file}");
+            unread_alone("sda", &written(file.clone(), said), &file, &sectors);
         }
-        // A word no kernel of 6.12 or 7.3 writes, and no file at all.
-        let edit = written(
-            format!("{device}/block/sda/queue/write_cache"),
-            "write around\n",
+        let logical = format!("{device}/block/sda/queue/logical_block_size");
+        let physical = format!("{device}/block/sda/queue/physical_block_size");
+        let said = unread_alone(
+            "sda",
+            &written(logical.clone(), "8192\n"),
+            &physical,
+            &sectors,
         );
-        unread("sda", &edit, &|disk| disk.cache = Reading::Unread);
-        let gone = format!("{device}/block/sda/queue/write_cache");
+        assert!(said.contains(" beside "), "{said}");
+        // A word no kernel of 6.12 or 7.3 writes, and no file at all: the
+        // file and its error.
+        let file = format!("{device}/block/sda/queue/write_cache");
+        let cache = |read: &Disk, disk: &mut Disk| {
+            disk.cache = read.cache.clone();
+            reason(&read.cache)
+        };
+        unread_alone(
+            "sda",
+            &written(file.clone(), "write around\n"),
+            &file,
+            &cache,
+        );
+        let gone = file.clone();
         let edit = move |root: &Path| std::fs::remove_file(root.join(&gone)).expect("removed");
-        unread("sda", &edit, &|disk| disk.cache = Reading::Unread);
-        for (file, said) in [
-            ("block/sda/queue/zoned", "host-aware\n"),
-            ("scsi_disk/0:0:0:0/zoned_cap", "drive managed\n"),
-        ] {
-            let edit = written(format!("{device}/{file}"), said);
-            unread("sda", &edit, &|disk| disk.zones = Reading::Unread);
-        }
-        // SCSI's directory of its disk that cannot be listed.
-        let listed = format!("{device}/scsi_disk");
-        let edit = move |root: &Path| {
-            std::fs::remove_dir_all(root.join(&listed)).expect("removed");
-            put(root, &listed, "");
-        };
-        unread("sda", &edit, &|disk| disk.zones = Reading::Unread);
-        // A controller's class that cannot be read: no controller known,
-        // and its disks' RAID unread.
-        let (root, mut expected) = machine();
-        put(
-            root.path(),
-            "sys/devices/pci0000:00/0000:00:1f.2/class",
-            "0xzz\n",
-        );
-        for disk in expected
-            .iter_mut()
-            .filter(|disk| ["sda", "sdb"].contains(&disk.name.as_str()))
-        {
-            disk.controller = None;
-            disk.raid = Reading::Unread;
-        }
-        assert_eq!(super::disks(root.path()).expect("read"), expected);
-        let edit = written(
-            format!("{ahci}/link1/dev1.0/ata_device/dev1.0/id"),
-            "0000\n",
-        );
-        unread("sda", &edit, &|disk| disk.recovery = Reading::Unread);
-        // A raid_level that is no RAID level's, and one that cannot be read,
-        // as hpsa's while its device goes (ENODEV).
-        let edit = written(format!("{hpsa}/raid_level"), "five\n");
-        unread("sdh", &edit, &|disk| disk.raid = Reading::Unread);
-        let level = format!("{hpsa}/raid_level");
-        let edit = move |root: &Path| {
-            std::fs::remove_file(root.join(&level)).expect("removed");
-            std::fs::create_dir(root.join(&level)).expect("made");
-        };
-        unread("sdh", &edit, &|disk| disk.raid = Reading::Unread);
+        let said = unread_alone("sda", &edit, &file, &cache);
+        assert!(said.contains(" cannot be read: "), "{said}");
         // What names the disk is required: a size the kernel never writes
         // refuses the reading, naming the file.
         let (root, _) = machine();
@@ -1807,6 +1881,82 @@ pub(crate) mod tests {
         let error = super::disks(root.path()).expect_err("a size");
         assert!(matches!(error, crate::inventory::Unread::Malformed { .. }));
         assert!(error.path().ends_with("size"), "{}", error.path().display());
+    }
+
+    /// Verifies: REQ-STORAGE-343, REQ-STORAGE-344, REQ-STORAGE-345. Technique: partition. Oracle: specification.
+    ///
+    /// A disk's zones, error recovery and RAID unread for the one file that
+    /// says what the kernel never writes, or cannot be read or listed --
+    /// its reason that file and its error -- and every other fact and disk
+    /// read all the same.
+    #[test]
+    fn a_fact_told_by_a_device_s_files_is_unread_for_the_file_alone() {
+        let device = sda();
+        let hpsa = "sys/devices/pci0000:00/0000:03:00.0/host3/target3:0:0/3:0:0:0";
+        let zones = |read: &Disk, disk: &mut Disk| {
+            disk.zones = read.zones.clone();
+            reason(&read.zones)
+        };
+        for (file, said) in [
+            ("block/sda/queue/zoned", "host-aware\n"),
+            ("scsi_disk/0:0:0:0/zoned_cap", "drive managed\n"),
+        ] {
+            let file = format!("{device}/{file}");
+            unread_alone("sda", &written(file.clone(), said), &file, &zones);
+        }
+        // SCSI's directory of its disk that cannot be listed.
+        let listed = format!("{device}/scsi_disk");
+        let gone = listed.clone();
+        let edit = move |root: &Path| {
+            std::fs::remove_dir_all(root.join(&gone)).expect("removed");
+            put(root, &gone, "");
+        };
+        unread_alone("sda", &edit, &listed, &zones);
+        // A controller's class that cannot be read: no controller known,
+        // and its disks' RAID unread for that file.
+        let (root, mut expected) = machine();
+        let class = "sys/devices/pci0000:00/0000:00:1f.2/class";
+        put(root.path(), class, "0xzz\n");
+        let read = super::disks(root.path()).expect("read");
+        for disk in expected
+            .iter_mut()
+            .filter(|disk| ["sda", "sdb"].contains(&disk.name.as_str()))
+        {
+            let found = read
+                .iter()
+                .find(|each| each.name == disk.name)
+                .expect("read");
+            let why = reason(&found.raid).expect("unread");
+            assert!(names_the_file(&why, root.path(), class), "{why}");
+            assert!(why.ends_with(NEVER), "{why}");
+            disk.controller = None;
+            disk.raid = found.raid.clone();
+        }
+        assert_eq!(read, expected);
+        let file = format!("{AHCI}/link1/dev1.0/ata_device/dev1.0/id");
+        unread_alone(
+            "sda",
+            &written(file.clone(), "0000\n"),
+            &file,
+            &|read, disk| {
+                disk.recovery = read.recovery.clone();
+                reason(&read.recovery)
+            },
+        );
+        // A raid_level that is no RAID level's, and one that cannot be read,
+        // as hpsa's while its device goes (ENODEV).
+        let raid = |read: &Disk, disk: &mut Disk| {
+            disk.raid = read.raid.clone();
+            reason(&read.raid)
+        };
+        let level = format!("{hpsa}/raid_level");
+        unread_alone("sdh", &written(level.clone(), "five\n"), &level, &raid);
+        let gone = level.clone();
+        let edit = move |root: &Path| {
+            std::fs::remove_file(root.join(&gone)).expect("removed");
+            std::fs::create_dir(root.join(&gone)).expect("made");
+        };
+        unread_alone("sdh", &edit, &level, &raid);
     }
 
     /// Verifies: REQ-STORAGE-341. Technique: boundary. Oracle: specification.
@@ -1869,7 +2019,7 @@ pub(crate) mod tests {
                     controller=0000:00:17.0 enclosure=0x5 bay=SLOT\\x2002 model=WD path=sdb path=sdc";
         let disk = Disk::from_line(good).expect("read");
         assert_eq!(disk.line(), format!("disk {good}"));
-        let port = "sda 2 S ssd 512/512 write-through not-reported not-reported no-raid port=pci-1";
+        let port = "sda 2 S ssd 512/512 write-through not-reported:none not-reported:none no-raid port=pci-1";
         assert_eq!(
             Disk::from_line(port).map(|disk| disk.place),
             Some(Some(Place::Port("pci-1".to_owned())))
@@ -1877,32 +2027,42 @@ pub(crate) mod tests {
         for wrong in [
             "sda 2 S",
             "sda 2 S hdd",
-            "sda 02 S hdd 512/512 write-back not-reported not-reported no-raid",
-            "sda 2 a/b hdd 512/512 write-back not-reported not-reported no-raid",
-            "sda 2 [] hdd 512/512 write-back not-reported not-reported no-raid",
-            "sda 2 S HDD 512/512 write-back not-reported not-reported no-raid",
-            "sda 2 S hdd 512 write-back not-reported not-reported no-raid",
-            "sda 2 S hdd 500/512 write-back not-reported not-reported no-raid",
-            "sda 2 S hdd 512/256 write-back not-reported not-reported no-raid",
-            "sda 2 S hdd 4096/512 write-back not-reported not-reported no-raid",
-            "\\x73da 2 S hdd 512/512 write-back not-reported not-reported no-raid",
-            "sda 2 S hdd 512/512 write back not-reported not-reported no-raid",
-            "sda 2 S hdd 512/512 write-back smr not-reported no-raid",
-            "sda 2 S hdd 512/512 write-back not-reported erc no-raid",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported raid",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid model",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid colour=red",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid model=a controller=b",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid model=a model=b",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid enclosure=e",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid bay=s",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid enclosure=e model=m",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid enclosure=e bay=s port=p",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid path=a model=b",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid model=",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid model=\\x41",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid  model=a",
-            "sda 2 S hdd 512/512 write-back not-reported not-reported no-raid ",
+            "sda 02 S hdd 512/512 write-back not-reported:none not-reported:none no-raid",
+            "sda 2 a/b hdd 512/512 write-back not-reported:none not-reported:none no-raid",
+            "sda 2 [] hdd 512/512 write-back not-reported:none not-reported:none no-raid",
+            "sda 2 S HDD 512/512 write-back not-reported:none not-reported:none no-raid",
+            "sda 2 S hdd 512 write-back not-reported:none not-reported:none no-raid",
+            "sda 2 S hdd 500/512 write-back not-reported:none not-reported:none no-raid",
+            "sda 2 S hdd 512/256 write-back not-reported:none not-reported:none no-raid",
+            "sda 2 S hdd 4096/512 write-back not-reported:none not-reported:none no-raid",
+            "\\x73da 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid",
+            "sda 2 S hdd 512/512 write back not-reported:none not-reported:none no-raid",
+            "sda 2 S hdd 512/512 write-back smr not-reported:none no-raid",
+            "sda 2 S hdd 512/512 write-back not-reported:none erc no-raid",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none raid",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid model",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid colour=red",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid model=a controller=b",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid model=a model=b",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid enclosure=e",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid bay=s",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid enclosure=e model=m",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid enclosure=e bay=s port=p",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid path=a model=b",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid model=",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid model=\\x41",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid  model=a",
+            "sda 2 S hdd 512/512 write-back not-reported:none not-reported:none no-raid ",
+            // A state out of its one way: the old word, no reason, a reason
+            // out of its one way of being written, a state no reading has.
+            "sda 2 S hdd 512/512 write-back unread not-reported:none no-raid",
+            "sda 2 S hdd 512/512 write-back not-reported not-reported:none no-raid",
+            "sda 2 S hdd 512/512 write-back not-reported: not-reported:none no-raid",
+            "sda 2 S hdd 512/512 write-back error:a:b not-reported:none no-raid",
+            "sda 2 S hdd 512/512 write-back error:\\x41 not-reported:none no-raid",
+            "sda 2 S hdd 512/512 write-back known not-reported:none no-raid",
+            "sda 2 S hdd 512/512 write-back host:a not-reported:none no-raid",
+            "sda 2 S hdd 512/512 write-back unknown:a not-reported:none no-raid",
         ] {
             assert_eq!(Disk::from_line(wrong), None, "{wrong}");
         }
@@ -1941,26 +2101,45 @@ pub(crate) mod tests {
             ["no-raid", "raid-mode", "raid-volume"]
         );
         let states = [
-            Reading::NotReported,
-            Reading::Unread,
-            Reading::Hosts,
-            Reading::Known(Raid::Absent),
+            Reading::NotReported("none said".into()),
+            Reading::Unread("sys/x cannot be read".into()),
+            Reading::Host,
+            known(Raid::Absent),
         ];
+        let raid = |said: &str| super::worded(said, Raid::ALL, Raid::word);
         assert_eq!(
-            states.map(|state| state.word(|raid| raid.word().to_owned())),
-            ["not-reported", "unread", "host", "no-raid"]
+            states
+                .each_ref()
+                .map(|state| super::word(state, |raid| raid.word().to_owned())),
+            [
+                "not-reported:none\\x20said",
+                "error:sys/x\\x20cannot\\x20be\\x20read",
+                "host",
+                "no-raid"
+            ]
         );
         for state in states {
-            let word = state.word(|raid| raid.word().to_owned());
-            assert_eq!(
-                Reading::from_word(&word, |said| super::worded(said, Raid::ALL, Raid::word)),
-                Some(state)
-            );
+            let word = super::word(&state, |raid| raid.word().to_owned());
+            assert_eq!(super::from_word(&word, raid), Some(state));
+        }
+        // The old word is no reading, and no fact's word is read as a state:
+        // none holds a colon, and none is `host`.
+        assert_eq!(super::from_word("unread", raid), None);
+        let facts: Vec<&str> = Class::ALL
+            .map(Class::word)
+            .into_iter()
+            .chain(WriteCache::ALL.map(WriteCache::word))
+            .chain(ZoneModel::ALL.map(ZoneModel::word))
+            .chain(ErrorRecovery::ALL.map(ErrorRecovery::word))
+            .chain(Raid::ALL.map(Raid::word))
+            .collect();
+        for fact in facts {
+            assert!(!fact.contains(':') && fact != "host", "{fact}");
         }
         assert!(plain("nvme0n1", 1, Class::Nvme).on_nvme());
         assert!(!plain("sda", 1, Class::Ssd).on_nvme());
         let mut unread = plain("nvme0n1", 1, Class::Nvme);
-        unread.class = Reading::Unread;
+        unread.class = Reading::Unread("sys/x cannot be read".into());
         assert!(!unread.on_nvme());
     }
 
@@ -1972,6 +2151,36 @@ pub(crate) mod tests {
         #[test]
         fn any_disk_s_line_is_read_back_as_it_was_written(disk in any_disk()) {
             let line = disk.line();
+            let rest = line.strip_prefix("disk ").expect("a disk's line");
+            prop_assert_eq!(Disk::from_line(rest), Some(disk));
+        }
+
+        /// Verifies: REQ-STORAGE-347. Technique: property. Oracle: relation.
+        ///
+        /// A fact's state and its reason, and what is said of a disk, are
+        /// never read as one another: a reason of any text -- a space, a
+        /// line end, the line's separators -- is read back whole where a
+        /// record carries it whole, and a longer one is carried cut, the
+        /// cut read back as it was; a model that reads as a state, `host`
+        /// or `error:<x>`, comes back as that model.
+        #[test]
+        fn a_reason_and_a_model_come_back_as_what_they_are(
+            why in any::<String>(),
+            model in "(host|error:[a-z]{1,8}|not-reported:[a-z]{1,8}|known)",
+        ) {
+            let carried = crate::inventory::recordable(&why);
+            prop_assert!(why.starts_with(&*carried));
+            if why.len() <= 512 && !why.is_empty() {
+                prop_assert_eq!(&*carried, why.as_str());
+            }
+            let mut disk = plain("sda", 1, Class::Ssd);
+            disk.model = Some(model);
+            if !carried.is_empty() {
+                disk.zones = Reading::NotReported(carried.clone());
+                disk.recovery = Reading::Unread(carried);
+            }
+            let line = disk.line();
+            prop_assert_eq!(line.lines().count(), 1);
             let rest = line.strip_prefix("disk ").expect("a disk's line");
             prop_assert_eq!(Disk::from_line(rest), Some(disk));
         }

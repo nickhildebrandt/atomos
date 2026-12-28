@@ -1,5 +1,5 @@
 # The laptop: its person's desktop, started at power-on straight into their
-# session (roadmap M12.1), on an HP EliteBook 650 G10 booted from a USB disk
+# session, on an HP EliteBook 650 G10 booted from a USB disk
 # whose second partition, a btrfs filesystem labelled atomos-work, holds
 # everything that outlives a start. Everything not written here is a default
 # or the project's, beside this file.
@@ -24,8 +24,8 @@ users:
 
 # The wired network at home, by the laptop's own Ethernet card. The Wi-Fi
 # card's firmware is there; networks to join on the move are chosen at the
-# desktop once the atomos Network Manager carries Wi-Fi (roadmap M21.12,
-# M21.31).
+# desktop once the atomos Network Manager carries Wi-Fi, which it does not
+# yet.
 networks:
   - network: home
     address: dhcp
@@ -46,9 +46,9 @@ ssh:
 
 # Root's key is a warning. The risk analysis would not require it
 # acknowledged on a machine this low, and the build would only warn; it is
-# acknowledged so that the build record keeps the reason beside it, and the
-# example's QEMU test holds every warning in the record acknowledged --
-# taken away, that test fails.
+# acknowledged so that the machine's build record keeps the reason beside
+# it: whoever reads the record of what the machine runs learns why root may
+# log in to it over SSH.
 acknowledge:
   - warning: root-over-ssh
     digest: a6f29b861a5333d89d56dfa70325fcd85819eddf9473ac23c8c7e19bc46a7b99

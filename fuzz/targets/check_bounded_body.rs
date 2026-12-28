@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An answer's body read by `atomos-https`'s one bounded read
-//! (`atomos_https::Reading`, CONTRIBUTING.md §5d rule 38): whatever a server
+//! (`atomos_http_agent::Reading`, CONTRIBUTING.md §5d rule 38): whatever a server
 //! sends, however its transfers fall, a body no longer than its bound is
 //! read whole and one longer is refused as longer -- never more of it read
 //! than the bound, and what was read its first bytes.
@@ -11,7 +11,7 @@
 use std::io::Read as _;
 use std::time::Duration;
 
-use atomos_https::{Bound, Reading, Unread};
+use atomos_http_agent::{Bound, Reading, Unread};
 
 /// The body handed in transfers of at most `piece` bytes, as a connection
 /// hands them.

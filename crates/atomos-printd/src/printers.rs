@@ -35,7 +35,7 @@ use atomos_ipp::printer::Description;
 use crate::directory::{Entry, Transport};
 
 /// How long a printer's name is looked up at the most: as long as a
-/// connection to it may take (`atomos_https::policy::PRINTER`), the
+/// connection to it may take (`atomos_http_agent::policy::PRINTER`), the
 /// resolver asked again within it where it says its failure is temporary.
 const LOOKUP: Duration = Duration::from_secs(30);
 
@@ -146,7 +146,7 @@ pub fn reached(entry: &Entry, admits: &dyn Fn(IpAddr) -> bool) -> Result<IpAddr,
     let Transport::Ipps(uri) = &entry.transport;
     let addresses: Vec<IpAddr> = match uri.host() {
         Host::Address(address) => vec![*address],
-        Host::Name(name) => atomos_https::socket_addresses(name.as_str(), uri.port(), LOOKUP)
+        Host::Name(name) => atomos_https::socket_addresses(name.as_str(), uri.port(), Some(LOOKUP))
             .map_err(|error| {
                 Standing::Unreachable(format!(
                     "its name {name} could not be resolved: {}",
@@ -172,7 +172,8 @@ pub fn reached(entry: &Entry, admits: &dyn Fn(IpAddr) -> bool) -> Result<IpAddr,
 pub fn client(entry: &Entry, admits: &dyn Fn(IpAddr) -> bool) -> Result<Printer, Standing> {
     let address = reached(entry, admits)?;
     let Transport::Ipps(uri) = &entry.transport;
-    let client = atomos_https::Client::for_device(atomos_https::policy::PRINTER, Some(entry.key));
+    let client =
+        atomos_https::Client::for_device(atomos_http_agent::policy::PRINTER, Some(entry.key));
     Ok(Printer::at(client, uri, address))
 }
 
@@ -201,7 +202,7 @@ pub fn refused(entry: &Entry, error: &client::Error) -> Standing {
     // The client is made with a key confirmed, so the device refuses only
     // as changed.
     if let client::Error::Unreachable(source) = error
-        && let Some(tls::Error::Changed { presented, .. }) = source.device_refusal()
+        && let Some(tls::Error::Changed { presented, .. }) = atomos_https::device_refusal(source)
     {
         return Standing::KeyChanged {
             printer: entry.name.clone(),

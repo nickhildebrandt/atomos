@@ -4,7 +4,7 @@
 //! the service: a request [`crate::lookup::request`] made, posted to the
 //! service's `geolocate` address with the program's name as its
 //! User-Agent, under the location's policy
-//! ([`atomos_https::policy::LOCATION`]) -- HTTPS alone, so that the key is
+//! ([`atomos_http_agent::policy::LOCATION`]) -- HTTPS alone, so that the key is
 //! never sent in the clear, a redirect to a plain address included -- and
 //! the answer of a `2xx` read by [`crate::lookup::read`], at most
 //! [`crate::lookup::LARGEST_ANSWER`] bytes of it.
@@ -21,8 +21,8 @@ use crate::lookup::{self, Answer, LARGEST_ANSWER};
 
 /// The bound an answer is read within: [`LARGEST_ANSWER`] bytes, in the time
 /// a whole lookup is given ([`crate::program::LOOKUP`]).
-const ANSWER: atomos_https::Bound =
-    atomos_https::Bound::new(LARGEST_ANSWER, crate::program::LOOKUP);
+const ANSWER: atomos_http_agent::Bound =
+    atomos_http_agent::Bound::new(LARGEST_ANSWER, crate::program::LOOKUP);
 
 /// What a lookup could not do.
 #[derive(Debug, thiserror::Error)]
@@ -35,7 +35,7 @@ pub enum Error {
         host: String,
         /// Why.
         #[source]
-        why: atomos_https::Failure,
+        why: atomos_http_agent::Failure,
     },
     /// The service answered with an HTTP status other than its answer's.
     #[error("{host} answered with HTTP {status}")]
@@ -52,7 +52,7 @@ pub enum Error {
         host: String,
         /// Why.
         #[source]
-        why: atomos_https::Unread,
+        why: atomos_http_agent::Unread,
     },
     /// The answer is none the protocol has.
     #[error("{host}'s answer")]
@@ -145,7 +145,7 @@ mod tests {
 
     /// The program's client, under the location's policy.
     fn client() -> atomos_https::Client {
-        atomos_https::Client::new(atomos_https::policy::LOCATION)
+        atomos_https::Client::new(atomos_http_agent::policy::LOCATION)
     }
 
     #[test]

@@ -529,7 +529,7 @@ mod tests {
                 ])),
             ),
             Fetcher::new(
-                atomos_https::Client::new(atomos_https::policy::FORECASTS),
+                atomos_https::Client::new(atomos_http_agent::policy::FORECASTS),
                 "https://localhost:1",
             ),
             Arc::new(move || {

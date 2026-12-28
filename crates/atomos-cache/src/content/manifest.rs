@@ -14,8 +14,9 @@
 //! "atomos-cache-manifest\n"
 //! u8 parts, then each part in order:
 //!   u8 part (0 runtime, 1 development, 2 debug)
-//!   u8 times (0 one moment: i64 seconds, u32 nanoseconds; 1 each entry's own)
-//!   u64 entries, then each entry in the order of its path's bytes:
+//!   u8 times (0 one moment for the top and every entry: i64 seconds,
+//!             u32 nanoseconds; 1 each entry's own, the top's the epoch)
+//!   u64 entries below the top, then each in the order of its path's bytes:
 //!     bytes path
 //!     [i64 seconds, u32 nanoseconds: where the tree keeps each entry's time]
 //!     u8 kind, then
@@ -23,21 +24,27 @@
 //!       1 file:      u32 mode, [32] content, u64 length,
 //!                    u8 capability (0 none, 1 bytes capability)
 //!       2 link:      bytes target
-//!       3 hard link: bytes path of the file
+//!       3 hard link: bytes path of the file's first name
 //! ```
 //!
+//! The top is the normal form's ([`tree::top`]), and so is all a tree's
+//! entries leave unsaid: every entry root's, a link's mode Linux's, a
+//! file's further names numbered in their first names' order. One moment
+//! is written where every entry has the top's, each entry's own where not.
+//!
 //! A reading refuses anything a writing would not have written -- parts
-//! or entries out of order or twice, a byte left over, a tree that does
-//! not hold together ([`Tree::new`]) -- so that the bytes of a manifest
-//! read are the bytes it was named by: `read(b)` succeeds only where
-//! `encode(read(b)) == b`.
+//! or entries out of order or twice, a byte left over, times written one by
+//! one that are all one, a tree out of the normal form ([`tree::normal`])
+//! -- so that the bytes of a manifest read are the bytes it was named by:
+//! `read(b)` succeeds only where `encode(read(b)) == b`.
 
 use std::collections::BTreeMap;
 
 use atomos_cryptography::digest::framed;
+use atomos_tree_digest::{Body, Entry, Time, Tree};
 
 use super::Digest;
-use super::tree::{Entry, Kind, Malformed, Moment, RelativePath, Times, Tree};
+use super::tree::{self, CAPABILITY, Malformed, RelativePath, Times, is_moment};
 
 /// What every manifest starts with: its format's name, and no number of a
 /// form (Q-535).
@@ -91,20 +98,23 @@ impl Manifest {
         out.push(u8::try_from(self.parts.len()).unwrap_or(u8::MAX));
         for (part, tree) in &self.parts {
             out.push(part.tag());
-            match tree.times() {
-                Times::Epoch(moment) => {
-                    out.push(0);
-                    moment_into(&mut out, moment);
-                }
-                Times::Own => out.push(1),
+            let moment = tree.top().time;
+            let one = tree.below().values().all(|entry| entry.time == moment);
+            if one {
+                out.push(0);
+                time_into(&mut out, moment);
+            } else {
+                out.push(1);
             }
-            out.extend((tree.entries().len() as u64).to_le_bytes());
-            for (path, entry) in tree.entries() {
-                bytes_into(&mut out, path.as_bytes());
-                if tree.times() == Times::Own {
-                    moment_into(&mut out, entry.time);
+            out.extend((tree.below().len() as u64).to_le_bytes());
+            // The first name of each file of several.
+            let mut firsts: BTreeMap<u64, &[u8]> = BTreeMap::new();
+            for (path, entry) in tree.below() {
+                bytes_into(&mut out, path);
+                if !one {
+                    time_into(&mut out, entry.time);
                 }
-                kind_into(&mut out, &entry.kind);
+                entry_into(&mut out, path, entry, &mut firsts);
             }
         }
         out
@@ -128,33 +138,22 @@ impl Manifest {
                 return Err(Malformed("parts out of order, or one twice"));
             }
             let times = match reading.byte()? {
-                0 => Times::Epoch(reading.moment()?),
+                0 => Times::Epoch(reading.time()?),
                 1 => Times::Own,
                 _ => return Err(Malformed("no such kind of times")),
             };
-            let mut entries = BTreeMap::new();
-            for _ in 0..reading.u64()? {
-                let path = RelativePath::new(reading.bytes()?.to_vec())?;
-                if entries
-                    .keys()
-                    .next_back()
-                    .is_some_and(|last: &RelativePath| *last >= path)
-                {
-                    return Err(Malformed("entries out of order, or one twice"));
-                }
-                let time = match times {
-                    Times::Own => reading.moment()?,
-                    Times::Epoch(moment) => moment,
-                };
-                let kind = reading.kind()?;
-                entries.insert(path, Entry { kind, time });
-            }
-            parts.insert(part, Tree::new(times, entries)?);
+            parts.insert(part, reading.tree(times)?);
         }
         if !reading.bytes.is_empty() {
             return Err(Malformed("bytes after the manifest's end"));
         }
-        Ok(Self { parts })
+        let manifest = Self { parts };
+        // Times written one by one that are all one, the one thing of a
+        // tree two writings could say: never what a writing writes.
+        if manifest.encode() != bytes {
+            return Err(Malformed("a manifest out of its one form"));
+        }
+        Ok(manifest)
     }
 
     /// The name it is kept under: the framed SHA-256 of its one form.
@@ -166,7 +165,7 @@ impl Manifest {
     /// Every content its parts hold, once each, with its length.
     #[must_use]
     pub fn contents(&self) -> BTreeMap<Digest, u64> {
-        self.parts.values().flat_map(Tree::contents).collect()
+        self.parts.values().flat_map(tree::contents).collect()
     }
 }
 
@@ -175,10 +174,10 @@ pub(super) fn digest_of(encoded: &[u8]) -> Digest {
     Digest(framed("atomos manifest", &[encoded]))
 }
 
-/// `moment` as the form writes it.
-fn moment_into(out: &mut Vec<u8>, moment: Moment) {
-    out.extend(moment.seconds.to_le_bytes());
-    out.extend(moment.nanoseconds.to_le_bytes());
+/// `time` as the form writes it.
+fn time_into(out: &mut Vec<u8>, time: Time) {
+    out.extend(time.seconds.to_le_bytes());
+    out.extend(time.nanoseconds.to_le_bytes());
 }
 
 /// `bytes`, their length first.
@@ -189,24 +188,35 @@ fn bytes_into(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend(bytes);
 }
 
-/// `kind` as the form writes it.
-fn kind_into(out: &mut Vec<u8>, kind: &Kind) {
-    match kind {
-        Kind::Directory { mode } => {
-            out.push(0);
-            out.extend(mode.to_le_bytes());
+/// `entry` at `path` as the form writes it: a further name of a file of
+/// several -- its number in `firsts` already -- as a hard link to its
+/// first.
+fn entry_into<'t>(
+    out: &mut Vec<u8>,
+    path: &'t [u8],
+    entry: &Entry,
+    firsts: &mut BTreeMap<u64, &'t [u8]>,
+) {
+    match &entry.body {
+        Body::File {
+            node: Some(node), ..
+        } if firsts.contains_key(node) => {
+            out.push(3);
+            bytes_into(out, firsts[node]);
         }
-        Kind::File {
-            mode,
+        Body::File {
             content,
             length,
-            capability,
+            node,
         } => {
+            if let Some(node) = node {
+                firsts.insert(*node, path);
+            }
             out.push(1);
-            out.extend(mode.to_le_bytes());
-            out.extend(content.0);
+            out.extend(entry.mode.to_le_bytes());
+            out.extend(content);
             out.extend(length.to_le_bytes());
-            match capability {
+            match entry.attributes.get(CAPABILITY) {
                 None => out.push(0),
                 Some(capability) => {
                     out.push(1);
@@ -214,13 +224,15 @@ fn kind_into(out: &mut Vec<u8>, kind: &Kind) {
                 }
             }
         }
-        Kind::SymbolicLink { target } => {
+        Body::Link { target } => {
             out.push(2);
             bytes_into(out, target);
         }
-        Kind::Hardlink { file } => {
-            out.push(3);
-            bytes_into(out, file.as_bytes());
+        // A directory, and every kind no kept tree holds, which
+        // [`tree::normal`] refuses before a manifest is written.
+        _ => {
+            out.push(0);
+            out.extend(entry.mode.to_le_bytes());
         }
     }
 }
@@ -266,46 +278,93 @@ impl<'b> Cursor<'b> {
         self.take(length)
     }
 
-    fn moment(&mut self) -> Result<Moment, Malformed> {
+    fn time(&mut self) -> Result<Time, Malformed> {
         let seconds = i64::from_le_bytes(self.array()?);
         let nanoseconds = self.u32()?;
-        if nanoseconds >= 1_000_000_000 {
+        let time = Time {
+            seconds,
+            nanoseconds,
+        };
+        if !is_moment(time) {
             return Err(Malformed(
                 "a time with a second's worth of nanoseconds or more",
             ));
         }
-        Ok(Moment {
-            seconds,
-            nanoseconds,
-        })
+        Ok(time)
     }
 
-    fn kind(&mut self) -> Result<Kind, Malformed> {
-        Ok(match self.byte()? {
-            0 => Kind::Directory { mode: self.u32()? },
-            1 => {
-                let mode = self.u32()?;
-                let content = Digest(self.array()?);
-                let length = self.u64()?;
-                let capability = match self.byte()? {
-                    0 => None,
-                    1 => Some(self.bytes()?.to_vec()),
-                    _ => return Err(Malformed("no such kind of capability")),
-                };
-                Kind::File {
-                    mode,
-                    content,
-                    length,
-                    capability,
-                }
+    /// A part's tree, its entries' times as `times` says: every further
+    /// name of a file of several numbered in the order of its first
+    /// name's path, and the tree held to the normal form.
+    fn tree(&mut self, times: Times) -> Result<Tree, Malformed> {
+        let mut entries: BTreeMap<RelativePath, Entry> = BTreeMap::new();
+        // The first names of the files of several, as their further names
+        // name them.
+        let mut firsts: BTreeMap<RelativePath, Vec<RelativePath>> = BTreeMap::new();
+        for _ in 0..self.u64()? {
+            let path = RelativePath::new(self.bytes()?.to_vec())?;
+            if entries.keys().next_back().is_some_and(|last| *last >= path) {
+                return Err(Malformed("entries out of order, or one twice"));
             }
-            2 => Kind::SymbolicLink {
-                target: self.bytes()?.to_vec(),
-            },
-            3 => Kind::Hardlink {
-                file: RelativePath::new(self.bytes()?.to_vec())?,
-            },
-            _ => return Err(Malformed("no such kind of entry")),
-        })
+            let time = match times {
+                Times::Own => self.time()?,
+                Times::Epoch(moment) => moment,
+            };
+            let entry = match self.byte()? {
+                0 => Entry::new(Body::Directory, self.u32()?),
+                1 => {
+                    let mode = self.u32()?;
+                    let content = self.array()?;
+                    let length = self.u64()?;
+                    let file = Entry::new(
+                        Body::File {
+                            content,
+                            length,
+                            node: None,
+                        },
+                        mode,
+                    );
+                    match self.byte()? {
+                        0 => file,
+                        1 => file.attribute(CAPABILITY, self.bytes()?.to_vec()),
+                        _ => return Err(Malformed("no such kind of capability")),
+                    }
+                }
+                2 => Entry::link(self.bytes()?.to_vec()),
+                3 => {
+                    let first = RelativePath::new(self.bytes()?.to_vec())?;
+                    let held = entries
+                        .get(&first)
+                        .filter(|held| matches!(held.body, Body::File { node: None, .. }))
+                        .ok_or(Malformed(
+                            "a hard link to no file kept under an earlier path",
+                        ))?
+                        .clone();
+                    firsts.entry(first).or_default().push(path.clone());
+                    held
+                }
+                _ => return Err(Malformed("no such kind of entry")),
+            };
+            entries.insert(path, entry.at(time));
+        }
+        // Each name of a file of several, numbered in the order of the
+        // file's first name.
+        let numbers: BTreeMap<RelativePath, u64> = (0_u64..)
+            .zip(firsts)
+            .flat_map(|(number, (first, further))| {
+                std::iter::once(first)
+                    .chain(further)
+                    .map(move |path| (path, number))
+            })
+            .collect();
+        let mut tree = Tree::new(tree::top(times));
+        for (path, mut entry) in entries {
+            if let (Some(number), Body::File { node, .. }) = (numbers.get(&path), &mut entry.body) {
+                *node = Some(*number);
+            }
+            tree.insert(path.as_bytes(), entry);
+        }
+        tree::normal(&tree)?;
+        Ok(tree)
     }
 }

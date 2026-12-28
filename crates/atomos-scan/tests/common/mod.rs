@@ -62,7 +62,7 @@ pub(crate) fn addresses(published: &Published) -> Addresses {
 
 /// The scan's client, trusting `published` alone and reaching its host.
 pub(crate) fn client(published: &Published) -> atomos_https::Client {
-    atomos_https::Client::trusting_only(atomos_https::policy::SCAN, published.pem())
+    atomos_https::Client::trusting_only(atomos_http_agent::policy::SCAN, published.pem())
         .expect("a client")
         .reaching(&published.url("/"))
 }

@@ -5,7 +5,7 @@
 //! **Fetched live**, always but to reproduce a report (round 16: the
 //! sources are fetched live, no offline database is kept): each feed from
 //! its publisher, over the one HTTPS client of the scan's policy
-//! ([`atomos_https::policy::SCAN`]), which reaches the publishers it names
+//! ([`atomos_http_agent::policy::SCAN`]), which reaches the publishers it names
 //! alone, asked whether it changed since it was last fetched -- by its
 //! entity tag and its date -- so that an unchanged feed costs a question and
 //! not a download. NVD's feed is held to the size and SHA-256 its `.meta` file
@@ -51,11 +51,11 @@ use crate::feeds::{Addresses, Feed, Form, Kept, epss, kev, tracker};
 /// How long a feed may take to arrive -- the scan's policy's deadline:
 /// NVD's largest year is tens of megabytes compressed, its tracker's export
 /// a hundred unpacked.
-const ARRIVE: Duration = atomos_https::policy::SCAN.deadline();
+const ARRIVE: Duration = atomos_http_agent::policy::SCAN.deadline();
 
 /// The bound the `.meta` beside an NVD feed is read within: a few lines of
 /// text, in the time a feed is given.
-const META: atomos_https::Bound = atomos_https::Bound::new(1 << 16, ARRIVE);
+const META: atomos_http_agent::Bound = atomos_http_agent::Bound::new(1 << 16, ARRIVE);
 
 /// How many of NVD's years are fetched at once.
 const AT_ONCE: usize = 4;
@@ -202,7 +202,7 @@ impl Keeper {
     /// A keeper of the feeds in `directory`, noting in `usage` every feed it
     /// takes from there or keeps -- what the scan's root in the machine's
     /// cache reaches -- and fetching with `client` from `addresses`: a client
-    /// of the scan's policy ([`atomos_https::policy::SCAN`]), which reaches
+    /// of the scan's policy ([`atomos_http_agent::policy::SCAN`]), which reaches
     /// the publishers of [`Addresses::default`] -- on a machine one that
     /// trusts the machine's store (decision 0066's floor and groups).
     ///
@@ -397,7 +397,7 @@ impl Keeper {
                 }
             }
             let answer = request
-                .call(atomos_https::Bound::new(arrival::ARRIVING, ARRIVE))
+                .call(atomos_http_agent::Bound::new(arrival::ARRIVING, ARRIVE))
                 .map_err(|error| failed(atomos_error::said(&error)))?;
             let status = answer.status();
             if let (304, Some(last)) = (status, last) {
@@ -797,7 +797,7 @@ mod tests {
         let keeper = Keeper::open(
             directory.path(),
             &atomos_cache::usage::Usage::new(),
-            atomos_https::Client::new(atomos_https::policy::SCAN),
+            atomos_https::Client::new(atomos_http_agent::policy::SCAN),
             Addresses::default(),
         )
         .expect("a keeper");

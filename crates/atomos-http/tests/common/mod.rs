@@ -5,6 +5,7 @@
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
+use atomos_http::client::Idle;
 use atomos_http::{Limits, MessageLimits};
 use proptest::prelude::*;
 
@@ -18,6 +19,16 @@ pub(crate) const LIMITS: MessageLimits = MessageLimits {
     trailers: 256,
     interim: 4,
 };
+
+/// A client's machine, idle, within [`LIMITS`]: the one place the tests
+/// make one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-http's own tests of its client machine (decision 0405)"
+)]
+pub(crate) fn idle() -> Idle {
+    Idle::new(LIMITS)
+}
 
 /// A token (RFC 9110 section 5.6.2).
 pub(crate) fn token() -> impl Strategy<Value = String> {

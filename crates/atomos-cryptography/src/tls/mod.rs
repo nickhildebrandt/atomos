@@ -223,6 +223,9 @@ pub enum Error {
 /// name.
 pub struct Client {
     connector: SslConnector,
+    /// The application protocols it offers by ALPN (RFC 7301), as the
+    /// list writes them: none where it offers none.
+    offered: Option<Vec<u8>>,
 }
 
 impl fmt::Debug for Client {
@@ -249,6 +252,7 @@ impl Client {
     ) -> Result<Self, Error> {
         Ok(Self {
             connector: machine_connector(builder(None)?, machine)?,
+            offered: None,
         })
     }
 
@@ -286,6 +290,23 @@ impl Client {
         builder.set_verify_cert_store(store).map_err(unmade)?;
         Ok(Self {
             connector: builder.build(),
+            offered: None,
+        })
+    }
+
+    /// The same, offering `protocols` by ALPN (RFC 7301) in every
+    /// handshake, the one it prefers first: what the server agreed is the
+    /// stream's [`Stream::protocol`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where a protocol's name is empty or longer than
+    /// 255 bytes, which ALPN's list cannot carry.
+    pub fn offering(self, protocols: &[&[u8]]) -> Result<Self, Error> {
+        let list = alpn_list(protocols).map_err(|why| Error::Unmade { why })?;
+        Ok(Self {
+            offered: Some(list),
+            ..self
         })
     }
 
@@ -298,8 +319,10 @@ impl Client {
     /// [`Error::Transport`] where the stream failed inside the handshake,
     /// [`Error::Unmet`] where the handshake was refused.
     pub fn connect<S: Read + Write>(&self, host: &str, stream: S) -> Result<Stream<S>, Error> {
-        let connector = &self.connector;
-        let configured = connector.configure().map_err(unmade)?;
+        let mut configured = self.connector.configure().map_err(unmade)?;
+        if let Some(list) = &self.offered {
+            configured.set_alpn_protos(list).map_err(unmade)?;
+        }
         configured
             .connect(host, stream)
             .map(Stream)

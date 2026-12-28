@@ -90,11 +90,16 @@ fn changed(entry: &Entry, part: u8) -> Entry {
         }
         _ => {
             other.body = match &other.body {
-                Body::File { content, node } => {
+                Body::File {
+                    content,
+                    length,
+                    node,
+                } => {
                     let mut content = *content;
                     content[0] ^= 1;
                     Body::File {
                         content,
+                        length: *length,
                         node: *node,
                     }
                 }
