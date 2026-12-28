@@ -235,6 +235,9 @@ atomos-pools-model = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# `atomos ledger`: the project ledger's replica, opened and verified
+# whole (decision 0349).
+atomos-project-ledger = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
 atomos-provider-simulator = { workspace = true }
@@ -384,6 +387,9 @@ atomos-report-oracles = { workspace = true }
 # The device signer's admissions and protocol, for the image a QEMU test
 # lays the signer in with its callers (roadmap M4.69).
 atomos-signer = { workspace = true }
+# The entries a test's replica holds, signed in the one statement form
+# (decision 0349).
+atomos-statement = { workspace = true }
 # The statistics a measurement of the desktop is said in (decision 0343):
 # its time from the kernel's start to the compositor serving (measurement
 # 0208) and an app's start (measurement 0380), with each percentile's
