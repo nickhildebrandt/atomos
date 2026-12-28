@@ -2,7 +2,7 @@
 
 //! The ECB asked for its reference rates over HTTPS -- the one way out of
 //! the fetcher, through the one client atomos has ([`atomos_https`]), held
-//! to the exchange rates' policy ([`atomos_https::policy::EXCHANGE_RATES`]):
+//! to the exchange rates' policy ([`atomos_http_agent::policy::EXCHANGE_RATES`]):
 //! OpenSSL with the machine's own trust store, HTTPS alone, the ECB's host
 //! alone, over IPv4 -- IPv6 is off as a stack on every atomos machine, and
 //! the unit gives the fetcher no IPv6 socket -- no redirect followed, no
@@ -38,21 +38,21 @@ pub const USER_AGENT: &str = concat!(
 
 /// How long a whole fetch may take, from its connection to its answer's
 /// last byte: the exchange rates' policy's deadline.
-pub const DEADLINE: Duration = atomos_https::policy::EXCHANGE_RATES.deadline();
+pub const DEADLINE: Duration = atomos_http_agent::policy::EXCHANGE_RATES.deadline();
 
 /// The bound the ECB's answer is read within: [`LARGEST`] bytes, in the
 /// time of the whole fetch (atomos-https's one bounded read).
-const TRANSFER: atomos_https::Bound = atomos_https::Bound::new(LARGEST as u64, DEADLINE);
+const TRANSFER: atomos_http_agent::Bound = atomos_http_agent::Bound::new(LARGEST as u64, DEADLINE);
 
 /// Why the ECB gave no document.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The ECB could not be asked, or did not answer in time.
     #[error("the ECB could not be asked")]
-    Unasked(#[source] atomos_https::Failure),
+    Unasked(#[source] atomos_http_agent::Failure),
     /// Its answer was cut short, or did not come whole in time.
     #[error("the ECB's answer could not be read whole")]
-    Unread(#[source] atomos_https::Unread),
+    Unread(#[source] atomos_http_agent::Unread),
     /// It answered with another status than a document's.
     #[error("the ECB answered {0}")]
     Status(u16),
@@ -77,7 +77,7 @@ impl Fetcher {
     #[must_use]
     pub fn ecb() -> Self {
         Self::new(
-            atomos_https::Client::new(atomos_https::policy::EXCHANGE_RATES),
+            atomos_https::Client::new(atomos_http_agent::policy::EXCHANGE_RATES),
             ECB,
         )
     }
@@ -117,7 +117,7 @@ impl Fetcher {
             return Err(Error::Encoding(encoding.to_owned()));
         }
         response.read().map_err(|why| match why {
-            atomos_https::Unread::Oversized { .. } => Error::TooLarge,
+            atomos_http_agent::Unread::Oversized { .. } => Error::TooLarge,
             why => Error::Unread(why),
         })
     }
@@ -125,8 +125,8 @@ impl Fetcher {
 
 #[cfg(test)]
 mod tests {
-    use atomos_https::Failure;
-    use atomos_https::policy::{EXCHANGE_RATES, Family};
+    use atomos_http_agent::Failure;
+    use atomos_http_agent::policy::{EXCHANGE_RATES, Family};
 
     use super::{ECB, Error, Fetcher, USER_AGENT};
 

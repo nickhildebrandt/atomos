@@ -43,7 +43,7 @@ use atomos_testkit::timeout::Timeout;
     reason = "a fetch given the harness's bound, which a stopped process needs (CONTRIBUTING.md §5d rule 38)"
 )]
 fn https_client(within: Duration, pem: &str) -> atomos_https::Client {
-    atomos_https::Client::trusting_only(atomos_https::policy::REGISTRY.within(within), pem)
+    atomos_https::Client::trusting_only(atomos_http_agent::policy::REGISTRY.within(within), pem)
         .expect("a client")
 }
 
@@ -52,8 +52,8 @@ fn https_client(within: Duration, pem: &str) -> atomos_https::Client {
 fn fetched(client: &atomos_https::Client, url: &str) -> Result<String, String> {
     let answer = client
         .get(url)
-        .steps(atomos_https::policy::Steps::NONE)
-        .call(atomos_https::Bound::new(
+        .steps(atomos_http_agent::policy::Steps::NONE)
+        .call(atomos_http_agent::Bound::new(
             1 << 10,
             Timeout::Answer.duration(),
         ))

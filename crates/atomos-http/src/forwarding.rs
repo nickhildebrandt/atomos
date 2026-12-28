@@ -338,6 +338,10 @@ mod tests {
 
     fn written(forwarded: Forwarded) -> String {
         let mut out = Vec::new();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the crate's own test of a forwarded request sent through its client machine"
+        )]
         let sent = forwarded
             .send(Idle::new(LIMITS))
             .expect("a request")

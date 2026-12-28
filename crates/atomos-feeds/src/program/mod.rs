@@ -75,8 +75,9 @@
 
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
-use std::net::{IpAddr, ToSocketAddrs as _};
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use atomos_dns::name::Name;
 use atomos_journal::Priority;
@@ -187,7 +188,7 @@ pub struct Context {
     /// The connections tracked to and from networks, forgotten.
     pub forgetting: Forgetting,
     /// What the feeds are fetched with: a client of the fetcher's policy
-    /// ([`atomos_https::policy::FEEDS`]).
+    /// ([`atomos_http_agent::policy::FEEDS`]).
     pub client: atomos_https::Client,
     /// Now, in seconds since 1970.
     pub now: u64,
@@ -231,7 +232,7 @@ impl Context {
             floor: PathBuf::from(crate::floor::DIRECTORY),
             control: PathBuf::from(atomos_unbound_control::SOCKET),
             forgetting: Box::new(crate::conntrack::forget),
-            client: atomos_https::Client::new(atomos_https::policy::FEEDS),
+            client: atomos_https::Client::new(atomos_http_agent::policy::FEEDS),
             now: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_secs()),
@@ -241,12 +242,20 @@ impl Context {
     }
 }
 
-/// The addresses `name` resolves to through the machine's resolver, none
-/// where it does not.
+/// How long the machine's resolver may take to say where a name the
+/// machine never refuses is, asked again where its failure is temporary:
+/// four of the C library's waits of five seconds for a lost question
+/// (resolv.conf(5)'s `timeout`). A run that waited longer would hold back
+/// every feed behind one name.
+const LOOKED_UP_WITHIN: Duration = Duration::from_secs(20);
+
+/// The addresses `name` resolves to through the machine's resolver
+/// ([`atomos_https::socket_addresses`]), none where it does not, or not
+/// within [`LOOKED_UP_WITHIN`].
 fn resolved(name: &str) -> Vec<IpAddr> {
-    (name, 0).to_socket_addrs().map_or_else(
+    atomos_https::socket_addresses(name, 0, Some(LOOKED_UP_WITHIN)).map_or_else(
         |_| Vec::new(),
-        |found| found.map(|socket| socket.ip()).collect(),
+        |found| found.into_iter().map(|socket| socket.ip()).collect(),
     )
 }
 
@@ -1264,7 +1273,7 @@ mod tests {
                 control: self.directory.path().join("control"),
                 forgetting: Box::new(|_| Ok(0)),
                 client: atomos_https::Client::trusting_only(
-                    atomos_https::policy::FEEDS,
+                    atomos_http_agent::policy::FEEDS,
                     self.published.pem(),
                 )
                 .expect("a client"),

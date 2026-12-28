@@ -18,6 +18,9 @@ kind = "own"
 # The names of the services browsed for, as DNS's one codec holds them
 # (decision 0271).
 atomos-dns = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # The one HTTPS client (Q-237), which the client is handed: the tests' as
 # the print service's (§5d rule 38); its policy, its bounded read and its
 # failures; and its word on an answer cut short, over TLS too (decision

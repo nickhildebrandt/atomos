@@ -17,6 +17,9 @@ kind = "own"
 [dependencies]
 # The client's certificate and key, presented to the API server (§12f).
 atomos-cryptography = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # Every request over the one HTTPS client, by its caller's policy, its
 # answer's body read by its one bounded read (Q-237, §5d rule 38).
 atomos-https = { workspace = true }

@@ -1086,7 +1086,7 @@ mod tests {
             .expect("a connection");
         let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
         let mut sent = format!(
-            "{method} {path} HTTP/1.1\r\nContent-Type: application/ipp\r\n\
+            "{method} {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/ipp\r\n\
              Content-Length: {}\r\nConnection: close\r\n\r\n",
             body.len()
         )

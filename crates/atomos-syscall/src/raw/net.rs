@@ -765,3 +765,67 @@ pub(crate) fn interface_names() -> Result<Vec<(u32, Vec<u8>)>, Errno> {
     unsafe { libc::if_freenameindex(list) };
     Ok(names)
 }
+
+/// `getaddrinfo(3)`: the addresses the C library's resolver gives `host`
+/// for a stream socket, any family, each copied out as the bytes of its
+/// address while the list lives, and the list freed (SC-1, SC-6, SC-14);
+/// or the code the call failed with, and the error number beside it for
+/// `EAI_SYSTEM`.
+pub(crate) fn getaddrinfo(host: &CStr) -> Result<Vec<Vec<u8>>, (i32, Errno)> {
+    let mut hints: libc::addrinfo = zeroed();
+    hints.ai_family = libc::AF_UNSPEC;
+    hints.ai_socktype = libc::SOCK_STREAM;
+    let mut list: *mut libc::addrinfo = std::ptr::null_mut();
+    // SAFETY: SC-1 -- `host` a C string borrowed for the call; SC-4 -- the
+    // hints a structure the call only reads, its pointers null as the page
+    // allows; SC-16 -- no service, null as the page gives it meaning; SC-14
+    // -- `list` written by the call alone, read only where it succeeded.
+    let code = unsafe {
+        libc::getaddrinfo(
+            host.as_ptr(),
+            std::ptr::null(),
+            &raw const hints,
+            &raw mut list,
+        )
+    };
+    if code != 0 {
+        return Err((code, Errno::last()));
+    }
+    let mut addresses = Vec::new();
+    let mut entry = list;
+    while !entry.is_null() {
+        // SAFETY: SC-14 -- an entry of the list: its head, or the next of
+        // one read before, non-null.
+        let read = unsafe { &*entry };
+        let length = usize::try_from(read.ai_addrlen)
+            .unwrap_or(0)
+            .min(std::mem::size_of::<libc::sockaddr_storage>());
+        // An entry without an address, which the page allows, gives none.
+        addresses.extend(std::ptr::NonNull::new(read.ai_addr).map(|address| {
+            // SAFETY: SC-6, SC-14 -- an address the C library wrote into
+            // the list, `ai_addrlen` bytes long as the page says, clamped
+            // to the largest address there is, read while the list lives.
+            unsafe { std::slice::from_raw_parts(address.as_ptr().cast::<u8>(), length) }.to_vec()
+        }));
+        entry = read.ai_next;
+    }
+    // SAFETY: SC-14 -- the list `getaddrinfo` returned, freed once, after
+    // its last read.
+    unsafe { libc::freeaddrinfo(list) };
+    Ok(addresses)
+}
+
+/// `gai_strerror(3)`: the C library's words for `code`, an `EAI_*` code
+/// `getaddrinfo` returned, copied out (SC-14).
+pub(crate) fn gai_strerror(code: i32) -> String {
+    // SAFETY: SC-16 -- an integer alone; SC-14 -- a NUL-ended string the
+    // library keeps for the process's life, copied out at once.
+    let said = unsafe { libc::gai_strerror(code) };
+    // A null pointer, which no C library gives, is no words.
+    std::ptr::NonNull::new(said.cast_mut()).map_or_else(String::new, |said| {
+        // SAFETY: SC-14 -- as above, non-null.
+        unsafe { CStr::from_ptr(said.as_ptr()) }
+            .to_string_lossy()
+            .into_owned()
+    })
+}

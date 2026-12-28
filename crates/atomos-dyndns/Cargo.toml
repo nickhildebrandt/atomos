@@ -27,6 +27,9 @@ atomos-cryptography = { workspace = true }
 # once (decision 0271).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries, with
 # the machine's own trust store (Q-237).
 atomos-https = { workspace = true }

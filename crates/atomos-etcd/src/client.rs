@@ -9,7 +9,7 @@
 //! listener is its loopback's, and is asked nothing.
 //!
 //! It is asked by the one HTTPS client, under the policy the register
-//! holds for it ([`atomos_https::policy::QUORUM`]): a connection taken
+//! holds for it ([`atomos_http_agent::policy::QUORUM`]): a connection taken
 //! within its step's time -- a member stopped where it is answers nothing
 //! -- and a question answered whole within the policy's deadline, over
 //! HTTPS alone, no redirect followed, reaching the two addresses of its
@@ -20,8 +20,8 @@ use std::collections::BTreeSet;
 use atomos_cryptography::base64;
 use atomos_cryptography::tls;
 use atomos_error::said;
-use atomos_https::policy::QUORUM;
-use atomos_https::{Answer, Bound, Failure};
+use atomos_http_agent::policy::QUORUM;
+use atomos_http_agent::{Answer, Bound, Failure};
 
 use crate::answers::{self, Members, Transacted};
 use crate::quorum::ANSWERED_WITHIN;

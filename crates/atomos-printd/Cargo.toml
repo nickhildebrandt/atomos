@@ -23,6 +23,9 @@ atomos-cryptography = { workspace = true }
 atomos-dns = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # The one HTTPS client, its client for a device taken by its key.
 atomos-https = { workspace = true }
 # IPP's one encoding, a printer's description, a job's ticket, and the
