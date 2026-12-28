@@ -413,10 +413,14 @@ fn run() -> Result<(), Error> {
     // mapped, by how long it had run, whatever its clients did.
     atomos_syscall::process::set_transparent_huge_pages_disabled(true).map_err(Error::HugePages)?;
     // And what a client's window took given back when it goes
-    // (REQ-COMPOSITOR-10): every allocation of a window's size mapped on
-    // its own and unmapped when freed, the threshold fixed where glibc
-    // would raise it to the largest freed, keeping the next ones in its
-    // heap -- 24 MiB of the first windows' textures held for good.
+    // (REQ-COMPOSITOR-10, desktop-quality ST-5): every allocation of a
+    // window's size mapped on its own and unmapped when freed. The threshold
+    // named, glibc no longer raises it to the size of each such block freed,
+    // so a window's pixels -- 2.5 MiB for a window of 1082x602 -- are given
+    // back whole when the window goes, never kept in the heap for a window
+    // that never comes back: 24 MiB of the first windows' textures were
+    // held for good. The program's own, so it holds however the compositor
+    // is started, and no child inherits it.
     atomos_syscall::process::set_mapped_allocation_threshold(MAPPED_FROM)
         .map_err(Error::Allocator)?;
     // Then, before anything of the process's makes a descriptor: what
