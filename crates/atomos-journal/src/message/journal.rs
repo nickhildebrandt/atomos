@@ -111,4 +111,30 @@ messages! {
         remedy: "Nothing.",
         finding: None,
     };
+
+    /// A program refused its command line before it did anything, its
+    /// refusal in GNU's words: `atomos_journal::Lines` under
+    /// `atomos_output::invoked_with_refusals`.
+    COMMAND_LINE_REFUSED = Message {
+        id: 0x9e8d_ede6_9af5_4163_98ad_af8a_fc1f_7abc,
+        name: "command-line-refused",
+        subject: "A program refused its command line",
+        explanation: "A program of atomos reads its words by the tree its \
+                      command line is declared as, before it does anything \
+                      else. The words it was started with are not of that \
+                      tree -- a word it does not know, an operand missing or \
+                      one too many, a value that does not read -- and it ended \
+                      with its usage status, 2, having done nothing. The entry \
+                      says the refusal in GNU's words, and the pointer to \
+                      --help after it. A program its unit starts is started \
+                      with words of its own tree; a refusal there is a unit \
+                      written by hand, or a fault of the version.",
+        remedy: "Where a person started the program by hand, read its --help \
+                 and start it as it says. Where its unit started it, compare \
+                 the unit's start line with the program's --help: a unit of \
+                 the image is a fault of the version, which an update or a \
+                 rollback replaces; a unit changed by hand is a departure, to \
+                 be taken back.",
+        finding: None,
+    };
 }

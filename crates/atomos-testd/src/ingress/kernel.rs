@@ -124,21 +124,19 @@ impl Runs for Instance {
     }
 }
 
-/// [`stopped::COMMAND`]'s process: runs of the frame its `arguments` name
-/// ([`serving::told`]) on an instance of its own, as its standard input
-/// tells, said on its standard output -- and an instance not loaded said
-/// there too, as the first line, which the daemon reads.
+/// [`stopped::COMMAND`]'s process: runs of `frame` on an instance of its
+/// own, as its standard input tells, said on its standard output -- and an
+/// instance not loaded said there too, as the first line, which the daemon
+/// reads.
 ///
 /// # Errors
 ///
-/// How it is called, where `arguments` are not that; why the instance was
-/// not loaded, or the runs not told or said.
+/// Why the instance was not loaded, or the runs not told or said.
 #[expect(
     clippy::disallowed_methods,
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(super) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
-    let frame = serving::told(arguments)?;
+pub(super) fn stopped_runs(frame: &[u8]) -> Result<(), String> {
     let mut out = std::io::stdout().lock();
     let mut instance = match instance(&[], true) {
         Ok(loaded) => Instance(loaded),
@@ -147,7 +145,7 @@ pub(super) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
             return Err(why);
         }
     };
-    serving::serve(&frame, &mut instance, std::io::stdin().lock(), &mut out)
+    serving::serve(frame, &mut instance, std::io::stdin().lock(), &mut out)
 }
 
 /// The daemon started again as [`stopped::COMMAND`] ([`talk_to`]): what it
@@ -159,12 +157,23 @@ struct Runner {
     pid: atomos_syscall_process::process::Pid,
 }
 
+/// The command line the daemon at `myself` starts itself with to run
+/// `frame` ([`stopped::COMMAND`]).
+fn runs_of(myself: &str, frame: &[u8]) -> [String; 3] {
+    [
+        myself.to_owned(),
+        stopped::COMMAND.to_owned(),
+        hex::encode(frame),
+    ]
+}
+
 impl Runner {
     /// The daemon started on `frame`, and the lines it says, read by a
     /// thread of their own as it says them.
     fn started(frame: &[u8]) -> Result<(Self, Receiver<Result<String, String>>), String> {
         let myself = itself()?;
-        let mut running = talk_to(&[&myself, stopped::COMMAND, &hex::encode(frame)])?;
+        let argv = runs_of(&myself, frame);
+        let mut running = talk_to(&argv.each_ref().map(String::as_str))?;
         let pid = i32::try_from(running.id())
             .ok()
             .and_then(atomos_syscall_process::process::Pid::from_raw)
@@ -672,3 +681,19 @@ impl Units for Machine {
 
 /// DHCP's server port (RFC 2131, 4.1).
 const DHCP_SERVER: u16 = 67;
+
+#[cfg(test)]
+mod tests {
+    /// Verifies: REQ-ARG-17. Technique: partition (a frame of bytes).
+    /// Oracle: specification (the daemon's tree reads the runs' start line
+    /// as `xdp-stopped`, its frame in hexadecimal).
+    #[test]
+    fn the_runs_are_started_as_the_daemon_s_tree_reads_them() {
+        let argv = super::runs_of("/testd", &[0x45, 0, 0xff]);
+        assert_eq!(argv[2], "4500ff");
+        assert_eq!(
+            crate::program::tests::reached(&argv, "/testd"),
+            ["xdp-stopped"]
+        );
+    }
+}

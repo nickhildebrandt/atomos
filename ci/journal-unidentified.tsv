@@ -21,5 +21,5 @@ crates/atomos-network-manager/src/program.rs	until: 2027-02-28	row: M7.86	the ne
 crates/atomos-node/src/program.rs	until: 2027-02-28	row: M7.86	the node agent says its lines as free text through its say
 crates/atomos-power/src/program.rs	until: 2027-02-28	row: M7.86	the power service says its lines as free text through its say
 crates/atomos-scand/src/serving.rs	until: 2027-02-28	row: M7.86	the scanner daemon says its lines as free text through its say
-crates/atomos-testd/src/main.rs	until: 2027-02-28	row: M7.86	the test daemon says its lines as free text through its say
+crates/atomos-testd/src/program.rs	until: 2027-02-28	row: M7.86	the test daemon says its lines as free text through its say
 crates/atomos-wake/src/serving.rs	until: 2027-02-28	row: M7.86	the wake service says its lines as free text through its say

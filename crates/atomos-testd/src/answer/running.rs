@@ -361,6 +361,14 @@ mod tests {
             ["cat", "-A", "a file"]
         );
         assert_eq!(super::WEIGHT, 0, "every program at any process's weight");
+        // Read by the daemon's tree as its own command.
+        assert_eq!(
+            crate::program::tests::reached(
+                &words(&super::weighed_by(true, "cat", &["-A", "a file"])),
+                "/proc/self/exe"
+            ),
+            ["weighed"]
+        );
     }
 
     /// Requirement: a program that is not there is still told apart from

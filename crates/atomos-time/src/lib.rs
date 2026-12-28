@@ -3,6 +3,8 @@
 //! The time service (decision 0207), as a library its program runs and its
 //! fuzz targets and integration tests link.
 //!
+//! - [`command_line`]: its command line's tree, by which it reads its
+//!   words, and the role they name.
 //! - [`configuration`]: what the build tells the service, `/etc/atomos/time.yaml`.
 //! - [`kernel`]: the machine's clock, as the steerer changes it.
 //! - [`key_exchange`]: NTS's key exchange, made over TLS.
@@ -27,6 +29,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod configuration;
 pub mod hypervisor;
 pub mod kernel;

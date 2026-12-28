@@ -3289,6 +3289,7 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-checksum",
  "atomos-code-coverage",
  "atomos-confinement",
@@ -3322,6 +3323,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-ntp",
  "atomos-objects",
+ "atomos-output",
  "atomos-packet",
  "atomos-pdf-font",
  "atomos-peer",
@@ -3351,6 +3353,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-arguments",
  "atomos-bus",
  "atomos-bus-policy",
  "atomos-checksum",
@@ -3383,6 +3386,7 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-test-harness",
  "atomos-test-world",
+ "atomos-unit-file",
  "atomos-uri",
  "atomos-version",
  "hex",
@@ -3418,12 +3422,14 @@ name = "atomos-time"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
  "atomos-journal",
  "atomos-netlink",
  "atomos-ntp",
+ "atomos-output",
  "atomos-peer",
  "atomos-publicsuffix",
  "atomos-secret",

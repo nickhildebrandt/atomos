@@ -40,6 +40,19 @@ const OTHER: &str = "HxwdGxoZGBcWFRQTEhEQDw4NDAsKCQgHBgUEAwIBAAA=";
 /// name where the prober stands for it.
 const PRIMARY: &str = "localhost";
 
+/// The daemon's words that serve the provider in `at` over its own HTTPS
+/// on the loopback's `port`, its answers with the address a request came
+/// from: those the world's provider is served by (`probe::provider`).
+fn served(at: &Path, port: u16) -> Vec<String> {
+    vec![
+        DAEMON.to_owned(),
+        "serve-provider".to_owned(),
+        "--address".to_owned(),
+        format!("127.0.0.1:{port}"),
+        at.display().to_string(),
+    ]
+}
+
 /// A directory of this test's own, only this user reads.
 fn workspace(name: &str) -> tempfile::TempDir {
     let temporary = tempfile::Builder::new()
@@ -309,13 +322,7 @@ fn the_provider_takes_the_update_the_program_sends_over_its_https() {
             },
             "pass:word\n",
         );
-        vec![
-            DAEMON.to_owned(),
-            "serve-provider".to_owned(),
-            format!("127.0.0.1:{port}"),
-            at.display().to_string(),
-            "address".to_owned(),
-        ]
+        served(at, port)
     });
     let authority = atomos_engine::world::authority().expect("the world's authority");
     let server = format!("https://127.0.0.1:{port}/nic/update");
@@ -369,4 +376,20 @@ fn the_provider_takes_the_update_the_program_sends_over_its_https() {
             .map_err(|error| error.to_string()),
         Ok(Ipv4Addr::LOCALHOST)
     );
+}
+
+/// Verifies: REQ-ARG-17. Technique: partition -- the provider that says
+/// where a machine asks from. Oracle: specification (atomos-testd's tree,
+/// `atomos_testd::command_line::COMMAND_LINE`).
+#[test]
+fn the_provider_is_started_as_the_daemon_s_tree_reads_it() {
+    let words = served(Path::new("/at"), 443);
+    let invocation = atomos_testkit::command_line::started(
+        &atomos_testd::command_line::COMMAND_LINE,
+        words.get(1..).expect("the daemon's own words"),
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(invocation.command().name, "serve-provider");
+    assert_eq!(invocation.operands, ["127.0.0.1:443", "/at"]);
+    assert_eq!(invocation.given.len(), 1, "--address");
 }
