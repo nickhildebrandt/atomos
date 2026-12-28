@@ -17,6 +17,7 @@ use std::process::ExitCode;
 use std::sync::OnceLock;
 
 use adw::prelude::*;
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::session::Services;
 use atomos_document_scanner::application;
@@ -494,16 +495,7 @@ pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
-/// The file choosers GTK shows without a portal.
-pub(crate) fn choosers() -> Vec<gtk::Window> {
-    gtk::Window::list_toplevels()
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
-        .filter(|shown| shown.is_visible() && shown.type_().name() == "GtkFileChooserDialog")
-        .collect()
-}
-
-/// What a file chooser offered: the name, and the folder it showed.
+/// What a file chooser offered: the name, and the folder it began in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Offered {
     /// The name.
@@ -513,43 +505,25 @@ pub(crate) struct Offered {
 }
 
 /// Answers the file chooser GTK shows without a portal with `response`,
-/// in `folder` and under `name` where they are given; returns what it
-/// offered.
-#[expect(
-    deprecated,
-    reason = "GTK shows GtkFileChooserDialog where no portal answers, and its folder and name are set only through GtkFileChooser"
-)]
+/// moved to `folder` and given the name `name` where they are given, each
+/// once it shows what it was asked before (the test kit's `chooser`);
+/// returns what it offered.
 pub(crate) fn chooser_answered(
     response: gtk::ResponseType,
     folder: Option<&Path>,
     name: Option<&str>,
 ) -> Offered {
-    use glib::translate::IntoGlib as _;
-    until("the file chooser shows", || !choosers().is_empty());
-    let mut offered = Offered {
-        name: String::new(),
-        folder: None,
+    let shown = Chooser::only();
+    let offered = Offered {
+        name: shown.name(),
+        folder: shown.folder().path(),
     };
-    for shown in choosers() {
-        let chooser = shown
-            .dynamic_cast_ref::<gtk::FileChooser>()
-            .unwrap_or_else(|| panic!("no file chooser"));
-        offered = Offered {
-            name: chooser
-                .current_name()
-                .map_or_else(String::new, String::from),
-            folder: chooser.current_folder().and_then(|folder| folder.path()),
-        };
-        if let Some(folder) = folder {
-            chooser
-                .set_current_folder(Some(&gio::File::for_path(folder)))
-                .unwrap_or_else(|error| panic!("{}", said(&error)));
-        }
-        if let Some(name) = name {
-            chooser.set_current_name(name);
-        }
-        shown.emit_by_name::<()>("response", &[&response.into_glib()]);
+    if let Some(folder) = folder {
+        shown.moved(folder);
     }
-    until("the file chooser closes", || choosers().is_empty());
+    if let Some(name) = name {
+        shown.named(name);
+    }
+    shown.answered(response);
     offered
 }
