@@ -380,6 +380,7 @@ SSL_CTX_load_verify_locations
 SSL_CTX_new
 SSL_CTX_set_alpn_protos
 SSL_CTX_set_alpn_select_cb
+SSL_CTX_set_cert_verify_callback
 SSL_CTX_set_cipher_list
 SSL_CTX_set_ciphersuites
 SSL_CTX_set_client_hello_cb
@@ -493,6 +494,7 @@ X509_STORE
 X509_STORE_CTX
 X509_STORE_CTX_cleanup
 X509_STORE_CTX_free
+X509_STORE_CTX_get0_cert
 X509_STORE_CTX_get_current_cert
 X509_STORE_CTX_get_error
 X509_STORE_CTX_get_error_depth
@@ -501,6 +503,7 @@ X509_STORE_CTX_init
 X509_STORE_CTX_new
 X509_STORE_CTX_set_cert
 X509_STORE_CTX_set_current_cert
+X509_STORE_CTX_set_error
 X509_STORE_add_cert
 X509_STORE_free
 X509_STORE_get1_all_certs
@@ -516,6 +519,7 @@ X509_VERIFY_PARAM_set_auth_level
 X509_VERIFY_PARAM_set_hostflags
 X509_VERIFY_PARAM_set_time
 X509_VERIFY_PARAM_st
+X509_V_ERR_APPLICATION_VERIFICATION
 X509_V_OK
 X509_add_ext
 X509_algor_st

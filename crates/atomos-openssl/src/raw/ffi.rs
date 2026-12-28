@@ -791,6 +791,8 @@ pub const EVP_KDF_HKDF_MODE_EXTRACT_ONLY: i32 = 1;
 pub const EVP_KDF_HKDF_MODE_EXPAND_ONLY: i32 = 2;
 /// OpenSSL's `X509_V_OK`, defined in `<openssl/x509_vfy.h>`.
 pub const X509_V_OK: i32 = 0;
+/// OpenSSL's `X509_V_ERR_APPLICATION_VERIFICATION`, defined in `<openssl/x509_vfy.h>`.
+pub const X509_V_ERR_APPLICATION_VERIFICATION: i32 = 50;
 /// OpenSSL's `PEM_R_NO_START_LINE`, defined in `<openssl/pemerr.h>`.
 pub const PEM_R_NO_START_LINE: i32 = 108;
 /// OpenSSL's `RSA_PKCS1_PADDING`, defined in `<openssl/rsa.h>`.
@@ -1977,6 +1979,8 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `X509_STORE_CTX_cleanup`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_cleanup(ctx: *mut X509_STORE_CTX);
+    /// OpenSSL's `X509_STORE_CTX_get0_cert`, declared in `<openssl/x509_vfy.h>`.
+    pub fn X509_STORE_CTX_get0_cert(ctx: *const X509_STORE_CTX) -> *mut X509;
     /// OpenSSL's `X509_STORE_add_cert`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_add_cert(xs: *mut X509_STORE, x: *mut X509) -> ::std::os::raw::c_int;
     /// OpenSSL's `X509_STORE_CTX_get_ex_data`, declared in `<openssl/x509_vfy.h>`.
@@ -1986,6 +1990,8 @@ unsafe extern "C" {
     ) -> *mut ::std::os::raw::c_void;
     /// OpenSSL's `X509_STORE_CTX_get_error`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_get_error(ctx: *const X509_STORE_CTX) -> ::std::os::raw::c_int;
+    /// OpenSSL's `X509_STORE_CTX_set_error`, declared in `<openssl/x509_vfy.h>`.
+    pub fn X509_STORE_CTX_set_error(ctx: *mut X509_STORE_CTX, s: ::std::os::raw::c_int);
     /// OpenSSL's `X509_STORE_CTX_get_error_depth`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_get_error_depth(ctx: *const X509_STORE_CTX) -> ::std::os::raw::c_int;
     /// OpenSSL's `X509_STORE_CTX_get_current_cert`, declared in `<openssl/x509_vfy.h>`.
@@ -2414,6 +2420,18 @@ unsafe extern "C" {
         ctx: *mut SSL_CTX,
         mode: ::std::os::raw::c_int,
         callback: SSL_verify_cb,
+    );
+    /// OpenSSL's `SSL_CTX_set_cert_verify_callback`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CTX_set_cert_verify_callback(
+        ctx: *mut SSL_CTX,
+        cb: ::std::option::Option<
+            // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+            unsafe extern "C" fn(
+                arg1: *mut X509_STORE_CTX,
+                arg2: *mut ::std::os::raw::c_void,
+            ) -> ::std::os::raw::c_int,
+        >,
+        arg: *mut ::std::os::raw::c_void,
     );
     /// OpenSSL's `SSL_CTX_use_PrivateKey`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_use_PrivateKey(ctx: *mut SSL_CTX, pkey: *mut EVP_PKEY) -> ::std::os::raw::c_int;

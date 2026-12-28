@@ -23,10 +23,12 @@ of 2026-12-26 on train M's finding: the tickets taken out again -- see the
 two amendments after it; block tlscontext, 2026-12-26 (adoptedoptimise, the
 owner's rule of 2026-12-26 12:00): a context starts from no store and takes
 no compressed certificate, and the machine's roots are looked up by their
-hashed names -- see the amendment before the last; and the owner's ruling
+hashed names -- see the amendment before the last; the owner's ruling
 D-20261224-1413-3, carried by block trustedlistport: a fourth class of the
-binding's algorithms,
-`Verified` -- see the last amendment
+binding's algorithms, `Verified` -- see the last amendment; and the
+coordinator's ruling of 2026-12-28 on the review of block devicetlsleaf: a
+device's certificate verified in place of OpenSSL's verification of a chain
+-- item 10 of the decision
 
 ## Context
 
@@ -218,6 +220,63 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    server that chooses none, or one the client did not offer, ends the
    handshake with RFC 7301 section 3.2's fatal alert -- upstream's
    `NOACK`, which went on with none agreed, is not kept.
+10. **A peer verified in place of OpenSSL's verification of a chain
+   (added 2026-12-28, the coordinator's ruling on the review of block
+   devicetlsleaf; archreview-r91 R91-9, CVE-2026-120664; roadmap
+   M4.273).** `tls::Device` takes a scanner or printer by its own
+   certificate's key alone (decision 0224), and had passed over every
+   error above that certificate in a verification callback, so that
+   OpenSSL built and walked whatever chain a device sent -- the place
+   where RFC 3779's quadratic check of OpenSSL's advisory of 2026-12-22
+   is met. Four symbols come in through `bindings.list` and the generator:
+   `SSL_CTX_set_cert_verify_callback`, `X509_STORE_CTX_get0_cert`,
+   `X509_STORE_CTX_set_error` and `X509_V_ERR_APPLICATION_VERIFICATION`;
+   none bears an algorithm. The public items, each with its one user
+   and why nothing the binding had serves it:
+   - `SslContextBuilder::set_cert_verify_callback`, whose closure is
+     handed the store context and answers in place of
+     `X509_verify_cert`: `tls::Device`. A session's verification
+     callback (`SslRef::set_verify_callback`) is called from inside
+     `X509_verify_cert`, so the chain is built and walked before it is
+     asked; only this callback replaces the verification whole. rust-
+     openssl 0.10.83 binds none, so the item is atomos's own.
+   - `X509StoreContextRef::certificate` (`X509_STORE_CTX_get0_cert`), the
+     peer's own certificate: the device's verification.
+     `current_cert` is null until `X509_verify_cert` walks a
+     certificate, which no longer happens.
+   - `X509VerifyResult::APPLICATION_VERIFICATION`: what the callback
+     writes into the store context on a refusal (over
+     `X509_STORE_CTX_set_error`, crate-private), read by
+     `atomos-cryptography`'s `tls::unmet` through the session's verify
+     result, which would otherwise say "ok" of a refused handshake.
+   - `X509StoreContext::ssl_index` and `X509StoreContextRef::ex_data`,
+     public again as upstream has them: the session a store context
+     verifies for, which the device's verification reads its judgement
+     from. With `Ssl::new_ex_index` and `SslRef::{ex_data, set_ex_data}`,
+     public already for the time service's reading of a client's hello,
+     the device's judgement of one connection -- the key confirmed for it
+     and what the device showed -- is kept in the session for the
+     context's callback to find. OpenSSL gives that callback one argument
+     per context; a context per connection would load the machine's roots
+     at each (`SslConnector::builder`), and nothing else of the binding
+     carries a connection's own state into a context's callback.
+
+   What stays private: `SslContextBuilder::set_ex_data` and the context's
+   slot of the closure (`cert_verifier_index`). The callback's soundness
+   rests on it: OpenSSL is handed a pointer into that slot as the
+   callback's argument, and only `set_cert_verify_callback` replaces the
+   slot's value, with the argument, through `&mut` of a builder from which
+   no session can be made. `X509_STORE_CTX_set_error` stays crate-private
+   too: a closure answers yes or no, and the binding says a refusal one
+   way. The callback is code OpenSSL calls into, as item 9's: a panic is
+   caught, refuses the peer, and is resumed once the handshake returned
+   (REQ-CRYPTO-82); the answer is 0 or 1, never the negative one OpenSSL
+   takes as a verification to retry; a context with no closure kept
+   refuses every peer (REQ-CRYPTO-282). The other verifications keep
+   OpenSSL's. `tls::Pinned`, which takes a machine by its key alone too,
+   still builds and walks the server's chain, refusing at the first
+   certificate above the machine's own, until the block 02-pinnedleaf
+   moves it onto this callback and makes the two one way.
 
 ## The grant
 

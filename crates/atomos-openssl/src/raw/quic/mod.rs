@@ -57,7 +57,7 @@ use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
 use crate::ssl::{
     Ssl, SslContext, SslContextBuilder, SslMethod, SslOptions, SslRef, SslVerifyMode, SslVersion,
-    Unagreed, emptied_queue, new_ex_index,
+    Unagreed, emptied_queue,
 };
 
 /// The side of a connection.
@@ -432,7 +432,7 @@ fn profile_index() -> Result<Index<Ssl, Arc<Profile>>, ErrorStack> {
         return Ok(*index);
     }
     // Two threads here at once make two indexes, and one is never used.
-    let made = new_ex_index::<Arc<Profile>>()?;
+    let made = Ssl::new_ex_index::<Arc<Profile>>()?;
     Ok(*PROFILE.get_or_init(|| made))
 }
 
