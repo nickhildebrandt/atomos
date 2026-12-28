@@ -242,10 +242,12 @@ pub enum Refusal {
         size: usize,
     },
     /// The file is no JSON.
-    #[error("no JSON: {why}")]
+    #[error("unreadable: {why}")]
     NotJson {
-        /// What `atomos-json` said.
-        why: String,
+        /// What `atomos-json` said, in its words without its place: the
+        /// place is the refusal's [`Place::Text`], said once (clarity-r23
+        /// C23-a).
+        why: &'static str,
     },
     /// The file is JSON and no dashboard of either model.
     #[error("no dashboard of Grafana's classic model or of schema v2: {why}")]
@@ -488,9 +490,7 @@ pub fn read(bytes: &[u8], admission: &Admission<'_>) -> Result<Checked, Error> {
             line: error.line(),
             column: error.column(),
         },
-        refusal: Refusal::NotJson {
-            why: atomos_error::said(&error),
-        },
+        refusal: Refusal::NotJson { why: error.fault() },
     })?;
     let root = Steps::default();
     once(&document, &root)?;

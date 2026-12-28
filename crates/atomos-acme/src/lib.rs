@@ -21,6 +21,13 @@
 //! Binding is for external clients, an ACME client on a Linux machine
 //! atomos does not build (roadmap M18.14), and admits no device (Q-484).
 //!
+//! A refusal names the kind of what it read, never the value or the word
+//! (C-SECRET-1): the problem document the server answers a request it
+//! cannot read or will not take with names the member, its place and what
+//! it takes, and nothing the request held there -- an algorithm, a key's
+//! type, a profile, an identifier's type, a contact or an instant written
+//! wrongly stays unsaid, as does serde's own message.
+//!
 //! # Example
 //!
 //! A challenge's key authorization and the TXT record `dns-01` publishes

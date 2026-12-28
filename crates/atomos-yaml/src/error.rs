@@ -5,16 +5,19 @@
 //!
 //! An error's words never quote a value: any value may be a secret written
 //! where a reference belongs, and an error goes to terminals, logs and
-//! screenshots (CONTRIBUTING.md §6). It names what was typed only where that
-//! is a name -- a key -- or one of the short words other readers of YAML
-//! misread, and says the place and the field. The line itself is shown by
-//! whoever shows the refusal, every value in it masked
-//! ([`crate::excerpt`]). A word none of a choice's is a value, and is said
-//! by its kind.
+//! screenshots (CONTRIBUTING.md §6, rules C-REFUSALS-1 and C-SECRET-1). It
+//! names what was typed only where that is one of the short words other
+//! readers of YAML misread, and says the place and the field. The line
+//! itself is shown by whoever shows the refusal, every value in it masked
+//! ([`crate::excerpt`]). A value a type refuses -- a number, a truth value,
+//! text -- is said by its kind, as atomos-json says it ([`ValueKind`]); a
+//! word none of a choice's, a key none of a table's and a key written twice
+//! are not repeated: the error keeps an unknown key for its caller
+//! ([`Key`]), and its text says the keys the table takes, or the two lines.
 
 use std::fmt;
 
-use atomos_text_location::Location;
+use atomos_text_location::{Location, ValueKind};
 
 use crate::elsewhere::{Elsewhere, Other, Versions};
 
@@ -131,14 +134,14 @@ impl serde::de::Error for Error {
 
     fn invalid_type(found: serde::de::Unexpected<'_>, expected: &dyn serde::de::Expected) -> Self {
         Self::unplaced(Kind::Invalid {
-            found: unexpected(&found),
+            found: ValueKind::of(&found),
             expected: expected.to_string(),
         })
     }
 
     fn invalid_value(found: serde::de::Unexpected<'_>, expected: &dyn serde::de::Expected) -> Self {
         Self::unplaced(Kind::Invalid {
-            found: unexpected(&found),
+            found: ValueKind::of(&found),
             expected: expected.to_string(),
         })
     }
@@ -159,7 +162,7 @@ impl serde::de::Error for Error {
 
     fn unknown_field(field: &str, expected: &'static [&'static str]) -> Self {
         Self::unplaced(Kind::UnknownField {
-            field: field.to_owned(),
+            field: Key::new(field),
             expected,
         })
     }
@@ -225,14 +228,31 @@ impl IntoIterator for Refusals {
     }
 }
 
-/// What a value refused by a type's own reading was, as serde names it --
-/// but text by its kind alone: it may be anything a person typed.
-fn unexpected(found: &serde::de::Unexpected<'_>) -> String {
-    use serde::de::Unexpected;
-    match found {
-        Unexpected::Str(_) | Unexpected::Char(_) => "text".to_owned(),
-        Unexpected::Bytes(_) => "bytes".to_owned(),
-        other => other.to_string(),
+/// A key as the reader read it where the table takes none of its name:
+/// kept for a caller that knows the file's keys and names them, and said by
+/// neither the error's text nor its `Debug`, since it may be anything a
+/// person typed -- a secret pasted on a line of its own among them.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Key(String);
+
+impl Key {
+    /// A key as written: what a caller's own test hands the reader's
+    /// refusal it reads.
+    #[must_use]
+    pub fn new(key: impl Into<String>) -> Self {
+        Self(key.into())
+    }
+
+    /// The key, as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Key {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Key(..)")
     }
 }
 
@@ -308,10 +328,9 @@ pub enum Kind {
         /// What the other readers take it for.
         elsewhere: Elsewhere,
     },
-    /// A key written twice in one table.
+    /// A key written twice in one table: said by its two lines, never by
+    /// the key, which may be anything a person typed.
     DuplicateKey {
-        /// The key.
-        key: String,
         /// Where it was first written.
         first: Location,
     },
@@ -327,8 +346,9 @@ pub enum Kind {
     /// A type refused what it was handed: what it was, and what the type
     /// says it takes.
     Invalid {
-        /// What it was, by its kind.
-        found: String,
+        /// What it was, by its kind alone: it may be anything a person
+        /// typed.
+        found: ValueKind,
         /// What the type takes, in its own words.
         expected: String,
     },
@@ -339,10 +359,13 @@ pub enum Kind {
         /// What the type takes.
         expected: String,
     },
-    /// A key no field of the table has.
+    /// A key no field of the table has: said by the fields the table
+    /// has, never by the key, which may be anything a person typed.
     UnknownField {
-        /// The key.
-        field: String,
+        /// The key, for a caller that knows the file's keys to name it
+        /// (the configuration's refusal, which offers the nearest); never
+        /// said by this error's own text.
+        field: Key,
         /// The fields the table has.
         expected: &'static [&'static str],
     },
@@ -514,9 +537,9 @@ impl fmt::Display for Kind {
                     ),
                 }
             }
-            Self::DuplicateKey { key, first } => write!(
+            Self::DuplicateKey { first } => write!(
                 formatter,
-                "the key `{key}` is written twice in one table, first on line {}",
+                "a key is written twice in one table, first on line {}",
                 first.line()
             ),
             Self::NoValue => formatter.write_str(
@@ -535,13 +558,13 @@ impl fmt::Display for Kind {
             Self::Length { length, expected } => {
                 write!(formatter, "a list of {length}, where {expected} goes")
             }
-            Self::UnknownField { field, expected } => {
+            Self::UnknownField { field: _, expected } => {
                 if expected.is_empty() {
-                    write!(formatter, "unknown field `{field}`, there are no fields")
+                    formatter.write_str("an unknown field where the table takes none")
                 } else {
                     write!(
                         formatter,
-                        "unknown field `{field}`, expected one of {}",
+                        "expected one of {} here, and found an unknown field",
                         expected.join(", ")
                     )
                 }
@@ -843,13 +866,20 @@ mod tests {
     #[test]
     fn serde_s_refusals_are_said_in_the_file_s_terms() {
         let said = |error: Error| error.kind().to_string();
+        let unknown = Error::unknown_field("hunter2", &["hostname", "domain"]);
         assert_eq!(
-            said(Error::unknown_field("hostnam", &["hostname", "domain"])),
-            "unknown field `hostnam`, expected one of hostname, domain"
+            said(unknown.clone()),
+            "expected one of hostname, domain here, and found an unknown field"
         );
+        // The key stays with the error for a caller that names keys, and
+        // neither its text nor its `Debug` says it.
+        assert!(
+            matches!(unknown.kind(), Kind::UnknownField { field, .. } if field.as_str() == "hunter2")
+        );
+        assert!(!format!("{unknown:?}").contains("hunter2"), "{unknown:?}");
         assert_eq!(
             said(Error::unknown_field("x", &[])),
-            "unknown field `x`, there are no fields"
+            "an unknown field where the table takes none"
         );
         assert_eq!(
             said(Error::unknown_variant(
@@ -894,7 +924,7 @@ mod tests {
                 serde::de::Unexpected::Unsigned(7),
                 &"a digit"
             )),
-            "expected a digit here, and found integer `7`"
+            "expected a digit here, and found an integer"
         );
         assert_eq!(
             said(Error::invalid_length(3, &"a pair")),

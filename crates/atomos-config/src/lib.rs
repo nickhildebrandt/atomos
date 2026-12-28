@@ -79,6 +79,7 @@ pub(crate) fn parser_said(error: &atomos_yaml::Error) -> String {
     let atomos_yaml::Kind::UnknownField { field, expected } = error.kind() else {
         return error.kind().to_string();
     };
+    let field = field.as_str();
     let offered = offered(expected).join(", ");
     // A key of another home is that key, written in the wrong place: said
     // before any near miss is guessed at.
@@ -114,6 +115,7 @@ pub(crate) fn meant(error: &atomos_yaml::Error) -> Vec<&'static str> {
     let atomos_yaml::Kind::UnknownField { field, expected } = error.kind() else {
         return Vec::new();
     };
+    let field = field.as_str();
     if crate::layout::elsewhere(field).is_some()
         || crate::schema::removed::meant(field, expected).is_some()
         || crate::schema::operator_tests::not_a_test_s(field, expected).is_some()
@@ -130,6 +132,24 @@ fn offered(expected: &'static [&'static str]) -> Vec<&'static str> {
         .filter(|key| !crate::schema::removed::is_removed(key, expected))
         .copied()
         .collect()
+}
+
+/// The field the reader refused a text at, as the configuration's errors
+/// name it: for a key none of its table's fields has, the table's field and
+/// the key. atomos-yaml says that refusal at the table and keeps the key
+/// for this crate's own sentence alone (`atomos_yaml::Key`), which names
+/// it, with the line it stands on, until 05-refusalkinds' block ends that
+/// debt (CONTRIBUTING rule 48).
+pub(crate) fn parser_field(error: &atomos_yaml::Error) -> String {
+    match error.kind() {
+        atomos_yaml::Kind::UnknownField { field, .. } if error.field().is_empty() => {
+            field.as_str().to_owned()
+        }
+        atomos_yaml::Kind::UnknownField { field, .. } => {
+            format!("{}.{}", error.field(), field.as_str())
+        }
+        _ => error.field().to_owned(),
+    }
 }
 
 /// Where the reader refused a text, as the configuration's errors say it.

@@ -77,7 +77,10 @@ pub(super) const NOBODY: [ReverseDomainName; 2] = [SERVICE_UNKNOWN, NAME_HAS_NO_
 pub struct Unread {
     /// What it would have said.
     pub kind: Kind,
-    /// Where, as the machine names it.
+    /// Where, as the machine names it; a userdb record, which is named
+    /// for its person, by its directory and its number among the
+    /// directory's records instead (no person's name in a hardware
+    /// record).
     pub source: String,
     /// Why not.
     pub why: String,
@@ -157,11 +160,23 @@ impl Gathered {
 
     /// The bytes of the machine's file `path`, as [`Gathered::text`].
     fn bytes(&mut self, machine: &Machine, kind: Kind, path: &str) -> Option<Vec<u8>> {
+        self.bytes_shown(machine, kind, path, path)
+    }
+
+    /// The bytes of the machine's file `path`, as [`Gathered::bytes`], said
+    /// unread as `shown` where its path must not be said.
+    fn bytes_shown(
+        &mut self,
+        machine: &Machine,
+        kind: Kind,
+        path: &str,
+        shown: &str,
+    ) -> Option<Vec<u8>> {
         match std::fs::read(machine.path(path)) {
             Ok(bytes) => Some(bytes),
             Err(error) if absent(&error) => None,
             Err(error) => {
-                self.unread(kind, path, atomos_error::said(&error));
+                self.unread(kind, shown, atomos_error::said(&error));
                 None
             }
         }
@@ -582,15 +597,26 @@ fn people(machine: &Machine, gathered: &mut Gathered) {
         }
     }
     for directory in ["/etc/userdb", "/run/userdb", "/usr/lib/userdb"] {
-        for name in gathered.names(machine, Kind::UserName, directory) {
-            if std::path::Path::new(&name)
-                .extension()
-                .is_none_or(|ending| ending != "user")
-            {
-                continue;
-            }
+        let records: Vec<String> = gathered
+            .names(machine, Kind::UserName, directory)
+            .into_iter()
+            .filter(|name| {
+                std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|ending| ending == "user")
+            })
+            .collect();
+        let count = records.len();
+        for (number, name) in records.iter().enumerate() {
             let path = format!("{directory}/{name}");
-            let Some(record) = gathered.text(machine, Kind::UserName, &path) else {
+            // A record's file is named for its person: one not read is said
+            // by its number among the directory's records, and how many
+            // there are, never by its name.
+            let shown = format!("{directory}, user record {} of {count}", number + 1);
+            let Some(record) = gathered
+                .bytes_shown(machine, Kind::UserName, &path, &shown)
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            else {
                 continue;
             };
             match atomos_json::from_str::<atomos_json::Value>(&record) {
@@ -605,7 +631,7 @@ fn people(machine: &Machine, gathered: &mut Gathered) {
                         }
                     }
                 }
-                Err(error) => gathered.unread(Kind::UserName, &path, atomos_error::said(&error)),
+                Err(error) => gathered.unread(Kind::UserName, &shown, atomos_error::said(&error)),
             }
         }
     }
@@ -1186,10 +1212,20 @@ mod tests {
                 "{name}"
             );
         }
-        let broken = laid_out(directory.path(), &[("/run/userdb/broken.user", b"{")]);
+        // A record not read is said by its number and the directory's
+        // count, never by its file's name, which is its person's.
+        let broken = laid_out(
+            directory.path(),
+            &[
+                ("/run/userdb/ada.user", b"{"),
+                ("/run/userdb/ada.uid", b"ada"),
+                ("/run/userdb/zed.user", br#"{"userName":"zed","uid":1002}"#),
+            ],
+        );
         let unread = gathered(&broken).unread;
         assert_eq!(unread.len(), 1, "{unread:?}");
-        assert_eq!(unread[0].source, "/run/userdb/broken.user");
+        assert_eq!(unread[0].source, "/run/userdb, user record 1 of 2");
+        assert!(!unread[0].why.contains("ada"), "{unread:?}");
     }
 
     fn has_any(machine: &Machine, text: &str) -> bool {
