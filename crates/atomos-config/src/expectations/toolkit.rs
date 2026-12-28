@@ -18,7 +18,7 @@
 //! names each by its SHA-256 -- every language each release translates the
 //! message into -- and is made by the oracle test
 //! `the_table_is_the_installed_catalogues_translations` of
-//! `tests/toolkit.rs` from the catalogues the release's packages install,
+//! `tests/it/toolkit.rs` from the catalogues the release's packages install,
 //! read by `atomos_gettext::mo::read`. A digest, not the text: what is
 //! claimed is that the machine's catalogue says what the release says,
 //! which the digest tells exactly, and the text -- each a translator's,
