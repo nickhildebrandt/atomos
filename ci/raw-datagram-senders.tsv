@@ -22,6 +22,7 @@ crates/atomos-network-manager/tests/engine.rs	its test sends a raw LLDP frame by
 crates/atomos-network-pppoe/tests/interoperability.rs	its test's wire sends a frame on a packet socket to the card the client listens on
 crates/atomos-syscall/src/net/filter.rs	its tests send datagrams through the socket filters they judge
 crates/atomos-syscall/src/net/mod.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
+crates/atomos-syscall/src/net/netlink/audit.rs	asks the kernel's audit family for its status, a netlink request
 crates/atomos-syscall/src/net/netlink/mod.rs	its tests ask the kernel's route family over netlink
 crates/atomos-syscall/src/net/sockopt.rs	its tests send datagrams through the socket filter they judge
 crates/atomos-testd/src/probe/announcing.rs	the probe's LLDP agents send their frames on a packet socket, the neighbours its claims judge
