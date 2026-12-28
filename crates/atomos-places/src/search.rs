@@ -25,10 +25,15 @@
 //! did. Ties
 //! go by the folded name in the reader's language, then by the identifier,
 //! so the order is the same for every run.
+//!
+//! A search within places already found ([`Table::matching`]) judges
+//! those places alone by the same rule, as GNOME Clocks' search provider
+//! judges a narrower query's previous results alone
+//! (`src/search-provider.vala`, `get_subsearch_result_set`).
 
 use std::cmp::Reverse;
 
-use atomos_matching::{Candidate, Pattern, Rank, folded};
+use atomos_matching::{Candidate, Match, Pattern, Rank, folded};
 
 use super::{Kind, Name, Place, QUERY_LIMIT, Table};
 
@@ -58,8 +63,7 @@ impl Table {
         localised: &dyn Fn(&Name) -> String,
         limit: usize,
     ) -> Vec<&Place> {
-        let cut: String = query.chars().take(QUERY_LIMIT).collect();
-        let Some(pattern) = Pattern::new(&cut) else {
+        let Some(pattern) = pattern(query) else {
             return Vec::new();
         };
         let english = self.english.get_or_init(|| {
@@ -73,33 +77,7 @@ impl Table {
             .iter()
             .zip(english)
             .filter_map(|(place, english)| {
-                let name = localised(&place.name);
-                let (source, matched) = pattern
-                    .contained(&Candidate::new(&name))
-                    .map(|matched| (Source::Local, matched))
-                    .or_else(|| {
-                        pattern
-                            .contained(english)
-                            .map(|matched| (Source::English, matched))
-                    })
-                    .or_else(|| {
-                        place
-                            .country
-                            .filter(|_| place.kind == Kind::City)
-                            .and_then(|country| {
-                                pattern.contained(&Candidate::new(&localised(&country)))
-                            })
-                            .map(|matched| (Source::Country, matched))
-                    })
-                    .or_else(|| {
-                        place
-                            .state
-                            .filter(|_| place.kind == Kind::City)
-                            .and_then(|state| {
-                                pattern.contained(&Candidate::new(&localised(&state)))
-                            })
-                            .map(|matched| (Source::State, matched))
-                    })?;
+                let (source, matched, name) = matched(&pattern, place, english, localised)?;
                 Some((source, Reverse(matched.rank()), folded(&name), place))
             })
             .collect();
@@ -117,10 +95,82 @@ impl Table {
             .map(|(_, _, _, place)| place)
             .collect()
     }
+
+    /// The places of `identifiers` -- each looked up in the table, one it
+    /// does not hold left out -- whose names match `query` by the rule
+    /// [`Table::search`] finds a place by, in the order of `identifiers`;
+    /// nothing for a query with no word. The query is cut to
+    /// [`QUERY_LIMIT`] characters. Only those places' names are read and
+    /// folded, so its work grows with `identifiers`, not with the table.
+    #[must_use]
+    pub fn matching<'t>(
+        &'t self,
+        identifiers: &[String],
+        query: &str,
+        localised: &dyn Fn(&Name) -> String,
+    ) -> Vec<&'t Place> {
+        let Some(pattern) = pattern(query) else {
+            return Vec::new();
+        };
+        identifiers
+            .iter()
+            .filter_map(|identifier| self.find(identifier))
+            .filter(|place| {
+                let english = Candidate::new(place.name.english);
+                matched(&pattern, place, &english, localised).is_some()
+            })
+            .collect()
+    }
+}
+
+/// The words of `query`, its first [`QUERY_LIMIT`] characters; none for a
+/// query with no word.
+fn pattern(query: &str) -> Option<Pattern> {
+    let cut: String = query.chars().take(QUERY_LIMIT).collect();
+    Pattern::new(&cut)
+}
+
+/// The first of `place`'s names -- in the reader's language by
+/// `localised`, in English as `english` holds it folded, then a city's
+/// country's and its state's in the reader's language -- that holds every
+/// word of `pattern`: which name, the match, and the name in the reader's
+/// language.
+fn matched(
+    pattern: &Pattern,
+    place: &Place,
+    english: &Candidate,
+    localised: &dyn Fn(&Name) -> String,
+) -> Option<(Source, Match, String)> {
+    let name = localised(&place.name);
+    let (source, matched) = pattern
+        .contained(&Candidate::new(&name))
+        .map(|matched| (Source::Local, matched))
+        .or_else(|| {
+            pattern
+                .contained(english)
+                .map(|matched| (Source::English, matched))
+        })
+        .or_else(|| {
+            place
+                .country
+                .filter(|_| place.kind == Kind::City)
+                .and_then(|country| pattern.contained(&Candidate::new(&localised(&country))))
+                .map(|matched| (Source::Country, matched))
+        })
+        .or_else(|| {
+            place
+                .state
+                .filter(|_| place.kind == Kind::City)
+                .and_then(|state| pattern.contained(&Candidate::new(&localised(&state))))
+                .map(|matched| (Source::State, matched))
+        })?;
+    Some((source, matched, name))
 }
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use crate::{COLUMNS, Name, Table};
 
     /// The test's table: a few cities and a named zone.
@@ -224,6 +274,128 @@ mod tests {
         assert_eq!(found(&table, "york new", 12), ["US/New York"]);
         assert_eq!(found(&table, "new  YORK", 12), ["US/New York"]);
         assert_eq!(found(&table, "new london", 12), [] as [&str; 0]);
+    }
+
+    /// The identifiers of `identifiers` that `query` matches in the test's
+    /// table.
+    fn matching(table: &Table, identifiers: &[&str], query: &str) -> Vec<&'static str> {
+        let identifiers: Vec<String> = identifiers.iter().map(|&id| id.to_owned()).collect();
+        table
+            .matching(&identifiers, query, &german)
+            .into_iter()
+            .map(|place| place.identifier)
+            .collect()
+    }
+
+    #[test]
+    fn a_search_within_places_keeps_their_order_and_judges_each_by_every_name() {
+        let table = table();
+        let given = [
+            "DE/Cologne",
+            "US/Oregon/Portland",
+            "GB/London",
+            "DE/Bonn",
+            "@AoE",
+        ];
+        assert_eq!(matching(&table, &given, "koln"), ["DE/Cologne"], "reader's");
+        assert_eq!(matching(&table, &given, "colog"), ["DE/Cologne"], "English");
+        assert_eq!(
+            matching(&table, &given, "deutsch"),
+            ["DE/Cologne", "DE/Bonn"],
+            "by the country, in the order given, not the search's"
+        );
+        assert_eq!(matching(&table, &given, "oregon"), ["US/Oregon/Portland"]);
+        assert_eq!(matching(&table, &given, "earth"), ["@AoE"]);
+        assert_eq!(matching(&table, &given, "o"), given, "all, in order");
+        assert_eq!(matching(&table, &given, "seoul"), [] as [&str; 0]);
+    }
+
+    #[test]
+    fn a_search_within_places_leaves_out_an_unknown_one_and_needs_a_word() {
+        let table = table();
+        assert_eq!(
+            matching(&table, &["XX/Nowhere", "GB/London", "GB/London"], "lon"),
+            ["GB/London", "GB/London"],
+            "each given place once per mention"
+        );
+        assert_eq!(matching(&table, &["GB/London"], " "), [] as [&str; 0]);
+        assert_eq!(matching(&table, &[], "lon"), [] as [&str; 0]);
+        let padded = format!("London{}", " ".repeat(10_000));
+        assert_eq!(matching(&table, &["GB/London"], &padded), ["GB/London"]);
+        let long = format!("{}London", " ".repeat(10_000));
+        assert_eq!(matching(&table, &["GB/London"], &long), [] as [&str; 0]);
+    }
+
+    /// A generated place: a city or a named zone, its name, its state and
+    /// its country.
+    type Row = (bool, String, Option<String>, Option<String>);
+
+    /// A table of `rows`, the `n`th named `XX/n`.
+    fn generated(rows: &[Row]) -> Table {
+        let lines: Vec<String> = std::iter::once(COLUMNS.join("\t"))
+            .chain(
+                rows.iter()
+                    .enumerate()
+                    .map(|(n, (city, name, state, country))| {
+                        let kind = if *city { "city" } else { "named-zone" };
+                        let state = state.as_deref().unwrap_or_default();
+                        let country = country.as_deref().unwrap_or_default();
+                        format!("XX/{n}\t{kind}\t{name}\t\t{state}\t\t{country}\t\t\tEtc/UTC\t\t")
+                    }),
+            )
+            .collect();
+        let text = lines.join("\n").leak();
+        Table::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// A name as written.
+    fn written(name: &Name) -> String {
+        name.english.to_owned()
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Technique: property (any table of a few places, any query of
+        /// one or two words, any list of its identifiers, in any order,
+        /// with one it does not hold). Oracle: specification (a place
+        /// matches where one of its names -- a named zone's own alone --
+        /// holds every word of the query; lower-case ASCII, so the
+        /// matching's folding is containment), in the order given.
+        #[test]
+        fn a_search_within_places_of_any_table_keeps_those_that_match(
+            rows in proptest::collection::vec(
+                (
+                    proptest::bool::ANY,
+                    "[a-c]{1,3}( [a-c]{1,2})?",
+                    proptest::option::of("[a-c]{1,3}"),
+                    proptest::option::of("[a-c]{1,3}"),
+                ),
+                1..8,
+            ),
+            query in "[a-c]{1,2}( [a-c]{1,2})?",
+            order in proptest::collection::vec(0_usize..9, 0..12),
+        ) {
+            let table = generated(&rows);
+            let identifiers: Vec<String> = order.iter().map(|n| format!("XX/{n}")).collect();
+            let kept: Vec<&str> = table
+                .matching(&identifiers, &query, &written)
+                .into_iter()
+                .map(|place| place.identifier)
+                .collect();
+            let holds = |name: &str| query.split(' ').all(|word| name.contains(word));
+            let expected: Vec<&str> = order
+                .iter()
+                .filter_map(|&n| rows.get(n).map(|row| (n, row)))
+                .filter(|(_, (city, name, state, country))| {
+                    holds(name)
+                        || (*city
+                            && (state.as_deref().is_some_and(holds)
+                                || country.as_deref().is_some_and(holds)))
+                })
+                .filter_map(|(n, _)| table.places().get(n).map(|place| place.identifier))
+                .collect();
+            prop_assert_eq!(kept, expected);
+        }
     }
 
     #[test]
