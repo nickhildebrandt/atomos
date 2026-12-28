@@ -36,10 +36,11 @@ use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrAny, SocketType, e
 
 use super::dhcp::{self, Runner};
 use super::forged::handed_until;
+use super::hardware::{Card, flooder, newcomer};
 use super::{Prober, Stand, itself};
 use crate::answer::Answer;
 use crate::ingress::frames::{
-    Answered, answered, discovery, made_up, request, sent_from, tagged, to_a_server,
+    Answered, answered, discovery, request, sent_from, tagged, to_a_server,
 };
 
 /// How a flood is sent: how many made-up addresses a second, for how long,
@@ -70,12 +71,12 @@ pub(crate) const STARVATION: Starvation = Starvation {
 
 /// How a flood's frames are sent, each asking for a made-up hardware
 /// address: as the claim's last field writes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Flood {
     /// From the made-up address itself: `made-up`.
     MadeUp,
-    /// From the address of the client that holds a lease, [`CLIENT`]'s:
-    /// `spoofed-source`.
+    /// From the address of the client that holds a lease before it,
+    /// [`Card::Known`]'s: `spoofed-source`.
     SpoofedSource,
     /// With a priority tag within the tag the card adds: `double-tagged`.
     DoubleTagged,
@@ -105,7 +106,7 @@ impl Flood {
     fn sent(self, frame: &[u8]) -> Vec<u8> {
         match self {
             Self::MadeUp => frame.to_vec(),
-            Self::SpoofedSource => sent_from(frame, CLIENT_HARDWARE),
+            Self::SpoofedSource => sent_from(frame, Card::Known(self).address()),
             Self::DoubleTagged => tagged(frame, 0),
         }
     }
@@ -129,13 +130,6 @@ impl Flood {
 /// The mark of the flood's transactions, in their first byte; the other
 /// three are the made-up client's index ([`flooder`]).
 const MARK: u32 = 0xa7 << 24;
-
-/// The hardware address of the flood's `index`th made-up client, `salt`
-/// telling one run's from another's -- whose leases Kea may still hold.
-fn flooder(salt: [u8; 2], index: u32) -> [u8; 6] {
-    let [_, a, b, c] = index.to_be_bytes();
-    made_up([salt[0], salt[1], 0xa7, a, b, c])
-}
 
 /// How many messages of a flood sent as `flood` says the budget that bounds
 /// it lets through over `lived`, the flood and the time its answers were
@@ -284,12 +278,6 @@ fn withstood(seen: Seen, flood: Flood) -> Answer {
     }
 }
 
-/// The hardware address of the client that holds a lease, beside the wire.
-const CLIENT: &str = "02:00:00:00:a7:01";
-
-/// [`CLIENT`]'s hardware address, which a spoofed source borrows.
-const CLIENT_HARDWARE: [u8; 6] = [0x02, 0, 0, 0, 0xa7, 0x01];
-
 /// How long a lease Kea wrote takes at most to be known to the program:
 /// two of `atomos-ingress`'s rounds, and two seconds.
 const KNOWN_WITHIN: Duration = Duration::from_secs(12);
@@ -309,7 +297,7 @@ fn new_client(randomness: &std::path::Path) -> Result<String, String> {
     std::fs::File::open(randomness)
         .and_then(|mut source| source.read_exact(&mut drawn))
         .map_err(|error| atomos_error::said(&error))?;
-    Ok(format!("02:00:00:a7:{:02x}:{:02x}", drawn[0], drawn[1]))
+    Ok(crate::ingress::hex(newcomer(drawn)))
 }
 
 impl Prober {
@@ -325,21 +313,22 @@ impl Prober {
         Ok((side, itself()?))
     }
 
-    /// The client that holds a lease leased on `network`'s wire at
-    /// `address`, and known to the machine's ingress program: waited for its
-    /// time to know it, [`KNOWN_WITHIN`] -- unless it was leased that very
-    /// address and waited for since the machine was last
-    /// [`unsettled`](Prober::unsettled). A lease lasts its twelve hours and
-    /// keeps the program knowing its client, whichever card asks for it
-    /// again; one handed another address is a lease the program has yet to
-    /// read.
-    fn known(&self, network: &str, address: Ipv4Addr, wait: &dyn Fn(Duration)) {
+    /// The client that holds a lease before a flood sent as `flood` says,
+    /// leased on `network`'s wire at `address`, and known to the machine's
+    /// ingress program: waited for its time to know it, [`KNOWN_WITHIN`] --
+    /// unless it was leased that very address and waited for since the
+    /// machine was last [`unsettled`](Prober::unsettled). A lease lasts its
+    /// twelve hours and keeps the program knowing its client, whichever card
+    /// asks for it again; one handed another address is a lease the program
+    /// has yet to read.
+    fn known(&self, (network, flood): (&str, Flood), address: Ipv4Addr, wait: &dyn Fn(Duration)) {
+        let key = (network.to_owned(), flood);
         let known = self
             .settled
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .known
-            .get(network)
+            .get(&key)
             .copied();
         if known == Some(address) {
             return;
@@ -349,32 +338,35 @@ impl Prober {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .known
-            .insert(network.to_owned(), address);
+            .insert(key, address);
     }
 
-    /// The client that holds a lease leased on `network`'s wire and made
-    /// known to the machine's ingress program ([`Prober::known`]), before
-    /// any flood is sent there -- run by `runner`, waited by `wait`. What
-    /// fails is the flood's to say, which leases the client again.
+    /// The client that holds a lease before a flood sent on `network` as
+    /// `flood` says -- each manner's own, [`Card::Known`] -- leased on the
+    /// network's wire and made known to the machine's ingress program
+    /// ([`Prober::known`]), before the flood is sent -- run by `runner`,
+    /// waited by `wait`. What fails is the flood's to say, which leases the
+    /// client again.
     pub(super) fn made_known_on(
         &self,
-        network: &str,
+        (network, flood): (&str, Flood),
         (runner, wait): (SharedRunner<'_>, &dyn Fn(Duration)),
     ) {
         let Ok((side, _)) = self.flooding(network) else {
             return;
         };
         let namespace = side.namespace.as_str();
-        let (client, made) = dhcp::client(namespace, CLIENT, runner);
+        let (client, made) = dhcp::client(namespace, &Card::Known(flood).written(), runner);
         let leased = made.and_then(|()| dhcp::leased(&client, "starved", runner));
         dhcp::left_nothing(namespace, &client, runner);
         if let Ok(address) = leased {
-            self.known(network, address, wait);
+            self.known((network, flood), address, wait);
         }
     }
 
-    /// `dhcp-flood-withstood`: a client leased on `network`'s wire and
-    /// known to the program ([`Prober::known`]), then a flood there sent as
+    /// `dhcp-flood-withstood`: the flood's own client, [`Card::Known`],
+    /// leased on `network`'s wire and known to the program
+    /// ([`Prober::known`]), then a flood there sent as
     /// `flood` says, its card's own discovery first, the client asking again
     /// a second into it, and a new client asking after it -- asked by
     /// `runner`, waited by `wait`, the new client's address drawn from the
@@ -391,9 +383,9 @@ impl Prober {
         };
         let namespace = side.namespace.as_str();
         let asking: Runner<'_> = runner;
-        let (client, made) = dhcp::client(namespace, CLIENT, asking);
+        let (client, made) = dhcp::client(namespace, &Card::Known(flood).written(), asking);
         match made.and_then(|()| dhcp::leased(&client, "starved", asking)) {
-            Ok(address) => self.known(network, address, wait),
+            Ok(address) => self.known((network, flood), address, wait),
             Err(why) => {
                 dhcp::left_nothing(namespace, &client, asking);
                 return Answer::Failed(format!(
@@ -647,12 +639,13 @@ mod tests {
     use atomos_syscall::net::AddressFamily;
     use atomos_testd::segment::SYN_LENGTH;
 
+    use super::super::hardware::flooder;
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
     use super::{
-        CLIENT, CLIENT_HARDWARE, Flood, INTO_THE_FLOOD, KNOWN_WITHIN, MARK, STARVATION, Seen,
-        Starvation, Starved, bound, card_of_a_client, flood_discoveries, flooded, flooded_by,
-        flooder, heard, new_client, offered, packet_socket, starved, withstood,
+        Flood, INTO_THE_FLOOD, KNOWN_WITHIN, MARK, STARVATION, Seen, Starvation, Starved, bound,
+        card_of_a_client, flood_discoveries, flooded, flooded_by, heard, new_client, offered,
+        packet_socket, starved, withstood,
     };
     use crate::answer::Answer;
     use crate::ingress::frames::{Answered, discovery, sent_from, tagged};
@@ -781,7 +774,7 @@ mod tests {
         let drawn = tempfile::NamedTempFile::new().expect("a file");
         std::fs::write(drawn.path(), [0x5a, 0x5a]).expect("its bytes");
         let prober = prober(Stand::Client);
-        prober.made_known_on("lan", (&runner, &wait));
+        prober.made_known_on(("lan", Flood::MadeUp), (&runner, &wait));
         assert_eq!(*waited.lock().expect("the list"), [KNOWN_WITHIN]);
         assert_eq!(
             asked.lock().expect("the list").last().map(String::as_str),
@@ -823,13 +816,68 @@ mod tests {
     }
 
     #[test]
+    fn each_flood_leases_a_client_of_its_own_and_borrows_that_one_s_source() {
+        // A review of the flood claims: the spoofed flood spent the budget of the
+        // client the next flood leased. Each manner's client is its own,
+        // made known on its own, and a flood that borrows a source borrows
+        // its own client's. The flood's answers within the one newcomer's
+        // budget its borrowed source is held to.
+        let asked = std::sync::Mutex::new(Vec::new());
+        let runner = answering("50000 10 5 12000\n", &asked);
+        let waited = std::sync::Mutex::new(Vec::new());
+        let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
+        let prober = prober(Stand::Client);
+        for flood in [Flood::MadeUp, Flood::SpoofedSource, Flood::DoubleTagged] {
+            prober.made_known_on(("lan", flood), (&runner, &wait));
+        }
+        assert_eq!(
+            *waited.lock().expect("the list"),
+            [KNOWN_WITHIN, KNOWN_WITHIN, KNOWN_WITHIN]
+        );
+        let made: Vec<String> = asked
+            .lock()
+            .expect("the list")
+            .iter()
+            .filter_map(|line| {
+                let (_, after) = line.split_once(" address ")?;
+                let (hardware, _) = after.split_once(" type macvlan")?;
+                Some(hardware.to_owned())
+            })
+            .collect();
+        assert_eq!(
+            made,
+            [
+                "02:00:00:00:a7:01",
+                "02:00:00:00:a7:02",
+                "02:00:00:00:a7:03"
+            ]
+        );
+        // Each known now: none waited for again.
+        let drawn = tempfile::NamedTempFile::new().expect("a file");
+        std::fs::write(drawn.path(), [0x5a, 0x5a]).expect("its bytes");
+        waited.lock().expect("the list").clear();
+        let answer = prober.flood_withstood(
+            ("lan", Flood::SpoofedSource),
+            (&runner, &wait),
+            drawn.path(),
+        );
+        assert!(matches!(answer, Answer::Measured(_)), "{answer:?}");
+        assert_eq!(*waited.lock().expect("the list"), [INTO_THE_FLOOD]);
+        let frame = discovery(flooder([1, 2], 3), MARK | 3);
+        assert_eq!(
+            &Flood::SpoofedSource.sent(&frame)[6..12],
+            &[0x02, 0, 0, 0, 0xa7, 0x02]
+        );
+    }
+
+    #[test]
     fn a_client_not_leased_or_not_stood_beside_is_made_known_to_nobody() {
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
         // Where the prober stands on no wire, nothing is run.
         let nothing = |_: &[&str]| -> Result<String, String> { Err("ran".to_owned()) };
-        prober(Stand::Client).made_known_on("wan", (&nothing, &wait));
-        prober(Stand::Not("no card")).made_known_on("lan", (&nothing, &wait));
+        prober(Stand::Client).made_known_on(("wan", Flood::MadeUp), (&nothing, &wait));
+        prober(Stand::Not("no card")).made_known_on(("lan", Flood::MadeUp), (&nothing, &wait));
         // Leased nothing: not waited for, and the flood leases and waits for
         // it itself.
         let refused = |argv: &[&str]| -> Result<String, String> {
@@ -840,7 +888,7 @@ mod tests {
             }
         };
         let prober = prober(Stand::Client);
-        prober.made_known_on("lan", (&refused, &wait));
+        prober.made_known_on(("lan", Flood::MadeUp), (&refused, &wait));
         assert!(waited.lock().expect("the list").is_empty());
         let asked = std::sync::Mutex::new(Vec::new());
         let runner = answering("50000 64 30 12000\n", &asked);
@@ -1210,7 +1258,7 @@ mod tests {
             (
                 "spoofed-source",
                 Flood::SpoofedSource,
-                sent_from(&frame, CLIENT_HARDWARE),
+                sent_from(&frame, [0x02, 0, 0, 0, 0xa7, 0x02]),
             ),
             ("double-tagged", Flood::DoubleTagged, tagged(&frame, 0)),
         ] {
@@ -1219,8 +1267,6 @@ mod tests {
             assert_eq!(flood.sent(&frame), sent, "{word}");
         }
         assert_eq!(Flood::read("made up"), None);
-        // The borrowed source is the client's that holds a lease.
-        assert_eq!(crate::ingress::hex(CLIENT_HARDWARE), CLIENT);
     }
 
     /// A flood short enough for a test: a tenth of a second at 1,000 a

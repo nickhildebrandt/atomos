@@ -191,10 +191,11 @@ pub(super) struct Settled {
     /// The server that answered a DHCP client afresh, by the identifier it
     /// handed -- none where none did.
     pub(super) serving: std::collections::BTreeMap<String, Option<Ipv4Addr>>,
-    /// The address the client that holds a lease before a flood was
-    /// leased, once the machine's ingress program has had its time to know
-    /// it (`starvation`).
-    pub(super) known: std::collections::BTreeMap<String, Ipv4Addr>,
+    /// The address each flood's own client that holds a lease before it
+    /// was leased, by the network and the flood's manner, once the
+    /// machine's ingress program has had its time to know it
+    /// (`starvation`).
+    pub(super) known: std::collections::BTreeMap<(String, super::starvation::Flood), Ipv4Addr>,
 }
 
 /// What the DHCP client runs once it is handed an address: says it, and
@@ -937,7 +938,7 @@ impl Prober {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         settled.serving.remove(network);
-        settled.known.remove(network);
+        settled.known.retain(|(flooded, _), _| flooded != network);
     }
 
     /// Whether a client on `network` is handed an address `within` a range,
@@ -2359,7 +2360,8 @@ exec sleep 600
         let again = lab.kea();
 
         // The flood claim's client, as the prober makes and leases it.
-        let (client, made) = super::client("probe0", "02:00:00:00:a7:01", &runner);
+        let known = super::super::hardware::Card::Known(super::super::starvation::Flood::MadeUp);
+        let (client, made) = super::client("probe0", &known.written(), &runner);
         made.expect("the client is made");
         let handed = super::leased(&client, "starved", &runner);
         super::left_nothing("probe0", &client, &runner);
@@ -2409,9 +2411,10 @@ exec sleep 600
             "{log}"
         );
         assert!(
-            log.contains(
-                "Received DHCPDECLINE for addr 10.30.0.100 from client [hwtype=1 02:00:00:00:a7:01]"
-            ),
+            log.contains(&format!(
+                "Received DHCPDECLINE for addr 10.30.0.100 from client [hwtype=1 {}]",
+                known.written()
+            )),
             "{log}"
         );
         let repliers: std::collections::BTreeSet<&str> = answered
