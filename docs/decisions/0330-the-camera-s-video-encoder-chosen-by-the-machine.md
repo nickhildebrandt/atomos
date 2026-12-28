@@ -1,7 +1,8 @@
 # 0330 -- The Camera's video encoder is chosen by the machine: one table, the graphics processor first
 
 **Date:** 2026-12-23 · **Status:** amended 2026-12-26 by 0399 (the table's
-keys, the sound's encoder, the muxers); accepted: the graphics processor first,
+keys, the sound's encoder, the muxers) and 2026-12-27 by its amendment
+(the turning and conversion of recorded frames); accepted: the graphics processor first,
 H.264 with the consent, a free format without it, libvpx as the fallback,
 by the owner's decisions of 2026-12-22 (23:43, D-20261222-2343; 23:46,
 D-20261222-2346); no format setting and no kept camera mode by the
@@ -21,7 +22,7 @@ specification](../desktop/ports/camera.md) ·
 [decision 0118](0118-one-consent-for-everything-proprietary.md) ·
 [measurement 0164](../measurements/0164-the-camera-s-video-encoder.md) ·
 [measurement 0185](../measurements/0185-the-camera-s-av1-encoder.md) ·
-**Amended by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the table's keys, the sound's encoder, the muxers)
+**Amended by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the table's keys, the sound's encoder, the muxers; the turning of recorded frames by its amendment of 2026-12-27)
 
 > **Amended 2026-12-26** by
 > [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
@@ -46,6 +47,24 @@ specification](../desktop/ports/camera.md) ·
 > on Q-653 below loses its premise: the royalty-free build decodes VP9
 > and AV1 in every image with atomos Media, so a recording made without
 > the consent plays on the machine that made it.
+
+> **Amended 2026-12-27** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> as amended 2026-12-27 (the owner's decisions D-20261227-0900 and
+> D-20261227-0926-4, quoted in that amendment; the coordinator's rulings
+> on the study mediaediting: (a) one pixel path, libswscale and
+> `scale_vaapi` out of the build, and (h) a recording's conversion and
+> turning by the renderer in the recording program). The sentence "Point 3's
+> post-processor and turning are libavfilter's in FFmpeg, whose named
+> filters the build gives the converter alone: uimediahost4 settles the
+> Camera's turning, and a filter for recording goes to the coordinator
+> first" reads: the recording program converts and turns its frames by
+> atomos Media's one renderer, `atomos-media-render`, into the encoder's
+> format before the encoding worker takes them, and the worker converts
+> and turns nothing; a quarter turn is the container's display matrix
+> where the container has one (MP4), drawn only where it has none
+> (WebM). So the Camera's and the shell's recording wait for the
+> renderer's first block, mediarender1 (roadmap M22.639).
 
 ## Context
 
