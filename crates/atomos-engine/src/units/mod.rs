@@ -174,6 +174,29 @@ impl Section {
         }
         out
     }
+
+    /// The words a dependency (`Wants=`, `Requires=`, `BindsTo=`) holds
+    /// once every assignment is read: each value's words added, as systemd
+    /// adds them -- an empty value takes none back (systemd.unit(5): a
+    /// dependency no drop-in removes).
+    pub(crate) fn added(&self, key: &str) -> Vec<String> {
+        self.assigned(key)
+            .filter(|value| !value.trim().is_empty())
+            .flat_map(words)
+            .collect()
+    }
+}
+
+/// The `[Unit]` sections of a unit's files -- its own, then its drop-ins in
+/// the order systemd reads them, each its path as the image keys it and its
+/// text -- as one, their assignments in order.
+pub(crate) fn unit_section(files: &[(&str, &str)]) -> Section {
+    Section(
+        files
+            .iter()
+            .flat_map(|(path, contents)| lines_of(path, contents, "Unit"))
+            .collect(),
+    )
 }
 
 impl Loaded {
