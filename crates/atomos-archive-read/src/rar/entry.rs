@@ -75,8 +75,10 @@ impl Entry {
 
 /// A BLAKE2sp digest a RAR 5 header stores of an entry's data: carried
 /// and unchecked. This crate computes no digest (CONTRIBUTING §4, §5), so
-/// nothing here holds the data to it; whether and where it is checked is
-/// the owner's question Q-658 (decision 0339 §5).
+/// nothing here holds the data to it, and nothing elsewhere does: the
+/// owner decided BLAKE2sp unsupported, such an archive opened and its
+/// content said to be unchecked (D-20261224-1353-2, answering Q-658;
+/// decision 0339 §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UncheckedBlake2sp(pub [u8; 32]);
 
