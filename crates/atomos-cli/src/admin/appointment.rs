@@ -20,8 +20,7 @@ use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{Appointment, PublicKey};
 
 use super::{Recipient, Undoing, acting, admitted_in, read, recipients, same_recipients, together};
-use crate::command_line::arguments::Rehearsal;
-use crate::vault::{self, Asking};
+use crate::vault::{self, Performance};
 
 /// What an appointment that fails says.
 const APPOINTING: Undoing = Undoing {
@@ -147,9 +146,9 @@ pub(crate) fn said(appointment: &Appointment) -> String {
 /// admission signed again over it. The vault follows `full`: encrypted to
 /// their key as well where they gain it, and anew, to a new key for those
 /// who keep it, where they lose it, every secret they could read said to be
-/// changed -- and its anchor keeps the appointment as it is now. Rehearsed,
-/// every check made by the public half of the key at the keyboard, what
-/// would change said, and nothing written or asked.
+/// changed -- and its anchor keeps the appointment as it is now. Rehearsed
+/// (`performance`), every check made by the public half of the key at the
+/// keyboard, what would change said, and nothing written, signed or asked.
 ///
 /// # Errors
 ///
@@ -160,7 +159,7 @@ pub(crate) fn rights(
     project: &Path,
     name: &str,
     (specs, external): (&[String], Option<bool>),
-    (rehearsal, asking): (Rehearsal, &Asking),
+    performance: &Performance,
     output: &Output,
 ) -> Result<(), Error> {
     let display = project.display().to_string();
@@ -198,16 +197,19 @@ pub(crate) fn rights(
         }
         _ => None,
     };
-    if rehearsal.dry_run {
-        return rehearsed(project, name, (&was, &appointment), vaulted, output);
-    }
+    performance.ready(&vault::opening_asks(project))?;
+    let asking = match performance {
+        Performance::Rehearsed { .. } => {
+            return rehearsed(project, name, (&was, &appointment), vaulted, output);
+        }
+        Performance::Performed(asking) => asking,
+    };
     // How what they could read is made anew, read before anything is asked:
     // said where they lose the vault.
     let rotations = match vaulted {
         Some(Vault::Lost) => crate::derived::rotations(project),
         _ => crate::derived::Rotations::Read(std::collections::BTreeMap::new()),
     };
-    asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
     let owner = acting(project, &own)?;
@@ -321,7 +323,7 @@ fn rehearsed(
     summary.row(["Name", name]);
     summary.row(["Was", &said(was)]);
     summary.row(["Is", &said(is)]);
-    summary.row(["Signed by", &owner.name]);
+    summary.row(["Would be signed by", &super::signer(&owner)]);
     summary.row([
         "Vault",
         &match vaulted {
