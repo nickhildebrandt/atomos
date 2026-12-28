@@ -11,6 +11,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
+use atomos_archive::name::{Bounds, Form, Name};
 use atomos_archive_manager::application;
 use atomos_archive_manager::delete_dialog::DeleteDialog;
 use atomos_archive_manager::extract_dialog::ExtractDialog;
@@ -22,7 +23,6 @@ use atomos_archive_manager::window::Window;
 use atomos_archive_manager::window::operations::{self, Which};
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{Replace, Request};
-use atomos_archive_manager_model::path::EntryPath;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::{Indicator, Operation, Operations, Scope, State};
 use atomos_desktop_testkit::harness::Test;
@@ -30,7 +30,7 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{self, Services};
 use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_journal::Priority;
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::replacement::{self, Existing, moved};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
@@ -257,7 +257,7 @@ fn extraction_questions() {
     assert!(!into.exists());
     let request = || Request {
         positions: Vec::new(),
-        base: EntryPath::root(),
+        base: Name::root(),
         keep_structure: true,
         skip_newer: false,
         replace: Replace::Nothing,
@@ -346,7 +346,7 @@ fn extraction_failures() {
     std::fs::write(&file, "").unwrap_or_else(|error| panic!("{}", said(&error)));
     let request = Request {
         positions: Vec::new(),
-        base: EntryPath::root(),
+        base: Name::root(),
         keep_structure: true,
         skip_newer: false,
         replace: Replace::All,
@@ -589,9 +589,10 @@ fn rename_dialog(window: &Window) -> adw::AlertDialog {
 /// to end: the folder gone to stays shown.
 fn moved_on_while_writing(window: &Window, folder: &str, ask: impl FnOnce()) {
     let session = window.session();
-    let path = EntryPath::read(
+    let path = Name::read(
         folder.trim_start_matches('/').as_bytes(),
-        &atomos_archive_manager_model::control::Limits::default(),
+        Form::Normalised,
+        Bounds::default(),
     )
     .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let moved = std::rc::Rc::new(std::cell::Cell::new(false));
@@ -1568,8 +1569,12 @@ fn read_only() {
     // A Java archive is a ZIP read alone, as upstream's MIME types say.
     let zip = made(root.path(), "library.zip");
     let jar = root.path().join("library.jar");
-    moved(Name::path(&zip), Name::path(&jar), Existing::Refused)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    moved(
+        replacement::Name::path(&zip),
+        replacement::Name::path(&jar),
+        Existing::Refused,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     opened(&window, &jar);
     assert!(!window.session().modifiable());
     assert!(!enabled(&window, "win.delete"));
@@ -1657,7 +1662,7 @@ fn without_archive() {
     assert!(window.visible_dialog().is_none());
     let request = Request {
         positions: Vec::new(),
-        base: EntryPath::root(),
+        base: Name::root(),
         keep_structure: true,
         skip_newer: false,
         replace: Replace::All,
@@ -1692,8 +1697,12 @@ fn reloaded() {
     );
     // The archive replaced by another under its name, as a person's other
     // program may.
-    moved(Name::path(&other), Name::path(&path), Existing::Replaced)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    moved(
+        replacement::Name::path(&other),
+        replacement::Name::path(&path),
+        Existing::Replaced,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, "win.reload", None);
     until("the other archive is read", || {
         names(&window) == ["notes.txt"]

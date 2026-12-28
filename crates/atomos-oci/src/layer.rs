@@ -28,6 +28,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 
+use atomos_archive::name::{Bounds, Form, Name, Refusal};
 use atomos_archive::tar::Kind as TarKind;
 use atomos_archive_decoder::{Decoder, Gzip, PRESET_MEMORY};
 use atomos_archive_read::limits::Limits;
@@ -192,12 +193,15 @@ pub enum Error {
     },
 
     /// A name that leaves the image, or a hard link that does.
-    #[error("the layer contains {path:?}, which {why}")]
+    #[error("the layer contains \"{path}\", which is no member's name")]
     Unsafe {
-        /// The name as the layer wrote it.
+        /// The name as the layer wrote it, its bytes past printable ASCII,
+        /// a quote and a backslash escaped once (`escape_ascii`): no two
+        /// names said alike.
         path: String,
         /// What is wrong with it.
-        why: &'static str,
+        #[source]
+        refusal: Refusal,
     },
 
     /// A name or a link's target that is not text.
@@ -309,7 +313,7 @@ fn entries(bytes: impl Read) -> Result<Vec<Entry>, Error> {
     };
     let mut archive = tar::Reader::bounded(bytes, limits);
     while let Some(member) = archive.next_member()? {
-        let path = normalise(&text(&member.name, "name")?)?;
+        let path = normalised(&member.name, "name")?;
         if let Some(entry) = whiteout(&path) {
             out.push(entry);
             continue;
@@ -328,7 +332,7 @@ fn entries(bytes: impl Read) -> Result<Vec<Entry>, Error> {
         let kind = match member.kind {
             TarKind::Directory => Kind::Directory,
             TarKind::Symlink => Kind::Symlink(text(&member.link, "link's target")?),
-            TarKind::HardLink => Kind::HardLink(normalise(&text(&member.link, "link's target")?)?),
+            TarKind::HardLink => Kind::HardLink(normalised(&member.link, "link's target")?),
             // A sparse file is refused with the kinds below: its holes would
             // be zeros the ceiling never counted.
             TarKind::Regular if !member.sparse => Kind::File(archive.contents(u64::MAX)?),
@@ -388,24 +392,21 @@ fn attributes(records: &[(String, Vec<u8>)]) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// A path as the image stores it: no leading slash, no `.` and no empty
-/// component — and no `..`, which names something outside the image however
-/// it is read.
-fn normalise(path: &str) -> Result<String, Error> {
-    let mut parts = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                return Err(Error::Unsafe {
-                    path: path.to_owned(),
-                    why: "climbs out of the directory it is in with `..`",
-                });
-            }
-            part => parts.push(part),
-        }
+/// A name as the image stores it, read as an extractor reads one -- a
+/// leading slash, `.` and empty components dropped, `..` refused, as it
+/// names something outside the image however it is read -- by the one
+/// checked name of an archive's member (`atomos_archive::name`); the image's
+/// root, which every builder writes as `./`, is the empty name. A name that
+/// is not text is refused as [`text`] says, never changed.
+fn normalised(bytes: &[u8], what: &'static str) -> Result<String, Error> {
+    match Name::read(bytes, Form::Normalised, Bounds::default()) {
+        Ok(name) => text(name.as_bytes(), what),
+        Err(Refusal::Empty) => Ok(String::new()),
+        Err(refusal) => Err(Error::Unsafe {
+            path: bytes.escape_ascii().to_string(),
+            refusal,
+        }),
     }
-    Ok(parts.join("/"))
 }
 
 /// Whether a path is a deletion marker, and what it deletes.

@@ -8,18 +8,18 @@ mod common;
 
 use std::path::Path;
 
+use atomos_archive::name::{Bounds, Form, Name, Refusal};
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::entry::{Entry, EntryKind, Refused};
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::listing::{Item, Listing};
-use atomos_archive_manager_model::path::{EntryPath, Refusal};
 
-use common::entry_path;
+use common::member_name;
 
 /// An entry of `kind` named `name`, at `position`, of `size` bytes.
 fn entry(name: &str, kind: EntryKind, size: u64, position: usize) -> Entry {
     Entry {
-        path: entry_path(name),
+        path: member_name(name),
         size: (kind != EntryKind::Folder).then_some(size),
         kind,
         packed: None,
@@ -41,7 +41,7 @@ fn held<T>(result: Result<T, Error>) -> T {
 }
 
 /// The places of the entries `paths` take along in `listing`.
-fn contents(listing: &Listing, paths: &[EntryPath]) -> Vec<usize> {
+fn contents(listing: &Listing, paths: &[Name]) -> Vec<usize> {
     held(listing.contents(paths, &Control::new()))
 }
 
@@ -71,26 +71,26 @@ fn item_names(items: &[Item]) -> Vec<String> {
 fn folders_are_made_by_the_names_under_them() {
     let listing = listing();
     assert_eq!(
-        item_names(&listing.children(&EntryPath::root())),
+        item_names(&listing.children(&Name::root())),
         ["docs", "empty", "link", "top.txt"]
     );
     assert_eq!(
-        item_names(&listing.children(&entry_path("docs"))),
+        item_names(&listing.children(&member_name("docs"))),
         ["docs/a.txt", "docs/deep"]
     );
-    assert!(listing.is_folder(&entry_path("docs/deep")));
-    assert!(listing.is_folder(&entry_path("empty")));
-    assert!(!listing.is_folder(&entry_path("top.txt")));
-    assert_eq!(listing.children(&entry_path("top.txt")), Vec::new());
-    assert_eq!(listing.children(&entry_path("nowhere")), Vec::new());
-    assert_eq!(listing.item(&entry_path("nowhere")), None);
+    assert!(listing.is_folder(&member_name("docs/deep")));
+    assert!(listing.is_folder(&member_name("empty")));
+    assert!(!listing.is_folder(&member_name("top.txt")));
+    assert_eq!(listing.children(&member_name("top.txt")), Vec::new());
+    assert_eq!(listing.children(&member_name("nowhere")), Vec::new());
+    assert_eq!(listing.item(&member_name("nowhere")), None);
     let implied = listing
-        .item(&entry_path("docs"))
+        .item(&member_name("docs"))
         .unwrap_or_else(|| panic!("no docs"));
     assert_eq!((implied.folder, implied.entry), (true, None));
     assert_eq!(
         listing
-            .subfolders(&EntryPath::root())
+            .subfolders(&Name::root())
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>(),
@@ -102,19 +102,19 @@ fn folders_are_made_by_the_names_under_them() {
 fn a_name_twice_shows_its_last_entry_and_a_selection_takes_both() {
     let listing = listing();
     let item = listing
-        .item(&entry_path("docs/a.txt"))
+        .item(&member_name("docs/a.txt"))
         .unwrap_or_else(|| panic!("no a.txt"));
     assert_eq!(item.entry, Some(4));
     assert_eq!(listing.size(&item), Some(11));
-    assert_eq!(contents(&listing, &[entry_path("docs")]), [0, 1, 4]);
-    assert_eq!(contents(&listing, &[EntryPath::root()]), listing.all());
+    assert_eq!(contents(&listing, &[member_name("docs")]), [0, 1, 4]);
+    assert_eq!(contents(&listing, &[Name::root()]), listing.all());
     assert_eq!(
-        contents(&listing, &[entry_path("docs/a.txt"), entry_path("docs")]),
+        contents(&listing, &[member_name("docs/a.txt"), member_name("docs")]),
         [0, 1, 4],
         "a path under another chosen is taken once"
     );
     assert_eq!(
-        contents(&listing, &[entry_path("nowhere")]),
+        contents(&listing, &[member_name("nowhere")]),
         Vec::<usize>::new()
     );
     assert_eq!(contents(&listing, &[]), Vec::<usize>::new());
@@ -129,7 +129,7 @@ fn a_name_twice_shows_its_last_entry_and_a_selection_takes_both() {
 fn a_folder_holds_the_size_of_its_files_and_the_flat_view_lists_files() {
     let listing = listing();
     let docs = listing
-        .item(&entry_path("docs"))
+        .item(&member_name("docs"))
         .unwrap_or_else(|| panic!("no docs"));
     assert_eq!(listing.size(&docs), Some(31));
     assert_eq!(listing.total_size(), 36);
@@ -139,7 +139,7 @@ fn a_folder_holds_the_size_of_its_files_and_the_flat_view_lists_files() {
         ["docs/a.txt", "docs/deep/b.txt", "link", "top.txt"]
     );
     let link = listing
-        .item(&entry_path("link"))
+        .item(&member_name("link"))
         .unwrap_or_else(|| panic!("no link"));
     assert_eq!(listing.size(&link), Some(7));
     assert_eq!(Listing::default().total_size(), 0);
@@ -158,7 +158,7 @@ fn claimed_sizes_past_the_largest_add_up_to_the_largest() {
     ));
     assert_eq!(listing.total_size(), u64::MAX);
     let docs = listing
-        .item(&entry_path("docs"))
+        .item(&member_name("docs"))
         .unwrap_or_else(|| panic!("no docs"));
     assert_eq!(listing.size(&docs), Some(u64::MAX));
 }
@@ -174,10 +174,10 @@ fn upstream_s_safe_path_rows_hold() {
         let [line, name, base, expected] = row.split('\t').collect::<Vec<_>>()[..] else {
             panic!("a row of other than four fields: {row}");
         };
-        let read = EntryPath::read(name.as_bytes(), &Limits::default());
+        let read = Name::read(name.as_bytes(), Form::Normalised, Bounds::default());
         let found = match read {
             Ok(path) => path
-                .below(&entry_path(base))
+                .below(&member_name(base))
                 .map_or_else(|| "outside".to_owned(), |below| below.to_string()),
             Err(Refusal::Parent) => "refused".to_owned(),
             Err(other) => format!("{other:?}"),
@@ -204,7 +204,7 @@ fn the_folders_names_make_are_bounded_by_the_limit_of_entries() {
         ..Limits::default()
     };
     let listing = held(listed(entries.clone(), &at));
-    assert!(listing.is_folder(&entry_path("a/b/c")) && listing.is_folder(&entry_path("d")));
+    assert!(listing.is_folder(&member_name("a/b/c")) && listing.is_folder(&member_name("d")));
     match listed(entries, &Limits { entries: 3, ..at }) {
         Err(Error::TooManyFolders { limit }) => assert_eq!(limit, 3),
         other => panic!("not refused: {other:?}"),
@@ -213,20 +213,22 @@ fn the_folders_names_make_are_bounded_by_the_limit_of_entries() {
 
 /// Requirement: an entry at the deepest a name may lie is listed, each of
 /// its folders placed once and holding its size (technique: boundary
-/// values; oracle: [`Limits::depth`] and the folders' definition).
+/// values; oracle: [`Bounds::depth`] and the folders' definition).
 #[test]
 fn an_entry_at_the_deepest_depth_is_placed_and_summed() {
     let limits = Limits::default();
     // Names of one byte, so that the deepest path is also within the
     // longest: 2048 of them and their slashes are 4095 bytes.
-    let deepest = vec!["f"; limits.depth].join("/");
+    let deepest = vec!["f"; limits.names.depth].join("/");
     let path = held(
-        EntryPath::read(deepest.as_bytes(), &limits).map_err(|refusal| Error::InvalidName {
-            name: deepest.clone(),
-            refusal,
+        Name::read(deepest.as_bytes(), Form::Normalised, limits.names).map_err(|refusal| {
+            Error::InvalidName {
+                name: deepest.clone(),
+                refusal,
+            }
         }),
     );
-    assert_eq!(path.depth(), limits.depth);
+    assert_eq!(path.depth(), limits.names.depth);
     let listing = held(listed(
         vec![Entry {
             path: path.clone(),
@@ -267,6 +269,6 @@ fn a_cancelled_control_ends_the_listing_with_nothing_built() {
         &control,
     );
     assert!(matches!(stopped, Err(Error::Cancelled)), "{stopped:?}");
-    let chosen = listing.contents(&[EntryPath::root()], &control);
+    let chosen = listing.contents(&[Name::root()], &control);
     assert!(matches!(chosen, Err(Error::Cancelled)), "{chosen:?}");
 }
