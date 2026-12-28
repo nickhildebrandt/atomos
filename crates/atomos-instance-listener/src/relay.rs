@@ -47,8 +47,18 @@ pub enum Fault {
 }
 
 /// A request of the channel read whole from `stream`: `None` where the
-/// stream ended before its first byte.
-fn request(stream: &mut impl Read) -> Result<Option<Request>, Fault> {
+/// stream ended before its first byte. The first function of atomos a
+/// guest's bytes reach, public so that its raw fuzz target hands it a
+/// stream that is the input (C-FUZZ-2, `receive_instance_stream`); the
+/// socket stays the program's.
+///
+/// # Errors
+///
+/// [`Fault::Request`] for a header or a frame that is no request of the
+/// channel, its body's length past its kind's bound among them, before the
+/// body is read; [`Fault::Instance`] for a stream that failed or ended
+/// within the header or the body.
+pub fn request(stream: &mut impl Read) -> Result<Option<Request>, Fault> {
     let mut first = Vec::with_capacity(HEADER);
     stream
         .by_ref()
