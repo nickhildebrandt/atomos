@@ -31,9 +31,12 @@ use atomos_config::layers::Layer;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{Kind, Network, ProgramManifest, Restart, Root, Shown, User};
+use atomos_program_manifest::{
+    Kind, Network, Patience, ProgramManifest, Restart, Root, Shown, User,
+};
 
 use crate::systemd::{self, Framing, Listening, Service, Stage};
+use crate::tries::{STOPPED, TRIED};
 
 /// The power service's unit and socket, without `.service` and
 /// `.socket` (decision 0202).
@@ -106,10 +109,12 @@ pub(super) fn step() -> Step {
 /// sockets and netlink -- the kernel's announcements of a power supply --
 /// and no network. Watched by systemd: the loop that reads the battery says
 /// it is alive each round, at least each minute, and a hang is a restart;
-/// a failure is one too, within systemd's start limit, past which the
-/// socket fails and its callers say the service is not there. It keeps the
-/// profile a person chose under `/var/lib/atomos-power`, a gap of the state
-/// model ([`atomos_config::state::GAPS`]): lost at a start, the machine is
+/// a failure is one too, within its start limit -- a start that hangs is
+/// ended at its try's timeout and tried [`TRIED`]'s count of times --,
+/// past which the socket fails and its callers say the service is not
+/// there. It keeps the profile a person chose under
+/// `/var/lib/atomos-power`, a gap of the state model
+/// ([`atomos_config::state::GAPS`]): lost at a start, the machine is
 /// balanced.
 ///
 /// **In the agent's layer** (decision 0152, [`Layer::Agent`]): the empty
@@ -124,6 +129,8 @@ pub fn power() -> Service {
         kind: Kind::Notify,
         user: User::Root(Root::Power),
         restart: Restart::OnFailure,
+        start_patience: Some(Patience::Tried(TRIED)),
+        stopped: STOPPED,
         netlink: true,
         // No device of any kind: its knobs and batteries are sysfs files.
         private_devices: true,
@@ -171,4 +178,49 @@ pub fn power() -> Service {
         owner: None,
     });
     service
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use atomos_program_manifest::Patience;
+
+    use super::{STOPPED, TRIED, power};
+
+    /// Requirement: a start of the power service that hangs is ended at its
+    /// timeout and tried a counted number of times, then the unit fails for
+    /// good, never started again for ever (the brief sessionhang,
+    /// CONTRIBUTING §11d); its stop within seconds keeps the window a few
+    /// minutes. Technique: the unit as written, each line once, and the
+    /// bounds against the measurement. Oracle: measurement 0477 (the
+    /// slowest of 462 starts, 1.28 s; of 38 stops, 0.10 s) and the unit as
+    /// systemd.service(5) and systemd.unit(5) read it.
+    #[test]
+    fn a_start_of_the_power_service_that_hangs_is_given_up_after_its_tries() {
+        let service = power();
+        assert_eq!(service.program.start_patience, Some(Patience::Tried(TRIED)));
+        assert_eq!(service.program.stopped, STOPPED);
+        let mut image = atomos_modulekit::rootfs::Rootfs::new();
+        crate::systemd::install(&mut image, super::super::ID, &service)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let written = image
+            .read(&format!("/etc/systemd/system/{}.service", super::SERVICE))
+            .map_or_else(|| panic!("its unit"), String::from_utf8_lossy);
+        for line in [
+            "TimeoutStartSec=30s",
+            "TimeoutStartFailureMode=kill",
+            "TimeoutStopSec=5s",
+            "StartLimitIntervalSec=235s",
+            "StartLimitBurst=5",
+        ] {
+            assert_eq!(
+                written.lines().filter(|written| *written == line).count(),
+                1,
+                "{line} in:\n{written}"
+            );
+        }
+        assert!(TRIED.each >= Duration::from_millis(12_800), "{TRIED:?}");
+        assert!(STOPPED.bound() >= Duration::from_secs(1), "{STOPPED:?}");
+    }
 }

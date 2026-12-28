@@ -355,7 +355,7 @@ const KEY_LIMIT: &str = "1min";
 /// starts (`atomos-testd`'s patience, docs/boot/testd.md, `full`): the other
 /// half holds the stop systemd makes at the limit -- `SIGTERM`, then
 /// `SIGKILL` five seconds after, then five more before it gives up on a
-/// process the kernel holds ([`Stopped::WithinSeconds`]) -- so that a look
+/// process the kernel holds ([`Stopped::Within`]) -- so that a look
 /// that hangs, on a pool whose I/O is suspended, ends failed and said by
 /// systemd as a timeout before the daemon stops waiting. A oneshot has no
 /// limit of its own (`TimeoutStartSec=` is infinite for one), and a look
@@ -1761,7 +1761,7 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
         let mut program = ProgramManifest::new(&name, description.clone()).running(&start);
         if let Some(limit) = limit {
             program.limits.time = Some(format!("{}s", limit.as_secs()));
-            program.stopped = Stopped::WithinSeconds;
+            program.stopped = Stopped::Within(Duration::from_secs(5));
         }
         program.kind = Kind::Oneshot;
         program.restart = Restart::Never;

@@ -53,7 +53,8 @@ pub use baseline::{BASELINE, OPENS_BENEATH};
 pub use compile::Walls;
 pub use identity::{Pids, Root, Slice, User};
 pub use lifecycle::{
-    Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart, Stopped, Succeeding,
+    BETWEEN_TRIES, Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart,
+    STOP_DEFAULT, Stopped, Succeeding, Tries,
 };
 pub use paths::{
     Alone, BUS_DIRECTORY, DevSeen, Directories, GroupAccess, NOTIFY_SOCKET, PASSWORD_QUESTIONS,
