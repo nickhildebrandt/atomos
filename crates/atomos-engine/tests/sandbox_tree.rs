@@ -16,7 +16,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::PathBuf;
 
 use atomos_engine::sandbox::{
-    Manifest, Staged, materialise, read_upper, stage, sync, take_ownership,
+    Belongs, Manifest, Staged, materialise, read_upper, stage, sync, take_ownership,
 };
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
@@ -359,8 +359,8 @@ fn a_manifest_survives_being_written_down() {
     let manifest =
         materialise(&one_of_everything(), &workspace.path().join("root")).expect("written out");
 
-    let bytes = manifest.encode();
-    assert_eq!(Manifest::decode(&bytes).expect("read back"), manifest);
+    let bytes = manifest.written();
+    assert_eq!(Manifest::read(&bytes).expect("read back"), manifest);
 }
 
 #[test]
@@ -371,12 +371,12 @@ fn a_manifest_that_stops_in_the_middle_is_refused() {
     let workspace = common::directory("short");
     let bytes = materialise(&one_of_everything(), &workspace.path().join("root"))
         .expect("written out")
-        .encode();
+        .written();
 
     // A prefix that happens to end exactly on an entry boundary is a manifest
     // with fewer entries rather than a failure, so what is checked is the one
     // that cannot be: a byte short of the end.
-    assert!(Manifest::decode(&bytes[..bytes.len() - 1]).is_err());
+    assert!(Manifest::read(&bytes[..bytes.len() - 1]).is_err());
 }
 
 #[test]
@@ -563,7 +563,7 @@ fn what_modules_changed_between_two_runs_brings_the_tree_on_disk_up_to_date() {
     let changed = tree.since(mark).expect("the same tree");
     let staged = workspace.path().join("staged");
     let (manifest, record) = stage(&tree, &changed, &staged).expect("staged");
-    let record = Staged::decode(&record.encode()).expect("written down and read again");
+    let record = Staged::read(&record.written()).expect("written down and read again");
     sync(&base, &staged, &manifest, &record).expect("brought up to date");
 
     assert!(!staged.exists(), "nothing staged is left beside the tree");
@@ -872,4 +872,107 @@ fn a_link_below_an_opaque_directory_hides_nothing_it_points_at() {
     atomos_syscall::fs::lsetxattr(upper.join("run"), "user.overlay.opaque", b"y").expect("opaque");
     let changes = read_upper(&upper, &lower).expect("read back");
     assert!(changes.gone.is_empty(), "{:?}", changes.gone);
+}
+
+// --- the fuzz targets' seeds ---------------------------------------------
+
+/// One entry of a manifest, of a path, an owner, a mode or none, and
+/// attributes.
+fn belonging(path: &str, owner: Owner, mode: Option<u32>, xattrs: &[(&str, &[u8])]) -> Belongs {
+    Belongs {
+        path: path.to_owned(),
+        owner,
+        mode,
+        xattrs: xattrs
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), value.to_vec()))
+            .collect(),
+    }
+}
+
+/// The seeds of the fuzz targets `read_sandbox_ownership` and
+/// `read_sandbox_staged` (`fuzz/corpus/<target>`), each written by the
+/// sandbox's own writer -- [`Manifest::written`] and [`Staged::written`] --
+/// and held byte for byte to what it writes now: `ATOMOS_BLESS=1 cargo test
+/// -p atomos-engine --test sandbox_tree the_fuzz_targets` writes them again,
+/// so that a change of either form names the seeds to write. Of each: a
+/// typical one, the edges -- a link without a mode, attributes of an empty
+/// and a binary value, a record of nothing -- and one cut short, which is
+/// refused while the others read as what wrote them.
+#[test]
+fn the_fuzz_targets_seeds_are_written_by_the_sandbox_s_own_writers() {
+    let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus");
+    let root = Owner::ROOT;
+    let tree = Manifest {
+        entries: vec![
+            belonging("etc", root, Some(0o755), &[]),
+            belonging("etc/hostname", root, Some(0o644), &[]),
+            belonging("etc/shadow", Owner::user(0, 42), Some(0o640), &[]),
+            belonging("usr/bin/sh", root, None, &[]),
+            belonging(
+                "usr/bin/thing",
+                Owner::user(1000, 1000),
+                Some(0o755),
+                &[("user.atomos", &[1, 2, 3])],
+            ),
+        ],
+    };
+    let attributes = Manifest {
+        entries: vec![belonging(
+            "srv/mail",
+            Owner::user(8, 8),
+            Some(0o2775),
+            &[
+                ("user.empty", b""),
+                ("user.mime_type", b"text/plain"),
+                ("user.raw", &[0, 0xff]),
+            ],
+        )],
+    };
+    let link = Manifest {
+        entries: vec![belonging("bin", root, None, &[])],
+    };
+    let written = tree.written();
+    for (name, manifest) in [
+        ("seed-tree", &tree),
+        ("seed-attributes", &attributes),
+        ("seed-link", &link),
+    ] {
+        let bytes = manifest.written();
+        atomos_testkit::golden::held(corpus.join("read_sandbox_ownership").join(name), &bytes);
+        assert_eq!(
+            Manifest::read(&bytes).ok().as_ref(),
+            Some(manifest),
+            "{name}"
+        );
+    }
+    let cut = &written[..written.len() - 5];
+    atomos_testkit::golden::held(corpus.join("read_sandbox_ownership/seed-cut"), cut);
+    assert!(Manifest::read(cut).is_err(), "cut in its last entry");
+
+    let record = Staged {
+        gone: vec!["etc/old".to_owned(), "usr/share/doc/old".to_owned()],
+        links: vec![
+            ("usr/bin/view".to_owned(), "usr/bin/vim".to_owned()),
+            ("usr/bin/vi".to_owned(), "usr/bin/vim".to_owned()),
+        ],
+    };
+    let links = Staged {
+        gone: Vec::new(),
+        links: vec![("usr/bin/python".to_owned(), "usr/bin/python3".to_owned())],
+    };
+    let nothing = Staged::default();
+    let written = record.written();
+    for (name, staged) in [
+        ("seed-record", &record),
+        ("seed-links", &links),
+        ("seed-nothing", &nothing),
+    ] {
+        let bytes = staged.written();
+        atomos_testkit::golden::held(corpus.join("read_sandbox_staged").join(name), &bytes);
+        assert_eq!(Staged::read(&bytes).ok().as_ref(), Some(staged), "{name}");
+    }
+    let cut = &written[..written.len() - 1];
+    atomos_testkit::golden::held(corpus.join("read_sandbox_staged/seed-cut"), cut);
+    assert!(Staged::read(cut).is_err(), "cut in its last link");
 }
