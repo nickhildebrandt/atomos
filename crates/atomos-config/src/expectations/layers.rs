@@ -22,7 +22,7 @@ use atomos_feeds::sets::TABLE;
 
 use super::delivery::the_command_line_saying;
 use super::reading::TESTD;
-use super::{Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in};
+use super::{Breaker, Check, Expectation, Level, Origin, Overrun, Section, Takes, dropped_in};
 use crate::layers::{
     BASE, BASE_CPU, BASE_OOM_SCORE_ADJUST, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST,
     HEADROOM_PARTS, OWN_MEMORY_TEXT, PID_MAX, PID_MAX_CONF, PROCESS_COST, SWAP_PARTS,
@@ -1018,6 +1018,7 @@ fn lower_layers_serve(takes: Takes) -> Expectation {
         origin: Origin::defaulted("layers"),
         check: Check::Attack {
             takes,
+            overrun: Overrun::Unwatched,
             argv: bash(120, &script),
         },
     }
