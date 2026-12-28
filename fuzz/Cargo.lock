@@ -431,10 +431,10 @@ dependencies = [
  "atomos-version",
  "atomos-wayland",
  "atomos-wayland-protocols",
+ "atomos-wayland-server",
  "input",
  "serde_json",
  "thiserror",
- "wayland-server",
  "xcursor",
  "xkbcommon",
 ]
@@ -1052,6 +1052,7 @@ dependencies = [
  "atomos-wayland",
  "atomos-wayland-protocols",
  "atomos-wayland-scanner",
+ "atomos-wayland-server",
  "atomos-weather-model",
  "atomos-xml",
  "atomos-yaml",
@@ -1063,7 +1064,6 @@ dependencies = [
  "serde",
  "serde_json",
  "syn 3.0.10",
- "wayland-server",
 ]
 
 [[package]]
@@ -2613,20 +2613,19 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-wayland-protocols",
+ "atomos-wayland-server",
  "hex",
  "thiserror",
- "wayland-backend",
- "wayland-server",
 ]
 
 [[package]]
 name = "atomos-wayland-protocols"
 version = "0.1.0"
 dependencies = [
+ "atomos-wayland-server",
  "thiserror",
  "wayland-backend",
  "wayland-client",
- "wayland-server",
 ]
 
 [[package]]
@@ -2643,6 +2642,16 @@ dependencies = [
  "serde",
  "syn 3.0.10",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-wayland-server"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "thiserror",
+ "wayland-backend",
 ]
 
 [[package]]
@@ -4139,19 +4148,6 @@ dependencies = [
  "proc-macro2",
  "quick-xml",
  "quote",
-]
-
-[[package]]
-name = "wayland-server"
-version = "0.31.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0dde9c29be0f723a573977de51ee455bf3dfa03652730a74f9dd3b337e374d75"
-dependencies = [
- "bitflags",
- "downcast-rs",
- "rustix",
- "wayland-backend",
- "wayland-scanner",
 ]
 
 [[package]]

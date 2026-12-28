@@ -25,9 +25,9 @@
 //! ([`ShellHandler::bound`]). Nothing is sent a component faster than it
 //! reads: the whole state of [`TOLD_WINDOWS`] windows with the longest
 //! titles is some 5 MB, far more than a connection holds -- the socket's
-//! send buffer, and `wayland-backend`'s 4 KiB before it, past which the
-//! backend ends the client -- so told at once it ended the component it was
-//! for, again at each restart. One client's windows are told up to
+//! send buffer, and the backend's queue of `quota::OUTGOING_BYTES` before
+//! it, past which the backend ends the client -- so told at once it ended
+//! the component it was for, again at each restart. One client's windows are told up to
 //! [`TOLD_WINDOWS_PER_CLIENT`], so that one application's flood hides its
 //! own windows and no other's.
 //!
@@ -53,8 +53,10 @@ use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::access::{Privilege, permits, role_of};
 use crate::compositor::{Role, RoleTaken, give_role};
@@ -575,8 +577,8 @@ where
         resource: New<AtomosShellV1>,
         _global: &ShellGlobal,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        let instance = data_init.init(resource, ());
+    ) -> Taken {
+        let (instance, taken) = data_init.init(resource, ());
         state.bound();
         let shell = state.shell_state();
         let outbox = Outbox::whole(&shell.state);
@@ -585,6 +587,7 @@ where
             client: client.id(),
             outbox,
         });
+        taken
     }
 
     fn can_view(client: Client, _global: &ShellGlobal) -> bool {
@@ -612,7 +615,7 @@ where
 
     fn destroyed(
         state: &mut D,
-        _client: wayland_server::backend::ClientId,
+        _client: atomos_wayland_server::ClientId,
         instance: &AtomosShellV1,
         _data: &(),
     ) {
@@ -760,10 +763,10 @@ fn closing_dialog(role: Option<ShellRole>, request: &'static str) -> Result<(), 
 #[macro_export]
 macro_rules! delegate_shell {
     ($ty: ty) => {
-        $crate::delegate_global_dispatch!($ty: [
+        ::atomos_wayland_server::delegate_global_dispatch!($ty: [
             ::atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::AtomosShellV1: $crate::shell::ShellGlobal
         ] => $crate::shell::ShellState);
-        $crate::delegate_dispatch!($ty: [
+        ::atomos_wayland_server::delegate_dispatch!($ty: [
             ::atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::AtomosShellV1: ()
         ] => $crate::shell::ShellState);
     };

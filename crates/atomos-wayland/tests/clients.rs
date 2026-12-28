@@ -30,6 +30,7 @@ use atomos_wayland::clients::clock::Clock;
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{Clients, Dropped, Ended, Error, Held, Judged, RECOUNT};
 use atomos_wayland::quota;
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_compositor::{self, WlCompositor};
 use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
     self, WlDataDeviceManager,
@@ -37,12 +38,13 @@ use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
 use atomos_wayland_protocols::wayland::server::wl_data_source::{self, WlDataSource};
 use atomos_wayland_protocols::wayland::server::wl_output::{self, WlOutput};
 use atomos_wayland_protocols::wayland::server::wl_region::{self, WlRegion};
-use proptest::prelude::*;
-use wayland_server::backend::protocol::{Argument, Message};
-use wayland_server::backend::{ClientId, DisconnectReason};
-use wayland_server::{
-    Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource as _,
+use atomos_wayland_server::protocol::{Argument, Message};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, Make, New, Resource as _,
+    Taken,
 };
+use atomos_wayland_server::{ClientId, DisconnectReason};
+use proptest::prelude::*;
 
 /// The compositor of the tests: a region global whose requests can be
 /// slow, an output whose `release` fails in the way a test asks, and a
@@ -62,9 +64,10 @@ struct Hostile {
     /// How long destroying a region keeps the compositor busy: the
     /// compositor's own work when its client is gone.
     teardown: Duration,
-    /// How many `wl_output.done` events every output bound is sent at each
-    /// `wl_region.subtract`: a request that tells every client something,
-    /// as a change of the selection or of a window's title does.
+    /// How many `wl_output.description` events, of [`TOLD_BYTES`] each,
+    /// every output bound is sent at each `wl_region.subtract`: a request
+    /// that tells every client something, as a change of the selection or
+    /// of a window's title does.
     told: usize,
     /// How a region's destruction fails.
     destroy: Failure,
@@ -180,9 +183,9 @@ enum Failure {
     /// It panics, as a handler with a defect would.
     Panics,
     /// It sends an event of an opcode the interface does not have on the
-    /// first output bound, at which the backend panics while it holds its
-    /// own lock.
-    PoisonsTheBackend,
+    /// first output bound, at which wayland-backend 0.3.17 panicked while
+    /// it held its own lock; the adopted backend refuses it.
+    SendsNoSuchEvent,
 }
 
 impl Failure {
@@ -191,13 +194,14 @@ impl Failure {
         match self {
             Self::Succeeds => {}
             Self::Panics => panic!("injected: {what} failed"),
-            Self::PoisonsTheBackend => {
+            Self::SendsNoSuchEvent => {
                 let (handle, output) = outputs.first().expect("an output bound");
-                let _sent = handle.backend_handle().send_event(Message {
+                let sent = handle.backend_handle().send_event(Message {
                     sender_id: output.id(),
                     opcode: 99,
                     args: Vec::<Argument<_, _>>::new().into_iter().collect(),
                 });
+                assert!(sent.is_err(), "an event of no such opcode refused");
             }
         }
     }
@@ -232,61 +236,74 @@ fn used(clock: ClockId) -> Duration {
     )
 }
 
-/// The handlers of the tests' compositor, to which its interfaces are
-/// handed as the compositor's are, each request, destruction and bind
-/// counted in the account of the call under way.
-struct Handlers;
-
-impl GlobalDispatch<WlCompositor, (), Hostile> for Handlers {
+impl GlobalDispatch<WlCompositor, ()> for Hostile {
     fn bind(
-        _: &mut Hostile,
+        _: &mut Self,
         _: &DisplayHandle,
         _: &Client,
         resource: New<WlCompositor>,
         (): &(),
-        init: &mut DataInit<'_, Hostile>,
-    ) {
-        init.init(resource, ());
+        init: &mut DataInit<'_, Self>,
+    ) -> Taken {
+        init.init(resource, ()).1
     }
 }
 
-impl Dispatch<WlCompositor, (), Hostile> for Handlers {
+impl Dispatch<WlCompositor, ()> for Hostile {
     fn request(
-        state: &mut Hostile,
+        _: &mut Self,
         _: &Client,
         _: &WlCompositor,
         request: wl_compositor::Request,
         (): &(),
         _: &DisplayHandle,
-        init: &mut DataInit<'_, Hostile>,
+        _: &mut DataInit<'_, Self>,
     ) {
-        match request {
-            wl_compositor::Request::CreateRegion { id } => {
-                let region = init.init(id, ());
+        panic!("the tests' clients never ask {request:?}");
+    }
+}
+
+impl Make<WlCompositor, ()> for Hostile {
+    fn make(
+        state: &mut Self,
+        _: &Client,
+        _: &WlCompositor,
+        making: wl_compositor::Making,
+        (): &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) -> Taken {
+        match making {
+            wl_compositor::Making::CreateRegion { id } => {
+                let (region, taken) = init.init(id, ());
                 state.made.push(region);
                 state.busy(state.make);
+                taken
             }
-            other => panic!("the tests' clients never ask {other:?}"),
+            other @ wl_compositor::Making::CreateSurface { .. } => {
+                panic!("the tests' clients never ask {other:?}")
+            }
         }
     }
 }
 
-impl Dispatch<WlRegion, (), Hostile> for Handlers {
+impl Dispatch<WlRegion, ()> for Hostile {
     fn request(
-        state: &mut Hostile,
+        state: &mut Self,
         _: &Client,
         _: &WlRegion,
         request: wl_region::Request,
         (): &(),
         _: &DisplayHandle,
-        _: &mut DataInit<'_, Hostile>,
+        _: &mut DataInit<'_, Self>,
     ) {
         match request {
             wl_region::Request::Add { .. } => state.busy(state.add),
             wl_region::Request::Subtract { .. } => {
+                let description = WireString::new(&"x".repeat(TOLD_BYTES)).expect("no NUL");
                 for (_, output) in &state.outputs {
                     for _ in 0..state.told {
-                        output.done();
+                        output.description(description.clone());
                     }
                 }
             }
@@ -294,79 +311,99 @@ impl Dispatch<WlRegion, (), Hostile> for Handlers {
         }
     }
 
-    fn destroyed(state: &mut Hostile, _: ClientId, _: &WlRegion, (): &()) {
+    fn destroyed(state: &mut Self, _: ClientId, _: &WlRegion, (): &()) {
         state.destroy.fail("a region's destructor", &state.outputs);
         state.busy(state.teardown);
         state.destroyed += 1;
     }
 }
 
-impl GlobalDispatch<WlOutput, (), Hostile> for Handlers {
+impl GlobalDispatch<WlOutput, ()> for Hostile {
     fn bind(
-        state: &mut Hostile,
+        state: &mut Self,
         handle: &DisplayHandle,
         _: &Client,
         resource: New<WlOutput>,
         (): &(),
-        init: &mut DataInit<'_, Hostile>,
-    ) {
-        let output = init.init(resource, ());
+        init: &mut DataInit<'_, Self>,
+    ) -> Taken {
+        let (output, taken) = init.init(resource, ());
         state.outputs.push((handle.clone(), output));
+        taken
     }
 }
 
-impl Dispatch<WlOutput, (), Hostile> for Handlers {
+impl Dispatch<WlOutput, ()> for Hostile {
     fn request(
-        state: &mut Hostile,
+        state: &mut Self,
         _: &Client,
         _: &WlOutput,
         _: wl_output::Request,
         (): &(),
         _: &DisplayHandle,
-        _: &mut DataInit<'_, Hostile>,
+        _: &mut DataInit<'_, Self>,
     ) {
         state.release.fail("a handler", &state.outputs);
     }
 }
 
-impl GlobalDispatch<WlDataDeviceManager, (), Hostile> for Handlers {
+impl GlobalDispatch<WlDataDeviceManager, ()> for Hostile {
     fn bind(
-        _: &mut Hostile,
+        _: &mut Self,
         _: &DisplayHandle,
         _: &Client,
         resource: New<WlDataDeviceManager>,
         (): &(),
-        init: &mut DataInit<'_, Hostile>,
-    ) {
-        init.init(resource, ());
+        init: &mut DataInit<'_, Self>,
+    ) -> Taken {
+        init.init(resource, ()).1
     }
 }
 
-impl Dispatch<WlDataDeviceManager, (), Hostile> for Handlers {
+impl Dispatch<WlDataDeviceManager, ()> for Hostile {
     fn request(
-        _: &mut Hostile,
+        _: &mut Self,
         _: &Client,
         _: &WlDataDeviceManager,
         request: wl_data_device_manager::Request,
         (): &(),
         _: &DisplayHandle,
-        init: &mut DataInit<'_, Hostile>,
+        _: &mut DataInit<'_, Self>,
     ) {
-        if let wl_data_device_manager::Request::CreateDataSource { id } = request {
-            init.init(id, ());
+        match request {
+            wl_data_device_manager::Request::Release => {}
         }
     }
 }
 
-impl Dispatch<WlDataSource, (), Hostile> for Handlers {
+impl Make<WlDataDeviceManager, ()> for Hostile {
+    fn make(
+        _: &mut Self,
+        _: &Client,
+        _: &WlDataDeviceManager,
+        making: wl_data_device_manager::Making,
+        (): &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) -> Taken {
+        match making {
+            wl_data_device_manager::Making::CreateDataSource { id } => init.init(id, ()).1,
+            other @ wl_data_device_manager::Making::GetDataDevice { .. } => {
+                panic!("the tests' clients never ask {other:?}")
+            }
+        }
+    }
+}
+
+impl Dispatch<WlDataSource, ()> for Hostile {
     fn request(
-        state: &mut Hostile,
+        state: &mut Self,
         _: &Client,
         source: &WlDataSource,
         request: wl_data_source::Request,
         (): &(),
         _: &DisplayHandle,
-        _: &mut DataInit<'_, Hostile>,
+        _: &mut DataInit<'_, Self>,
     ) {
         match request {
             wl_data_source::Request::Offer { .. } => state.offered += 1,
@@ -380,15 +417,6 @@ impl Dispatch<WlDataSource, (), Hostile> for Handlers {
         }
     }
 }
-
-atomos_wayland::delegate_global_dispatch!(Hostile: [WlCompositor: ()] => Handlers);
-atomos_wayland::delegate_dispatch!(Hostile: [WlCompositor: ()] => Handlers);
-atomos_wayland::delegate_dispatch!(Hostile: [WlRegion: ()] => Handlers);
-atomos_wayland::delegate_global_dispatch!(Hostile: [WlOutput: ()] => Handlers);
-atomos_wayland::delegate_dispatch!(Hostile: [WlOutput: ()] => Handlers);
-atomos_wayland::delegate_global_dispatch!(Hostile: [WlDataDeviceManager: ()] => Handlers);
-atomos_wayland::delegate_dispatch!(Hostile: [WlDataDeviceManager: ()] => Handlers);
-atomos_wayland::delegate_dispatch!(Hostile: [WlDataSource: ()] => Handlers);
 
 /// The globals' names, as the backend numbers them from 1 in the order
 /// they are made.
@@ -631,12 +659,13 @@ fn every_client_whose_connection_ended_is_taken_once_by_its_process() {
 #[test]
 fn a_null_string_where_the_protocol_allows_none_ends_its_client_and_no_handler_runs() {
     // The porting record's F-16: a string of length 0 is null on the wire,
-    // and `wl_data_source.offer`'s type may not be. The request's parse
-    // refuses it, and the backend disconnects the client -- no handler
-    // runs, and nothing panics; the parsers `wayland-scanner` generated
-    // unwrapped it, and the client was ended as one the compositor failed
-    // in. The backend tells it nothing (D-1). Its socket is closed within
-    // the turn that read the request, not at another client's.
+    // and `wl_data_source.offer`'s type may not be. The backend refuses it
+    // as it reads the frame, as libwayland's `wl_connection_demarshal`
+    // does, and tells the client `invalid_method` in libwayland's words --
+    // no handler runs, and nothing panics; the parsers `wayland-scanner`
+    // generated unwrapped it, and the client was ended as one the
+    // compositor failed in. Its socket is closed within the turn that read
+    // the request, not at another client's (roadmap M22.5).
     let mut served = Served::new(Hostile::default());
     let mut well = served.connect();
     let mut hostile = served.connect();
@@ -649,8 +678,16 @@ fn a_null_string_where_the_protocol_allows_none_ends_its_client_and_no_handler_r
     assert_eq!(served.state.offered, 0);
     assert_eq!(
         served.clients.take_dropped(),
-        [malformed(FIRST, 0)],
-        "said as the request's parse refused it"
+        [Dropped::Refused {
+            pid: Some(i32::try_from(std::process::id()).expect("a pid")),
+            interface: "wl_display".to_owned(),
+            code: 1,
+            message: format!(
+                "invalid arguments for wl_data_source#{FIRST}.offer: null value received on a \
+                 non-nullable type"
+            ),
+        }],
+        "said as the backend refused it"
     );
     assert_eq!(served.clients.len(), 1);
     // A type that is one is taken, and the other client served as before.
@@ -738,36 +775,23 @@ fn a_string_that_is_not_utf8_ends_its_client_and_no_handler_runs() {
     assert!(still_served(&mut served, &mut well, NEXT));
 }
 
-/// The bytes `wayland-backend` 0.3.17 reads of one client before it
-/// parses them: a buffer of this fixed size (`rs/mod.rs:11`,
-/// `DEFAULT_MAX_BUFFER_SIZE`, made in `rs/socket.rs:146` and never grown
-/// for what comes in), which a message that has not been read whole stays
-/// at the front of.
-const BACKEND_READ_BUFFER: usize = 4096;
-
+/// Verifies: R22.32. Technique: boundary -- a string's length past what is
+/// left of its frame, and a request any decoder reads behind it. Oracle:
+/// specification -- libwayland 1.23 refuses the message as "message too
+/// short" and ends the client with `wl_display.error` `invalid_method` at
+/// the turn that read it; a client's fault reaches that client alone.
+/// wayland-backend 0.3.17 read such a length as data still to come and
+/// waited at the message (the porting record's D-1, found by
+/// `drive_compositor`, 2026-12-23) until the client's read buffer was full;
+/// the adopted backend reads each argument from its frame alone (roadmap
+/// M22.5).
 #[test]
-fn a_message_whose_argument_runs_past_its_frame_reaches_no_other_client_and_no_further_than_its_buffer()
- {
-    // Boundary of the wire's framing: a message's size word bounds its
-    // arguments, so a string whose length is past what is left of its
-    // frame is no message a decoder can read -- libwayland refuses it as
-    // "message too short" and ends the client with `wl_display.error`
-    // `invalid_method`. `wayland-backend` 0.3.17 reads such a length as
-    // data still to come (`rs/wire.rs`, `read_array_from_payload`) and
-    // waits at the message (the porting record's D-1, found by
-    // `drive_compositor`, 2026-12-23). Oracle: R22.32 -- a client's fault
-    // reaches that client alone -- and the backend's own bound. What holds
-    // now and once the backend is atomos's (roadmap M22.5): nothing the
-    // client sends behind the message is read, another client is served
-    // meanwhile, and the client is ended no later than its read buffer is
-    // full. M22.5 makes the bound the message itself: the client ended at
-    // its first turn, told `invalid_method`, which this test then asserts.
+fn a_message_whose_argument_runs_past_its_frame_ends_its_client_at_its_first_turn_and_no_other() {
     let mut served = Served::new(Hostile::default());
     let mut well = served.connect();
     let mut held = served.connect();
     let mut sent = bind(DATA, "wl_data_device_manager", 3);
     sent.extend(wire::message(BOUND, 0, &[FIRST]));
-    let past = sent.len();
     // `wl_data_source.offer`, its type's length 0xffff_ffe8 in a frame of
     // one word after it.
     sent.extend(wire::message(
@@ -780,26 +804,14 @@ fn a_message_whose_argument_runs_past_its_frame_reaches_no_other_client_and_no_f
     held.write_all(&sent).expect("written");
     served.turn().expect("a turn");
     assert_eq!(served.state.offered, 0, "nothing behind the message read");
-    assert!(still_served(&mut served, &mut well, NEXT));
-    // As many `wl_display.sync`s behind it as fill the read buffer, and
-    // one more: none of them is answered, and the client ends there.
-    let sync = wire::sync(FIRST + 1);
-    let behind = sent.len() - past;
-    let more = (BACKEND_READ_BUFFER - behind) / sync.len() + 1;
-    // Written whole, or refused by a connection already ended.
-    if let Err(error) = held.write_all(&sync.repeat(more)) {
-        assert!(
-            matches!(
-                error.kind(),
-                ErrorKind::BrokenPipe | ErrorKind::ConnectionReset
-            ),
-            "{}",
-            atomos_error::said(&error)
-        );
-    }
-    served.turn().expect("a turn");
-    assert!(closed(&mut held), "the client ended at its full buffer");
-    assert_eq!(served.state.offered, 0);
+    assert_eq!(
+        error(&mut held),
+        Some((
+            1,
+            format!("invalid arguments for wl_data_source#{FIRST}.offer: message too short")
+        ))
+    );
+    assert!(closed(&mut held), "the client ended at its first turn");
     assert_eq!(served.clients.len(), 1);
     assert!(still_served(&mut served, &mut well, NEXT));
 }
@@ -873,7 +885,7 @@ fn a_client_disconnected_between_dispatches_is_cleaned_up_before_any_is_dispatch
         .display
         .handle()
         .backend_handle()
-        .kill_client(id, DisconnectReason::ConnectionClosed);
+        .kill_client(&id, DisconnectReason::ConnectionClosed);
     well.write_all(&wire::sync(NEXT)).expect("written");
     served.turn().expect("a turn");
     let dropped = served.clients.take_dropped();
@@ -1011,6 +1023,55 @@ fn a_client_that_never_stops_writing_is_ended_once_a_dispatch_uses_its_budget() 
     assert_eq!(served.clients.take_dropped(), []);
 }
 
+/// Verifies: R22.33 (one dispatch path: a request that makes an object is
+/// a request as any, its handler run by the display's meter). Technique:
+/// scenario -- a client that floods `wl_compositor.create_region`, each
+/// region costly to make. Oracle: specification -- the deadline ends its
+/// dispatch at the budget, and its line names the making request as what
+/// its time went to, as it names any other request.
+#[test]
+fn a_client_that_floods_requests_that_make_objects_is_charged_them_and_ended_at_its_budget() {
+    let mut served = Served::new(Hostile {
+        make: COSTLY,
+        ..Hostile::default()
+    });
+    let mut well = served.connect();
+    let mut hostile = served.connect();
+    hostile
+        .write_all(&bind(COMPOSITOR, "wl_compositor", 6))
+        .expect("written");
+    served.turn().expect("a turn");
+    // Its socket full of requests that each make a region, every id the
+    // next one: more than its socket takes, so that none is used twice.
+    let makes: Vec<u8> = (FIRST..FIRST + 40_000)
+        .flat_map(|id| wire::message(BOUND, CREATE_REGION, &[id]))
+        .collect();
+    let queued = filled(&mut hostile, &makes);
+    assert!(queued < makes.len(), "{queued} of {} queued", makes.len());
+    let backlog = COSTLY * u32::try_from(queued / 12).expect("few");
+    assert!(backlog > quota::DISPATCH_TIME * 2, "{backlog:?} queued");
+    served.turn().expect("a turn");
+    let dropped = served.clients.take_dropped();
+    assert!(
+        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, costs }]
+        if judged.used >= quota::DISPATCH_TIME
+            && costs.costliest().is_some_and(|cost| {
+                cost.kind.to_string() == "wl_compositor.create_region"
+                    && cost.time >= costs.covered() / 2
+            })),
+        "{dropped:?}"
+    );
+    let said = dropped[0].to_string();
+    assert!(
+        said.contains(" ms accounted, wl_compositor.create_region took "),
+        "{said}"
+    );
+    // The regions it made in its time are its own, and go with it.
+    served.turn().expect("a turn");
+    assert_eq!(served.clients.len(), 1);
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
 #[test]
 fn a_client_that_writes_in_bursts_is_ended_once_they_use_the_budget_within_the_window() {
     let mut served = Served::new(Hostile {
@@ -1061,6 +1122,16 @@ const ADD: u16 = 1;
 /// `wl_region.subtract`: what tells every output bound
 /// [`Hostile::told`] events.
 const SUBTRACT: u16 = 2;
+
+/// The bytes of each event [`SUBTRACT`] tells: a description near the
+/// longest message the wire carries.
+const TOLD_BYTES: usize = 4000;
+
+/// Events of [`TOLD_BYTES`] that come past what the compositor queues for
+/// a client that reads nothing, [`quota::OUTGOING_BYTES`], beside the
+/// least send buffer its socket keeps: the client is ended at the
+/// `wl_region.subtract` of another client that tells it them.
+const PAST_THE_BACKLOG: usize = quota::OUTGOING_BYTES / TOLD_BYTES + 16;
 
 /// What destroying one region costs the tests' compositor where a test
 /// makes it costly: the panel's clean-up of train C, its objects destroyed
@@ -1187,7 +1258,7 @@ fn the_clean_up_of_a_client_ended_in_another_s_dispatch_is_charged_to_neither() 
     // charged for its own request alone.
     let mut served = Served::new(Hostile {
         teardown: TEARDOWN,
-        told: 4096,
+        told: PAST_THE_BACKLOG,
         ..Hostile::default()
     });
     let mut well = served.connect();
@@ -1228,7 +1299,13 @@ fn the_clean_up_of_a_client_ended_in_another_s_dispatch_is_charged_to_neither() 
         served.state.destroyed,
         usize::try_from(REGIONS).expect("few")
     );
-    assert_eq!(served.clients.take_dropped(), []);
+    // Said as ended for what it did not read, and nothing else.
+    assert_eq!(
+        served.clients.take_dropped(),
+        [Dropped::Backlogged {
+            pid: Some(i32::try_from(std::process::id()).expect("a pid"))
+        }]
+    );
     let held = held_once(&mut served);
     assert!(held.charged < quota::DISPATCH_TIME / 2, "{held:?}");
     assert!(held.clean_up >= cost, "{held:?}");
@@ -1293,7 +1370,7 @@ fn a_flood_whose_clean_up_failed_in_another_client_s_destructor_is_ended_for_its
     let mut served = Served::new(Hostile {
         add: COSTLY,
         destroy: Failure::Panics,
-        told: 4096,
+        told: PAST_THE_BACKLOG,
         ..Hostile::default()
     });
     let mut well = served.connect();
@@ -1353,7 +1430,7 @@ fn a_flood_whose_clean_up_failed_in_another_client_s_destructor_is_ended_for_its
 fn a_panic_as_the_objects_of_a_client_ended_in_another_s_dispatch_are_destroyed_is_that_client_s() {
     let mut served = Served::new(Hostile {
         destroy: Failure::Panics,
-        told: 4096,
+        told: PAST_THE_BACKLOG,
         ..Hostile::default()
     });
     let mut well = served.connect();
@@ -1481,7 +1558,7 @@ proptest! {
     fn an_honest_client_s_charge_never_holds_the_clean_up_after_others(others in others()) {
         let mut served = Served::new(Hostile {
             teardown: TEARDOWN,
-            told: 4096,
+            told: PAST_THE_BACKLOG,
             ..Hostile::default()
         });
         let mut honest = served.connect();
@@ -1526,7 +1603,15 @@ proptest! {
         served.turn().expect("a turn");
         let regions_held: u32 = others.iter().map(|(_, count)| count).sum();
         prop_assert_eq!(served.state.destroyed, usize::try_from(regions_held).expect("few"));
-        prop_assert_eq!(served.clients.take_dropped(), []);
+        // Only those that stalled are said ended, each for what it did not
+        // read.
+        let dropped = served.clients.take_dropped();
+        prop_assert_eq!(dropped.len(), stalled.len(), "{:?}", dropped);
+        prop_assert!(
+            dropped.iter().all(|dropped| matches!(dropped, Dropped::Backlogged { .. })),
+            "{:?}",
+            dropped
+        );
         for held in served.clients.take_held() {
             prop_assert!(held.charged < quota::DISPATCH_TIME / 2, "{held:?}");
             prop_assert!(
@@ -1631,13 +1716,16 @@ fn a_client_may_hold_its_bound_of_objects_and_not_one_more() {
     assert!(still_served(&mut served, &mut well, NEXT));
 }
 
+/// Verifies: R22.32. Technique: fault-injection -- a handler sends an
+/// event of an opcode its object's interface has not. Oracle: specification
+/// -- the event is refused, nothing panics, and every client is served on.
 #[test]
-fn a_panic_inside_the_backend_is_an_error_of_the_whole_dispatch() {
+fn an_event_of_no_such_opcode_is_refused_and_every_client_served_on() {
     let mut served = Served::new(Hostile {
-        release: Failure::PoisonsTheBackend,
+        release: Failure::SendsNoSuchEvent,
         ..Hostile::default()
     });
-    let _well = served.connect();
+    let mut well = served.connect();
     let mut hostile = served.connect();
     hostile
         .write_all(&bind(OUTPUT, "wl_output", 4))
@@ -1645,31 +1733,21 @@ fn a_panic_inside_the_backend_is_an_error_of_the_whole_dispatch() {
     hostile
         .write_all(&wire::message(BOUND, 0, &[]))
         .expect("written");
-    let since = Instant::now();
-    let error = loop {
-        match served
-            .clients
-            .dispatch(&mut served.display, &mut served.state)
-        {
-            Ok(()) => assert!(since.elapsed() < Timeout::Answer.duration(), "dispatched"),
-            Err(error) => break error,
-        }
-    };
-    assert!(
-        matches!(error, Error::Backend),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert_eq!(
-        atomos_error::said(&error),
-        "the Wayland backend failed while it held its state, and no client can be served any more"
-    );
+    served.turn().expect("a turn");
+    assert_eq!(served.clients.take_dropped(), []);
+    assert!(still_served(&mut served, &mut well, NEXT));
+    // Its registry holds `NEXT`; the output it released was the last id.
+    assert!(still_served(&mut served, &mut hostile, FIRST));
 }
 
+/// Verifies: R22.32. Technique: fault-injection -- the destructor of an
+/// ended client's object sends an event of an opcode its interface has
+/// not. Oracle: specification -- the event is refused, nothing panics, and
+/// the other client is served on.
 #[test]
-fn a_panic_inside_the_backend_as_objects_are_destroyed_is_an_error_of_the_whole_dispatch() {
+fn an_event_of_no_such_opcode_as_objects_are_destroyed_is_refused_and_the_rest_served_on() {
     let mut served = Served::new(Hostile {
-        destroy: Failure::PoisonsTheBackend,
+        destroy: Failure::SendsNoSuchEvent,
         ..Hostile::default()
     });
     // The well-behaved client's output is where the destructor sends.
@@ -1684,29 +1762,15 @@ fn a_panic_inside_the_backend_as_objects_are_destroyed_is_an_error_of_the_whole_
         .write_all(&wire::message(BOUND, CREATE_REGION, &[FIRST]))
         .expect("written");
     served.turn().expect("a turn");
-    // Disconnected between dispatches, its region is destroyed before any
-    // client is dispatched, and the destructor breaks the backend.
     served
         .display
         .handle()
         .backend_handle()
-        .kill_client(id, DisconnectReason::ConnectionClosed);
-    // Dispatched alone: nothing can be sent once the backend is broken.
-    let error = served
-        .clients
-        .dispatch(&mut served.display, &mut served.state)
-        .expect_err("the backend broken");
-    assert!(
-        matches!(error, Error::Backend),
-        "{}",
-        atomos_error::said(&error)
-    );
-    let dropped = served.clients.take_dropped();
-    assert!(
-        matches!(dropped.as_slice(), [Dropped::Failed { cause, .. }]
-            if cause.starts_with("as its objects were destroyed: ")),
-        "{dropped:?}"
-    );
+        .kill_client(&id, DisconnectReason::ConnectionClosed);
+    served.turn().expect("a turn");
+    assert_eq!(served.state.destroyed, 1);
+    // Its registry holds `NEXT`, and its output the id after.
+    assert!(still_served(&mut served, &mut well, FIRST));
 }
 
 #[test]
@@ -2129,4 +2193,41 @@ fn a_connection_whose_socket_is_full_holds_the_rest_in_the_backend_and_has_no_ro
     let events = wire::events(&bytes);
     assert_eq!(events.len(), 600, "every answer read, none lost");
     assert!(wire::error(&events).is_none());
+}
+
+/// Verifies: M22.5 (archreview-r70: the order of two clients' requests
+/// kept). Technique: scenario -- two clients ready on one wake, the one
+/// that connected second written to first, each binding two outputs.
+/// Oracle: specification -- on one wake the clients ready are dispatched
+/// in the order they connected, as they were before the display's epoll
+/// named them, each read whole before the next and its own requests in the
+/// order it sent them. The protocol orders no two clients' requests, and
+/// the kernel promises no order of its ready list: a dispatch in the order
+/// the epoll names them reads the client written to first, here the second.
+#[test]
+fn two_clients_ready_on_one_wake_are_dispatched_in_the_order_they_connected() {
+    let mut served = Served::new(Hostile::default());
+    let (mut first, first_id) = served.connect_known();
+    let (mut second, second_id) = served.connect_known();
+    for client in [&mut second, &mut first] {
+        let mut sent = bind(OUTPUT, "wl_output", 4);
+        sent.extend(wire::bind(REGISTRY, OUTPUT, "wl_output", 4, FIRST));
+        client.write_all(&sent).expect("written");
+    }
+    served.turn().expect("a turn");
+    let bound: Vec<Option<ClientId>> = served
+        .state
+        .outputs
+        .iter()
+        .map(|(_, output)| output.client().map(|client| client.id()))
+        .collect();
+    assert_eq!(
+        bound,
+        [
+            Some(first_id.clone()),
+            Some(first_id),
+            Some(second_id.clone()),
+            Some(second_id)
+        ]
+    );
 }

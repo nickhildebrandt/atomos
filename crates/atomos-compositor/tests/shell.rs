@@ -25,9 +25,9 @@ use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_compositor;
-use wayland_server::Resource as _;
 
 use common::desktop::{active, held};
 use common::globals;
@@ -824,7 +824,8 @@ fn a_public_client_that_binds_atomos_shell_v1_by_a_guessed_name_is_ended() {
         .connection
         .protocol_error()
         .expect("ended by a protocol error");
-    assert_eq!(error.object_interface, "wl_display");
+    // On the registry, as libwayland's `registry_bind` posts it.
+    assert_eq!(error.object_interface, "wl_registry");
     assert_eq!(error.code, 0, "wl_display.error.invalid_object");
 }
 
@@ -1268,10 +1269,9 @@ fn a_component_ended_for_a_connection_that_takes_nothing_is_forgotten_by_the_loo
     // on the sources `session::serve_clients` adds -- and not the harness's
     // pump, which dispatches every client at every step: the top bar shuts
     // its reading, so that its socket polls writable while nothing sent it
-    // can be written. The flush that fails ends it; wayland-backend 0.3.17
-    // forgets an ended client only in a dispatch that read something
-    // (`rs/server_impl/common_poll.rs:81-106`), while the connection, still
-    // awaited for room, keeps the loop's room source ready. The loop forgets
+    // can be written. The flush that fails ends it; the display forgets an
+    // ended client only at a dispatch's clean-up, while the connection,
+    // still awaited for room, keeps the loop's room source ready. The loop forgets
     // the component without any other client speaking, and then rests.
     // Oracle: the components the shell waits on, and the turns the loop
     // takes in a fifth of a second against the ten-millisecond turns it is
@@ -1909,7 +1909,7 @@ fn each_frame(world: &mut World, mut each: impl FnMut(&World)) -> usize {
 /// shown, its alpha, and its place among everything drawn, bottom first.
 fn drawn_of(
     world: &World,
-    surface: &wayland_server::backend::ObjectId,
+    surface: &atomos_wayland_server::ObjectId,
 ) -> Option<(Rectangle<Logical>, f32, usize)> {
     world
         .session
@@ -1993,7 +1993,7 @@ fn a_caption_is_drawn_with_its_window_at_every_frame_and_its_title_on_the_highli
         assert!(!world.told.ended, "the component was ended");
     });
     let captions: Vec<(
-        wayland_server::backend::ObjectId,
+        atomos_wayland_server::ObjectId,
         atomos_compositor::desktop::Caption,
     )> = [&first, &second]
         .into_iter()
@@ -2110,7 +2110,7 @@ fn the_icons_are_read_before_the_overview_s_passage_moves_and_drawn_from_its_fir
         world.pump();
         world.told.released
     });
-    let icons: Vec<wayland_server::backend::ObjectId> = [&first, &second]
+    let icons: Vec<atomos_wayland_server::ObjectId> = [&first, &second]
         .into_iter()
         .map(|window| {
             held(&world, window)
@@ -2159,7 +2159,7 @@ fn the_icons_are_read_before_the_overview_s_passage_moves_and_drawn_from_its_fir
 /// title: it left the preview, and the highlight goes with it.
 fn title_kept_and_bar_left(
     world: &mut World,
-    window: &wayland_server::backend::ObjectId,
+    window: &atomos_wayland_server::ObjectId,
     caption: &atomos_compositor::desktop::Caption,
 ) {
     let (title, _, _) = drawn_of(world, &caption.title.id()).expect("the title drawn");
@@ -2179,7 +2179,7 @@ fn title_kept_and_bar_left(
 /// and `ICON_TITLE_SPACING` under the icon of `side` pixels.
 fn title_faded_in_whole(
     world: &mut World,
-    window: &wayland_server::backend::ObjectId,
+    window: &atomos_wayland_server::ObjectId,
     caption: &atomos_compositor::desktop::Caption,
     side: i32,
 ) {

@@ -1693,8 +1693,8 @@ fn ticks(lines: &[String]) -> u32 {
 }
 
 /// The surface of the window titled `title`, where there is one.
-fn titled(session: &Session<Headless>, title: &str) -> Option<wayland_server::backend::ObjectId> {
-    use wayland_server::Resource as _;
+fn titled(session: &Session<Headless>, title: &str) -> Option<atomos_wayland_server::ObjectId> {
+    use atomos_wayland_server::Resource as _;
     session
         .desktop()
         .windows()

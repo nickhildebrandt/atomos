@@ -88,8 +88,8 @@ use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedbac
 };
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::{InteriorNul, WireString};
-use wayland_server::backend::ClientId;
-use wayland_server::{Display, Resource as _};
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::{Display, Resource as _};
 
 use crate::capture::{Delivery, Flash};
 use crate::compose::Check;
@@ -147,7 +147,7 @@ pub struct SessionLocations {
 pub enum Error {
     /// The Wayland display could not be made.
     #[error("the Wayland display could not be made")]
-    Display(#[from] wayland_server::backend::InitError),
+    Display(#[from] atomos_wayland_server::Unmade),
     /// The renderer failed.
     #[error(transparent)]
     Graphics(#[from] atomos_graphics::Error),
@@ -824,7 +824,7 @@ impl<S: Screen> Session<S> {
         self.clients
             .ids()
             .filter(|id| {
-                backend.get_client_data((*id).clone()).map_or(true, |data| {
+                backend.get_client_data(id).map_or(true, |data| {
                     !matches!(
                         data.downcast_ref::<ClientAccess>()
                             .map(ClientAccess::access),
@@ -1144,9 +1144,11 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the clients' sockets cannot be polled, the dispatching thread's
-    /// processor clock cannot be read, or the protocol's backend failed in
-    /// itself, which ends the session.
+    /// When the clients' sockets cannot be polled or the dispatching
+    /// thread's processor clock cannot be read ([`clients::Error`]), which
+    /// ends the session. A message the server's side of the wire refuses,
+    /// or a handler's panic, ends its client alone and is said, never the
+    /// session.
     pub fn dispatch_clients(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.dispatched_us = now_us;
         self.clients

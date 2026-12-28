@@ -802,15 +802,20 @@ meanwhile and by which bound, and those left unsaid are said once the ten
 seconds have passed though no refusal follows; a part of the shell's is
 said always. The
 session's unit lets the compositor open every descriptor those bounds
-allow and its own 1024 besides (`LimitNOFILE=154624`), derived from the
+allow and its own 1024 besides (`LimitNOFILE=84221`), derived from the
 bounds rather than written as a number, so that no app can fill the
-compositor's table by what these bounds count. One road is still open: the
-descriptors a client sends beside messages that take none, which the
-protocol library queues uncounted. 300 such messages leave 8,401
-descriptors held, and once the table is full another client's next
-descriptor arrives closed: at a limit of 256 descriptors, an innocent
-client's surfaces are never made. Counting them against the same bound is
-planned (roadmap M22.5).
+compositor's table by what these bounds count. The limit also counts the
+descriptors held before their count is judged: one read's, up to the 253
+the kernel passes in one message, and one event's past a client's
+outgoing bound. The descriptors a client
+sends beside messages that take none count against the same bound while
+they wait: past it the client is ended and they are closed, and another
+client's pool arrives with its file (roadmap M22.5; before it, 300 such
+messages left 8,401 descriptors held, and at a limit of 256 an innocent
+client's surfaces were never made). A message the compositor queues for a
+client that does not read is held up to 1 MiB and 64 descriptors beyond
+what its socket takes; past either, the client is disconnected and the
+journal says so.
 
 **A crash is never a way past the lock.** The session's unit is started
 again whenever its compositor ends, so the compositor keeps whether its

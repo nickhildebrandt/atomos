@@ -25,10 +25,10 @@ use atomos_wayland_protocols::ext_data_control::client::ext_data_control_source_
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat as ServerSeat;
+use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
 use wayland_client::backend::ObjectId;
 use wayland_client::protocol::wl_data_source::{self, WlDataSource};
-use wayland_server::Resource as _;
 
 use common::client::Event;
 use common::server::{Field, ForeignSeat, Grants, Server};

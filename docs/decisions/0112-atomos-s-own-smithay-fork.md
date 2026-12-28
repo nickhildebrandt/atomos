@@ -235,6 +235,25 @@ The porting record lists them, F-1 to F-10.
   malformed message, and unaligned sizes accepted (D-1, D-2 of the porting
   record). Fixing them means forking wayland-backend's server side as
   atomos code; that is a question to the owner.
+  *Amended 2026-12-26 (block wlbackend, roadmap M22.5):* the owner
+  answered it (Q-596, Q-615: adopted, not forked), and the server's side
+  is atomos code now, `atomos-wayland-server`: the descriptors a client
+  sends count against its bound, a malformed message ends its client with
+  `wl_display.error` `invalid_method`, and the outgoing queue grows to a
+  bound (the porting record's D-1, closed). An unaligned size word is read
+  as its frame's length still, no argument reaching past it.
+  *Recorded 2026-12-27 (block wlbackend's review; roadmap M22.5):* the
+  server's side still depends on wayland-backend for its vocabulary --
+  `protocol::Message`, `Argument`, `Interface` and the rest, re-exported
+  as `atomos_wayland_server::protocol` --, so wayland-backend's own server
+  half, with its unbounded queue of received descriptors and its `unsafe`,
+  stays compiled and reachable as `wayland_backend::rs::server`. It goes
+  with roadmap M22.132, which makes the vocabulary atomos's own and takes
+  wayland-backend out, by 2027-01-31 (the coordinator, 2026-12-27; carrier:
+  the brief 04-coreclient); no new use of its server half is made, and
+  until then the `deps` stage's rule C-ADOPTED-1
+  (CONTRIBUTING §5d rule 47) holds that no Rust of atomos's names that
+  server half.
 - Every protocol the desktop serves later is added to `atomos-wayland` with
   its quotas and its errors tested. Every part of Mutter is ported into
   `atomos-compositor` and named in its `ATTRIBUTION.md`.
@@ -301,6 +320,11 @@ code atomos builds on; these two are third-party internals, recorded here
 rather than hidden. M22.132 generates the core client side like the
 server side, over `wayland-backend`, and drops `wayland-client`;
 `wayland-server`'s stays until the fork leaves `wayland-server`.
+*Amended 2026-12-26 (block wlbackend, roadmap M22.5):* it has left it:
+`wayland-server` is adopted as `atomos-wayland-server`, whose core module
+is no generated code but the three interfaces it serves itself, and is
+gone from the dependency graph; `wayland-client` is the one crate left
+that runs the scanner at build time.
 
 The generator's dependencies, each a choice of this amendment:
 

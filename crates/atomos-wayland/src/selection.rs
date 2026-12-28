@@ -78,8 +78,8 @@ use atomos_wayland_protocols::ext_data_control::server::ext_data_control_source_
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::ClientId;
-use wayland_server::{Client, DisplayHandle, Resource};
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::access;
 use crate::compositor::{exhausted, implementation_error, malformed};
@@ -774,7 +774,7 @@ pub(crate) fn still_offered<P: Protocol>(
 /// sensitive is told as none (item 7) -- offered them on its window's
 /// devices, it would be offered a secret whenever its window had the
 /// keyboard.
-pub(crate) fn may_be_offered(client: &wayland_server::Client) -> bool {
+pub(crate) fn may_be_offered(client: &atomos_wayland_server::Client) -> bool {
     !matches!(
         access::role_of(client),
         Some(ShellRole::Lock | ShellRole::ClipboardHistory)

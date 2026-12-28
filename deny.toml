@@ -232,10 +232,11 @@ deny = [
     # generated once, by `cargo xtask generate wayland`, into the files
     # atomos-wayland-protocols checks in -- never at build time by a macro, which
     # no reader of the repository can read and no review sees change.
-    # wayland-client and wayland-server run the scanner for their own core
-    # modules inside themselves; no other crate depends on it, and none on
-    # wayland-protocols, whose modules are the scanner's output.
-    { crate = "wayland-scanner", wrappers = ["wayland-client", "wayland-server"], reason = "generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)" },
+    # wayland-client runs the scanner for its own core modules inside itself;
+    # no other crate depends on it, and none on wayland-protocols, whose modules
+    # are the scanner's output. wayland-server, which ran it too, is adopted as
+    # atomos-wayland-server (M22.5) and gone from the graph.
+    { crate = "wayland-scanner", wrappers = ["wayland-client"], reason = "generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)" },
     { crate = "wayland-protocols", reason = "protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74)" },
     # STD-SEC-40 (foreign input is hostile and bounded): a C decoder's binding
     # is reached only through the safe crate built on it, which the reader of

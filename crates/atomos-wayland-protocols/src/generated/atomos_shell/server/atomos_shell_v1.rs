@@ -20,10 +20,13 @@ use std::ffi::CString;
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, ObjectId, Parsed, Permit, Resource,
+    ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
-use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
 use crate::WireString;
 use crate::atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE;
@@ -214,7 +217,7 @@ pub const EVENT_DONE_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_DONE_OPCODE: u16 = 8;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// no more events for this component
@@ -446,6 +449,18 @@ impl Request {
     }
 }
 
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match *self {}
+    }
+}
+
 /// What the server tells a client of the object.
 #[derive(Debug)]
 pub enum Event {
@@ -632,6 +647,8 @@ impl std::hash::Hash for AtomosShellV1 {
 impl Resource for AtomosShellV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -654,7 +671,7 @@ impl Resource for AtomosShellV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -671,8 +688,8 @@ impl Resource for AtomosShellV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -688,8 +705,9 @@ impl Resource for AtomosShellV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        _permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -697,19 +715,19 @@ impl Resource for AtomosShellV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_set_overview(arguments),
-            2 => read_activate_application(arguments),
-            3 => read_activate_window(arguments),
-            4 => read_close_window(arguments),
-            5 => read_switch_workspace(arguments),
-            6 => read_move_window_to_workspace(arguments),
-            7 => read_set_overview_areas(arguments),
-            8 => read_click_switcher_application(arguments),
-            9 => read_click_switcher_window(arguments),
-            10 => read_wait_for_window(arguments),
-            11 => read_force_quit_window(arguments),
-            12 => read_set_caption(display, arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_set_overview(arguments).map(Parsed::Request),
+            2 => read_activate_application(arguments).map(Parsed::Request),
+            3 => read_activate_window(arguments).map(Parsed::Request),
+            4 => read_close_window(arguments).map(Parsed::Request),
+            5 => read_switch_workspace(arguments).map(Parsed::Request),
+            6 => read_move_window_to_workspace(arguments).map(Parsed::Request),
+            7 => read_set_overview_areas(arguments).map(Parsed::Request),
+            8 => read_click_switcher_application(arguments).map(Parsed::Request),
+            9 => read_click_switcher_window(arguments).map(Parsed::Request),
+            10 => read_wait_for_window(arguments).map(Parsed::Request),
+            11 => read_force_quit_window(arguments).map(Parsed::Request),
+            12 => read_set_caption(display, arguments).map(Parsed::Request),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -782,7 +800,7 @@ impl Resource for AtomosShellV1 {
 
 /// `set_overview`, read from its arguments; none where they are not what its table says.
 fn read_set_overview(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(shown)) = arguments.next() else {
         return None;
@@ -792,7 +810,7 @@ fn read_set_overview(
 
 /// `activate_application`, read from its arguments; none where they are not what its table says.
 fn read_activate_application(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Str(Some(app_id))) = arguments.next() else {
         return None;
@@ -805,7 +823,7 @@ fn read_activate_application(
 
 /// `activate_window`, read from its arguments; none where they are not what its table says.
 fn read_activate_window(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(window)) = arguments.next() else {
         return None;
@@ -815,7 +833,7 @@ fn read_activate_window(
 
 /// `close_window`, read from its arguments; none where they are not what its table says.
 fn read_close_window(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(window)) = arguments.next() else {
         return None;
@@ -825,7 +843,7 @@ fn read_close_window(
 
 /// `switch_workspace`, read from its arguments; none where they are not what its table says.
 fn read_switch_workspace(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(index)) = arguments.next() else {
         return None;
@@ -835,7 +853,7 @@ fn read_switch_workspace(
 
 /// `move_window_to_workspace`, read from its arguments; none where they are not what its table says.
 fn read_move_window_to_workspace(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Uint(window)), Some(Argument::Uint(index))) = (
         arguments.next(),
@@ -851,7 +869,7 @@ fn read_move_window_to_workspace(
 
 /// `set_overview_areas`, read from its arguments; none where they are not what its table says.
 fn read_set_overview_areas(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Int(windows_x)),
@@ -888,7 +906,7 @@ fn read_set_overview_areas(
 
 /// `click_switcher_application`, read from its arguments; none where they are not what its table says.
 fn read_click_switcher_application(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(window)) = arguments.next() else {
         return None;
@@ -900,7 +918,7 @@ fn read_click_switcher_application(
 
 /// `click_switcher_window`, read from its arguments; none where they are not what its table says.
 fn read_click_switcher_window(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(window)) = arguments.next() else {
         return None;
@@ -912,7 +930,7 @@ fn read_click_switcher_window(
 
 /// `wait_for_window`, read from its arguments; none where they are not what its table says.
 fn read_wait_for_window(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(window)) = arguments.next() else {
         return None;
@@ -922,7 +940,7 @@ fn read_wait_for_window(
 
 /// `force_quit_window`, read from its arguments; none where they are not what its table says.
 fn read_force_quit_window(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(window)) = arguments.next() else {
         return None;
@@ -933,7 +951,7 @@ fn read_force_quit_window(
 /// `set_caption`, read from its arguments; none where they are not what its table says.
 fn read_set_caption(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Uint(window)),
@@ -949,6 +967,20 @@ fn read_set_caption(
         icon,
         title,
     })
+}
+
+impl<U, D> Served<U, D> for AtomosShellV1 {
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _resource: &Self,
+        making: Making,
+        _data: &U,
+        _display: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {}
+    }
 }
 
 impl AtomosShellV1 {
@@ -1074,8 +1106,8 @@ impl AtomosShellV1 {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: ATOMOS_SHELL_V1_INTERFACE.name,
         opcode,

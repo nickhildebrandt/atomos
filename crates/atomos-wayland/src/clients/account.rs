@@ -7,13 +7,15 @@
 //! and said where it held the compositor long ([`super::Held`]), and in
 //! the line of a client ended for its time ([`super::Dropped`]).
 //!
-//! **Where it is counted.** Every interface the compositor serves is
-//! handed to its handlers by [`crate::delegate_dispatch`] and
-//! [`crate::delegate_global_dispatch`], which hand each request,
-//! destruction and bind to [`request`], [`destroyed`] and [`bound`]. Those
-//! count on the dispatching thread, in what `Accounting::begin` made
-//! for the call of the backend under way; outside such a call -- a test's
-//! own dispatch -- they only hand on.
+//! **Where it is counted.** The display's dispatch runs every handler
+//! it calls -- a request, one that makes an object among them, an
+//! object's destruction, a global's bind -- by the meter its caller gives
+//! (`atomos_wayland_server::meter`), whatever interface the handler is
+//! of: [`Clients`](super::Clients) gives `Accountant`, which counts on
+//! the dispatching thread, in what `Accounting::begin` made for the call
+//! under way; outside such a call -- a test's own dispatch -- it only
+//! hands on. No protocol is written with a word of it, and none is served
+//! unaccounted: the server's handlers are reached by its dispatch alone.
 //!
 //! **What it costs.** Nothing is read for a call that ends early: a
 //! handler first asks the call's mark, which the deadline's thread sets
@@ -38,21 +40,20 @@
 //! thirty times what a client not at fault uses
 //! ([`crate::quota::DISPATCH_TIME`]).
 //!
-//! **The clean-up is the compositor's, not the client's.** The backend
-//! runs the destructors it put off at the end of the next dispatch of any
-//! client (`wayland-backend` 0.3.17's `dispatch_client`, its `cleanup`),
-//! on the dispatching thread and before the dispatch returns: every
-//! object of a client disconnected -- one that hung up, or one ended
-//! during another's dispatch, its outgoing buffer full -- and every
-//! object the compositor destroyed outside a dispatch, a frame callback
-//! done at a frame or a presentation's feedback, whatever client it is
-//! of. Only a destructor request of the client dispatched runs at once,
-//! among its requests (`common_poll.rs`). So the first destruction of an
-//! object that is not the dispatched client's, or whose client is gone,
-//! ends what the dispatch is charged (`deadline::Dispatch::release`): the
-//! client dispatched pays for its requests and for its own objects the
-//! backend destroyed before them, and the clean-up after them is
-//! counted, said where it is long, and charged to no one.
+//! **The clean-up is the compositor's, not the client's.** A dispatch
+//! reads the client's requests and runs their handlers, the destructors its
+//! own destructor requests call among them; then, before it returns, it
+//! runs the destructors queued since the last clean-up -- every object the
+//! compositor destroyed outside a dispatch, a frame callback done at a frame
+//! or a presentation's feedback, whatever client it is of -- and those of
+//! the client dispatched where its dispatch ended it, by its hang-up or a
+//! protocol error (`atomos_wayland_server::Display::dispatch_client`). The
+//! display tells each handler's part (`meter::Part`): the first handler of
+//! the clean-up ends what the dispatch is charged
+//! (`deadline::Dispatch::release`), so the client dispatched pays for its
+//! requests alone, and the clean-up after them is counted, said where it is
+//! long, and charged to no one. A clean-up called on its own -- the objects
+//! of clients ended between dispatches -- is counted as one from its start.
 
 use std::cell::RefCell;
 use std::fmt;
@@ -60,8 +61,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_syscall::time::ClockId;
-use wayland_server::backend::ClientId;
-use wayland_server::backend::protocol::Interface;
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::meter::{Handled, Handling, Meter, Part};
+use atomos_wayland_server::protocol::Interface;
 
 use super::deadline::{self, Dispatch};
 
@@ -275,9 +277,6 @@ struct UnderWay {
     /// What the clock read at the end of the last handler counted, or at
     /// the release: where the next is counted from.
     read: Option<Duration>,
-    /// The client dispatched, whose own objects are its; none for a
-    /// clean-up from its start.
-    dispatched: Option<ClientId>,
     /// The client whose object the clean-up destroyed last.
     last: Option<ClientId>,
     account: Account,
@@ -342,19 +341,17 @@ impl UnderWay {
 pub(crate) struct Accounting(());
 
 impl Accounting {
-    /// Begins to account the call of the backend that `dispatch` watches,
-    /// on the calling thread, its dispatching one: the dispatch of the
-    /// client `dispatched`, or, where none is given, a clean-up from its
-    /// start.
-    pub(crate) fn begin(dispatch: &Rc<Dispatch>, dispatched: Option<&ClientId>) -> Self {
+    /// Begins to account the call of the display that `dispatch` watches,
+    /// on the calling thread, its dispatching one: from `part` on -- a
+    /// client's dispatch, its requests first, or a clean-up from its start.
+    pub(crate) fn begin(dispatch: &Rc<Dispatch>, part: Part) -> Self {
         UNDER_WAY.with_borrow_mut(|under_way| {
             *under_way = Some(UnderWay {
                 dispatch: Rc::clone(dispatch),
                 clock: dispatch.clock(),
-                released: dispatched.is_none().then_some(Duration::ZERO),
+                released: (part == Part::CleanUp).then_some(Duration::ZERO),
                 depth: 0,
                 read: None,
-                dispatched: dispatched.cloned(),
                 last: None,
                 account: Account::default(),
             });
@@ -383,30 +380,44 @@ impl Drop for Accounting {
     }
 }
 
+/// The meter of the calls accounted on the dispatching thread: what
+/// [`Clients`](super::Clients) gives the display's dispatch, which runs
+/// every handler by it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Accountant;
+
+impl Meter for Accountant {
+    fn run<R>(&self, what: &Handled<'_>, handler: impl FnOnce() -> R) -> R {
+        match what.handling {
+            Handling::Request(opcode) => request(what.interface, opcode, handler),
+            Handling::Destruction => destroyed(what.interface, what.client, what.part, handler),
+            Handling::Bind => bound(what.interface, handler),
+        }
+    }
+}
+
 /// The handler of a request, `opcode` of `interface`, run as `handler`
 /// and counted where the call is accounted.
-pub fn request<R>(interface: &'static Interface, opcode: u16, handler: impl FnOnce() -> R) -> R {
+fn request<R>(interface: &'static Interface, opcode: u16, handler: impl FnOnce() -> R) -> R {
     counted(|| Kind::request(interface, opcode), handler)
 }
 
 /// The handler of the destruction of an object of `interface`, of the
-/// client `client`, run as `handler` and counted where the call is
-/// accounted; `gone` says whether that client is gone. A destruction of
-/// an object of another client than the one dispatched, or of a client
-/// gone, is the clean-up's: the first of those ends what the dispatch is
-/// charged.
-pub fn destroyed<R>(
+/// client `client`, in `part` of the call, run as `handler` and counted
+/// where the call is accounted. The first handler of the clean-up ends
+/// what the dispatch is charged; from there on, the client whose object
+/// was destroyed last is kept, whose failure a panic in the clean-up is.
+fn destroyed<R>(
     interface: &'static Interface,
     client: &ClientId,
-    gone: impl FnOnce() -> bool,
+    part: Part,
     handler: impl FnOnce() -> R,
 ) -> R {
     UNDER_WAY.with_borrow_mut(|under_way| {
         let Some(under_way) = under_way else {
             return;
         };
-        if under_way.released.is_none() && (under_way.dispatched.as_ref() != Some(client) || gone())
-        {
+        if part == Part::CleanUp && under_way.released.is_none() {
             let released = under_way.dispatch.release();
             under_way.released = Some(released);
             under_way.read = Some(released);
@@ -426,7 +437,7 @@ pub fn destroyed<R>(
 
 /// The handler of a bind of a global of `interface`, run as `handler` and
 /// counted where the call is accounted.
-pub fn bound<R>(interface: &'static Interface, handler: impl FnOnce() -> R) -> R {
+fn bound<R>(interface: &'static Interface, handler: impl FnOnce() -> R) -> R {
     counted(
         || Kind {
             interface: interface.name,
@@ -450,92 +461,6 @@ fn counted<R>(kind: impl FnOnce() -> Kind, handler: impl FnOnce() -> R) -> R {
     answer
 }
 
-/// Implements `wayland_server::Dispatch` for `$state` by `$handlers`, as
-/// `$crate::delegate_dispatch!` does, each request and destruction
-/// counted in the account of the call under way
-/// ([`clients::account`](crate::clients::account)): the one way the
-/// compositor's interfaces are handed to their handlers.
-#[macro_export]
-macro_rules! delegate_dispatch {
-    ($state:ty : [$interface:ty : $data:ty] => $handlers:ty) => {
-        impl wayland_server::Dispatch<$interface, $data> for $state {
-            fn request(
-                state: &mut Self,
-                client: &wayland_server::Client,
-                resource: &$interface,
-                request: <$interface as wayland_server::Resource>::Request,
-                data: &$data,
-                handle: &wayland_server::DisplayHandle,
-                init: &mut wayland_server::DataInit<'_, Self>,
-            ) {
-                $crate::clients::account::request(
-                    <$interface as wayland_server::Resource>::interface(),
-                    request.opcode(),
-                    || {
-                        <$handlers as wayland_server::Dispatch<$interface, $data, Self>>::request(
-                            state, client, resource, request, data, handle, init,
-                        )
-                    },
-                )
-            }
-
-            fn destroyed(
-                state: &mut Self,
-                client: wayland_server::backend::ClientId,
-                resource: &$interface,
-                data: &$data,
-            ) {
-                let owner = client.clone();
-                $crate::clients::account::destroyed(
-                    <$interface as wayland_server::Resource>::interface(),
-                    &owner,
-                    || wayland_server::Resource::client(resource).is_none(),
-                    || {
-                        <$handlers as wayland_server::Dispatch<$interface, $data, Self>>::destroyed(
-                            state, client, resource, data,
-                        )
-                    },
-                )
-            }
-        }
-    };
-}
-
-/// Implements `wayland_server::GlobalDispatch` for `$state` by
-/// `$handlers`, as `$crate::delegate_global_dispatch!` does, each
-/// bind counted in the account of the call under way
-/// ([`clients::account`](crate::clients::account)).
-#[macro_export]
-macro_rules! delegate_global_dispatch {
-    ($state:ty : [$interface:ty : $data:ty] => $handlers:ty) => {
-        impl wayland_server::GlobalDispatch<$interface, $data> for $state {
-            fn bind(
-                state: &mut Self,
-                handle: &wayland_server::DisplayHandle,
-                client: &wayland_server::Client,
-                resource: wayland_server::New<$interface>,
-                data: &$data,
-                init: &mut wayland_server::DataInit<'_, Self>,
-            ) {
-                $crate::clients::account::bound(
-                    <$interface as wayland_server::Resource>::interface(),
-                    || {
-                        <$handlers as wayland_server::GlobalDispatch<$interface, $data, Self>>::bind(
-                            state, handle, client, resource, data, init,
-                        )
-                    },
-                )
-            }
-
-            fn can_view(client: wayland_server::Client, data: &$data) -> bool {
-                <$handlers as wayland_server::GlobalDispatch<$interface, $data, Self>>::can_view(
-                    client, data,
-                )
-            }
-        }
-    };
-}
-
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::UnixStream;
@@ -546,11 +471,12 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use atomos_wayland_protocols::wayland::server::wl_region::WlRegion;
     use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-    use wayland_server::Display;
-    use wayland_server::Resource as _;
-    use wayland_server::backend::ClientId;
+    use atomos_wayland_server::meter::{Handled, Handling, Meter as _, Part};
+    use atomos_wayland_server::{ClientId, Display, Resource as _};
 
-    use super::{Accounting, Cost, Costs, Kind, Message, UNDER_WAY, bound, destroyed, request};
+    use super::{
+        Accountant, Accounting, Cost, Costs, Kind, Message, UNDER_WAY, bound, destroyed, request,
+    };
     use crate::clients::deadline::{self, Deadline, Dispatch};
     use crate::clients::machine::Machine;
 
@@ -583,10 +509,10 @@ mod tests {
     /// which outlive it. Two displays number their clients alike.
     fn clients<const N: usize>() -> [ClientId; N] {
         let display = Display::<()>::new().expect("a display");
+        let mut handle = display.handle();
         std::array::from_fn(|_| {
             let (theirs, _ours) = UnixStream::pair().expect("a pair");
-            display
-                .handle()
+            handle
                 .insert_client(theirs, Arc::new(()))
                 .expect("inserted")
                 .id()
@@ -677,7 +603,7 @@ mod tests {
         assert_eq!(request(WlRegion::interface(), 1, || 7), 7);
         assert_eq!(bound(WlRegion::interface(), || 8), 8);
         assert_eq!(
-            destroyed(WlRegion::interface(), &client(), || true, || 9),
+            destroyed(WlRegion::interface(), &client(), Part::CleanUp, || 9),
             9
         );
     }
@@ -688,7 +614,7 @@ mod tests {
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
         let dispatch = Rc::new(deadline.arm(Arc::new(ours), false).expect("armed"));
         let own = client();
-        let accounting = Accounting::begin(&dispatch, Some(&own));
+        let accounting = Accounting::begin(&dispatch, Part::Requests);
         // Not yet kept: nothing read, nothing counted.
         request(WlRegion::interface(), 1, || busy(Duration::from_millis(2)));
         kept_from_now(&dispatch);
@@ -697,9 +623,9 @@ mod tests {
             // A handler inside a handler is its: counted once.
             request(WlRegion::interface(), 1, || busy(Duration::from_millis(1)));
         });
-        // A destruction of its own object, the client still served: its
-        // own request's, charged to it.
-        destroyed(WlRegion::interface(), &own, || false, || {});
+        // A destruction among its requests -- its own destructor request's:
+        // charged to it.
+        destroyed(WlRegion::interface(), &own, Part::Requests, || {});
         let (account, gone) = accounting.end();
         let _disarmed = deadline.disarm(&dispatch);
         assert_eq!(gone, None);
@@ -730,7 +656,7 @@ mod tests {
         let deadline = deadline();
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
         let dispatch = Rc::new(deadline.arm(Arc::new(ours), true).expect("armed"));
-        let accounting = Accounting::begin(&dispatch, Some(&client()));
+        let accounting = Accounting::begin(&dispatch, Part::Requests);
         // Taken before the handler closed: what it would be counted in is
         // gone, and the handler is handed on all the same.
         let (account, gone) = request(WlRegion::interface(), 1, || accounting.end());
@@ -745,7 +671,7 @@ mod tests {
         let deadline = deadline();
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
         let dispatch = Rc::new(deadline.arm(Arc::new(ours), false).expect("armed"));
-        let accounting = Accounting::begin(&dispatch, Some(&client()));
+        let accounting = Accounting::begin(&dispatch, Part::Requests);
         // The one handler of the call, the deadline's thread keeping its
         // account from midway: counted from there, not from its start.
         let mark = request(WlRegion::interface(), 1, || {
@@ -772,35 +698,28 @@ mod tests {
     }
 
     #[test]
-    fn the_first_destruction_of_another_client_s_object_releases_the_dispatch_and_counts_the_rest_as_its_clean_up()
-     {
+    fn the_first_handler_of_the_clean_up_releases_the_dispatch_and_counts_the_rest_as_its_clean_up()
+    {
         let deadline = deadline();
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
         let dispatch = Rc::new(deadline.arm(Arc::new(ours), true).expect("armed"));
         let [own, other, gone] = clients();
         assert!(own != other && other != gone);
-        let accounting = Accounting::begin(&dispatch, Some(&own));
+        let accounting = Accounting::begin(&dispatch, Part::Requests);
         request(WlRegion::interface(), 1, || busy(Duration::from_millis(1)));
-        // Its own object the backend destroyed after its requests, the
-        // client still there: its own, charged.
-        destroyed(WlRegion::interface(), &own, || false, || {});
+        // Its own object its destructor request ended, among its requests:
+        // its own, charged.
+        destroyed(WlRegion::interface(), &own, Part::Requests, || {});
         // Another's, live -- a callback the compositor was done with at a
-        // frame: the clean-up's, whatever its client.
-        destroyed(
-            WlSurface::interface(),
-            &other,
-            || panic!("another's object: its client is not asked after"),
-            || {
-                busy(Duration::from_millis(3));
-            },
-        );
-        // Asked no more once the clean-up began.
-        destroyed(
-            WlRegion::interface(),
-            &gone,
-            || panic!("asked again"),
-            || busy(Duration::from_millis(1)),
-        );
+        // frame, destroyed in the clean-up after the requests: the
+        // clean-up's, whatever its client.
+        destroyed(WlSurface::interface(), &other, Part::CleanUp, || {
+            busy(Duration::from_millis(3));
+        });
+        // And a client's gone.
+        destroyed(WlRegion::interface(), &gone, Part::CleanUp, || {
+            busy(Duration::from_millis(1));
+        });
         let (account, last) = accounting.end();
         let disarmed = deadline.disarm(&dispatch);
         // The client whose object was destroyed last.
@@ -832,20 +751,17 @@ mod tests {
     }
 
     #[test]
-    fn the_first_destruction_of_its_own_object_once_it_is_gone_releases_the_dispatch() {
+    fn its_own_objects_destroyed_in_the_clean_up_once_it_is_gone_release_the_dispatch() {
         let deadline = deadline();
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
         let dispatch = Rc::new(deadline.arm(Arc::new(ours), true).expect("armed"));
         let own = client();
-        let accounting = Accounting::begin(&dispatch, Some(&own));
+        let accounting = Accounting::begin(&dispatch, Part::Requests);
         request(WlRegion::interface(), 1, || busy(Duration::from_millis(1)));
         // It hung up: its objects are the clean-up's.
-        destroyed(
-            WlSurface::interface(),
-            &own,
-            || true,
-            || busy(Duration::from_millis(3)),
-        );
+        destroyed(WlSurface::interface(), &own, Part::CleanUp, || {
+            busy(Duration::from_millis(3));
+        });
         let (account, last) = accounting.end();
         let disarmed = deadline.disarm(&dispatch);
         assert_eq!(last, Some(own));
@@ -857,19 +773,81 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.33 (one dispatch path: every handler the display runs
+    /// is counted by the meter it is given). Technique: partition -- a
+    /// request, a bind, a destruction among the requests and one in the
+    /// clean-up, each handed to the accountant as the display hands it.
+    /// Oracle: the kinds the account names, in the part each was told.
+    #[test]
+    fn the_accountant_counts_each_handler_the_display_hands_it_by_its_kind_and_part() {
+        let deadline = deadline();
+        let (ours, _theirs) = UnixStream::pair().expect("a pair");
+        let dispatch = Rc::new(deadline.arm(Arc::new(ours), true).expect("armed"));
+        let [own, other] = clients();
+        let handled = |interface, handling, client, part| Handled {
+            interface,
+            handling,
+            client,
+            part,
+        };
+        // Outside an accounted call: handed on, nothing counted.
+        let request_of = handled(
+            WlRegion::interface(),
+            Handling::Request(1),
+            &own,
+            Part::Requests,
+        );
+        assert_eq!(Accountant.run(&request_of, || 5), 5);
+        kept_from_now(&dispatch);
+        let accounting = Accounting::begin(&dispatch, Part::Requests);
+        assert_eq!(Accountant.run(&request_of, || 6), 6);
+        let bind = handled(WlSurface::interface(), Handling::Bind, &own, Part::Requests);
+        Accountant.run(&bind, || {});
+        let own_end = handled(
+            WlRegion::interface(),
+            Handling::Destruction,
+            &own,
+            Part::Requests,
+        );
+        Accountant.run(&own_end, || {});
+        let cleaned = handled(
+            WlSurface::interface(),
+            Handling::Destruction,
+            &other,
+            Part::CleanUp,
+        );
+        Accountant.run(&cleaned, || {});
+        let (account, last) = accounting.end();
+        let _disarmed = deadline.disarm(&dispatch);
+        let names = |costs: &Costs| -> Vec<String> {
+            costs
+                .costs
+                .iter()
+                .map(|cost| cost.kind.to_string())
+                .collect()
+        };
+        assert_eq!(
+            names(&account.charged),
+            [
+                "wl_region.add",
+                "wl_registry.bind of wl_surface",
+                "wl_region destroyed"
+            ]
+        );
+        assert_eq!(names(&account.clean_up), ["wl_surface destroyed"]);
+        assert_eq!(last, Some(other));
+    }
+
     #[test]
     fn a_clean_up_alone_is_counted_as_one_from_its_start() {
         let deadline = deadline();
         let watched = Rc::new(deadline.watch().expect("watched"));
         kept_from_now(&watched);
-        let accounting = Accounting::begin(&watched, None);
+        let accounting = Accounting::begin(&watched, Part::CleanUp);
         let gone = client();
-        destroyed(
-            WlRegion::interface(),
-            &gone,
-            || panic!("a clean-up from its start asks nothing"),
-            || busy(Duration::from_millis(1)),
-        );
+        destroyed(WlRegion::interface(), &gone, Part::CleanUp, || {
+            busy(Duration::from_millis(1));
+        });
         let (account, last) = accounting.end();
         assert_eq!(last, Some(gone));
         assert!(account.charged.is_empty());
@@ -896,7 +874,7 @@ mod tests {
         for kept in [false, true] {
             let (ours, _theirs) = UnixStream::pair().expect("a pair");
             let dispatch = Rc::new(deadline.arm(Arc::new(ours), kept).expect("armed"));
-            let accounting = Accounting::begin(&dispatch, Some(&client()));
+            let accounting = Accounting::begin(&dispatch, Part::Requests);
             let began = deadline::used(dispatch.clock()).expect("read");
             for _ in 0..HANDLERS {
                 request(WlRegion::interface(), 1, || std::hint::black_box(()));
@@ -921,13 +899,13 @@ mod tests {
         let deadline = deadline();
         let watched = Rc::new(deadline.watch().expect("watched"));
         kept_from_now(&watched);
-        let accounting = Accounting::begin(&watched, None);
+        let accounting = Accounting::begin(&watched, Part::CleanUp);
         assert!(UNDER_WAY.with_borrow(Option::is_some));
         drop(accounting);
         assert!(UNDER_WAY.with_borrow(Option::is_none));
         // Nothing to count it in, and none taken.
         assert_eq!(
-            destroyed(WlRegion::interface(), &client(), || true, || 3),
+            destroyed(WlRegion::interface(), &client(), Part::CleanUp, || 3),
             3
         );
         let _disarmed = deadline.disarm(&watched);

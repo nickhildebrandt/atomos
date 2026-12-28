@@ -2629,6 +2629,101 @@ mod tests {
             "the units of an upstream no crate adopts",
             "is no upstream's record: ci/adopted/ holds a <upstream>.sha256 and a <upstream>.units",
         ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming the server half by its path",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming the server half by its re-export",
+            "names wayland-backend's `server`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming it in a group",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming it in a group within a group",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate taking every module by a glob",
+            "names wayland-backend through a glob",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate taking every module by a glob in a group",
+            "names wayland-backend through a glob",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming the crate under another name",
+            "names wayland-backend through an alias",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming the crate itself under another name in a group",
+            "names wayland-backend through an alias",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate binding the crate under another name",
+            "names wayland-backend through an alias",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming it by raw identifiers",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming it in a macro's body",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a macro naming a module by its metavariable",
+            "names wayland-backend through a macro's metavariable",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a fuzz target naming it",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a row of the table that no Rust names any longer",
+            "lists wayland-backend's `smallvec`, which no Rust of the tree names any longer",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate depending on the package under another key",
+            "depends on wayland-backend under the key `backend`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate inheriting the package under the workspace's other key",
+            "depends on wayland-backend under the key `backend`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "the fuzz targets depending on it under another key",
+            "depends on wayland-backend under the key `backend`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a manifest that is no TOML",
+            "crates/atomos-a/Cargo.toml cannot be read",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a Rust file that says the crate's name and no lexer reads",
+            "is no Rust the rule can read",
+        ),
     ];
 
     #[test]

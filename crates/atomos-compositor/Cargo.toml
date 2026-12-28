@@ -106,13 +106,15 @@ atomos-wayland = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
 atomos-wayland-protocols = { features = ["server"], workspace = true }
+# The server's side of the wire, its connections, objects and dispatch
+# (roadmap M22.5).
+atomos-wayland-server = { workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }
 # A Varlink message's parameters, a JSON object (decision 0136).
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-wayland-server = { workspace = true }
 # The pointer's own image where no client sets one: an X cursor of the
 # Adwaita theme.
 xcursor = { workspace = true }

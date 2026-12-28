@@ -15,16 +15,16 @@
 //! `wl_display.no_memory` or the protocol's own error, and never the
 //! compositor.
 //!
-//! Two bounds of the wire are held from outside the protocol's backend,
-//! `wayland-backend`, by [`crate::clients`]: the objects a client holds
-//! ([`OBJECTS`]) and the processor time its dispatches may use, one and
-//! all within a window ([`DISPATCH_TIME`], [`DISPATCH_WINDOW`]). The
-//! backend itself bounds what it buffers for a client: 4 KiB of events
-//! beyond the socket's own buffer, as libwayland does, past which the
-//! client is disconnected. The file descriptors a
-//! client sends and no message consumes are not bounded (the porting
-//! record's D-1); that waits for the backend to become atomos's own
-//! (roadmap M22.5).
+//! Two bounds of the wire are held from outside the server's side of the
+//! wire, `atomos_wayland_server`, by [`crate::clients`]: the objects a
+//! client holds ([`OBJECTS`]) and the processor time its dispatches may
+//! use, one and all within a window ([`DISPATCH_TIME`],
+//! [`DISPATCH_WINDOW`]). The server's side holds the bounds of a
+//! connection itself (`atomos_wayland_server::bounds`), named here among
+//! the others: the descriptors a client has it keep ([`DESCRIPTORS`]), and
+//! what it queues for a client beyond the socket's own buffer
+//! ([`OUTGOING_BYTES`], [`OUTGOING_DESCRIPTORS`]), past which the client is
+//! disconnected.
 //!
 //! **What bounds the compositor's descriptors.** Each descriptor a client
 //! has the compositor keep counts against one bound, [`DESCRIPTORS`]
@@ -33,12 +33,17 @@
 //! [`CONNECTIONS`]), with a reserve for the shell's roles
 //! ([`ROLE_CONNECTIONS`], [`crate::clients`]). Together with what the
 //! compositor holds of each connection itself and of each security context,
+//! and with the two ways a count is judged only after the descriptor is
+//! held -- a read's before the server's side counts them, an event's before
+//! its queue is judged ([`READ_DESCRIPTORS`], [`EVENT_DESCRIPTORS`]) --,
 //! they bound every descriptor it holds for its clients,
 //! [`HELD_DESCRIPTORS`], which its unit's `LimitNOFILE` is made of
 //! (`atomos_modules::desktop`'s `COMPOSITOR_FILES`), so that no client can
 //! fill the compositor's table of descriptors by these roads and keep
-//! another client's from arriving. The road still open is the backend's
-//! own, above: the descriptors it queues beside messages that take none.
+//! another client's from arriving -- the descriptors a client sends beside
+//! messages that take none among them, which the server's side counts in
+//! the same ledger while they wait (roadmap M22.5; before it, the porting
+//! record's D-1).
 //!
 //! **What bounds the compositor's memory.** Each store of what a client
 //! says has its own bound here, and every store a client may make as many
@@ -286,14 +291,11 @@ pub const SECURITY_CONTEXTS_PER_CLIENT: usize = 64;
 pub const SANDBOX_METADATA_BYTES: usize = 255;
 
 /// Descriptors of its own one client may have the compositor keep, of
-/// every kind together -- a `wl_shm` pool's file, a DMA-BUF plane added to
-/// a `zwp_linux_buffer_params_v1` or in a buffer made of them
-/// ([`crate::descriptors`]); past it, the client is ended with
-/// `wl_display.no_memory`. One counter for the one resource: a client
-/// cannot take twice the bound by mixing kinds. GTK holds a few buffers a
-/// window, of one to four planes each, or a pool a buffer where it draws
-/// in software; a video player a few dozen planes.
-pub const DESCRIPTORS: usize = 256;
+/// every kind together -- those it sent that no request has taken yet, and
+/// those a request had kept: a `wl_shm` pool's file, a DMA-BUF plane
+/// ([`crate::descriptors`]). Held by the server's side of the wire, which
+/// counts them in one ledger.
+pub const DESCRIPTORS: usize = atomos_wayland_server::bounds::DESCRIPTORS;
 
 /// Bytes of what it says one client may have the compositor keep, of
 /// every kind together -- the rectangles of its regions and of the damage
@@ -348,46 +350,54 @@ pub const CONNECTIONS_PER_PROCESS: usize = 16;
 /// and shuts ([`crate::clients`]).
 pub const CONNECTION_DESCRIPTORS: usize = 2;
 
-/// Bytes the protocol's backend may hold queued for one client, not yet
-/// sent: the bound of its buffer of what it sends, which
-/// [`crate::clients::Clients`] sets on every client it serves, whatever the
-/// display's default -- past it, the client is disconnected. A power of
-/// two, as the backend rounds it up to one, and no less than its own
-/// 4,096.
-pub const OUTGOING_BYTES: usize = 4096;
+/// Bytes and descriptors the server's side of the wire may hold queued for
+/// one client, not yet sent, beyond what its socket takes; past either the
+/// client is disconnected (`clients::Dropped::Backlogged`). Each descriptor
+/// queued is a duplicate in the compositor's table until it is sent.
+pub const OUTGOING_BYTES: usize = atomos_wayland_server::bounds::OUTGOING_BYTES;
 
-// The bound the backend keeps is the one set: it rounds a bound up to a
-// power of two, and to its own `DEFAULT_MAX_BUFFER_SIZE`, 4,096 bytes.
-const _: () = assert!(OUTGOING_BYTES.is_power_of_two() && OUTGOING_BYTES >= 4096);
+/// Descriptors the server's side of the wire may hold queued for one
+/// client beyond what its socket takes ([`OUTGOING_BYTES`]).
+pub const OUTGOING_DESCRIPTORS: usize = atomos_wayland_server::bounds::OUTGOING_DESCRIPTORS;
 
-/// The fewest bytes an event of the protocols served takes on the wire
-/// for each descriptor it carries: `zwp_linux_dmabuf_feedback_v1`'s
-/// `format_table`, its header and its size, 12 bytes for one;
-/// `wl_keyboard.keymap` and `wl_data_source.send` take 16.
-pub const FEWEST_BYTES_PER_DESCRIPTOR: usize = 12;
+/// The most descriptors one event of the protocols served carries: a
+/// keymap's, a format table's, or the pipe of a selection's `send`, one
+/// each. The server's side judges a client's queue after an event is
+/// queued, and only a queue past [`OUTGOING_DESCRIPTORS`] ends the client,
+/// so a client's queue may hold that bound and one event's -- until the
+/// clean-up where the client was ended for it, as nothing is queued for an
+/// ended client that carries a descriptor.
+pub const EVENT_DESCRIPTORS: usize = 1;
 
-/// Descriptors of the compositor's own the protocol's backend may hold
-/// queued for one client, not yet sent: as many as [`OUTGOING_BYTES`] holds
-/// of events at [`FEWEST_BYTES_PER_DESCRIPTOR`]. Each is a duplicate in the
-/// compositor's table until it is sent.
-pub const OUTGOING_DESCRIPTORS: usize = OUTGOING_BYTES / FEWEST_BYTES_PER_DESCRIPTOR;
+/// The most descriptors one read of a client's socket brings before the
+/// server's side counts them: the kernel installs every descriptor of the
+/// message read in the compositor's table, at most `SCM_MAX_FD`, and only
+/// then are they counted against [`DESCRIPTORS`], those past it closed
+/// before the read returns. The reads are made one at a time -- a client's
+/// under its display's one lock, on the compositor's one thread -- so this
+/// many are held past the bounds at most once over all clients, not once a
+/// client.
+pub const READ_DESCRIPTORS: usize = atomos_syscall::net::MAX_DESCRIPTORS;
 
 /// Every descriptor the compositor may hold for its clients at once: for
 /// each of [`CONNECTIONS`], the [`DESCRIPTORS`] it keeps, the
-/// [`CONNECTION_DESCRIPTORS`] of the connection and the
-/// [`OUTGOING_DESCRIPTORS`] queued for it; and for each of
-/// [`SECURITY_CONTEXTS`], its [`SECURITY_CONTEXT_DESCRIPTORS`]. The
-/// compositor's unit may open this many and its own besides
-/// (`atomos_modules::desktop`'s `COMPOSITOR_FILES`), so that the
+/// [`CONNECTION_DESCRIPTORS`] of the connection, the
+/// [`OUTGOING_DESCRIPTORS`] queued for it and one event's past them
+/// ([`EVENT_DESCRIPTORS`]); once, the [`READ_DESCRIPTORS`] of the read in
+/// flight; and for each of [`SECURITY_CONTEXTS`], its
+/// [`SECURITY_CONTEXT_DESCRIPTORS`]: 256 x (256 + 2 + 64 + 1) + 253 +
+/// 128 x 2 = 83,197. The compositor's unit may open this many and its own
+/// besides (`atomos_modules::desktop`'s `COMPOSITOR_FILES`), so that the
 /// inequality its clients' descriptors plus its own never exceeding its
-/// limit holds by construction for every descriptor these bounds count.
-/// It does not hold for the descriptors a client sends beside messages
-/// that take none, which `wayland-backend` queues uncounted (the porting
-/// record's D-1): 300 such messages of 28 each leave 8,401 held, and a
-/// client can fill the table that way until the backend of roadmap M22.5
-/// counts them against [`DESCRIPTORS`].
+/// limit holds by construction for every descriptor these bounds count --
+/// the descriptors a client sends beside messages that take none among
+/// them, which wait counted against [`DESCRIPTORS`] (roadmap M22.5: before
+/// it, 300 such messages of 28 each left 8,401 held, uncounted) -- and
+/// for those held before their count is judged, which the sum left out
+/// until 2026-12-27, at 82,688 (roadmap M22.5).
 pub const HELD_DESCRIPTORS: usize = CONNECTIONS
-    * (DESCRIPTORS + CONNECTION_DESCRIPTORS + OUTGOING_DESCRIPTORS)
+    * (DESCRIPTORS + CONNECTION_DESCRIPTORS + OUTGOING_DESCRIPTORS + EVENT_DESCRIPTORS)
+    + READ_DESCRIPTORS
     + SECURITY_CONTEXTS * SECURITY_CONTEXT_DESCRIPTORS;
 
 #[cfg(test)]
@@ -397,12 +407,12 @@ mod tests {
         input_method, linux_dmabuf, presentation_time, primary_selection, security_context,
         text_input, viewporter, virtual_keyboard, wayland, xdg_activation, xdg_shell,
     };
-    use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
+    use atomos_wayland_server::protocol::{ArgumentType, Interface};
 
     use super::{
-        CONNECTION_DESCRIPTORS, CONNECTIONS, DESCRIPTORS, DISPATCH_TIME,
-        FEWEST_BYTES_PER_DESCRIPTOR, HELD_DESCRIPTORS, JUDGED_TIME, OUTGOING_BYTES,
-        OUTGOING_DESCRIPTORS, SECURITY_CONTEXT_DESCRIPTORS, SECURITY_CONTEXTS,
+        CONNECTION_DESCRIPTORS, CONNECTIONS, DESCRIPTORS, DISPATCH_TIME, EVENT_DESCRIPTORS,
+        HELD_DESCRIPTORS, JUDGED_TIME, OUTGOING_DESCRIPTORS, READ_DESCRIPTORS,
+        SECURITY_CONTEXT_DESCRIPTORS, SECURITY_CONTEXTS,
     };
 
     /// Every interface of every protocol atomos generates, the compositor's
@@ -474,27 +484,6 @@ mod tests {
         &xdg_shell::interfaces::XDG_POPUP_INTERFACE,
     ];
 
-    /// The fewest bytes `signature` takes on the wire, after the message's
-    /// header of 8: a number or an id 4; a string its length and at least
-    /// its NUL, padded to 4, or the length alone where it may be null; an
-    /// array its length; a descriptor none, as it travels beside the bytes.
-    fn fewest_bytes(signature: &[ArgumentType]) -> usize {
-        8 + signature
-            .iter()
-            .map(|argument| match argument {
-                ArgumentType::Int
-                | ArgumentType::Uint
-                | ArgumentType::Fixed
-                | ArgumentType::Object(_)
-                | ArgumentType::NewId
-                | ArgumentType::Array
-                | ArgumentType::Str(AllowNull::Yes) => 4,
-                ArgumentType::Str(AllowNull::No) => 8,
-                ArgumentType::Fd => 0,
-            })
-            .sum::<usize>()
-    }
-
     #[test]
     fn a_client_is_judged_on_the_last_quarter_of_its_budget() {
         assert_eq!(JUDGED_TIME * 4, DISPATCH_TIME);
@@ -529,68 +518,51 @@ mod tests {
         assert_eq!(judged, declared);
     }
 
-    /// Verifies: R22.33. Technique: boundary. Oracle: specification.
+    /// The descriptors held for the clients count every connection at its
+    /// bounds with one event past its queue's, one read in flight, and
+    /// every security context's: the two overshoots the server's side
+    /// judges only after the descriptors are held are in the sum, which
+    /// left them out until 2026-12-27, at 82,688 (roadmap M22.5).
+    ///
+    /// Verifies: R22.33. Technique: partition. Oracle: specification -- the
+    /// sum the bounds make, term by term, the read's from the kernel's
+    /// `SCM_MAX_FD` (253, `include/net/scm.h`).
     #[test]
-    fn the_backend_queues_no_more_descriptors_for_a_client_than_its_bound() {
-        // Oracle: the protocols' own tables. Each event takes at least its
-        // bytes per descriptor; one takes no more, so the bound is tight.
-        let per_descriptor: Vec<(usize, usize, &str)> = INTERFACES
+    fn the_descriptors_held_for_the_clients_are_each_connection_s_one_read_s_and_each_context_s() {
+        let connection =
+            DESCRIPTORS + CONNECTION_DESCRIPTORS + OUTGOING_DESCRIPTORS + EVENT_DESCRIPTORS;
+        assert_eq!(connection, 256 + 2 + 64 + 1);
+        assert_eq!(READ_DESCRIPTORS, 253);
+        assert_eq!(
+            HELD_DESCRIPTORS,
+            CONNECTIONS * connection
+                + READ_DESCRIPTORS
+                + SECURITY_CONTEXTS * SECURITY_CONTEXT_DESCRIPTORS
+        );
+        assert_eq!(HELD_DESCRIPTORS, 83_197);
+    }
+
+    /// No event of a protocol served carries more descriptors than
+    /// [`EVENT_DESCRIPTORS`], by which a client's outgoing queue may pass
+    /// its bound before it is judged: an event of more would hold more than
+    /// [`HELD_DESCRIPTORS`] counts.
+    ///
+    /// Verifies: R22.33. Technique: review of the protocols served, every
+    /// event's signature. Oracle: specification -- the protocols' XML, which
+    /// the interfaces are generated from.
+    #[test]
+    fn no_event_served_carries_more_descriptors_than_the_queue_s_overshoot_counts() {
+        let most = INTERFACES
             .iter()
             .flat_map(|interface| interface.events)
             .map(|event| {
-                let descriptors = event
+                event
                     .signature
                     .iter()
-                    .filter(|argument| **argument == ArgumentType::Fd)
-                    .count();
-                (fewest_bytes(event.signature), descriptors, event.name)
+                    .filter(|kind| matches!(kind, ArgumentType::Fd))
+                    .count()
             })
-            .filter(|(_, descriptors, _)| *descriptors > 0)
-            .collect();
-        for (bytes, descriptors, name) in &per_descriptor {
-            assert!(
-                *bytes >= FEWEST_BYTES_PER_DESCRIPTOR * descriptors,
-                "{name}: {bytes} bytes for {descriptors}"
-            );
-        }
-        assert!(
-            per_descriptor
-                .iter()
-                .any(|(bytes, descriptors, _)| *bytes == FEWEST_BYTES_PER_DESCRIPTOR * descriptors),
-            "zwp_linux_dmabuf_feedback_v1.format_table"
-        );
-        assert_eq!(
-            OUTGOING_DESCRIPTORS,
-            OUTGOING_BYTES / FEWEST_BYTES_PER_DESCRIPTOR
-        );
-        // An event with two descriptors counts twice against its bytes.
-        assert_eq!(
-            fewest_bytes(&[ArgumentType::Fd, ArgumentType::Fd, ArgumentType::Uint]),
-            12
-        );
-        // The fewest bytes of a signature, checked by hand: a string that
-        // may not be null is at least its length and its padded NUL.
-        assert_eq!(
-            fewest_bytes(&[ArgumentType::Str(AllowNull::No), ArgumentType::Fd]),
-            16
-        );
-        assert_eq!(
-            fewest_bytes(&[ArgumentType::Str(AllowNull::Yes), ArgumentType::Array]),
-            16
-        );
-    }
-
-    /// Verifies: R22.33. Technique: partition. Oracle: specification.
-    #[test]
-    fn the_descriptors_held_for_the_clients_are_every_connection_s_at_its_most_and_every_context_s()
-    {
-        // Oracle: the sum the bounds make, term by term.
-        let connection = DESCRIPTORS + CONNECTION_DESCRIPTORS + OUTGOING_DESCRIPTORS;
-        assert_eq!(connection, 256 + 2 + 341);
-        assert_eq!(
-            HELD_DESCRIPTORS,
-            CONNECTIONS * connection + SECURITY_CONTEXTS * SECURITY_CONTEXT_DESCRIPTORS
-        );
-        assert_eq!(HELD_DESCRIPTORS, 153_600);
+            .max();
+        assert_eq!(most, Some(EVENT_DESCRIPTORS));
     }
 }

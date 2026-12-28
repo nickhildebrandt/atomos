@@ -19,6 +19,7 @@ use atomos_wayland::linux_dmabuf::DMABUF_VERSION;
 use atomos_wayland::quota;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 
+use common::table::open_in_the_table;
 use common::{World, memory, udmabuf_page};
 
 /// `wl_display.error.no_memory`.
@@ -33,14 +34,6 @@ const BURST: usize = 32;
 /// pools, the descriptors a read takes in before its messages are
 /// dispatched (at most 28), and the client side's queues.
 const ROOM: u64 = 96;
-
-/// The descriptors this process has open now.
-fn open_in_the_table() -> u64 {
-    let count = std::fs::read_dir("/proc/self/fd")
-        .expect("the process's descriptors")
-        .count();
-    u64::try_from(count).expect("a count")
-}
 
 /// Verifies: R22.33. Technique: boundary, fault-injection. Oracle: specification.
 #[test]

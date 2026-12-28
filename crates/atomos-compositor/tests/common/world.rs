@@ -44,6 +44,7 @@ use atomos_wayland_protocols::virtual_keyboard::client::{
 use atomos_wayland_protocols::xdg_shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
+use atomos_wayland_server::Resource as _;
 use wayland_client::protocol::{
     wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region,
     wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
@@ -51,7 +52,6 @@ use wayland_client::protocol::{
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy as _, QueueHandle, WEnum, delegate_noop,
 };
-use wayland_server::Resource as _;
 
 use super::clock::Stepped;
 use super::keyboard::us;

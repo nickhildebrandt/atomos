@@ -214,6 +214,55 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
     Ok(manifest)
 }
 
+/// Every dependency `text`, a manifest, renames with `package`, by the key
+/// it is declared under -- the name its Rust calls the crate by -- with the
+/// package it is: in each of its tables of dependencies,
+/// `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`,
+/// `[workspace.dependencies]` and a target's, an entry written inline,
+/// dotted or under a header of its own (`[dependencies.name]`). Unlike
+/// [`read`], it reads every manifest of the repository, the fuzz targets'
+/// among them, which take their crates by path: a rule that judges what a
+/// crate is called reads them all, and passes over every other form.
+///
+/// # Errors
+///
+/// [`Error`] for a line the reading of TOML cannot place, and for a
+/// `package` that is no string.
+pub fn renamed(text: &str) -> Result<BTreeMap<String, String>, Error> {
+    let is_dependencies = |name: &String| name.ends_with("dependencies");
+    let mut renamed = BTreeMap::new();
+    let mut at: Vec<String> = Vec::new();
+    for statement in statements(text)? {
+        match statement {
+            Statement::Header { names, .. } => at = names,
+            Statement::Pair { key, value, line } => {
+                // The entry and its fields: `[dependencies]` `name = {..}`
+                // or `name.package = ..`, or `[dependencies.name]`
+                // `package = ..`.
+                let (name, fields) = match at.as_slice() {
+                    [.., table] if is_dependencies(table) => {
+                        (key[0].as_str(), fields(&key[1..], &value))
+                    }
+                    [.., table, name] if is_dependencies(table) => {
+                        (name.as_str(), fields(&key, &value))
+                    }
+                    _ => continue,
+                };
+                for (field, value) in fields {
+                    if field != "package" {
+                        continue;
+                    }
+                    let Some(package) = string(value) else {
+                        return Err(refusal(text, line, "a path or a package that is no string"));
+                    };
+                    renamed.insert(name.to_owned(), package.to_owned());
+                }
+            }
+        }
+    }
+    Ok(renamed)
+}
+
 /// The table a header opens -- `[names]`, or `[[names]]` where `array` --
 /// or its line `line` of `text` refused for its form.
 fn table_of(names: &[String], array: bool, (text, line): (&str, usize)) -> Result<Table, Error> {
@@ -371,10 +420,51 @@ mod tests {
 
     use proptest::prelude::{any, prop, prop_assert_eq, proptest};
 
-    use super::{Error, Fact, Manifest, read};
+    use super::{Error, Fact, Manifest, read, renamed};
 
     fn read_whole(text: &str) -> Manifest {
         read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// Verifies: REQ-CI-24. Technique: equivalence partitioning over the
+    /// tables a dependency is declared in and the three ways an entry is
+    /// written. Oracle: specification (Cargo's manifest format): every entry
+    /// renamed with `package` is found by its key, a path taken beside it
+    /// refuses nothing, and a `package` that is no string is refused.
+    #[test]
+    fn every_dependency_renamed_is_found_in_every_table_and_form_a_path_beside_it() {
+        let found = renamed(
+            "[package]\nname = \"atomos-fuzz\"\n\n\
+             [dependencies]\n\
+             atomos-a = { path = \"../crates/atomos-a\" }\n\
+             inline = { package = \"one\", version = \"1\" }\n\
+             dotted.package = \"two\"\n\
+             plain = \"1\"\n\n\
+             [dev-dependencies]\ndev = { package = \"three\", path = \"../x\" }\n\n\
+             [build-dependencies]\nbuilt = { package = \"four\" }\n\n\
+             [target.'cfg(unix)'.dependencies]\nunix = { package = \"five\" }\n\n\
+             [dependencies.headed]\nversion = \"1\"\npackage = \"six\"\n\n\
+             [workspace.dependencies]\nshared = { package = \"seven\" }\n\n\
+             [package.metadata]\nnot = { package = \"a dependency\" }\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            found,
+            [
+                ("inline", "one"),
+                ("dotted", "two"),
+                ("dev", "three"),
+                ("built", "four"),
+                ("unix", "five"),
+                ("headed", "six"),
+                ("shared", "seven"),
+            ]
+            .map(|(key, package)| (key.to_owned(), package.to_owned()))
+            .into_iter()
+            .collect::<BTreeMap<_, _>>()
+        );
+        assert!(renamed("[dependencies]\nnamed = { package = 1 }\n").is_err());
+        assert!(renamed("[dependencies\n").is_err());
     }
 
     #[test]

@@ -54,8 +54,8 @@ use atomos_wayland::selection::SelectionHandler;
 use atomos_wayland::serial::Serial;
 use atomos_wayland::text_input::TextInputData;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::Resource as _;
-use wayland_server::backend::ClientId;
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::Resource as _;
 
 use super::pointer::root_of;
 use super::{Changed, Desktop};

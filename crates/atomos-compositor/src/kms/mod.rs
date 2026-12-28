@@ -2109,7 +2109,7 @@ mod tests {
         use atomos_wayland::output::{self, Output};
         use atomos_wayland::seat::KeymapFile;
         use atomos_wayland_protocols::WireString;
-        use wayland_server::Display as Wayland;
+        use atomos_wayland_server::Display as Wayland;
 
         use crate::compose::{self, Composer};
         use crate::desktop::Desktop;

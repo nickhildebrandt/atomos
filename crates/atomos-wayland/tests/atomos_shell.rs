@@ -22,10 +22,10 @@ use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::Display;
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
-use wayland_server::Display;
-use wayland_server::backend::ClientId;
 
 /// Rounds of the pump: a request, its answer, and one more.
 const ROUNDS: usize = 4;
@@ -428,7 +428,8 @@ fn the_global_is_the_shell_s_alone() {
         .connection
         .protocol_error()
         .expect("the stranger was ended");
-    assert_eq!(error.object_interface, "wl_display");
+    // On the registry, as libwayland's `registry_bind` posts it.
+    assert_eq!(error.object_interface, "wl_registry");
     assert_eq!(world.server.asked, Vec::<String>::new());
 }
 

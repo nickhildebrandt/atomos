@@ -75,8 +75,8 @@ use atomos_wayland::access::{self, Access, ClientAccess};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, DisconnectReason};
-use wayland_server::{Client, Resource as _};
+use atomos_wayland_server::{Client, Resource as _};
+use atomos_wayland_server::{ClientId, DisconnectReason};
 
 use super::{Changed, Desktop, Placed, ShellSurface, WindowNumber, translucent};
 
@@ -542,7 +542,9 @@ impl Desktop {
             .wm_base_of(&client.id())
             .into_iter()
             .filter_map(|wm_base| wm_base.handle().upgrade())
-            .for_each(|handle| handle.kill_client(client.id(), DisconnectReason::ConnectionClosed));
+            .for_each(|handle| {
+                handle.kill_client(&client.id(), DisconnectReason::ConnectionClosed);
+            });
         ended
     }
 

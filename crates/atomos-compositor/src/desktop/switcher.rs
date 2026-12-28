@@ -25,7 +25,7 @@
 //! is told only the windows' numbers, and draws icons and names.
 
 use atomos_motion::Curve;
-use wayland_server::backend::ObjectId;
+use atomos_wayland_server::ObjectId;
 
 use super::shell::ShellSurface;
 use super::transition::{FrameTime, Transition};

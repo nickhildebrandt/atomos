@@ -23,7 +23,7 @@ use atomos_wayland::access::Access;
 use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::Resource;
+use atomos_wayland_server::Resource;
 
 use super::Desktop;
 

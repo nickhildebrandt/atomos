@@ -54,11 +54,13 @@ use atomos_wayland_protocols::security_context::server::wp_security_context_mana
 use atomos_wayland_protocols::security_context::server::wp_security_context_v1::{
     self, WpSecurityContextV1,
 };
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::access::{Privilege, SandboxIdentity, permits};
-use crate::compositor::exhausted;
+use crate::compositor::NO_MEMORY;
 use crate::locking::locked;
 use crate::quota;
 use crate::socket::{Accepted, Accepting};
@@ -190,6 +192,7 @@ impl<D> GlobalDispatch<WpSecurityContextManagerV1, (), D> for SecurityContextSta
 where
     D: GlobalDispatch<WpSecurityContextManagerV1, ()>
         + Dispatch<WpSecurityContextManagerV1, ()>
+        + Make<WpSecurityContextManagerV1, ()>
         + 'static,
 {
     fn bind(
@@ -199,8 +202,8 @@ where
         resource: New<WpSecurityContextManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 
     // The launcher alone: never a sandboxed client, so no context nests.
@@ -211,39 +214,57 @@ where
 
 impl<D> Dispatch<WpSecurityContextManagerV1, (), D> for SecurityContextState
 where
-    D: Dispatch<WpSecurityContextManagerV1, ()>
-        + Dispatch<WpSecurityContextV1, ContextData>
-        + SecurityContextHandler
-        + 'static,
+    D: Dispatch<WpSecurityContextManagerV1, ()> + 'static,
 {
     fn request(
+        _state: &mut D,
+        _client: &Client,
+        _manager: &WpSecurityContextManagerV1,
+        request: wp_security_context_manager_v1::Request,
+        _data: &(),
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            // The destructor: the contexts it made stay.
+            wp_security_context_manager_v1::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<WpSecurityContextManagerV1, (), D> for SecurityContextState
+where
+    D: Dispatch<WpSecurityContextV1, ContextData> + SecurityContextHandler + 'static,
+{
+    fn make(
         state: &mut D,
         client: &Client,
         manager: &WpSecurityContextManagerV1,
-        request: wp_security_context_manager_v1::Request,
+        making: wp_security_context_manager_v1::Making,
         _data: &(),
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        let wp_security_context_manager_v1::Request::CreateListener {
+    ) -> Taken {
+        let wp_security_context_manager_v1::Making::CreateListener {
             id,
             listen_fd,
             close_fd,
-        } = request
-        else {
-            // Destroy: the contexts it made stay.
-            return;
-        };
-        let listener = UnixListener::from(listen_fd);
+        } = making;
+        // Both descriptors leave the client's account: a context outlives
+        // the client that made it, as the protocol asks, and is bounded by
+        // the contexts' own counts below, which hold it until it stops.
+        let listener = UnixListener::from(listen_fd.release());
+        let close_fd = close_fd.release();
         // The compositor's loop never waits at an accept: the listener is
         // made not to wait, which the sandbox's own copy shares, as the
         // protocol leaves it nothing to do with it but close it.
         if !is_listening_unix_stream(&listener) || listener.set_nonblocking(true).is_err() {
-            manager.post_error(
+            return data_init.refuse_on(
+                id,
+                &manager.id(),
                 wp_security_context_manager_v1::Error::InvalidListenFd,
                 "the listening descriptor is no listening Unix stream socket",
             );
-            return;
         }
         let counts = state.security_context_state().counts.clone();
         let mut held = locked(&counts);
@@ -252,34 +273,35 @@ where
             || of_client >= quota::SECURITY_CONTEXTS_PER_CLIENT
         {
             drop(held);
-            exhausted(
-                client,
-                handle,
-                &format!(
+            return data_init.refuse_on_display(
+                id,
+                NO_MEMORY,
+                format!(
                     "at most {} security contexts accept at once, {} of one client's",
                     quota::SECURITY_CONTEXTS,
                     quota::SECURITY_CONTEXTS_PER_CLIENT
                 ),
             );
-            return;
         }
         held.total += 1;
         *held.by_client.entry(client.id()).or_default() += 1;
         drop(held);
-        data_init.init(
-            id,
-            ContextData {
-                pending: Mutex::new(Some(Pending {
-                    listener,
-                    close_fd,
-                    identity: SandboxIdentity::default(),
-                    live: Live {
-                        counts,
-                        client: client.id(),
-                    },
-                })),
-            },
-        );
+        data_init
+            .init(
+                id,
+                ContextData {
+                    pending: Mutex::new(Some(Pending {
+                        listener,
+                        close_fd,
+                        identity: SandboxIdentity::default(),
+                        live: Live {
+                            counts,
+                            client: client.id(),
+                        },
+                    })),
+                },
+            )
+            .1
     }
 }
 
@@ -498,8 +520,9 @@ impl EventSource for ContextListenerSource {
 #[macro_export]
 macro_rules! delegate_security_context {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::WpSecurityContextManagerV1: ()] => $crate::security_context::SecurityContextState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::WpSecurityContextManagerV1: ()] => $crate::security_context::SecurityContextState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_v1::WpSecurityContextV1: $crate::security_context::ContextData] => $crate::security_context::SecurityContextState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::WpSecurityContextManagerV1: ()] => $crate::security_context::SecurityContextState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::WpSecurityContextManagerV1: ()] => $crate::security_context::SecurityContextState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::WpSecurityContextManagerV1: ()] => $crate::security_context::SecurityContextState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_v1::WpSecurityContextV1: $crate::security_context::ContextData] => $crate::security_context::SecurityContextState);
     };
 }
