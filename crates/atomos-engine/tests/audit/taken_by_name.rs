@@ -7,7 +7,7 @@
 //! reads the etcd credentials in, which no release image carries.
 
 use atomos_engine::audit;
-use atomos_modulekit::rootfs::{Entry, Rootfs};
+use atomos_modulekit::rootfs::Entry;
 
 use super::{SHIPPED, WRITTEN, unit_files};
 
