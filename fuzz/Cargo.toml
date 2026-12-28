@@ -47,9 +47,10 @@ atomos-authority-model = { path = "../crates/atomos-authority-model" }
 # index (`cut_ek_certificate`).
 atomos-attestation = { path = "../crates/atomos-attestation" }
 # Every compression a stream is read in, decoded within its bounds
-# (`decode_deflate`, `decode_xz`, `decode_zstd`, `decode_bzip2`), and the
-# gzip a scan's feed is kept in (`read_vulnerability_feeds`).
-atomos-archive-decoder = { path = "../crates/atomos-archive-decoder", features = ["bzip2"] }
+# (`decode_deflate`, `decode_xz`, `decode_zstd`, `decode_bzip2`,
+# `decode_brotli`, `decode_lzw`), and the gzip a scan's feed is kept in
+# (`read_vulnerability_feeds`).
+atomos-archive-decoder = { path = "../crates/atomos-archive-decoder", features = ["brotli", "bzip2", "deflate", "lzw", "xz", "zstd"] }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`, `read_brake_kept`).
@@ -3304,6 +3305,14 @@ path = "targets/decode_zstd.rs"
 [[bin]]
 name = "decode_bzip2"
 path = "targets/decode_bzip2.rs"
+
+[[bin]]
+name = "decode_brotli"
+path = "targets/decode_brotli.rs"
+
+[[bin]]
+name = "decode_lzw"
+path = "targets/decode_lzw.rs"
 
 [[bin]]
 name = "read_obsolete_list"

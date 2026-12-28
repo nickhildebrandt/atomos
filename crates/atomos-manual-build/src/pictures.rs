@@ -322,6 +322,8 @@ fn webp(pixels: &Pixels) -> Vec<u8> {
 pub(crate) mod tests {
     use std::io::Write as _;
 
+    use atomos_archive_encoder::{Encoder, Encoding};
+
     use super::{Pixels, decoded, encoded, made, resized, webp};
 
     /// Verifies: M14.47. Technique: partition. Oracle: specification of
@@ -449,8 +451,7 @@ pub(crate) mod tests {
 
     /// `bytes` compressed by gzip.
     fn gzipped(bytes: &[u8]) -> Vec<u8> {
-        let mut compressor =
-            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut compressor = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
         compressor.write_all(bytes).expect("in memory");
         compressor.finish().expect("in memory")
     }

@@ -20,7 +20,7 @@ kind = "own"
 atomos-archive = { workspace = true }
 # A tar archive packed with gzip, unpacked by the one bounded decoder
 # (roadmap M4.80), on the system's zlib (decision 0039).
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # A ZIP or tar archive that holds a corpus file, read under atomos's own
 # bounds (decisions 0114, 0135).
 atomos-archive-read = { workspace = true }
@@ -59,11 +59,12 @@ thiserror = { workspace = true }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
+# The archives a test serves, packed with gzip as a source packs them, by
+# the one encoder (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # Files hosted on the loopback, what the store is filled from in its
 # tests.
 atomos-testkit = { workspace = true }
-# The archives a test serves, packed with gzip as a source packs them.
-flate2 = { workspace = true }
 # The pages a test reads, written by png's own encoder, beside the one
 # reader (`tests:` of ci/formats.tsv).
 png = { workspace = true }

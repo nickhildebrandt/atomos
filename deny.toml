@@ -125,20 +125,11 @@ deny = [
     { crate = "libgit2-sys", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
     # Two crates no crate may bring back (decision 0068, amended 2026-12-20):
     # the SHA-1 with collision detection (sha1dc) and the zlib (zlib-rs) of its
-    # own that gitoxide brought, beside OpenSSL's and Debian's (§4, decision
-    # 0039).
+    # own that gitoxide brought, beside OpenSSL's and the one shared zlib every
+    # program maps (§4; decision 0300: libz.so.1, built from zlib-rs's C
+    # interface by its recipe).
     { crate = "sha1dc", reason = "a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)" },
-    { crate = "zlib-rs", reason = "a zlib beside Debian's, which atomos links (decision 0039, decision 0068)" },
-    # The four compressions' libraries, each its encoder and its decoder in one
-    # crate (decision 0114, amended 2026-12-24; roadmap M12.90): a decoder
-    # parses whatever bytes it is handed, so only the crates named may link
-    # one directly. The Archive Manager's engine writes its compressions
-    # through atomos-archive-encoder and is named by none, so it can no more
-    # gain a decoder than a reader of an archive (REQ-SEC-25).
-    { crate = "bzip2", wrappers = ["atomos-archive-decoder", "atomos-archive-encoder", "atomos-archive-reader"], reason = "a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)" },
-    { crate = "flate2", wrappers = ["atomos-archive", "atomos-archive-decoder", "atomos-archive-encoder", "atomos-archive-read", "atomos-archive-reader", "atomos-cli", "atomos-document-scanner-model", "atomos-engine", "atomos-feeds", "atomos-forecasts", "atomos-image-viewer-model", "atomos-manual-build", "atomos-oci", "atomos-pdf-lab", "atomos-pdf-syntax", "atomos-scan", "atomos-terminal-text", "atomos-testkit", "png"], reason = "a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)" },
-    { crate = "liblzma", wrappers = ["atomos-archive-decoder", "atomos-archive-encoder", "atomos-engine", "atomos-kernel-modules", "atomos-modules", "atomos-node", "atomos-testkit"], reason = "a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)" },
-    { crate = "zstd", wrappers = ["atomos-archive-decoder", "atomos-archive-encoder", "atomos-archive-reader", "atomos-image", "atomos-node"], reason = "a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)" },
+    { crate = "zlib-rs", reason = "a zlib compiled into a program beside the one shared libz.so.1 every program maps (decision 0300, decision 0068)" },
     # One crate a single crate wraps (decision 0156, amended 2026-12-22):
     # zeroize, whose volatile writes atomos-secret's box is built on. No other
     # crate can depend on it, so none can hold a secret in zeroize's own
@@ -273,7 +264,7 @@ deny = [
     { crate = "liblzma-sys", wrappers = ["liblzma"], reason = "liblzma's binding, reached only through liblzma, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
     { crate = "zstd-safe", wrappers = ["zstd"], reason = "libzstd's safe layer, reached only through zstd, the crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
     { crate = "zstd-sys", wrappers = ["zstd-safe"], reason = "libzstd's binding, reached only through zstd-safe, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
-    { crate = "libz-sys", wrappers = ["flate2"], reason = "zlib's binding, Debian's zlib (decision 0039), reached only through flate2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
+    { crate = "libz-sys", wrappers = ["flate2"], reason = "zlib's binding to the shared libz.so.1, built from zlib-rs's C interface (decision 0300), reached only through flate2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
     # D-20261227-1953-5: libpq is reached through atomos's own binding, and
     # Diesel's connection over it; Diesel's `postgres` feature would bring the
     # foreign binding (pq-sys, and pq-src, which builds libpq from its sources)
@@ -292,7 +283,12 @@ deny = [
     { crate = "netlink-packet-route", wrappers = ["atomos-netlink", "atomos-fuzz", "atomos-testkit", "atomos-network-manager", "atomos-dyndns"], reason = "route netlink: read and written by its one owner, atomos-netlink (decisions 0121 and 0312: atomos-netlink frames and reads every netlink family atomos speaks); the reference the tests of atomos-fuzz write or judge their inputs by; owed by atomos-testkit, atomos-network-manager, atomos-dyndns until each debt is paid (ci/format-dependents.tsv) (C-FORMATS-1)" },
     { crate = "netlink-packet-core", wrappers = ["atomos-netlink", "netlink-packet-route", "atomos-fuzz", "atomos-testkit", "atomos-network-manager", "atomos-dyndns", "atomos-feeds"], reason = "route netlink: read and written by its one owner, atomos-netlink (decisions 0121 and 0312: atomos-netlink frames and reads every netlink family atomos speaks); the reference the tests of atomos-fuzz write or judge their inputs by; owed by atomos-testkit, atomos-network-manager, atomos-dyndns, atomos-feeds until each debt is paid (ci/format-dependents.tsv) (C-FORMATS-1)" },
     { crate = "image-webp", wrappers = ["atomos-manual-build"], reason = "WebP: written by its one owner, atomos-manual-build (decision 0070: the manual's pictures) (C-FORMATS-1)" },
-    { crate = "brotli", wrappers = ["atomos-manual-build"], reason = "Brotli: written by its one owner, atomos-manual-build (decision 0237: the website precompressed with Brotli) (C-FORMATS-1)" },
+    { crate = "flate2", wrappers = ["atomos-archive-decoder", "png", "atomos-archive-encoder"], reason = "deflate: read by its one owner, atomos-archive-decoder (decisions 0114 and 0135 as amended 2026-12-24, roadmap M4.80 and M0.317: every compressed stream decoded by the one bounded decoder, each format family a feature of its own); deflate written: written by its one owner, atomos-archive-encoder (decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317: every compressed stream encoded by the one encoder, apart from the decoder so that the Archive Manager's engine names none) (C-FORMATS-1)" },
+    { crate = "liblzma", wrappers = ["atomos-archive-decoder", "atomos-archive-encoder"], reason = "xz: read by its one owner, atomos-archive-decoder (decisions 0114 and 0135 as amended 2026-12-24, roadmap M4.80 and M0.317: every compressed stream decoded by the one bounded decoder, each format family a feature of its own); xz written: written by its one owner, atomos-archive-encoder (decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317: every compressed stream encoded by the one encoder, apart from the decoder so that the Archive Manager's engine names none) (C-FORMATS-1)" },
+    { crate = "zstd", wrappers = ["atomos-archive-decoder", "atomos-archive-encoder"], reason = "Zstandard: read by its one owner, atomos-archive-decoder (decisions 0114 and 0135 as amended 2026-12-24, roadmap M4.80 and M0.317: every compressed stream decoded by the one bounded decoder, each format family a feature of its own); Zstandard written: written by its one owner, atomos-archive-encoder (decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317: every compressed stream encoded by the one encoder, apart from the decoder so that the Archive Manager's engine names none) (C-FORMATS-1)" },
+    { crate = "bzip2", wrappers = ["atomos-archive-decoder", "atomos-archive-encoder"], reason = "bzip2: read by its one owner, atomos-archive-decoder (decisions 0114 and 0135 as amended 2026-12-24, roadmap M4.80 and M0.317: every compressed stream decoded by the one bounded decoder, each format family a feature of its own); bzip2 written: written by its one owner, atomos-archive-encoder (decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317: every compressed stream encoded by the one encoder, apart from the decoder so that the Archive Manager's engine names none) (C-FORMATS-1)" },
+    { crate = "brotli-decompressor", wrappers = ["atomos-archive-decoder", "brotli"], reason = "Brotli: read by its one owner, atomos-archive-decoder (decision 0254 and roadmap M0.317 (coretech-r10 Z-4): Brotli decoded by the one bounded decoder, the PDF engine's BrotliDecode and the website's copies alike) (C-FORMATS-1)" },
+    { crate = "brotli", wrappers = ["atomos-archive-encoder"], reason = "Brotli written: written by its one owner, atomos-archive-encoder (decision 0237 and roadmap M0.317 (coretech-r10 Z-5): the website precompressed with Brotli, written by the one encoder) (C-FORMATS-1)" },
 ]
 # END ci/owners.tsv
 

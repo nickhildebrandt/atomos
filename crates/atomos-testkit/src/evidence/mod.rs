@@ -144,6 +144,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_output::StepOutcome;
 use atomos_output::timeline::{Timed, Timeline};
 use atomos_secret_patterns::withheld;
@@ -854,7 +855,7 @@ impl Room {
         bounds: Bounds,
     ) -> Result<(), Unkept> {
         let kept = cut(text, bounds);
-        let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        let mut compressed = Encoder::new(Encoding::Gzip(9), Vec::new()).map_err(at(into))?;
         compressed.write_all(kept.as_bytes()).map_err(at(into))?;
         let compressed = compressed.finish().map_err(at(into))?;
         let size = u64::try_from(compressed.len()).unwrap_or(u64::MAX);
@@ -877,7 +878,7 @@ impl Room {
     /// module says where they are bounded).
     fn journal(&self, export: &[u8], into: &Path) -> Result<(), Unkept> {
         let kept = journal_masked(export, &self.typed);
-        let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut compressed = Encoder::new(Encoding::Gzip(1), Vec::new()).map_err(at(into))?;
         compressed.write_all(&kept).map_err(at(into))?;
         let compressed = compressed.finish().map_err(at(into))?;
         std::fs::write(into, compressed).map_err(at(into))

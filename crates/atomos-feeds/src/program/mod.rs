@@ -1208,6 +1208,7 @@ mod tests {
     use std::net::IpAddr;
     use std::path::{Path, PathBuf};
 
+    use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_testkit::published::{Document, Published};
 
     use super::{
@@ -2086,7 +2087,7 @@ mod tests {
     /// DB-IP's database, packed as DB-IP packs it.
     fn packed(text: &str) -> Vec<u8> {
         use std::io::Write as _;
-        let mut packing = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut packing = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
         packing.write_all(text.as_bytes()).expect("packed");
         packing.finish().expect("packed")
     }

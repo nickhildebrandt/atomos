@@ -23,10 +23,10 @@
 //! harness; and it asks `openssl` and `readelf`.
 
 use std::collections::BTreeSet;
-use std::io::Read as _;
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Xz, decode};
 use atomos_debian::status;
 use atomos_engine::build::{self, Assembled};
 use atomos_engine::secure_boot::Signer;
@@ -124,10 +124,11 @@ fn modules(assembled: &Assembled) -> (String, Vec<(String, Vec<u8>)>) {
             continue;
         };
         kernel = Some(release.to_owned());
-        let mut module = Vec::new();
-        liblzma::read::XzDecoder::new(compressed.as_slice())
-            .read_to_end(&mut module)
-            .expect("compressed as xz");
+        let everything = Bounds {
+            expanded_bytes: u64::MAX,
+            memory_bytes: PRESET_MEMORY,
+        };
+        let module = decode(Xz, compressed, everything).expect("compressed as xz");
         found.push((name.to_owned(), module));
     }
     (kernel.expect("a module in the kernel's tree"), found)

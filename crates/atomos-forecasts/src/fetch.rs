@@ -287,6 +287,7 @@ pub fn answered(head: &Head, body: &[u8], now: i64) -> Result<Fetched, Error> {
 mod tests {
     use std::io::Write as _;
 
+    use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_forecasts_interface::forecast::LARGEST;
     use atomos_forecasts_interface::reply::Cause;
 
@@ -303,7 +304,7 @@ mod tests {
 
     /// `bytes` packed with gzip.
     fn packed(bytes: &[u8]) -> Vec<u8> {
-        let mut packing = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut packing = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
         packing.write_all(bytes).expect("packed");
         packing.finish().expect("packed")
     }

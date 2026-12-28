@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_archive::name::{Name, Refusal};
 use atomos_archive::tar::Kind;
-use atomos_archive_decoder::{Bounds, Bzip2, Decoder, Gzip, PRESET_MEMORY, Xz, Zstd};
+use atomos_archive_decoder::{Bounds, Decoder, Encoding, PRESET_MEMORY};
 use atomos_archive_read::limits::Limits;
 use atomos_archive_read::tar::{self, Reader};
 
@@ -179,13 +179,14 @@ pub enum Refused {
     },
 }
 
-/// The decompressed stream of `bytes`, told by its magic, by the one
-/// bounded decoder (roadmap M4.80): every member of a gzip, bzip2 or xz
-/// file and every frame of a Zstandard one, as tar's own decompression
-/// reads them. The stream is held to [`stream_bound`] of `limits`, and a
-/// decoder to [`PRESET_MEMORY`], the most the formats' own settings ask
-/// for -- the bound the engine's release verifier decodes the same releases
-/// within.
+/// The decompressed stream of `bytes`, told by its magic -- the one table
+/// of them, [`Encoding::of`] -- by the one bounded decoder (roadmap M4.80):
+/// every member of a gzip, bzip2 or xz file and every frame of a Zstandard
+/// one, as tar's own decompression reads them; any other magic, or none, is
+/// refused as [`Refused::Compression`]. The stream is held to
+/// [`stream_bound`] of `limits`, and a decoder to [`PRESET_MEMORY`], the
+/// most the formats' own settings ask for -- the bound the engine's release
+/// verifier decodes the same releases within.
 fn decompressed<'a, R: Read + 'a>(
     file: &str,
     mut bytes: BufReader<R>,
@@ -197,19 +198,10 @@ fn decompressed<'a, R: Read + 'a>(
         memory_bytes: PRESET_MEMORY,
     };
     let start = bytes.fill_buf().map_err(unlaid(Path::new(file)))?;
-    if start.starts_with(b"\x1f\x8b") {
-        Ok(Decoder::new(Gzip, bytes, bounds))
-    } else if start.starts_with(b"\xfd7zXZ\x00") {
-        Ok(Decoder::new(Xz, bytes, bounds))
-    } else if start.starts_with(b"BZh") {
-        Ok(Decoder::new(Bzip2, bytes, bounds))
-    } else if start.starts_with(b"\x28\xb5\x2f\xfd") {
-        Ok(Decoder::new(Zstd, bytes, bounds))
-    } else {
-        Err(Refused::Compression {
-            file: file.to_owned(),
-        })
-    }
+    let encoding = Encoding::of(start).ok_or_else(|| Refused::Compression {
+        file: file.to_owned(),
+    })?;
+    Ok(Decoder::new(encoding, bytes, bounds))
 }
 
 /// The most the tar a release is may decompress to within `limits`: its

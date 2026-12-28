@@ -83,7 +83,8 @@ CONTRIBUTING §4). The png crate's PNG predictors are not taken:
 types 0 to 4) and from TIFF 6.0 (predictor 2), so hayro's `filter/png/`
 files are not kept. pdf.js's flate decoder is stale upstream: hayro
 inflates by `miniz_oxide` and `zlib-rs` at that commit, and this crate by
-`flate2` on the system's C zlib. hayro's `transform` module carries
+`atomos-archive-decoder`, atomos's one decoder of compressed streams.
+hayro's `transform` module carries
 "Copyright 2018 the Kurbo Authors"; it is not taken (`## Not taken`), so
 that line is not needed here either.
 
@@ -127,8 +128,10 @@ its `byte_reader` into `reader`, folded `object::bool` and
 `object::indirect` into `object`, removed `object::tuple` with the type
 parameter of `MaybeRef` (hayro-syntax pull request 2178), and added
 `object::origin` and `filter::brotli`; the files here follow those as the
-commit has them, `src/object/origin.rs` and `src/filter/brotli.rs` among
-them.
+commit has them, `src/object/origin.rs` among them. `filter::brotli` went
+with Brotli to `atomos-archive-decoder`, atomos's one decoder of
+compressed streams (C-FORMATS-1), as LZW went from `filter::lzw_flate`
+with the bit reader that LZW alone read.
 
 A content stream is read as one enumeration of Annex A's operators,
 `content::Operator`, matched by its keyword, in place of upstream's
@@ -201,18 +204,7 @@ workspace keeps the regression inputs that reach them in its own
 
 ### hayro-syntax
 
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_1` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-1 row
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_2` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-2 row
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_4` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-4 row
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_8` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-8 row
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_9` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-9 row
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_12` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-12 row
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_16` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-16 row
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_byte_at_each_offset` -> `src/bit_reader.rs` `a_byte_wide_field_is_read_at_every_bit_offset` -- the offset reached by reading a field first, not by setting the position
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_incomplete_byte` -> `src/bit_reader.rs` `a_field_longer_than_the_bits_left_leaves_the_reader_where_it_was` -- the position proven by what is read after, not read from the field
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_varying_bit_sizes` -> `src/bit_reader.rs` `fields_of_varying_widths_each_begin_where_the_last_ended` -- upstream's case
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_rejects_invalid_sizes` -> `src/bit_reader.rs` `widths_outside_one_to_thirty_two_and_past_the_end_read_nothing` -- held already (widths 0 and 33)
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` `bit_reader_align` -- not ported: the reader has no `align`; it keeps what LZW reads (the file's header), and LZW's codes run on without alignment (ISO 32000-2 section 7.4.4.2)
+- `hayro-syntax:hayro-syntax/src/bit_reader.rs` -- not ported: tests upstream's bit reader, which the crate does not take (`## Not taken`: `hayro-syntax:hayro-syntax/src/bit_reader.rs`); LZW alone read it, and LZW is `atomos-archive-decoder`'s, whose LZW reads its codes itself and is held by its own tests
 - `hayro-syntax:hayro-syntax/src/xref.rs` `object_stream_header_ends_at_first` -> `tests/object_streams.rs` `a_pair_written_after_first_places_no_member` -- upstream's case
 - `hayro-syntax:hayro-syntax/src/xref.rs` `object_stream_member_ends_at_next_start` -> `tests/object_streams.rs` `a_member_ends_where_the_next_member_starts` -- upstream's case
 - `hayro-syntax:hayro-syntax/src/xref.rs` `object_stream_duplicate_and_empty_slots` -> `tests/object_streams.rs` `a_header_that_misplaces_its_members_yields_only_the_readable_ones` -- held already (an offset not after the one before, a member of nothing but a comment)
@@ -430,7 +422,7 @@ workspace keeps the regression inputs that reach them in its own
 - `hayro-syntax` documentation examples: 1 -- the crate documentation's example (`hayro-syntax/src/lib.rs`, a followed file) loads a file and prints each page's content stream operators; not ported, as no program of atomos prints operators and `tests/content.rs` reads operations from their bytes; the crate documents no example of its own
 - `hayro-syntax:hayro-syntax/examples/iterate.rs` -- not ported: the example program prints each page's content stream operators; no program of atomos prints them, and `tests/content.rs` reads operations from their bytes
 
-The other followed files of hayro-syntax -- `data.rs`, `lib.rs`, `trivia.rs`, `object/origin.rs`, `object/rect.rs`, `filter/mod.rs`, `filter/ascii_85.rs`, `filter/predictor.rs` and `filter/brotli.rs` -- hold no test at the commit.
+The other followed files of hayro-syntax -- `data.rs`, `lib.rs`, `trivia.rs`, `object/origin.rs`, `object/rect.rs`, `filter/mod.rs`, `filter/ascii_85.rs` and `filter/predictor.rs` -- hold no test at the commit.
 
 ### hayro-postscript
 
@@ -675,15 +667,15 @@ refused (`tests/repair.rs`
 
 ### Counts
 
-hayro-syntax's followed files hold 220 tests at the commit (bit_reader.rs
-12, xref.rs 16, pdf.rs 9, page.rs 2, reader.rs 1, util.rs 1; in
-`object/` array.rs 21, date.rs 16, dict.rs 14, mod.rs 14, name.rs 21,
-null.rs 3, number.rs 31, ref.rs 7, stream.rs 5, string.rs 28; in
-`filter/` ascii_hex.rs 4, run_length.rs 2, lzw_flate.rs 3; in `content/`
-ops.rs 10): 89 ported with upstream's input or case, 111 held already by
-a test of this crate's own, 11 held otherwise (this crate answers
-differently) and 9 not ported. The files of the unit not taken,
-`crypto/`, hold 13, none ported. hayro-postscript's hold 93 (token.rs 20,
+hayro-syntax's followed files hold 208 tests at the commit (xref.rs 16,
+pdf.rs 9, page.rs 2, reader.rs 1, util.rs 1; in `object/` array.rs 21,
+date.rs 16, dict.rs 14, mod.rs 14, name.rs 21, null.rs 3, number.rs 31,
+ref.rs 7, stream.rs 5, string.rs 28; in `filter/` ascii_hex.rs 4,
+run_length.rs 2, lzw_flate.rs 3; in `content/` ops.rs 10): 79 ported
+with upstream's input or case, 110 held already by a test of this
+crate's own, 11 held otherwise (this crate answers differently) and 8
+not ported. The files of the units not taken hold 25 (bit_reader.rs 12,
+crypto/ 13), none ported. hayro-postscript's hold 93 (token.rs 20,
 string.rs 32, procedure.rs 8, number.rs 9, name.rs 14, lib.rs 10): 70
 ported with upstream's input, 16 held already, 3 held otherwise and 4
 not ported. The documentation examples: hayro-syntax 1, not ported;
@@ -798,6 +790,7 @@ What of its upstreams' `src/` the crate did not take, a unit each, and why
 and `ci/adopted/hayro-postscript.units`). Every unit of
 `ci/adopted/hayro-postscript.units` holds a file followed.
 
+- `hayro-syntax:hayro-syntax/src/bit_reader.rs` -- it read LZW's codes alone; LZW is `atomos-archive-decoder`'s, the one LZW of atomos (C-FORMATS-1), which reads its codes itself and carries the attribution of the LZW it took from this crate
 - `hayro-syntax:hayro-syntax/src/crypto/` -- AES, MD5, RC4, SHA-256, SHA-384 and SHA-512, ported from pdf.js: deleted, since cryptography is OpenSSL's alone; PDF's security handlers are roadmap M22.189's, on the purpose-bound PDF module of `atomos-cryptography` (decision 0254 section 4), and until then this crate refuses an encrypted document by its handler
 - `hayro-syntax:hayro-syntax/src/metadata.rs` -- the document's Info dictionary is read from the trailer this crate gives (`CrossReference::trailer`), its text strings decoded by `object::string::text`, by the code that shows them; this crate keeps no second reading of it
 - `hayro-syntax:hayro-syntax/src/sync.rs` -- its lock types served the `XRef` that upstream itself made lock-free (hayro-syntax pull request 2177); where this crate shares state between threads, it uses the standard library's types
@@ -813,7 +806,6 @@ and `ci/adopted/hayro-postscript.units`). Every unit of
 - `hayro-syntax:hayro-syntax/src/xref.rs` -> `src/cross_reference/revision.rs` -- every revision of the file and the byte offset at which it ends, read from each `startxref` and `%%EOF`, where upstream's `find_last_xref_pos` reads the last `startxref` alone: a signature covers the bytes of the revision it was made in, so its end is read from the file's own markers
 - `hayro-syntax:hayro-syntax/src/reader.rs` -> `src/reader.rs` -- upstream's reader, into which upstream merged its byte reader before the commit, with a checked advance, a private position and the methods nothing reads removed: no read past the end panics, and the cursor moves by its methods alone
 - `hayro-syntax:hayro-syntax/src/trivia.rs` -> `src/trivia.rs` -- the classes written as ISO 32000-2's Tables 1 and 2 list them, with `matches!`, in place of lookup tables built by `const fn`s, and the delimiter class named: no byte the data decides indexes a table, and the code reads as the standard prints the classes
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` -> `src/bit_reader.rs` -- reduced to the fields LZW reads, read without indexing: LZW's codes are all that reads bits here (ISO 32000-2 section 7.4.4.2), and no read past the end panics
 - `hayro-syntax:hayro-syntax/src/data.rs` -> `src/data.rs` -- `PdfData` named `Bytes`, its `no_std` variant removed and its debug form its length: atomos always has `std`, and a debug print of a file's bytes says their size rather than nothing
 - `hayro-syntax:hayro-syntax/src/util.rs` -> `src/scan.rs` -- the needle searches alone, by `memchr`'s two-way search, its float and byte-buffer helpers moved where they are used: a search is linear in the bytes searched whatever a document holds
 - `hayro-syntax:hayro-syntax/src/page.rs` -> `src/page.rs` -- the page tree walked with a cycle check, the self-referential page cache (a `transmute` to `&'static XRef`) replaced by a page index resolved per call, and the content streams read as listed: no `unsafe`, and a tree that returns to itself is walked once (REQ-PDF-4)
@@ -838,14 +830,14 @@ and `ci/adopted/hayro-postscript.units`). Every unit of
 - `hayro-syntax:hayro-syntax/src/filter/ascii_hex.rs` -> `src/filter/ascii_hex.rs` -- the decode into the budgeted output, one byte at a time: no filter allocates what the budget has not granted (REQ-PDF-5)
 - `hayro-syntax:hayro-syntax/src/filter/ascii_85.rs` -> `src/filter/ascii_85.rs` -- the decode into the budgeted output, group by group, and `z` refused inside a group: no filter allocates what the budget has not granted (REQ-PDF-5), and ISO 32000-2 section 7.4.3 lets `z` stand only for a whole group
 - `hayro-syntax:hayro-syntax/src/filter/run_length.rs` -> `src/filter/run_length.rs` -- the decode into the budgeted output, run by run, and data cut inside a run read as far as it goes, the bytes of a cut literal run copied and a repeat run without its byte adding nothing, where upstream drops the one and fails the decode on the other: no filter allocates what the budget has not granted (REQ-PDF-5), and every byte sequence decodes up to its end, as PDFBox reads it; not-forwarded: waits for the owner
-- `hayro-syntax:hayro-syntax/src/filter/lzw_flate.rs` -> `src/filter/lzw.rs` -- LZW with `EarlyChange`, its table of places in the output drawn from the budget, decoding into the budgeted output: no filter allocates what the budget has not granted (REQ-PDF-5)
-- `hayro-syntax:hayro-syntax/src/filter/lzw_flate.rs` -> `src/filter/flate.rs` -- inflated by `flate2` over the system's C zlib, in steps into the budgeted output, in place of `miniz_oxide` and `zlib-rs`; the zlib header read here and the second pass with a window of zeros as upstream has them: the workspace's inflater is the system's zlib until roadmap M22.198 chooses its one inflater (decisions 0039 and 0254), and a stream that would inflate past its budget stops at it
+- `hayro-syntax:hayro-syntax/src/filter/lzw_flate.rs` -> `src/filter/flate.rs` -- the zlib framing read leniently here and the second pass with a window of zeros as upstream has them, the inflation on `atomos-archive-decoder` in steps into the budgeted output, in place of `miniz_oxide` and `zlib-rs`, and its LZW, with `EarlyChange`, gone to `atomos-archive-decoder`, the one LZW of atomos, whose file says it: every compressed stream of atomos is decoded by one decoder held to its bounds (C-FORMATS-1, decision 0254), and a stream that would inflate past its budget stops at it
 - `hayro-syntax:hayro-syntax/src/filter/predictor.rs` -> `src/filter/predictor.rs` -- its parameters read here; the PNG row filters written anew from the PNG specification (filter types 0 to 4) and TIFF 6.0 (predictor 2) in place of the png crate's, and undone in place: the png crate's code is not taken (`## Licence`), and the predictors need no copy of the decoded bytes
-- `hayro-syntax:hayro-syntax/src/filter/brotli.rs` -> `src/filter/brotli.rs` -- the streaming decode into the budgeted output, a budgeted allocator and large windows refused, on `brotli-decompressor` without its `unsafe` feature: no filter allocates what the budget has not granted (REQ-PDF-5), and the window a stream states cannot buy memory
 - own -> `src/context.rs` -- the context that carries the document's budget
 - own -> `src/diagnostic.rs` -- identified diagnostics with byte offsets, catalogued in `docs/pdf/diagnostics.md`
 - own -> `src/error.rs` -- typed errors in place of hayro's silent `None`
 - own -> `src/filter/output.rs` -- the one budgeted output every filter writes into
+- own -> `src/filter/compressed/mod.rs` -- `LZWDecode` and `BrotliDecode` on `atomos-archive-decoder`, each decoder read into the one budgeted output; the commit's `filter::brotli` (BrotliDecode, hayro-syntax pull request 2175), new since 0.10.0, went with Brotli to the decoder, whose file says it
+- own -> `src/filter/compressed/tests.rs` -- the compressed filters' tests: Brotli's memory drawn from the document's budget by each decoder alive, and a decoder's refusals told apart
 - own -> `src/object/string/text.rs` -- the one decoder of text strings (ISO 32000-2 section 7.9.2.2); upstream has none
 - own -> `src/object/string/pdf_doc_encoding.rs` -- `PDFDocEncoding`, generated by `tests/tables.rs` from `data/pdfbox/PDFDocEncoding.java`
 - own -> `src/held.rs` -- lists and tallies whose memory is reserved from the document's budget before it grows
