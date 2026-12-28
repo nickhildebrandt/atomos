@@ -35,7 +35,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
 use atomos_dns::name::Name;
-use atomos_ingress_definition::leases::{Hardware, Lease};
+use atomos_hardware_address::HardwareAddress;
+use atomos_ingress_definition::leases::Lease;
 use atomos_lease_names_definition::{self as names, Names};
 
 /// Why a lease is refused the name it asked for.
@@ -94,7 +95,7 @@ pub struct Refusal {
     /// The name, under its network's domain.
     pub name: Name,
     /// The hardware address that asked, where Kea wrote one.
-    pub hardware: Option<Hardware>,
+    pub hardware: Option<HardwareAddress>,
     /// The address leased.
     pub address: Ipv4Addr,
     /// Why.
@@ -108,7 +109,7 @@ pub struct Holder {
     /// The address leased.
     pub address: Ipv4Addr,
     /// The client's card, where Kea wrote one.
-    pub hardware: Option<Hardware>,
+    pub hardware: Option<HardwareAddress>,
 }
 
 impl Holder {
@@ -154,7 +155,7 @@ pub fn named<'a>(
             )
         })
         .collect();
-    let reserved: BTreeMap<&Name, Option<Hardware>> = networks
+    let reserved: BTreeMap<&Name, Option<HardwareAddress>> = networks
         .iter()
         .flat_map(|network| network.members.iter())
         .map(|member| (&member.name, member.hardware))
@@ -262,6 +263,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_dns::name::Name;
+    use atomos_hardware_address::HardwareAddress;
     use atomos_ingress_definition::leases::Lease;
     use atomos_lease_names_definition::{Member, Names};
     use proptest::prelude::*;
@@ -292,7 +294,7 @@ mod tests {
             members: vec![
                 Member {
                     name: name("desk.lan.office.example.com"),
-                    hardware: Some([2, 0, 0, 0, 0, 10]),
+                    hardware: Some(HardwareAddress([2, 0, 0, 0, 0, 10])),
                     aliases: vec![name("desk.office.example.com")],
                 },
                 Member {
@@ -309,7 +311,7 @@ mod tests {
     fn lease(host: u8, card: u8, hostname: &str, start: u64) -> Lease {
         Lease {
             address: Ipv4Addr::new(192, 168, 10, host),
-            hardware: Some([2, 0, 0, 0, 0, card]),
+            hardware: Some(HardwareAddress([2, 0, 0, 0, 0, card])),
             hostname: hostname.to_owned(),
             subnet: 7,
             start,
@@ -320,7 +322,7 @@ mod tests {
     fn refusal(text: &str, card: u8, host: u8, reason: Reason) -> Refusal {
         Refusal {
             name: name(text),
-            hardware: Some([2, 0, 0, 0, 0, card]),
+            hardware: Some(HardwareAddress([2, 0, 0, 0, 0, card])),
             address: Ipv4Addr::new(192, 168, 10, host),
             reason,
         }
@@ -335,7 +337,7 @@ mod tests {
     fn holder(host: u8, card: u8) -> Holder {
         Holder {
             address: at(host),
-            hardware: Some([2, 0, 0, 0, 0, card]),
+            hardware: Some(HardwareAddress([2, 0, 0, 0, 0, card])),
         }
     }
 
@@ -569,7 +571,7 @@ mod tests {
                 by_address.insert(
                     host,
                     Lease {
-                        hardware: card.map(|card| [2, 0, 0, 0, 0, card]),
+                        hardware: card.map(|card| HardwareAddress([2, 0, 0, 0, 0, card])),
                         ..lease(host, 0, hostname, start)
                     },
                 );

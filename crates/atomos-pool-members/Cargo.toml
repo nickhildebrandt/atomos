@@ -32,6 +32,9 @@ atomos-mounts = { workspace = true }
 # The record of the pools' GUIDs replaced whole and synced, under its lock,
 # by the one replacement of a file (§5d rule 28).
 atomos-syscall-process = { workspace = true }
+# A member's partition GUID in the list, read by the one UUID in the form the
+# kernel says it and held in the order a GPT stores it (roadmap M3.339).
+atomos-uuid = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

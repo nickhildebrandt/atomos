@@ -9,6 +9,7 @@ use std::net::Ipv4Addr;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_ingress_definition::leases::Lease;
 use atomos_journal::notify::Told;
 use atomos_lease_names_definition::{self as names, Member, Names};
@@ -102,7 +103,7 @@ fn office() -> Names {
         taken: vec![name("gw.lan.example.com")],
         members: vec![Member {
             name: name("desk.lan.example.com"),
-            hardware: Some([2, 0, 0, 0, 0, 10]),
+            hardware: Some(HardwareAddress([2, 0, 0, 0, 0, 10])),
             aliases: vec![name("desk.example.com")],
         }],
     }
@@ -111,7 +112,7 @@ fn office() -> Names {
 fn lease(host: u8, card: u8, hostname: &str) -> Lease {
     Lease {
         address: Ipv4Addr::new(192, 168, 10, host),
-        hardware: Some([2, 0, 0, 0, 0, card]),
+        hardware: Some(HardwareAddress([2, 0, 0, 0, 0, card])),
         hostname: hostname.to_owned(),
         subnet: 7,
         start: 0,

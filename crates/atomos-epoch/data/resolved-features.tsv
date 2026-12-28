@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	419e2bd063b6893b
+inputs	644540cb1013340b
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -149,6 +149,7 @@ workspace	atomos-greeter 0.1.0	-
 workspace	atomos-greeter-model 0.1.0	-
 workspace	atomos-gstreamer 0.1.0	-
 workspace	atomos-hardware 0.1.0	-
+workspace	atomos-hardware-address 0.1.0	-
 workspace	atomos-hardware-harness 0.1.0	-
 workspace	atomos-hexadecimal 0.1.0	-
 workspace	atomos-hotplug 0.1.0	-
@@ -351,6 +352,7 @@ workspace	atomos-template 0.1.0	-
 workspace	atomos-terminal-emulator 0.1.0	-
 workspace	atomos-terminal-input 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
+workspace	atomos-terms 0.1.0	-
 workspace	atomos-test-handed 0.1.0	-
 workspace	atomos-test-harness 0.1.0	-
 workspace	atomos-test-image 0.1.0	-
@@ -383,6 +385,7 @@ workspace	atomos-update 0.1.0	-
 workspace	atomos-update-interface 0.1.0	-
 workspace	atomos-uri 0.1.0	-
 workspace	atomos-usb 0.1.0	-
+workspace	atomos-uuid 0.1.0	-
 workspace	atomos-varlink 0.1.0	event-loop,serving
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
@@ -866,6 +869,7 @@ workspace-tests	atomos-greeter 0.1.0	-
 workspace-tests	atomos-greeter-model 0.1.0	-
 workspace-tests	atomos-gstreamer 0.1.0	-
 workspace-tests	atomos-hardware 0.1.0	-
+workspace-tests	atomos-hardware-address 0.1.0	-
 workspace-tests	atomos-hardware-harness 0.1.0	-
 workspace-tests	atomos-hexadecimal 0.1.0	-
 workspace-tests	atomos-hotplug 0.1.0	-
@@ -1068,6 +1072,7 @@ workspace-tests	atomos-template 0.1.0	-
 workspace-tests	atomos-terminal-emulator 0.1.0	-
 workspace-tests	atomos-terminal-input 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
+workspace-tests	atomos-terms 0.1.0	-
 workspace-tests	atomos-test-handed 0.1.0	-
 workspace-tests	atomos-test-harness 0.1.0	-
 workspace-tests	atomos-test-image 0.1.0	-
@@ -1100,6 +1105,7 @@ workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-update-interface 0.1.0	-
 workspace-tests	atomos-uri 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
+workspace-tests	atomos-uuid 0.1.0	-
 workspace-tests	atomos-varlink 0.1.0	event-loop,serving
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
@@ -1552,6 +1558,7 @@ release	atomos-greeter 0.1.0	-
 release	atomos-greeter-model 0.1.0	-
 release	atomos-gstreamer 0.1.0	-
 release	atomos-hardware 0.1.0	-
+release	atomos-hardware-address 0.1.0	-
 release	atomos-hexadecimal 0.1.0	-
 release	atomos-http 0.1.0	-
 release	atomos-http-agent 0.1.0	-
@@ -1697,6 +1704,7 @@ release	atomos-systemd-client 0.1.0	-
 release	atomos-task-grammar 0.1.0	-
 release	atomos-template 0.1.0	-
 release	atomos-terminal-text 0.1.0	-
+release	atomos-terms 0.1.0	-
 release	atomos-test-handed 0.1.0	-
 release	atomos-test-image 0.1.0	-
 release	atomos-test-setup 0.1.0	-
@@ -1725,6 +1733,7 @@ release	atomos-update 0.1.0	-
 release	atomos-update-interface 0.1.0	-
 release	atomos-uri 0.1.0	-
 release	atomos-usb 0.1.0	-
+release	atomos-uuid 0.1.0	-
 release	atomos-varlink 0.1.0	event-loop,serving
 release	atomos-vault 0.1.0	-
 release	atomos-version 0.1.0	-
@@ -2064,6 +2073,7 @@ atomos-cli	atomos-git-object 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
+atomos-cli	atomos-hardware-address 0.1.0	-
 atomos-cli	atomos-hexadecimal 0.1.0	-
 atomos-cli	atomos-http 0.1.0	-
 atomos-cli	atomos-http-agent 0.1.0	-
@@ -2156,6 +2166,7 @@ atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-systemd-client 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-terminal-text 0.1.0	-
+atomos-cli	atomos-terms 0.1.0	-
 atomos-cli	atomos-test-handed 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
@@ -2175,6 +2186,7 @@ atomos-cli	atomos-update 0.1.0	-
 atomos-cli	atomos-update-interface 0.1.0	-
 atomos-cli	atomos-uri 0.1.0	-
 atomos-cli	atomos-usb 0.1.0	-
+atomos-cli	atomos-uuid 0.1.0	-
 atomos-cli	atomos-varlink 0.1.0	event-loop,serving
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
@@ -2346,6 +2358,7 @@ atomos-manual-build	atomos-git-object 0.1.0	-
 atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
+atomos-manual-build	atomos-hardware-address 0.1.0	-
 atomos-manual-build	atomos-hexadecimal 0.1.0	-
 atomos-manual-build	atomos-http 0.1.0	-
 atomos-manual-build	atomos-http-agent 0.1.0	-
@@ -2454,6 +2467,7 @@ atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-task-grammar 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
+atomos-manual-build	atomos-terms 0.1.0	-
 atomos-manual-build	atomos-test-handed 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
@@ -2473,6 +2487,7 @@ atomos-manual-build	atomos-update 0.1.0	-
 atomos-manual-build	atomos-update-interface 0.1.0	-
 atomos-manual-build	atomos-uri 0.1.0	-
 atomos-manual-build	atomos-usb 0.1.0	-
+atomos-manual-build	atomos-uuid 0.1.0	-
 atomos-manual-build	atomos-varlink 0.1.0	event-loop,serving
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
