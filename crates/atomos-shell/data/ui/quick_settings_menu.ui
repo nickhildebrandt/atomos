@@ -106,7 +106,9 @@
             <child>
               <object class="AtomosShellQuickMenuToggle" id="power">
                 <property name="icon-name">system-shutdown-symbolic</property>
-                <property name="title" translatable="yes">Power Off Menu</property>
+                <!-- The group's name, as Windows' Start menu names it: gnome-shell's
+                     "Power Off" names one of the four acts below it (block sessionends). -->
+                <property name="title" translatable="yes">Power Menu</property>
                 <binding name="visible">
                   <lookup name="power-menu-shown" type="AtomosShellQuickSettings">
                     <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
@@ -142,7 +144,9 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label" translatable="yes" context="title">Power Off</property>
+                        <!-- The heading names the group of Suspend, Restart, Power Off and
+                             Log Out, not one of them (block sessionends). -->
+                        <property name="label" translatable="yes" context="title">Power</property>
                         <property name="xalign">0</property>
                         <style>
                           <class name="title"/>
@@ -262,7 +266,7 @@
                 <child>
                   <object class="GtkSeparator">
                     <binding name="visible">
-                      <lookup name="can-log-out" type="AtomosShellQuickSettings">
+                      <lookup name="log-out-shown" type="AtomosShellQuickSettings">
                         <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
                       </lookup>
                     </binding>
@@ -275,15 +279,30 @@
                   <object class="GtkButton" id="log_out">
                     <property name="action-name">quick-settings.log-out</property>
                     <property name="child">
-                      <!-- Its label is the desktop's session act's, set in code
-                           (atomos_desktop_vocabulary::acts). -->
-                      <object class="GtkLabel" id="log_out_label">
-                        <property name="use-underline">true</property>
-                        <property name="xalign">0</property>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="valign">center</property>
+                        <child>
+                          <!-- Its label is the desktop's session act's, set in code
+                               (atomos_desktop_vocabulary::acts). -->
+                          <object class="GtkLabel" id="log_out_label">
+                            <property name="use-underline">true</property>
+                            <property name="xalign">0</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="log_out_hindrance">
+                            <property name="xalign">0</property>
+                            <property name="wrap">true</property>
+                            <style>
+                              <class name="hindrance"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
                     </property>
                     <binding name="visible">
-                      <lookup name="can-log-out" type="AtomosShellQuickSettings">
+                      <lookup name="log-out-shown" type="AtomosShellQuickSettings">
                         <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
                       </lookup>
                     </binding>
