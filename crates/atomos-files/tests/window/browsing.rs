@@ -1243,12 +1243,12 @@ fn unlisted_trash() {
     );
     window.present();
     loaded(&window);
-    assert_eq!(window.browser().state(), State::Items);
+    assert_eq!(browser_of(&window).state(), State::Items);
     assert_eq!(names(&window), ["kept.txt"]);
     // The person is told that a disk's files are missing, not only the
     // journal.
     let banner: adw::Banner = part(&window, "incomplete_banner");
-    assert!(window.browser().incomplete());
+    assert!(browser_of(&window).incomplete());
     assert!(banner.is_revealed());
     assert_eq!(
         banner.title(),
