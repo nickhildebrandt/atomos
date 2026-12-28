@@ -57,7 +57,7 @@
 
 use std::fmt::{self, Write as _};
 
-use crate::clock::decimal;
+use crate::answer::decimal;
 
 /// The type of the records `AppArmor` says its decisions in:
 /// `AUDIT_AVC` (`include/uapi/linux/audit.h`).

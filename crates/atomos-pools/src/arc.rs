@@ -5,23 +5,20 @@
 //! once the module is loaded and before any pool is created or imported.
 //!
 //! The build derives the ARC's share of the memory from what else the
-//! machine runs and writes it to [`SHARE`]; how much memory that is, only
-//! the machine knows. So the program works it out of the memory the kernel
-//! counts (`atomos_hardware::memory`) and writes OpenZFS's `zfs_arc_max`
-//! into the module's parameter, [`PARAMETER`], at run time: OpenZFS takes a
-//! new most there as it takes one at the module's load, and the ARC's
-//! target, `c_max` of its statistics, shows it -- the share of the memory
-//! in bytes, `memory * share / 100`, in whole numbers, as the claim
-//! `storage:arc` works it out on the machine. A number, written to the
-//! kernel: nothing a shell or kmod reads in between.
+//! machine runs and writes it to
+//! [`ARC_SHARE`](atomos_hardware::memory::ARC_SHARE); how much memory that
+//! is, only the machine knows. So the program works it out of the memory
+//! the kernel counts (`atomos_hardware::memory`) and writes OpenZFS's
+//! `zfs_arc_max` into the module's parameter, [`PARAMETER`], at run time:
+//! OpenZFS takes a new most there as it takes one at the module's load,
+//! and the ARC's target, `c_max` of its statistics, shows it -- the share
+//! of the memory in bytes, `memory * share / 100`, in whole numbers, as the
+//! claim `storage:arc` works it out on the machine. A number, written to
+//! the kernel: nothing a shell or kmod reads in between.
 
 use std::path::{Path, PathBuf};
 
 use atomos_hardware::memory::{Share, Unshared};
-
-/// Where the image carries the ARC's share: a line of comment or a number
-/// from 1 to 100, the one number the file holds.
-pub const SHARE: &str = "/etc/atomos/zfs-arc-share";
 
 /// OpenZFS's parameter of the ARC's most, in bytes, which it takes at run
 /// time: a file of root's, which asks the writer no capability.

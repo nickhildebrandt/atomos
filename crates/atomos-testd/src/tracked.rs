@@ -7,21 +7,14 @@
 
 use std::path::Path;
 
+use atomos_test_world::said::{Connections, Tracked};
+
 /// Where the kernel says how full its connection table is, and how large.
 pub(crate) const NETFILTER: &str = "/proc/sys/net/netfilter";
 
-/// The connections the table holds, and the most it may.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Tracked {
-    /// `nf_conntrack_count`.
-    pub(crate) count: u64,
-    /// `nf_conntrack_max`.
-    pub(crate) most: u64,
-}
-
 /// The table as `netfilter` -- the kernel's `/proc/sys/net/netfilter` --
 /// says it: or why it does not.
-pub(crate) fn read(netfilter: &str) -> Result<Tracked, String> {
+pub(crate) fn read(netfilter: &str) -> Result<Connections, String> {
     let number = |name: &str| {
         let path = Path::new(netfilter).join(name);
         let written = std::fs::read_to_string(&path)
@@ -34,30 +27,27 @@ pub(crate) fn read(netfilter: &str) -> Result<Tracked, String> {
             )
         })
     };
-    Ok(Tracked {
+    Ok(Connections {
         count: number("nf_conntrack_count")?,
         most: number("nf_conntrack_max")?,
     })
 }
 
-/// The line that says `read`'s answer.
-pub(crate) fn said(read: Result<Tracked, String>) -> String {
-    format!("TESTD {}", words(read))
-}
-
-/// What the line says of `read`'s answer after `TESTD `: `tracked` and the
-/// two counts, or `tracked failed` and after a tab why -- the words the
-/// `network` read-out says it with too.
-pub(crate) fn words(read: Result<Tracked, String>) -> String {
+/// The line that says `read`'s answer: the two counts, or why the kernel
+/// did not say them ([`Tracked`]).
+pub(crate) fn said(read: Result<Connections, String>) -> String {
     match read {
-        Ok(Tracked { count, most }) => format!("tracked {count} {most}"),
-        Err(why) => format!("tracked failed\t{why}"),
+        Ok(connections) => Tracked::Counted(connections),
+        Err(why) => Tracked::Failed(why),
     }
+    .written()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Tracked, read, said};
+    use atomos_test_world::said::Connections;
+
+    use super::{read, said};
 
     #[test]
     fn the_table_is_said_as_how_full_and_how_large() {
@@ -67,7 +57,7 @@ mod tests {
         let at = netfilter.path().to_string_lossy().into_owned();
         assert_eq!(
             read(&at),
-            Ok(Tracked {
+            Ok(Connections {
                 count: 212,
                 most: 167_772
             })

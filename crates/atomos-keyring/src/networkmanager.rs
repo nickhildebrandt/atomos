@@ -53,9 +53,9 @@ use atomos_journal::message::keyring::{
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_settings::secrets::Table;
 use atomos_vault::Vault;
 
-use crate::secrets::Table;
 
 /// NetworkManager's name on the bus.
 const NETWORK_MANAGER: &str = "org.freedesktop.NetworkManager";
@@ -663,10 +663,10 @@ mod tests {
     use atomos_dbus::specified::{BUS, BUS_PATH};
     use atomos_dbus::value;
     use atomos_secret::SecretBox;
+    use atomos_settings::secrets::Table;
     use atomos_vault::Vault;
 
     use super::{Agent, NETWORK_MANAGER, Refusal};
-    use crate::secrets::Table;
 
     /// Requirement: decision 0032 -- the keyring registers with each
     /// NetworkManager once, and again whenever another holds its name.

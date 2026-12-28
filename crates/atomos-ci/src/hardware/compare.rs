@@ -524,7 +524,8 @@ pub enum Unread {
     },
 }
 
-/// The rows of the trend file `path`; blank lines are none.
+/// The rows of the trend file `path`, read by the trend's one reader
+/// ([`super::record::trend_rows`]); blank lines are none.
 ///
 /// # Errors
 ///
@@ -534,17 +535,11 @@ pub fn rows(path: &Path) -> Result<Vec<Row>, Unread> {
         path: path.to_owned(),
         source,
     })?;
-    text.lines()
-        .enumerate()
-        .filter(|(_, line)| !line.trim().is_empty())
-        .map(|(index, line)| {
-            atomos_json::from_str(line).map_err(|source| Unread::Row {
-                path: path.to_owned(),
-                line: index + 1,
-                source: crate::json::Unparsed::of(&source),
-            })
-        })
-        .collect()
+    super::record::trend_rows(&text).map_err(|unrowed| Unread::Row {
+        path: path.to_owned(),
+        line: unrowed.line,
+        source: unrowed.source,
+    })
 }
 
 /// The status of a comparison a trend of could not be read: `EX_IOERR`.

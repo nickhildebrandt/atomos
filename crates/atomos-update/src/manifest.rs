@@ -59,7 +59,7 @@
 //! machines, show as such (see [`crate::judged`]); and what the version carries that decides
 //! whom its machine trusts and how it brakes ([`Declared`]): the
 //! administrators, a line each as the image lists them
-//! ([`crate::administrators::line`]), whose signature the machine takes once
+//! ([`Administrator::line`]), whose signature the machine takes once
 //! it runs the version; the recovery key's public half, where the project
 //! has one, which may give any approval alone; and the velocity brake's
 //! limits, a line for each class ([`atomos_brake::limits::Limits::line`]);
@@ -479,7 +479,7 @@ fn declared(lines: &[&str], first: usize) -> Result<(Declared, usize), Error> {
 /// writes it -- the administrators, one at least; the recovery key, where
 /// there is one; the brake's limits, every class in the catalogue's order --
 /// and nothing after it: what a build records of its image
-/// (`atomos_engine::manifest::declaration`), which `atomos publish`
+/// (`atomos_engine::recorded::Head::declaration`), which `atomos publish`
 /// declares in the manifest of that version.
 ///
 /// # Errors

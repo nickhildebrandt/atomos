@@ -44,18 +44,16 @@ pub struct Declaration<'a> {
 
 impl Declaration<'_> {
     /// Its lines, in their one way of being written: `administrator <name>
-    /// <made> <expires> <key>` for each administrator in order, `recovery
-    /// <key>` where there is one, `brake <class> ...` for every class, and
-    /// `entry <kind> <name>` for each entry kept, in their one order.
+    /// <made> <expires> <key>` for each administrator in order -- the
+    /// administrator as [`Administrator::line`] writes them, as the image
+    /// lists them too -- `recovery <key>` where there is one, `brake <class>
+    /// ...` for every class, and `entry <kind> <name>` for each entry kept,
+    /// in their one order.
     #[must_use]
     pub fn lines(&self) -> String {
         let mut text = String::new();
         for administrator in self.administrators {
-            let _ = writeln!(
-                text,
-                "administrator {} {} {} {}",
-                administrator.name, administrator.created, administrator.expires, administrator.key
-            );
+            let _ = writeln!(text, "administrator {}", administrator.line());
         }
         if let Some(recovery) = self.recovery {
             let _ = writeln!(text, "recovery {recovery}");

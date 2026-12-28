@@ -67,9 +67,9 @@ use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{self, Kept, MARKS, Place};
 use atomos_keyring::periods::Periods;
-use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::{PROCESSES, VAULT, early, give, issue, keep, networkmanager, sealed, watch};
 use atomos_secret::SecretBox;
+use atomos_settings::secrets::{self, TABLE};
 use atomos_vault::CREDENTIAL_TABLES as TABLES;
 use atomos_vault::Vault;
 

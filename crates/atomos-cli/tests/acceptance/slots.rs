@@ -704,8 +704,11 @@ fn version_built_braked(
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
-    let version = atomos_engine::manifest::version(&record)
-        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let version = atomos_engine::recorded::Head::read(&record)
+        .unwrap_or_else(|unread| panic!("a build's record, {}: {record}", unread.why))
+        .version()
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"))
+        .to_owned();
     (image, version)
 }
 
@@ -1056,7 +1059,11 @@ fn as_published((slotted, at): (&Slotted, &Path)) -> PathBuf {
     let manifest = Manifest {
         project: project.to_owned(),
         machine: machine.to_owned(),
-        version: atomos_engine::manifest::version(&text).expect("a record that names its version"),
+        version: atomos_engine::recorded::Head::read(&text)
+            .expect("a build's record")
+            .version()
+            .expect("a record that names its version")
+            .to_owned(),
         requires: None,
         root_hash: atomos_update::release::root_hash(&uki)
             .expect("the UKI's command line names its root hash"),

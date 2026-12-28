@@ -20,6 +20,7 @@ use anyhow::Error;
 use atomos_output::{Output, Summary};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::said::{Act, Full};
 
 use super::failing_over;
 use super::impairment::{Conditions, Impairment};
@@ -643,9 +644,9 @@ const WHOLE_AGAIN: Duration =
 /// Where the daemon says it is not, or says nothing in time.
 fn whole_again(image: &mut dyn Asked) -> Result<(), Error> {
     let answer = image.told("quorum", WHOLE_AGAIN, &|line| {
-        report::done(line, "quorum", "whole").is_some()
+        report::done(line, Act::Quorum, "whole").is_some()
     })?;
-    match report::done(&answer, "quorum", "whole") {
+    match report::done(&answer, Act::Quorum, "whole") {
         Some(Err(why)) => {
             anyhow::bail!("its cluster's quorum was not whole again once the member went on: {why}")
         }
@@ -736,7 +737,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
     // after a reset or a reboot -- each ending in its summary.
     let said = image.until("every claim answered again", RECOVERING, |said| {
         said.get(from..)
-            .is_some_and(|since| report::summed_up(since, "TESTD "))
+            .is_some_and(|since| report::summed_up(since, Speaker::Machine))
     })?;
     if what != Disturbance::Cables {
         image.reboots_in_place(false)?;
@@ -790,7 +791,7 @@ fn asked_across(
     prober.tell("ask")?;
     let said = prober.until(&format!("the prober's round {when}"), patience, &|said| {
         said.get(from..)
-            .is_some_and(|since| report::summed_up(since, "TESTD probed "))
+            .is_some_and(|since| report::summed_up(since, Speaker::Prober))
     })?;
     let mut round = said.get(from..).unwrap_or_default().to_owned();
     for id in tests {
@@ -892,7 +893,7 @@ fn asked_beside(
     let across = asked_across(prober, dialled, tests, (when, patience))?;
     let said = image.until(&format!("every claim answered {when}"), patience, &|said| {
         said.get(from..)
-            .is_some_and(|since| report::summed_up(since, "TESTD "))
+            .is_some_and(|since| report::summed_up(since, Speaker::Machine))
     })?;
     let mut both = said.get(from..).unwrap_or_default().to_owned();
     both.push_str(&across);
@@ -929,7 +930,7 @@ fn filled(
     from: usize,
     held: &BTreeMap<String, String>,
 ) -> Result<String, Error> {
-    let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
+    let line = image.told("full", FILLED, |line| Full::read(line) == Some(Full::Done))?;
     let said = image.said()?;
     each_filled(said.get(from..).unwrap_or(&line), &pools_of(held))
 }
@@ -952,29 +953,27 @@ const ROOM_CLAIM: &str = "storage:room/";
 /// after a tab. And each of `pools` among them: a pool the daemon said
 /// nothing of was never full.
 fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
-    let said: Vec<&str> = since
-        .lines()
-        .filter_map(|line| line.split_once("TESTD full ").map(|(_, after)| after))
-        .filter(|after| *after != "done")
-        .collect();
-    let unfilled: Vec<&str> = said
+    let said: Vec<Full> = since.lines().filter_map(Full::read).collect();
+    let unfilled: Vec<String> = said
         .iter()
-        .copied()
-        .filter(|after| after.contains('\t'))
+        .filter_map(|full| match full {
+            Full::Unfilled { place, why } => Some(format!("{place}: {why}")),
+            Full::Filled { .. } | Full::Done => None,
+        })
         .collect();
     if !unfilled.is_empty() {
         anyhow::bail!(
             "a place it writes to was not filled, or not seen full: {}",
-            unfilled.join("; ").replace('\t', ": ")
+            unfilled.join("; ")
         );
     }
     // Each once, though the console may carry a line twice: as the daemon
     // said it, and as the journal gives it back.
     let mut places: Vec<&str> = Vec::new();
-    for place in said
-        .iter()
-        .filter_map(|after| after.rsplit_once(' ').map(|(place, _)| place))
-    {
+    for place in said.iter().filter_map(|full| match full {
+        Full::Filled { place, .. } => Some(place.as_str()),
+        Full::Unfilled { .. } | Full::Done => None,
+    }) {
         if !places.contains(&place) {
             places.push(place);
         }
@@ -1009,20 +1008,20 @@ fn served_away(what: Disturbance, prober: Option<&mut Running>) -> Result<(), Er
     };
     let prober =
         prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
-    served(prober, "gone", service)?;
+    served(prober, Act::Gone, service)?;
     #[expect(clippy::disallowed_methods, reason = "the outage is this while")]
     std::thread::sleep(gone);
-    served(prober, "back", service)
+    served(prober, Act::Back, service)
 }
 
-/// What the prober serves of the world taken away, or given back: `word`
-/// is `gone` or `back`, `service` `dhcp` or `dns`.
-fn served(prober: &mut Running, word: &str, service: &str) -> Result<(), Error> {
-    let told = format!("TESTD probed {word} {service}");
+/// What the prober serves of the world taken away, or given back: `act`
+/// is [`Act::Gone`] or [`Act::Back`], `service` `dhcp` or `dns`.
+fn served(prober: &mut Running, act: Act, service: &str) -> Result<(), Error> {
+    let word = act.word();
     let line = prober.told(&format!("{word} {service}"), A_TEST, |line| {
-        line.contains(&told)
+        report::done(line, act, service).is_some()
     })?;
-    if let Some((_, why)) = line.split_once('\t') {
+    if let Some(Err(why)) = report::done(&line, act, service) {
         anyhow::bail!("the prober could not do {word} {service}: {why}");
     }
     Ok(())
@@ -1032,19 +1031,10 @@ fn served(prober: &mut Running, word: &str, service: &str) -> Result<(), Error> 
 /// or put back on it.
 fn aired(image: &mut Running, on: bool) -> Result<(), Error> {
     let word = if on { "on" } else { "off" };
-    let told = format!("TESTD air {word}");
-    // Where the console has it, after the journal's stamp: the whole of it,
-    // or with why after a tab.
-    let after = |line: &str| {
-        line.split_once(&told)
-            .map(|(_, after)| after.to_owned())
-            .filter(|after| after.is_empty() || after.starts_with('\t'))
-    };
-    let line = image.told(&format!("air {word}"), A_TEST, |line| after(line).is_some())?;
-    if let Some(why) = after(&line)
-        .as_deref()
-        .and_then(|after| after.strip_prefix('\t'))
-    {
+    let line = image.told(&format!("air {word}"), A_TEST, |line| {
+        report::done(line, Act::Air, word).is_some()
+    })?;
+    if let Some(Err(why)) = report::done(&line, Act::Air, word) {
         anyhow::bail!("its access points could not be put {word} the air: {why}");
     }
     Ok(())
@@ -1144,11 +1134,11 @@ fn told_where(prober: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) -> Resu
             }
         };
         let Some(at) = at else { continue };
-        let told = format!("TESTD probed at {network} {at}");
-        let line = prober.told(&format!("at {network} {at}"), A_TEST, &|line| {
-            line.contains(&told)
+        let subject = format!("{network} {at}");
+        let line = prober.told(&format!("at {subject}"), A_TEST, &|line| {
+            report::done(line, Act::At, &subject).is_some()
         })?;
-        if let Some((_, why)) = line.split_once('\t') {
+        if let Some(Err(why)) = report::done(&line, Act::At, &subject) {
             anyhow::bail!("the prober could not follow the machine to {at} on {network}: {why}");
         }
     }
@@ -2089,7 +2079,7 @@ pub(super) mod tests {
              TESTD elsewhere ssh:closed/lan [ssh:-]\tasked from a network\n\
              TESTD elsewhere tests:quick [tests.latency:3]\tasked from a network\n\
              TESTD failed system:locale [locale:4]\tC\n\
-             TESTD summary 1 answered, 1 failed, 2 elsewhere, 0 unbuilt\n",
+             TESTD summary 1 answered, 1 failed, 2 elsewhere, 0 unbuilt, 0 unjudged\n",
             "TESTD probed ok ssh:closed/lan [ssh:-]\n\
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n",
@@ -2110,7 +2100,7 @@ pub(super) mod tests {
              TESTD elsewhere ssh:closed/lan [networks.role:9]\tfrom a network\n\
              TESTD elsewhere tests:quick [tests.latency:3]\tfrom a network\n\
              TESTD elsewhere tests:page [tests.http:7]\tfrom a network\n\
-             TESTD summary 1 answered, 0 failed, 3 elsewhere, 0 unbuilt\n",
+             TESTD summary 1 answered, 0 failed, 3 elsewhere, 0 unbuilt, 0 unjudged\n",
             "TESTD probed ok ssh:closed/lan [networks.role:9]\n\
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n\
@@ -2136,8 +2126,10 @@ pub(super) mod tests {
         let claims = "tests:quick\tL4\ttests.latency:3\tlatency\tlan\tlan\ttcp/53\t100\n";
         let mut image = Scripted::saying(&[
             // Meanwhile its own claim fails; again it holds.
-            "TESTD failed dns:asks/lan [networks.role:4]\tno answer\nTESTD summary 0\n",
-            "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary 1\n",
+            "TESTD failed dns:asks/lan [networks.role:4]\tno answer\n\
+             TESTD summary 0 answered, 1 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n",
+            "TESTD ok dns:asks/lan [networks.role:4]\n\
+             TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n",
         ]);
         let mut prober = Scripted::saying(&[
             "TESTD probed ok ssh:closed/lan [networks.role:9]\n\

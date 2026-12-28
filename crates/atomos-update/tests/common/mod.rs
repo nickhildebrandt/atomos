@@ -15,7 +15,6 @@
 )]
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::io::Write as _;
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
@@ -829,8 +828,9 @@ impl Machine {
         self.write(
             atomos_update::administrators::FILE,
             format!(
-                "# Written by atomos.\n{}\n",
-                atomos_update::administrators::line(&administrators(&self.key)[0])
+                "# Written by atomos.\n{}",
+                atomos_update::administrators::written(&administrators(&self.key))
+                    .expect("written")
             ),
         );
         // The velocity brake's limits, as the build wrote them: the
@@ -959,21 +959,12 @@ impl Machine {
     /// and how it brakes, `declared`, as the build writes it -- and the
     /// digest of it its `os-release` carries.
     pub(crate) fn trusts(&self, declared: &Declared) {
-        let listed =
-            declared
-                .administrators
-                .iter()
-                .fold(String::new(), |mut listed, administrator| {
-                    let _ = writeln!(
-                        listed,
-                        "{}",
-                        atomos_update::administrators::line(administrator)
-                    );
-                    listed
-                });
         self.write(
             atomos_update::administrators::FILE,
-            format!("# Written by atomos.\n{listed}"),
+            format!(
+                "# Written by atomos.\n{}",
+                atomos_update::administrators::written(&declared.administrators).expect("written")
+            ),
         );
         let recovery = self.path(atomos_update::administrators::RECOVERY);
         match &declared.recovery {

@@ -13,7 +13,7 @@
 
 use std::time::Duration;
 
-use atomos_test_world::escape;
+use atomos_test_world::network_state::{Probed, Stood, Subject};
 
 use crate::answer::output_within;
 
@@ -21,43 +21,50 @@ use crate::answer::output_within;
 /// in milliseconds.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// What the prober holds in each of `namespaces`, a line each: `TESTD probed
-/// network namespaces` and after a tab each namespace `ip netns list` names,
-/// then for each of `namespaces`, `TESTD probed network <namespace> <part>`
-/// and after a tab each line of the part -- `links`, `addresses`, `routes`,
-/// `neighbours`, `listening` -- escaped as a field is, or `failed` after the
-/// part and after a tab why it could not be read. `run` runs a command and
-/// says what it printed, or why it did not.
+/// What the prober holds in each of `namespaces`, a line each
+/// ([`atomos_test_world::network_state::Probed`]): each namespace `ip netns
+/// list` names, then for each of `namespaces` each line of each part --
+/// `links`, `addresses`, `routes`, `neighbours`, `listening` -- or why it
+/// could not be read. `run` runs a command and says what it printed, or why
+/// it did not.
 pub(super) fn said<'n>(
     namespaces: impl IntoIterator<Item = &'n str>,
     run: impl Fn(&[&str]) -> Result<String, String>,
 ) -> Vec<String> {
     let mut said = Vec::new();
-    let mut part = |named: &str, argv: &[&str]| match run(argv) {
-        Ok(printed) => said.extend(
-            printed
-                .lines()
-                .map(|line| format!("TESTD probed network {named}\t{}", escape(line))),
-        ),
-        Err(why) => said.push(format!(
-            "TESTD probed network {named} failed\t{}",
-            escape(&why)
-        )),
+    let mut part = |subject: Subject, argv: &[&str]| match run(argv) {
+        Ok(printed) => said.extend(printed.lines().map(|line| {
+            Probed::Printed {
+                subject: subject.clone(),
+                line: line.to_owned(),
+            }
+            .written()
+        })),
+        Err(why) => said.push(Probed::Failed { subject, why }.written()),
     };
-    part("namespaces", &["ip", "netns", "list"]);
+    part(Subject::Namespaces, &["ip", "netns", "list"]);
     for namespace in namespaces {
-        let parts: [(&str, &[&str]); 5] = [
-            ("links", &["ip", "-n", namespace, "-s", "link", "show"]),
-            ("addresses", &["ip", "-n", namespace, "-br", "addr", "show"]),
-            ("routes", &["ip", "-n", namespace, "route", "show"]),
-            ("neighbours", &["ip", "-n", namespace, "neigh", "show"]),
+        let parts: [(Stood, &[&str]); 5] = [
+            (Stood::Links, &["ip", "-n", namespace, "-s", "link", "show"]),
             (
-                "listening",
+                Stood::Addresses,
+                &["ip", "-n", namespace, "-br", "addr", "show"],
+            ),
+            (Stood::Routes, &["ip", "-n", namespace, "route", "show"]),
+            (Stood::Neighbours, &["ip", "-n", namespace, "neigh", "show"]),
+            (
+                Stood::Listening,
                 &["ss", "-N", namespace, "-H", "-l", "-n", "-t", "-u"],
             ),
         ];
-        for (named, argv) in parts {
-            part(&format!("{namespace} {named}"), argv);
+        for (part_of, argv) in parts {
+            part(
+                Subject::Namespace {
+                    name: namespace.to_owned(),
+                    part: part_of,
+                },
+                argv,
+            );
         }
     }
     said
