@@ -912,6 +912,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-hardware",
+ "atomos-image-names",
  "atomos-journal",
  "atomos-json",
  "atomos-kiosk-options",
@@ -950,6 +951,7 @@ name = "atomos-compositor-interface"
 version = "0.1.0"
 dependencies = [
  "atomos-json",
+ "atomos-namespace",
  "atomos-testkit",
  "proptest",
  "serde",
@@ -2020,6 +2022,7 @@ dependencies = [
  "atomos-peer",
  "atomos-programs",
  "atomos-secret",
+ "atomos-session-driver",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4089,6 +4092,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-session-driver"
+version = "0.1.0"
+dependencies = [
+ "atomos-compositor-interface",
+ "atomos-json",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-varlink",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-session-manager"
 version = "0.1.0"
 dependencies = [
@@ -4564,6 +4581,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-code-coverage",
+ "atomos-compositor-interface",
  "atomos-config",
  "atomos-confinement",
  "atomos-crc",
@@ -4600,8 +4618,10 @@ dependencies = [
  "atomos-objects",
  "atomos-pdf-font",
  "atomos-peer",
+ "atomos-programs",
  "atomos-reflect",
  "atomos-secret",
+ "atomos-session-driver",
  "atomos-signer",
  "atomos-syscall",
  "atomos-syscall-process",

@@ -92,7 +92,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-crc` | the one CRC-32 and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs are hashed by (amendment of 2026-12-26) | nothing |
 | `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants | `jiff` |
 | `atomos-xml` | the one XML reader, by which the repository's rules read the XML files they hold, the settings' and the search's | `atomos-text-location`; `quick-xml`, `thiserror` |
-| `atomos-compositor-interface` | the compositor's frame records ([decision 0225](0225-the-fluidity-harness.md)), which the fluidity harness reads | `atomos-json`; `serde`, `thiserror` |
+| `atomos-compositor-interface` | the compositor's frame records ([decision 0225](0225-the-fluidity-harness.md)), which the fluidity harness reads, and its observation's events and Varlink names (amendment of 2026-12-28, block sessionroad) | `atomos-json`, `atomos-namespace`; `serde`, `thiserror` |
 | `atomos-text-location` | where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1) | nothing |
 | `atomos-catalogue` | the shape of the catalogue of findings and the one severity ([decision 0154](0154-one-taxonomy-of-findings.md)), which `atomos-output` says every finding as an entry of | nothing |
 | `atomos-terminal-text` | text as a terminal shows it, escaped so that what others wrote cannot drive it, by which `atomos-output` writes | nothing |
@@ -873,3 +873,14 @@ every caller names them in `atomos-syscall-process`, and a crate whose
 tests lower a limit depends on it. The count of `unsafe` sites under the
 `raw` modules does not change: one call and one `Zeroable` moved, none
 added.
+
+## Amendment of 2026-12-28: the compositor's observation in its interface's leaf (M22.709, block sessionroad)
+
+`atomos-compositor-interface` holds the compositor's observation's events
+beside its frame records (the session road, D-20261227-1526-4): one
+writer, the compositor's, and one reader, the session driver's. Its
+interface's name and its socket are atomos's own, built from the one
+namespace (decision 0319), so the leaf links `atomos-namespace`, a leaf of
+nothing that the table already holds for the table of programs. The
+driver links it through `atomos-frametrace` as before, and nothing of the
+product comes with it: the closure grows by no crate.

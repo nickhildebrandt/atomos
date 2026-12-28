@@ -70,6 +70,11 @@ mod made_up;
 // the pointer moved on a cursor plane without a frame (0289).
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
+// The session road: an app opened as a person opens it, by its name typed
+// into the overview on a virtual keyboard, and told by the compositor's
+// observation to the test image's daemon alone (D-20261227-1526-4).
+#[path = "qemu/session_road.rs"]
+mod session_road;
 
 // The project's SSH host certificates: a machine taken by its certificate,
 // re-keyed too, and refused foreign or revoked (decision 0268).
