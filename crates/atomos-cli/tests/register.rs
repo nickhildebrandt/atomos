@@ -29,6 +29,7 @@ use atomos_register::act::{Act, ActId, Body, Kind};
 use atomos_register::identity::{Id, Subject};
 use atomos_register::kept::{self, Kept, Read};
 use atomos_register::standing::Standing;
+use atomos_syscall_process::replacement::{self, Existing, Name};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{Day, PublicKey, RecoveryKey};
 
@@ -765,15 +766,19 @@ fn a_machine_is_admitted_by_what_identifies_it_and_refused_by_what_does_not() {
 #[test]
 fn an_infrastructure_machine_placed_at_no_site_is_locked_with_nothing_said_beside_it() {
     let at = administered_project("no-site", "");
-    // A project's directory nobody may write: the checkpoint key's seed
-    // cannot be kept, and the register is not begun.
+    // A project's directory nobody may write, its keys' directory, where
+    // the vault's lock is taken, there: the checkpoint key's seed cannot be
+    // kept, and the register is not begun.
     let mode = |bits| std::fs::Permissions::from_mode(bits);
     identity(&at, "gw");
+    let keys = at.join("atomos.project.keys");
+    std::fs::create_dir_all(&keys).expect("made");
+    std::fs::set_permissions(&keys, mode(0o700)).expect("its own");
     std::fs::set_permissions(&*at, mode(0o555)).expect("read-only");
     let (ok, said) = admit_machine(&at, "gw", "infrastructure");
     std::fs::set_permissions(&*at, mode(0o755)).expect("writable");
     assert!(
-        !ok && said.contains("keeping register_checkpoint in"),
+        !ok && said.contains("keeping register_checkpoint_begun in"),
         "{said}"
     );
     assert!(!at.join("atomos.project.register").exists());
@@ -824,10 +829,15 @@ fn a_register_whose_verifier_is_gone_or_another_s_is_read_by_nobody() {
     let file = root.join("verifier");
     let kept = std::fs::read_to_string(&file).expect("the verifier");
 
-    // Gone, or no key: the register does not read, and nothing is decided.
+    // Gone: the register the vault proves begun is lost. No key: it does not
+    // read. Nothing is decided either way.
     std::fs::remove_file(&file).expect("taken away");
     let (ok, said) = decided(&at, "lock", "laptop");
-    assert!(!ok && said.contains("the register's verifier"), "{said}");
+    assert!(
+        !ok && said.contains("the admission register of office is lost: ")
+            && said.contains("atomos.project.register holds no verifier"),
+        "{said}"
+    );
     std::fs::write(&file, "no key\n").expect("written");
     let (ok, said) = decided(&at, "lock", "laptop");
     assert!(!ok && said.contains("is no verifier key"), "{said}");
@@ -1258,4 +1268,464 @@ fn the_velocity_brake_refuses_a_list_act_before_the_file_is_written() {
     assert_eq!(files(&at), before);
     assert_eq!(register(&at).entries.len(), entries);
     assert!(!at.join("atomos.project.register/pending").exists());
+}
+
+/// The names of the entries of the project's vault in `at`, read in the
+/// clear, as a push reads them.
+fn vault_names(at: &Path) -> Vec<String> {
+    let written = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    atomos_vault::project::read(&written)
+        .expect("a vault")
+        .names()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The seed the project's vault in `at` keeps as `entry`, opened with the
+/// administrator's key.
+fn seed(at: &Path, entry: &str) -> [u8; 32] {
+    let vault = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    let ada = opened(&common::administrator_key(at));
+    let open = atomos_vault::project::Vault::open(&vault, &ada).expect("it opens");
+    let held = open.get(entry).expect("the seed");
+    held.expose_secret().try_into().expect("32 bytes")
+}
+
+/// Whether `said` is the refusal of the register of `office` lost: its
+/// directory, `atomos.project.register`, `what`.
+fn lost(said: &str, what: &str) -> bool {
+    said.contains("the admission register of office is lost: ")
+        && said.contains(&format!(
+            "atomos.project.register {what}, and the project's vault "
+        ))
+        && said.contains("keeps register_checkpoint, so a register was begun")
+        && said.contains("Until it is put back, nothing is pushed to any machine")
+        && said.contains("No command begins a new register in its place")
+}
+
+/// Verifies: D-20261225-0413-3, 0379. Technique: state-transition. Oracle:
+/// specification.
+///
+/// A machine locked, wiped or revoked, and the register's directory taken
+/// away: every act refused with exit 1 -- the one that would end its
+/// standing, its rehearsal, an admission -- saying the register lost, and
+/// nothing begun in its place; put back whole: the machine stands as the
+/// register left it, and its standing is ended as before.
+#[test]
+fn a_register_taken_away_refuses_every_act_until_it_is_put_back_as_it_left_its_machines() {
+    for (decided_first, standing, ended) in [
+        (&["lock"][..], Standing::Locked, &["unlock"][..]),
+        (
+            &["lock", "wipe"][..],
+            Standing::Wiped,
+            &["revoke", "lift"][..],
+        ),
+        (&["revoke"][..], Standing::Revoked, &["lift"][..]),
+    ] {
+        let at = administered_project(&format!("lost-{}", standing.word()), "");
+        let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+        assert!(ok, "{said}");
+        for verb in decided_first {
+            let (ok, said) = decided(&at, verb, "laptop");
+            assert!(ok, "{said}");
+        }
+        let root = at.join("atomos.project.register");
+        let aside = at.join("register-aside");
+        replacement::moved(Name::path(&root), Name::path(&aside), Existing::Refused)
+            .expect("taken away");
+        let gw = identity(&at, "gw");
+        for arguments in [
+            vec!["device", ended[0], "laptop"],
+            vec!["device", ended[0], "-n", "laptop"],
+            vec!["device", "admit", "gw", "--identity", gw.as_str()],
+        ] {
+            let (code, said) = common::exited_as(
+                &at,
+                &common::administrator_key(&at),
+                arguments.as_slice(),
+                &[PHRASE],
+            );
+            assert_eq!(code, Some(1), "{arguments:?}: {said}");
+            assert!(lost(&said, "is not there"), "{arguments:?}: {said}");
+            assert!(!root.exists(), "{arguments:?}");
+        }
+        assert!(vault_names(&at).contains(&"register_checkpoint".to_owned()));
+
+        replacement::moved(Name::path(&aside), Name::path(&root), Existing::Refused)
+            .expect("put back");
+        assert_eq!(standing_of(&at, "laptop"), standing);
+        for verb in ended {
+            let (ok, said) = decided(&at, verb, "laptop");
+            assert!(ok, "{said}");
+        }
+        assert_eq!(standing_of(&at, "laptop"), Standing::Admitted);
+    }
+}
+
+/// Verifies: D-20261225-0413-3, 0379. Technique: decision-table. Oracle:
+/// specification.
+///
+/// What the project holds tells a register never begun from one lost,
+/// never the directory alone: no seed and no directory, an act finds no
+/// machine and makes nothing; the seed and no log, the register lost; a
+/// register the vault keeps no seed for -- a vault of before it -- read,
+/// and written by nobody until the vault that keeps its seed is back: each
+/// act refused before anything is asked, its rehearsal too.
+#[test]
+fn a_register_is_told_lost_from_never_begun_by_the_vault_s_seed() {
+    let at = administered_project("seeded", "");
+    let root = at.join("atomos.project.register");
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(
+        !ok && said.contains("admits no machine named laptop"),
+        "{said}"
+    );
+    assert!(!root.exists());
+    assert!(
+        !vault_names(&at)
+            .iter()
+            .any(|name| name.starts_with("register_checkpoint"))
+    );
+    let vault = at.join("atomos.project.vault");
+    let unseeded_vault = std::fs::read(&vault).expect("the vault of before its seed");
+    // No seed, and a directory of a verifier and no log, or of a log and no
+    // verifier: begun with another vault, no act on it, nor one begun.
+    let other = key::Composite::new(
+        &atomos_register::checkpoint::origin("office"),
+        &atomos_secret::Key::new(Box::new([9; 32])),
+    )
+    .expect("a key");
+    let others = key::Verifier::of(&other).expect("its verifier").write();
+    std::fs::create_dir(&root).expect("made");
+    std::fs::write(root.join("verifier"), format!("{others}\n")).expect("written");
+    let unseeded = |said: &str| {
+        said.contains("holds a register the project's vault ")
+            && said.contains("keeps no register_checkpoint for: it was begun with another vault")
+    };
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(!ok && unseeded(&said), "{said}");
+    assert!(!root.join("checkpoint").exists());
+    std::fs::remove_file(root.join("verifier")).expect("taken away");
+    drop(Kept::open(&root, other, "office").expect("a log"));
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(!ok && unseeded(&said), "{said}");
+    std::fs::remove_dir_all(&root).expect("taken away");
+    assert!(
+        !vault_names(&at)
+            .iter()
+            .any(|name| name.starts_with("register_checkpoint"))
+    );
+
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    // Its log's head taken away: lost.
+    let head = root.join("checkpoint");
+    let kept_head = std::fs::read(&head).expect("the head");
+    std::fs::remove_file(&head).expect("taken away");
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(!ok && lost(&said, "holds no log"), "{said}");
+    std::fs::write(&head, kept_head).expect("put back");
+
+    // The vault of before its seed: the register reads, and no act is
+    // logged in it.
+    let sealed = put_back(&vault, &unseeded_vault);
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(!ok && unseeded(&said), "{said}");
+    // Its rehearsal too, before the passphrase is asked.
+    let (ok, said) = run(&at, &["device", "lock", "-n", "laptop"], &[]);
+    assert!(!ok && unseeded(&said), "{said}");
+    assert_eq!(standing_of(&at, "laptop"), Standing::Admitted);
+
+    // The seed beside the seed of one being begun -- begun all the same,
+    // so the register taken away is lost -- is register.rs's own test
+    // (`the_seed_beside_a_begun_one_is_a_register_begun`): no command
+    // writes such a vault, and a test lays one only through the vault's
+    // guard.
+    std::fs::write(&vault, sealed).expect("written back");
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(ok, "{said}");
+    assert_eq!(standing_of(&at, "laptop"), Standing::Locked);
+}
+
+/// The bytes of the project's file, its vault and the administrator's key
+/// in `at`: what a refused command leaves as it was.
+fn administered_files(at: &Path) -> Vec<Vec<u8>> {
+    [
+        "atomos.project.yaml",
+        "atomos.project.vault",
+        ".administrator/id_atomos",
+    ]
+    .iter()
+    .map(|file| std::fs::read(at.join(file)).expect("read"))
+    .collect()
+}
+
+/// The project's vault `vault` put back as `before` held it -- a vault
+/// from before the register's first act, copied whole as a person would
+/// restore one, never sealed here. What it held, to write it back with.
+fn put_back(vault: &Path, before: &[u8]) -> Vec<u8> {
+    let sealed = std::fs::read(vault).expect("the vault");
+    std::fs::write(vault, before).expect("put back");
+    sealed
+}
+
+/// Verifies: D-20261225-0413-3. Technique: state-transition. Oracle:
+/// specification.
+///
+/// A renewal of the administrator's key where the register is lost, or
+/// where the vault keeps no seed for the register there -- one that lists
+/// the key it renews -- is refused before the passphrase is asked (none is
+/// typed) and before anything is written: the key, the vault and the
+/// project's file as they were, as the register could not log it; and at
+/// once, never waiting for the vault's lock the renewal holds -- within
+/// the run's own bound ([`run`]), below that wait. With the
+/// register and the vault put back, it renews the key and logs it.
+#[test]
+fn a_renewal_is_refused_before_anything_is_asked_while_the_register_takes_no_act() {
+    let at = administered_project("renewal-lost", "");
+    let vault = at.join("atomos.project.vault");
+    let unseeded_vault = std::fs::read(&vault).expect("the vault of before its seed");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let root = at.join("atomos.project.register");
+    let aside = at.join("register-aside");
+    replacement::moved(Name::path(&root), Name::path(&aside), Existing::Refused)
+        .expect("taken away");
+    let before = administered_files(&at);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[]);
+    assert!(!ok && lost(&said, "is not there"), "{said}");
+    assert!(before == administered_files(&at), "a file was written");
+    assert!(!root.exists());
+    replacement::moved(Name::path(&aside), Name::path(&root), Existing::Refused).expect("put back");
+
+    let sealed = put_back(&vault, &unseeded_vault);
+    let before = administered_files(&at);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[]);
+    assert!(
+        !ok && said.contains("keeps no register_checkpoint for: it was begun with another vault"),
+        "{said}"
+    );
+    assert!(before == administered_files(&at), "a file was written");
+    std::fs::write(&vault, sealed).expect("written back");
+
+    let entries = register(&at).entries.len();
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
+    assert!(ok, "{said}");
+    let read = register(&at);
+    assert_eq!(read.entries.len(), entries + 1);
+    assert_eq!(read.entries[entries].act.act.kind, Kind::Renewal);
+}
+
+/// Verifies: D-20261225-0413-3. Technique: state-transition. Oracle:
+/// specification.
+///
+/// Every command that may log in the register while it is lost --
+/// `atomos admin set`, its rehearsal, and `atomos admin remove`, `atomos
+/// key create recovery` and `atomos key rotate recovery` -- is refused
+/// before the passphrase is asked (none is typed) and before a word of a
+/// new recovery key is shown or its paper written, every file as it was;
+/// put back, the recovery key is made and logged.
+#[test]
+fn the_list_s_acts_and_the_recovery_key_are_refused_before_anything_is_asked_while_it_is_lost() {
+    let at = administered_project("list-lost", "");
+    let ben = appointed(&at, "ben", "lock");
+    assert!(ben.exists());
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let root = at.join("atomos.project.register");
+    let aside = at.join("register-aside");
+    let away = || {
+        replacement::moved(Name::path(&root), Name::path(&aside), Existing::Refused)
+            .expect("taken away");
+    };
+    let back = || {
+        replacement::moved(Name::path(&aside), Name::path(&root), Existing::Refused)
+            .expect("put back");
+    };
+    let refused = |arguments: &[&str]| {
+        let before = administered_files(&at);
+        let (code, said) = common::exited_as(&at, &common::administrator_key(&at), arguments, &[]);
+        assert_eq!(code, Some(1), "{arguments:?}: {said}");
+        assert!(lost(&said, "is not there"), "{arguments:?}: {said}");
+        assert!(
+            before == administered_files(&at),
+            "{arguments:?}: a file was written"
+        );
+        assert!(!root.exists(), "{arguments:?}");
+    };
+    let first = at.join("first.txt").display().to_string();
+    away();
+    refused(&["admin", "set", "ben", "--right=full"]);
+    refused(&["admin", "set", "ben", "--right=full", "--dry-run"]);
+    refused(&["admin", "remove", "ben"]);
+    refused(&["key", "create", "recovery", "--recovery-key-file", &first]);
+    assert!(!at.join("first.txt").exists());
+    back();
+
+    let (ok, said) = run(
+        &at,
+        &["key", "create", "recovery", "--recovery-key-file", &first],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("logs the recovery"), "{said}");
+    let second = at.join("second.txt").display().to_string();
+    away();
+    refused(&["key", "rotate", "recovery", "--recovery-key-file", &second]);
+    assert!(!at.join("second.txt").exists());
+    back();
+    assert_eq!(register(&at).register.recovery(), recovery(&at).as_ref());
+}
+
+/// Verifies: D-20261225-0413-3. Technique: specification-based. Oracle:
+/// the brief's item 5.
+///
+/// The manual page of `atomos device` says what a register lost is, that
+/// every push and act is refused, and the way back.
+#[test]
+fn the_device_manual_says_a_lost_register_refuses_every_push_and_act_and_the_way_back() {
+    let at = Workspace::new("register-manual");
+    let (ok, said) = run(&at, &["device", "--help"], &[]);
+    assert!(ok, "{said}");
+    let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    for part in [
+        "its verifier or its log is not there, the register is lost (D-20261225-0413-3)",
+        "Every push, to any machine, and every act of the register, its rehearsal too, is \
+         refused with exit 1 until the directory is put back whole from the newest copy the \
+         project keeps, its version control or another copy of it",
+        "a machine the register locked, wiped or revoked stays so, and no command begins a new \
+         register in its place",
+    ] {
+        assert!(said.contains(part), "{said}");
+    }
+}
+
+/// Verifies: D-20261225-0413-3. Technique: fault-injection. Oracle:
+/// specification.
+///
+/// A first write cut short at each step of its order -- the seed kept as
+/// begun and the directory not made (a link to nowhere in its place); the
+/// directory made and no head or verifier in it; the head signed and no
+/// verifier; the verifier kept and the seed not renamed -- is read as no
+/// register and finished by the next write with the seed it was begun
+/// with, never taken for a loss; begun and then taken away, it is lost.
+#[test]
+fn a_first_write_cut_short_is_finished_by_the_next_and_a_begun_register_taken_away_is_lost() {
+    let begun = |at: &Path| {
+        let names = vault_names(at);
+        (
+            names.contains(&"register_checkpoint_begun".to_owned()),
+            names.contains(&"register_checkpoint".to_owned()),
+        )
+    };
+    let no_register = |at: &Path| {
+        let (ok, said) = decided(at, "lock", "laptop");
+        assert!(
+            !ok && said.contains("admits no machine named laptop"),
+            "{said}"
+        );
+    };
+    for name in ["begun-made", "begun-headed"] {
+        let at = administered_project(name, "");
+        let root = at.join("atomos.project.register");
+        // Cut before the directory is made: a link to nowhere where it is
+        // to be, which a reader takes for nothing there and no directory
+        // can be made at.
+        std::os::unix::fs::symlink(at.join("nowhere"), &root).expect("a link");
+        let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+        assert!(!ok && said.contains("beginning the register in"), "{said}");
+        assert_eq!(begun(&at), (true, false));
+        std::fs::remove_file(&root).expect("out of the way");
+        no_register(&at);
+        let seeded = seed(&at, "register_checkpoint_begun");
+        if name == "begun-made" {
+            // Cut as the directory is made, before its head and verifier.
+            std::fs::create_dir(&root).expect("made");
+            no_register(&at);
+        } else {
+            // Cut after the head is signed, before the verifier is kept;
+            // then after it is kept, before the seed is renamed.
+            let signer = key::Composite::new(
+                &atomos_register::checkpoint::origin("office"),
+                &atomos_secret::Key::new(Box::new(seeded)),
+            )
+            .expect("the checkpoint key");
+            let verifier = key::Verifier::of(&signer).expect("its verifier").write();
+            drop(Kept::open(&root, signer, "office").expect("the head"));
+            no_register(&at);
+            std::fs::write(root.join("verifier"), format!("{verifier}\n")).expect("kept");
+            no_register(&at);
+        }
+        assert_eq!(begun(&at), (true, false));
+        let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+        assert!(ok && said.contains("is founded"), "{said}");
+        assert_eq!(begun(&at), (false, true));
+        assert_eq!(seed(&at, "register_checkpoint"), seeded);
+        assert_eq!(standing_of(&at, "laptop"), Standing::Admitted);
+        assert_eq!(register(&at).entries.len(), 2);
+
+        // Begun, and taken away: lost, and nothing begun again.
+        replacement::moved(
+            Name::path(&root),
+            Name::path(&at.join("register-aside")),
+            Existing::Refused,
+        )
+        .expect("taken away");
+        let (ok, said) = admit_machine(&at, "gw", "endpoint");
+        assert!(!ok && lost(&said, "is not there"), "{said}");
+        assert!(!root.exists());
+    }
+}
+
+/// Verifies: D-20261225-0413-3. Technique: partition. Oracle: the
+/// coordinator's ruling of 2026-12-29 on the register's entries in the
+/// project's vault.
+///
+/// The register's seed is deleted, renamed and overwritten by no vault
+/// command -- each refused before anything is asked, saying why and that
+/// no command ends or resets a register, the vault as it was -- while an
+/// ordinary entry is set, renamed and deleted as ever.
+#[test]
+fn the_vault_command_refuses_to_delete_rename_or_overwrite_the_register_s_seed() {
+    let at = administered_project("seed-kept", "");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let kept = |said: &str| {
+        said.contains(
+            "\"register_checkpoint\": atomos keeps this entry for the project's register; \
+             deleting it would make the register read as never begun",
+        ) && said.contains("No command ends or resets a register")
+    };
+    let vault = at.join("atomos.project.vault");
+    let before = std::fs::read(&vault).expect("the vault");
+    for arguments in [
+        &["vault", "delete", "register_checkpoint"][..],
+        &["vault", "rename", "register_checkpoint", "kept"][..],
+        &["vault", "rename", "kept", "register_checkpoint"][..],
+    ] {
+        let (ok, said) = run(&at, arguments, &[PHRASE]);
+        assert!(!ok && kept(&said), "{arguments:?}: {said}");
+    }
+    let (ok, said) = common::stored(&at, &["vault", "set", "register_checkpoint"], (PHRASE, "x"));
+    assert!(!ok && kept(&said), "overwritten: {said}");
+    assert!(
+        before == std::fs::read(&vault).expect("the vault"),
+        "the vault was written"
+    );
+
+    // An ordinary entry, as ever.
+    let (ok, said) = common::stored(&at, &["vault", "set", "isp"], (PHRASE, "hunter2"));
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &["vault", "rename", "isp", "uplink"], &[PHRASE]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &["vault", "delete", "uplink"], &[PHRASE]);
+    assert!(ok && said.contains("Entry deleted"), "{said}");
+    let names = vault_names(&at);
+    assert!(
+        names.contains(&"register_checkpoint".to_owned()),
+        "{names:?}"
+    );
+    assert!(
+        !names.iter().any(|name| name == "isp" || name == "uplink"),
+        "{names:?}"
+    );
 }
