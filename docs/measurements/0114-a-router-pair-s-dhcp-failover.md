@@ -168,6 +168,56 @@ QEMU) and fails the start with 243 as without it -- the default is words
 since, which the member's script takes as no credential
 ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#decision)).
 
+> **Amended 2026-12-27** (foldtraini): what this run measured holds for a
+> transient unit alone, the one kind it started. systemd 257's reader of
+> a transient unit's `SetCredential=` (`src/shared/bus-unit-util.c`)
+> refuses only a line without a colon, and takes an empty value; the
+> reader of a unit file (`config_parse_set_credential`,
+> `src/core/load-fragment.c`) refuses an empty value as "Invalid syntax"
+> and drops the line. A unit file's `LoadCredential=` from a path that
+> does not answer then has no default to fall back on, and the unit fails
+> with exit status 243 (`CREDENTIALS`) before its program runs
+> (`load_credential`, `src/core/exec-credential.c`, forgives a missing
+> source only where a `SetCredential=` of the same name was read). Every
+> unit atomos writes is a unit file. A credential a program starts
+> without has a default beside it that is not empty: the updater's units
+> that ask a cluster's etcd load k3s's client from k3s's files by their
+> paths, each with the one default every optional credential has
+> (`atomos_secret::credential::NOT_GIVEN`), which their program judges
+> before it parses anything. A credential loaded by its
+> name alone would be looked up first in what the machine was handed at
+> its start ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)),
+> and the build's audit refuses one. A pair member's Kea is written with
+> the same default, and so starts where the keyring does not answer.
+>
+> That a credential whose file does not exist is handed its default, and
+> the program started, was read on a machine too: systemd
+> 257.13-1~deb13u1, in QEMU, by the claim `updates:quorum_uncredentialed`
+> (`uncredentialed::a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_is_named`,
+> 2026-12-27), on a member handed a credential `atomos.etcd-client.key` of
+> its own at its start. The claim starts a copy of the renewal's unit
+> under `/run/systemd/system`, whose program reads every credential it is
+> handed by its name and never what it holds; its breaker loads the last
+> of them from a path that does not exist. Broken, systemd started the
+> program, which said `read atomos.etcd-client.crt`, `atomos.etcd-client.key
+> was handed its default, not its file`, then the third read and `2 of 3
+> declared credentials read`, and ended with 1 -- no `243`; mended, it read
+> all three, and the rejoin of the boot stood `whole`, which it is only
+> with a client made of k3s's own key, not the one handed at the start.
+> Two earlier forms of the claim, the same day, were withdrawn: one moved
+> k3s's own three files aside in the guest, as a check on a person's
+> machine moves no live key of the cluster; the other loaded each
+> credential by its name through links in `/usr/lib/credstore` (its
+> breaker read as `Couldn't read inherited credential
+> 'atomos.etcd-client.key.absent', skipping`), which a credential of that
+> name handed to the machine would have answered first. Laid over the
+> renewal as a drop-in by the first form's breaker, the form this run
+> measured was read as `Invalid syntax, ignoring:
+> atomos.etcd-server-ca.crt:` for each empty `SetCredential=`, and the unit
+> failed `at step CREDENTIALS spawning /usr/lib/atomos/atomos-update:
+> Protocol error`, `status=243/CREDENTIALS`; the first of the two is what
+> the oracle that hands the units to `systemd-analyze verify` holds of it.
+
 ### Run 9: a member given no certificate
 
 `a_member_given_no_certificate_serves_alone_as_the_primary_and_not_at_all_as_the_standby`:
