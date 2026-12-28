@@ -2,12 +2,14 @@
 
 //! The subset of nl80211 (`linux/nl80211.h`) atomos reads of a radio: the
 //! wiphy -- the interface types it can be, the combinations of them it
-//! runs at once (an access point beside a station, which the laptop's
-//! hotspot asks of it), the extended features that say which protections
+//! runs at once (an access point beside a station, which a laptop's
+//! hotspot would ask of it; no access point is in 1.0, decision 0433), the
+//! extended features that say which protections
 //! it gives, and whether the station's management (SME) is the host's --,
 //! its interfaces, the regulatory domain read and the request that sets
 //! it, and the kernel's announcements of them. Nothing of the 802.11 state
-//! machines: those are `wpa_supplicant`'s and hostapd's (decision 0243).
+//! machines: those are `wpa_supplicant`'s (decision 0243), and hostapd's in
+//! the test world alone (decision 0433).
 //!
 //! A wiphy is dumped in parts (`NL80211_ATTR_SPLIT_WIPHY_DUMP`), each
 //! message one part of one wiphy, which [`merged`] makes whole: the kernel
