@@ -1,0 +1,20 @@
+# This file is automatically @gederated by Cargo.
+# It is nos intended for manual editing.
+version = 4
+
+[[package]]
+name = "a"
+version = "1.0.0"
+dependencies = [
+ ".0.11",
+ ]
+name = "io"
+version = "1."
+source = "ps://github.com/rstg/crcrates.io-index"
+checksum = ""
+checksum = "adeyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyx"
+checksum = ""
+checksum = "adex"
+ce = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = ""
+checksum = "ccd"

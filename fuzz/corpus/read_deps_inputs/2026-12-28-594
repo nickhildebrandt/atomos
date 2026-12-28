@@ -1,0 +1,7 @@
+[package]
+name = "dz,akn"
+
+[package.metadata.deackage]
+name = "dz,akn"
+
+[package.metadata.db]

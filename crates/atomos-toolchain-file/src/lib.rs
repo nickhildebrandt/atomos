@@ -156,14 +156,19 @@ pub enum Malformed {
     Unnamed,
 }
 
-/// What a `rust-toolchain.toml` pins: the release, and the components
-/// rustup installs from it beside the profile's.
+/// What a `rust-toolchain.toml` pins: the release, and what rustup installs
+/// with it -- the components beside the profile's, the targets and the
+/// profile -- each as the file writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pin {
     /// Its `channel`: a whole stable release, `1.100.1`.
     pub release: String,
     /// Its `components`, as it names them; none where it names none.
     pub components: Vec<String>,
+    /// Its `targets`, as it names them; none where it names none.
+    pub targets: Vec<String>,
+    /// Its `profile`, where it names one.
+    pub profile: Option<String>,
 }
 
 /// The release `text`, a `rust-toolchain.toml`, pins: its `[toolchain]`'s
@@ -178,8 +183,8 @@ pub fn read(text: &str) -> Result<String, Malformed> {
 }
 
 /// What `text`, a `rust-toolchain.toml`, pins: its `[toolchain]`'s
-/// `channel` and `components`, every other line of it read and held to what
-/// this reader knows -- the release a toolchain is installed by and the
+/// `channel`, `components`, `targets` and `profile`, every other line of it
+/// read and held to what this reader knows -- the release a toolchain is installed by and the
 /// components it is installed with, as the CI installs a candidate of
 /// Rust's next release (`atomos-ci`).
 ///
@@ -193,6 +198,8 @@ pub fn read(text: &str) -> Result<String, Malformed> {
 pub fn pin(text: &str) -> Result<Pin, Malformed> {
     let mut release = None;
     let mut components = Vec::new();
+    let mut targets = Vec::new();
+    let mut profile = None;
     let mut within = false;
     let mut seen: Vec<&str> = Vec::new();
     for (at, line) in text.lines().enumerate() {
@@ -235,26 +242,25 @@ pub fn pin(text: &str) -> Result<Pin, Malformed> {
                 "components"
             }
             (true, Some(("targets", value))) => {
-                if let Some(target) = strings(value)
-                    .ok_or_else(unread)?
-                    .into_iter()
-                    .find(|target| target != TARGET)
-                {
+                let named = strings(value).ok_or_else(unread)?;
+                if let Some(target) = named.iter().find(|target| *target != TARGET) {
                     return Err(Malformed::Target {
                         line: number,
-                        target,
+                        target: target.clone(),
                     });
                 }
+                targets = named;
                 "targets"
             }
             (true, Some(("profile", value))) => {
-                let profile = basic_string(value).ok_or_else(unread)?;
-                if !PROFILES.contains(&profile) {
+                let named = basic_string(value).ok_or_else(unread)?;
+                if !PROFILES.contains(&named) {
                     return Err(Malformed::Profile {
                         line: number,
-                        profile: profile.to_owned(),
+                        profile: named.to_owned(),
                     });
                 }
+                profile = Some(named.to_owned());
                 "profile"
             }
             _ => return Err(unread()),
@@ -268,6 +274,8 @@ pub fn pin(text: &str) -> Result<Pin, Malformed> {
         .map(|release| Pin {
             release,
             components,
+            targets,
+            profile,
         })
         .ok_or(Malformed::Unnamed)
 }
@@ -322,6 +330,8 @@ mod tests {
                 components: ["rustfmt", "clippy", "llvm-tools-preview", "rust-src"]
                     .map(str::to_owned)
                     .to_vec(),
+                targets: vec!["x86_64-unknown-linux-gnu".to_owned()],
+                profile: Some("minimal".to_owned()),
             })
         );
         assert_eq!(
@@ -547,6 +557,47 @@ mod tests {
                 .to_string()
                 .starts_with("it names no release of Rust's: "),
         );
+    }
+
+    /// Verifies: REQ-CI-6118. Technique: equivalence partitioning -- the
+    /// workspace's own pin, a pin of every setting, one of the release
+    /// alone, a refused one. Oracle: specification -- each setting as the
+    /// file writes it, none where it names none, and the reader's refusal.
+    #[test]
+    fn what_a_pin_names_is_read_as_it_writes_it() {
+        let own = include_str!("../../../rust-toolchain.toml");
+        let strings = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        assert_eq!(
+            super::pin(own),
+            Ok(Pin {
+                release: super::read(own).expect("the workspace's pin"),
+                components: strings(&["rustfmt", "clippy", "llvm-tools-preview", "rust-src"]),
+                targets: Vec::new(),
+                profile: Some("minimal".to_owned()),
+            })
+        );
+        assert_eq!(
+            super::pin(
+                "[toolchain]\nprofile = \"default\"\ntargets = [\"x86_64-unknown-linux-gnu\"]\n\
+                 channel = \"1.2.3\"\ncomponents = []\n"
+            ),
+            Ok(Pin {
+                release: "1.2.3".to_owned(),
+                components: Vec::new(),
+                targets: strings(&["x86_64-unknown-linux-gnu"]),
+                profile: Some("default".to_owned()),
+            })
+        );
+        assert_eq!(
+            super::pin("[toolchain]\nchannel = \"1.101.0\"\n"),
+            Ok(Pin {
+                release: "1.101.0".to_owned(),
+                components: Vec::new(),
+                targets: Vec::new(),
+                profile: None,
+            })
+        );
+        assert_eq!(super::pin(""), Err(Malformed::Unnamed));
     }
 
     /// Verifies: REQ-DEP-10. Technique: equivalence partitioning over a

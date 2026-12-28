@@ -1,0 +1,7 @@
+use std::process::Command as C;
+
+fn f() {
+    let _ =d.
+
+fcro_r C::ne^("ls");
+}

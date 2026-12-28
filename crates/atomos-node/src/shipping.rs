@@ -36,6 +36,10 @@ pub const FIRST_WAIT: Duration = Duration::from_secs(1);
 /// that much.
 pub const LONGEST_WAIT: Duration = Duration::from_secs(300);
 
+/// The most kept of what a receiver says of a batch it refuses, in bytes
+/// as read: a byte that is no UTF-8 is read as U+FFFD, three.
+pub const MOST_SAID: usize = 512;
+
 /// What a batch sent came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -58,6 +62,28 @@ pub enum Outcome {
         /// Why, for the journal.
         why: String,
     },
+}
+
+/// What a receiver said, `body`, as kept: read as text to [`MOST_SAID`]
+/// bytes, cut on a character, and where it said more, saying so.
+fn excerpt(body: &[u8]) -> String {
+    let mut kept = String::new();
+    for chunk in body.utf8_chunks() {
+        let valid = chunk.valid();
+        let fits = valid.floor_char_boundary(MOST_SAID - kept.len());
+        kept.push_str(valid.get(..fits).unwrap_or_default());
+        let unread = !chunk.invalid().is_empty();
+        if fits < valid.len() || (unread && kept.len() + '\u{fffd}'.len_utf8() > MOST_SAID) {
+            return format!(
+                "{kept} [cut short at {MOST_SAID} bytes of the {} it said]",
+                body.len()
+            );
+        }
+        if unread {
+            kept.push('\u{fffd}');
+        }
+    }
+    kept
 }
 
 /// What the receiver's answer -- its `status`, its body, its `Retry-After`
@@ -87,9 +113,7 @@ pub fn judged(
         // encoding; a 400 in any other -- the page a TLS front answers a
         // certificate it does not take with -- is no judgement of the
         // records, and is asked again.
-        400 if content_type.is_some_and(otlp_encoded) => Outcome::Malformed {
-            why: String::from_utf8_lossy(&body[..body.len().min(512)]).into_owned(),
-        },
+        400 if content_type.is_some_and(otlp_encoded) => Outcome::Malformed { why: excerpt(body) },
         413 => Outcome::TooLarge,
         429 | 502 | 503 | 504 => Outcome::Later {
             after: retry_after
@@ -200,7 +224,7 @@ const ANSWER: atomos_http_agent::Bound =
 mod tests {
     use std::time::Duration;
 
-    use super::{Backoff, FIRST_WAIT, LONGEST_WAIT, Outcome, draw, judged};
+    use super::{Backoff, FIRST_WAIT, LONGEST_WAIT, MOST_SAID, Outcome, draw, judged};
 
     /// The content type a receiver of OTLP/HTTP answers in.
     const OTLP: Option<&str> = Some("application/x-protobuf");
@@ -249,11 +273,39 @@ mod tests {
                 why: "no body".to_owned()
             }
         );
-        let long = vec![b'a'; 2000];
-        let Outcome::Malformed { why } = judged(400, (&long, OTLP), None, 0) else {
-            panic!("malformed");
+        let said = |body: &[u8]| match judged(400, (body, OTLP), None, 0) {
+            Outcome::Malformed { why } => why,
+            outcome => panic!("malformed, not {outcome:?}"),
         };
-        assert_eq!(why.len(), 512);
+        // Within the bound, whole; past it, cut short and saying so.
+        assert_eq!(said(&[b'a'; MOST_SAID]), "a".repeat(MOST_SAID));
+        assert_eq!(
+            said(&[b'a'; 2000]),
+            format!(
+                "{} [cut short at 512 bytes of the 2000 it said]",
+                "a".repeat(MOST_SAID)
+            )
+        );
+        // Bytes that are no UTF-8 count as kept, three each, and the bound
+        // cuts on a character: the continuous fuzzing's find in the
+        // Console's reader of a process (2026-12-28), in the same shape.
+        assert_eq!(
+            said(&[0xff; MOST_SAID]),
+            format!(
+                "{} [cut short at 512 bytes of the 512 it said]",
+                "\u{fffd}".repeat(MOST_SAID / 3)
+            )
+        );
+        let mut split = vec![b'a'; MOST_SAID - 1];
+        split.extend_from_slice("\u{e9}".as_bytes());
+        assert_eq!(
+            said(&split),
+            format!(
+                "{} [cut short at 512 bytes of the 513 it said]",
+                "a".repeat(MOST_SAID - 1)
+            )
+        );
+        assert_eq!(said(b"a\xffb"), "a\u{fffd}b");
         assert_eq!(judged(413, (b"", OTLP), None, 0), Outcome::TooLarge);
         // The type as a receiver may spell it.
         assert!(matches!(

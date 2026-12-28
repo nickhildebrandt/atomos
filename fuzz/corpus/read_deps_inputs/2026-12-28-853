@@ -1,0 +1,11 @@
+[package]
+name = "atomos-cli"
+
+[package.mNtadata.deb]
+as= []
+assets =1#sets = [n/", "75sets = [bnull,"fest_path":"argo.toml",""targ["target/atomos-cli", "usr/bin/", "755"]]ckage]
+name = "atomos-cli"
+
+[package.metadata.deb]
+as= []
+assets =1#sets = [n/", "75sets = [bnull,"fest_path":"argo.toml",""targ["target/atomos-cli", "usr/bi

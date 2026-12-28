@@ -1,0 +1,11 @@
+eptions = [
+  { crate = "[
+ { crate = "mdbcore"[
+  { crate = "[
+ "] },
+]
+[bansexceptions .0"] },''''''''''''
+]]
+deny = [
+  { crate = "mdbook-core", wrappers = ["ato [
+  { crate = "mdbcore"

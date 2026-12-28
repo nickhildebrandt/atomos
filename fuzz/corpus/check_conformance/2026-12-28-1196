@@ -1,0 +1,4 @@
+macro rules! m { ($t:ident) => {w() }; ($p:t) => { $p::Cnd::new() }; }
+#[path = "x.txt"]
+mod x;
+fn f() {lude!("y) }; ($p:t) "); Rv(ide!("z")); }

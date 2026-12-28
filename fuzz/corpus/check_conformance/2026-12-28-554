@@ -1,0 +1,5 @@
+use std::process::Command as _;
+
+@n f() {
+    let9_ = C::new("ls");
+}

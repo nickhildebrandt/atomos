@@ -1,0 +1,7 @@
+ßÿ[package]
+nSye = "atttttttttttttomos-a"
+
+[dependencies]
+atm = { workspace = true }
+PomosMb = { workspace = true }
+Pyn = { workspace = true }

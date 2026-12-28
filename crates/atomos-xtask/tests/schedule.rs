@@ -262,8 +262,8 @@ fn the_list_is_the_definition_and_a_misused_command_ends_in_three() {
     let said = home.run(&["schedule", "list"], &[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
     for job in [
-        "| Fuzzing | `cargo xtask ci fuzz`",
-        "| Mutation | `cargo xtask ci mutation`",
+        "| Fuzzing | `cargo xtask schedule run fuzzing`",
+        "| Mutation | `cargo xtask schedule run mutation`",
         "| Advisory snapshot | `cargo xtask schedule run advisory-snapshot`",
         "| Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`",
     ] {
@@ -1272,7 +1272,8 @@ fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
         said.all
     );
     // No process may be started (RLIMIT_NPROC, which counts the
-    // person's own): the stage's run cannot be, and that is said.
+    // person's own): Git cannot be asked where the checkout is, and that
+    // is said -- the stage, which runs in it, cannot start either.
     let said = Run::new("prlimit")
         .args(["--nproc=1", "--", PROGRAM, "schedule", "run", "fuzzing"])
         .current_dir(&repository)
@@ -1287,7 +1288,7 @@ fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
     );
     assert_eq!(said.status.code(), Some(1), "{all}");
     assert!(
-        all.contains("the stage's run could not be started: "),
+        all.contains("the checkout the job runs in could not be found: "),
         "{all}"
     );
 }

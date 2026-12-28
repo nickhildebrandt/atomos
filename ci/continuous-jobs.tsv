@@ -10,4 +10,4 @@
 # kind: data
 # columns:	job	good	revision	done	newest	why
 fuzzing	-	-	-	-	the results hold no campaign (fuzzing.tsv)
-mutation	2026-12-13T06:47:20Z	669a2bc2	shard 27: 752 mutant(s) tested, 39 survived	2026-12-22T12:32:19Z	shard 0: its baseline failed (Failure): the unchanged workspace did not build or pass its tests, so it tested no mutant
+mutation	2026-12-13T06:47:20Z	669a2bc2	shard 27: 752 mutant(s) tested, 39 survived	2026-12-23T07:15:19Z	shard 0: its baseline failed (Failure): the unchanged workspace did not build or pass its tests, so it tested no mutant
