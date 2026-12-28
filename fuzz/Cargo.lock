@@ -494,6 +494,7 @@ dependencies = [
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-replication",
+ "atomos-secret",
  "atomos-test-world",
  "atomos-text-location",
  "atomos-tpm-model",
