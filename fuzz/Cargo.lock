@@ -1318,7 +1318,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
  "atomos-cryptography",
- "atomos-error",
  "atomos-json",
  "atomos-jsonpath",
  "hex",
@@ -3135,6 +3134,9 @@ dependencies = [
 [[package]]
 name = "atomos-text-location"
 version = "0.1.0"
+dependencies = [
+ "serde_core",
+]
 
 [[package]]
 name = "atomos-time"

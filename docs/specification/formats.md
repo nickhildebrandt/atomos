@@ -43,6 +43,20 @@ that come from outside the machine, so its level is major (decision 0259,
 section 6), and its reading is fuzzed through the target `decode_jpeg`
 (CONTRIBUTING §7).
 
+## What a reader of a text format refuses
+
+`atomos-json` and `atomos-yaml`, the two readers that implement serde's
+errors, say a value a type refused by its kind (`ValueKind`, in
+`atomos-text-location`, beside the place type), with its place and what
+the type took there; neither says the value or the word it read, which
+may be a secret written in the wrong place (CONTRIBUTING §6, C-SECRET-1).
+Their property tests seed a secret where each refusal follows, held by
+one oracle (`atomos_testkit::withheld`), and their fuzz targets hold
+every refusal to its input's twin, the input's letters and digits turned,
+which must be refused in the same words.
+
+## Requirements
+
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
 | REQ-FORMAT-1 | `atomos-gettext` shall read a PO file as GNU gettext's lexer does -- contexts, plural forms, every escape, `#, fuzzy`, obsolete entries left out, UTF-8 alone -- naming its line in every refusal. | [0105](../decisions/0105-the-message-catalogues-are-ours.md) | in force | functional.correctness | major | test: syntax, property, differential |
@@ -313,3 +327,4 @@ section 6), and its reading is fuzzed through the target `decode_jpeg`
 | REQ-FORMAT-276 | If a `multipart/form-data` body holds more parts than its reader's limit, a part's head longer, of longer lines or of more fields than its limits, a name or a file's name longer than its limit, or a part's content longer than the limit of a field's value or of a file, then `atomos-http` shall refuse it, each with a refusal of its own. | M5.223 | in force | security.resistance | major | test: boundary, property |
 | REQ-FORMAT-277 | `atomos-http` shall read a media type (RFC 9110 section 8.3.1) as its top-level type and subtype, tokens compared without regard to case, and its parameters by the one reader of parameters, refusing a type that does not read at the byte it fails. | M5.223; RFC 9110 | in force | functional.correctness | major | test: partition |
 | REQ-FORMAT-278 | atomos's RAR reader shall read an entry's times as libarchive does, by atomos's one calendar, jiff's (decision 0107): RAR 4's MS-DOS date and time, by the one reader of MS-DOS's packed fields (`atomos_archive::zip::Civil::packed`), as a date and time on the archiving computer's clock with each field beyond its range carried over into the next as C's `mktime` carries it, and an extended time's odd second and fraction added to it; RAR 5's Unix seconds and Windows FILETIME as instants of UTC to the nanosecond; and a time past jiff's last instant as none. | M0.578 | in force | functional.correctness | major | test: boundary, exhaustive, property |
+| REQ-FORMAT-261 | When a reader of JSON or of YAML refuses a value, a word or a key it read (of another type, out of range, an unknown variant, an unknown field, a field or a key written twice, a value after the document's end), the refusal shall name the kind of what it read, its place and what was expected, and no part of what it read shall be in the refusal's text, its debug form, or the error said whole with every cause (the path of a field, which names its place by the keys of the tables it is in, excepted). | CONTRIBUTING §6 (C-SECRET-1, C-REFUSALS-1) | in force | security.confidentiality | major | test: property, partition |

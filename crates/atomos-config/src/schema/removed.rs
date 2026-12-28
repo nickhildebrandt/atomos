@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn a_key_not_taken_is_one_nobody_knows_or_one_removed() {
         let unknown = atomos_yaml::Kind::UnknownField {
-            field: "domian".to_owned(),
+            field: atomos_yaml::Key::new("domian"),
             expected: &["domain"],
         };
         assert!(not_taken(&unknown));

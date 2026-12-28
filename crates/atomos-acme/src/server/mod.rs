@@ -862,7 +862,7 @@ impl Server {
         {
             return Err(Problem::new(
                 Kind::Malformed,
-                format!("the profile `{profile}` is none the directory offers"),
+                "the profile asked for is none the directory offers",
             ));
         }
         if let Some(replaced) = &asked.replaces {
@@ -953,11 +953,13 @@ impl Server {
             identifier: Some(Box::new(identifier.clone())),
             ..problem
         };
-        if let IdentifierKind::Other(kind) = &identifier.kind {
-            return Err(about(Problem::new(
+        // A type none of the registry's is said without the word read, and
+        // without the identifier that holds it (C-SECRET-1).
+        if let IdentifierKind::Other(_) = &identifier.kind {
+            return Err(Problem::new(
                 Kind::UnsupportedIdentifier,
-                format!("an identifier of the type `{kind}` is none of the registry's"),
-            )));
+                "an identifier's type is none of the registry's",
+            ));
         }
         let kinds = authority.challenges(identifier).map_err(about)?;
         if kinds.is_empty() {
@@ -1342,15 +1344,16 @@ fn owned_by(owner: &str, account: &str) -> Result<(), Problem> {
 }
 
 /// Whether every contact is a `mailto:` URL, the scheme every server
-/// supports (RFC 8555 section 7.3).
+/// supports (RFC 8555 section 7.3): the first that is not refused by its
+/// place in the list, never by what it says (C-SECRET-1).
 fn contacts(contact: &[String]) -> Result<(), Problem> {
     match contact
         .iter()
-        .find(|contact| !contact.starts_with("mailto:"))
+        .position(|contact| !contact.starts_with("mailto:"))
     {
-        Some(other) => Err(Problem::new(
+        Some(index) => Err(Problem::new(
             Kind::UnsupportedContact,
-            format!("the contact `{other}` is no mailto: URL"),
+            format!("contact {} of the list is no mailto: URL", index + 1),
         )),
         None => Ok(()),
     }

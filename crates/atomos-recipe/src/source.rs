@@ -299,8 +299,8 @@ pub enum Unsound {
         "an unsigned source, or one of a branch's commit, says why its project's word is not had"
     )]
     Unexplained,
-    /// An address that names no file.
-    #[error("{0} names no file")]
+    /// An address that names no file, said as [`Https::stripped`] says it.
+    #[error("{} names no file", Https::stripped(&.0.to_string()))]
     Fileless(Https),
     /// None, or more than one, of the four kinds.
     #[error(
@@ -616,5 +616,18 @@ mod tests {
             "{}",
             atomos_error::said(&directory)
         );
+        // An address said in a refusal keeps neither its query nor its user
+        // information, which can hold a token.
+        let queried = atomos_yaml::read::<Source>(&format!(
+            "url: https://example.org/x?token=hunter2/\nsha256: {}\nsize: 1\nunsigned:\n  reason: x\n  announced: https://a.org/news\n",
+            "0".repeat(64)
+        ))
+        .expect_err("no file");
+        let said = atomos_error::said(&queried);
+        assert!(
+            said.contains("https://example.org/x names no file"),
+            "{said}"
+        );
+        assert!(!said.contains("hunter2"), "{said}");
     }
 }

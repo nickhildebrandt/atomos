@@ -123,6 +123,10 @@
 //! it: [`udev`].
 //! And whether two files hold the same bytes, a raw disk of twenty
 //! gigabytes compared a mebibyte at a time for what it holds: [`sparse`].
+//! And what a refusal withholds -- no part of a secret seeded where it
+//! follows, no run of the input that is no word of the reader's -- judged
+//! by the one oracle of every reader's property tests and fuzz targets:
+//! [`withheld`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -201,5 +205,6 @@ pub mod variants;
 pub mod vbe;
 pub mod watched;
 pub mod wire;
+pub mod withheld;
 pub mod workspace;
 pub mod zfs_answers;

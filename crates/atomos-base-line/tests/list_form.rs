@@ -149,10 +149,19 @@ fn an_entry_says_exactly_one_kind_and_a_plan_says_what_for() {
         on_hosts.contains(&Malformed::FinishedOnHosts.to_string()),
         "{on_hosts}"
     );
+    // An unknown key and a key written twice are said by their place and
+    // what the table takes, never by what was written (C-SECRET-1).
     let unknown = refusal("zlib:\n  recipe: [zlib-rs]\n  rebuilt: yes\n");
-    assert!(unknown.contains("rebuilt"), "{unknown}");
+    assert!(
+        unknown.contains("line 3, column 3") && unknown.contains("found an unknown field"),
+        "{unknown}"
+    );
+    assert!(!unknown.contains("rebuilt"), "{unknown}");
     let twice = refusal("zlib:\n  recipe: [zlib-rs]\nzlib:\n  recipe: [zlib-rs]\n");
-    assert!(twice.contains("zlib"), "{twice}");
+    assert!(
+        twice.contains("written twice in one table, first on line 1"),
+        "{twice}"
+    );
 }
 
 // Requirement: every kind reads into its disposition; the libraries a
