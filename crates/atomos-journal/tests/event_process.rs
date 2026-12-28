@@ -110,7 +110,7 @@ fn the_process_s_listener_is_set_once_and_hears_every_thread_of_none_of_its_own(
         let listener = || -> Arc<dyn Listener> {
             Arc::new(Keeping {
                 whose: "own",
-                hears: Priority::Debug,
+                hears: atomos_journal::event::EVERY,
                 told: Arc::clone(&kept),
             })
         };

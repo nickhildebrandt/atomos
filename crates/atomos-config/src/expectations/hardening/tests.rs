@@ -736,10 +736,11 @@ pools:
 
 /// Whether `unit`, a row of [`UNPROFILED`], names one unit, one unit for
 /// each name the machine's configuration gives the one named hole it holds
-/// (`super::HOLES`), or a template's instances (`@*`, which holds none): a
-/// `.service` whose name is otherwise letters, digits, `-`, `_` and `.`
-/// alone -- never a `case` pattern of its own, under which a new unit
-/// would enter without a row.
+/// (`super::HOLES`), a template's instances (`@*`, which holds none), or
+/// one instance of a template named whole (`systemd-journald@atomos-record`,
+/// which holds none either): a `.service` whose name and instance are
+/// otherwise letters, digits, `-`, `_` and `.` alone -- never a `case`
+/// pattern of its own, under which a new unit would enter without a row.
 fn names_one_unit_per_name_or_one_template(unit: &str) -> bool {
     let Some(name) = unit.strip_suffix(".service") else {
         return false;
@@ -754,11 +755,18 @@ fn names_one_unit_per_name_or_one_template(unit: &str) -> bool {
     let bare = super::HOLES
         .iter()
         .fold(name.to_owned(), |left, hole| left.replace(hole, ""));
+    let named = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+    };
     holes <= usize::from(!template)
-        && !bare.is_empty()
-        && bare
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+        && match bare.split_once('@') {
+            // One instance of a template, named whole, holding no hole.
+            Some((name, instance)) => !template && holes == 0 && named(name) && named(instance),
+            None => named(&bare),
+        }
 }
 
 /// Verifies: REQ-CI-788, STD-SEC-38. Technique: every row, and error
@@ -784,6 +792,10 @@ fn every_unprofiled_row_names_one_unit_one_per_configured_name_or_one_template()
         ("atomos-backup-pull-<machine>.service", true),
         ("atomos-session-places-<person>.service", true),
         ("atomos-kea@*.service", true),
+        ("systemd-journald@atomos-record.service", true),
+        ("systemd-journald@.service", false),
+        ("systemd-journald@a@b.service", false),
+        ("atomos-kea@<pool>.service", false),
         ("atomos-pool-*.service", false),
         ("atomos-setup*.service", false),
         ("atomos-pool-?.service", false),

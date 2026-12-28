@@ -47,7 +47,7 @@ use atomos_dbus::specified::{
 };
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
-use atomos_journal::entry::FieldName;
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::Message as JournalMessage;
 use atomos_journal::message::secret_service::{
     COLLECTION as COLLECTION_FIELD, CONNECTION, ITEM as ITEM_FIELD, PROGRAM,
@@ -153,12 +153,13 @@ impl Caller {
     }
 
     /// Its fields of an audit record: the program and the connection, each
-    /// as data a reader selects by ([`Program::field`], [`Peer::field`]).
+    /// as data a reader selects by ([`Program::field`], [`Peer::field`]) --
+    /// the program, an application a person ran, personal detail.
     #[must_use]
-    pub fn fields(&self) -> Vec<(FieldName, String)> {
+    pub fn fields(&self) -> Vec<Field> {
         vec![
-            (PROGRAM, self.program.field()),
-            (CONNECTION, self.peer.field()),
+            Field::new(PROGRAM, &Personal(&self.program.field())),
+            Field::new(CONNECTION, &Technical(&self.peer.field())),
         ]
     }
 }
@@ -234,18 +235,14 @@ pub struct Audit {
     pub message: &'static JournalMessage,
     /// What it says, for a person.
     pub text: String,
-    /// Its fields, each a name and its value.
-    pub fields: Vec<(FieldName, String)>,
+    /// Its fields.
+    pub fields: Vec<Field>,
 }
 
 impl Audit {
     /// A record of `message` saying `text`, with `fields`.
     #[must_use]
-    pub fn new(
-        message: &'static JournalMessage,
-        text: String,
-        fields: Vec<(FieldName, String)>,
-    ) -> Self {
+    pub fn new(message: &'static JournalMessage, text: String, fields: Vec<Field>) -> Self {
         Self {
             message,
             text,
@@ -1639,10 +1636,10 @@ fn kept(id: &str, number: u32, caller: &Caller) -> Audit {
 
 /// The fields of a record of the item `number` in the collection `id`:
 /// the caller's, its collection and its number.
-fn item_fields(id: &str, number: u32, caller: &Caller) -> Vec<(FieldName, String)> {
+fn item_fields(id: &str, number: u32, caller: &Caller) -> Vec<Field> {
     let mut fields = caller.fields();
-    fields.push((COLLECTION_FIELD, id.to_owned()));
-    fields.push((ITEM_FIELD, number.to_string()));
+    fields.push(Field::new(COLLECTION_FIELD, &Personal(id)));
+    fields.push(Field::new(ITEM_FIELD, &Technical(&number.to_string())));
     fields
 }
 

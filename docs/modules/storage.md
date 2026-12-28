@@ -201,6 +201,25 @@ memory: said as a decision, and as the required warning
 [`state-in-memory`](../warnings/state-in-memory.md) where a place's loss
 leaves somebody unprotected.
 
+**The diagnostic record** (decision 0352). Where the image raises detail
+(`diagnostics`), the pool that keeps the journal holds the record in a
+dataset of its own, `<pool>/atomos-record`, mounted at
+`/var/log/atomos-record`; journald's
+namespace keeps its files in `/var/log/journal/<machine-id>.atomos-record`,
+which no mount of a build can name. The same rules file gives the dataset
+journald's owner and mode, `d /var/log/atomos-record 2755 root
+systemd-journal -`. It holds no line for the directory named by the
+machine's ID: a link made there, or the directory removed where the image
+raises no detail, at every start, would be a line on a persistent place
+beyond the closed list, which the image's audit refuses (CONTRIBUTING
+§12b). Until the pools' own acts make that link once, and remove it with
+what it holds where the image no longer raises detail, the namespace
+writes into the journal's dataset. The dataset's reservation, a tenth of
+the journal's largest room, is the pool's reserve unit's; its quota of the
+same room, and its removal where the image no longer raises detail, are
+the pools' own acts' still to come, which call `atomos-pools` with plain
+arguments.
+
 **The timers' records** (roadmap M24.61). systemd keeps when each persistent
 calendar timer last fired as a file of its own in `/var/lib/systemd/timers`,
 `stamp-<timer>`, whose time is the moment; a timer that finds its moment
@@ -791,36 +810,6 @@ a write leaves every program an error to answer, and the machine its
 shutdown, rather than all of them waiting for a disk that may never come
 back. No pool panics the machine ([Q-499](../QUESTIONS.md#settled):
 failure is local).
-
-A disk that answers its writes with errors -- the probe's among them --
-is such a device failed. OpenZFS probes a disk after a write to it fails,
-reading and writing again the pads of its labels (`vdev_probe`); where the
-probe's writes fail as well, it marks the disk unwritable and, as the disk
-holds the pool's only copy, degrades it and suspends the pool
-(`spa_async_fault_vdev`), and the role's `failmode` decides. So it went with every write of a pool of
-data's disk failing, and with about one in three, the failures coming
-from the emulated disk, outside the machine: suspended within two
-seconds, the kernel's memory as it was, the machine up, and the writers
-on once the disk was whole and the pool cleared
-([measurement 0529](../measurements/0529-what-a-pool-does-in-each-state-by-its-role.md),
-held by the QEMU test
-`pools::a_disk_of_a_pool_that_fails_its_writes_never_takes_its_machine_down`,
-roadmap M19.71). Cleared, the pool lists data errors (`zpool status -x`):
-OpenZFS logs each failed write so before it writes it again, and the next
-scrub, which found every block whole, empties the list.
-
-Where the probe's writes are taken -- a disk whose bad places are not its
-labels' -- the pool stays online and is never suspended, so `failmode` is
-never asked: OpenZFS lays a block on a bad place, fails, frees it and lays
-it there again (`zio_dva_unallocate`, `zio_reexecute`), one block 1,874
-times in four minutes, and the pool's writers wait, under `continue` too
-by OpenZFS's source -- a hang roadmap M19.81 carries. Measured with 64 bad
-sectors under `wait`, for four minutes, at the emulated disk's pace: the
-kernel's memory stayed where it was, and the same QEMU test holds it.
-Under OpenZFS's own injector, which spares the probe, the same writing
-again filled the memory at 5 to 17 MB a second; what it keeps there is
-not pinned, and a disk that fails its writes faster than the emulated one
-is not measured.
 
 ### A dataset made once
 
