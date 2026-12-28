@@ -1224,6 +1224,11 @@ fn leaves_laid(top: &std::path::Path, leaves: &[(Vec<&str>, Leaf)]) {
             fs::create_dir_all(parent).expect("its directories");
         }
         match leaf {
+            // A program is written by a process of its own, as the test
+            // kit writes every one (CONTRIBUTING.md §5d rule 36).
+            Leaf::File(mode, bytes) if mode & 0o111 != 0 => {
+                atomos_testkit::executable::write(&at, bytes, *mode);
+            }
             Leaf::File(mode, bytes) => {
                 fs::write(&at, bytes).expect("a file");
                 atomos_testkit::mode::set(&at, *mode).expect("its mode");

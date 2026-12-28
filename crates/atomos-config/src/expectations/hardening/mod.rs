@@ -227,10 +227,12 @@ pub const OPENING_UNIT: &str = "atomos-hotplug-open";
 /// (`PrivateNetwork=yes`), `/sys/devices` writable, and
 /// `ProtectKernelModules=` left out for the module tables it reads (systemd
 /// 257.13, `systemd-analyze security --offline=true` over the unit the
-/// build writes, 2026-12-24, admissionport's review). 1.5 leaves the
-/// room a systemd update moving a weight needs, as the other ceilings do,
-/// and none for the unit in the machine's own network namespace.
-pub const ADMISSION_EXPOSURE: u32 = 15;
+/// build writes, 2026-12-24, admissionport's review), 1.0 under the
+/// baseline of the tree trains B and X share (measured 2026-12-28). 1.3
+/// leaves the room a systemd update moving a weight needs, as the other
+/// ceilings do, and none for the unit in the machine's own network
+/// namespace.
+pub const ADMISSION_EXPOSURE: u32 = 13;
 
 /// The ceiling for [`OPENING_UNIT`], in tenths: the same case with no
 /// socket at all and `ProtectKernelModules=yes`, scoring 0.9 (measured as
