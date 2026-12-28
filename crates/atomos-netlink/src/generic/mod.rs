@@ -25,10 +25,8 @@
 
 pub mod controller;
 
-use atomos_secret::Zeroize;
-use netlink_packet_core::{NetlinkDeserializable, NetlinkHeader, NetlinkSerializable};
-
 use crate::attributes::{Malformed, Overlong, Writer};
+use crate::{Buffer, Payload, Readable};
 
 /// The size of `struct genlmsghdr`: the command, the version, two bytes
 /// reserved.
@@ -66,20 +64,14 @@ pub trait Family: Sized {
 pub type Reader<F> = fn(&[u8]) -> Result<F, Malformed>;
 
 /// A request of a family, its number not yet known: the command, and its
-/// attributes written. Its attributes are wiped when it goes, and its
-/// `Debug` says their length alone, as they may hold a secret (a
-/// WireGuard key; [`Writer`]).
+/// attributes written. Its attributes are the [`Buffer`] they were written
+/// in, wiped when it goes, and its `Debug` says their length alone, as
+/// they may hold a secret (a WireGuard key).
 #[derive(Clone, PartialEq, Eq)]
 pub struct Command {
     code: u8,
     version: u8,
-    attributes: Vec<u8>,
-}
-
-impl Drop for Command {
-    fn drop(&mut self) {
-        self.attributes.zeroize();
-    }
+    attributes: Buffer,
 }
 
 impl std::fmt::Debug for Command {
@@ -141,29 +133,22 @@ pub struct Generic<M> {
     pub message: M,
 }
 
-impl NetlinkSerializable for Generic<Command> {
+impl Payload for Generic<Command> {
     fn message_type(&self) -> u16 {
         self.family
     }
 
-    fn buffer_len(&self) -> usize {
-        HEADER + self.message.attributes.len()
-    }
-
-    fn serialize(&self, buffer: &mut [u8]) {
-        let (header, attributes) = buffer.split_at_mut(HEADER);
-        header.copy_from_slice(&[self.message.code, self.message.version, 0, 0]);
-        attributes.copy_from_slice(&self.message.attributes);
+    fn write(&self, bytes: &mut Buffer) {
+        bytes.extend_from_slice(&[self.message.code, self.message.version, 0, 0]);
+        bytes.extend_from_slice(&self.message.attributes);
     }
 }
 
-impl<F: Family> NetlinkDeserializable for Generic<F> {
-    type Error = Malformed;
-
-    fn deserialize(header: &NetlinkHeader, payload: &[u8]) -> Result<Self, Malformed> {
+impl<F: Family> Readable for Generic<F> {
+    fn read(message_type: u16, payload: &[u8]) -> Result<Self, Malformed> {
         let (genl, attributes) = payload.split_at_checked(HEADER).ok_or(Malformed)?;
         Ok(Self {
-            family: header.message_type,
+            family: message_type,
             message: F::read(genl[0], attributes)?,
         })
     }
@@ -181,14 +166,10 @@ impl<F: Family> crate::Announcement for Generic<F> {
 
 #[cfg(test)]
 mod tests {
-    use netlink_packet_core::{
-        NLM_F_DUMP, NLM_F_MULTIPART, NetlinkDeserializable, NetlinkHeader, NetlinkMessage,
-        NetlinkPayload,
-    };
-
     use super::{Command, Family, Generic, Reader};
     use crate::attributes::{Malformed, Overlong, Writer, read};
-    use crate::{Heard, Requests};
+    use crate::flags::{DUMP, MULTIPART};
+    use crate::{Buffer, Heard, Payload, Readable, Requests, frame};
 
     /// A family of the tests' own: command 1 carries one number.
     #[derive(Debug, PartialEq, Eq)]
@@ -221,7 +202,7 @@ mod tests {
         .expect("written");
         assert_eq!(command.command(), 1);
         assert_eq!(command.attributes(), [8, 0, 1, 0, 7, 0, 0, 0]);
-        let request = Requests::default().framed(command.to(0x1d), NLM_F_DUMP);
+        let request = Requests::default().framed(&command.to(0x1d), DUMP);
         let bytes = request.bytes();
         assert_eq!(u16::from_ne_bytes([bytes[4], bytes[5]]), 0x1d);
         assert_eq!(&bytes[16..20], [1, 2, 0, 0]);
@@ -254,7 +235,7 @@ mod tests {
             format!("{command:?}"),
             "Command { code: 1, version: 2, attributes: 36 }"
         );
-        let request = Requests::default().framed(command.to(0x1d), 0);
+        let request = Requests::default().framed(&command.to(0x1d), 0);
         assert_eq!(format!("{request:?}"), "Request { sequence: 1, bytes: 56 }");
         // Grown far past its first room, a writer still holds what it was
         // given, in order.
@@ -280,13 +261,10 @@ mod tests {
     fn an_answer_s_message_is_read_as_its_family_s() {
         let mut requests = Requests::default();
         let asked = requests.framed(
-            Command::of::<Counted>(1, |_| {}).expect("written").to(0x1d),
-            NLM_F_DUMP,
+            &Command::of::<Counted>(1, |_| {}).expect("written").to(0x1d),
+            DUMP,
         );
-        let message = |command: u8, attributes: Vec<u8>| {
-            let mut header = NetlinkHeader::default();
-            header.flags = NLM_F_MULTIPART;
-            header.sequence_number = asked.sequence();
+        let message = |command: u8, attributes: Buffer| {
             let reply = Generic {
                 family: 0x1d,
                 message: Command {
@@ -295,11 +273,9 @@ mod tests {
                     attributes,
                 },
             };
-            let mut message = NetlinkMessage::new(header, NetlinkPayload::InnerMessage(reply));
-            message.finalize();
-            let mut bytes = vec![0; message.buffer_len()];
-            message.serialize(&mut bytes);
-            bytes
+            let mut payload = Buffer::new();
+            reply.write(&mut payload);
+            frame(reply.message_type(), MULTIPART, asked.sequence(), &payload)
         };
         let mut writer = Writer::new();
         writer.u32(1, 9);
@@ -323,7 +299,7 @@ mod tests {
         let mut answer = asked.answer();
         let refused = answer.read(&message(2, attributes), |_: Generic<Counted>| {});
         assert!(matches!(refused, Err(crate::Error::Undecodable)));
-        let short = Generic::<Counted>::deserialize(&NetlinkHeader::default(), &[1, 2, 0]);
+        let short = Generic::<Counted>::read(0x1d, &[1, 2, 0]);
         assert_eq!(short, Err(Malformed));
     }
 }
