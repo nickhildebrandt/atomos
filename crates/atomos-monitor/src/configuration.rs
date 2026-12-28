@@ -8,9 +8,10 @@
 //! [`configure`] joins them: each monitor at the scale its person set for
 //! it where its mode allows that scale, at the one
 //! [`crate::choose_scale`] chooses otherwise; the arrangement laid out at
-//! those scales; the primary the person chose for the set where it is
-//! shown, the built-in panel otherwise, the first monitor shown where
-//! there is none.
+//! those scales; the monitors shown in the order of who they are, whatever
+//! order the layout arranged them in; the primary the person chose for the
+//! set where it is shown, the built-in panel otherwise, the first monitor
+//! shown, in that order, where there is none.
 //!
 //! [`requested`] is the other way: a configuration a person asks for on the
 //! Displays page, as Mutter's `ApplyMonitorsConfig` takes it -- each
@@ -45,12 +46,34 @@ pub struct Output {
 }
 
 /// A set's configuration: the monitors shown, and the primary one.
+///
+/// The monitors shown stand in the order of who they are
+/// ([`Set::natural_order`]), never in the order a layout arranged them in:
+/// the order of a layout's monitors is its arrangement's -- each placed
+/// beside one placed before it, a layout asked for by hand laid out from
+/// its primary -- and says nothing of what is shown. So two configurations
+/// that show the same are equal, the same monitors on other connectors
+/// are shown monitor for monitor in the same order, and the primary where
+/// no one chose it is the same monitor whichever layout the set is shown
+/// in. [`configure`] alone makes one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Configuration {
-    /// The monitors shown, in the layout's order.
-    pub outputs: Vec<Output>,
-    /// The primary monitor, by its place among the outputs.
-    pub primary: usize,
+    outputs: Vec<Output>,
+    primary: usize,
+}
+
+impl Configuration {
+    /// The monitors shown, in the order of who they are.
+    #[must_use]
+    pub fn outputs(&self) -> &[Output] {
+        &self.outputs
+    }
+
+    /// The primary monitor, by its place among [`Configuration::outputs`].
+    #[must_use]
+    pub const fn primary(&self) -> usize {
+        self.primary
+    }
 }
 
 /// The size a monitor shown in `mode` turned by `rotation` shows, in
@@ -61,7 +84,7 @@ fn turned(mode: Mode, rotation: Rotation) -> (u32, u32) {
 
 /// The configuration `set` is shown in by `layout` and `preferences`, for
 /// monitors of `facts` in the set's order; none where the layout shows a
-/// monitor `facts` does not hold.
+/// monitor `set` or `facts` does not hold.
 #[must_use]
 pub fn configure(
     set: &Set,
@@ -73,11 +96,10 @@ pub fn configure(
     let mut sizes = Vec::with_capacity(layout.shown().len());
     for shown in layout.shown() {
         let found = facts.get(shown.monitor)?;
+        let key = set.keys().get(shown.monitor)?;
         let size = turned(shown.mode, shown.rotation);
-        let scale = set
-            .keys()
-            .get(shown.monitor)
-            .and_then(|key| preferences.scale_of(key))
+        let scale = preferences
+            .scale_of(key)
             .filter(|scale| offered_scales(size).contains(scale))
             .unwrap_or_else(|| {
                 choose_scale(
@@ -90,7 +112,7 @@ pub fn configure(
         scales.push(scale);
     }
     let areas = layout.arrangement().lay_out(&sizes)?;
-    let outputs: Vec<Output> = layout
+    let arranged: Vec<Output> = layout
         .shown()
         .iter()
         .zip(scales)
@@ -101,6 +123,18 @@ pub fn configure(
             rotation: shown.rotation,
             scale,
             area,
+        })
+        .collect();
+    // The arrangement's order left behind: each monitor shown in the order
+    // of who they are.
+    let outputs: Vec<Output> = set
+        .natural_order()
+        .into_iter()
+        .filter_map(|place| {
+            arranged
+                .iter()
+                .find(|output| output.monitor == place)
+                .copied()
         })
         .collect();
     let chosen = preferences
