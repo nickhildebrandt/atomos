@@ -239,9 +239,10 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         .comment(
             "every unit of atomos's carries (§12), and what this daemon is granted on top of it.",
         );
-    // The layer's slice, as every unit atomos writes is placed (decision
-    // 0152).
-    part.directive("Slice", daemon.layer.slice());
+    // The layer's slice and its kill weight, as every unit atomos writes (decision 0152).
+    let weight = daemon.layer.oom_score_adjust().to_string();
+    part.directive("Slice", daemon.layer.slice())
+        .directive("OOMScoreAdjust", weight);
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
@@ -1290,6 +1291,40 @@ fn vault_and_device_vault(part: &mut Part, changed: &Changed<'_>) {
     }
 }
 
+/// The `[Unit]` section of a [`Changed`] into `drop_in`, where it changes
+/// anything there: what the unit is, needs and waits for.
+fn unit_section(drop_in: &mut Unit, changed: &Changed<'_>) {
+    let vault = needs_the_vault(changed);
+    if changed.description.is_some()
+        || !changed.requires.is_empty()
+        || !changed.after.is_empty()
+        || !changed.bound_to.is_empty()
+        || !changed.wants.is_empty()
+        || !changed.part_of.is_empty()
+        || vault
+    {
+        let mut unit = Part::new("Unit");
+        if let Some(description) = changed.description {
+            unit.directive("Description", literal(description));
+        }
+        for (directive, units) in [
+            ("Requires", changed.requires),
+            ("BindsTo", changed.bound_to),
+            ("PartOf", changed.part_of),
+            ("Wants", changed.wants),
+            ("After", changed.after),
+        ] {
+            if !units.is_empty() {
+                unit.directive(directive, units.join(" "));
+            }
+        }
+        if vault {
+            vault_and_device_vault(&mut unit, changed);
+        }
+        drop_in.push(unit);
+    }
+}
+
 /// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
 /// project's own.
 ///
@@ -1323,35 +1358,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     for line in changed.because {
         drop_in.opening(*line);
     }
-    let vault = needs_the_vault(changed);
-    if changed.description.is_some()
-        || !changed.requires.is_empty()
-        || !changed.after.is_empty()
-        || !changed.bound_to.is_empty()
-        || !changed.wants.is_empty()
-        || !changed.part_of.is_empty()
-        || vault
-    {
-        let mut unit = Part::new("Unit");
-        if let Some(description) = changed.description {
-            unit.directive("Description", literal(description));
-        }
-        for (directive, units) in [
-            ("Requires", changed.requires),
-            ("BindsTo", changed.bound_to),
-            ("PartOf", changed.part_of),
-            ("Wants", changed.wants),
-            ("After", changed.after),
-        ] {
-            if !units.is_empty() {
-                unit.directive(directive, units.join(" "));
-            }
-        }
-        if vault {
-            vault_and_device_vault(&mut unit, changed);
-        }
-        drop_in.push(unit);
-    }
+    unit_section(&mut drop_in, changed);
     if changed.slice.is_some()
         || !changed.start.is_empty()
         || !changed.start_before.is_empty()
@@ -1363,7 +1370,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     {
         let mut service = Part::new("Service");
         if let Some(layer) = changed.slice {
-            service.directive("Slice", layer.slice());
+            service
+                .directive("Slice", layer.slice())
+                .directive("OOMScoreAdjust", layer.oom_score_adjust().to_string());
         }
         for before in changed.start_before {
             service.directive("ExecStartPre", command(before));
@@ -2248,9 +2257,10 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §2 -- a package's service run as shipped
-    /// is placed in its layer's slice by a drop-in that says that alone,
-    /// and nothing that is no service's name is placed. Technique:
+    /// Requirement: decision 0152 §2 and §5 as amended 2026-12-27 -- a
+    /// package's service run as shipped is placed in its layer's slice, at
+    /// its layer's weight to the kernel's killer, by a drop-in that says
+    /// that alone, and nothing that is no service's name is placed. Technique:
     /// equivalence partitioning -- a service, a unit of another kind, a
     /// name no unit has. Oracle: systemd.resource-control(5), `Slice=` under
     /// `[Service]`, and systemd.unit(5)'s drop-in directories.
@@ -2269,7 +2279,11 @@ mod tests {
             .collect();
         assert_eq!(
             directives,
-            ["[Service]", "Slice=base-network.slice"],
+            [
+                "[Service]",
+                "Slice=base-network.slice",
+                "OOMScoreAdjust=-999"
+            ],
             "{drop_in}"
         );
         for unit in ["nftables.timer", "nft tables.service", "../x.service"] {
