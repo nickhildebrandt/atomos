@@ -19,7 +19,7 @@ Every flow through a network atomos runs meets several layers of protection, eac
 
 **Ingress program (XDP).** The XDP program on the port, which meets every frame first: forged and bogon frames dropped before the network stack, a newcomer's DHCP and a broadcaster held to their budgets (decision 0086).
 
-**Intrusion detection (IDS).** Suricata, one tenant per network, inspecting each flow once, on the side of the one who answers (roadmap M5.58 and M5.70, not built yet).
+**Intrusion detection (IDS).** An engine of atomos's own, one program serving every network with each network's own `HOME_NET`, inspecting each flow once, on the side of the one who answers (roadmap M5.58 and M5.252, not built yet).
 
 **Decoys (DEC).** One decoy address on every internal network, which nothing legitimate ever contacts: every contact is a signal (roadmap M5.128, not built yet).
 
