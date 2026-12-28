@@ -213,6 +213,14 @@ pub fn bytes(directory: Option<&Path>, name: &str) -> Result<Bytes, Error> {
 /// and then fails the unit's start for the credential it cannot load.
 pub const NOT_GIVEN: &str = "not given: its source gave nothing at this start";
 
+/// Whether `read`, a credential read whole, is one its source gave: not
+/// [`NOT_GIVEN`], whole -- judged before any parser sees its bytes, by
+/// [`given_bytes`] and by a reader of a credential's file by its path.
+#[must_use]
+pub fn is_given(read: &[u8]) -> bool {
+    read != NOT_GIVEN.as_bytes()
+}
+
 /// The credential `name` in `directory`, read as [`bytes`] reads it -- or
 /// none where it is [`NOT_GIVEN`]: its source gave nothing at this start,
 /// and the service starts without it.
@@ -222,7 +230,7 @@ pub const NOT_GIVEN: &str = "not given: its source gave nothing at this start";
 /// [`Error`], why it could not be read.
 pub fn given_bytes(directory: Option<&Path>, name: &str) -> Result<Option<Bytes>, Error> {
     read_whole(directory, name, |read| {
-        Ok((read != NOT_GIVEN.as_bytes()).then(|| crate::bytes(read)))
+        Ok(is_given(read).then(|| crate::bytes(read)))
     })
 }
 
@@ -420,9 +428,25 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Access, Error, LONGEST, NOT_GIVEN, bytes, directory, filled, given_bytes, key, text,
+        Access, Error, LONGEST, NOT_GIVEN, bytes, directory, filled, given_bytes, is_given, key,
+        text,
     };
     use crate::tests::parts;
+
+    #[test]
+    fn the_default_is_no_certificate_and_no_key_and_is_judged_whole() {
+        // Technique: specification-based, the two forms a certificate and
+        // a key are written in, and the boundary of a credential that holds
+        // the default and one byte more. Oracle: RFC 7468 section 2 -- PEM
+        // text begins with "-----BEGIN " -- and X.690 section 8.9 -- DER of
+        // a certificate or a key is a SEQUENCE, its first byte 0x30.
+        assert!(!NOT_GIVEN.starts_with("-----"));
+        assert_ne!(NOT_GIVEN.as_bytes().first(), Some(&0x30));
+        assert!(!is_given(NOT_GIVEN.as_bytes()));
+        assert!(is_given(format!("{NOT_GIVEN}\n").as_bytes()));
+        assert!(is_given(b"-----BEGIN CERTIFICATE-----"));
+        assert!(is_given(b""));
+    }
 
     /// A credentials directory holding `files`, as systemd lays one out.
     fn laid(files: &[(&str, &[u8])]) -> tempfile::TempDir {

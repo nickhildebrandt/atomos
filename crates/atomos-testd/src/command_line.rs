@@ -101,6 +101,7 @@ static ROOT: Command = Command {
         &VIEW_LOCAL_ZONE_REMOVE,
         &FLUSH_INFRA,
         &LIST_AUTH_ZONES,
+        &READ_CREDENTIALS,
         &HELD_BACK,
         &HOLD_KEY,
         &IO_URING,
@@ -1129,6 +1130,14 @@ pub static LIST_AUTH_ZONES: Command = reading_itself(
      claim that nothing leaves in the clear.",
 );
 
+/// `read-credentials WORD...`.
+pub static READ_CREDENTIALS: Command = reading_itself(
+    "read-credentials",
+    "Read the credentials systemd handed this unit",
+    "Reads the credentials systemd handed the unit it runs in by their names, never saying what \
+     they hold.",
+);
+
 /// `held-back WORD...`.
 pub static HELD_BACK: Command = reading_itself(
     "held-back",
@@ -1546,6 +1555,7 @@ mod tests {
         ),
         (&["flush-infra", "all"], &["flush-infra"]),
         (&["list-auth-zones"], &["list-auth-zones"]),
+        (&["read-credentials", "etcd-ca"], &["read-credentials"]),
         (&["held-back", "lan"], &["held-back"]),
         (&["hold-key", "capslock"], &["hold-key"]),
         (&["io-uring", "privileged"], &["io-uring"]),

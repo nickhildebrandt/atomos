@@ -142,6 +142,27 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
              so it has no way to say a control character"
         ));
     }
+    unsayable_credentials(service)
+}
+
+/// What of a service's credentials a unit cannot say, if anything: one it
+/// starts without that is loaded and imported from nothing, whose default
+/// (`atomos_secret::credential::NOT_GIVEN`) stands in for no source; and a
+/// credential `LoadCredential=` cannot load ([`unloadable`]).
+fn unsayable_credentials(service: &Service) -> Option<String> {
+    let program = &service.program;
+    if let Some(name) = program.optional_credentials.iter().find(|name| {
+        !program
+            .credentials
+            .iter()
+            .any(|(loaded, _)| loaded == *name)
+            && !program.imported_credentials.contains(name)
+    }) {
+        return Some(format!(
+            "the credential {name:?} has a default and is loaded from nothing: a default stands \
+             in for a source that does not read"
+        ));
+    }
     unloadable(
         service
             .program
