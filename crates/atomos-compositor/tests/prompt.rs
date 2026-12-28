@@ -23,7 +23,8 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::time::Instant;
 
-use atomos_compositor::capture::{self, Asked};
+use atomos_compositor::capture::{self, Asked, Shown};
+use atomos_compositor::desktop::cast::Cast;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::questions::{INTERFACE, LIMIT};
@@ -54,8 +55,11 @@ use proptest::prelude::*;
 use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
 use wayland_client::protocol::wl_seat;
 
-use common::captures::{SCREEN, capture_refused, drawn_by, pixel_of, taken_picture};
-use common::desktop::active;
+use common::captures::{
+    SCREEN, capture_refused, cast_started, drawn_by, next_picture, none_near, pictures_until,
+    pixel_of, taken_picture,
+};
+use common::desktop::{active, other_window, repainted, server_id};
 use common::logind::{Keeping, LogindStandIn, Say, said_by_logind_until, seat, system_bus};
 use common::world::{Guest, Window, World, drawn, heard_by, id, near, surface_location};
 
@@ -80,6 +84,9 @@ const WHITE: u32 = 0xffff_ffff;
 const MAGENTA: u32 = 0xffff_00ff;
 const BLUE_READ: [u8; 4] = [0, 0, 0xff, 0xff];
 const GREEN_READ: [u8; 4] = [0, 0xff, 0, 0xff];
+/// Green as read back under the dimming every output shows while a
+/// question does.
+const DIMMED_GREEN_READ: [u8; 4] = [0, 0x99, 0, 0xff];
 const RED_READ: [u8; 4] = [0xff, 0, 0, 0xff];
 const MAGENTA_READ: [u8; 4] = [0xff, 0, 0xff, 0xff];
 const WHITE_READ: [u8; 4] = [0xff, 0xff, 0xff, 0xff];
@@ -1343,7 +1350,7 @@ fn what_a_capture_draws_while_a_question_shows_holds_nothing_of_the_question_or_
         world.session.desktop().cursor(Scale::ONE).is_some(),
         "the theme's pointer seen over the question"
     );
-    let small = capture::elements(world.session.desktop(), &SCREEN, true);
+    let small = capture::elements(world.session.desktop(), &Shown::Screen, &SCREEN, true);
     let small = drawn_by(&small);
     world.as_guest(&mut dialog, |world| {
         world.show(&window.surface, QUESTION.0 + 40, QUESTION.1 + 30, GREEN);
@@ -1357,7 +1364,7 @@ fn what_a_capture_draws_while_a_question_shows_holds_nothing_of_the_question_or_
         "the larger question seen"
     );
     assert_eq!(world.pixel(160, 16), MAGENTA_READ, "the badge seen");
-    let large = capture::elements(world.session.desktop(), &SCREEN, true);
+    let large = capture::elements(world.session.desktop(), &Shown::Screen, &SCREEN, true);
     let large = drawn_by(&large);
     assert_eq!(large, small);
     // What it draws: the application's window, every output dimmed, and
@@ -1509,4 +1516,79 @@ proptest! {
             .collect();
         prop_assert_eq!(told, refused);
     }
+}
+
+/// Verifies: REQ-COMPOSITOR-5, REQ-COMPOSITOR-6, REQ-COMPOSITOR-8. Technique:
+/// state-transition -- before a question shows, while it shows and after
+/// it went. Oracle: specification (roadmap M22.83: every surface of a
+/// trusted role, the protected dialog's among them, is left out of every
+/// picture and stream; the study trusteddialog, section 4.3 point 4: a
+/// stream running while a question shows shows the frame without the
+/// question) -- no picture of the output's cast nor of the application's
+/// window cast holds a pixel of the question, and a cast asked while it
+/// shows -- of its own window among them -- is refused as a capture is
+/// (REQ-COMPOSITOR-6).
+#[test]
+fn a_cast_holds_no_pixel_of_a_question_before_while_or_after_it_shows() {
+    let mut world = World::new(60_000);
+    let app = world.shown(
+        i32::try_from(common::world::WIDTH).expect("a width"),
+        i32::try_from(common::world::HEIGHT).expect("a height"),
+        RED,
+    );
+    let app_id = server_id(&world, &app);
+    let output = world.session.desktop().output_names()[0].clone();
+    let (screen, screened) = cast_started(&mut world, Cast::Output(output));
+    let before = next_picture(&mut world, &screened, screen);
+    assert_eq!(pixel_of(&before, 160, 120), RED_READ);
+    assert!(none_near(&before, BLUE_READ));
+    let (alone, mailbox) = cast_started(&mut world, Cast::Window(app_id.clone()));
+    let _first = next_picture(&mut world, &mailbox, alone);
+    let mut daemon = Daemon::attended(&mut world);
+    let stream = daemon.open(&mut world, "q1");
+    let (mut dialog, window) = question(&mut world, stream);
+    drawn(&mut world, &app.surface);
+    assert!(world.session.desktop().is_prompting());
+    repainted(&mut world, &app, GREEN);
+    // Where the question shows, the picture holds what lies beneath it:
+    // the application's window, dimmed as every output is.
+    let during = pictures_until(
+        &mut world,
+        (&screened, screen),
+        (160, 120),
+        DIMMED_GREEN_READ,
+    );
+    assert!(
+        during.iter().all(|picture| none_near(picture, BLUE_READ)),
+        "the question cast"
+    );
+    // Asked while it shows, a cast is refused, as a capture is: the
+    // question's window cast alone among them.
+    let now = world.now_us();
+    let refused = world.session.start_cast(
+        Cast::Window(other_window(&world, &app_id)),
+        false,
+        None,
+        now,
+    );
+    assert!(
+        matches!(refused, Err(capture::Error::Prompting)),
+        "{refused:?}"
+    );
+    // The window cast of the application, started before it showed,
+    // holds none of it either.
+    let windowed = pictures_until(&mut world, (&mailbox, alone), (160, 120), GREEN_READ);
+    assert!(
+        windowed.iter().all(|picture| none_near(picture, BLUE_READ)),
+        "the question cast in a window's"
+    );
+    world.as_guest(&mut dialog, |world| {
+        window.surface.attach(None, 0, 0);
+        window.surface.commit();
+        world.pump();
+    });
+    assert!(!world.session.desktop().is_prompting());
+    repainted(&mut world, &app, RED);
+    let after = pictures_until(&mut world, (&screened, screen), (160, 120), RED_READ);
+    assert!(after.iter().all(|picture| none_near(picture, BLUE_READ)));
 }

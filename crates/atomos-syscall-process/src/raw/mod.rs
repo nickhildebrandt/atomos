@@ -14,7 +14,7 @@
 //! modules beside it. The preconditions each `SAFETY:` comment names are
 //! atomos-syscall's raw module's, by the same names; this module relies on
 //! these of them, SC-8 defined here alone, as `unshare` moved here with
-//! it:
+//! it, and SC-23, defined here alone, as the one `mmap` is here:
 //!
 //! - **SC-1** A string the kernel reads is a [`CStr`](std::ffi::CStr)
 //!   borrowed for the call: it ends with its NUL, holds no other, and
@@ -57,7 +57,8 @@
 //!   process's mask, session, limits or signals, a descriptor's flags, the
 //!   machine's buffers -- and a descriptor it returns is owned as SC-5
 //!   says.
-//! - **SC-17** A mapping that may be written is made only of secret memory
+//! - **SC-17** A mapping that may be written, but for SC-23's shared kind,
+//!   is made only of secret memory
 //!   (`memfd_secret(2)`'s file, which the process made, gave its length
 //!   before, and closes once it is mapped, so that nothing else maps or
 //!   writes it), readable, writable and shared alone -- constants of
@@ -81,6 +82,23 @@
 //!   start `memory::cut` aligned for it -- only for
 //!   the length of a borrow of it, shared or mutable, and keeps its region
 //!   mapped while it lives.
+//! - **SC-23** Memory is mapped by the one `mmap(2)` (`raw::mapping::map`),
+//!   each use of it a kind (`mapping::Kind`): one entry there, one arm of
+//!   the call, with its own safety sentence. Whatever the kind, what it maps
+//!   is owned by one `Mapping` from the call on and unmapped once, by its
+//!   `Drop`, and no other memory of the process is replaced: the kernel
+//!   chooses the place, or -- `MAP_FIXED` -- it lies inside a reservation
+//!   the same type owns, and the fixed kind borrows that reservation:
+//!   memory mapped fixed into a reservation is unmapped only with the
+//!   reservation, once, by the reservation's `Drop`, so that no hole is
+//!   left inside it for another mapping to take. What it maps is writable only as the shared
+//!   kind or as secret memory. The shared kind's memory is never handed out
+//!   as a slice or a reference of a plain type, since another process may
+//!   write it at any moment: it is read and written only by copies of a run
+//!   of bytes, each checked to lie within the mapping first, of a region the
+//!   protocol that shares it gives this process at the time, and by atomic
+//!   words, each checked to lie within it and aligned, borrowed no longer
+//!   than the mapping lives.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -95,6 +113,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 use crate::Errno;
 
 pub(crate) mod file;
+pub(crate) mod mapping;
 pub(crate) mod memory;
 pub(crate) mod netdevice;
 pub(crate) mod process;
@@ -665,6 +684,19 @@ mod tests {
             "the long line's call",
             "the wide character's call",
         ];
+        // And this crate's own since: the one `mmap` of atomos and its
+        // `munmap`, and the only reads and writes of memory it maps shared
+        // (SC-23, roadmap M22.81: the buffers and the activation a PipeWire
+        // node shares with the daemon; the coordinator's ruling of
+        // 2026-12-27, 12:03: one call, a kind each use).
+        let mapped = [
+            "mmap",
+            "munmap",
+            "a run of bytes read",
+            "a run of bytes written",
+            "a 32-bit word atomic",
+            "a 64-bit word atomic",
+        ];
         assert_eq!(
             unsafe_sites(),
             211 + added.len()
@@ -674,6 +706,7 @@ mod tests {
                 + tested.len()
                 + split.len()
                 + bound.len()
+                + mapped.len()
                 - removed.len()
         );
     }

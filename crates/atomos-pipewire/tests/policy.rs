@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a session policy of atomos's own does in place of WirePlumber's,
-//! against PipeWire's own daemon (`common::daemon`, of the configuration
-//! [`POLICY`]): a device a plugin of the daemon's hosts, made through
-//! `spa-device-factory` and gone with its proxy or its global; a node's
-//! ports laid out, its volumes set and read back, and it suspended; a
-//! stream linked to the default sink through `link-factory`, the default
-//! said in the `default` metadata the daemon holds, and the stream moved
-//! to another sink
-//! when its sink goes. No session manager runs beside the daemon: what
-//! happens is the test's client's doing alone, and each step's control is
-//! the state before it.
+//! against PipeWire's own daemon (`atomos_testkit::pipewire::daemon`, of
+//! the configuration [`POLICY`]): a device a plugin of the daemon's
+//! hosts, made through `spa-device-factory` and gone with its proxy or its
+//! global; a node's ports laid out, its volumes set and read back, and it
+//! suspended; a stream linked to the default sink through `link-factory`,
+//! the default said in the `default` metadata the daemon holds, and the
+//! stream moved to another sink when its sink goes. No session manager
+//! runs beside the daemon: what happens is the test's client's doing
+//! alone, and each step's control is the state before it.
 
 mod common;
 
@@ -24,10 +23,11 @@ use atomos_pipewire::pod::{Text, Value};
 use atomos_pipewire::properties::Properties;
 use atomos_pipewire::protocol::{Direction, Event, Interface, LinkState, NodeState};
 use atomos_pipewire::registry::Global;
+use atomos_testkit::pipewire::daemon::{Daemon, MANAGER, text};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::daemon::{Daemon, Logged, MANAGER, POLICY, Session, text};
+use common::policy::{Logged, POLICY, Session};
 
 /// The type of the `default` metadata's values: JSON, as `pipewire-pulse`
 /// and WirePlumber write them.

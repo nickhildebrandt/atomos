@@ -1231,6 +1231,38 @@ A program called the compositor's privileged interfaces and was refused, for the
 
 What to do: Nothing, where the program has no business asking. Where one of the desktop's own programs is refused, report the entry.
 
+-- 19c517303b6f447cbd87fa98a02f62a4
+Subject: A screen cast was started
+Defined-By: atomos
+
+A program allowed to ask -- the screen cast portal, on the person's word -- asked for a stream of a window, a monitor or an area of the screen, and was handed a node of the person's PipeWire that streams it. The entry names the node, the program's connection and how long it took.
+
+What to do: Nothing.
+
+-- 965c5b5dc23948788f2019d8bf8860d9
+Subject: A screen cast was not started
+Defined-By: atomos
+
+A program asked for a screen cast and was handed none, for the reason the entry says: what it named is not on the screen, the person's PipeWire could not be reached, or the stream did not reach its graph in time.
+
+What to do: Ask again. Where it stays, report the entry with the entries of the person's PipeWire.
+
+-- cb54173786404f4a9a2bd8e123c47a51
+Subject: A screen cast ended
+Defined-By: atomos
+
+A screen cast the compositor streamed ended, for the reason the entry says: its program stopped it or left the session's bus, what it showed went from the screen, its stream ended in PipeWire, or the privileged interfaces stopped.
+
+What to do: Nothing.
+
+-- fe1e13110b5a41818da281dffb8f1721
+Subject: A screen cast's picture could not be made
+Defined-By: atomos
+
+The compositor could not draw a picture of what a screen cast shows, or could not read it back from the graphics card, for the reason the entry says: the cast goes on with the next picture, and its stream shows the last one made until then.
+
+What to do: Where it comes again, report the entry with the entries of the compositor's drawing.
+
 -- 12ccfba18d734d6b8243315422723724
 Subject: The person's graphical session starts
 Defined-By: atomos

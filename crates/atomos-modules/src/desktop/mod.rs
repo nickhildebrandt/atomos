@@ -36,9 +36,11 @@
 //!   GPUs' nodes, the cards' -- which Mesa names the card's driver by, and
 //!   which no person opens (decision 0293, rule 1) -- and the render nodes.
 //!   Of the person's runtime directory, which the baseline hides, it has
-//!   the session bus's socket alone, bound in read-only at
-//!   `/run/atomos-desktop/bus`: the bus its privileged interfaces are
-//!   served on (decision 0219).
+//!   two sockets alone, each bound in read-only: the session bus's at
+//!   `/run/atomos-desktop/bus`, the bus its privileged interfaces are
+//!   served on (decision 0219), and PipeWire's at
+//!   `/run/atomos-desktop/pipewire-0`, which its screen casts stream to
+//!   (roadmap M22.81).
 //! - **The apps** the configuration chooses, and the session's own, the
 //!   Settings: of the programs the Desktop root takes with the applications
 //!   chosen ([`atomos_config::schema::desktop::carried`]), each a unit of
@@ -210,7 +212,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Exception, GLIBC_TUNABLES, Kind, Limits, Network, Output, PersonBus,
+    Capability, Device, Exception, GLIBC_TUNABLES, Kind, Limits, Network, Output, PersonSockets,
     PersonsOwn, ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY,
     SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen,
     Session, Slice, User, WAYLAND_DISPLAY,
@@ -277,6 +279,12 @@ const BUS: &str = "/run/atomos-desktop/bus";
 /// out, as the system bus's is (`atomos_dbus::address::SYSTEM_BUS`) -- the
 /// path holds no byte an address escapes.
 const BUS_ADDRESS: &str = "unix:path=/run/atomos-desktop/bus";
+
+/// Where the compositor finds the person's PipeWire, its screen casts'
+/// streams go to (roadmap M22.81): its socket, `pipewire-0`, bound beside
+/// the bus's into the runtime directory, where the compositor looks for it
+/// by that name.
+const PIPEWIRE: &str = "/run/atomos-desktop/pipewire-0";
 
 /// The session manager's unit (decision 0209, roadmap M22.94): the apps'
 /// inhibitions held and forwarded to logind, and the session's end.
@@ -1916,9 +1924,12 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     // here, where the person's is bound in. Neither is the session's
     // variable, which PAM sets last of all to the person's runtime
     // directory, hidden here (`Session`).
-    let bus = uid.map(|uid| PersonBus {
+    let bus = uid.map(|uid| PersonSockets {
         uid,
-        at: BUS.to_owned(),
+        bus: BUS.to_owned(),
+        // Its screen casts stream to the person's PipeWire (roadmap
+        // M22.81), whose socket is bound beside the bus's.
+        pipewire: Some(PIPEWIRE.to_owned()),
     });
     program.start = vec![atomos_programs::COMPOSITOR.path.to_owned()];
     // The session's target it starts there once it serves and its first
@@ -1983,7 +1994,7 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
             atomos_peer::manager_group(uid)
         ));
     }
-    program.person_bus = bus;
+    program.person_sockets = bus;
     program
         .directories
         .runtime
@@ -2293,9 +2304,10 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
         .collect();
     if let Some(uid) = uid {
         program.slice = Slice::Account(uid);
-        program.person_bus = Some(PersonBus {
+        program.person_sockets = Some(PersonSockets {
             uid,
-            at: SESSION_MANAGER_BUS.to_owned(),
+            bus: SESSION_MANAGER_BUS.to_owned(),
+            pipewire: None,
         });
     }
     let mut service = Service::declared(program).with(

@@ -14,7 +14,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     AddressFamily, BASELINE, Capability, ClockAccess, Command, Device, Exception, Group,
-    GroupAccess, Helpers, Input, Kind, Mounting, Network, PersonBus, ProgramManifest, Restart,
+    GroupAccess, Helpers, Input, Kind, Mounting, Network, PersonSockets, ProgramManifest, Restart,
     Root, Screen, Session, SystemCalls, User, facts,
 };
 
@@ -287,9 +287,10 @@ fn a_session_s_walls_hold_its_console_and_what_draws_on_it_between_reach_and_bas
         .collect();
     let compositor = ProgramManifest {
         session: Some(session(Screen::NodesFromLogind)),
-        person_bus: Some(PersonBus {
+        person_sockets: Some(PersonSockets {
             uid: 1000,
-            at: "/run/kiosk/bus".to_owned(),
+            bus: "/run/kiosk/bus".to_owned(),
+            pipewire: None,
         }),
         ..plain()
     };
@@ -698,9 +699,10 @@ fn a_program_that_opens_beneath_writing_nowhere_has_restrict_suid_sgid_left_out_
     with.session = Some(session(Screen::Text));
     writing.push(with);
     let mut with = feed.clone();
-    with.person_bus = Some(PersonBus {
+    with.person_sockets = Some(PersonSockets {
         uid: 1000,
-        at: "/run/kiosk/bus".to_owned(),
+        bus: "/run/kiosk/bus".to_owned(),
+        pipewire: None,
     });
     writing.push(with);
     // Its account's home bound in writable (Exception::OwnHome).

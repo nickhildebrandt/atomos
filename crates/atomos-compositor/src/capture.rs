@@ -87,15 +87,19 @@
 //! Mutter's screen cast in shared memory read back on the compositor's
 //! thread, holding every client's frame for as long as the GPU takes.
 
-use std::sync::mpsc;
+use std::fs::File;
+use std::io::{self, Read as _, Write as _};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use atomos_event_loop::Ping;
-use atomos_graphics::{Colour, Readbacks, Rect, Renderer, Ticket};
+use atomos_graphics::{Colour, Readbacks, Rect, Renderer, Size, Ticket};
 use atomos_motion::Curve;
+use atomos_syscall::event::{EventfdFlags, eventfd};
 use atomos_wayland::access;
 use atomos_wayland::geometry::{Logical, Rectangle};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
 
 use crate::desktop::{Desktop, FrameTime, Transition};
@@ -105,6 +109,11 @@ use crate::scene::{self, Element};
 /// How long a capture's flash lasts, in microseconds: the desktop's one
 /// duration. The next capture waits as long.
 pub const FLASH_US: i64 = atomos_motion::MICROSECONDS;
+
+/// The fewest pixels a cast's pictures may hold whatever the outputs: a 4K
+/// UHD screen's, 3840 by 2160. A cast may hold as many as the largest
+/// output shows where that is more (decision 0219).
+pub const LEAST_PIXEL_BUDGET: u64 = 3_840 * 2_160;
 
 /// Why a capture was not taken.
 #[derive(Debug, thiserror::Error)]
@@ -145,6 +154,37 @@ pub enum Error {
     TooSoon {
         /// How long ago the last capture was taken.
         since_us: i64,
+    },
+    /// What a cast was to show shows nothing: its window gone or never
+    /// shown, its output gone, or its area empty.
+    #[error("the window, output or area to cast shows nothing")]
+    Unshown,
+    /// The window, output or area to cast is wider or higher than a
+    /// stream carries.
+    #[error(
+        "the window, output or area to cast is {width}x{height} pixels, more than the {most} a side a stream carries"
+    )]
+    Oversized {
+        /// Its width, in pixels.
+        width: i32,
+        /// Its height, in pixels.
+        height: i32,
+        /// The most a side.
+        most: u32,
+    },
+    /// The window, output or area to cast holds more pixels than a cast's
+    /// pictures may: the largest output's, at the least
+    /// [`LEAST_PIXEL_BUDGET`].
+    #[error(
+        "the window, output or area to cast is {width}x{height} pixels, more than the {most} pixels a cast's picture holds"
+    )]
+    TooManyPixels {
+        /// Its width, in pixels.
+        width: i32,
+        /// Its height, in pixels.
+        height: i32,
+        /// The most pixels a picture.
+        most: u64,
     },
     /// The renderer failed.
     #[error("the picture could not be drawn or read")]
@@ -187,6 +227,86 @@ pub struct Delivery {
     pub to: mpsc::Sender<Taken>,
     /// What wakes the taker's loop, where it has one.
     pub wake: Option<Ping>,
+}
+
+/// Where a stream's pictures go once the GPU read them back: the newest
+/// alone, a newer one taking the place of one not yet taken, so that a
+/// taker slower than the pictures drops them and never holds the
+/// compositor -- and what wakes the taker.
+#[derive(Debug)]
+pub struct Mailbox {
+    newest: Mutex<Option<Picture>>,
+    wake: Wake,
+}
+
+/// What wakes a thread of its own: an eventfd its loop polls, written to
+/// from any thread. Unlike the loop's [`Ping`], whose source belongs to
+/// the loop it is made in, it is made before its thread is.
+#[derive(Debug, Clone)]
+pub struct Wake(Arc<File>);
+
+impl Wake {
+    /// A new one, not yet written.
+    ///
+    /// # Errors
+    ///
+    /// When no eventfd can be made.
+    pub fn new() -> Result<Self, io::Error> {
+        let counter = eventfd(0, EventfdFlags::NONBLOCK)?;
+        Ok(Self(Arc::new(File::from(counter))))
+    }
+
+    /// Wakes the thread.
+    pub fn wake(&self) {
+        // A write fails only where the counter is at its greatest: the
+        // thread is woken already.
+        let _written = self.0.as_ref().write(&1_u64.to_ne_bytes());
+    }
+
+    /// Reads what woke the thread, so that it is not woken again for it.
+    pub fn take(&self) {
+        let mut counter = [0_u8; 8];
+        // Nothing to read: nothing woke it.
+        let _read = self.0.as_ref().read(&mut counter);
+    }
+
+    /// The eventfd, for the thread's loop to poll.
+    #[must_use]
+    pub fn file(&self) -> Arc<File> {
+        Arc::clone(&self.0)
+    }
+}
+
+impl Mailbox {
+    /// An empty mailbox whose taker is woken by `wake`.
+    #[must_use]
+    pub fn new(wake: Wake) -> Self {
+        Self {
+            newest: Mutex::new(None),
+            wake,
+        }
+    }
+
+    /// Puts `picture` in, in the place of one not yet taken, and wakes the
+    /// taker: whether one was replaced.
+    pub fn put(&self, picture: Picture) -> bool {
+        let replaced = self
+            .newest
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .replace(picture)
+            .is_some();
+        self.wake.wake();
+        replaced
+    }
+
+    /// The newest picture, taken, where one waits.
+    pub fn take(&self) -> Option<Picture> {
+        self.newest
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
 }
 
 /// The area `asked` names on `screen`, its area of the logical space: the
@@ -267,20 +387,50 @@ fn kept(surface: &WlSurface) -> bool {
     !leaves_out(surface)
 }
 
-/// The elements of a capture of `desktop` on `view`, bottom to top: what a
-/// frame shows of the windows ([`paint::windows`]) but every surface
-/// [`leaves_out`] leaves out and what is drawn for its window -- its
-/// dimming, its close button --, what lies beneath it showing in its
-/// place; and the pointer where `cursor` asks for it, but none where its
-/// image is a surface left out, and none while the pointer is the
-/// compositor's own ([`Desktop::guards_pointer`]: a question shown, the
-/// session locked), when where it points is the person's alone. Neither the
-/// flash nor the handover frame is among them. The one function every
-/// capture draws by.
+/// What a capture shows: what the screen shows, or a window and its popups
+/// alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shown {
+    /// What the screen shows of the area taken.
+    Screen,
+    /// The window of this toplevel and its popups.
+    Window(ObjectId),
+}
+
+/// The elements of a capture, bottom to top, as [`elements`] alone makes
+/// them: what [`drawn`] draws, and nothing else, so that no capture draws
+/// what [`leaves_out`] leaves out.
+#[derive(Debug)]
+pub struct Elements<'a>(Vec<Element<'a>>);
+
+impl<'a> Elements<'a> {
+    /// The elements, bottom to top.
+    #[must_use]
+    pub fn as_slice(&self) -> &[Element<'a>] {
+        &self.0
+    }
+}
+
+/// The elements of a capture of `desktop` on `view` -- the area taken, at
+/// the picture's scale --, bottom to top: what `shown` names -- what a
+/// frame shows of the windows ([`paint::windows`]), or one window and its
+/// popups -- but every surface [`leaves_out`] leaves out and what is drawn
+/// for its window -- its dimming, its close button --, what lies beneath it
+/// showing in its place; and the pointer where `cursor` asks for it, but
+/// none where its image is a surface left out, and none while the pointer
+/// is the compositor's own ([`Desktop::guards_pointer`]: a question shown,
+/// the session locked), when where it points is the person's alone.
+/// Neither the flash nor the handover frame is among them. The one
+/// function every capture draws by, a screenshot's and a cast's.
 #[must_use]
-pub fn elements<'a>(desktop: &'a Desktop, view: &View, cursor: bool) -> Vec<Element<'a>> {
+pub fn elements<'a>(
+    desktop: &'a Desktop,
+    shown: &Shown,
+    view: &View,
+    cursor: bool,
+) -> Elements<'a> {
     let mut elements: Vec<Element<'a>> = desktop
-        .drawn_of(desktop.placed(), view.area(), kept)
+        .drawn_for(shown, view.area(), kept)
         .map(|drawn| paint::element(&drawn, view))
         .collect();
     if cursor
@@ -289,7 +439,7 @@ pub fn elements<'a>(desktop: &'a Desktop, view: &View, cursor: bool) -> Vec<Elem
     {
         elements.push(paint::pointer(shown, desktop.pointer_position(), view));
     }
-    elements
+    Elements(elements)
 }
 
 /// Starts the picture of `desktop` on `view` -- the area taken, at the
@@ -314,13 +464,31 @@ pub(crate) fn start(
 ) -> Result<Ticket, Error> {
     desktop.upload(renderer);
     desktop.redraw();
-    let elements = elements(desktop, view, cursor);
-    let mut target = renderer.offscreen(view.size)?;
+    let elements = elements(desktop, &Shown::Screen, view, cursor);
+    drawn(renderer, readbacks, &elements, view.size, paint::BACKGROUND)
+}
+
+/// Draws `elements` whole on `background` into a framebuffer of `size`
+/// drawn by `renderer`, and starts its read back by `readbacks`: the
+/// ticket that names it until its pixels come. A capture's picture and a
+/// stream's are drawn so, of what [`elements`] made alone.
+///
+/// # Errors
+///
+/// When the renderer cannot draw the picture or start its read back.
+pub fn drawn(
+    renderer: &mut Renderer,
+    readbacks: &mut Readbacks,
+    elements: &Elements<'_>,
+    size: Size,
+    background: Colour,
+) -> Result<Ticket, Error> {
+    let mut target = renderer.offscreen(size)?;
     let mut frame = renderer.frame(&mut target)?;
-    scene::draw_whole(&elements, &mut frame, view.size, paint::BACKGROUND);
+    scene::draw_whole(elements.as_slice(), &mut frame, size, background);
     frame.finish()?;
     // The read back takes the framebuffer: nothing draws into it again.
-    Ok(readbacks.start(renderer, target, Rect::of(view.size))?)
+    Ok(readbacks.start(renderer, target, Rect::of(size))?)
 }
 
 /// A capture's flash: the area taken, covered in white that fades out to
@@ -381,12 +549,18 @@ impl Flash {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use atomos_graphics::Colour;
     use atomos_motion::Curve;
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    use atomos_syscall::time::Timespec;
     use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
     use proptest::prelude::*;
 
-    use super::{Error, FLASH_US, Flash, Picture, area, released};
+    use super::{
+        Error, FLASH_US, Flash, LEAST_PIXEL_BUDGET, Mailbox, Picture, Wake, area, released,
+    };
     use crate::desktop::{Before, FrameTime, PresentationTime};
 
     const SCREEN: Rectangle<Logical> = rect(0, 0, 320, 240);
@@ -515,6 +689,37 @@ mod tests {
         assert_eq!(flash.colour(1_000 + 2 * REFRESH_US + FLASH_US), None);
     }
 
+    /// Whether `wake`'s eventfd says it was written.
+    fn woken(wake: &Wake) -> bool {
+        let file = wake.file();
+        let mut polled = [PollFd::new(&*file, PollFlags::IN)];
+        poll(&mut polled, Some(&Timespec::from(Duration::ZERO))).expect("polled");
+        polled[0].revents().contains(PollFlags::IN)
+    }
+
+    /// Verifies: REQ-COMPOSITOR-8, R22.45. Technique: state-transition.
+    /// Oracle: specification -- a taker slower than the pictures finds the newest
+    /// alone, and nothing holds the one who puts them in.
+    #[test]
+    fn a_mailbox_keeps_the_newest_picture_alone_and_wakes_its_taker() {
+        let wake = Wake::new().expect("an eventfd");
+        let mailbox = Mailbox::new(wake.clone());
+        let picture = |value| Picture {
+            width: 1,
+            height: 1,
+            pixels: vec![value; 4],
+        };
+        assert_eq!(mailbox.take(), None);
+        assert!(!woken(&wake));
+        assert!(!mailbox.put(picture(1)));
+        assert!(woken(&wake));
+        assert!(mailbox.put(picture(2)), "the older one replaced");
+        wake.take();
+        assert!(!woken(&wake), "read, it wakes nobody again");
+        assert_eq!(mailbox.take(), Some(picture(2)));
+        assert_eq!(mailbox.take(), None);
+    }
+
     #[test]
     fn the_refusals_say_why() {
         assert_eq!(
@@ -533,6 +738,26 @@ mod tests {
         assert_eq!(
             atomos_error::said(&Error::LockedSince),
             "the session locked since the capture was taken"
+        );
+        assert_eq!(
+            atomos_error::said(&Error::Unshown),
+            "the window, output or area to cast shows nothing"
+        );
+        assert_eq!(
+            atomos_error::said(&Error::Oversized {
+                width: 16_385,
+                height: 50,
+                most: 16_384
+            }),
+            "the window, output or area to cast is 16385x50 pixels, more than the 16384 a side a stream carries"
+        );
+        assert_eq!(
+            atomos_error::said(&Error::TooManyPixels {
+                width: 601,
+                height: 13_801,
+                most: LEAST_PIXEL_BUDGET
+            }),
+            "the window, output or area to cast is 601x13801 pixels, more than the 8294400 pixels a cast's picture holds"
         );
     }
 

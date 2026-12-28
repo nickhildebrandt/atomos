@@ -960,6 +960,64 @@ messages! {
         finding: None,
     };
 
+    /// A screen cast was started for a program that asked.
+    COMPOSITOR_CAST_STARTED = Message {
+        id: 0x19c5_1730_3b6f_447c_bd87_fa98_a02f_62a4,
+        name: "compositor-cast-started",
+        subject: "A screen cast was started",
+        explanation: "A program allowed to ask -- the screen cast portal, on \
+                      the person's word -- asked for a stream of a window, a \
+                      monitor or an area of the screen, and was handed a \
+                      node of the person's PipeWire that streams it. The \
+                      entry names the node, the program's connection and how \
+                      long it took.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A screen cast asked for was not started.
+    COMPOSITOR_CAST_NOT_STARTED = Message {
+        id: 0x965c_5b5d_c239_4878_8f20_19d8_bf88_60d9,
+        name: "compositor-cast-not-started",
+        subject: "A screen cast was not started",
+        explanation: "A program asked for a screen cast and was handed none, \
+                      for the reason the entry says: what it named is not \
+                      on the screen, the person's PipeWire could not be \
+                      reached, or the stream did not reach its graph in time.",
+        remedy: "Ask again. Where it stays, report the entry with the \
+                 entries of the person's PipeWire.",
+        finding: None,
+    };
+
+    /// A screen cast ended.
+    COMPOSITOR_CAST_ENDED = Message {
+        id: 0xcb54_1737_8640_4f4a_9a2b_d8e1_23c4_7a51,
+        name: "compositor-cast-ended",
+        subject: "A screen cast ended",
+        explanation: "A screen cast the compositor streamed ended, for the \
+                      reason the entry says: its program stopped it or left \
+                      the session's bus, what it showed went from the screen, \
+                      its stream ended in PipeWire, or the privileged \
+                      interfaces stopped.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A screen cast's picture was lost.
+    COMPOSITOR_CAST_PICTURE_LOST = Message {
+        id: 0xfe1e_1311_0b5a_4181_8da2_81df_fb8f_1721,
+        name: "compositor-cast-picture-lost",
+        subject: "A screen cast's picture could not be made",
+        explanation: "The compositor could not draw a picture of what a \
+                      screen cast shows, or could not read it back from the \
+                      graphics card, for the reason the entry says: the cast \
+                      goes on with the next picture, and its stream shows the \
+                      last one made until then.",
+        remedy: "Where it comes again, report the entry with the entries of \
+                 the compositor's drawing.",
+        finding: None,
+    };
+
     /// The person's graphical session was started.
     COMPOSITOR_SESSION_STARTED = Message {
         id: 0x12cc_fba1_8d73_4d6b_8243_3154_2272_3724,
@@ -2246,8 +2304,9 @@ pub const CLIENT_PID: FieldName = FieldName::new("ATOMOS_COMPOSITOR_CLIENT_PID")
 /// `objects`.
 pub const BOUND: FieldName = FieldName::new("ATOMOS_COMPOSITOR_BOUND");
 
-/// The field of [`COMPOSITOR_SCREENSHOT_TAKEN`] and
-/// [`COMPOSITOR_CALL_REFUSED`] that names the caller on the bus, by its
+/// The field of [`COMPOSITOR_SCREENSHOT_TAKEN`],
+/// [`COMPOSITOR_CALL_REFUSED`], [`COMPOSITOR_CAST_STARTED`] and
+/// [`COMPOSITOR_CAST_ENDED`] that names the caller on the bus, by its
 /// unique name.
 pub const CALLER: FieldName = FieldName::new("ATOMOS_COMPOSITOR_CALLER");
 
@@ -2259,6 +2318,10 @@ pub const PICTURE_SIZE: FieldName = FieldName::new("ATOMOS_COMPOSITOR_PICTURE_SI
 /// judgment's own (`atomos_compositor::interfaces::callers::Error::word`),
 /// `busy` or `unjudged`.
 pub const REFUSAL: FieldName = FieldName::new("ATOMOS_COMPOSITOR_REFUSAL");
+
+/// The field of [`COMPOSITOR_CAST_STARTED`] that names the node of the
+/// person's PipeWire the cast streams from, by its id in the graph.
+pub const CAST_NODE: FieldName = FieldName::new("ATOMOS_COMPOSITOR_CAST_NODE");
 
 /// The field of an [`INPUT_DEVICE_TAKEN`] entry that names the device, as
 /// the kernel does (`EVIOCGNAME`); its name is decision 0263's, as amended
@@ -2290,7 +2353,7 @@ pub fn says_input_device_taken<'a>(
 
 /// Every field of the compositor's entries, each named once: what a reader
 /// of the journal asks for by name.
-pub const FIELDS: [FieldName; 14] = [
+pub const FIELDS: [FieldName; 15] = [
     RENDERER,
     NODE,
     SOCKET,
@@ -2303,6 +2366,7 @@ pub const FIELDS: [FieldName; 14] = [
     CALLER,
     PICTURE_SIZE,
     REFUSAL,
+    CAST_NODE,
     INPUT_NAME,
     INPUT_NODE,
 ];

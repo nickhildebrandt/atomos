@@ -1127,7 +1127,7 @@ impl ProgramManifest {
             _ if self.session.is_some()
                 || self.console.is_some()
                 || self.user == User::Root(Root::ConsoleHolder)
-                || self.person_bus.is_some()
+                || self.person_sockets.is_some()
                 || self.persons_own.is_some()
                 || matches!(self.slice, Slice::Account(_) | Slice::Session(_)) =>
             {

@@ -58,6 +58,7 @@ use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, S
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
+use crate::client_node::{self, ClientNodeMethod};
 use crate::message::{self, Footer, Header, Message};
 use crate::permissions::{Held, Permission};
 use crate::pod::{Text, Value};
@@ -77,12 +78,19 @@ pub const SOCKET: &str = "pipewire-0";
 const CHUNK: usize = 32 * 1024;
 
 /// The most descriptors that may wait for the message that takes them.
-/// The daemon sends a descriptor only with memory it maps for a client's
-/// own nodes (`Core::AddMem`), which this client makes none of, and at
-/// most 28 beside one write (`MAX_FDS_MSG`, `connection.c`); more than
-/// this waiting is a daemon that lost count, and is not let fill the
-/// process's table of descriptors.
+/// The daemon sends a descriptor only for a client's own nodes -- the
+/// memory it shares with them (`Core::AddMem`), a node's transport and the
+/// nodes it wakes ([`crate::client_node`]) -- and at most 28 beside one
+/// write (`MAX_FDS_MSG`, `connection.c`); more than this waiting is a
+/// daemon that lost count, and is not let fill the process's table of
+/// descriptors.
 pub const MOST_DESCRIPTORS: usize = 64;
+
+/// The most memories the daemon may share with the client at once: a
+/// client node's buffers, its activation and its peers' each come as one,
+/// and a daemon that adds more than this lost count, and is not let fill
+/// the process's table of descriptors.
+pub const MOST_MEMORIES: usize = 1024;
 
 /// How many entries of a client's permissions one `GetPermissions` asks
 /// for: the daemon's client library reads at most 4,096 from one event
@@ -283,12 +291,18 @@ pub struct Connection {
     core: Option<CoreInfo>,
     /// The global of this connection's own client.
     client: Option<u32>,
+    /// The memories the daemon shares with the client, by id.
+    memories: BTreeMap<u32, Memory>,
+    /// The descriptors of the event [`Connection::receive`] handed on
+    /// last, by their index in its message.
+    handed: Vec<Option<OwnedFd>>,
     /// The registry's generation read up to.
     generation: u64,
     /// The generation the daemon was last told.
     told: u64,
-    /// What came and was not yet handed on.
-    pending: VecDeque<Event>,
+    /// What came and was not yet handed on, each with the descriptors of
+    /// its message.
+    pending: VecDeque<(Event, Vec<OwnedFd>)>,
 }
 
 impl Connection {
@@ -382,10 +396,27 @@ impl Connection {
             registry: Registry::default(),
             core: None,
             client: None,
+            memories: BTreeMap::new(),
+            handed: Vec::new(),
             generation: 0,
             told: 0,
             pending: VecDeque::new(),
         }
+    }
+
+    /// The memory of id `id` the daemon shares with the client, while it
+    /// does.
+    #[must_use]
+    pub fn memory(&self, id: u32) -> Option<&Memory> {
+        self.memories.get(&id)
+    }
+
+    /// The descriptor of index `index` of the event [`Connection::receive`]
+    /// handed on last, taken: once, and only until the next is received.
+    pub fn descriptor(&mut self, index: i64) -> Option<OwnedFd> {
+        self.handed
+            .get_mut(usize::try_from(index).ok()?)
+            .and_then(Option::take)
     }
 
     /// What the daemon said of itself, once it did.
@@ -437,14 +468,66 @@ impl Connection {
     pub fn receive(&mut self, within: Duration) -> Result<Option<Event>, Error> {
         let deadline = Deadline::after(within);
         loop {
-            if let Some(event) = self.pending.pop_front() {
+            if let Some((event, descriptors)) = self.pending.pop_front() {
+                self.handed = descriptors.into_iter().map(Some).collect();
                 return Ok(Some(event));
             }
             match self.next(deadline)? {
-                Some((_, event)) => self.keep(event),
+                Some((_, event, descriptors)) => self.keep(event, descriptors),
                 None => return Ok(None),
             }
         }
+    }
+
+    /// A client node made by the daemon's `client-node` factory with
+    /// `properties`, within `within`: the node the client produces or
+    /// consumes a stream through ([`crate::stream`]). Its events come by
+    /// [`Connection::receive`] as [`Event::ClientNode`] once it is made.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] where the daemon refused it -- no such factory,
+    /// or the client may not make one --, and what failed otherwise.
+    pub fn create_client_node(
+        &mut self,
+        properties: &Properties,
+        within: Duration,
+    ) -> Result<NodeProxy, Error> {
+        let factory = Text::new(client_node::FACTORY).unwrap_or_default();
+        let deadline = Deadline::after(within);
+        let (id, serial) = self.made(&factory, Interface::ClientNode, properties, deadline)?;
+        Ok(NodeProxy { id, serial })
+    }
+
+    /// `method` sent to the client node `node`, within `within`, not
+    /// waited for: what the daemon refused of it comes as an
+    /// [`Event::Error`] of the node.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Gone`] where the node is gone, and what failed in sending.
+    pub fn send_client_node(
+        &mut self,
+        node: &NodeProxy,
+        method: &ClientNodeMethod,
+        within: Duration,
+    ) -> Result<(), Error> {
+        match self.proxies.get(&node.id) {
+            Some(&(Interface::ClientNode, _, serial)) if serial == node.serial => {}
+            _ => return Err(Error::Gone { global: node.id }),
+        }
+        let sequence = self.next_sequence();
+        self.send(method.message(node.id, sequence), Deadline::after(within))
+    }
+
+    /// The global a proxy's object is, once the daemon said it: a client
+    /// node's, the node of the graph it made.
+    #[must_use]
+    pub fn global_of(&self, node: &NodeProxy) -> Option<u32> {
+        self.proxies
+            .get(&node.id)
+            .filter(|&&(_, global, serial)| serial == node.serial && global != UNBOUND)
+            .map(|&(_, global, _)| global)
     }
 
     /// The client of the global `global` bound, so that its permissions can
@@ -524,31 +607,7 @@ impl Connection {
             });
         }
         let deadline = Deadline::after(within);
-        let (id, serial) = self.allocated(interface, UNBOUND);
-        let sequence = self.next_sequence();
-        let method = CoreMethod::CreateObject {
-            factory: factory.clone(),
-            interface,
-            properties: properties.clone(),
-            new_id: id,
-        };
-        if let Err(error) = self.send(method.message(sequence), deadline) {
-            // As a bind not written whole: no proxy of the id is there.
-            self.proxies.remove(&id);
-            return Err(error);
-        }
-        if let Err(error) = self.synchronised(deadline, Some((id, sequence))) {
-            // Not answered in time, the object is made all the same: let
-            // go of, so that it does not outlive the call.
-            if self.forget(id, serial) && matches!(error, Error::TimedOut(_)) {
-                // Let go of at the daemon too. Where even that cannot be
-                // written, the connection is past use, which its next call
-                // says, and the id stays given out, as the daemon holds the
-                // object under it: the caller hears why this call failed.
-                let _ = self.send_core(&CoreMethod::Destroy { id }, deadline);
-            }
-            return Err(error);
-        }
+        let (id, serial) = self.made(factory, interface, properties, deadline)?;
         match self.proxies.get(&id) {
             Some(&(_, global, bound)) if bound == serial && global != UNBOUND => Ok(Proxy {
                 id,
@@ -848,11 +907,12 @@ impl Connection {
                             index: from,
                             entries,
                         },
+                        _,
                     )) if proxy == client.id && from == index => break entries,
-                    Some((_, Event::Error(refusal))) if refuses(&refusal, client.id, sent) => {
+                    Some((_, Event::Error(refusal), _)) if refuses(&refusal, client.id, sent) => {
                         return Err(Error::Refused { refusal });
                     }
-                    Some((_, event)) => self.kept(event, deadline)?,
+                    Some((_, event, descriptors)) => self.kept(event, descriptors, deadline)?,
                     None => return Err(Error::TimedOut(deadline.within)),
                 }
             };
@@ -955,6 +1015,46 @@ impl Connection {
         Err(Error::Gone { global })
     }
 
+    /// An object of `interface` made by the factory `factory`, told
+    /// `properties`, before `deadline` -- the one `CreateObject` of the
+    /// connection, which [`Connection::create_object`] and
+    /// [`Connection::create_client_node`] send -- its proxy's id and
+    /// serial, the global it is learnt as it comes ([`Event::Bound`]).
+    fn made(
+        &mut self,
+        factory: &Text,
+        interface: Interface,
+        properties: &Properties,
+        deadline: Deadline,
+    ) -> Result<(u32, u64), Error> {
+        let (id, serial) = self.allocated(interface, UNBOUND);
+        let sequence = self.next_sequence();
+        let method = CoreMethod::CreateObject {
+            factory: factory.clone(),
+            interface,
+            properties: properties.clone(),
+            new_id: id,
+        };
+        if let Err(error) = self.send(method.message(sequence), deadline) {
+            // As a bind not written whole: no proxy of the id is there.
+            self.proxies.remove(&id);
+            return Err(error);
+        }
+        if let Err(error) = self.synchronised(deadline, Some((id, sequence))) {
+            // Not answered in time, the object is made all the same: let
+            // go of, so that it does not outlive the call.
+            if self.forget(id, serial) && matches!(error, Error::TimedOut(_)) {
+                // Let go of at the daemon too. Where even that cannot be
+                // written, the connection is past use, which its next call
+                // says, and the id stays given out, as the daemon holds the
+                // object under it: the caller hears why this call failed.
+                let _ = self.send_core(&CoreMethod::Destroy { id }, deadline);
+            }
+            return Err(error);
+        }
+        Ok((id, serial))
+    }
+
     /// A proxy's id, the lowest neither bound nor waiting for the daemon to
     /// give it back, given out for `interface` and `global`, and its
     /// serial.
@@ -997,14 +1097,15 @@ impl Connection {
                         id: protocol::CORE,
                         sequence: done,
                     },
+                    _,
                 )) if done == sequence => break,
-                Some((_, Event::Error(refusal)))
+                Some((_, Event::Error(refusal), _))
                     if call.is_some_and(|(id, sent)| refuses(&refusal, id, sent)) =>
                 {
                     refused = Some(refusal);
                 }
-                Some((proxy, event)) => match take(proxy, event) {
-                    Some(event) => self.kept(event, deadline)?,
+                Some((proxy, event, descriptors)) => match take(proxy, event) {
+                    Some(event) => self.kept(event, descriptors, deadline)?,
                     // Taken, as a daemon may send without end: the wait
                     // still ends at its bound.
                     None if deadline.passed() => return Err(Error::TimedOut(deadline.within)),
@@ -1025,8 +1126,13 @@ impl Connection {
     /// # Errors
     ///
     /// [`Error::TimedOut`] where the deadline has come.
-    fn kept(&mut self, event: Event, deadline: Deadline) -> Result<(), Error> {
-        self.keep(event);
+    fn kept(
+        &mut self,
+        event: Event,
+        descriptors: Vec<OwnedFd>,
+        deadline: Deadline,
+    ) -> Result<(), Error> {
+        self.keep(event, descriptors);
         if deadline.passed() {
             return Err(Error::TimedOut(deadline.within));
         }
@@ -1036,9 +1142,9 @@ impl Connection {
     /// `event` kept for [`Connection::receive`], where it is for the
     /// caller: what only the connection's own calls wait for -- a sync's
     /// end, an answer no call asked for -- let go.
-    fn keep(&mut self, event: Event) {
+    fn keep(&mut self, event: Event, descriptors: Vec<OwnedFd>) {
         if !matches!(event, Event::Done { .. } | Event::Permissions { .. }) {
-            self.pending.push_back(event);
+            self.pending.push_back((event, descriptors));
         }
     }
 
@@ -1046,22 +1152,65 @@ impl Connection {
     /// was for -- taken into the connection's state first -- or none where
     /// none came in time. What the connection answers itself -- a ping,
     /// an id given back, memory -- is answered and not handed on.
-    fn next(&mut self, deadline: Deadline) -> Result<Option<(u32, Event)>, Error> {
+    fn next(&mut self, deadline: Deadline) -> Result<Option<(u32, Event, Vec<OwnedFd>)>, Error> {
         loop {
             if let Some(event) = self.next_once(deadline)? {
                 return Ok(Some(event));
             }
-            if deadline.passed() {
+            // A message read already and not yet taken in is taken in past
+            // the deadline too: its socket does not say again that it
+            // came, and a program that waits on it would wait for good.
+            if deadline.passed() && !self.holds_whole() {
                 return Ok(None);
             }
         }
     }
 
+    /// The memory of id `id` the daemon shares (`Core::AddMem`), of its type
+    /// and flags, its file the descriptor of index `descriptor` of
+    /// `descriptors`, taken: kept
+    /// in place of one of the same id, and refused -- the connection
+    /// broken -- where the descriptor did not come or [`MOST_MEMORIES`] are
+    /// kept already.
+    fn add_memory(
+        &mut self,
+        id: u32,
+        (kind, flags): (u32, u32),
+        descriptor: i64,
+        descriptors: &mut Vec<OwnedFd>,
+    ) -> Result<(), Error> {
+        let file = usize::try_from(descriptor)
+            .ok()
+            .filter(|&index| index < descriptors.len())
+            .map(|index| descriptors.swap_remove(index));
+        match file {
+            Some(file)
+                if self.memories.len() < MOST_MEMORIES || self.memories.contains_key(&id) =>
+            {
+                self.memories.insert(id, Memory { kind, flags, file });
+                Ok(())
+            }
+            _ => {
+                self.broken = true;
+                Err(Error::Descriptors)
+            }
+        }
+    }
+
+    /// Whether a whole message the daemon sent was read and waits to be
+    /// taken in.
+    fn holds_whole(&self) -> bool {
+        Header::of(&self.incoming).is_some_and(|header| self.incoming.len() >= header.length())
+    }
+
     /// One message of the daemon's read, before `deadline`: the event it
     /// is with its proxy, where it is one to hand on; none where it was
     /// answered or passed over -- or where nothing came in time.
-    fn next_once(&mut self, deadline: Deadline) -> Result<Option<(u32, Event)>, Error> {
-        let Some((frame, _descriptors)) = self.framed(deadline)? else {
+    fn next_once(
+        &mut self,
+        deadline: Deadline,
+    ) -> Result<Option<(u32, Event, Vec<OwnedFd>)>, Error> {
+        let Some((frame, mut descriptors)) = self.framed(deadline)? else {
             return Ok(None);
         };
         let message = match frame {
@@ -1087,6 +1236,7 @@ impl Connection {
                             interface,
                             opcode,
                         },
+                        Vec::new(),
                     ))),
                     Some(_) => {
                         self.broken = true;
@@ -1110,6 +1260,7 @@ impl Connection {
                         interface,
                         opcode: message.opcode,
                     },
+                    Vec::new(),
                 )));
             }
             Err(error) => {
@@ -1127,28 +1278,36 @@ impl Connection {
             }
             Event::Bound { id, global } => {
                 // The global a proxy's object is: an object made learns
-                // it so.
+                // it so, a client node's once the daemon made its node.
                 if let Some(entry) = self.proxies.get_mut(&id) {
                     entry.1 = global;
                 }
             }
-            Event::AddMemory { .. } | Event::RemoveMemory(_) => {}
+            Event::AddMemory {
+                id,
+                kind,
+                descriptor,
+                flags,
+            } => self.add_memory(id, (kind, flags), descriptor, &mut descriptors)?,
+            Event::RemoveMemory(id) => {
+                self.memories.remove(&id);
+            }
             Event::CoreInfo(info) => {
                 self.core = Some(info.clone());
-                return Ok(Some((message.id, Event::CoreInfo(info))));
+                return Ok(Some((message.id, Event::CoreInfo(info), descriptors)));
             }
             Event::ClientInfo(ClientInfo { id, .. }) if message.id == protocol::CLIENT => {
                 self.client = Some(id);
             }
             Event::Global(global) => {
                 self.registry.add(global.clone());
-                return Ok(Some((message.id, Event::Global(global))));
+                return Ok(Some((message.id, Event::Global(global), descriptors)));
             }
             Event::GlobalRemove(id) => {
                 self.registry.remove(id);
-                return Ok(Some((message.id, Event::GlobalRemove(id))));
+                return Ok(Some((message.id, Event::GlobalRemove(id), descriptors)));
             }
-            event => return Ok(Some((message.id, event))),
+            event => return Ok(Some((message.id, event, descriptors))),
         }
         Ok(None)
     }
@@ -1309,6 +1468,31 @@ impl Connection {
     }
 }
 
+/// A proxy of a client node this connection made
+/// ([`Connection::create_client_node`]).
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct NodeProxy {
+    /// The proxy's id.
+    id: u32,
+    /// Which of the proxies the connection made it is.
+    serial: u64,
+}
+
+/// Memory the daemon shares with the client (`Core::AddMem`): a client
+/// node's buffers, its activation and the areas it exchanges them through.
+#[derive(Debug)]
+pub struct Memory {
+    /// Its type (`enum spa_data_type`).
+    pub kind: u32,
+    /// Its flags (`PW_MEMBLOCK_FLAG_*`).
+    pub flags: u32,
+    /// The file it is.
+    pub file: OwnedFd,
+}
+
+/// `PW_MEMBLOCK_FLAG_WRITABLE`: memory the client may write.
+pub const MEMORY_WRITABLE: u32 = 1 << 1;
+
 /// A proxy, to let go of ([`Connection::release`]).
 #[derive(Debug)]
 pub struct Released {
@@ -1387,6 +1571,7 @@ const fn carries_chosen(interface: Interface) -> bool {
             | Interface::Port
             | Interface::Device
             | Interface::Metadata
+            | Interface::ClientNode
     )
 }
 

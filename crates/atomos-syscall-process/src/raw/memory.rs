@@ -70,6 +70,10 @@ impl Reservation {
     /// `mmap(2)`: `length` bytes of private, anonymous address space that
     /// nothing may read, write or run (`PROT_NONE`), with no memory set
     /// aside for it (`MAP_NORESERVE`), where the kernel chooses.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "secret memory's own mapping call, landed before the one of `raw::mapping`, whose kind it becomes (CONTRIBUTING \u{a7}3; ci/owners.tsv)"
+    )]
     fn new(length: NonZeroUsize) -> Result<Self, Errno> {
         // SAFETY: SC-16 -- integers and a null address, which asks the
         // kernel to choose one (`mmap(2)`): no memory of the process is
@@ -94,6 +98,10 @@ impl Reservation {
 }
 
 impl Drop for Reservation {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "secret memory's own mapping call, landed before the one of `raw::mapping`, whose kind it becomes (CONTRIBUTING \u{a7}3; ci/owners.tsv)"
+    )]
     fn drop(&mut self) {
         // SAFETY: SC-17 -- the address and length `mmap` returned and was
         // asked for, unmapped once, here, when the last part of the region
@@ -151,6 +159,10 @@ impl Region {
     /// them: it reaches pages as the kernel's page pinning does, which
     /// refuses secret memory, `EINVAL`.) And the whole reservation withheld
     /// from a forked child (`MADV_DONTFORK`).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "secret memory's own mapping call, landed before the one of `raw::mapping`, whose kind it becomes (CONTRIBUTING \u{a7}3; ci/owners.tsv)"
+    )]
     pub(crate) fn map(
         file: BorrowedFd<'_>,
         length: NonZeroUsize,

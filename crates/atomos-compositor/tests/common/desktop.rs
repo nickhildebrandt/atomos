@@ -9,7 +9,7 @@ use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
 
-use super::world::{Window, World};
+use super::world::{HEIGHT, Told, WIDTH, Window, World, states_of};
 
 /// A frame to be presented at `at_us`, after one that changed nothing on
 /// the screen.
@@ -56,8 +56,8 @@ pub(crate) fn titled<'a>(world: &'a World, title: &str) -> &'a atomos_compositor
 
 /// The window management's record of the application's `window`:
 /// protocol ids are each client's own, so the shell's windows are left out.
-pub(crate) fn held<'a>(
-    world: &'a World,
+pub(crate) fn held<'a, S: Screen>(
+    world: &'a World<S>,
     window: &Window,
 ) -> &'a atomos_compositor::desktop::Window {
     let id = window.surface.id().protocol_id();
@@ -70,6 +70,22 @@ pub(crate) fn held<'a>(
         .expect("the window held")
 }
 
+/// The compositor's id of the one window held besides the window of
+/// `besides`, whoever's it is: protocol ids are each client's own, so the
+/// window of another client than the application's is found so.
+pub(crate) fn other_window<S: Screen>(world: &World<S>, besides: &ObjectId) -> ObjectId {
+    let others: Vec<ObjectId> = world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .map(|held| held.toplevel.wl_surface().id())
+        .filter(|id| id != besides)
+        .collect();
+    assert_eq!(others.len(), 1, "{others:?}");
+    others[0].clone()
+}
+
 /// Waits until a frame shows every change made so far, and nothing
 /// moves any more.
 pub(crate) fn settled<S: Screen>(world: &mut World<S>) {
@@ -80,6 +96,26 @@ pub(crate) fn settled<S: Screen>(world: &mut World<S>) {
 }
 
 /// The compositor's id of the surface of the application's `window`.
-pub(crate) fn server_id(world: &World, window: &Window) -> ObjectId {
+pub(crate) fn server_id<S: Screen>(world: &World<S>, window: &Window) -> ObjectId {
     held(world, window).toplevel.wl_surface().id()
+}
+
+/// The states of the last toplevel configure `told` was told, activated
+/// among them.
+pub(crate) fn states_of_last(told: &Told) -> Vec<u32> {
+    told.toplevel
+        .last()
+        .map_or_else(Vec::new, |(_, _, states)| states_of(states))
+}
+
+/// `window`, as large as the output, draws itself in `pixel` anew.
+pub(crate) fn repainted<S: Screen>(world: &mut World<S>, window: &Window, pixel: u32) {
+    let (width, height) = (
+        i32::try_from(WIDTH).expect("a width"),
+        i32::try_from(HEIGHT).expect("a height"),
+    );
+    let buffer = world.buffer(width, height, pixel);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, width, height);
+    window.surface.commit();
 }

@@ -2449,7 +2449,7 @@ entered by the block that adds it.
 | M22.61 | amended 2026-12-22 | in force | REQ-IMAGE-240, REQ-IMAGE-241, REQ-NET-729, R18.8 |
 | M22.154 | - | in force | R14.3, R21.6 |
 | M22.132 | amended 2026-12-23 | in force | REQ-DEP-108 |
-| M22.81 | - | in force | REQ-PERM-98, R21.5, R22.37 |
+| M22.81 | - | in force | REQ-COMPOSITOR-8, REQ-COMPOSITOR-9, REQ-PERM-98, REQ-PIPEWIRE-14, REQ-PIPEWIRE-15, REQ-SYSCALL-108, R21.5, R22.37 |
 | M22.82 | amended by [0341](../decisions/0341-every-set-of-monitors-remembered.md) | in force | R22.34 |
 | M22.83 | amended 2026-12-27 | in force | REQ-COMPOSITOR-5, REQ-COMPOSITOR-6, REQ-COMPOSITOR-7, R21.5, R22.37 |
 | M22.71 | - | in force | R22.34 |

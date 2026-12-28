@@ -83,15 +83,21 @@ impl Properties {
     /// key and value, a value that is none written as none.
     #[must_use]
     pub fn value(&self) -> Value {
+        Value::Struct(self.fields())
+    }
+
+    /// The dictionary's fields, as [`Properties::value`] lays them out --
+    /// for a struct that carries them inline among its own (a client
+    /// node's information).
+    #[must_use]
+    pub fn fields(&self) -> Vec<Value> {
         let mut fields = Vec::with_capacity(1 + 2 * self.items.len());
-        fields.push(Value::Int(
-            i32::try_from(self.items.len()).unwrap_or(i32::MAX),
-        ));
+        fields.push(crate::protocol::count(self.items.len()));
         for (key, value) in &self.items {
             fields.push(Value::String(key.clone()));
             fields.push(value.clone().map_or(Value::None, Value::String));
         }
-        Value::Struct(fields)
+        fields
     }
 }
 

@@ -264,11 +264,13 @@ None.
 - own -> `src/control_group/mod.rs` -- the kernel's control groups, version 2, each file read or written whole through the standard library
 - own -> `src/lib.rs`
 - own -> `src/locked.rs` -- a lock on a file by `flock(2)`, let go by `LOCK_UN`; the standard library's calls
+- own -> `src/mapping.rs` -- the kinds of the one `mmap(2)`; rustix's `mm` leaves every access to its caller's `unsafe`
 - own -> `src/memory/mod.rs` -- the size of a process's pages, and its secret memory, `memfd_secret(2)`'s, held in guarded regions and wiped as it goes; the page size a `sysconf` call, as `rustix:src/param/` gives it, which atomos-syscall lists as not taken
 - own -> `src/memory/tests.rs`
 - own -> `src/meminfo.rs` -- the kernel's `/proc/meminfo`, read by its one parser; rustix reads no such file
 - own -> `src/proc_pid.rs` -- a process group's processes, a process's threads and what each thread is doing, read from `/proc` as proc(5) gives it; the standard library's reads
 - own -> `src/processor_time.rs` -- the processors' time of `/proc/stat` and a process's of `/proc/<pid>/stat`, as proc(5) gives them; the standard library's parsing, moved from the CI's driver
+- own -> `src/raw/mapping.rs` -- `mmap(2)` and `munmap(2)`, written from their manual pages (Linux 6.12, glibc 2.41), and the reads and writes of what they map (SC-23)
 - own -> `src/raw/memory.rs` -- `memfd_secret(2)`, its mappings, advice and unmapping, written from their manual pages and Linux 6.12's mm/secretmem.c; the page size by `sysconf(_SC_PAGESIZE)`, moved here from atomos-syscall's `raw/system.rs`
 - own -> `src/replacement/mod.rs` -- a file's content replaced whole and a name moved, the one way (CONTRIBUTING §5d rule 52)
 - own -> `src/replacement/tests.rs`

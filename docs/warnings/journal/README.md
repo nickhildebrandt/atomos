@@ -216,6 +216,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-screenshot-taken`](#compositor-screenshot-taken) | `atomos-compositor` | A screenshot was taken |
 | [`compositor-screenshot-not-taken`](#compositor-screenshot-not-taken) | `atomos-compositor` | A screenshot was not taken |
 | [`compositor-call-refused`](#compositor-call-refused) | `atomos-compositor` | A call to the compositor's privileged interfaces was refused |
+| [`compositor-cast-started`](#compositor-cast-started) | `atomos-compositor` | A screen cast was started |
+| [`compositor-cast-not-started`](#compositor-cast-not-started) | `atomos-compositor` | A screen cast was not started |
+| [`compositor-cast-ended`](#compositor-cast-ended) | `atomos-compositor` | A screen cast ended |
+| [`compositor-cast-picture-lost`](#compositor-cast-picture-lost) | `atomos-compositor` | A screen cast's picture could not be made |
 | [`compositor-session-started`](#compositor-session-started) | `atomos-compositor` | The person's graphical session starts |
 | [`compositor-session-start-abandoned`](#compositor-session-start-abandoned) | `atomos-compositor` | The graphical session ended before it was started |
 | [`compositor-session-not-started`](#compositor-session-not-started) | `atomos-compositor` | The person's graphical session could not be started |
@@ -3517,6 +3521,54 @@ A program called the compositor's privileged interfaces and was refused, for the
 ### What to do
 
 Nothing, where the program has no business asking. Where one of the desktop's own programs is refused, report the entry.
+
+## compositor-cast-started
+
+**A screen cast was started.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=19c517303b6f447cbd87fa98a02f62a4`
+
+### What it says
+
+A program allowed to ask -- the screen cast portal, on the person's word -- asked for a stream of a window, a monitor or an area of the screen, and was handed a node of the person's PipeWire that streams it. The entry names the node, the program's connection and how long it took.
+
+### What to do
+
+Nothing.
+
+## compositor-cast-not-started
+
+**A screen cast was not started.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=965c5b5dc23948788f2019d8bf8860d9`
+
+### What it says
+
+A program asked for a screen cast and was handed none, for the reason the entry says: what it named is not on the screen, the person's PipeWire could not be reached, or the stream did not reach its graph in time.
+
+### What to do
+
+Ask again. Where it stays, report the entry with the entries of the person's PipeWire.
+
+## compositor-cast-ended
+
+**A screen cast ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cb54173786404f4a9a2bd8e123c47a51`
+
+### What it says
+
+A screen cast the compositor streamed ended, for the reason the entry says: its program stopped it or left the session's bus, what it showed went from the screen, its stream ended in PipeWire, or the privileged interfaces stopped.
+
+### What to do
+
+Nothing.
+
+## compositor-cast-picture-lost
+
+**A screen cast's picture could not be made.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fe1e13110b5a41818da281dffb8f1721`
+
+### What it says
+
+The compositor could not draw a picture of what a screen cast shows, or could not read it back from the graphics card, for the reason the entry says: the cast goes on with the next picture, and its stream shows the last one made until then.
+
+### What to do
+
+Where it comes again, report the entry with the entries of the compositor's drawing.
 
 ## compositor-session-started
 

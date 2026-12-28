@@ -1,5 +1,6 @@
-<!-- The compositor's privileged interfaces (roadmap M22.10, decision 0219),
-     answered only to the units allowed, each caller judged by its pidfd. -->
+<!-- The compositor's privileged interfaces (roadmap M22.10 and M22.81,
+     decision 0219), answered only to the units allowed, each caller
+     judged by its pidfd. -->
 <node>
   <interface name="org.freedesktop.DBus.Introspectable">
     <method name="Introspect">
@@ -32,5 +33,41 @@
       <arg name="picture_height" type="u" direction="out"/>
       <arg name="pixels" type="h" direction="out"/>
     </method>
+  </interface>
+  <!-- A stream of a window, by the number the shell knows it by, of an
+       output, by its name, or of an area wholly on the screen in logical
+       pixels: a video node of the person's PipeWire the compositor
+       produces, its pictures drawn where what it shows changed, at most
+       one a refresh, red, green, blue and alpha (or the same with the
+       alpha left out), handed over by the node's id once it is in the
+       graph. A window it shows is never suspended. Stop ends the caller's
+       stream of a node; a stream ends too once its caller leaves the bus
+       or what it shows goes. -->
+  <interface name="de.ts13.atomos.Compositor.ScreenCast">
+    <method name="RecordWindow">
+      <arg name="window" type="u" direction="in"/>
+      <arg name="cursor" type="b" direction="in"/>
+      <arg name="node" type="u" direction="out"/>
+    </method>
+    <method name="RecordOutput">
+      <arg name="output" type="s" direction="in"/>
+      <arg name="cursor" type="b" direction="in"/>
+      <arg name="node" type="u" direction="out"/>
+    </method>
+    <method name="RecordArea">
+      <arg name="x" type="i" direction="in"/>
+      <arg name="y" type="i" direction="in"/>
+      <arg name="width" type="u" direction="in"/>
+      <arg name="height" type="u" direction="in"/>
+      <arg name="cursor" type="b" direction="in"/>
+      <arg name="node" type="u" direction="out"/>
+    </method>
+    <method name="Stop">
+      <arg name="node" type="u" direction="in"/>
+    </method>
+    <signal name="Stopped">
+      <arg name="node" type="u"/>
+      <arg name="reason" type="s"/>
+    </signal>
   </interface>
 </node>
