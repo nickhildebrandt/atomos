@@ -1140,18 +1140,26 @@ one that writes it (the coordinator's decision of 2026-12-24).
   each a `[[bin]]` at `targets/<name>.rs` whose source names the owner's
   crate; a format the owner only writes may name none.
 
-The C decoders atomos links through a binding crate -- libbz2, liblzma,
-libzstd and zlib -- are reached only through the safe crate built on each
-(`bzip2`, `liblzma`, `zstd`, `flate2`), rows of the owner table
-(STD-SEC-40). Which crates may take those safe crates is the crate-graph
-half of STD-SEC-40's decoder part, and it is deferred: the compression
-formats' four rows -- deflate (`flate2`), xz (`liblzma`), Zstandard
-(`zstd`) and bzip2 (`bzip2`), each owned by the bounded decoder
-`atomos-archive-decoder` -- are added when that crate lands with the move
-of every decoding site onto it (boundeddecoder; roadmap M0.317 carries the
-rows), and until then the four safe crates are open to every crate. The
-other half, whether a decoder runs in a confined helper, is the helper's
-construction (decision 0139), which no crate graph holds.
+The C libraries atomos links for the compressions -- libbz2, liblzma,
+libzstd and zlib, the shared libraries of decision 0300 (zlib's and
+libbz2's built from their Rust ports' C interfaces) -- are reached only
+through the safe crate built on each (`bzip2`, `liblzma`, `zstd`,
+`flate2`), rows of the owner table (STD-SEC-40), and those crates, with
+Brotli's `brotli` and `brotli-decompressor`, only through the two owners of
+the compressions (roadmap M0.317): `atomos-archive-decoder`, every decoder
+and the one table of their first bytes (`Encoding::of`), within its bounds;
+and `atomos-archive-encoder`, every encoder. Each compression is two rows of
+the format table, one that reads and one that writes -- deflate, xz,
+Zstandard, bzip2 and Brotli -- and LZW, atomos's own code, a row that
+reads. Each format family is a cargo feature of both crates, none on by
+default (`deflate`, `xz`, `zstd`, `bzip2`, `brotli`, and the decoder's
+`lzw`), so that a program links the libraries of the families it names and
+no other. A format whose feature a crate left off is refused: by the
+encoder when the program is built, as no such variant is there to name; by
+the decoder at its first read, naming the feature, as a reader learns a
+stream's format from its first bytes when it runs. The other half of STD-SEC-40's decoder part, whether a
+decoder runs in a confined helper, is the helper's construction (decision
+0139), which no crate graph holds.
 
 **Enforcement:** stage 1's `lint` stage runs C-FORMATS-1 (class C), which
 fails an owner that is no crate of the workspace or whose built code does
@@ -2126,8 +2134,8 @@ can test.
 | `atomos-archive` | The archive formats atomos writes itself, tar as ustar with pax where it must and ZIP with ZIP64, byte for byte the same from the same entries; and what a reader and a writer of either share |
 | `atomos-archive-read` | The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input; and the common `ar` format a Debian package is, read alone |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
-| `atomos-archive-decoder` | Each compression a stream is read in, decoded by Debian's libraries -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2 -- within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short; and nothing that encodes one |
-| `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, zlib's own wrapper, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
+| `atomos-archive-decoder` | Each compression a stream is read in -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2, Brotli and LZW, each a feature of its own -- decoded within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short, the format told by one table of first bytes; and nothing that encodes one |
+| `atomos-archive-encoder` | Each compression a stream is written in -- gzip, zlib and raw deflate, bzip2, xz and lzma, Zstandard and Brotli, each a feature of its own -- and nothing that decodes one |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives listed and read by a confined reader of their own, every name, size and link it answers checked again, extracted beneath their destination and written, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-archive-reader` | The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages |
@@ -3970,22 +3978,30 @@ inherited from the workspace, each by the crate it is:
   the forecasts and the scan's kept feeds, the image's squashfs, the ZIP
   reader's deflate, the Archive Manager's reader, the manual's build and
   the harness decode through it, and refuse the byte past their bound by
-  its one rule. A reader names its stream's format by a type, not a value,
-  so that a program links the libraries of the formats it reads and no
-  other. It is a crate beside the encoders' and separate from it, so that
-  the Archive Manager's model, which depends on those, can name no decoder
-  (decision 0114 as amended 2026-12-20); bzip2, which only the Archive
-  Manager reads, is its feature, so that no other program builds with
-  libbz2's headers. `atomos-archive` depends on it for ZIP's deflate.
+  its one rule; the PDF engine's FlateDecode, BrotliDecode and LZWDecode
+  and its predefined CMaps decode through it too, and its one table of
+  first bytes, `Encoding::of`, tells every stream's format (C-FORMATS-1).
+  A reader names its stream's format by a type, or by an `Encoding` where
+  it learns the format when it runs; each format family is a feature of
+  the crate, none on by default -- `deflate`, `xz`, `zstd`, `bzip2`,
+  `brotli`, `lzw` -- so that a program links the libraries of the families
+  it names and no other. It is a crate beside the encoders' and separate
+  from it, so that the Archive Manager's model, which depends on those, can
+  name no decoder (decision 0114 as amended 2026-12-20).
+  `atomos-archive-read` depends on it for ZIP's deflate.
 - `atomos-archive-encoder` depends on nothing of this project. It holds
-  the compressions' encoders as a type of its own, and no decoder: the
-  Archive Manager's model, which writes compressed archives and decodes
-  none (decision 0114 as amended 2026-12-20), the build's cache, which
+  every encoder of a compressed stream as a type of its own, and no
+  decoder, each format family a feature as the decoder's are: the ZIP
+  writer of `atomos-archive`, the image's squashfs, the kernel modules'
+  xz, the scan's kept feeds, the Document Scanner's PDF page, the manual's
+  gzip and Brotli copies, the harness's evidence, the build's cache, which
   writes the frames it keeps, and `atomos-png`, which deflates a picture's
   rows by its zlib wrapper as the bounded decoder inflates them (decision
-  0251 as amended 2026-12-28), depend on it and on no compression's crate,
-  so that a compression's decoder is a name the model cannot reach. It is
-  a foundation, one encoder per format for every program that writes one.
+  0251 as amended 2026-12-28), write through it, and the Archive Manager's
+  model, which writes compressed archives and decodes none (decision 0114
+  as amended 2026-12-20), depends on it and on no compression's crate, so
+  that a compression's decoder is a name it cannot reach. It is a
+  foundation, one encoder per format for every program that writes one.
 - `atomos-confinement` depends on `atomos-syscall` and
   `atomos-syscall-process`, the kernel's interface it starts a helper and
   lays each layer through, and on `atomos-journal` and `atomos-error`,

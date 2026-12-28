@@ -6,10 +6,11 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Each compression a stream is written in, encoded by Debian's libraries -- gzip, zlib's own wrapper, bzip2, xz, lzma and Zstandard -- and nothing that decodes one"
+description = "Each compression a stream is written in -- gzip, zlib and raw deflate, bzip2, xz and lzma, Zstandard and Brotli, each a feature of its own -- and nothing that decodes one"
 
 [package.metadata.atomos]
-# One encoder per format, the Archive Manager's, the cache's and
+# Every encoder of atomos (C-FORMATS-1), as its decoders are
+# atomos-archive-decoder's: the Archive Manager's, the cache's and
 # atomos-png's.
 domain = "foundation"
 
@@ -17,17 +18,37 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# The compressions encoded, Debian's libraries each (decision 0039):
-# bzip2 by libbz2, gzip and zlib's own wrapper by zlib, xz and lzma by
-# liblzma, Zstandard by libzstd. Each crate holds a decoder beside its encoder; this crate hands
-# on an encoder of its own alone, so that a crate that writes compressed
-# streams and must decode none -- the Archive Manager's engine (decision
-# 0114 as amended 2026-12-20), the build's cache and atomos-png -- depends
-# on it and on none of them.
-bzip2 = { workspace = true }
-flate2 = { workspace = true }
-liblzma = { workspace = true }
-zstd = { workspace = true }
+# The compressions encoded, each family a feature of its own and none on by
+# default, so that a program links the libraries of the families it writes
+# and no other: gzip, zlib and raw deflate by zlib (`deflate`), bzip2 by
+# libbz2 (`bzip2`), xz and lzma by liblzma (`xz`), Zstandard by libzstd
+# (`zstd`), Brotli by brotli (`brotli`, decision 0237). zlib's and libbz2's
+# C interfaces are built from their Rust ports, zlib-rs and libbz2-rs
+# (decision 0300). Each crate holds a decoder beside its encoder; this crate
+# hands on an encoder of its own alone, so that a crate that writes
+# compressed streams and must decode none -- the Archive Manager's engine
+# (decision 0114 as amended 2026-12-20), the build's cache and atomos-png --
+# depends on it and on none of them.
+brotli = { optional = true, workspace = true }
+bzip2 = { optional = true, workspace = true }
+flate2 = { optional = true, workspace = true }
+liblzma = { optional = true, workspace = true }
+zstd = { optional = true, workspace = true }
+
+[dev-dependencies]
+# Each stream the tests write, read back by the one decoder: every family
+# it reads, whichever families a test's build writes.
+atomos-archive-decoder = { features = ["brotli", "bzip2", "deflate", "xz", "zstd"], workspace = true }
+# The one configuration every property test runs by (section 5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[features]
+brotli = ["dep:brotli"]
+bzip2 = ["dep:bzip2"]
+deflate = ["dep:flate2"]
+xz = ["dep:liblzma"]
+zstd = ["dep:zstd"]
 
 [lints]
 workspace = true

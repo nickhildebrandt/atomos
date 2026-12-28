@@ -114,6 +114,8 @@ fn made_up_month() -> Vec<u8> {
     use std::fmt::Write as _;
     use std::io::Write as _;
 
+    use atomos_archive_encoder::{Encoder, Encoding};
+
     // In /24s: a block's first and how many.
     let unit = |[a, b, c]: [u32; 3]| (a << 16) | (b << 8) | c;
     let mut fixed: Vec<(u32, u32, &str)> = NO_COUNTRY
@@ -184,7 +186,7 @@ fn made_up_month() -> Vec<u8> {
         .expect("written into a string");
     }
     text.push_str("2001:db8::,2001:db8:ffff:ffff:ffff:ffff:ffff:ffff,ZZ\n");
-    let mut packing = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut packing = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
     packing.write_all(text.as_bytes()).expect("packed");
     let packed = packing.finish().expect("packed");
     the_month_has_the_figures(&packed);

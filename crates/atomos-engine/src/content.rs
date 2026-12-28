@@ -73,7 +73,7 @@ use std::io::Read as _;
 
 use atomos_archive::name::{Name, Refusal};
 use atomos_archive::tar::Kind;
-use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Xz};
+use atomos_archive_decoder::{Bounds, Decoder, Encoding, PRESET_MEMORY};
 use atomos_archive_read::tar::{self, Reader};
 use atomos_cryptography::digest::{Framed, git_object_name};
 
@@ -223,14 +223,10 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
         expanded_bytes: LARGEST_TAR,
         memory_bytes: PRESET_MEMORY,
     };
-    let decompressed: Box<dyn std::io::Read + '_> = if file.starts_with(b"\x1f\x8b") {
-        Box::new(Decoder::new(Gzip, file, bounds))
-    } else if file.starts_with(b"\xfd7zXZ\x00") {
-        Box::new(Decoder::new(Xz, file, bounds))
-    } else {
+    let Some(encoding @ (Encoding::Gzip | Encoding::Xz)) = Encoding::of(file) else {
         return Err(Error::Compression);
     };
-    let mut reader = Reader::new(decompressed);
+    let mut reader = Reader::new(Decoder::new(encoding, file, bounds));
     let mut top: Option<Name> = None;
     let mut members: BTreeMap<Vec<u8>, Taken> = BTreeMap::new();
     // Each directory member's path below the top.
@@ -449,6 +445,7 @@ mod tests {
     use std::io::Write as _;
 
     use atomos_archive::tar::{Format, Header, Writer};
+    use atomos_archive_encoder::{Encoder, Encoding, Xz};
 
     use super::{Error, content};
 
@@ -471,7 +468,7 @@ mod tests {
 
     /// `bytes` compressed by gzip.
     fn gzip(bytes: &[u8]) -> Vec<u8> {
-        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut encoder = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
         encoder.write_all(bytes).expect("written");
         encoder.finish().expect("compressed")
     }
@@ -598,7 +595,7 @@ mod tests {
         let mut reversed = release("glibc-21db70be62061aceded28ef1aa62606fde934463");
         reversed[1..].reverse();
         let global = with_global_header(&written(&reversed));
-        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 1);
+        let mut xz = Encoder::new(Encoding::Xz(Xz::preset(1)), Vec::new()).expect("an encoder");
         xz.write_all(&global).expect("written");
         let xz = xz.finish().expect("compressed");
         assert_eq!(content(&xz).expect("the same release"), held);
