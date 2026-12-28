@@ -47,7 +47,7 @@ use std::time::{Duration, Instant};
 use atomos_syscall_process::process::{WaitId, WaitIdOptions, noted_signal, waitid};
 
 use super::bound::{Bound, Listed};
-use super::conditions::{self, Condition, Draw, OWN_PORTS, ROWS, STARVED_QUOTA, UNSTARVED};
+use super::conditions::{self, Condition, Draw, OWN_PORTS, Place, ROWS, STARVED_QUOTA, UNSTARVED};
 use super::enter::{Conditions, NOT_ENTERED, UNENTERED};
 use super::groups::{self, Starving};
 use crate::process::{Exit, Program, RELAYED, Started};
@@ -126,6 +126,11 @@ pub struct Setting<'a> {
     /// What cargo tells a program of its crate's package, by the crate's
     /// directory ([`crate::admission::told`]).
     pub told: crate::admission::Told,
+    /// The run's temporary directory on each place its rows take
+    /// ([`super::conditions::Place`]), which a program under such a row is
+    /// given as `TMPDIR`; a place it does not hold gives none, and the
+    /// program keeps the driver's.
+    pub temporaries: BTreeMap<Place, PathBuf>,
 }
 
 /// The processors' pressure a program ran under, at most: the share of
@@ -217,8 +222,9 @@ pub struct Failure {
     pub pressure: Pressure,
     /// The program's log.
     pub log: PathBuf,
-    /// The seed of its starved windows, where its row starves.
-    pub windows: Option<String>,
+    /// The seed its row drew from for it, where its row draws: its starved
+    /// windows, or its buses' delays ([`drawn_for`]).
+    pub drawn: Option<String>,
 }
 
 /// What the rounds did.
@@ -367,13 +373,32 @@ struct Running {
     /// Whether it runs in a network of its own leaving out the tests the
     /// machine-bound list names of it.
     without_bound: bool,
+    /// The seed its row drew from for it, where its row draws.
+    drawn: Option<String>,
+}
+
+/// The seed round `round` of `setting` draws from for program `of`, where
+/// its row `condition` draws -- a starved row its windows, the buses' row
+/// their delays --: the run's seed, the row's visit
+/// ([`conditions::visit`]) and the program, so that a run of that row and
+/// program alone draws the same again.
+#[must_use]
+pub fn drawn_for(
+    setting: &Setting<'_>,
+    round: u32,
+    of: &Unit,
+    condition: &Condition,
+) -> Option<String> {
+    (condition.starved || condition.bus_delays).then(|| {
+        let visit = conditions::visit(&setting.rows, round);
+        format!("{}/{visit}/{} {}", setting.seed, of.krate, of.target)
+    })
 }
 
 /// A starved program's windows and its group.
 #[derive(Debug)]
 struct Starved {
     windows: Vec<(Duration, Duration)>,
-    seed: String,
     group: PathBuf,
     slot: usize,
     /// Whether its quota is on now.
@@ -842,19 +867,14 @@ fn start(
         .get(&(unit, row))
         .map_or(setting.unmeasured, |first| setting.floor.max(*first * 3));
     let (given, own_network, without_bound) = words(setting, of, &condition);
-    let starved = match (condition.starved, setting.starving) {
-        (true, Some(starving)) => {
-            let group = starving.slot(slot)?;
-            let visit = conditions::visit(&setting.rows, round);
-            let seed = format!("{}/{visit}/{} {}", setting.seed, of.krate, of.target);
-            Some(Starved {
-                windows: conditions::windows(&seed, bound),
-                seed,
-                group,
-                slot,
-                on: false,
-            })
-        }
+    let drawn = drawn_for(setting, round, of, &condition);
+    let starved = match (condition.starved, setting.starving, &drawn) {
+        (true, Some(starving), Some(seed)) => Some(Starved {
+            windows: conditions::windows(seed, bound),
+            group: starving.slot(slot)?,
+            slot,
+            on: false,
+        }),
         _ => None,
     };
     let conditions = Conditions {
@@ -862,6 +882,9 @@ fn start(
         umask: Some(condition.umask),
         network: own_network.then_some(OWN_PORTS),
         zone: Some(condition.zone.to_owned()),
+        temporary: setting.temporaries.get(&condition.place).cloned(),
+        descriptors: condition.descriptors,
+        bus_delays: drawn.clone().filter(|_| condition.bus_delays),
     };
     let entering = crate::admission::as_cargo_runs(
         Program::new(&setting.enter)
@@ -882,6 +905,7 @@ fn start(
         pressure: Pressure::now(Path::new("/proc")),
         starved,
         without_bound,
+        drawn,
     })
 }
 
@@ -970,7 +994,7 @@ fn finished(
             row,
             pressure: entry.pressure,
             log: entry.log.clone(),
-            windows: entry.starved.as_ref().map(|starved| starved.seed.clone()),
+            drawn: entry.drawn.clone(),
         })
         .collect())
 }

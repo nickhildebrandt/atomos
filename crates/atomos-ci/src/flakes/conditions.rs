@@ -27,7 +27,25 @@
 //!   run's seed, so that a bound of the clock a test holds where it should
 //!   count its own time (§5d rule 35) fails on purpose, in a window the
 //!   seed says again, and never only where a loaded machine happened to
-//!   stall it.
+//!   stall it;
+//! - the temporary directory's file system (strand D of the study
+//!   qualityconcept, roadmap M0.100): tmpfs in every row but two, and XFS
+//!   and ext4 in a row each -- a directory of the run's own on a place of
+//!   that kind ([`Place`]), its kind asserted before a program is given
+//!   it, never the host's `TMPDIR`: two tests that held only on tmpfs
+//!   passed every gate and failed every round of stage 3, which runs on
+//!   XFS (archreview-r93's R93-3);
+//! - the descriptors a program may open: a soft limit (`RLIMIT_NOFILE`) of
+//!   [`FEW_DESCRIPTORS`], its hard limit unchanged, as systemd gives a
+//!   service by default -- a gate's unit gives 524,288, and two tests of
+//!   the bus that took their share from the soft limit failed only on the
+//!   release machine, which gave 1,024 (archreview-r94's R94-5);
+//! - the buses of a test's own: each connection's `Hello` answered after
+//!   a delay drawn from the program's seed, up to
+//!   [`BUS_DELAY`] (`atomos_testkit::bus`, [`BUS_DELAYS`]), so that a
+//!   service's name and a client's first call meet the bus in another
+//!   order than the one the test was written in (strand D: seven faults
+//!   of a D-Bus call's order).
 //!
 //! Every draw -- a round's order, a program's windows -- is made from the
 //! run's seed by [`Draw`], a generator of its own: the same seed draws the
@@ -82,10 +100,102 @@ pub struct Condition {
     pub network: bool,
     /// Whether the program is starved in drawn windows.
     pub starved: bool,
+    /// The file system its temporary directory is on.
+    pub place: Place,
+    /// Its soft limit of open files, where the row lowers it.
+    pub descriptors: Option<u64>,
+    /// Whether its buses of its own answer each connection's `Hello` after
+    /// a drawn delay.
+    pub bus_delays: bool,
 }
 
+/// The file system a program's temporary directory is on: a place of that
+/// kind, where the run makes a directory of its own ([`Place::directory`]).
+///
+/// Each place is a file system of its own, laid by `ci/host-setup.sh`
+/// (`ci/tools.tsv`'s setting `flakes-file-systems`), mode 1777 as `/tmp`
+/// is: XFS and ext4 each on a file through a loop device, which a process
+/// that is not root may not mount -- the kernel mounts a block device's
+/// file system only for the initial user namespace's `CAP_SYS_ADMIN`, and
+/// XFS and ext4 are no `FS_USERNS_MOUNT` file system -- so a gate's slot
+/// meets them where the machine laid them; tmpfs beside them, and not
+/// `/dev/shm`: a path below `/dev` is where the kernel names its disks,
+/// which the installer's tests' disk files must not be, and a test that
+/// asks for another file system than its temporary directory's takes
+/// `/dev/shm` (CONTRIBUTING §5d rule 31). Each path is short: a test's shallow
+/// directory below the run's (`atomos_testkit::shallow`) leaves room for a
+/// socket's name of 32 bytes in an address of 107 only where the temporary
+/// directory is at most 37 bytes long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Place {
+    /// tmpfs.
+    Memory,
+    /// XFS, the release machine's.
+    Xfs,
+    /// ext4, Debian's own.
+    Ext4,
+}
+
+impl Place {
+    /// Every place, in the order of the rows that first take each.
+    pub const ALL: [Self; 3] = [Self::Memory, Self::Xfs, Self::Ext4];
+
+    /// Where it is.
+    #[must_use]
+    pub fn directory(self) -> &'static str {
+        match self {
+            Self::Memory => "/srv/flakes-tmpfs",
+            Self::Xfs => "/srv/flakes-xfs",
+            Self::Ext4 => "/srv/flakes-ext4",
+        }
+    }
+
+    /// Its file system's name, as `mount(8)` and a failure say it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Memory => "tmpfs",
+            Self::Xfs => "xfs",
+            Self::Ext4 => "ext4",
+        }
+    }
+
+    /// Its file system's magic number, as `statfs(2)` says it: `TMPFS_MAGIC`,
+    /// `XFS_SUPER_MAGIC`, `EXT4_SUPER_MAGIC` (`linux/magic.h`).
+    #[must_use]
+    pub fn magic(self) -> i64 {
+        match self {
+            Self::Memory => 0x0102_1994,
+            Self::Xfs => 0x5846_5342,
+            Self::Ext4 => 0xef53,
+        }
+    }
+}
+
+/// The most bytes a run's temporary directory's path may take: a test's
+/// shallow directory below it, `atomos-<topic>-XXXXXX` with a topic of up
+/// to 22 bytes, and a socket's name of 32 below that, are 70 bytes of the
+/// 107 of an address (`atomos_testkit::shallow`).
+pub const TEMPORARY_LENGTH: usize = 37;
+
+/// The soft limit of open files of the row that lowers it: systemd's
+/// default for a service (`DefaultLimitNOFILE=1024:524288`), which the
+/// release machine's unit gave its tests.
+pub const FEW_DESCRIPTORS: u64 = 1_024;
+
+/// The longest a test's bus waits before it answers a connection's
+/// `Hello`, in milliseconds, under the row that delays it: far below a
+/// test's wait for an answer (`atomos_testkit::timeout::Timeout::Answer`),
+/// so that a test that waits for its answers passes however the delays
+/// fall, and one that assumes an order of connections does not.
+pub const BUS_DELAY: u64 = 50;
+
+/// The variable that names the seed a program's buses of its own draw
+/// their delays from (`atomos_testkit::bus`).
+pub const BUS_DELAYS: &str = "ATOMOS_TESTKIT_BUS_DELAYS";
+
 /// The rows, by number from one, as `ATOMOS_FLAKES_ROWS` names them.
-pub const ROWS: [Condition; 7] = [
+pub const ROWS: [Condition; 11] = [
     Condition {
         said: "threads as processors, UTC, umask 022",
         threads: Threads::Own,
@@ -93,6 +203,9 @@ pub const ROWS: [Condition; 7] = [
         umask: 0o022,
         network: false,
         starved: false,
+        place: Place::Memory,
+        descriptors: None,
+        bus_delays: false,
     },
     Condition {
         said: "one thread, Pacific/Kiritimati (UTC+14), umask 002",
@@ -101,6 +214,9 @@ pub const ROWS: [Condition; 7] = [
         umask: 0o002,
         network: false,
         starved: false,
+        place: Place::Memory,
+        descriptors: None,
+        bus_delays: false,
     },
     Condition {
         said: "four threads a processor, Etc/GMT+12 (UTC-12), umask 022",
@@ -109,6 +225,9 @@ pub const ROWS: [Condition; 7] = [
         umask: 0o022,
         network: false,
         starved: false,
+        place: Place::Memory,
+        descriptors: None,
+        bus_delays: false,
     },
     Condition {
         said: "threads as processors, Asia/Kathmandu (UTC+5:45), umask 002",
@@ -117,6 +236,9 @@ pub const ROWS: [Condition; 7] = [
         umask: 0o002,
         network: false,
         starved: false,
+        place: Place::Memory,
+        descriptors: None,
+        bus_delays: false,
     },
     Condition {
         said: "one thread, America/St_Johns (UTC-3:30), umask 022",
@@ -125,6 +247,9 @@ pub const ROWS: [Condition; 7] = [
         umask: 0o022,
         network: false,
         starved: false,
+        place: Place::Memory,
+        descriptors: None,
+        bus_delays: false,
     },
     Condition {
         said: "threads as processors, Australia/Lord_Howe (UTC+10:30, summer +11), umask 002, \
@@ -134,6 +259,9 @@ pub const ROWS: [Condition; 7] = [
         umask: 0o002,
         network: true,
         starved: false,
+        place: Place::Memory,
+        descriptors: None,
+        bus_delays: false,
     },
     Condition {
         said: "threads as processors, UTC, umask 022, starved: 1 % of a processor in drawn \
@@ -143,6 +271,54 @@ pub const ROWS: [Condition; 7] = [
         umask: 0o022,
         network: false,
         starved: true,
+        place: Place::Memory,
+        descriptors: None,
+        bus_delays: false,
+    },
+    Condition {
+        said: "threads as processors, UTC, umask 022, the temporary directory on XFS",
+        threads: Threads::Own,
+        zone: "UTC",
+        umask: 0o022,
+        network: false,
+        starved: false,
+        place: Place::Xfs,
+        descriptors: None,
+        bus_delays: false,
+    },
+    Condition {
+        said: "threads as processors, UTC, umask 022, the temporary directory on ext4",
+        threads: Threads::Own,
+        zone: "UTC",
+        umask: 0o022,
+        network: false,
+        starved: false,
+        place: Place::Ext4,
+        descriptors: None,
+        bus_delays: false,
+    },
+    Condition {
+        said: "threads as processors, UTC, umask 022, a soft limit of 1,024 open files",
+        threads: Threads::Own,
+        zone: "UTC",
+        umask: 0o022,
+        network: false,
+        starved: false,
+        place: Place::Memory,
+        descriptors: Some(FEW_DESCRIPTORS),
+        bus_delays: false,
+    },
+    Condition {
+        said: "threads as processors, UTC, umask 022, the buses of its own answering each \
+               Hello after a drawn delay of up to 50 ms",
+        threads: Threads::Own,
+        zone: "UTC",
+        umask: 0o022,
+        network: false,
+        starved: false,
+        place: Place::Memory,
+        descriptors: None,
+        bus_delays: true,
     },
 ];
 
@@ -305,15 +481,19 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Draw, FREE, NoRow, ROWS, Threads, WINDOW, row_of, rows, visit, windows};
+    use super::{
+        BUS_DELAY, BUS_DELAYS, Condition, Draw, FEW_DESCRIPTORS, FREE, NoRow, Place, ROWS,
+        TEMPORARY_LENGTH, Threads, WINDOW, row_of, rows, visit, windows,
+    };
 
     /// Verifies: REQ-CI-564. Technique: partition and boundary over the
     /// rows named. Oracle: specification -- every row where none is named,
     /// the rows named in their order, a word outside the table refused.
     #[test]
     fn the_rows_named_are_run_and_a_row_outside_the_table_is_refused() {
-        assert_eq!(rows(None), Ok(vec![1, 2, 3, 4, 5, 6, 7]));
-        assert_eq!(rows(Some(" ")), Ok(vec![1, 2, 3, 4, 5, 6, 7]));
+        let every: Vec<usize> = (1..=11).collect();
+        assert_eq!(rows(None), Ok(every.clone()));
+        assert_eq!(rows(Some(" ")), Ok(every));
         assert_eq!(rows(Some("6")), Ok(vec![6]));
         assert_eq!(rows(Some("7, 2")), Ok(vec![7, 2]));
         assert_eq!(
@@ -323,9 +503,9 @@ mod tests {
             })
         );
         assert_eq!(
-            rows(Some("1,8")),
+            rows(Some("1,12")),
             Err(NoRow {
-                word: "8".to_owned()
+                word: "12".to_owned()
             })
         );
         assert_eq!(
@@ -341,11 +521,11 @@ mod tests {
         assert_eq!(row_of(&[], 1), 1);
         // A round is drawn by its row's visit: the whole table's seventh
         // round is the seventh row's first visit, as a run of that row
-        // alone has it in its first round; its fourteenth, the second.
-        let all: Vec<usize> = (1..=7).collect();
+        // alone has it in its first round; its eighteenth, the second.
+        let all: Vec<usize> = (1..=11).collect();
         assert_eq!(visit(&all, 7), "7.1");
         assert_eq!(visit(&[7], 1), "7.1");
-        assert_eq!(visit(&all, 14), visit(&[7], 2));
+        assert_eq!(visit(&all, 18), visit(&[7], 2));
         assert_eq!(visit(&[2, 7], 3), "2.2");
     }
 
@@ -353,8 +533,8 @@ mod tests {
     /// Oracle: measurement 0154's rows and the starved row, each condition
     /// once where it varies.
     #[test]
-    fn each_row_varies_what_the_hunt_found_and_the_last_starves() {
-        assert_eq!(ROWS.len(), 7);
+    fn each_row_varies_what_the_hunt_found_and_the_seventh_starves() {
+        assert_eq!(ROWS.len(), 11);
         assert_eq!(ROWS.iter().filter(|row| row.network).count(), 1);
         assert!(ROWS[5].network);
         assert_eq!(ROWS.iter().filter(|row| row.starved).count(), 1);
@@ -374,11 +554,100 @@ mod tests {
                 "Asia/Kathmandu",
                 "America/St_Johns",
                 "Australia/Lord_Howe",
+                "UTC",
+                "UTC",
+                "UTC",
+                "UTC",
                 "UTC"
             ]
         );
         assert!(ROWS.iter().any(|row| row.umask == 0o002));
         assert!(ROWS.iter().any(|row| row.umask == 0o022));
+    }
+
+    /// Verifies: REQ-CI-655. Technique: specification review of the table,
+    /// a row a condition. Oracle: strand D of the study qualityconcept --
+    /// each condition the escaped faults showed in one row of its own, the
+    /// others' as the first row has them, so that a red names it alone:
+    /// XFS (R93-3) and ext4 a row each, every other row on tmpfs; a soft
+    /// limit of 1,024 open files (R94-5) in one; the buses' delays in one;
+    /// and each row's words say what sets it apart.
+    #[test]
+    fn each_new_condition_is_a_row_of_its_own_and_says_itself() {
+        let first = ROWS[0];
+        let apart = |row: &Condition| {
+            (row.threads, row.zone, row.umask, row.network, row.starved)
+                == (
+                    first.threads,
+                    first.zone,
+                    first.umask,
+                    first.network,
+                    first.starved,
+                )
+        };
+        let of = |place: Place| ROWS.iter().filter(|row| row.place == place).count();
+        assert_eq!(
+            (of(Place::Memory), of(Place::Xfs), of(Place::Ext4)),
+            (9, 1, 1)
+        );
+        assert!(ROWS[7].place == Place::Xfs && apart(&ROWS[7]) && ROWS[7].said.ends_with("on XFS"));
+        assert!(
+            ROWS[8].place == Place::Ext4 && apart(&ROWS[8]) && ROWS[8].said.ends_with("on ext4")
+        );
+        assert_eq!(
+            ROWS.iter()
+                .filter_map(|row| row.descriptors)
+                .collect::<Vec<_>>(),
+            [FEW_DESCRIPTORS]
+        );
+        assert!(
+            ROWS[9].descriptors.is_some()
+                && apart(&ROWS[9])
+                && ROWS[9].said.ends_with("a soft limit of 1,024 open files")
+        );
+        assert_eq!(ROWS.iter().filter(|row| row.bus_delays).count(), 1);
+        assert!(
+            ROWS[10].bus_delays
+                && apart(&ROWS[10])
+                && ROWS[10].said.contains(&format!("up to {BUS_DELAY} ms"))
+        );
+        // Each row's words are its own.
+        let words: std::collections::BTreeSet<&str> = ROWS.iter().map(|row| row.said).collect();
+        assert_eq!(words.len(), ROWS.len());
+        // The buses' delays are the test kit's, by its variable and its
+        // longest.
+        assert_eq!(BUS_DELAYS, atomos_testkit::bus::DELAYS);
+        assert_eq!(
+            u128::from(BUS_DELAY),
+            atomos_testkit::bus::LONGEST.as_millis()
+        );
+    }
+
+    /// Verifies: REQ-CI-655. Technique: specification review of the places.
+    /// Oracle: `linux/magic.h`'s numbers, and every place's path short
+    /// enough that a directory of the run's own below it, sixteen digits
+    /// and a letter, keeps a test's sockets within an address.
+    #[test]
+    fn each_place_is_its_file_system_s_and_short_enough_for_a_socket() {
+        let said: Vec<(&str, i64)> = Place::ALL
+            .iter()
+            .map(|place| (place.word(), place.magic()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("tmpfs", 0x0102_1994),
+                ("xfs", 0x5846_5342),
+                ("ext4", 0xef53)
+            ]
+        );
+        for place in Place::ALL {
+            assert!(
+                place.directory().len() + "/f".len() + 16 <= TEMPORARY_LENGTH,
+                "{}",
+                place.directory()
+            );
+        }
     }
 
     /// Verifies: REQ-CI-655. Technique: known-answer test of the

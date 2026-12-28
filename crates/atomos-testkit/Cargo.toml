@@ -61,7 +61,8 @@ atomos-bus-policy = { workspace = true }
 atomos-checksum = { workspace = true }
 # The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
 # server as the policy's server profile says one speaks, under a certificate
-# of its own -- chosen there and nowhere else (decision 0074).
+# of its own -- chosen there and nowhere else (decision 0074); and the one
+# seeded generator, which draws a test bus's delays (roadmap M3.186).
 atomos-cryptography = { workspace = true }
 # The bus's GUID, as its broker is handed one, and a connection to it,
 # greeted, by atomos's own client.

@@ -11479,7 +11479,7 @@ than after a QEMU boot, and the tiers that run each:
 | `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` | feature |
 | `mechanism` | every L1--L2 test, every target over the network among them -- the PDF corpus the parse-level gate reads laid before it by a job of the driver's own (`pdf-corpus lay`), every file of the gate in this tier (a sample of 300 in `affected`), each held to its SHA-256, the lay bounded by the bytes it fetches or the job's deadline of an hour and three quarters, whichever is the shorter, and its time written down unjudged, and the gate read offline in a network of its own (§5d rule 33); and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270) | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
-| `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
+| `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: eleven rounds, one a row, within 20 minutes, beside `affected`; a run the budget cuts names the rows that had no round), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network, a starved processor, the temporary directory's file system (tmpfs, XFS and ext4, each a place `ci/host-setup.sh` lays), a soft limit of 1,024 open files, and the test's buses letting each connection in after a drawn delay (`atomos_ci::flakes`, roadmap M0.100); a test that fails in any round fails the stage, named with its rounds, each round's row and conditions, the seed the row drew from, the processors' pressure, and the `cargo xtask rerun --condition <row>` that runs it again under that row ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
@@ -12492,18 +12492,25 @@ asks no branch by its name:
   programs of the crates it touches itself -- a file of `crates/<crate>/`
   changed since the base the driver gives every stage
   (`ATOMOS_AFFECTED_BASE`, §10's affected base), or not tracked yet --
-  seven rounds, one a row, within 20 minutes, beside `affected`: only
+  eleven rounds, one a row, within 20 minutes, beside `affected`: only
   those can become unsteady by this change alone; every other test runs
   once in `affected`, and the rounds over every test are stage 3's
-  (archreview-r93 R93-8, REQ-CI-6110). A test is edited where its tokens
-  differ from the base's -- attributes, signature and body; documentation,
-  comments and whitespace aside -- and not by an edit of what it calls; a
-  program whose trials are not all named by a literal is repeated whole
-  where its files changed, said by name. A change no crate's own files hold
-  (the lock, the toolchain, `ci/`), or one that adds or edits no test,
-  repeats nothing there, and says so. A
-  block's new flake is found in the block's own gate, as a commit queue
-  repeats the tests a change touches before it lands.
+  (archreview-r93 R93-8, REQ-CI-6110). Not the tests of the crates that
+  depend on a changed one: R93-8's narrow scope is the later ruling and
+  made for speed, and what a changed product file does to unchanged tests
+  the flakes stage finds after the landing, under the same rows (the
+  coordinator, 2026-12-30, on the block raceclasses2's widening). A test
+  is edited where its tokens differ from the base's -- attributes,
+  signature and body; documentation, comments and whitespace aside -- and
+  not by an edit of what it calls; a program whose trials are not all named
+  by a literal is repeated whole where its files changed, said by name. A
+  change no crate's own files hold (the lock, the toolchain, `ci/`), or one
+  that adds or edits no test, repeats nothing there, and says so. A run its
+  budget cuts passes, as the ruling of 2026-12-25 on a spent budget has
+  it, and says the rows that had no round: eleven rows that do not fit are
+  named by that figure, never answered by a raised bound. A block's new
+  flake is found in the block's own gate, as a commit queue repeats the
+  tests a change touches before it lands.
 - **Stage 3** repeats every crate's test programs, 42 rounds
   (`ATOMOS_FLAKES_ROUNDS`) within five hours. A release run checks
   `develop` out as it is, so the driver's base there is its last commit,
@@ -12515,15 +12522,35 @@ asks no branch by its name:
 
 A base that names no commit fails the stage, naming it.
 
-| Row | Threads | Zone | umask | Network |
-|---|---|---|---|---|
-| 1 | libtest's own | UTC | 022 | the machine's |
-| 2 | one | Pacific/Kiritimati, UTC+14 | 002 | the machine's |
-| 3 | four a processor | Etc/GMT+12, UTC-12 | 022 | the machine's |
-| 4 | libtest's own | Asia/Kathmandu, UTC+5:45 | 002 | the machine's |
-| 5 | one | America/St_Johns, UTC-3:30 | 022 | the machine's |
-| 6 | libtest's own | Australia/Lord_Howe, UTC+10:30 or +11 | 002 | its own: a user and a network namespace, the loopback alone, 1,024 ephemeral ports |
-| 7 | libtest's own | UTC | 022 | the machine's; the program starved: 1 % of one processor (`cpu.max`) on its own control group in windows of 0.2 to 2 s, between free stretches of 0.5 to 3 s, drawn from the run's seed |
+| Row | Threads | Zone | umask | Network | Temporary directory | Open files | Its buses |
+|---|---|---|---|---|---|---|---|
+| 1 | libtest's own | UTC | 022 | the machine's | tmpfs | as given | in order |
+| 2 | one | Pacific/Kiritimati, UTC+14 | 002 | the machine's | tmpfs | as given | in order |
+| 3 | four a processor | Etc/GMT+12, UTC-12 | 022 | the machine's | tmpfs | as given | in order |
+| 4 | libtest's own | Asia/Kathmandu, UTC+5:45 | 002 | the machine's | tmpfs | as given | in order |
+| 5 | one | America/St_Johns, UTC-3:30 | 022 | the machine's | tmpfs | as given | in order |
+| 6 | libtest's own | Australia/Lord_Howe, UTC+10:30 or +11 | 002 | its own: a user and a network namespace, the loopback alone, 1,024 ephemeral ports | tmpfs | as given | in order |
+| 7 | libtest's own | UTC | 022 | the machine's; the program starved: 1 % of one processor (`cpu.max`) on its own control group in windows of 0.2 to 2 s, between free stretches of 0.5 to 3 s, drawn from the run's seed | tmpfs | as given | in order |
+| 8 | libtest's own | UTC | 022 | the machine's | XFS | as given | in order |
+| 9 | libtest's own | UTC | 022 | the machine's | ext4 | as given | in order |
+| 10 | libtest's own | UTC | 022 | the machine's | tmpfs | a soft limit of 1,024, the hard one as given | in order |
+| 11 | libtest's own | UTC | 022 | the machine's | tmpfs | as given | each connection let in after a delay of up to 50 ms drawn from the round's seed |
+
+The temporary directory (`TMPDIR`) is one of the run's own, made on a place
+of that file system -- `/srv/flakes-tmpfs`, `/srv/flakes-xfs`,
+`/srv/flakes-ext4`, each a file system of its own that `ci/host-setup.sh`
+lays (`ci/tools.tsv`'s setting `flakes-file-systems`), its kind asserted
+before a program is given a directory on it -- never the host's: two tests
+that held only on tmpfs passed every gate and failed every round of stage
+3, which runs on XFS (archreview-r93 R93-3). The tmpfs place is not
+`/dev/shm`, which a test takes as another file system than its temporary
+directory's (§5d rule 31). Row 10 sets the soft limit by `prlimit(1)`, as
+systemd's default for a service does (R94-5). Row 11's seed is said with
+its failure, and `atomos_testkit::bus` draws each connection's delay from
+it (`ATOMOS_TESTKIT_BUS_DELAYS`). A failure is said with the one
+`cargo xtask rerun <run> <test> --program <target> --condition <row>
+[--seed <seed>]` that runs it again under its row; the starved row's, with
+the stage's own variables.
 
 Row 7 makes a timing flake show on purpose: a test that holds a bound of the
 clock where it should count its own time (§5d rule 35) fails in a window
@@ -12597,11 +12624,11 @@ a measurement of a stated size, not a check its budget can skip:
   So a program the budget left behind comes before those that ran, and
   none is out for ever.
 - A run whose budget ended its rounds passes and says its numbers, unless
-  a program is below the floor. In a run over every crate's programs
-  (stage 3), a program run fewer than seven times over the last seven days
-  fails the stage, once the count spans them. A change's run (stage 2)
-  keeps the count and is not judged by the floor: its programs may be new
-  that week.
+  a program is below the floor, and a cut run names the rows that had no
+  round. In a run over every crate's programs (stage 3), a program run
+  fewer than seven times over the last seven days fails the stage, once
+  the count spans them. A change's run (stage 2) keeps the count and is
+  not judged by the floor: its programs may be new that week.
 - A test that failed fails the stage either way
   (`atomos_ci::flakes::record`).
 
