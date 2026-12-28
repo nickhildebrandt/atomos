@@ -1631,7 +1631,7 @@ fn what_the_wi_fi_drivers_find(
         missing.extend(
             matched
                 .into_iter()
-                .filter(|path| !held(&tree, path))
+                .filter(|path| !found_by_the_loader(&tree, path))
                 .map(|path| format!("{path} ({driver})")),
         );
     }
@@ -1712,7 +1712,7 @@ fn firmware_named(
 
 /// Whether `path` is in `tree` as the kernel's loader finds it: a file
 /// where it is, a link where what it leads to is too.
-fn held(tree: &atomos_modulekit::rootfs::Rootfs, path: &str) -> bool {
+fn found_by_the_loader(tree: &atomos_modulekit::rootfs::Rootfs, path: &str) -> bool {
     match tree.entry(path).map(|entry| &entry.content) {
         Some(atomos_modulekit::rootfs::Content::Symlink(target)) => {
             let at = std::path::Path::new(path)
