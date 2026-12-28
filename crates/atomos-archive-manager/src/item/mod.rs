@@ -7,7 +7,7 @@
 mod imp;
 
 use adw::subclass::prelude::*;
-use atomos_archive_manager_model::path::EntryPath;
+use atomos_archive::name::Name;
 use glib::prelude::*;
 
 use crate::clock;
@@ -39,7 +39,7 @@ glib::wrapper! {
 impl Item {
     /// The row of `path`: a folder, or a file of `size` changed at `time`.
     #[must_use]
-    pub fn new(path: &EntryPath, folder: bool, size: u64, time: Option<i64>) -> Self {
+    pub fn new(path: &Name, folder: bool, size: u64, time: Option<i64>) -> Self {
         let name = path.file_name();
         let location = format!("/{}", path.parent());
         let (kind, icon) = if folder {
@@ -91,7 +91,7 @@ impl Item {
 
     /// Its path in the archive.
     #[must_use]
-    pub fn path(&self) -> EntryPath {
+    pub fn path(&self) -> Name {
         self.imp().path.borrow().clone()
     }
 }

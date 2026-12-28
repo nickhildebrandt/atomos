@@ -5,16 +5,15 @@
 //! engine's reader, a program of its own -- are the reader's
 //! (`crates/atomos-archive-reader/tests`).
 
-use atomos_archive_manager_model::control::Limits;
-use atomos_archive_manager_model::path::EntryPath;
+use atomos_archive::name::{Bounds, Form, Name};
 
 /// What a test's failure says of an error: all of it.
 pub(crate) fn said(error: &dyn std::error::Error) -> String {
     atomos_error::said(error)
 }
 
-/// An entry path, read with the default limits.
-pub(crate) fn entry_path(name: &str) -> EntryPath {
-    EntryPath::read(name.as_bytes(), &Limits::default())
+/// The member's name `name`, read normalised within the default bounds.
+pub(crate) fn member_name(name: &str) -> Name {
+    Name::read(name.as_bytes(), Form::Normalised, Bounds::default())
         .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"))
 }
