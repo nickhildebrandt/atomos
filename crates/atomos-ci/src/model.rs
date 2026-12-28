@@ -225,7 +225,9 @@ impl Stage {
     #[must_use]
     pub fn named_by(self) -> Option<&'static str> {
         match self {
-            Self::Fuzz | Self::Mutation | Self::Sanitizers => Some("the router's VM runs it, by its name"),
+            Self::Fuzz | Self::Mutation | Self::Sanitizers => {
+                Some("the router's VM runs it, by its name")
+            }
             Self::Candidate => Some(
                 "a gate VM runs it, by its name, while the toolchain snapshot records a candidate",
             ),
