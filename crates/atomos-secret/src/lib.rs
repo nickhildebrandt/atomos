@@ -5,8 +5,9 @@
 //! takes ([`Key`]), a secret of any length ([`Bytes`]), a secret text
 //! ([`SecretString`]) and secret bytes read in place up to a bound
 //! ([`Bounded`]) -- each wiped when it goes and never printed (decision
-//! 0074) -- and the one reader of a credential systemd hands a service
-//! ([`credential`]).
+//! 0074) -- and the one reader of a credential systemd hands a service and
+//! of a key of a fixed length ([`credential`]), opened through no link and
+//! judged by its open descriptor.
 //!
 //! [`SecretBox`] is a box on the heap, so that a secret is never moved and
 //! copied about by value, wiped by `zeroize`'s volatile writes when it goes,
@@ -16,8 +17,9 @@
 //! `atomos_cryptography::secret::equal` -- and a `Debug` that says the type
 //! and nothing of the value.
 //!
-//! This crate is a leaf on `zeroize` and `thiserror` alone -- nothing of
-//! this project and no OpenSSL -- so that every crate holds its
+//! This crate depends on `zeroize`, `thiserror` and, of this project,
+//! `atomos-syscall-process` alone, whose `openat(2)` and its flags a
+//! credential is opened by -- no OpenSSL -- so that every crate holds its
 //! secrets in the same type: PID 1's system calls, the login daemon and the
 //! polkit agent, which link no OpenSSL, as much as the vault. It is the one
 //! crate that depends on `zeroize` (`deny.toml`): no other can hold a secret
@@ -392,8 +394,9 @@ mod tests {
     }
 
     /// A reader that gives its parts one read each, a signal's
-    /// interruption before each, and then fails with what it is given.
-    struct Parts<'a> {
+    /// interruption before each, and then fails with what it is given:
+    /// the stand-in for a file of every reader of this crate's.
+    pub(crate) struct Parts<'a> {
         waiting: std::collections::VecDeque<&'a [u8]>,
         interrupted: bool,
         failure: Option<std::io::ErrorKind>,
@@ -416,7 +419,8 @@ mod tests {
         }
     }
 
-    fn parts<'a>(parts: &[&'a [u8]], failure: Option<std::io::ErrorKind>) -> Parts<'a> {
+    /// A reader of `parts`, failing with `failure` after them.
+    pub(crate) fn parts<'a>(parts: &[&'a [u8]], failure: Option<std::io::ErrorKind>) -> Parts<'a> {
         Parts {
             waiting: parts.iter().copied().collect(),
             interrupted: false,
