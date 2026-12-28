@@ -34,6 +34,13 @@ fn main() -> ExitCode {
             },
         ),
         Trial::test(
+            "a_signal_is_read_without_waiting_where_one_arrived_and_none_is_none",
+            || {
+                a_signal_is_read_without_waiting_where_one_arrived_and_none_is_none();
+                Ok(())
+            },
+        ),
+        Trial::test(
             "a_child_started_by_the_standard_library_inherits_the_block",
             || {
                 a_child_started_by_the_standard_library_inherits_the_block();
@@ -145,6 +152,21 @@ fn a_signal_that_comes_after_the_last_dispatch_stays_pending_once_the_source_is_
         .expect("dispatched");
     assert_eq!(seen, [Signal::TERM, Signal::TERM]);
     assert_eq!(pending() & bit(Signal::TERM), 0);
+}
+
+/// Verifies: decision 0149 §3 (signals read from a descriptor, never
+/// acted on), read at a point of the program's own rather than in a loop.
+/// Technique: state transition -- none pending, one sent, read, none
+/// again. Oracle: specification, signalfd(2): a signal sent to the
+/// process is pending at once, before `kill` returns, and a read of a
+/// non-blocking signalfd with none answers `EAGAIN`.
+fn a_signal_is_read_without_waiting_where_one_arrived_and_none_is_none() {
+    let signals = Signals::new(&[Signal::TERM]).expect("blocked");
+    assert_eq!(signals.pending(), Ok(None));
+    let us = process::getpid().expect("our ID");
+    kill_process(us, Signal::TERM).expect("sent");
+    assert_eq!(signals.pending(), Ok(Some(Signal::TERM)));
+    assert_eq!(signals.pending(), Ok(None));
 }
 
 /// Verifies: decision 0149 §3, its amendment of 2026-12-23 (a child
