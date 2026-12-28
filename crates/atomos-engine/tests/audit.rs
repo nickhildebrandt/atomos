@@ -25,6 +25,10 @@ mod consoles;
 // M5.244): a seam of its own.
 #[path = "audit/taken_by_name.rs"]
 mod taken_by_name;
+// The rule of the firmware (roadmap M24.15): a seam of its own, its tree
+// merged as Debian's is.
+#[path = "audit/firmware.rs"]
+mod firmware;
 
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
@@ -1779,6 +1783,20 @@ fn laid_links(tree: &mut Rootfs, links: &[(&str, &str)]) {
         )
         .expect("laid as a package lays it");
     }
+}
+
+/// An empty tree whose `/lib` is `/usr/lib`, as every merged Debian's is:
+/// laid as the base's packages lay it, past the tree's checked writers,
+/// which leave a link above systemd's directories to the package manager.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn merged_usr() -> Rootfs {
+    let mut tree = Rootfs::new();
+    tree.undergo(&[], vec![("lib".to_owned(), Entry::symlink("usr/lib"))])
+        .expect("/lib");
+    tree
 }
 
 /// A tree of these unit files and drop-ins, each at its path under the
