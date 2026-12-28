@@ -11094,8 +11094,11 @@ less is one somebody will "fix" with a flag.
 So the internal interface of the unit module carries positive grants —
 capabilities, devices, writable paths, address families — each of which is
 nothing until a caller asks for it and each of which is visible in the unit.
-The long-term direction is to narrow these *dynamically*: what a service turned
-out to need, observed rather than guessed.
+Each grant is narrowed by proof, not by observation: it names the claim that
+exercises it, a grant of risk is proven needed by a breaker that takes it
+away, and a trace of what a program did checks its description, never writes
+a grant beside it (§12 rules 1 and 4, under "One description, three
+moments, every grant proven" below).
 
 The background: cybersecurity is now hard law, not advice. The orientation is
 **ISO 27001** — as a management standard it is not a product standard, but its
@@ -11113,6 +11116,153 @@ technical derivation is binding here:
   from its parity where it can be. An acceptance test holds one changed byte
   of the UKI to the firmware's refusal (Q-137), and one flipped bit of the
   system to its repair.
+
+### One description, three moments, every grant proven
+
+The rights and the separation of every program that runs on an atomos
+machine are bounded everywhere and consistently, as securely as it goes,
+never in the person's way and with nothing lost in function or speed (the
+owner, 2026-12-27, D-20261227-1526-6;
+[decision 0411](docs/decisions/0411-rights-and-separation-of-every-program-as-one.md)).
+A program's walls are laid at **three moments** over the kernel's floor:
+
+- **the manager, at exec**: systemd, from the unit the build wrote from the
+  program's description -- identity, the file system's view, the list of
+  system calls, devices, families, bound ports and `IPAddressDeny=any` where
+  it reaches no address, resources, capabilities, and AppArmor's profile
+  once roadmap M4.9 lays it;
+- **the program, on itself, before its work**: every program of atomos's
+  own, its services included, through `atomos-confinement` alone, from
+  rules compiled at build from its description and handed to it by its
+  unit's `LoadCredential=` -- a Landlock domain of its places, ports and
+  scopes, no page both writable and executable, argument rules for its
+  system calls. A foreign program cannot lay walls on itself, and no
+  wrapper of atomos's confines it before exec (0323): its file wall is
+  AppArmor's profile compiled from its description (roadmap M4.151);
+- **the mediators, per request**: the broker, the authority, the portal and
+  the permission store, PipeWire's access agent, the firewall per cgroup,
+  each judging the caller by its kernel identity (`atomos-peer`).
+
+**Enforcement:** for the helpers, decision 0139's layers and
+`hardening:confined_helpers/*` with their breakers; for atomos's own
+services, review: until 05-ownlayers, which compiles each program's domain
+beside its unit and has the program lay it; for the apps, until the chain
+04-appconfine1 to 06-appconfine; for the session's parts, until
+12-appunits; for foreign programs, until 47-apparmor1.
+
+The twelve rules:
+
+1. **One source.** Every program of every kind -- a service, a part of the
+   person's session, an app, a helper, a foreign daemon that stays, a
+   project's own service, a build-time program, a workload, the person's
+   tools, early boot, a test program -- has one description: its
+   `ProgramManifest`, or where its program is no unit's, the one form its
+   compiler reads (a build-time program's grant of the build sandbox, a
+   workload's pod description). Every wall, the manual's listing of what it
+   may do, every claim's expected value and every exposure ceiling is
+   compiled from it; anything else that says it is a second description and
+   is refused. **Enforcement:** for atomos's own system services, the type:
+   a unit is `Service { program, .. }`, its program handed in once by
+   `Service::declared` and its walls compiled by `Walls` from the
+   description alone. For the rest, review: until 04-daemonmanifests (the
+   foreign daemons that stay, in the one form), 12-appunits (the person's
+   units), 05-manifestfiles and 05-testunits (the units written outside the
+   one writer), 06-harnessbounds (the hardware harness's unit, and the CI's
+   units from the schedule's one template), 02-systembase (systemd's own
+   units), 47-foreignservices (a project's own services), 05-buildwalls
+   (build-time programs), 47-podconfine (workloads), 05-initparsers (early
+   boot), 05-unitexposure (each unit's exposure ceiling derived), M4.152's
+   lanes (the claims' facts in the description's crate), 04-rightsclaims
+   (the running walls against the compiled) and 06-rightspage (the listing).
+2. **Closed by default.** Every field of a new description is at its closed
+   end; a grant is a positive act. **Enforcement:** the type:
+   `ProgramManifest::new` makes a program that starts nothing, reaches
+   nothing, writes nothing and is granted nothing.
+3. **Named and reasoned.** Every grant is a typed value of its own
+   vocabulary (`Capability`, `Device`, `AddressFamily`, the closed list
+   `Exception`, ...) with its reason in the source; nothing opens several
+   things at once ("Everything is closed, and single things are opened",
+   above). **Enforcement:** the type, for the name; the reason, review:
+   until 06-rightspage, whose listing is generated with each grant's
+   reason.
+4. **Exercised.** Every grant names the claim or test that exercises it,
+   and the build refuses one that names none. A reference proves a
+   reference, not use: a grant of risk -- a capability, a device, a
+   writable path, an address family, a peer, an exception -- is proven
+   necessary once per release on one image of each kind by a breaker that
+   takes that one grant away and expects the program's own claim to fail.
+   **Enforcement:** review: until 05-grantsproven (the compiler's refusal,
+   and the necessity breaker in stage 3); for an app's rights, 05-uirights
+   item 4, the two in one form.
+5. **Bitten.** Every kind of wall the compiler writes is bitten by a
+   breaker on a running machine. **Enforcement:** for the helpers,
+   `hardening:confined_helpers/*`; for every other kind, review: until
+   04-rightsclaims, which generates a breaker per kind of wall from the
+   description.
+6. **Narrower stays narrower.** A narrower description never yields a wider
+   output. **Enforcement:** for the unit, the property over the whole
+   written unit (`atomos-modules`' `tests/systemd_manifest.rs`, decision
+   0323's consequences); for the Landlock domain, review: until
+   05-ownlayers; for the AppArmor profile, review: until 47-apparmor1, whose
+   profiles are compiled from the description alone, a trace only checking
+   them; for the broker's policy, review: until 06-buslauncher.
+7. **Hardware by role or by descriptor.** A confined process reaches the
+   hardware it needs by a device grant by role in its unit, or by a
+   descriptor handed by the one who may open it, never by a wider view: the
+   render node granted is the display card's (decision 0293's rule), by a
+   stable link the image's udev rules make at build, never `renderD128` by
+   number; a confined worker on the card receives the render node as a
+   descriptor, makes its contexts, then lays its walls, its `ioctl` admitted
+   by the DRM type alone. **Enforcement:** a device is a positive grant and
+   every unit's device policy `closed` ("Two directives, decided", below);
+   the role and the descriptor, review: until 04-confinedgpu.
+8. **Speed proven.** Every confined hot path holds, on the test laptop, a
+   budget for the same work inside its walls and outside them; in QEMU the
+   claim keeps order and liveness only. **Enforcement:** review: until
+   06-confinedspeed: the helpers, the card, and an app's first frame within
+   6 ms of the same app unconfined (47-confinereview's measurement).
+9. **A mediator, not a hole.** Where a program needs a person's resource --
+   camera, microphone, screen, location, notifications, running in the
+   background, the local network, a USB device, a file outside an app's
+   own -- the person is asked once through the one dialog (decision 0297)
+   and the grant is remembered (decision 0274); the walls are not widened
+   for it, and a description names only what a program may ask for.
+   **Enforcement:** review: until 05-uirights, whose rights are eligibility
+   to ask, never a grant.
+10. **The person's tools are the person.** The terminal and its tabs,
+    Files, the System Monitor and System Settings run as the person, and a
+    program started from a terminal may do all the person may (Q-575):
+    protected around, never confined. **Enforcement:** review: until
+    01-appnumbers, whose closed list `PersonCase` names them.
+11. **The person ends their own.** The person ends any of their apps without
+    a password, by the desktop, the System Monitor or `systemctl stop`;
+    `kill` from a terminal no longer reaches an app under its own user ID.
+    **Enforcement:** review: until 03-appnumberfirst, whose claims end an
+    app by each way without a password.
+12. **A wall explains itself.** A refusal a person can meet says what was
+    refused and the way forward, and names the program's listing; a
+    refusal no person should meet is a test failure. **Enforcement:**
+    review: until 03-denialsall, whose reader of every enforcer's
+    refusals fails a run on one that no breaker provoked, and 06-rightspage,
+    whose refusals name the listing.
+
+**Proof on the running machine.** Every process belongs to a declared
+program, by typed classes derived once -- a unit written from a
+description, systemd's own units, a transient unit whose creator is
+judged, a delegated subtree, kernel threads, a declared session -- and its
+running walls are its compiled walls, read back through the one systemd
+client. **Enforcement:** review: until 04-rightsclaims; the refusals,
+until 03-denialsall.
+
+**Network, resources and root.** A program that reaches the network
+declares its peers, the networks it serves, or the internet without the
+local networks, laid by the firewall's one rule per cgroup. Every
+long-running unit has a task bound and a memory bound that throttles before
+anything kills, sized from the machine, and every holder of a key unswapped
+memory and no core. A unit that is root only to own a file or a device gets
+an account or a group that owns it, set once (§12b). **Enforcement:**
+review: until 05-networkreach, 05-unitbounds and 05-unitexposure (root by
+user ID alone) respectively.
 
 ### Every daemon atomos enables is hardened, by a drop-in
 

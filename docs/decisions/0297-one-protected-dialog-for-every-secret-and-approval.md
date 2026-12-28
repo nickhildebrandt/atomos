@@ -5,20 +5,26 @@ the planning block dialogbriefs; written by the block dialogrecord). It
 rests on the owner's decisions of 2026-12-22 22:27, 22:28, 22:29 and 22:31,
 22:33, 22:41 and 22:42, on his answer in Q-616, and on the coordinator's
 decision of 22:31 on elevation. Of the seven questions to the owner
-(below), five were settled by him on 2026-12-23 and stand below as settled;
-two are open: run0 through the authority (3) and the narrowing of the
-prompt-free elevation over SSH (7). Each implementing block appends here,
-dated, what it settles, and amends the records it changes. References to
-the study (its sections, its lab runs, its reviews' findings F2 to F8) are
-to trusteddialog's report, kept with the project's coordination records.
+(below), five were settled by him on 2026-12-23, and the other two, run0
+through the authority (3) and the narrowing of the prompt-free elevation
+over SSH (7), on 2026-12-27 (D-20261227-1526-31, -32); all stand below as
+settled. The record stays proposed while accessmodel's question on
+`auth_admin` (below) is open: raised in accessmodel's report, not yet put
+to the owner. Each implementing block appends here, dated, what it
+settles, and amends the records it changes. References to the study (its
+sections, its lab runs, its reviews' findings F2 to F8) are to
+trusteddialog's report, kept with the project's coordination records.
 · **Amended by:**
 [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
-2026-12-26: the dialog drawn by atomos's own library on the graphics card
+2026-12-26: the dialog drawn by atomos's own library on the graphics card;
+the owner's answers of 2026-12-27 15:26 (D-20261227-1526-31, -32):
+questions 3 and 7
 
 **Paragraphs:** CONTRIBUTING sections 3, 5, 12 and 14; rulebook R1.5,
 R18.6, R22.34, R22.36, R22.38; roadmap, claimed for the blocks that build
 this design and written by each of them: M4.124, M4.125, M4.127, M4.128,
-M6.31, M22.227 to M22.238, and M4.126, held on question 3; the existing rows
+M6.31, M22.227 to M22.238, and M4.126, held on question 3 (dropped
+2026-12-28: question 3 answered no); the existing rows
 it amends are named under Consequences.
 
 **Builds on:** [0096](0096-the-administrators-rights.md) (five rights),
@@ -46,6 +52,64 @@ permission model)
 > protected surface stays out of screenshots and casts. No screen reader
 > reads the dialog: accessibility is not wanted (D-20261226-1638).
 
+> **Amended 2026-12-28** (the block confinementrecord; the owner's
+> answers of 2026-12-27 15:26, D-20261227-1526-31 and -32, and of
+> 2026-12-28 03:05, D-20261228-0305-4; the study confinementwhole §4.10;
+> decision [0411](0411-rights-and-separation-of-every-program-as-one.md)):
+>
+> - **Question 3 is answered no.** The owner (in German; translated): "we
+>   said we stay with run0". run0 stays systemd's own; no program of
+>   atomos's own takes its place; the dialog shows the unit and the
+>   caller, not the command; 10-elevate stays withdrawn (roadmap M4.126
+>   with it).
+> - **Who is an administrator follows groups** (the same answer): the
+>   owner asked for "simple group rules, which come through Identity
+>   anyway", and where there is no Identity, rules in the YAML
+>   (translated). This restores the owner's Q-364 of 2026-12-12 --
+>   administrative groups declared in the project's YAML or in Identity --
+>   and changes the coordinator's ruling of 2026-12-22 22:31 (Context,
+>   below: "from the project's signed administrator list alone; Identity
+>   never grants rights") and point 4's "from the signed administrator
+>   list alone". The study's one question for the owner, F1, whether a new
+>   membership takes effect only once signed, so that whoever breaks into
+>   Identity makes no administrator, he answered on 2026-12-28 03:05
+>   (D-20261228-0305-4): a new administrator is valid only once an
+>   existing one has signed; carried by 01-onepermregister. **The later
+>   word stands** (the coordinator's ruling, 2026-12-28): D-20261227-1526-31
+>   and D-20261228-0305-4 replace D-20261225-0852's "without the control
+>   plane a project has exactly one administrator"; several administrators
+>   are possible without Identity, by the YAML's groups, each further one
+>   valid once an existing one has signed. The rest of D-20261225-0852
+>   stands. The groups are built by 04-adminidentity, which the
+>   coordinator re-frames for them and which amends 0096, Q-392 and Q-482.
+> - **Question 7 is answered yes**, as the owner put it (translated):
+>   "only with an administrator's certificate and never from the same
+>   machine, so that malware does not log itself in" -- the question's own
+>   words, which he read out and approved ("makes sense in any case"). A
+>   root-granting action goes without a prompt over SSH only where both
+>   hold, each read from a source the person cannot write: the login used
+>   an administrator's certificate holding a right on this machine; and
+>   the connection did not come from the machine itself -- the route back
+>   to the peer leaves by an interface that leads off the machine (a
+>   physical link or a configured tunnel), never by the loopback or an
+>   interface the machine made for its own pods, virtual machines,
+>   containers or development environments, since malware in a guest on
+>   the same machine is "the same machine". Both are read by 42-pamexit2's
+>   session registrar -- the remote end from the SSH session's own socket,
+>   never from `SSH_CONNECTION`, and, once the registrar records it beside
+>   the remote end (the study's addendum A-7 to 42-pamexit2, not yet in its
+>   brief), the administrator's certificate the login used -- and judged
+>   in the authority's one predicate; carried by 43-sshrights, after
+>   42-pamexit2 and so after systemd 263.
+> - **The recommendation's fourth condition, "the key was not
+>   agent-forwarded", is not built.** The owner did not ask for it, and no
+>   server can read it: a signature made through a forwarded agent is the
+>   same as one made where the key lies. Only the client can bound it
+>   (OpenSSH's per-hop agent restrictions) or a key that needs a touch,
+>   and an administrator's key is a file with a password
+>   (D-20261227-2310-2). A check that could only always refuse is no
+>   condition.
+
 ## Context
 
 The owner decided on 2026-12-22, by voice:
@@ -70,7 +134,8 @@ overlap.
 
 The coordinator decided at 22:31 (from Q-392, Q-364 and 0096): elevation
 comes from the project's signed administrator list alone; Identity never
-grants rights.
+grants rights. (Changed 2026-12-27 by the owner's D-20261227-1526-31: see
+the amendment of 2026-12-28 above.)
 
 What the study found against these decisions:
 
@@ -143,11 +208,12 @@ What the study found against these decisions:
 4. **`atomos-authority` serves `org.freedesktop.PolicyKit1` on every image**,
    under an account of its own, without capabilities:
    - actions compiled at build; root-granting actions from the signed
-     administrator list alone. The owner's 2026-12-23 08:18 gives becoming
-     root to project administrators alone and adds no right (question 6
-     below); this
-     record reads that as 0096's `full`, the one of its five rights that
-     allows everything;
+     administrator list alone (changed 2026-12-27 by D-20261227-1526-31:
+     administrators by groups, a new one valid once an existing one has
+     signed, D-20261228-0305-4; the amendment of 2026-12-28 above). The
+     owner's 2026-12-23 08:18 gives becoming root to project administrators
+     alone and adds no right (question 6 below); this record reads that as
+     0096's `full`, the one of its five rights that allows everything;
    - no rule engine, no agents, no set-user-ID helper;
    - alone, not joined with the broker, the login daemon, the keyring or the
      dialog: least privilege per job, sharing crates, not a process;
@@ -155,7 +221,10 @@ What the study found against these decisions:
      Narrowing it over SSH to an administrator's certificate, never from the
      machine itself or a forwarded key (attacker review F6), would amend his
      decision, so it is question 7 below, and the authority builds Q-364's
-     form until he answers;
+     form until he answers (**answered 2026-12-27**, D-20261227-1526-32:
+     over SSH, without a prompt only with an administrator's certificate and
+     never from the machine itself; built in the authority's one predicate
+     by 43-sshrights);
    - a presence check for a person's own tools: a caller checking its own
      subject for an action the catalogue lacks learns that its own person is
      present and is granted nothing more, since the answer gives it nothing
@@ -209,10 +278,13 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
    00-sessioncompose; 07-shellpartsstart (M22.239) is withdrawn. Q-641 and
    R22.34 are amended by the blocks that build this.
 3. **run0 through atomos's authority, which shows and starts the command.**
-   **Open.** systemd's run0 asks polkit about a transient unit, not about the
-   command (lab run 7: `unit`, `verb`, `polkit.message`), so the dialog
-   cannot show what will run, and a shell an attacker controls can swap the
-   command after the person approved what they typed.
+   **Settled no 2026-12-27** at 15:26 by the owner (D-20261227-1526-31; the
+   amendment of 2026-12-28 above): run0 stays systemd's own, as the "With
+   no" below says. The question as it was asked: systemd's run0 asks polkit
+   about a transient unit, not about the command (lab run 7: `unit`, `verb`,
+   `polkit.message`), so the dialog cannot show what will run, and a shell
+   an attacker controls can swap the command after the person approved what
+   they typed.
    - Recommended: yes. `run0` becomes atomos's thin client of
      `io.atomos.Elevate`; the authority resolves the executable, shows that
      argument vector in the dialog, marks a path the person can write, and
@@ -242,7 +314,11 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
    right; people who need tools work in development environments. This
    record reads root-granting actions as following `full` (point 4).
 7. **Prompt-free elevation over SSH narrowed to an administrator's
-   certificate.** **Open.** Q-364 (the owner, 2026-12-12) gives root-granting
+   certificate.** **Settled yes 2026-12-27** at 15:26 by the owner
+   (D-20261227-1526-32; the amendment of 2026-12-28 above): the
+   certificate and "never from the same machine", without the fourth
+   condition on forwarded keys, which no server can read. The question as
+   it was asked: Q-364 (the owner, 2026-12-12) gives root-granting
    actions an optional absence of the prompt, and says nothing of where the
    session came from. The attacker review (F6) found that this lets a
    process that reaches an administrator's session elevate without anyone
@@ -404,14 +480,20 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
     failure on the way a refusal. The signed list's administrators are
     `administrators` in the table, apart from polkit's `owner`
     annotation.
-  - **Open for the owner** (asked in accessmodel's report, built as the
-    recommendation until he answers): `auth_admin` is answered as an
-    owner authenticating as themselves, and a subject who is no owner is
-    refused at once -- never asked to have an administrator type their
-    password for them -- for every action, not only for those that grant
-    root, which his 08:18 settles. The recommendation, since Identity
-    never grants and the signed list names who administers: no person
-    types an administrator's password into another person's session.
+  - **Open for the owner** (raised in accessmodel's report, not yet put
+    to him; built as the recommendation until he answers): `auth_admin`
+    is answered as an owner authenticating as themselves, and a subject
+    who is no owner is refused at once -- never asked to have an
+    administrator type their password for them -- for every action, not
+    only for those that grant root, which his 08:18 settles. The
+    recommendation, since Identity never grants and the signed list names
+    who administers: no person types an administrator's password into
+    another person's session. (Its premise changed 2026-12-27 by the
+    owner's D-20261227-1526-31: administrators by groups, from Identity or
+    without it from the YAML, a new one valid once an existing one has
+    signed, D-20261228-0305-4; the recommendation itself does not rest on
+    where the list comes from: whoever administers, no person types an
+    administrator's password into another person's session.)
     And a caller who is neither root nor the action's owner checks for its
     own process alone, not for every process of its user as polkit lets
     it (an implementation detail, said here because it narrows polkit's
