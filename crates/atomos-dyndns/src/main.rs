@@ -425,14 +425,14 @@ fn secret(directory: Option<&std::path::Path>) -> Result<SecretString, Error> {
     })
 }
 
-/// The HTTPS client of the service's policy ([`atomos_https::policy::DYNDNS`])
+/// The HTTPS client of the service's policy ([`atomos_http_agent::policy::DYNDNS`])
 /// with the machine's own trust store, over OpenSSL (Q-237), and over HTTPS
 /// alone -- a provider that redirects to plain HTTP would be handed the
 /// account's password in the clear -- reaching the hosts `settings` name
 /// and no other: the dyndns2 provider's server, and the service the
 /// address is asked of.
 fn client(settings: &Settings) -> atomos_https::Client {
-    let client = atomos_https::Client::new(atomos_https::policy::DYNDNS);
+    let client = atomos_https::Client::new(atomos_http_agent::policy::DYNDNS);
     let client = match &settings.keeping {
         Keeping::Dyndns2 { server, .. } => client.reaching(server),
         Keeping::Rfc2136 { .. } => client,
@@ -1129,7 +1129,7 @@ mod tests {
         let outcome = keeper.keep(
             "office.example.com",
             Ipv4Addr::new(203, 0, 113, 7),
-            &atomos_https::Client::new(atomos_https::policy::DYNDNS),
+            &atomos_https::Client::new(atomos_http_agent::policy::DYNDNS),
         );
         serving.join().expect("served");
         (outcome, zone(&keeper).map(str::to_owned))

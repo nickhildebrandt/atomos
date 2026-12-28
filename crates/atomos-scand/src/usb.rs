@@ -3,7 +3,7 @@
 //! The scanners on the machine's USB (decision 0305, roadmap M22.95):
 //! devices that carry IPP over USB, each spoken to in eSCL over its
 //! interfaces -- one HTTP exchange an interface, as one more connector of
-//! the one client ([`atomos_https::Client::over`]).
+//! the one client ([`atomos_http_agent::Client::over`]).
 //!
 //! - **Found as sysfs lists them** ([`Machine`]): every device attached
 //!   now whose active configuration has an interface of IPP over USB, and
@@ -35,7 +35,7 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_https::Link;
+use atomos_http_agent::Link;
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall_process::Errno;

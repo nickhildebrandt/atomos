@@ -25,6 +25,9 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # A lookup over HTTPS, as every atomos program asks, on the machine's own
 # trust store (Q-237).
 atomos-https = { workspace = true }

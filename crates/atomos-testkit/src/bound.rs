@@ -18,7 +18,7 @@
 //!   an answer that long, stood up twice in a test's memory and sent over
 //!   TLS on the loopback, is more than a test of the suite may take; the
 //!   one read the bound is handed to holds any bound by its own table and
-//!   property (`atomos_https::Reading`).
+//!   property (`atomos_http_agent::Reading`).
 //! - `atomos-node`'s shipping: a receiver's answer longer than its bound is
 //!   no failure, but judged by its status alone -- its pair, the bound and
 //!   a byte past it, is a test of its own.

@@ -348,7 +348,7 @@ mod tests {
     #[test]
     fn a_request_is_answered_with_the_next_status_and_its_body_kept_where_the_answer_went() {
         let serving = serving(&[(503, 3)]);
-        let sent = b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc";
+        let sent = b"POST /v1/logs HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\nabc";
         let answer = answered(&serving, sent, true);
         // The status set, with a body of the length set.
         let said = String::from_utf8_lossy(&answer);
@@ -366,7 +366,10 @@ mod tests {
         );
         // One that ends before its body, and one whose answer cannot be
         // written: answered never, or never heard to be -- nothing kept.
-        for (sent, writable) in [(&b"POST / HTTP/1.1\r\n"[..], true), (&sent[..], false)] {
+        for (sent, writable) in [
+            (&b"POST / HTTP/1.1\r\nHost: localhost\r\n"[..], true),
+            (&sent[..], false),
+        ] {
             assert_eq!(answered(&serving, sent, writable), Vec::<u8>::new());
         }
         assert_eq!(
@@ -381,7 +384,7 @@ mod tests {
         );
         answered(
             &serving,
-            b"POST /v1/metrics HTTP/1.1\r\nContent-Length: 3\r\n\r\ndef",
+            b"POST /v1/metrics HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\ndef",
             true,
         );
         assert_eq!(
@@ -412,14 +415,18 @@ mod tests {
         let serving = serving(&[]);
         answered(
             &serving,
-            b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabcdef",
+            b"POST /v1/logs HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\nabcdef",
             true,
         );
         assert_eq!(
             serving.record(|record| bodies(record, LOGS)),
             [(200, b"abc".to_vec())]
         );
-        answered(&serving, b"POST /v1/logs HTTP/1.1\r\n\r\n", true);
+        answered(
+            &serving,
+            b"POST /v1/logs HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            true,
+        );
         assert_eq!(
             serving.record(|record| bodies(record, LOGS))[1],
             (200, Vec::new())
@@ -430,7 +437,7 @@ mod tests {
     fn a_request_that_ends_early_or_is_too_large_is_none() {
         let serving = serving(&[]);
         let large = format!(
-            "POST / HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
+            "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n",
             super::BODY + 1
         );
         let answer = answered(&serving, large.as_bytes(), true);
@@ -441,8 +448,8 @@ mod tests {
         );
         let endless = vec![b'a'; atomos_http::Limits::STANDARD.head + 1];
         for sent in [
-            &b"POST /v1/logs HTTP/1.1\r\n"[..],
-            b"POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\nab",
+            &b"POST /v1/logs HTTP/1.1\r\nHost: localhost\r\n"[..],
+            b"POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nab",
             endless.as_slice(),
         ] {
             answered(&serving, sent, true);
@@ -518,7 +525,7 @@ mod tests {
             || {
                 answered(
                     &serving,
-                    b"POST /v1/metrics HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc",
+                    b"POST /v1/metrics HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\nabc",
                     true,
                 );
             },

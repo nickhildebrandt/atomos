@@ -104,7 +104,7 @@ fn a_precise_position_never_reaches_met_and_the_test_would_see_one() {
     // The control: a request that carries a precise position is seen.
     let url = published.url(&format!("{PATH}?lat=59.913868&lon=10.752245&at"));
     let precise = atomos_forecasts::fetch::Fetcher::new(
-        atomos_https::Client::trusting_only(atomos_https::policy::FORECASTS, published.pem())
+        atomos_https::Client::trusting_only(atomos_http_agent::policy::FORECASTS, published.pem())
             .expect("a client")
             .reaching(&url),
         &url,

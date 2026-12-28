@@ -750,7 +750,7 @@ impl<D: Discovery> Service<D> {
             client::Error::Unreachable(source) if source.device_gone() => {
                 Refusal::Disconnected(id.to_owned())
             }
-            client::Error::Unreachable(source) => match source.device_refusal() {
+            client::Error::Unreachable(source) => match atomos_https::device_refusal(source) {
                 Some(tls::Error::Unconfirmed { presented, .. }) => {
                     Refusal::KeyUnconfirmed(id.to_owned(), Shown::of(presented))
                 }
@@ -1077,7 +1077,7 @@ impl<D: Discovery> Service<D> {
 
 /// The eSCL client of `scanner`, taking it by `key`.
 fn by_key(scanner: &Scanner, key: Option<Fingerprint>) -> client::Scanner {
-    let client = atomos_https::Client::for_device(atomos_https::policy::SCANNER, key);
+    let client = atomos_https::Client::for_device(atomos_http_agent::policy::SCANNER, key);
     client::Scanner::new(client, &scanner.base())
 }
 
@@ -1442,7 +1442,7 @@ mod tests {
         let id = "uuid:s";
         for (error, refusal) in [
             (
-                Error::Unreachable(atomos_https::Failure::Unconnected),
+                Error::Unreachable(atomos_http_agent::Failure::Unconnected),
                 Refusal::Unreachable(id.to_owned()),
             ),
             (Error::Truncated, Refusal::Unreachable(id.to_owned())),

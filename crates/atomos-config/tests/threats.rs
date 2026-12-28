@@ -1084,14 +1084,14 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
 /// The hosts atomos's own code asks over HTTPS, each program's as its
 /// policy names them: the register of the one client's policies, which no
 /// crate but atomos-https makes, so that a fetch a program adds is in it
-/// (`atomos_https::policy::ALL`) -- but a name of one label, a link's
+/// (`atomos_http_agent::policy::ALL`) -- but a name of one label, a link's
 /// `localhost`, which no feed lists.
 fn registered() -> Vec<&'static str> {
-    atomos_https::policy::ALL
+    atomos_http_agent::policy::ALL
         .iter()
         .filter_map(|policy| match policy.reach() {
-            atomos_https::policy::Reach::Named(hosts) => Some(hosts),
-            atomos_https::policy::Reach::Any(_) => None,
+            atomos_http_agent::policy::Reach::Named(hosts) => Some(hosts),
+            atomos_http_agent::policy::Reach::Any(_) => None,
         })
         .flatten()
         .copied()
@@ -1142,7 +1142,7 @@ fn every_host_atomos_reaches_is_never_refused() {
     let bases: Vec<String> = atomos_oci::bases::ALL
         .iter()
         .map(|(base, _)| {
-            atomos_https::Address::read(base)
+            atomos_http_agent::Address::read(base)
                 .expect("a base with a host")
                 .host()
                 .to_owned()

@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Pages asked of the machine as a browser there asks them: how curl is asked
-//! for one, and what it printed of it.
+//! for one, and what it printed of it -- and, where asking twice changes
+//! nothing, the same page read by atomos's one client beside it, the two
+//! held to read it alike: a differential of atomos-http's client machine
+//! against a server outside atomos (decision 0405), Debian's nginx in the
+//! `applied` project among them.
 
+use std::io::Write;
+use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::time::Duration;
 
 use atomos_cryptography::tls::GROUPS;
 use serde_json::Value;
 
-use super::{Prober, RUN};
-use crate::answer::{Answer, output_within, shorten};
+use super::{Prober, RUN, itself};
+use crate::answer::{Answer, Ran, output_within, shorten};
 
 /// What a page is asked with: its method, and the content its request
 /// carries -- its media type, and the file curl reads it from.
@@ -46,7 +52,8 @@ pub(super) enum Held<'a> {
 /// the groups every client of atomos's offers (decision 0066), through
 /// Debian's curl on OpenSSL -- with the method and the content `requested`
 /// says, a `HEAD` as curl asks one, for its header alone -- the page
-/// printed, and its status on a line of its own after it.
+/// printed, and its media type and its status on lines of their own after
+/// it.
 fn curl_asking<'a>(
     resolve: &'a str,
     limit: &'a str,
@@ -65,7 +72,7 @@ fn curl_asking<'a>(
         "--output",
         "-",
         "--write-out",
-        "\\n%{http_code}",
+        "\\n%{content_type}\\n%{http_code}",
         "--curves",
         GROUPS,
     ]
@@ -91,11 +98,13 @@ fn curl_asking<'a>(
     argv
 }
 
-/// What curl printed of a page, as the prober asks it to: the page, and its
-/// status on a line of its own after it.
-fn page_said(printed: &str) -> Option<(&str, u16)> {
-    let (body, code) = printed.rsplit_once('\n')?;
-    Some((body, code.trim().parse().ok()?))
+/// What curl printed of a page, as the prober asks it to -- and atomos's
+/// client as curl ([`ask`]): the page, and its media type, none where it
+/// was answered with none, and its status on lines of their own after it.
+fn page_said(printed: &str) -> Option<(&str, &str, u16)> {
+    let (rest, code) = printed.rsplit_once('\n')?;
+    let (body, media_type) = rest.rsplit_once('\n')?;
+    Some((body, media_type, code.trim().parse().ok()?))
 }
 
 /// Whether a node's value is `value` as a test writes it: a string by its
@@ -127,7 +136,7 @@ const NAMED: usize = 3;
 /// answered with another status, or with what is no JSON, holds neither
 /// way.
 fn judged(printed: &str, (status, held): (u16, &Held<'_>), should: bool, asked: &str) -> Answer {
-    let Some((body, code)) = page_said(printed) else {
+    let Some((body, _, code)) = page_said(printed) else {
         return Answer::Failed(format!("{asked}: curl said no status"));
     };
     let held_text =
@@ -259,21 +268,183 @@ impl Prober {
         let mut argv = vec!["ip", "netns", "exec", &from.namespace];
         argv.extend(curl.iter().map(String::as_str));
         let asked = format!("{} {url} at {address} from {network}", requested.method);
-        let ran = match output_within(&argv, Duration::from_secs(u64::from(seconds) + 10)) {
-            Ok(ran) if ran.worked => ran,
-            Ok(ran) => {
-                return Answer::Failed(format!(
-                    "{asked} is not answered: {}",
-                    ran.said
-                        .lines()
-                        .find(|line| line.starts_with("curl:"))
-                        .unwrap_or("curl failed")
-                ));
-            }
-            Err(why) => return Answer::Failed(why),
+        let patience = Duration::from_secs(u64::from(seconds) + 10);
+        let (address, port) = (address.to_string(), page.port.to_string());
+        let read = || {
+            let program = itself()?;
+            let own = own_asking(
+                (&program, &from.namespace),
+                (&address, &port),
+                (url, requested.method, &limit),
+            );
+            output_within(&own, patience)
         };
-        judged(&ran.printed, (status, held), should, &asked)
+        answered(
+            output_within(&argv, patience),
+            (!page.https).then_some(read),
+            (requested.method, &asked),
+            (status, held),
+            should,
+        )
     }
+}
+
+/// What a page `asked` with `method` came to: what curl printed of it,
+/// `ran`, judged as [`judged`] says -- one curl could not ask fails either
+/// way -- and, where `read` is handed and asking again changes nothing, a
+/// `GET` or a `HEAD`, the same page read by atomos's one client beside it
+/// (`ask-page`, [`ask`]): a page the two read apart fails whichever way
+/// the claim is turned, saying where they part.
+fn answered(
+    ran: Result<Ran, String>,
+    read: Option<impl FnOnce() -> Result<Ran, String>>,
+    (method, asked): (&str, &str),
+    (status, held): (u16, &Held<'_>),
+    should: bool,
+) -> Answer {
+    let ran = match ran {
+        Ok(ran) if ran.worked => ran,
+        Ok(ran) => {
+            return Answer::Failed(format!(
+                "{asked} is not answered: {}",
+                ran.said
+                    .lines()
+                    .find(|line| line.starts_with("curl:"))
+                    .unwrap_or("curl failed")
+            ));
+        }
+        Err(why) => return Answer::Failed(why),
+    };
+    let judgement = judged(&ran.printed, (status, held), should, asked);
+    let Some(read) = read.filter(|_| matches!(method, "GET" | "HEAD")) else {
+        return judgement;
+    };
+    let own = match read() {
+        Ok(own) if own.worked => own.printed,
+        Ok(own) => {
+            return Answer::Failed(format!(
+                "{asked} is answered to curl, and atomos's client did not read it: {}",
+                own.complained().trim()
+            ));
+        }
+        Err(why) => return Answer::Failed(why),
+    };
+    match agreed(&ran.printed, &own, method) {
+        Ok(()) => judgement,
+        Err(why) => Answer::Failed(format!(
+            "{asked} is read apart by curl and atomos's client: {why}"
+        )),
+    }
+}
+
+/// Whether atomos's client read a page as curl did, from what each
+/// `printed` of it ([`page_said`]): the same status, the same media type
+/// and -- but for a `HEAD`, where curl prints the header it was answered
+/// with in place of a content -- the same content; where they part, if
+/// not. Never a byte of the content: a page is the application's own.
+fn agreed(curl: &str, own: &str, method: &str) -> Result<(), String> {
+    let (Some((curl_body, curl_type, curl_status)), Some((own_body, own_type, own_status))) =
+        (page_said(curl), page_said(own))
+    else {
+        return Err("one of the two said no status".to_owned());
+    };
+    if curl_status != own_status {
+        return Err(format!(
+            "curl read the status {curl_status}, atomos's client {own_status}"
+        ));
+    }
+    if curl_type != own_type {
+        return Err(format!(
+            "curl read the media type {curl_type:?}, atomos's client {own_type:?}"
+        ));
+    }
+    if method != "HEAD" && curl_body != own_body {
+        return Err(format!(
+            "curl read a content of {} bytes, atomos's client one of {} that is not the same",
+            curl_body.len(),
+            own_body.len()
+        ));
+    }
+    Ok(())
+}
+
+/// How atomos's client is asked for a page beside curl: as `program`, this
+/// daemon again, inside `namespace`, where curl is asked -- connecting to
+/// the machine's `address` at the page's `port` whatever host the page
+/// names, as curl's `--resolve` has it -- for `url` with `method`, given
+/// `seconds` (`ask-page`, [`ask`]).
+fn own_asking<'a>(
+    (program, namespace): (&'a str, &'a str),
+    (address, port): (&'a str, &'a str),
+    (url, method, seconds): (&'a str, &'a str, &'a str),
+) -> [&'a str; 11] {
+    [
+        "ip", "netns", "exec", namespace, program, "ask-page", address, port, url, method, seconds,
+    ]
+}
+
+/// The most bytes of a page atomos's client reads beside curl: far past
+/// any page a project's test asks of its application.
+const READ_AT_MOST: u64 = 16 << 20;
+
+/// A page asked through atomos's one client ([`atomos_https::Client`]) as
+/// the prober asks it beside curl (`ask-page`): `arguments` the machine's
+/// address, the page's port -- connected to whatever host the page names
+/// -- the page, `GET` or `HEAD`, and the seconds it is given; printed on
+/// `out` as the prober has curl print one ([`curl_asking`]): its content,
+/// and its media type and status on lines of their own after it.
+///
+/// # Errors
+///
+/// Arguments that are no such request, a method asking again would
+/// change, a page not answered or not read whole within its bound, and
+/// output that could not be written.
+pub(crate) fn ask(arguments: &[String], out: &mut impl Write) -> Result<(), String> {
+    let [address, port, url, method, seconds] = arguments else {
+        return Err(format!(
+            "{arguments:?} are no address, port, page, method and seconds"
+        ));
+    };
+    let (Ok(address), Ok(port), Ok(seconds)) = (
+        address.parse::<IpAddr>(),
+        port.parse::<u16>(),
+        seconds.parse::<u64>(),
+    ) else {
+        return Err(format!(
+            "{address:?}, {port:?} and {seconds:?} are no address, port and seconds"
+        ));
+    };
+    let within = Duration::from_secs(seconds);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a page the prober reads beside curl, its host connected to the machine's address curl is handed: CONTRIBUTING.md §5d rule 38"
+    )]
+    let client = atomos_https::Client::connecting_to(
+        atomos_http_agent::policy::PAGES,
+        SocketAddr::new(address, port),
+    )
+    .reaching(url);
+    let request = match method.as_str() {
+        "GET" => client.get(url),
+        "HEAD" => client.head(url),
+        other => {
+            return Err(format!(
+                "{other} is asked by curl alone: asking it again would change what it asks"
+            ));
+        }
+    };
+    let answer = request
+        .within(within)
+        .call(atomos_http_agent::Bound::new(READ_AT_MOST, within))
+        .map_err(|failure| atomos_error::said(&failure))?;
+    let status = answer.status();
+    let media_type = answer.header("Content-Type").unwrap_or_default().to_owned();
+    let content = answer
+        .read()
+        .map_err(|unread| atomos_error::said(&unread))?;
+    out.write_all(&content)
+        .and_then(|()| write!(out, "\n{media_type}\n{status}"))
+        .map_err(|error| atomos_error::said(&error))
 }
 
 /// Where the content of a page's request is written for curl to read:
@@ -286,12 +457,16 @@ pub(super) fn body_file() -> std::path::PathBuf {
 mod tests {
     use std::path::Path;
 
+    use atomos_cryptography::tls::Uninterrupted;
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
     use serde_json::json;
 
-    use super::{Held, Requested, curl_asking, is_value, judged, page_said};
-    use crate::answer::Answer;
+    use super::{
+        Held, Requested, agreed, answered, ask, curl_asking, is_value, judged, own_asking,
+        page_said,
+    };
+    use crate::answer::{Answer, Ran, ran_once};
     use crate::probe::tls::s_client_asking;
 
     /// A page asked as GET, carrying nothing.
@@ -308,7 +483,12 @@ mod tests {
         let asked = "https://shop.example/ at 10.0.0.1 from lan";
         let at = |contains: Option<&str>, should, (code, body): (u16, &str)| {
             let held = contains.map_or(Held::Status, Held::Text);
-            judged(&format!("{body}\n{code}"), (200, &held), should, asked)
+            judged(
+                &format!("{body}\ntext/html\n{code}"),
+                (200, &held),
+                should,
+                asked,
+            )
         };
         assert_eq!(at(Some("Shop"), true, (200, "<h1>Shop</h1>")), Answer::Ok);
         assert_eq!(at(None, false, (403, "no")), Answer::Ok);
@@ -341,19 +521,21 @@ mod tests {
         );
         // A page with no content, held to its status alone.
         assert_eq!(
-            judged("\n204", (204, &Held::Status), true, "HEAD /x"),
+            judged("\n\n204", (204, &Held::Status), true, "HEAD /x"),
             Answer::Ok
         );
     }
 
     #[test]
-    fn what_curl_printed_is_the_page_and_its_status_after_it() {
+    fn what_curl_printed_is_the_page_and_its_media_type_and_status_after_it() {
         assert_eq!(
-            page_said("<p>ok</p>\nsecond line\n200"),
-            Some(("<p>ok</p>\nsecond line", 200))
+            page_said("<p>ok</p>\nsecond line\ntext/html\n200"),
+            Some(("<p>ok</p>\nsecond line", "text/html", 200))
         );
-        assert_eq!(page_said("\n404"), Some(("", 404)));
+        assert_eq!(page_said("\n\n404"), Some(("", "", 404)));
+        assert_eq!(page_said("no media type\n200"), None);
         assert_eq!(page_said("no status"), None);
+        assert_eq!(page_said("\n\nnone"), None);
     }
 
     #[test]
@@ -426,8 +608,11 @@ mod tests {
         let (_held, refusing) = listening::refusing();
         let (nobody, _) = asked(refusing.port(), "/");
         assert!(worked, "{there}");
-        assert_eq!(page_said(&there), Some(("a page of the operator's\n", 200)));
-        assert_eq!(page_said(&missing).map(|(_, status)| status), Some(404));
+        assert_eq!(
+            page_said(&there).map(|(page, _, status)| (page, status)),
+            Some(("a page of the operator's\n", 200))
+        );
+        assert_eq!(page_said(&missing).map(|(_, _, status)| status), Some(404));
         assert!(!nobody, "nothing answers where nothing listens");
     }
 
@@ -555,7 +740,7 @@ mod tests {
     /// docs/schema/README.md.
     #[test]
     fn a_node_of_the_answer_is_asked_by_its_query_and_its_value() {
-        let answer = "{\"state\":\"ok\",\"items\":[{\"n\":1},{\"n\":2}]}\n200";
+        let answer = "{\"state\":\"ok\",\"items\":[{\"n\":1},{\"n\":2}]}\napplication/json\n200";
         assert_eq!(node(answer, "$.state", None, true), Answer::Ok);
         assert_eq!(node(answer, "$.state", Some("ok"), true), Answer::Ok);
         assert_eq!(
@@ -587,11 +772,11 @@ mod tests {
     fn a_node_is_asked_of_an_answer_with_its_status_and_json_alone() {
         for should in [true, false] {
             assert_eq!(
-                node("{}\n500", "$.x", None, should),
+                node("{}\n\n500", "$.x", None, should),
                 Answer::Failed("PUT /x is answered with 500, not 200".to_owned())
             );
             assert!(matches!(
-                node("<html>\n200", "$.x", None, should),
+                node("<html>\ntext/html\n200", "$.x", None, should),
                 Answer::Failed(why) if why.starts_with("PUT /x is answered with 200, and its content is no JSON: ")
             ));
             assert_eq!(
@@ -688,5 +873,295 @@ mod tests {
             ),
             Answer::Ok
         );
+    }
+
+    /// A page as curl prints it: its content, its media type, its status.
+    const PAGE: &str = "{\"state\":\"up\"}\napplication/json\n200";
+
+    /// What a command printing `text` ran as: a page as curl or atomos's
+    /// client printed it, as the prober runs either.
+    fn printed(text: &str) -> Result<Ran, String> {
+        ran_once(&["printf", "%s", text], Timeout::Start.duration())
+    }
+
+    /// A command that fails, complaining: `printf` asked to print nothing.
+    fn failing() -> Result<Ran, String> {
+        ran_once(&["printf"], Timeout::Start.duration())
+    }
+
+    /// Requirement: decision 0405's differential -- atomos's client reads
+    /// a page as a client outside atomos does. Partitions, the oracle
+    /// curl's own print: read alike; apart by status, by media type, by
+    /// content; a `HEAD`'s content, which curl prints as the header it was
+    /// answered with, never compared; either saying no status.
+    #[test]
+    fn curl_and_atomos_s_client_are_held_to_read_a_page_alike() {
+        assert_eq!(agreed(PAGE, PAGE, "GET"), Ok(()));
+        assert_eq!(
+            agreed(PAGE, "{\"state\":\"up\"}\napplication/json\n500", "GET"),
+            Err("curl read the status 200, atomos's client 500".to_owned())
+        );
+        assert_eq!(
+            agreed(PAGE, "{\"state\":\"up\"}\ntext/plain\n200", "GET"),
+            Err(
+                "curl read the media type \"application/json\", atomos's client \"text/plain\""
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            agreed(PAGE, "{\"state\":\"down\"}\napplication/json\n200", "GET"),
+            Err(
+                "curl read a content of 14 bytes, atomos's client one of 16 that is not the same"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            agreed(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n\napplication/json\n200",
+                "\napplication/json\n200",
+                "HEAD"
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            agreed(PAGE, "no status", "GET"),
+            Err("one of the two said no status".to_owned())
+        );
+    }
+
+    /// Requirement: decision 0405's differential, in the claim. Partitions
+    /// of what curl and atomos's client came to: read alike, the claim is
+    /// curl's judgement either way it is turned; read apart, or not read by
+    /// atomos's client at all, it fails either way; a method asking again
+    /// would change, or a page no reader is handed for, is curl's alone;
+    /// one curl could not ask fails before atomos's client is asked.
+    #[test]
+    fn a_page_curl_reads_is_read_again_by_atomos_s_client_where_asking_again_changes_nothing() {
+        let asked = "GET http://router.example:8080/state at 10.0.0.1 from lan";
+        let held = Held::Text("up");
+        let never = None::<fn() -> Result<Ran, String>>;
+        for should in [true, false] {
+            assert_eq!(
+                answered(
+                    printed(PAGE),
+                    Some(|| printed(PAGE)),
+                    ("GET", asked),
+                    (200, &held),
+                    should
+                ),
+                judged(PAGE, (200, &held), should, asked)
+            );
+            assert_eq!(
+                answered(
+                    printed(PAGE),
+                    Some(|| printed("{\"state\":\"up\"}\napplication/json\n500")),
+                    ("GET", asked),
+                    (200, &held),
+                    should
+                ),
+                Answer::Failed(format!(
+                    "{asked} is read apart by curl and atomos's client: curl read the status \
+                     200, atomos's client 500"
+                ))
+            );
+        }
+        let unread = answered(
+            printed(PAGE),
+            Some(failing),
+            ("HEAD", asked),
+            (200, &held),
+            true,
+        );
+        assert!(
+            matches!(&unread, Answer::Failed(why) if why.starts_with(&format!(
+                "{asked} is answered to curl, and atomos's client did not read it: printf: "
+            ))),
+            "{unread:?}"
+        );
+        assert_eq!(
+            answered(
+                printed(PAGE),
+                Some(|| Err("where this daemon is: gone".to_owned())),
+                ("GET", asked),
+                (200, &held),
+                true
+            ),
+            Answer::Failed("where this daemon is: gone".to_owned())
+        );
+        // Asked once: a failing reader is never asked.
+        assert_eq!(
+            answered(
+                printed(PAGE),
+                Some(failing),
+                ("PUT", asked),
+                (200, &held),
+                true
+            ),
+            Answer::Ok
+        );
+        assert_eq!(
+            answered(printed(PAGE), never, ("GET", asked), (200, &held), true),
+            Answer::Ok
+        );
+        assert_eq!(
+            answered(failing(), Some(failing), ("GET", asked), (200, &held), true),
+            Answer::Failed(format!("{asked} is not answered: curl failed"))
+        );
+        assert_eq!(
+            answered(
+                Err("ip could not be run".to_owned()),
+                never,
+                ("GET", asked),
+                (200, &held),
+                true
+            ),
+            Answer::Failed("ip could not be run".to_owned())
+        );
+    }
+
+    #[test]
+    fn atomos_s_client_is_asked_where_curl_is_at_the_address_curl_resolves_to() {
+        assert_eq!(
+            own_asking(
+                ("/usr/lib/atomos/atomos-testd", "probe0"),
+                ("10.0.0.1", "8080"),
+                ("http://router.example:8080/state", "GET", "5")
+            ),
+            [
+                "ip",
+                "netns",
+                "exec",
+                "probe0",
+                "/usr/lib/atomos/atomos-testd",
+                "ask-page",
+                "10.0.0.1",
+                "8080",
+                "http://router.example:8080/state",
+                "GET",
+                "5"
+            ]
+        );
+    }
+
+    /// A server of the test's own: one request read to its head's end and
+    /// answered with `answer`; the head it read.
+    fn answering(answer: &'static [u8]) -> (u16, std::thread::JoinHandle<String>) {
+        use std::io::{Read as _, Write as _};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("the client connects");
+            let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
+            let mut head = Vec::new();
+            let mut byte = [0; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut byte).expect("the request's head");
+                head.push(byte[0]);
+            }
+            stream.write_all(answer).expect("the answer");
+            String::from_utf8_lossy(&head).into_owned()
+        });
+        (port, server)
+    }
+
+    /// `ask` with `arguments`, printing on `out`.
+    fn asked(arguments: &[&str], out: &mut impl std::io::Write) -> Result<(), String> {
+        let arguments: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
+        ask(&arguments, out)
+    }
+
+    /// Requirement: decision 0405's differential, its client's half -- a
+    /// page read by atomos's one client printed as curl prints it, the
+    /// page's host connected to the address the prober names. Partitions:
+    /// a `GET` with a content and its media type; a `HEAD`, answered with
+    /// no media type.
+    #[test]
+    fn atomos_s_client_prints_a_page_as_curl_prints_it() {
+        let (port, server) = answering(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \
+              14\r\n\r\n{\"state\":\"up\"}",
+        );
+        let (port, url) = (
+            port.to_string(),
+            format!("http://router.example:{port}/state"),
+        );
+        let mut out = Vec::new();
+        assert_eq!(
+            asked(&["127.0.0.1", &port, &url, "GET", "10"], &mut out),
+            Ok(())
+        );
+        assert_eq!(String::from_utf8_lossy(&out), PAGE);
+        let head = server.join().expect("the server");
+        assert!(head.starts_with("GET /state HTTP/1.1\r\n"), "{head}");
+        let (port, server) = answering(b"HTTP/1.1 204 No Content\r\n\r\n");
+        let (port, url) = (port.to_string(), format!("http://router.example:{port}/"));
+        let mut out = Vec::new();
+        assert_eq!(
+            asked(&["127.0.0.1", &port, &url, "HEAD", "10"], &mut out),
+            Ok(())
+        );
+        assert_eq!(String::from_utf8_lossy(&out), "\n\n204");
+        let head = server.join().expect("the server");
+        assert!(head.starts_with("HEAD / HTTP/1.1\r\n"), "{head}");
+    }
+
+    /// Partitions of what atomos's client cannot do, each said: arguments
+    /// that are none, a method asking again would change, a port nothing
+    /// listens on, a content cut short of its length, and output that takes
+    /// nothing.
+    #[test]
+    fn a_page_atomos_s_client_cannot_ask_read_or_print_is_said_why() {
+        let mut out = Vec::new();
+        assert_eq!(
+            asked(&["127.0.0.1"], &mut out),
+            Err("[\"127.0.0.1\"] are no address, port, page, method and seconds".to_owned())
+        );
+        assert_eq!(
+            asked(&["here", "80", "http://x/", "GET", "5"], &mut out),
+            Err("\"here\", \"80\" and \"5\" are no address, port and seconds".to_owned())
+        );
+        assert_eq!(
+            asked(&["127.0.0.1", "80", "http://x/", "PUT", "5"], &mut out),
+            Err("PUT is asked by curl alone: asking it again would change what it asks".to_owned())
+        );
+        let (_held, refusing) = listening::refusing();
+        let refused = asked(
+            &[
+                "127.0.0.1",
+                &refusing.port().to_string(),
+                "http://x/",
+                "GET",
+                "5",
+            ],
+            &mut out,
+        );
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|why| why.starts_with("the connection failed")),
+            "{refused:?}"
+        );
+        let (port, server) =
+            answering(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nab");
+        let port = port.to_string();
+        let cut = asked(&["127.0.0.1", &port, "http://x/", "GET", "10"], &mut out);
+        server.join().expect("the server");
+        assert!(cut.is_err(), "{cut:?}");
+        let (port, server) = answering(b"HTTP/1.1 204 No Content\r\n\r\n");
+        let port = port.to_string();
+        // Output that takes nothing: a buffer of no bytes.
+        let unprinted = asked(
+            &["127.0.0.1", &port, "http://x/", "GET", "10"],
+            &mut std::io::Cursor::new([0_u8; 0]),
+        );
+        server.join().expect("the server");
+        assert!(
+            unprinted
+                .as_ref()
+                .is_err_and(|why| why.starts_with("failed to write whole buffer")),
+            "{unprinted:?}"
+        );
+        assert!(out.is_empty(), "nothing printed of a page not read");
     }
 }

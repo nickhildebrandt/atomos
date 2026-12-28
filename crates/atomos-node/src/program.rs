@@ -199,7 +199,7 @@ pub trait Receiver {
 #[derive(Debug)]
 pub struct Https {
     /// What sends: a client of the shipper's policy
-    /// ([`atomos_https::policy::NODE`]) that reaches `url`'s host.
+    /// ([`atomos_http_agent::policy::NODE`]) that reaches `url`'s host.
     pub client: atomos_https::Client,
     /// Where the logs go.
     pub url: String,
@@ -832,7 +832,7 @@ pub fn watched(directory: &Path, out: &mut dyn atomos_journal::Journal) -> Optio
 }
 
 /// The client both of `atomos-node`'s shippers send with, of their policy
-/// ([`atomos_https::policy::NODE`]): it shows the receiver `certified` and
+/// ([`atomos_http_agent::policy::NODE`]): it shows the receiver `certified` and
 /// takes the receiver by the one authority `root` holds, in PEM, and by
 /// none the machine's store holds besides (decision 0122, item 7). It
 /// reaches no host until handed one ([`atomos_https::Client::reaching`]).
@@ -845,7 +845,7 @@ pub(crate) fn client(
     certified: &tls::Certified,
 ) -> Result<atomos_https::Client, tls::Error> {
     atomos_https::Client::trusting_only_presenting(
-        atomos_https::policy::NODE,
+        atomos_http_agent::policy::NODE,
         &String::from_utf8_lossy(root),
         certified,
     )
@@ -2164,7 +2164,7 @@ mod tests {
     fn the_https_receiver_sends_where_it_is_told() {
         let url = "https://127.0.0.1:1/v1/logs";
         let https = Https {
-            client: atomos_https::Client::new(atomos_https::policy::NODE).reaching(url),
+            client: atomos_https::Client::new(atomos_http_agent::policy::NODE).reaching(url),
             url: url.to_owned(),
         };
         let mut https = https;

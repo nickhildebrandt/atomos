@@ -387,6 +387,23 @@ pub const QUORUM: Policy = Policy::new(
     ..Steps::NONE
 });
 
+/// `atomos-testd`'s prober: a page of the machine under test asked again
+/// by the one client beside curl, at the address curl is handed -- over
+/// plain HTTP where the page is plain -- so that the client's reading of an
+/// answer is held to curl's of a server outside atomos, Debian's nginx in
+/// the QEMU project `applied` (decision 0405); in the time its claim gives
+/// it, and no redirect.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the register's own policy over plain HTTP: a page of the machine under test, read beside curl (CONTRIBUTING.md §5d rule 38)"
+)]
+pub const PAGES: Policy = Policy::new(
+    "atomos-testd",
+    "a page of the machine under test, beside curl",
+    Duration::from_secs(30),
+)
+.plain("a page the machine under test serves over plain HTTP, read beside curl's reading of it");
+
 /// The times a registry and an archive are given for each step: its name
 /// looked up in 20 seconds (a resolver that loses a question is waited
 /// out by the C library for five before it asks again), connected and the
@@ -563,6 +580,7 @@ pub const ALL: &[Policy] = &[
     NODE,
     CLUSTER,
     QUORUM,
+    PAGES,
     REGISTRY,
     ARCHIVE,
     PLAIN_MIRROR,
@@ -702,10 +720,11 @@ mod tests {
     }
 
     /// Every program asks over HTTPS but the one whose links carry nothing
-    /// over a network, and the archive fetcher at a mirror the project
-    /// names over plain HTTP, otherwise the archive's policy; the device's clients keep no connection, as the
-    /// desktop's fetchers of decision 0206 keep none; the images whose IPv6
-    /// is off ask over IPv4. The oracle is each decision's word, read off
+    /// over a network, the test daemon's prober reading a page beside curl,
+    /// and the archive fetcher at a mirror the project names over plain
+    /// HTTP, otherwise the archive's policy; the device's clients keep no
+    /// connection, as the desktop's fetchers of decision 0206 keep none;
+    /// the images whose IPv6 is off ask over IPv4. The oracle is each decision's word, read off
     /// the table. Technique: decision table (program by statement).
     #[test]
     #[expect(
@@ -717,7 +736,10 @@ mod tests {
             .iter()
             .filter(|policy| matches!(policy.scheme(), Scheme::Plain(_)))
             .collect();
-        assert_eq!(plain, [&super::PLAIN_MIRROR, &super::LINKED_SCANNER]);
+        assert_eq!(
+            plain,
+            [&super::PAGES, &super::PLAIN_MIRROR, &super::LINKED_SCANNER]
+        );
         assert_eq!(
             super::PLAIN_MIRROR,
             super::ARCHIVE.plain(match super::PLAIN_MIRROR.scheme() {

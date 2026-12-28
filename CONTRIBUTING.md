@@ -1600,8 +1600,10 @@ can test.
 | `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, and the columns every character takes, from a table generated from the Unicode Character Database |
 | `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts and categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
-| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what every program of atomos asks over, each by its policy in the register of them all |
+| `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
+| `atomos-http-agent` | The one HTTP client's driver: atomos-http's client machine over any stream a caller connects, or over a device's links, every wait bounded, its policies, pool and redirects -- with no TLS and no network of its own, so that a program that relays HTTP over USB links no OpenSSL (decision 0405) |
 | `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395) |
+| `atomos-uri` | The one reader of URI references (RFC 3986 section 4.1) -- read strictly by the grammar of its appendix A, a malformed byte refused where it stands, written back component by component -- and their resolution against a base by its section 5.2 |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
@@ -1958,7 +1960,8 @@ inherited from the workspace, each by the crate it is:
   databases and the compiled schemas itself. None of the atomos Desktop's
   GTK crates is its, and it starts no program.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
-  Norway, on `atomos-varlink`, over which it serves the forecasts, on
+  Norway, and `atomos-http-agent`, the policy, bounded read and failures it
+  asks with (decision 0405), on `atomos-varlink`, over which it serves the forecasts, on
   `atomos-peer`, by which it names who connected (decision 0216) and
   reads the persons' lines of `/etc/passwd` by its one reader of the
   machine's accounts, on
@@ -1973,7 +1976,8 @@ inherited from the workspace, each by the crate it is:
   the weather; nothing depends on it, and the Weather reads its answers
   through its interface alone.
 - `atomos-exchange-rates` depends on `atomos-https`, over which its
-  fetcher asks the ECB, on `atomos-xml`, the one reader of the ECB's
+  fetcher asks the ECB, and `atomos-http-agent`, the policy, bounded read
+  and failures it asks with (decision 0405), on `atomos-xml`, the one reader of the ECB's
   document, and `atomos-yaml`, whose place a refusal names, on
   `atomos-varlink`, over which its answerer answers the rates, on
   `atomos-namespace`, whose names its interface and socket are, on
@@ -2029,7 +2033,8 @@ inherited from the workspace, each by the crate it is:
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
-  over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
+  over, and `atomos-http-agent`, the policy, bounded read and failures it
+  fetches with (decision 0405), on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
   zone's answer (decision 0271), and on `atomos-unbound-control`, over
   which its loader tells the resolver to read a zone again (decision
@@ -2068,7 +2073,8 @@ inherited from the workspace, each by the crate it is:
   loads an instance of its own with, and what the assessment says of a
   network not there.
 - `atomos-node` depends on `atomos-https`, which it ships over with the
-  machine's certificate, on `atomos-cryptography`, whose TLS holds that
+  machine's certificate, and `atomos-http-agent`, the policy, bounded read
+  and failures it ships with (decision 0405), on `atomos-cryptography`, whose TLS holds that
   certificate and its key, on `atomos-journal`, whose reader of journald's
   files it reads the journal with, on `atomos-version`, on `atomos-vault`,
   whose reader of the project's vault reads the cluster's entry, and on
@@ -2316,7 +2322,8 @@ inherited from the workspace, each by the crate it is:
   `de.ts13.atomos.Location`, on `atomos-peer`, by which it judges a caller
   (decision 0216), on `atomos-syscall` and `atomos-syscall-process`, the
   socket and the loop's wait, on `atomos-https`, the one way a lookup
-  leaves the machine, on `atomos-cryptography`, whose randomness draws the
+  leaves the machine, and `atomos-http-agent`, the policy, bounded read and
+  failures it asks with (decision 0405), on `atomos-cryptography`, whose randomness draws the
   machine's offset, and on `atomos-journal`, `atomos-error` and
   `atomos-version`, as every program of atomos does
   (decision 0201). It runs on the target, a system service and no GTK
@@ -2552,22 +2559,34 @@ inherited from the workspace, each by the crate it is:
   `serde` and `serde_json`, V8's coverage being JSON, and `thiserror`. It
   holds no process, file or clock: a format and its model, read wherever a
   person's coverage is read (decision 0277 §9).
-- `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
-  over, whose uninterrupted socket its TCP step connects with and whose
-  base64 a proxy's credentials are sent in, on `atomos-secret`, whose box
-  holds those credentials, on `atomos-http`, by which it reads a proxy's
-  answer and rewrites a request's line for a forward proxy, on `ureq`, on
-  `ureq-proto`, `ureq`'s own reader of a response's head, by which its
-  transport over a link that never closes -- IPP over USB's interface --
-  knows where each response ends (decision 0305), on `thiserror`
-  for a proxy's address that does not read, on `atomos-syscall`, whose
-  socket options watch a device's connection for its network gone
-  (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on `jiff`, the one calendar
-  (decision 0107), whose days an HTTP date is counted in, and on nothing
+- `atomos-http-agent` depends on `atomos-http`, whose client machine writes
+  every request and reads every answer -- over any stream a caller
+  connects, a proxy's tunnel and a link that never closes, IPP over USB's
+  interface (decision 0305) -- on `atomos-secret`, whose box holds a
+  forward proxy's request with its credentials, on `atomos-uri`, the one
+  reader of URI references, which resolves a redirect's `Location`
+  against the address it came from (RFC 3986), on `jiff`, the one
+  calendar (decision 0107), whose days an HTTP date is counted in, and on
+  `thiserror`, and on nothing else: the one client's driver, its policies,
+  pool, redirects and bounded read, with no TLS and no network of its own,
+  so that a program that relays HTTP over a device's links links no
+  OpenSSL (decision 0405).
+- `atomos-https` depends on `atomos-http-agent`, the driver it gives its
+  connections over the network, on `atomos-cryptography`, whose TLS client
+  it asks over, whose uninterrupted socket its TCP step connects with and
+  whose base64 a proxy's credentials are sent in, on `atomos-secret`,
+  whose box holds those credentials, on `atomos-http`, by which it reads a
+  proxy's address's authority, on `thiserror` for a proxy's address that
+  does not read, and on `atomos-syscall`, the machine's resolver
+  (`getaddrinfo`) and the socket options that watch a device's connection
+  for its network gone (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on nothing
   else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns`,
   `atomos-node`, `atomos-forecasts` and `atomos-exchange-rates` on the
-  machine built -- so it carries nothing either side could not.
+  machine built -- so it carries nothing either side could not. Its
+  callers depend on `atomos-http-agent` too and name the policies, the
+  requests, the bounded read and the failures there, which this crate
+  does not re-export (§5d rule 11).
 - `atomos-http` depends on nothing of this project; of the libraries, on
   `thiserror` alone. It reads and writes HTTP/1.1's messages and does no
   input or output -- but for `receive`, which takes a head off any reader a
@@ -2575,9 +2594,14 @@ inherited from the workspace, each by the crate it is:
   checker, page and provider and the harness's servers read a head alike,
   strictly, as no two readers of one request may differ (decision 0336);
   its client's, server's and intermediary's state machines, adopted from
-  ureq-proto, frame every content by one table (decision 0395). Its tests
-  hold it to `httparse`, the reader hyper and `ureq` read by, which no
-  crate links.
+  ureq-proto, frame every content by one table (decision 0395); the
+  client's machine is the one atomos-http-agent drives. Its tests hold it to
+  `httparse`, the reader hyper reads by, which no crate links.
+- `atomos-uri` depends on nothing of this project; of the libraries, on
+  `thiserror` alone (decision 0405, point 7): a leaf, Apache-2.0, so that every
+  program that reads a URI reference -- the one client's `Location`, the
+  build, the desktop's GPL models -- reads it by one grammar, RFC 3986's,
+  and resolves it against a base by one algorithm, its section 5.2.
 - `atomos-cryptography` depends on nothing of this project but
   `atomos-error`, a leaf whose one form it says OpenSSL's errors in (§5d
   rule 39), and `atomos-openssl`, OpenSSL's binding, which depends on
@@ -2696,7 +2720,8 @@ inherited from the workspace, each by the crate it is:
   that the rule of who may take a file's names away is written once.
 - `atomos-scan` depends on `atomos-cache`, the store it keeps the feeds in,
   as long as the scan's root reaches them, on `atomos-https`, the one client it
-  fetches them over, on `atomos-config`, whose catalogue names the warnings
+  fetches them over, and `atomos-http-agent`, the policy, bounded read and
+  failures it fetches with (decision 0405), on `atomos-config`, whose catalogue names the warnings
   it says, on `atomos-debian`, whose order of Debian's versions -- dpkg's
   own, held to `dpkg --compare-versions` -- it takes rather than a second
   copy (decision 0273), on `atomos-engine`, whose moment as a record writes
@@ -2887,11 +2912,14 @@ inherited from the workspace, each by the crate it is:
   (`traffic:encrypted`), and `atomos-reflect` holds what it passes on to
   it, so that the two never disagree. `atomos-escl` depends on
   `atomos-xml`, the one XML reader its documents are read by, and on
-  `atomos-https`, the one HTTPS client its requests go over: it is handed
-  an agent of that client, takes its word on a page cut short -- over TLS,
-  a connection ended without the closure (decision 0261, amended
-  2026-12-23) -- and knows no socket of its own. `atomos-scand` depends on both, on `atomos-https` and
-  `atomos-cryptography` for the agent and the key a scanner is taken by, on
+  `atomos-http-agent`, the one client's driver its requests go over: it is
+  handed a client of it -- over the network, `atomos-https`'s, or over a
+  device's links, which link no OpenSSL -- takes its word on a page cut
+  short -- over TLS, a connection ended without the closure (decision
+  0261, amended 2026-12-23) -- and knows no socket of its own.
+  `atomos-scand` depends on both, on `atomos-https` and
+  `atomos-cryptography` for the client and the key a scanner is taken by,
+  on `atomos-http-agent` for its client over a scanner's links, on
   `atomos-varlink` for its interface, `atomos-peer` for who connected,
   `atomos-syscall` and
   `atomos-syscall-process` for the waits on a connection and a page's pipe
@@ -2917,10 +2945,14 @@ inherited from the workspace, each by the crate it is:
   usbfs calls, and on `atomos-syscall-process`, the error number they fail
   with, and on nothing else of this project: it reads the descriptors and
   carries an interface's transfers, and the HTTP over them is the
-  `atomos-https` link transport's, which knows no device (roadmap M22.95).
+  `atomos-http-agent` link transport's, which knows no device (roadmap
+  M22.95).
   `atomos-device-simulator` is a device of the local network simulated, as
   its one HTTP/1.1 server, which every simulated device answers through: it
-  depends on `atomos-cryptography`, whose TLS server a device speaks under
+  depends on `atomos-http`, whose server machine reads each request and
+  writes each answer -- its `Connection`, the one reader of a request the
+  testkit's servers and the test daemon's pages read through too (decision
+  0405) -- on `atomos-cryptography`, whose TLS server a device speaks under
   a key of its own and whose uninterrupted socket each connection is read
   through, on `atomos-syscall`, by whose poll(2) a device that is stopped
   or moved stops listening, on `atomos-usb` and `atomos-syscall-process`,
@@ -2953,18 +2985,21 @@ inherited from the workspace, each by the crate it is:
   `atomos-engine` reads the release the image programs' toolchain is
   fetched as -- a leaf, so that both may link it and the driver still
   links nothing of the product.
-- `atomos-ipp` depends on `atomos-mdns` and `atomos-dns` alone: the
+- `atomos-ipp` depends on `atomos-mdns` and `atomos-dns`: the
   browse's instances it reads as printers, at the address `atomos-mdns`'s
   admission takes for the scan and the print services alike (roadmap
   M12.75), their services named as DNS's one codec names them; like
-  `atomos-escl` it is handed an agent of `atomos-https` and knows no socket of its own, so that the print service
+  `atomos-escl` it is handed a client of `atomos-https` -- its policy,
+  bounded read and failures `atomos-http-agent`'s (decision 0405) -- and
+  knows no socket of its own, so that the print service
   and its client reach a printer one way ([decision
   0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
 - `atomos-printd` depends on `atomos-ipp`, the one encoding of IPP it
   answers its callers in and asks the printers in, and on what
   `atomos-scand` depends on to find a device of the local network and
   take it by its key -- `atomos-mdns` and `atomos-dns` for the browse,
-  `atomos-https` and `atomos-cryptography` for the agent and the key --,
+  `atomos-https`, `atomos-http-agent` and `atomos-cryptography` for the
+  client, its policy and the key --,
   on `atomos-peer` for who connected and the account it is,
   `atomos-syscall` and `atomos-syscall-process` for the wait on its
   socket, and on `atomos-journal`, `atomos-error` and `atomos-version` as
@@ -3886,15 +3921,15 @@ it.
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
-    network-pppoe, output, provider-simulator, resample, settings, template, terminal-text. A crate may
+    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, https, jinja,
+    network-pppoe, output, provider-simulator, resample, settings, template, terminal-text, uri. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
     `usage` beside its store at the root, reactor's `counts`, `sockets`
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines beside its messages
-    at the root, matching's `usage` beside its matching at the root, ecosystem's `npm` beside its pins at the root -- and escl-simulator, https, revision, tui and version are one file each.
+    at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, ecosystem's `npm` beside its pins at the root -- and escl-simulator, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,
@@ -4473,20 +4508,21 @@ again to write it (`atomos_syscall_process::file::openat2`,
     continue interrupt fails as interrupted, with no handler installed --
     `Ctrl-Z` and `fg`, a debugger, a cgroup's freezer. The standard
     library's whole-reads make it again; OpenSSL takes it for a failed
-    read and ends the handshake or the connection, `ureq`'s transport
-    hands it on, and a loop of bare reads or receives ends there too -- a
+    read and ends the handshake or the connection, and a loop of bare reads or receives ends there too -- a
     test's HTTPS server lost 57 of 180 handshakes so (2026-12-14). Its
     bound is an idle one, as the socket's own timeout is: each read or
     write waits no longer than it, is made again where a signal
     interrupts it with what is left, and fails as `TimedOut` once none
     is; a kernel's `ETIMEDOUT`, a dead connection, is handed on. A
     datagram socket's receive goes through `Uninterrupted::received`.
-    The one HTTPS client connects over a TCP step of its own
-    (`atomos-https`'s `TcpConnector`), never `ureq`'s. `ureq` is
-    atomos-https's alone (the owners table's `crate` row: no other crate
-    depends on it), and every caller asks through atomos-https's own
-    types: an `atomos_https::Client` made for its program's `Policy` --
-    one constant a program in `atomos_https::policy`, every one in
+    The one HTTPS client connects over a TCP step of its own and its
+    driver, `atomos-http-agent`, drives atomos-http's client machine over
+    it -- the owners table grants `client::Idle::new` to that driver and
+    to atomos-http's own tests and fuzz target alone (decision 0405) -- and
+    every caller asks through the one client's types: an
+    `atomos_https::Client` made for its program's `Policy` (over a device's
+    links, `atomos_http_agent::Client::over`) --
+    one constant a program in `atomos_http_agent::policy`, every one in
     `policy::ALL`, made nowhere else (a policy derived by `plain` or
     `within` is the register's own or a test's harness, the owners table
     refusing both elsewhere): the deadline of the whole of a request, its
@@ -4495,46 +4531,37 @@ again to write it (`atomos_syscall_process::file::openat2`,
     redirect's included, is held to them before its host is looked up,
     and a hop to any other is refused, naming both hosts), its addresses
     and whether a connection is kept -- its `Request`s, each answered as an `Answer`
-    whatever its status or failed as an `atomos_https::Failure`, which
+    whatever its status or failed as an `atomos_http_agent::Failure`, which
     says nothing the request carried (§6). The client finds no proxy for
     itself -- the environment's least of all; a proxy is handed in, as
     `atomos build` reads it from its environment, and asked on that TCP
     step: an HTTPS address through a `CONNECT` tunnel, TLS to the origin
     inside it, a plain-HTTP address in absolute form (RFC 9112 section
-    3.2.2), as apt and curl ask a proxy -- and holds each of `ureq`'s
-    timeouts to the end of what it bounds, a TLS handshake or read whose
-    bytes trickle in included. One socket is read, and one written, by one user at
+    3.2.2), as apt and curl ask a proxy -- and holds each step's time to
+    the end of what it bounds, a TLS handshake or read whose bytes
+    trickle in included. One socket is read, and one written, by one user at
     a time: its timeout is the socket's, and each read or write puts back
     its bound when it is done. The compiler holds it (decision 0259 §14):
     `clippy.toml`'s `disallowed-methods` refuse every setter of a socket's
     timeout -- the standard library's four sockets', socket2's,
     atomos-syscall's `set_socket_timeout` and `Uninterrupted`'s own
-    `Socket` trait's -- and, inside atomos-https, every way of `ureq`'s to
-    make an agent but the crate's own: its free functions, its
-    constructors, `Config::new_agent`, `with_default_agent`, a
-    configuration built (`ConfigBuilder::build`) or read back from an
-    agent (`Agent::config`); its `disallowed-types` refuse `ureq`'s
-    `Config` by name and each of its connectors; and cargo-deny's `[bans]`
-    refuse `ureq` and `ureq-proto` to every other crate. A socket that
+    `Socket` trait's. A socket that
     cannot go through it -- of a crate that may not depend on
     atomos-cryptography, one the standard library has no type for, a
     breaker that shows the flaw -- carries an `expect` on its item saying
-    why it is safe, as `Uninterrupted` itself and atomos-https's agents
-    do. The breaker is atomos-https's `tests/interrupted.rs`, a
+    why it is safe, as `Uninterrupted` itself does. The breaker is atomos-https's `tests/interrupted.rs`, a
     binary of its own, which stops its process while a thread of it waits
     to read: a server's and a client's side. An answer's body is read by
-    atomos-https's one bounded read alone: a request is made
+    the one client's bounded read alone (atomos-http-agent's, which
+    atomos-https hands on): a request is made
     (`Request::call`, `send`, `send_from`) with the `Bound` its caller
     states -- the most bytes it takes, a body that long read whole and one
     byte more refused, and the time the whole body is given -- and its body
     read from the `Answer` within it, whole or as it arrives, a failure
     said as an `Unread` that names which bound it passed; a fetcher's test
-    of its bound has one shape, `atomos_testkit::bound::holds`. Inside
-    atomos-https, `clippy.toml` refuses `ureq`'s own reads of a body
-    (`Body::read_to_vec`, `read_to_string`, `as_reader`, `into_reader`,
-    `with_config`, `into_with_config`) everywhere but the bounded read --
-    its reader, under the bound -- and the crate's own tests of its
-    transport.
+    of its bound has one shape, `atomos_testkit::bound::holds`; the
+    body beneath it, `Incoming`, is read by atomos-http's client machine
+    alone, within the time the bound gives it.
 39. **An error reported to a person or a test, or made text, is said
     whole** (C-ERROR-7), by `atomos_error::said` -- `said(error.as_ref())` for
     anyhow's: its message, then each cause under it, each once. An error
@@ -4920,9 +4947,9 @@ function and started there under another name is beyond the reading, and
 review holds it. Rule 38
 is held by the compiler, not by this stage (its entries in `clippy.toml`,
 the `clippy` stage): a socket with no timeout is restarted after a stop, so
-what OpenSSL is handed needs no check of its own, and a TLS feature of
-`ureq`'s is refused by the `contract` stage's cryptography audit, since it brings a
-TLS crate `ci/cryptography-crates.tsv` does not list. And rule 39 is held
+what OpenSSL is handed needs no check of its own, and a TLS crate
+`ci/cryptography-crates.tsv` does not list is refused by the `contract`
+stage's cryptography audit. And rule 39 is held
 by the lint stage's repository rule (`atomos-conformance`, decision 0200),
 §5d rule 39, "every error reported or made text is said whole", which
 reads every Rust file of a crate from the index as its tokens, in which a

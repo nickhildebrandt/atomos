@@ -444,7 +444,7 @@ dependencies = [
  "atomos-grafana",
  "atomos-graph",
  "atomos-hardware",
- "atomos-https",
+ "atomos-http-agent",
  "atomos-image",
  "atomos-ingress-definition",
  "atomos-journal",
@@ -575,6 +575,7 @@ name = "atomos-device-simulator"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-http",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-usb",
@@ -630,6 +631,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
  "atomos-netlink",
@@ -725,7 +727,7 @@ version = "0.1.0"
 name = "atomos-escl"
 version = "0.1.0"
 dependencies = [
- "atomos-https",
+ "atomos-http-agent",
  "atomos-xml",
  "thiserror",
 ]
@@ -752,6 +754,7 @@ name = "atomos-exchange-rates"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
  "atomos-namespace",
@@ -774,6 +777,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
  "atomos-metrics",
@@ -823,6 +827,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-error",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
  "atomos-namespace",
@@ -914,6 +919,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-hardware-harness",
  "atomos-http",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-image",
  "atomos-image-viewer-model",
@@ -1014,6 +1020,7 @@ dependencies = [
  "atomos-tpm",
  "atomos-unbound-control",
  "atomos-update",
+ "atomos-uri",
  "atomos-usb",
  "atomos-varlink",
  "atomos-vault",
@@ -1130,17 +1137,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-http-agent"
+version = "0.1.0"
+dependencies = [
+ "atomos-http",
+ "atomos-secret",
+ "atomos-uri",
+ "jiff",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-http",
+ "atomos-http-agent",
  "atomos-secret",
  "atomos-syscall",
- "jiff",
  "thiserror",
- "ureq",
- "ureq-proto",
 ]
 
 [[package]]
@@ -1219,6 +1235,7 @@ name = "atomos-ipp"
 version = "0.1.0"
 dependencies = [
  "atomos-dns",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-mdns",
  "thiserror",
@@ -1302,6 +1319,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
  "atomos-namespace",
@@ -1494,6 +1512,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-init",
  "atomos-journal",
@@ -1546,6 +1565,8 @@ dependencies = [
  "atomos-cache",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-secret",
  "atomos-syscall",
@@ -1840,6 +1861,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-ipp",
  "atomos-journal",
@@ -2030,6 +2052,7 @@ dependencies = [
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-intake",
  "atomos-output",
@@ -2050,6 +2073,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-escl",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
  "atomos-mdns",
@@ -2317,12 +2341,14 @@ dependencies = [
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-device-simulator",
  "atomos-dhcp",
  "atomos-dns",
  "atomos-error",
  "atomos-escl-simulator",
  "atomos-hardware",
  "atomos-http",
+ "atomos-http-agent",
  "atomos-https",
  "atomos-image-names",
  "atomos-ingress",
@@ -2481,6 +2507,13 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-uri"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -3034,12 +3067,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "httparse"
-version = "1.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
-
-[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3362,12 +3389,6 @@ dependencies = [
  "linebender_resource_handle",
  "smallvec",
 ]
-
-[[package]]
-name = "percent-encoding"
-version = "2.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "picky-asn1"
@@ -3967,37 +3988,6 @@ checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
 dependencies = [
  "tinyvec",
 ]
-
-[[package]]
-name = "ureq"
-version = "3.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a7ac20be9b7726e0bbdbf974c059676d9acb1cd414961f570a4e8231cacd7fc"
-dependencies = [
- "base64",
- "log",
- "percent-encoding",
- "ureq-proto",
- "utf8-zero",
-]
-
-[[package]]
-name = "ureq-proto"
-version = "0.6.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f86fd172ccca569e458f61b6bdd6220965a9ef36e672a6852953b51a0e1583be"
-dependencies = [
- "base64",
- "http",
- "httparse",
- "log",
-]
-
-[[package]]
-name = "utf8-zero"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
 
 [[package]]
 name = "utf8parse"

@@ -129,7 +129,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-giac | yes | yes | yes | yes |
 | atomos-hardware | yes | no -- three readers and one comparison, held by their unit tests and by the installer's, the updater's and `atomos doctor`'s tests on a machine's kernel files laid out under a root | yes | yes |
 | atomos-http | yes | yes | yes | yes |
+| atomos-uri | yes | yes | yes | yes |
 | atomos-https | yes | yes | yes | yes |
+| atomos-http-agent | yes | yes | yes | yes |
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |
 | atomos-image-viewer-model | yes | yes | yes | yes |

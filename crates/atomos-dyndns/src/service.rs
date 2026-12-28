@@ -20,7 +20,7 @@ pub enum Error {
         url: String,
         /// What the client said.
         #[source]
-        why: atomos_https::Failure,
+        why: atomos_http_agent::Failure,
     },
     /// It answered with a status that is no address: anything but a
     /// success (`2xx`).
@@ -38,7 +38,7 @@ pub enum Error {
         url: String,
         /// Why it was not read.
         #[source]
-        why: atomos_https::Unread,
+        why: atomos_http_agent::Unread,
     },
     /// The answer is no text: an address is written in ASCII.
     #[error("{url} answered something that is no UTF-8 text")]
@@ -59,8 +59,8 @@ pub enum Error {
 /// The most of an answer read where the address is asked, and the time it
 /// is given: an address in text and a line's end are far less, and the
 /// service's whole conversation is given as long (its policy's deadline).
-pub const ANSWER: atomos_https::Bound =
-    atomos_https::Bound::new(1024, atomos_https::policy::DYNDNS.deadline());
+pub const ANSWER: atomos_http_agent::Bound =
+    atomos_http_agent::Bound::new(1024, atomos_http_agent::policy::DYNDNS.deadline());
 
 /// What `url` says the address is, asked by `client`, which reaches its
 /// host: the body of a success, the address alone.

@@ -1,0 +1,55 @@
+[package]
+name = "atomos-http-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one HTTP client's driver: atomos-http's client machine over any stream a caller connects, or over a device's links, every wait bounded, its policies, pool and redirects -- with no TLS and no network of its own, so that a program that relays HTTP over USB links no OpenSSL (decision 0405)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# HTTP/1.1 itself: every request written and every answer read by its
+# client machine (decisions 0336 and 0395).
+atomos-http = { workspace = true }
+# A forward proxy's request, its credentials in it, held as a secret: wiped
+# when it goes and never printed (decision 0156).
+atomos-secret = { workspace = true }
+# A redirect's `Location` read and resolved against the address it came
+# from: the one reader of URI references (RFC 3986, decision 0405).
+atomos-uri = { workspace = true }
+# The calendar an HTTP date is counted in: atomos's one time home
+# (decision 0107, amended 2026-12-25).
+jiff = { workspace = true }
+# A failure said as every library's error is (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test server's socket and the tests' own streams, read and written
+# through `Uninterrupted`, which a signal never ends (§5d rule 38): the
+# tests' alone -- the driver links no OpenSSL.
+atomos-cryptography = { workspace = true }
+# The interfaces of IPP over USB a device is simulated on, as the kernel's
+# usbfs hands them to a program (the links' tests).
+atomos-device-simulator = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The eSCL scanner the links' tests ask, on those interfaces.
+atomos-escl-simulator = { workspace = true }
+# How long a test waits before it fails: the harness's categories (§7).
+atomos-testkit = { workspace = true }
+# An interface of IPP over USB as a channel of whole packets: the link the
+# tests of the transport over links ask the simulated scanner through.
+atomos-usb = { workspace = true }
+# Property tests of a body's bounded read and of a `Retry-After` (§7: every
+# parser boundary).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

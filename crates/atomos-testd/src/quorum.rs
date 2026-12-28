@@ -82,10 +82,10 @@ pub(crate) const KEPT_WITHIN: Duration = crate::attacks::BACK_WITHIN;
 const LOOKED_AGAIN: Duration = Duration::from_secs(2);
 
 /// How long one question is given whole, its policy's
-/// ([`atomos_https::policy::QUORUM`]): etcd answers its members and its
+/// ([`atomos_http_agent::policy::QUORUM`]): etcd answers its members and its
 /// metrics from what it holds -- one that answers neither in this long is
 /// asked again at the next look.
-const ANSWERED_WITHIN: Duration = atomos_https::policy::QUORUM.deadline();
+const ANSWERED_WITHIN: Duration = atomos_http_agent::policy::QUORUM.deadline();
 
 /// When the last wait on this machine ended short, where none found the
 /// quorum kept since.
@@ -377,7 +377,7 @@ impl Reached {
         let certified = tls::Certified::read(&certificate, &key)
             .map_err(|error| format!("etcd's client certificate: {}", said(&error)))?;
         let https = atomos_https::Client::trusting_only_presenting(
-            atomos_https::policy::QUORUM,
+            atomos_http_agent::policy::QUORUM,
             std::str::from_utf8(&authority)
                 .map_err(|_| format!("{} is no PEM text", files.authority))?,
             &certified,
@@ -394,23 +394,25 @@ impl Reached {
 }
 
 /// Whether `answer` is a connection refused: nothing listens there.
-fn refused<T>(answer: &Result<T, atomos_https::Failure>) -> bool {
+fn refused<T>(answer: &Result<T, atomos_http_agent::Failure>) -> bool {
     matches!(
         answer,
-        Err(atomos_https::Failure::Connection(error))
+        Err(atomos_http_agent::Failure::Connection(error))
             if error.kind() == std::io::ErrorKind::ConnectionRefused
     )
 }
 
 /// The bound of an answer's body of at most `longest` bytes: arrived
 /// within the time the whole answer is given.
-const fn within(longest: u64) -> atomos_https::Bound {
-    atomos_https::Bound::new(longest, ANSWERED_WITHIN)
+const fn within(longest: u64) -> atomos_http_agent::Bound {
+    atomos_http_agent::Bound::new(longest, ANSWERED_WITHIN)
 }
 
 /// What `answer` holds, where it is etcd's `200`: its body, read within the
 /// bound it was asked with, as text.
-fn body(answer: Result<atomos_https::Answer, atomos_https::Failure>) -> Result<String, String> {
+fn body(
+    answer: Result<atomos_http_agent::Answer, atomos_http_agent::Failure>,
+) -> Result<String, String> {
     let answer = answer.map_err(|error| said(&error))?;
     let status = answer.status();
     let body = answer.read().map_err(|unread| said(&unread))?;

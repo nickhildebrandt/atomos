@@ -15,11 +15,12 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
-# The one HTTPS client (Q-237), which the client is handed: the tests' as
-# the scan service's (§5d rule 38); its policy, its bounded read and its
-# failures; and its word on a page cut short, over TLS too (decision 0261,
-# amended 2026-12-23).
-atomos-https = { workspace = true }
+# The one client's driver (Q-237, decision 0405), whose client the client
+# is handed -- over the network, or over a device's links, which link no
+# OpenSSL: the tests' as the scan service's (§5d rule 38); its policy, its
+# bounded read and its failures; and its word on a page cut short, over
+# TLS too (decision 0261, amended 2026-12-23).
+atomos-http-agent = { workspace = true }
 # A scanner's documents, read by atomos's one XML reader: namespaces
 # resolved by their URI, no DTD, no entity of its own.
 atomos-xml = { workspace = true }
@@ -30,6 +31,8 @@ thiserror = { workspace = true }
 atomos-error = { workspace = true }
 # The eSCL scanner a test stands up, over HTTP and over TLS.
 atomos-escl-simulator = { workspace = true }
+# The one HTTPS client: a test's client over the network.
+atomos-https = { workspace = true }
 # How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The place a refusal of the XML reader names, atomos-yaml's (the one

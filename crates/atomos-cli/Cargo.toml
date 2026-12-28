@@ -154,6 +154,9 @@ atomos-feeds = { workspace = true }
 # the summary's profile, the installer's check before it writes, and
 # `atomos doctor` (Q-318).
 atomos-hardware = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # The proxy the build machine's environment names, read as the clients the
 # fetch scheduler makes take it (the owner's decision: atomos uses a proxy
 # it is given and hosts none); the client `atomos dns why` fetches Feodo

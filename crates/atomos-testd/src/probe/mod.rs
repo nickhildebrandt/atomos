@@ -31,7 +31,7 @@ mod dhcp;
 pub(crate) mod forged;
 mod layout;
 pub(crate) mod lookup;
-mod pages;
+pub(crate) mod pages;
 mod ports;
 pub(crate) mod ppp;
 mod provider;

@@ -29,7 +29,7 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::Name;
 use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature, Signed};
-use atomos_http::{Limits, Request, Unreceived};
+use atomos_http::Request;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::dns::unhex;
@@ -113,13 +113,6 @@ pub(crate) const RECORD: &str = "record";
 
 /// How long a client is waited for between one message and the next.
 const PATIENCE: Duration = Duration::from_secs(10);
-
-/// What of a request's head is read: 8 KiB of it at the most, where a
-/// dyndns2 update is a few hundred bytes.
-const HEAD: Limits = Limits {
-    head: 8192,
-    ..Limits::STANDARD
-};
 
 /// How far apart two clocks may be, in seconds, as RFC 8945 §5.2.3
 /// recommends.
@@ -245,48 +238,40 @@ pub(crate) fn serve_request(
 }
 
 /// One request, read from `input` as socat hands it once it holds the TLS,
-/// answered on `output`: dyndns2's update where it is one, `address` where
-/// the provider says where a machine asks from -- `peer`, as socat names
-/// it -- and 404 otherwise.
+/// answered on `output` ([`crate::page::answered_once`]): dyndns2's update
+/// where it is one, `address` where the provider says where a machine asks
+/// from -- `peer`, as socat names it -- and 404 otherwise.
 pub(crate) fn https(
     directory: &Path,
     address: bool,
     peer: Option<Ipv4Addr>,
-    mut input: impl Read,
-    mut output: impl Write,
+    input: impl Read,
+    output: impl Write,
 ) -> Result<(), std::io::Error> {
-    // A head that does not read, or ends cut off, asks for nothing.
-    let request = match atomos_http::receive::<Request>(&mut input, &HEAD) {
-        Err(Unreceived::Unread(error)) => return Err(error),
-        read => read.ok().flatten(),
-    };
     let terms = std::fs::read_to_string(directory.join(TERMS))
         .map_err(std::io::Error::other)
         .and_then(|text| Terms::read(&text).map_err(std::io::Error::other))?;
-    let (status, body) = answered(request.as_ref(), &terms, address, peer, directory)?;
-    write!(
-        output,
-        "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
-         Connection: close\r\n\r\n{body}",
-        body.len()
-    )?;
-    output.flush()
+    crate::page::answered_once(input, output, |request| {
+        answered(request, &terms, address, peer, directory)
+    })
 }
 
 /// What `request` is answered with: dyndns2's return codes, as Dyn's Remote
 /// Access API documents them, or the address asked from.
 fn answered(
-    request: Option<&Request>,
+    request: &Request,
     terms: &Terms,
     address: bool,
     peer: Option<Ipv4Addr>,
     directory: &Path,
-) -> Result<(&'static str, String), std::io::Error> {
-    let target = request
-        .filter(|request| request.method() == "GET")
-        .map_or_default(Request::target);
+) -> Result<(u16, String), std::io::Error> {
+    let target = if request.method() == "GET" {
+        request.target()
+    } else {
+        ""
+    };
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let header = |name: &str| request.and_then(|request| request.fields().text(name));
+    let header = |name: &str| request.fields().text(name);
     if let Update::Dyndns2 {
         path: updated,
         authorization,
@@ -294,7 +279,7 @@ fn answered(
         && path == updated
     {
         if header("Authorization") != Some(authorization.as_str()) {
-            return Ok(("401 Unauthorized", "badauth".to_owned()));
+            return Ok((401, "badauth".to_owned()));
         }
         let field = |name: &str| {
             query
@@ -302,24 +287,24 @@ fn answered(
                 .find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
         };
         let Some(hostname) = field("hostname") else {
-            return Ok(("200 OK", "notfqdn".to_owned()));
+            return Ok((200, "notfqdn".to_owned()));
         };
         if hostname.parse::<Name>().ok().as_ref() != Some(&terms.domain) {
-            return Ok(("200 OK", "nohost".to_owned()));
+            return Ok((200, "nohost".to_owned()));
         }
         // Where it says none, the address it asked from, as Dyn takes it.
         let Some(asked) = field("myip").map_or(peer, |myip| myip.parse().ok()) else {
-            return Ok(("200 OK", "dnserr".to_owned()));
+            return Ok((200, "dnserr".to_owned()));
         };
         if record(directory) == [asked] {
-            return Ok(("200 OK", format!("nochg {asked}")));
+            return Ok((200, format!("nochg {asked}")));
         }
         keep(directory, &[asked])?;
-        return Ok(("200 OK", format!("good {asked}")));
+        return Ok((200, format!("good {asked}")));
     }
     match (address, peer) {
-        (true, Some(peer)) => Ok(("200 OK", peer.to_string())),
-        _ => Ok(("404 Not Found", "nothing here".to_owned())),
+        (true, Some(peer)) => Ok((200, peer.to_string())),
+        _ => Ok((404, "nothing here".to_owned())),
     }
 }
 
@@ -898,6 +883,12 @@ mod tests {
     #[test]
     fn a_request_the_provider_cannot_read_is_said_and_never_answered() {
         let temporary = workspace("broken");
+        let _ = handed(
+            temporary.path(),
+            Protocol::Dyndns2,
+            "https://dyndns.example.net/nic/update",
+            "pass:word",
+        );
         let mut out = Vec::new();
         let refused = https(temporary.path(), false, None, Broken, &mut out).expect_err("unread");
         assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionReset);
@@ -918,7 +909,7 @@ mod tests {
         let mut out = Vec::new();
         serve_request(
             std::slice::from_ref(&directory),
-            "GET /elsewhere HTTP/1.1\r\n\r\n".as_bytes(),
+            "GET /elsewhere HTTP/1.1\r\nHost: dyndns.example.net\r\n\r\n".as_bytes(),
             &mut out,
         )
         .expect("answered");
@@ -926,7 +917,7 @@ mod tests {
         let mut out = Vec::new();
         serve_request(
             &[directory.clone(), "address".to_owned()],
-            "GET / HTTP/1.1\r\n\r\n".as_bytes(),
+            "GET / HTTP/1.1\r\nHost: checkip.example.net\r\n\r\n".as_bytes(),
             &mut out,
         )
         .expect("answered");

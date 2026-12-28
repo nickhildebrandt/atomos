@@ -148,6 +148,9 @@ impl FromStr for Fingerprint {
 /// person confirmed.
 pub struct Device {
     connector: SslConnector,
+    /// The application protocols it offers by ALPN, as the list writes
+    /// them: none where it offers none.
+    offered: Option<Vec<u8>>,
 }
 
 impl fmt::Debug for Device {
@@ -179,6 +182,22 @@ impl Device {
         builder.set_cert_store(X509StoreBuilder::new().map_err(unmade)?.build());
         Ok(Self {
             connector: builder.build(),
+            offered: None,
+        })
+    }
+
+    /// The same, offering `protocols` by ALPN (RFC 7301) in every
+    /// handshake, as [`super::Client::offering`] does.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where a protocol's name is empty or longer than
+    /// 255 bytes.
+    pub fn offering(self, protocols: &[&[u8]]) -> Result<Self, Error> {
+        let list = super::alpn_list(protocols).map_err(|why| Error::Unmade { why })?;
+        Ok(Self {
+            offered: Some(list),
+            ..self
         })
     }
 
@@ -204,6 +223,9 @@ impl Device {
         let mut configured = self.connector.configure().map_err(unmade)?;
         configured.set_verify_hostname(false);
         configured.set_use_server_name_indication(false);
+        if let Some(list) = &self.offered {
+            configured.set_alpn_protos(list).map_err(unmade)?;
+        }
         let shown = Arc::clone(&found);
         configured.set_verify_callback(
             SslVerifyMode::PEER,
@@ -599,5 +621,32 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    // Requirement: item 3 of the brief httpsclient -- a device's client
+    // offers by ALPN as the machine's does, and a device that speaks none
+    // of it agrees none and is spoken to. Oracle: RFC 7301 section 3.2,
+    // the stream's own word.
+    #[test]
+    fn a_device_client_offers_its_protocols_and_speaks_to_a_device_agreeing_none() {
+        let server = Server::self_certified("scanner").expect("a device");
+        let confirmed = fingerprint_of(&server);
+        let (port, thread) = device(server);
+        let socket = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
+        let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
+        let mut stream = Device::new()
+            .and_then(|device| device.offering(&[b"http/1.1"]))
+            .expect("a client")
+            .connect("scanner", socket, Some(confirmed))
+            .expect("spoken to");
+        assert_eq!(stream.protocol(), None);
+        let mut said = String::new();
+        stream.read_to_string(&mut said).expect("its word");
+        assert_eq!(said, "ok");
+        thread.join().expect("the device ended");
+        let refused = Device::new()
+            .and_then(|device| device.offering(&[b""]))
+            .map(|_| ());
+        assert!(matches!(refused, Err(Error::Unmade { .. })), "{refused:?}");
     }
 }

@@ -17,8 +17,8 @@ mod common;
 use atomos_forecasts::fetch::{Error, Fetched, Fetcher, LARGEST_TRANSFER};
 use atomos_forecasts::interface::{Cause, Request};
 use atomos_forecasts::service::{Answer, Service};
-use atomos_https::Failure;
-use atomos_https::policy::FORECASTS;
+use atomos_http_agent::Failure;
+use atomos_http_agent::policy::FORECASTS;
 use atomos_testkit::http::{self, Asked, Cut, Origin, Server, Settings};
 
 use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed};

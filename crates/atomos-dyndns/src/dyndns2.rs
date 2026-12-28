@@ -19,8 +19,8 @@ pub const LATER: Duration = Duration::from_mins(30);
 /// The most of a provider's answer read, and the time it is given: a
 /// return code and an address are far less, and the service's whole
 /// conversation is given as long (its policy's deadline).
-pub const ANSWER: atomos_https::Bound =
-    atomos_https::Bound::new(4096, atomos_https::policy::DYNDNS.deadline());
+pub const ANSWER: atomos_http_agent::Bound =
+    atomos_http_agent::Bound::new(4096, atomos_http_agent::policy::DYNDNS.deadline());
 
 /// Why the provider could not be asked, or its answer not read. Each says
 /// the provider's server without its query, which may carry a token
@@ -34,7 +34,7 @@ pub enum Error {
         server: String,
         /// What the client said.
         #[source]
-        why: atomos_https::Failure,
+        why: atomos_http_agent::Failure,
     },
     /// It answered with a status that is neither a success (`2xx`) nor
     /// one the update reads as an outcome (`401`, `429`).
@@ -52,7 +52,7 @@ pub enum Error {
         server: String,
         /// Why it was not read.
         #[source]
-        why: atomos_https::Unread,
+        why: atomos_http_agent::Unread,
     },
     /// Its answer is no text: a return code is written in ASCII.
     #[error("{server} answered something that is no UTF-8 text")]
@@ -124,11 +124,10 @@ pub fn send(
 ) -> Result<Outcome, Error> {
     // Each text of ours that holds the password is made at its length at
     // once and wiped when it goes: one that grows leaves it behind where it
-    // was. The HTTP client's copies are not ours to wipe: ureq copies the
-    // header into the request it builds, which it holds beside the answer
-    // until both are dropped -- when this function returns, at the latest --
-    // and writes the request's head through its connection's buffer; neither
-    // is wiped.
+    // was. The HTTP client's copies are not ours to wipe: atomos-https
+    // copies the header into the request it builds, which it holds until
+    // the answer's head is read -- before this function returns -- and
+    // writes the request's head into a buffer of its own; neither is wiped.
     let pair = SecretString::from([username, ":", password].concat());
     let credentials = SecretString::from(atomos_cryptography::base64::encode(
         pair.expose_secret().as_bytes(),

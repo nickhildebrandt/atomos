@@ -86,7 +86,7 @@ pub const OFFSET: &str = "/var/lib/atomos-location/offset";
 
 /// How long a lookup may take, from its connection to its answer's last
 /// byte: the location's policy's deadline.
-pub const LOOKUP: Duration = atomos_https::policy::LOCATION.deadline();
+pub const LOOKUP: Duration = atomos_http_agent::policy::LOCATION.deadline();
 
 /// The slice of a person's service manager the callers run in: the
 /// desktop's infrastructure (rulebook R22.46).
@@ -240,7 +240,7 @@ pub fn run(
             None
         };
         let client =
-            atomos_https::Client::new(atomos_https::policy::LOCATION).reaching(&lookup.url);
+            atomos_https::Client::new(atomos_http_agent::policy::LOCATION).reaching(&lookup.url);
         let asker = crate::asking::Asker::new(
             client,
             &lookup.url,

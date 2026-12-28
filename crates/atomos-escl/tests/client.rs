@@ -20,8 +20,9 @@ use atomos_escl::quirks::{self, Quirks};
 use atomos_escl::settings::{Region, Settings};
 use atomos_escl::status::State;
 use atomos_escl_simulator::{self as simulator, Device, Faults};
-use atomos_https::policy::{self, Policy};
-use atomos_https::{Client, Failure, Step};
+use atomos_http_agent::policy::{self, Policy};
+use atomos_http_agent::{Failure, Step};
+use atomos_https::Client;
 use atomos_testkit::timeout::Timeout;
 
 /// The scan service's policy, over plain HTTP to the simulator.
