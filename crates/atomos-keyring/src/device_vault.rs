@@ -49,6 +49,14 @@ impl Place {
             Self::Memory => PathBuf::from("memory"),
         }
     }
+
+    /// What the vault refused, `source`, as the failure of this place.
+    fn refused(&self, source: atomos_vault::Error) -> Failure {
+        Failure::Vault {
+            path: self.shown(),
+            source,
+        }
+    }
 }
 
 /// Why the device vault was not opened, or did not keep what it was given
@@ -172,23 +180,14 @@ impl Kept {
     ) -> Result<(Self, Vec<(Priority, String)>), Failure> {
         let mut said = Vec::new();
         let device_vault = match &place {
-            Place::Memory => DeviceVault::create(key).map_err(|source| Failure::Vault {
-                path: place.shown(),
-                source,
-            })?,
+            Place::Memory => DeviceVault::create(key).map_err(|source| place.refused(source))?,
             Place::File(path) => match std::fs::read_to_string(path) {
                 Ok(written) => {
-                    DeviceVault::open(&written, key).map_err(|source| Failure::Vault {
-                        path: path.clone(),
-                        source,
-                    })?
+                    DeviceVault::open(&written, key).map_err(|source| place.refused(source))?
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     let device_vault =
-                        DeviceVault::create(key).map_err(|source| Failure::Vault {
-                            path: path.clone(),
-                            source,
-                        })?;
+                        DeviceVault::create(key).map_err(|source| place.refused(source))?;
                     let written = match replaced(path, &device_vault) {
                         Err(failure) if !failure.is_kept() => return Err(failure),
                         written => written,
@@ -275,10 +274,7 @@ impl Kept {
         let next = self
             .device_vault
             .with_entries(entries.iter().map(|(name, secret)| (name, *secret)))
-            .map_err(|source| Failure::Vault {
-                path: self.place.shown(),
-                source,
-            })?;
+            .map_err(|source| self.place.refused(source))?;
         let written = match &self.place {
             Place::File(path) => replaced(path, &next),
             Place::Memory => Ok(()),
