@@ -84,6 +84,10 @@ atomos-http = { workspace = true }
 # entry (`uki`, roadmap M9.84). §5 permits this edge: atomos-testkit holds
 # the harness, so it may depend on the crates it boots.
 atomos-image = { workspace = true }
+# Where Google's release dashboard lists a channel's releases, which the
+# scan's publisher answers at the address the scan asks: the listing's one
+# reader's own (`Published::feeds`).
+atomos-intake = { workspace = true }
 # A failure to accept a connection, waited out as every server of atomos's
 # waits it out: the directory the harness serves a guest over HTTP.
 atomos-journal = { workspace = true }

@@ -475,13 +475,14 @@ pub const PLAIN_MIRROR: Policy = ARCHIVE.plain(
      to a digest, or to the signature its reader checks",
 );
 
-/// `atomos scan`: the vulnerability feeds -- Debian's security tracker,
-/// NVD, OSV, CISA's catalogue and FIRST's scores -- connecting in 30
+/// `atomos scan`: the software-advisory step's feeds -- Debian's security
+/// tracker, NVD, OSV, CISA's catalogue, FIRST's scores and Google's
+/// listing of Chromium's releases -- connecting in 30
 /// seconds, a feed arrived in fifteen minutes: NVD's largest year is tens
 /// of megabytes compressed, the tracker's export a hundred unpacked.
 pub const SCAN: Policy = Policy::new(
     "atomos scan",
-    "the vulnerability feeds",
+    "the software-advisory step's feeds",
     Duration::from_mins(15),
 )
 .steps(Steps {
@@ -491,15 +492,19 @@ pub const SCAN: Policy = Policy::new(
 .following(FOLLOWED)
 .reaching(Reach::Named(SCAN_HOSTS));
 
-/// Where the vulnerability feeds are published, and every host their
+/// Where the software-advisory step's feeds are published, and every host their
 /// redirects lead to: a hop to any other is refused. Probed from a build
 /// machine on 2026-12-25 (20:04 UTC), each address the scan asks followed
 /// as the client follows it, by a ranged `GET`: the tracker's export, OSV's
 /// Debian archive, NVD's feeds of 2002 and 2026 and a `.meta`, and CISA's
 /// catalogue answer at their own address, with no redirect; FIRST's
 /// `epss_scores-current.csv.gz` is redirected once, to the day's file on
-/// its own host. No feed leads to a host of its own beyond these.
+/// its own host. No feed leads to a host of its own beyond these. Google's
+/// release dashboard, probed from this workstation on 2026-12-28 (01:10
+/// UTC), answers its listing of Chromium's releases at its own address,
+/// over TLS 1.3, with no redirect.
 const SCAN_HOSTS: &[&str] = &[
+    "chromiumdash.appspot.com",
     "security-tracker.debian.org",
     "nvd.nist.gov",
     "osv-vulnerabilities.storage.googleapis.com",
