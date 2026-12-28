@@ -37,6 +37,9 @@ version = "1.26.0"
 [dependencies]
 # The XML held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }
+# The words that name a secret in an argument's name, whose value a
+# message's Debug withholds (§5d rule 48): the one list of them.
+atomos-secret-patterns = { workspace = true }
 # The place a refusal names, its line and column, in the one place type of
 # every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
