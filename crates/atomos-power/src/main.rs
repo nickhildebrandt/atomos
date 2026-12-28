@@ -4,18 +4,20 @@
 //! hardware at its start and kept as people choose, programs hold and the
 //! battery runs low ([`atomos_power::program`]).
 //!
-//! It takes no argument but `--version`; systemd starts it, handing it its
-//! socket as its standard input (`atomos-power.socket`), `SIGTERM` stops
-//! it, and what it says goes to the journal.
+//! It takes no word of its own ([`atomos_power::command_line`]); systemd
+//! starts it, handing it its socket as its standard input
+//! (`atomos-power.socket`), `SIGTERM` stops it, and what it says goes to
+//! the journal.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::os::fd::AsFd as _;
 use std::process::ExitCode;
 
-use atomos_journal::Priority;
 use atomos_journal::notify::Systemd;
-use atomos_power::program::{Kernel, Pace, Places, say, serve};
+use atomos_power::command_line::COMMAND_LINE;
+use atomos_power::program::{Kernel, Pace, Places, serve};
 use atomos_syscall_process::process::Signal;
 
 fn main() -> ExitCode {
@@ -25,22 +27,18 @@ fn main() -> ExitCode {
     // (decision 0256, roadmap M0.206), so the line goes by the stream that
     // its unit hands the journal (`StandardError=journal`).
     let _ = atomos_journal::keep_the_stream();
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked_with_refusals(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::command_line_refusals(
+            &mut atomos_journal::Process,
+            atomos_journal::Priority::Error,
+        ),
+    ) {
         return ExitCode::from(status);
     }
     let journal = &mut atomos_journal::Process;
-    if !arguments.is_empty() {
-        say(
-            journal,
-            Priority::Error,
-            format!(
-                "it takes no argument but --version, and was given {}",
-                arguments.join(" ")
-            ),
-        );
-        return ExitCode::from(2);
-    }
     // systemd's word to stop is blocked first by `serve`, which no thread
     // is started before.
     ExitCode::from(serve(
