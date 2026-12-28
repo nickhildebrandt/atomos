@@ -2077,41 +2077,15 @@ fn sshd_gives_sftp_to_the_persons_alone() {
     );
 }
 
-/// A command line of a unit as systemd splits it into words: at blanks,
-/// and a word in double quotes whole, a backslash taking the meaning from
-/// the character after it -- what the unit module writes, read back.
-fn words(line: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut characters = line.chars();
-    while let Some(first) = characters.find(|c| *c != ' ') {
-        let mut word = String::new();
-        if first == '"' {
-            while let Some(c) = characters.next() {
-                match c {
-                    '"' => break,
-                    '\\' => word.extend(characters.next()),
-                    c => word.push(c),
-                }
-            }
-        } else {
-            word.push(first);
-            for c in characters.by_ref() {
-                if c == ' ' {
-                    break;
-                }
-                word.push(c);
-            }
-        }
-        out.push(word.replace("%%", "%"));
-    }
-    out
-}
-
-/// What the host key agent's unit runs, as its words.
+/// What the host key agent's unit runs by `directive`, each command its
+/// words as systemd hands them to the program, the program first -- what
+/// the unit module writes, read back by the harness's one reader of a
+/// unit's command lines.
 fn unit_commands(unit: &str, directive: &str) -> Vec<Vec<String>> {
-    unit.lines()
-        .filter_map(|line| line.strip_prefix(directive))
-        .map(words)
+    atomos_testkit::command_line::unit_commands(unit, directive)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .into_iter()
+        .map(|(_, words)| words)
         .collect()
 }
 
@@ -2192,7 +2166,7 @@ fn the_agent_as_its_unit_runs_it(
         .filter_map(|assignment| assignment.split_once('='))
         .map(|(name, value)| (name.to_owned(), here(value)))
         .collect();
-    let forked = unit_commands(unit, "ExecStart=")
+    let forked = unit_commands(unit, "ExecStart")
         .first()
         .and_then(|argv| run_by_its_words(argv, here, &environment));
     let empty = asked_of_the_agent(socket, &["-l"]);
@@ -2206,7 +2180,7 @@ fn the_agent_as_its_unit_runs_it(
                 .map(str::to_owned)
         })
         .unwrap_or_default();
-    let after = unit_commands(unit, "ExecStartPost=")
+    let after = unit_commands(unit, "ExecStartPost")
         .iter()
         .map(|argv| run_by_its_words(argv, here, &environment))
         .collect();
