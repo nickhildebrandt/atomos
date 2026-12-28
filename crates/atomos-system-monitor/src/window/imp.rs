@@ -78,6 +78,9 @@ pub struct Window {
     pub(super) table_asked: Cell<bool>,
     /// Whether a reading of the file systems runs now.
     pub(super) file_systems_reading: Cell<bool>,
+    /// How many sends of signals run now: sent, and their refusals not yet
+    /// said.
+    pub(super) sending: Cell<u32>,
     /// Whether the system's failure to be read was said already.
     pub(super) failure_said: Cell<bool>,
     /// Whether the processes the list cannot hold were said already, since
@@ -122,6 +125,7 @@ impl Default for Window {
             asked: Cell::default(),
             table_asked: Cell::default(),
             file_systems_reading: Cell::default(),
+            sending: Cell::default(),
             failure_said: Cell::default(),
             omitted_said: Cell::default(),
             page_unsaved: Cell::default(),
