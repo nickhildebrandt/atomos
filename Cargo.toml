@@ -134,6 +134,7 @@ members = [
     "crates/atomos-network-plan",
     "crates/atomos-ruleset",
     "crates/atomos-network-manager",
+    "crates/atomos-intrusion-detection",
     "crates/atomos-varlink",
     "crates/atomos-confinement",
     "crates/atomos-syscall",
@@ -953,6 +954,19 @@ opt-level = 3
 # build VM, optimised 2.9. Their overflow checks stay on, as a debug build
 # has them and the shipped profile does, whose bound the tests are.
 [profile.dev.package.atomos-json]
+opt-level = 3
+
+# The intrusion detection's packet path, held by its budget to the ownids
+# study's prototype's six million packets a second on one core (roadmap
+# M5.256, the test budgets of atomos-intrusion-detection), is measured as a
+# release builds it: optimised, with atomos-budget, which a defragmenter
+# reserves each datagram's bytes of, a pass over the corpus took 8.8 ms of
+# processor time on a loaded build machine against the budget's 10.9
+# (2026-12-28).
+[profile.dev.package.atomos-intrusion-detection]
+opt-level = 3
+
+[profile.dev.package.atomos-budget]
 opt-level = 3
 
 [profile.dev.package.fdeflate]
