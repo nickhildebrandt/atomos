@@ -12,6 +12,7 @@
 
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::acts;
 use atomos_gettext::Message;
 
 /// The program's translation domain.
@@ -116,27 +117,27 @@ pub const SECTION_TABS: Message = Message::in_context(SHORTCUTS, "Tabs");
 /// The window's keys.
 pub const SECTION_WINDOW: Message = Message::in_context(SHORTCUTS, "Window");
 /// `win.new-window`.
-pub const SHORTCUT_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "New Window");
+pub const SHORTCUT_NEW_WINDOW: Label = Label::name_of(acts::NEW_WINDOW);
 /// `win.find`.
-pub const SHORTCUT_FIND: Label = Label::in_context(SHORTCUTS, "Find");
+pub const SHORTCUT_FIND: Label = Label::name_of(acts::FIND);
 /// `term.copy`.
-pub const SHORTCUT_COPY: Label = Label::in_context(SHORTCUTS, "Copy");
+pub const SHORTCUT_COPY: Label = Label::name_of(acts::COPY);
 /// `term.paste`.
-pub const SHORTCUT_PASTE: Label = Label::in_context(SHORTCUTS, "Paste");
+pub const SHORTCUT_PASTE: Label = Label::name_of(acts::PASTE);
 /// `app.zoom-in` (new in the port's dialog: upstream's item 39).
-pub const SHORTCUT_ZOOM_IN: Label = Label::in_context(SHORTCUTS, "Enlarge Text");
+pub const SHORTCUT_ZOOM_IN: Label = Label::name_of(acts::ZOOM_IN);
 /// `app.zoom-out` (new in the port's dialog).
-pub const SHORTCUT_ZOOM_OUT: Label = Label::in_context(SHORTCUTS, "Shrink Text");
+pub const SHORTCUT_ZOOM_OUT: Label = Label::name_of(acts::ZOOM_OUT);
 /// `app.zoom-normal` (new in the port's dialog).
-pub const SHORTCUT_ZOOM_NORMAL: Label = Label::in_context(SHORTCUTS, "Reset Size");
+pub const SHORTCUT_ZOOM_NORMAL: Label = Label::name_of(acts::RESET_ZOOM);
 /// `win.new-tab`.
-pub const SHORTCUT_NEW_TAB: Label = Label::in_context(SHORTCUTS, "New Tab");
+pub const SHORTCUT_NEW_TAB: Label = Label::name_of(acts::NEW_TAB);
 /// `overview.open`.
 pub const SHORTCUT_SHOW_ALL_TABS: Label = Label::in_context(SHORTCUTS, "Show All Tabs");
 /// libadwaita's next tab.
-pub const SHORTCUT_NEXT_TAB: Label = Label::in_context(SHORTCUTS, "Next Tab");
+pub const SHORTCUT_NEXT_TAB: Label = Label::name_of(acts::NEXT_TAB);
 /// libadwaita's previous tab.
-pub const SHORTCUT_PREVIOUS_TAB: Label = Label::in_context(SHORTCUTS, "Previous Tab");
+pub const SHORTCUT_PREVIOUS_TAB: Label = Label::name_of(acts::PREVIOUS_TAB);
 /// libadwaita's move to the left.
 pub const SHORTCUT_MOVE_LEFT: Label = Label::in_context(SHORTCUTS, "Move Tab Left");
 /// libadwaita's move to the right.
@@ -146,7 +147,7 @@ pub const SHORTCUT_SWITCH_TAB: Label = Label::in_context(SHORTCUTS, "Switch to T
 /// Alt+0, libadwaita's.
 pub const SHORTCUT_SWITCH_TAB_10: Label = Label::in_context(SHORTCUTS, "Switch to Tab 10");
 /// `win.fullscreen`.
-pub const SHORTCUT_FULLSCREEN: Label = Label::in_context(SHORTCUTS, "Fullscreen");
+pub const SHORTCUT_FULLSCREEN: Label = Label::name_of(acts::FULLSCREEN);
 
 /// Every label of the program's own -- a button's, a dialog's response,
 /// a menu's entry, a toast's or a banner's button -- marked so in its
