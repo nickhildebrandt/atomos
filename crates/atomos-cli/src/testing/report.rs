@@ -726,7 +726,7 @@ mod tests {
             super::answered(line, Speaker::Machine).map(|claim| claim.given),
             Some(Given::Unjudged(why.clone()))
         );
-        let claims = "exhaustion:log_flood\t3\texhaustion:-\tattack\ttrue\n";
+        let claims = "exhaustion:log_flood\t3\texhaustion:-\tattack\tworkload\tunwatched\ttrue\n";
         let said = format!("{line}\n");
         let answered = super::answers(claims, (&said, ""), (&BTreeMap::new(), &BTreeMap::new()));
         assert_eq!(
