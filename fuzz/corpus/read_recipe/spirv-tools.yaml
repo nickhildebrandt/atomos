@@ -16,6 +16,7 @@
 # 340b4c41f92610d914abbf3754ba2354856a580f, whose signature is GitHub's
 # web-flow key (a merge made on GitHub), not the project's; no tarball.
 name: spirv-tools
+project: spirv-tools
 version: 1.4.370.0
 tag: vulkan-sdk-1.4.370.0
 released: 2026-11-24T15:16:05Z

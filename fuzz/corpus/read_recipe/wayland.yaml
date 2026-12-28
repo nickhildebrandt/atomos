@@ -19,6 +19,7 @@
 # with the client by one switch (`libraries`, meson_options.txt:1-4): it is
 # declared development, never shipped. So is the scanner, a build tool.
 name: wayland
+project: wayland
 version: 1.26.0
 tag: 1.26.0
 released: 2026-07-16T15:25:25Z
