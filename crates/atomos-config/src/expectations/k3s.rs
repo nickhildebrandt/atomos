@@ -122,10 +122,14 @@ fn shell(script: &str, arguments: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// k3s's own client, asked as root with the configuration k3s writes for
-/// it, each request given up after [`REQUEST_TIMEOUT`].
+/// k3s's own client, asked as root with the kubeconfig k3s writes for it
+/// under `/run` (`crate::project::K3S_KUBECONFIG`), each request given up
+/// after [`REQUEST_TIMEOUT`].
 fn kubectl(arguments: &str) -> String {
-    format!("{K3S_PROGRAM} kubectl {REQUEST_TIMEOUT} {arguments}")
+    format!(
+        "{K3S_PROGRAM} kubectl --kubeconfig={} {REQUEST_TIMEOUT} {arguments}",
+        crate::project::K3S_KUBECONFIG
+    )
 }
 
 /// How long a claim's request to the API server is waited for: kubectl
@@ -139,7 +143,7 @@ const REQUEST_TIMEOUT: &str = "--request-timeout=30s";
 /// Every member of `cluster` a voter of its etcd, as the cluster knows its
 /// nodes: `$0` and after, each a node with etcd's role.
 const VOTERS: &str = "\
-listed=$(/usr/bin/k3s kubectl --request-timeout=30s get nodes -l node-role.kubernetes.io/etcd=true -o name) || exit 1
+listed=$(/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get nodes -l node-role.kubernetes.io/etcd=true -o name) || exit 1
 for member in \"$0\" \"$@\"; do
   printf '%s\\n' \"$listed\" | grep -qx \"node/$member\" || { echo \"not a voter: $member\"; exit 1; }
 done";
@@ -191,7 +195,7 @@ fn below_the_base() -> String {
 thawed() {{ thaw_unit k3s.service || exit 1; }}
 {ended}
 port=$2
-ready() {{ for i in $(seq \"$1\"); do /usr/bin/k3s kubectl --request-timeout=30s get --raw=/readyz >/dev/null 2>&1 \
+ready() {{ for i in $(seq \"$1\"); do /usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get --raw=/readyz >/dev/null 2>&1 \
 && ss -H -l -t -n \"sport = :$port\" | grep -q . && return 0; sleep 2; done; return 1; }}
 ready 60 || {{ echo 'k3s was not ready before the claim'; exit 1; }}
 pid=$(systemctl show -p MainPID --value k3s.service)
@@ -506,8 +510,8 @@ const GRANTED_DEVICES: &str = "exec 2>&1; \
 const GRANTED_DEVICES_ASKED: &str = "run() { said=$(\"$@\" 2>&1) || { echo \"failed: $*: $said\"; exit 1; }; }; \
     ready() { \
     for i in $(seq 60); do \
-    s=$($K kubectl --request-timeout=30s get node \"$node\" -o \
-    'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}' 2>/dev/null) && [ \"$s\" = \
+    s=$($K kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get node \"$node\" \
+    -o 'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}' 2>/dev/null) && [ \"$s\" = \
     True ] && return 0; \
     sleep 2; \
     done; \
@@ -518,8 +522,8 @@ const GRANTED_DEVICES_ASKED: &str = "run() { said=$(\"$@\" 2>&1) || { echo \"fai
     pool=$(zpool list -H -o name | head -n 1) && [ -n \"$pool\" ] || { echo 'no pool'; exit 1; \
     }; \
     gone; \
-    configz=$($K kubectl --request-timeout=30s get --raw \"/api/v1/nodes/$node/proxy/configz\") \
-    || exit 1; \
+    configz=$($K kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get --raw \
+    \"/api/v1/nodes/$node/proxy/configz\") || exit 1; \
     root=${configz#*\\\"cgroupRoot\\\":\\\"}; \
     root=${root%%\\\"*}; \
     case $configz in \
@@ -595,9 +599,9 @@ const POLICY: &str = "atomos-pod-security-labels";
 /// there, which k3s applies at its start.
 const POD_SECURITY: &str = "\
 k=/usr/bin/k3s
-for i in $(seq 60); do $k kubectl --request-timeout=30s get validatingadmissionpolicybinding \"$0\" >/dev/null 2>&1 \
+for i in $(seq 60); do $k kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get validatingadmissionpolicybinding \"$0\" >/dev/null 2>&1 \
 && break; sleep 2; done
-made() { $k kubectl --request-timeout=30s create --dry-run=server -f - 2>&1; }
+made() { $k kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s create --dry-run=server -f - 2>&1; }
 namespace() { printf 'apiVersion: v1\\nkind: Namespace\\nmetadata:\\n  name: %s\\n' \"$1\"; \
 [ -z \"$2\" ] || printf '  labels:\\n    pod-security.kubernetes.io/enforce: %s\\n' \"$2\"; }
 said=$(namespace atomos-claim privileged | made) && { echo \"admitted: $said\"; exit 1; }
@@ -701,7 +705,7 @@ fn namespace_taken_away(made: &str, asked: &str) -> String {
 /// applies at its start, and once a namespace of the claim's before is
 /// gone -- taken away here, where a claim's end could not.
 const WORKLOAD_OBJECTS: &str = "\
-kc() { /usr/bin/k3s kubectl --request-timeout=30s \"$@\"; }
+kc() { /usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s \"$@\"; }
 for i in $(seq 60); do kc get validatingadmissionpolicybinding \"$0\" >/dev/null 2>&1 && break; sleep 2; done
 applier=\"--as=$1 --as-group=system:masters --as-group=system:authenticated\"
 ns=$2 mark=$3 manager=$4 refusal=$5
@@ -806,7 +810,7 @@ fn workload_objects(name: &str, origin: Origin) -> Expectation {
 /// refuses, so that none is made. Asked with a member gone too, the
 /// controller manager's leader then another's.
 const WORKLOAD_BOUNDS: &str = "\
-kc() { /usr/bin/k3s kubectl --request-timeout=30s \"$@\"; }
+kc() { /usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s \"$@\"; }
 for i in $(seq 60); do kc get validatingadmissionpolicybinding \"$0\" >/dev/null 2>&1 && break; sleep 2; done
 applier=\"--as=$1 --as-group=system:masters --as-group=system:authenticated\"
 ns=$2 mark=$3 manager=$4 refusal=$5 deployment=$6 autoscaler=$7
@@ -964,7 +968,7 @@ fn workload_bounds(name: &str, origin: Origin) -> Expectation {
 /// whole pods' range, which another member's pods are in. The node's
 /// subnet is asked until the API server says it.
 const POD_SOURCES: &str = "\
-for i in $(seq 30); do cidr=$(/usr/bin/k3s kubectl --request-timeout=30s get node \"$0\" -o 'jsonpath={.spec.podCIDR}' \
+for i in $(seq 30); do cidr=$(/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get node \"$0\" -o 'jsonpath={.spec.podCIDR}' \
 2>/dev/null) && [ -n \"$cidr\" ] && break; sleep 2; done
 [ -n \"$cidr\" ] || { echo \"no subnet of the node $0's said\"; exit 1; }
 set=$(/usr/sbin/nft list set inet atomos \"$1\") || exit 1
@@ -1002,7 +1006,7 @@ fn pod_sources(name: &str, origin: Origin) -> Expectation {
 /// which answers there an asker the member is -- as a pod on the member's
 /// own network asks it -- or, with `$2` empty, no name server at all.
 const PODS_RESOLVER_CLAIM: &str = r#"end=$(($(date +%s) + 120))
-until said=$(/usr/bin/k3s kubectl --request-timeout=30s get --raw "/api/v1/nodes/$0/proxy/configz" 2>&1); do
+until said=$(/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get --raw "/api/v1/nodes/$0/proxy/configz" 2>&1); do
   [ "$(date +%s)" -lt "$end" ] || { echo "the kubelet did not say its configuration in two minutes: $said"; exit 1; }
   sleep 2
 done
@@ -1194,8 +1198,8 @@ done
 [ -z \"$missing\" ] || { echo \"$root lacks$missing: it has$has\"; exit 1; }
 said=
 for i in $(seq 60); do
-  said=$(/usr/bin/k3s kubectl --request-timeout=30s get --raw=\"/api/v1/nodes/$node/proxy/healthz\" 2>&1) \\
-&& [ \"$said\" = ok ] && [ \"$(/usr/bin/k3s kubectl --request-timeout=30s get node \"$node\" \\
+  said=$(/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get --raw=\"/api/v1/nodes/$node/proxy/healthz\" 2>&1) \\
+&& [ \"$said\" = ok ] && [ \"$(/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get node \"$node\" \\
 -o 'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}')\" = True ] && exit 0
   sleep 2
 done
@@ -2147,7 +2151,7 @@ mod tests {
         for (command, action) in [(breaks, "Warn"), (mends, "Deny")] {
             assert!(
                 command.contains(
-                    "do /usr/bin/k3s kubectl --request-timeout=30s patch validatingadmissionpolicybinding \
+                    "do /usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s patch validatingadmissionpolicybinding \
                      atomos-pod-security-labels --type=merge"
                 ) && command.contains(&format!("[\"{action}\"]"))
                     && command.ends_with("[ -n \"$bound\" ] && sleep 3"),
@@ -2377,16 +2381,16 @@ mod tests {
             );
             assert!(
                 breaks.ends_with(
-                    "/usr/bin/k3s kubectl --request-timeout=30s wait \
-                     --for=jsonpath='{.status.observedGeneration}'=1 \
+                    "/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s \
+                     wait --for=jsonpath='{.status.observedGeneration}'=1 \
                      validatingadmissionpolicy/atomos-claim-bounds-refused --timeout=60s"
                 ),
                 "{breaks}"
             );
             assert_eq!(
                 mends,
-                "/usr/bin/k3s kubectl --request-timeout=30s delete \
-                 validatingadmissionpolicybinding,validatingadmissionpolicy \
+                "/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s \
+                 delete validatingadmissionpolicybinding,validatingadmissionpolicy \
                  atomos-claim-bounds-refused --ignore-not-found"
             );
         }
@@ -2546,7 +2550,8 @@ mod tests {
             ["timeout", "90", "node1", "pods_own"]
         );
         for step in [
-            "kubectl --request-timeout=30s get node \"$0\" -o 'jsonpath={.spec.podCIDR}'",
+            "kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get node \"$0\" -o \
+             'jsonpath={.spec.podCIDR}'",
             "/usr/sbin/nft list set inet atomos \"$1\"",
             "*\"elements = { $cidr }\"*) ;;",
         ] {
@@ -2586,7 +2591,7 @@ mod tests {
         );
         for step in [
             "end=$(($(date +%s) + 120))",
-            "until said=$(/usr/bin/k3s kubectl --request-timeout=30s get --raw \"/api/v1/nodes/$0/proxy/configz\"",
+            "until said=$(/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get --raw \"/api/v1/nodes/$0/proxy/configz\"",
             "[ \"$(date +%s)\" -lt \"$end\" ] || { echo",
             "case $said in *\"\\\"resolvConf\\\":\\\"$1\\\"\"*) ;;",
             "named=$(grep '^nameserver' \"$1\")",
@@ -2710,9 +2715,10 @@ mod tests {
     }
 
     #[test]
-    fn every_request_to_the_api_server_is_given_up_in_time() {
+    fn every_request_to_the_api_server_reads_the_kubeconfig_under_run_and_is_given_up_in_time() {
         // A frozen API server answers nothing: no claim waits for it for
-        // ever, and none holds every claim after it.
+        // ever, and none holds every claim after it. Each reads the
+        // kubeconfig where k3s writes it, under /run (STD-STRUCT-27).
         let claims = one_member();
         let mut asked = 0;
         for claim in &claims {
@@ -2726,7 +2732,10 @@ mod tests {
             for (at, _) in said.match_indices("kubectl ") {
                 asked += 1;
                 assert!(
-                    said[at..].starts_with("kubectl --request-timeout=30s "),
+                    said[at..].starts_with(&format!(
+                        "kubectl --kubeconfig={} --request-timeout=30s ",
+                        crate::project::K3S_KUBECONFIG
+                    )),
                     "{}: {said}",
                     claim.id
                 );

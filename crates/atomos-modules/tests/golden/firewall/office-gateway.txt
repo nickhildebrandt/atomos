@@ -565,15 +565,12 @@ table inet atomos {
 	}
 }
 == /etc/sysctl.d/80-atomos-connections.conf  file, 0644, 0:0
-# Written by atomos: the connection table's size, which every client's ceiling is a share of, how the SYN proxy has it track (measurements 0051 and 0097), and what it counts of each connection for a PPPoE session's renewal (roadmap M21.33).
+# Written by atomos: the connection table's size, which every client's ceiling is a share of (the least where the machine sizes it for its memory), how the SYN proxy has it track (measurements 0051 and 0097), and what it counts of each connection for a PPPoE session's renewal (roadmap M21.33).
 # Changes here are replaced on the next build; change the configuration instead.
 net.netfilter.nf_conntrack_acct = 1
-net.netfilter.nf_conntrack_timestamp = 1
-== /etc/sysctl.d/81-atomos-connection-table.conf  file, 0644, 0:0
-# Written by atomos: the connection table's least size, which atomos-connection-table writes again at every start for the table this machine's memory holds (measurement 0097).
-# Changes here are replaced on the next build; change the configuration instead.
 net.netfilter.nf_conntrack_buckets = 131072
 net.netfilter.nf_conntrack_max = 131072
+net.netfilter.nf_conntrack_timestamp = 1
 == /etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -604,7 +601,8 @@ KillSignal=SIGKILL
 User=root
 Group=root
 PrivatePIDs=yes
-ReadWritePaths=/etc/sysctl.d/81-atomos-connection-table.conf -/etc/atomos/handshakes.nft
+RuntimeDirectory=sysctl.d atomos-connection-table
+RuntimeDirectoryPreserve=yes
 TimeoutStartSec=30s
 
 # Decided by atomos, not by the service (§12).

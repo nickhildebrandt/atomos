@@ -16,6 +16,8 @@
 mod reading;
 mod tokens;
 
+use std::collections::BTreeMap;
+
 pub(crate) use reading::declarations;
 pub use reading::{Error, icmpv6_type, read};
 
@@ -49,6 +51,10 @@ pub struct Table {
     pub timeouts: Vec<String>,
     /// The files it includes inside its body.
     pub includes: Vec<Include>,
+    /// Its variables, `define <name> = "<limit>"`, each the name of a
+    /// limit a rule refers to by it (`limit name $<name>`), as the last
+    /// `redefine` -- of the table's or of a file it includes -- leaves it.
+    pub variables: BTreeMap<String, String>,
     /// Its chains, in the order it declares them.
     pub chains: Vec<Chain>,
 }
@@ -290,6 +296,10 @@ pub enum Match {
     },
     /// A named limit, `limit name "x"`.
     NamedLimit(String),
+    /// The named limit a variable names, `limit name $x`: the variable's
+    /// name, without its `$`, which the evaluation takes as the name the
+    /// variable holds once the table and the files it includes are read.
+    LimitOf(String),
     /// Bits of what the transport header carries, compared with a value:
     /// `@th,64,32 0x1000000`, the first word after a UDP header. No
     /// dimension of the header space holds a packet's content, so the

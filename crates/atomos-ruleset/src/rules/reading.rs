@@ -4,6 +4,7 @@
 //! the `firewall` module writes, and a refusal at its line for anything
 //! else.
 
+use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use super::tokens::{Kind, Token, Untokenised, cut};
@@ -110,19 +111,22 @@ pub fn read(input: &str) -> Result<Ruleset, Error> {
 }
 
 /// Read `input` as the declarations a file included in a table's body
-/// holds: its sets, limits, counters and timeouts.
+/// holds: its sets, limits, counters, timeouts and variables.
 pub(crate) fn declarations(input: &str, into: &mut Table) -> Result<(), Error> {
     let mut reader = Reader::new(input)?;
     while let Some(token) = reader.next_significant() {
         let line = token.line;
         let word = reader.word_of(&token)?;
-        if word == "chain" || word == "include" {
-            return Err(Error::Unmodelled {
-                line,
-                what: format!("`{word}` in an included file"),
-            });
+        match word.as_str() {
+            "chain" | "include" => {
+                return Err(Error::Unmodelled {
+                    line,
+                    what: format!("`{word}` in an included file"),
+                });
+            }
+            "define" | "redefine" => reader.variable(&word, line, &mut into.variables)?,
+            _ => reader.declaration(&word, line, into)?,
         }
-        reader.declaration(&word, line, into)?;
     }
     Ok(())
 }
@@ -307,6 +311,7 @@ impl<'t> Reader<'t> {
             counters: Vec::new(),
             timeouts: Vec::new(),
             includes: Vec::new(),
+            variables: BTreeMap::new(),
             chains: Vec::new(),
         };
         loop {
@@ -317,7 +322,21 @@ impl<'t> Reader<'t> {
                 break;
             }
             let word = self.word_of(&token)?;
+            // nftables binds a rule's `$x` to the variable as it stands
+            // where the rule is: one defined, redefined or included after a
+            // chain would hold another value for the chains above it than
+            // the evaluation, which takes the last for all, gives them.
+            let binding = matches!(word.as_str(), "include" | "define" | "redefine");
+            if binding && !table.chains.is_empty() {
+                return Err(Error::Unmodelled {
+                    line: token.line,
+                    what: format!("`{word}` after a chain of the table"),
+                });
+            }
             match word.as_str() {
+                "define" | "redefine" => {
+                    self.variable(&word, token.line, &mut table.variables)?;
+                }
                 "chain" => {
                     let chain = self.chain(token.line)?;
                     if table.chains.iter().any(|known| known.name == chain.name) {
@@ -337,6 +356,32 @@ impl<'t> Reader<'t> {
         }
         self.end_of_statement()?;
         Ok(table)
+    }
+
+    /// `define <name> = "<limit>"`, or `redefine` of one defined before, its
+    /// keyword `word` taken: a variable of `variables` that names a limit,
+    /// the one value the subset gives a variable.
+    fn variable(
+        &mut self,
+        word: &str,
+        line: usize,
+        variables: &mut BTreeMap<String, String>,
+    ) -> Result<(), Error> {
+        let (name, _) = self.word("the variable's name")?;
+        self.punctuation("=")?;
+        let value = self.quoted("the name of a limit")?;
+        let defined = variables.contains_key(&name);
+        if word == "define" && defined {
+            return Err(Error::Twice { line, name });
+        }
+        if word == "redefine" && !defined {
+            return Err(Error::Unmodelled {
+                line,
+                what: format!("`redefine {name}`, which no `define` before it names"),
+            });
+        }
+        variables.insert(name, value);
+        self.end_of_statement()
     }
 
     /// A set, limit, counter or timeout declared in `table`, its keyword
@@ -796,12 +841,22 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// `limit rate ...` or `limit name "x"`, its keyword taken.
+    /// `limit rate ...`, `limit name "x"` or `limit name $x`, its keyword
+    /// taken.
     fn limit_term(&mut self) -> Result<Term, Error> {
         if self.taken_word("name") {
-            return Ok(Term::Match(Match::NamedLimit(
-                self.quoted("the limit's name")?,
-            )));
+            let token = self.next("the limit's name")?;
+            let named = match &token.kind {
+                Kind::Quoted(name) => Some(Match::NamedLimit(name.clone())),
+                Kind::Word(word) => word
+                    .strip_prefix('$')
+                    .filter(|variable| !variable.is_empty())
+                    .map(|variable| Match::LimitOf(variable.to_owned())),
+                _ => None,
+            };
+            return named
+                .map(Term::Match)
+                .ok_or_else(|| self.unexpected(&token, "the limit's name"));
         }
         self.keyword("rate")?;
         let over = self.rate()?;

@@ -242,6 +242,19 @@ pub const SSH_HOST_KEY_AGENT_SOCKET: &str = "/run/atomos-ssh-host-key-agent/sock
 /// first, and said as a failure to load at every start.
 pub const SSH_HOST_KEY: &str = "/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key";
 
+/// The directory under `/run` the host key is made or opened in at a
+/// start, before the agent is given it: root's alone, made by systemd for
+/// each unit that writes it (`RuntimeDirectory=`) and kept until the
+/// machine stops -- a start writes nothing of the image's, `/etc/ssh` least
+/// of all (STD-STRUCT-27, decision 0094).
+pub const SSH_HOST_KEY_PLACE: &str = "/run/atomos-ssh-host-key";
+
+/// The host key in [`SSH_HOST_KEY_PLACE`]: where `sshd-keygen.service`
+/// makes it on a start that has none, and the key the TPM keeps is opened
+/// to -- read from there by systemd into the agent's credential directory,
+/// or handed to the vault and taken away where the vault keeps it.
+pub const SSH_HOST_KEY_MADE: &str = "/run/atomos-ssh-host-key/ssh_host_ed25519_key";
+
 /// Where `sshd` reads the keys that log in as an account, in its own words:
 /// `%u`, the account's name, below a directory of root's in the image --
 /// never the account's home. A key in the image is the one way in that
@@ -622,7 +635,8 @@ fn agent_unit() -> String {
 /// makes is as strong as it can be (Q-128) -- held by the host key agent,
 /// which `sshd` asks to sign and never holds it itself; given to the agent by
 /// the keyring from the device vault where the machine keeps one,
-/// with no host key left in `/etc/ssh`, and sealed to the TPM, on the ESP,
+/// with no host key left where a start made it, under `/run`, and sealed
+/// to the TPM, on the ESP,
 /// where no vault keeps it.
 fn host_key(config: &Config) -> Vec<Expectation> {
     let agent = agent_unit();
@@ -681,10 +695,15 @@ fn host_key(config: &Config) -> Vec<Expectation> {
         config.vault_opened_at_boot(),
     ) {
         out.push(Expectation {
-            // A host key left in /etc/ssh after all.
+            // A host key left where a start makes it after all -- its
+            // directory made as systemd makes it, where no unit made it at
+            // this start: a start that found the key kept makes none.
             breaker: Breaker::Commands {
-                breaks: "touch /etc/ssh/ssh_host_rsa_key".to_owned(),
-                mends: "rm /etc/ssh/ssh_host_rsa_key".to_owned(),
+                breaks: format!(
+                    "install -d -m 0700 {SSH_HOST_KEY_PLACE} && touch \
+                     {SSH_HOST_KEY_PLACE}/ssh_host_rsa_key"
+                ),
+                mends: format!("rm -f {SSH_HOST_KEY_PLACE}/ssh_host_rsa_key"),
             },
             id: "ssh:host_key_kept".to_owned(),
             level: Level::Three,
@@ -695,7 +714,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
                     "-c".to_owned(),
                     format!(
                         "test -s /run/credentials/{agent}/ssh_host_ed25519_key && \
-                         set -- /etc/ssh/ssh_host_*_key && test ! -e \"$1\""
+                         set -- {SSH_HOST_KEY_PLACE}/ssh_host_*_key && test ! -e \"$1\""
                     ),
                 ],
             },
@@ -768,9 +787,9 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
 /// a command of a unit with `PrivatePIDs=yes` done while it still runs,
 /// roadmap M24.79 as amended 2026-12-28): `atomos-init` in a transient unit
 /// of its own, whose `/run` is empty -- no credential sealed at this start,
-/// no sealed key PID 1 handed on -- but for what `more` lays there, and to
-/// which the ESP and `/etc/ssh` are read-only, so that the claim changes
-/// nothing even where the program would act. Asked without a shell:
+/// no sealed key PID 1 handed on, no host key in its place -- but for what
+/// `more` lays there, and to which the ESP is read-only, so that the claim
+/// changes nothing even where the program would act. Asked without a shell:
 /// `systemd-run` passes on what the program says.
 fn kept_as_asked(more: &[&str]) -> Vec<String> {
     let mut argv: Vec<String> = [
@@ -780,7 +799,7 @@ fn kept_as_asked(more: &[&str]) -> Vec<String> {
         "--pipe",
         "--collect",
         "--property=TemporaryFileSystem=/run",
-        "--property=ReadOnlyPaths=-/efi -/etc/ssh",
+        "--property=ReadOnlyPaths=-/efi",
     ]
     .into_iter()
     .map(str::to_owned)
