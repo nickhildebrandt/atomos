@@ -45,6 +45,7 @@ pub(crate) mod hosted_sound;
 pub(crate) mod inhibitions;
 pub(crate) mod kept;
 pub(crate) mod kiosk;
+pub(crate) mod kiosk_browser;
 pub(crate) mod kiosk_memory;
 pub(crate) mod kiosk_session;
 pub(crate) mod kiosk_world;
