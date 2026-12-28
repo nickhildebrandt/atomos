@@ -1206,6 +1206,7 @@ dependencies = [
  "atomos-permissions",
  "atomos-pgwire",
  "atomos-picture",
+ "atomos-picture-lab",
  "atomos-picture-loader",
  "atomos-pipewire",
  "atomos-places",
@@ -2246,6 +2247,17 @@ dependencies = [
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-picture-lab"
+version = "0.1.0"
+dependencies = [
+ "atomos-oci",
+ "atomos-pdf-lab",
+ "atomos-statistics",
+ "atomos-tsv",
  "thiserror",
 ]
 
