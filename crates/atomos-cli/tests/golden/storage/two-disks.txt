@@ -5,7 +5,7 @@ exit: 0
 │ Name          box                                                                                │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  242                                                                                │
+│ Expectations  243                                                                                │
 │ Build steps   23                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name    box                             because its name in the project, line 12            │
@@ -26,6 +26,9 @@ exit: 0
 │              image's kernel                  compiles the OpenZFS release this atomos pins, once │
 │                                              per kernel, and signs its module with the machine's │
 │                                              Secure Boot db key                                  │
+│ boot set     2 disks, mirrored boot: the     because it is atomos's standard where `boot.disks`  │
+│              machine starts with 1 of them   is not written (Q-508, decision 0100)               │
+│              lost                                                                                │
 │ redundancy   the pool data survives 1 of     because `survives` is atomos's standard where it is │
 │              its 2 disk(s): a 2-way mirror   not written (Q-509, decision 0100): the table says  │
 │                                              1 (a mirror)                                        │

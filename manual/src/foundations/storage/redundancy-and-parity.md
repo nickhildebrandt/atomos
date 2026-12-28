@@ -188,7 +188,9 @@ reads of one group of twelve, at the cost of two more parity disks.
   atomos itself, copies rather than a RAID, so that the machine starts from
   any of them; [Updates and boot assessment](../../concepts/updates-and-boot-assessment.md)
   describes the slots they hold. The boot set is chosen apart from the
-  pools, two disks by default (planned).
+  pools: two disks unless the machine's file writes `boot.disks` -- `1`,
+  acknowledged, or `3` -- each named by its serial in the settings' `boot`.
+  atomos Setup choosing them on the machine is planned.
 - Disks of one model and batch in one mirror are to be shown in the
   dashboard as information, since nobody can always buy from another batch,
   and their wear is watched (planned).

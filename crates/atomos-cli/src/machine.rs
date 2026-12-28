@@ -45,6 +45,7 @@ pub(crate) fn settings_for(
             hostname: Some(config.host_name().to_owned()),
             bonds: Vec::new(),
             networks: Vec::new(),
+            boot: Vec::new(),
             pools: Vec::new(),
             layout: None,
         })
@@ -701,6 +702,16 @@ fn summarised(path: &std::path::Path, settings: &Settings) -> atomos_output::Sum
             "untagged, and the socket answers to this name".to_owned()
         };
         summary.row([wiring.network.clone(), wiring.socket.clone(), how]);
+    }
+
+    summary.section("Boot set");
+    if settings.boot.is_empty() {
+        summary.row(["no disk named yet"]);
+    } else {
+        summary.row([
+            format!("{} disk(s)", settings.boot.len()),
+            settings.boot.join(", "),
+        ]);
     }
 
     summary.section("Pools");

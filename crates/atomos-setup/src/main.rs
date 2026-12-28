@@ -356,7 +356,7 @@ mod tests {
         crate::started::tests::made(
             &file,
             format!(
-                "machine box\nnaming itself\nsealed\n{HARDWARE}pool data 1 67108864 internal\n"
+                "machine box\nnaming itself\nsealed\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
             )
             .as_bytes(),
         );
@@ -368,8 +368,10 @@ mod tests {
         );
         crate::started::tests::made(
             &file,
-            format!("machine box\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n")
-                .as_bytes(),
+            format!(
+                "machine box\nnaming itself\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
+            )
+            .as_bytes(),
         );
         let entry = said(run(root.path(), &BTreeMap::new()).expect_err("no entry"));
         assert!(
@@ -456,10 +458,12 @@ mod tests {
         // the disk read back by the image crate's reader.
         let directory = tempfile::tempdir().expect("a directory");
         // No hostname: a class's device, the machine the image declares.
-        let settings = "pools:\n  - pool: data\n    disks: [S1]\n";
+        let settings = "boot: [S1]\npools:\n  - pool: data\n    disks: [S1]\n";
         let (laid, named) = started(
             directory.path(),
-            &format!("machine box\nnaming by-its-image\n{HARDWARE}pool data 1 67108864 internal\n"),
+            &format!(
+                "machine box\nnaming by-its-image\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
+            ),
             settings,
         );
         // Written, and not started again: a disk that is a file is another
@@ -499,10 +503,12 @@ mod tests {
         // Oracle: the disk read back by the image crate's reader -- the
         // medium's UKI, and the machine's settings on its ESP.
         let directory = tempfile::tempdir().expect("a directory");
-        let settings = "hostname: box\npools:\n  - pool: data\n    disks: [S1]\n";
+        let settings = "hostname: box\nboot: [S1]\npools:\n  - pool: data\n    disks: [S1]\n";
         let (laid, named) = started(
             directory.path(),
-            &format!("machine box\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n"),
+            &format!(
+                "machine box\nnaming itself\n{HARDWARE}boot 1\npool data 1 67108864 internal\n"
+            ),
             "hostname: another\n",
         );
         let esp = &laid.esp;

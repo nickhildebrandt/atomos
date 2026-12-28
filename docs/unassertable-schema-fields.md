@@ -38,6 +38,7 @@ never excused by another one that happens to share its last name.
 | `bonds` | A container, not a setting. Each bond is claimed through the network on it: its mode and its sockets up (`networks:bonded`, from `bonds.mode`), and in LACP the switch's aggregator (`networks:aggregated`, from `bonds.sockets`). |
 | `networks` | A container, not a setting. The list carries no value; every claim comes from the networks in it, each of which is asserted to be configured, to hold the declared address, and — for a consumer — to serve nothing. |
 | `vault` | A container, not a setting: `unlock` is its one field. |
+| `boot` | A container, not a setting: `disks` is its one field, which the image's claim of its boot set (`target:boot_set`) asks. |
 | `updates` | A container, not a setting: `reachable_from` is its one field, whose claims are the receiver's (`updates:receiver`, `updates:receiver_*`, `updates:receive_reached`) or, where no network reaches it, that nothing listens for a push (`updates:by_stick_alone`). |
 | `acknowledge` | A container, not a setting: its entries carry what is said. |
 | `allowances` | A container, not a setting: every claim comes from its entries, said of each machine that lets one through -- each name let through in its zone (`dns:threats/allows/<name>`, from `allowances.name`), why (from `allowances.because`) and for whom (from `allowances.networks`). |

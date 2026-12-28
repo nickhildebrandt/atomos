@@ -23,3 +23,13 @@ hardware: [intel_graphics, audio]
 
 packages: [firefox-esr]
 target: installation  # installed on the machine's own disks; vm for a virtual machine
+
+# One disk, as the laptops have: the boot set of one, where atomos's standard
+# is two, mirrored (Q-508). A laptop that keeps nothing loses only its start
+# with its disk, and the image enrols a replacement.
+boot:
+  disks: 1
+acknowledge:
+  - warning: single-disk-machine
+    digest: 1d8f3ba292b00b96d5385b0b709983289bf6f77f929bfbdb124bb2ec0499e50e
+    because: a laptop has one disk and keeps nothing; a failed one is replaced and enrolled again

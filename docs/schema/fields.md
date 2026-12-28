@@ -88,6 +88,8 @@ row of each.
 | `bonds.mode` | fact | Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up (decision 0100) |
 | `bonds.name` | identity | Refused: how a network's `socket` names the bond |
 | `bonds.sockets` | fact | Refused: which sockets the bond bundles; atomos cannot know the machine's wiring |
+| `boot` | part | the standard, mirrored boot: two disks of the machine carry the boot region -- the ESP and both slots with their verity -- either of which starts it, and the settings name them by serial (Q-508; decisions 0003 and 0061 as amended 2026-12-20) |
+| `boot.disks` | fact | Refused: the block's one field, how many disks carry the boot region: `boot` is written only to depart from the standard's two -- `1`, a single boot disk, held until acknowledged as `boot-without-redundancy`, or as `single-disk-machine` where the machine's pools fit that one disk too; `3`, three-way mirrored boot, a strengthening --; two written, none, and four and more are turned away, and `boot` on `target: vm` is, whose one disk the installer writes (decision 0141) |
 | `description` | fact | none |
 | `desktop` | feature | nothing |
 | `desktop.applications` | narrowing | every application of the atomos Desktop, its utilities whole, an application atomos adds later among them; written, these alone, `[]` the session alone; never beside `without` |

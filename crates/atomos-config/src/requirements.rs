@@ -51,6 +51,7 @@ use atomos_hardware::capability::Capability;
 use atomos_hardware::fitness::{Configuration, Finding, RULES};
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
+use atomos_hardware::roles;
 use atomos_ingress_definition::attachment::Protection;
 
 use crate::schema::networks::Role;
@@ -899,13 +900,16 @@ pub static CONTRIBUTORS: &[Contributor] = &[
     },
     Contributor {
         name: "storage",
-        basis: "Disks, derived exactly, one rule for every target: each disk holds the \
-                partition table, the ESP and both slots, and the least of each pool's member \
-                it carries -- the journal's, the device vault's and the services' state \
-                reserved on the state pool's (Q-287) -- and never less than 20 GB (Q-405, \
-                decision 0063); without a pool, one such disk; with pools, each pool's disks; a \
-                virtual machine's one disk carrying a member of each pool, laid out by the \
-                installer at that size, sparse",
+        basis: "Disks, derived exactly, each by its role (decisions 0003, 0061 and 0099 as \
+                amended 2026-12-20): the boot set's disks -- two, the standard, or as \
+                `boot.disks` writes -- each hold the partition table, the ESP and both slots, \
+                and the room of the pool's member they carry, never less than 20 GB (Q-405, \
+                decision 0063); every other member of a pool is a data-only disk of its \
+                member's room and the tables alone; a member's room is its least -- the \
+                journal's, the device vault's and the services' state reserved on the state \
+                pool's (Q-287) -- rounded up to a gibibyte, and the gibibyte the installer \
+                keeps below every disk's room (roadmap M19.31); a virtual machine's one disk \
+                carrying a member of each pool, laid out by the installer at that size, sparse",
         waits: Waits::Nothing,
         contributes: storage,
     },
@@ -1145,12 +1149,48 @@ pub fn memory(uki: u64) -> u64 {
     .saturating_mul(MEMORY_STEP)
 }
 
-/// The least a disk of the machine `config` describes holds where it
-/// carries members of its pools whose least are `members` bytes together,
-/// its fixed share `fixed`: one rule for every disk of every target.
+/// The least a disk of the boot set holds where it carries members of its
+/// pools of `members` bytes together, the boot region `fixed`: at least
+/// 20 GB (Q-405) -- a virtual machine's one disk, and every disk of an
+/// installed machine's boot set ([`by_role`]).
 #[must_use]
 pub fn disk(fixed: u64, members: u64) -> u64 {
     BOOT_DISK.max(fixed.saturating_add(members))
+}
+
+/// The disks an installed machine whose boot set is `level` needs, its
+/// pools' members each at least as `members` says, the boot region
+/// `fixed`, largest first -- each disk by its role (decision 0099 as
+/// amended 2026-12-20; roadmap M19.31): the boot region on as many of the
+/// members' disks as the boot set has, the largest first, which is the
+/// fewest disks a machine can be, each [`disk`] with the room its member is
+/// made of ([`roles::room_for`]); every other member a data-only disk, its
+/// room and its tables ([`roles::TABLES`]) and no more; and where the boot
+/// set has more disks than the pools, a boot disk of the region alone for
+/// each.
+#[must_use]
+pub fn by_role(level: roles::Level, members: &[u64], fixed: u64) -> Vec<u64> {
+    let mut members = members.to_vec();
+    members.sort_unstable_by(|one, other| other.cmp(one));
+    let boot = usize::try_from(level.disks()).unwrap_or(usize::MAX);
+    let mut disks: Vec<u64> = members
+        .iter()
+        .enumerate()
+        .map(|(at, least)| {
+            let room = roles::room_for(*least);
+            if at < boot {
+                disk(fixed, room)
+            } else {
+                roles::TABLES.saturating_add(room)
+            }
+        })
+        .collect();
+    disks.extend(std::iter::repeat_n(
+        disk(fixed, 0),
+        boot.saturating_sub(members.len()),
+    ));
+    disks.sort_unstable_by(|one, other| other.cmp(one));
+    disks
 }
 
 /// The reasons the configuration of a machine acknowledged its hardware's
@@ -1201,6 +1241,7 @@ pub fn acknowledged(config: &Config) -> Acknowledged {
         .into_iter()
         .map(entry)
         .chain(RULES.iter().filter_map(|rule| of_rule(rule.id)))
+        .chain([&warnings::BOOT_ON_AN_EXTERNAL_DISK])
         .map(|entry| Warning::new(entry, String::new()))
         .collect();
     Acknowledged {
@@ -1276,6 +1317,18 @@ pub fn acknowledged_findings(config: &Config) -> atomos_hardware::judged::Acknow
     atomos_hardware::judged::Acknowledged::of(acknowledged(config).reasons.keys())
 }
 
+/// Whether the configuration `config` acknowledges
+/// [`warnings::BOOT_ON_AN_EXTERNAL_DISK`]: a disk of its boot set may be one
+/// anybody can take out where it carries a member of a pool that says
+/// `external: true` (the storage design's §3.4) -- what the image declares
+/// its installation is held to.
+#[must_use]
+pub fn external_boot(config: &Config) -> bool {
+    acknowledged(config)
+        .reasons
+        .contains_key(warnings::BOOT_ON_AN_EXTERNAL_DISK.id)
+}
+
 /// What every image needs: what [`THE_REST`] counts, and the boot image's
 /// copies, which follow from the UKI ([`BOOT_COPIES`]).
 fn system(_: &Config, _: u64) -> Contribution {
@@ -1300,7 +1353,7 @@ fn system(_: &Config, _: u64) -> Contribution {
     }
 }
 
-/// What the machine's disks hold: one rule for every disk ([`disk`]).
+/// What the machine's disks hold, each by its role ([`by_role`], [`disk`]).
 fn storage(config: &Config, fixed: u64) -> Contribution {
     let disks = if config.target.value == Target::Vm {
         // The one disk the installer writes, a member of each pool on it.
@@ -1311,18 +1364,17 @@ fn storage(config: &Config, fixed: u64) -> Contribution {
                 .map(|partition| partition.bytes)
                 .fold(0, u64::saturating_add),
         )]
-    } else if config.pools.is_empty() {
-        vec![disk(fixed, 0)]
     } else {
-        config
+        let members: Vec<u64> = config
             .pools
             .iter()
             .flat_map(|pool| {
                 let least = config.least_member(&pool.name.value);
                 let count = usize::try_from(pool.disks.value).unwrap_or(usize::MAX);
-                std::iter::repeat_n(disk(fixed, least), count)
+                std::iter::repeat_n(least, count)
             })
-            .collect()
+            .collect();
+        by_role(config.boot_level(), &members, fixed)
     };
     Contribution {
         minimum: Level {
@@ -1605,7 +1657,9 @@ mod tests {
         );
         // Nothing recommended beyond it, nothing being measured to cost.
         assert_eq!(bare.recommended, bare.minimum);
-        assert_eq!(bare.minimum.disks, [BOOT_DISK]);
+        // The boot set's two disks, the standard's mirrored boot (Q-508),
+        // each a boot disk's least.
+        assert_eq!(bare.minimum.disks, [BOOT_DISK, BOOT_DISK]);
         assert_eq!(bare.minimum.ports, 0);
     }
 
@@ -1921,18 +1975,33 @@ mod tests {
     }
 
     #[test]
-    fn every_pool_member_is_a_boot_disk_with_its_partition() {
+    fn each_disk_is_needed_by_its_role_and_only_the_boot_set_s_carry_the_region() {
+        // Requirement: decision 0099 as amended 2026-12-20 and roadmap
+        // M19.31 -- the boot region on the boot set's disks alone, a member
+        // beside it on as many of them as the pools give, every other
+        // member a disk of its own with its tables, each member's room the
+        // member rule's (a gibibyte above its least, rounded up to one).
+        // Technique: example of two pools on four disks under the standard
+        // boot set. Oracle: the rule by hand.
         let pooled = config(
             "pools:\n  - name: tank\n    disks: 3\n    encrypted: true\n    datasets:\n      - \
              name: srv\n        path: /srv\n  - name: data\n    disks: 1\n    \
              datasets:\n      - name: more\n        path: /more\nvault:\n  unlock: passphrase\n",
         );
         let needs = derived(&pooled, &image());
-        let first = pooled.least_member("tank");
-        assert_eq!(needs.minimum.disks.len(), 4);
-        assert_eq!(needs.minimum.disks[0], BOOT_DISK.max(FIXED + first));
-        assert!(needs.minimum.disks.iter().all(|disk| *disk >= BOOT_DISK));
-        assert_eq!(super::disk(FIXED, first), needs.minimum.disks[0]);
+        let (tank, data) = (pooled.least_member("tank"), pooled.least_member("data"));
+        let room = |least: u64| (least.div_ceil(GIB) + 1) * GIB;
+        // The two largest members take the boot set's region.
+        let mut members = [tank, tank, tank, data];
+        members.sort_unstable_by(|one, other| other.cmp(one));
+        let mut expected = vec![
+            super::disk(FIXED, room(members[0])),
+            super::disk(FIXED, room(members[1])),
+            atomos_hardware::roles::TABLES + room(members[2]),
+            atomos_hardware::roles::TABLES + room(members[3]),
+        ];
+        expected.sort_unstable_by(|one, other| other.cmp(one));
+        assert_eq!(needs.minimum.disks, expected);
     }
 
     #[test]
@@ -1979,8 +2048,9 @@ mod tests {
 
     /// A machine as its hardware's record says it, read as the writer reads
     /// one ([`atomos_hardware::inventory::read`]): `memory`, `cores`, every
-    /// capability every image needs at its minimum, Secure Boot on, a disk
-    /// of 64 GB, the processor's flaws as `flaws` writes them and the
+    /// capability every image needs at its minimum, Secure Boot on, two
+    /// disks of 64 GB each -- the boot set the standard has (Q-508) -- the
+    /// processor's flaws as `flaws` writes them and the
     /// capabilities not known as `not_known` does.
     fn recorded(
         memory: u64,
@@ -1998,7 +2068,8 @@ mod tests {
         atomos_hardware::inventory::read(&format!(
             "memory {memory}\ncores {cores}\ncapabilities {}\ncapabilities-not-known \
              {not_known}\nsecure-boot on\nflaws {flaws}\ndisk sda 64000000000 [sda] hdd 512/512 \
-             write-back not-reported:none not-reported:none no-raid\n",
+             write-back not-reported:none not-reported:none no-raid\ndisk sdb 64000000000 [sdb] \
+             hdd 512/512 write-back not-reported:none not-reported:none no-raid\n",
             had.join(",")
         ))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -2599,18 +2670,28 @@ mod tests {
         let held = |inventory: &Inventory| {
             held(&judged(&needs, TAKEN, inventory), inventory, &acknowledged)
         };
+        // The second disk of the boot set the standard has (Q-508).
+        let second = || {
+            "disk sdb 32000000000 [sdb] ssd 512/512 write-back not-reported:none \
+             not-reported:none no-raid\n"
+                .to_owned()
+        };
         assert_eq!(
-            held(&machine(16 * GIB, vec![nvme(256_000_000_000)])),
+            held(&machine(16 * GIB, vec![nvme(256_000_000_000), second()])),
             Ok(atomos_hardware::judged::Held::default())
         );
-        let short = held(&machine(16 * GIB - MIB, vec![nvme(256_000_000_000)]))
-            .expect_err("a mebibyte short");
+        let short = held(&machine(
+            16 * GIB - MIB,
+            vec![nvme(256_000_000_000), second()],
+        ))
+        .expect_err("a mebibyte short");
         let short = atomos_error::said(&short);
         assert!(
             short.contains("memory: 16384 MiB at the minimum, and the machine has 16383 MiB"),
             "{short}"
         );
-        let small = held(&machine(16 * GIB, vec![nvme(255_000_000_000)])).expect_err("255 GB");
+        let small =
+            held(&machine(16 * GIB, vec![nvme(255_000_000_000), second()])).expect_err("255 GB");
         let small = atomos_error::said(&small);
         assert!(small.contains("an NVMe disk of"), "{small}");
         let beside = held(&machine(

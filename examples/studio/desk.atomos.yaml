@@ -21,6 +21,16 @@ networks:
 hardware: [intel_graphics, audio]
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine
+
+# One disk, as every desk of the class has: the boot set of one, where
+# atomos's standard is two, mirrored (Q-508). A desk keeps nothing; the files
+# server keeps the work.
+boot:
+  disks: 1
+acknowledge:
+  - warning: single-disk-machine
+    digest: 1d8f3ba292b00b96d5385b0b709983289bf6f77f929bfbdb124bb2ec0499e50e
+    because: a desk has one disk and keeps nothing; a failed one is replaced and enrolled again
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

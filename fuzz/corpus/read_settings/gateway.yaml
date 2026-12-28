@@ -14,6 +14,10 @@ networks:
     socket: a4:bb:6d:00:1f:02
     tagged: true
 
+# Which disks carry the boot region, by serial number, in the order the firmware
+# tries them: the ESP and both slots, before any pool's member.
+boot: [S3Z8NB0KA12345, S3Z8NB0KA67890]
+
 # Which disks each pool is made of, by serial number -- never by /dev path,
 # which is where the kernel happened to find them this boot.
 pools:

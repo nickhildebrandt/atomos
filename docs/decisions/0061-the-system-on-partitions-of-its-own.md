@@ -441,6 +441,22 @@ Part 3, updates and boot counting, 2026-12-13:
   booted on the laptop -- and, since decision 0067, of an update changed
 after it was signed, refused with nothing changed.
 
+The layout by role, 2026-12-28 (block bootset, roadmap M19.30 and
+M19.31): the boot region -- the ESP, both slots and their verity -- is laid
+on the disks of the boot set alone, as many as the image's `boot.disks`
+says, two where it says nothing (Q-508); every other disk of a pool is one
+member partition over the disk, its table showing no boot region
+(`atomos_image::disk::Layout::boot`, `atomos_installer::install::laid_out`).
+Each pool's members are one size, the smallest room among its disks rounded
+down to a gibibyte, less one (`atomos_hardware::roles::member`); the
+installer refuses a copy of the region asked of a disk beyond the boot set's
+number, reads a member-only disk back by its table, and writes a boot entry
+for the boot set's disks alone. The partitions keep their names --
+`atomos-a`, `atomos-a-verity`, `atomos-b`, `atomos-b-verity`, the ESP's
+`EFI System` and each member's `<pool>:<n>` -- where the roadmap row wrote
+`slot-a` and `slot-b`: the names `atomos-init`, the updater and the claims
+find the slots by stay one way.
+
 Still to come: the version
 command, room made at the end of a partition of atomos's own, the
 TPM-anchored minimum version (M9.19) and the rest of what [decision 0067](0067-atomos-writes-its-own-updates.md)

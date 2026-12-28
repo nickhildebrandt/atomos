@@ -115,7 +115,8 @@ impl<'a> Laid<'a> {
     /// What [`atomos_image::disk::lay_out`] refuses.
     pub fn disk(layout: &atomos_image::disk::Layout<'a>) -> Result<Self, Error> {
         Ok(Self {
-            reach: atomos_image::disk::place(&layout.data, layout.sector).bytes(),
+            reach: atomos_image::disk::place(layout.boot.is_some(), &layout.data, layout.sector)
+                .bytes(),
             of: Of::Disk(Box::new(
                 atomos_image::disk::lay_out(layout).said("laying the disk out")?,
             )),
@@ -1646,10 +1647,12 @@ mod tests {
         atomos_image::disk::Layout {
             sector,
             guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
-            esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
-            uki: b"MZ",
-            beside: &[],
-            system: None,
+            boot: Some(atomos_image::disk::Boot {
+                esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
+                uki: b"MZ",
+                beside: &[],
+                system: None,
+            }),
             data: Vec::new(),
             whole,
         }

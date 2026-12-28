@@ -99,7 +99,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  458                                                                                │
+│ Expectations  459                                                                                │
 │ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
@@ -156,6 +156,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               image's kernel                  compiles the OpenZFS release this atomos pins,     │
 │                                               once per kernel, and signs its module with the     │
 │                                               machine's Secure Boot db key                       │
+│ boot set      2 disks, mirrored boot: the     because it is atomos's standard where `boot.disks` │
+│               machine starts with 1 of them   is not written (Q-508, decision 0100)              │
+│               lost                                                                               │
 │ redundancy    the pool system survives 1 of   because `survives` is atomos's standard where it   │
 │               its 2 disk(s): a 2-way mirror   is not written (Q-509, decision 0100): the table   │
 │                                               says 1 (a mirror)                                  │
@@ -243,7 +246,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, boot, pools, mounts, file_cache, target, updates, acknowledge
  --> docs/listings/refused/misspelled/gw.atomos.yaml:3:1
   |
 3 | keybord: ********

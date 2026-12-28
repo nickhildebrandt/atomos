@@ -9,5 +9,6 @@ hardware-phase 536870912 0
 hardware-kept 39 0
 hardware-above 2147483648 148897792
 acknowledged processors
+boot 2
 pool state 2 21474836480 internal
 pool backup 1 536870912 external

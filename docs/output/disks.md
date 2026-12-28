@@ -12,8 +12,10 @@ an installed machine's disks by `atomos install`, the project's medium by
 `atomos installer write`, and a virtual machine's disk by
 `atomos installer write <file> <machine>`.
 
-Every disk of a machine is one layout (`atomos_engine::disks`,
-`atomos_image::disk`): the [partition table](gpt.md), the [ESP](fat.md) of
+Every disk of a machine is one layout by its role (`atomos_image::disk`;
+decisions 0003 and 0061 as amended 2026-12-20). A disk of the boot set --
+one to three of them, two the standard (Q-508) -- holds the
+[partition table](gpt.md), the [ESP](fat.md) of
 1 GiB with systemd-boot at the fallback path and the UKI under its version,
 `EFI/Linux/atomos_<version>.efi` -- the system's two slots, each
 partition named for where it lies and never renamed: system A, `atomos-a`,
@@ -23,10 +25,11 @@ until the first update writes them
 ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
 [decision 0067](../decisions/0067-atomos-writes-its-own-updates.md),
 `atomos_image::disk::SLOT_NAMES`)
--- and a partition for each pool's member, empty and marked by its GUID,
-which atomos Setup creates the pool on when it installs the machine
-(Q-370 as amended, [decision 0054](../decisions/0054-zfs-the-one-filesystem.md)
-as amended). The
+-- and, where it carries one, a pool's member after them; every other disk
+is its table and a pool's member alone, no boot region on it. A member is
+empty and marked by its GUID, which atomos Setup creates the pool on when it
+installs the machine (Q-370 as amended,
+[decision 0054](../decisions/0054-zfs-the-one-filesystem.md) as amended). The
 version is the moment of the build's locked inputs, UTC to the minute, in
 its record (Q-325); it is in the UKI's name on the ESP, and inside the
 image: `IMAGE_VERSION` in the system's `/usr/lib/os-release` and the UKI's

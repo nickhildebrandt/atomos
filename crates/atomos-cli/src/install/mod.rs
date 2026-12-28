@@ -9,11 +9,13 @@
 //! machine's name typed out -- and then the installer's own steps
 //! ([`atomos_installer::install`]), which Setup takes the same way: its
 //! disks found by their serials, each held to what it must hold and said by
-//! name, each laid out by the one layout every disk of atomos's is -- the
-//! partition table, an ESP with the UKI, the machine's ID and the copy of
-//! its settings, the system in slot A, and the pool's partition, empty and
-//! marked as its member by its number among the pool's disks, which the
-//! machine creates the pool on at its first start (Q-370) -- and read back.
+//! name, each laid out by the one layout every disk of atomos's is, by its
+//! role -- a disk of the boot set its partition table, an ESP with the UKI,
+//! the machine's ID and the copy of its settings, and the system in slot A,
+//! then the pool's partition where it carries one; any other disk its table
+//! and the pool's partition alone, empty and marked as its member by its
+//! number among the pool's disks, which the machine creates the pool on at
+//! its first start (Q-370) -- and read back.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -237,11 +239,7 @@ pub(crate) fn install(
     if !yes && !atomos_tui::attended() && onto_a_device(&settings, &named) {
         return Err(atomos_tui::Error::Unattended(format!(
             "installing {machine} onto {} disk(s)",
-            settings
-                .pools
-                .iter()
-                .map(|pool| pool.disks.len())
-                .sum::<usize>()
+            settings.disks().len()
         ))
         .into());
     }
@@ -279,9 +277,9 @@ pub(crate) fn install(
         Some(uki) => uki.to_path_buf(),
         None => image(place, asked, yes, output)?,
     };
-    // And the system for every disk's slot A, which the build wrote beside
-    // the UKI and its command line names (decision 0061); what it needs of a
-    // machine, as the build recorded it.
+    // And the system for slot A of every disk of the boot set, which the
+    // build wrote beside the UKI and its command line names (decision 0061);
+    // what it needs of a machine, as the build recorded it.
     let (uki, slot) = crate::slot::read(&built)?;
     let needs = crate::doctor::needs(&built)?;
     let installed = atomos_installer::installation::installed(
@@ -308,19 +306,15 @@ pub(crate) fn install(
     })
 }
 
-/// Whether the settings put a pool on a disk that is a device: one found by
-/// its serial, or one `named` names that is a block device.
+/// Whether a disk the settings name is a device: one found by its serial,
+/// or one `named` names that is a block device.
 fn onto_a_device(settings: &atomos_settings::Settings, named: &BTreeMap<String, PathBuf>) -> bool {
     use std::os::unix::fs::FileTypeExt as _;
-    settings
-        .pools
-        .iter()
-        .flat_map(|pool| &pool.disks)
-        .any(|serial| {
-            named.get(serial).is_none_or(|path| {
-                std::fs::metadata(path).is_ok_and(|found| found.file_type().is_block_device())
-            })
+    settings.disks().into_iter().any(|disk| {
+        named.get(disk.serial).is_none_or(|path| {
+            std::fs::metadata(path).is_ok_and(|found| found.file_type().is_block_device())
         })
+    })
 }
 
 /// `atomos install` as the installation's front end: the operator asked
@@ -582,15 +576,7 @@ fn overwritten(hostname: &str, targets: &[Target]) -> String {
     use std::fmt::Write as _;
     let disks = targets
         .iter()
-        .map(|target| {
-            format!(
-                "{} ({}), the disk {} of the pool {}",
-                target.path.display(),
-                target.said,
-                target.serial,
-                target.pool
-            )
-        })
+        .map(|target| format!("{} ({}), {target}", target.path.display(), target.said))
         .collect::<Vec<_>>()
         .join("; ");
     let mut question = format!("Everything on {disks} will be overwritten to install {hostname}.");
@@ -651,9 +637,11 @@ mod tests {
         // line, the end of input, a name of another machine. Oracle: the
         // question asked, and what was refused.
         let target = atomos_installer::install::Target {
-            pool: "data".to_owned(),
-            member: 1,
-            partition: atomos_image::gpt::Guid::from_bytes([1; 16]),
+            role: atomos_settings::Role::BootAndMember(atomos_installer::install::Member {
+                pool: "data".to_owned(),
+                number: 1,
+                partition: atomos_image::gpt::Guid::from_bytes([1; 16]),
+            }),
             serial: "S3Z8NB0KA12345".to_owned(),
             identification: atomos_installer::serial::Identification::BySerial,
             path: std::path::PathBuf::from("/dev/sdx"),
@@ -683,7 +671,8 @@ mod tests {
             assert_eq!(
                 asked.borrow().as_str(),
                 "Everything on /dev/sdx (a test's, 64.0 GiB, not removable), the disk \
-                 S3Z8NB0KA12345 of the pool data will be overwritten to install gw."
+                 S3Z8NB0KA12345 of the boot set and of the pool data will be overwritten to \
+                 install gw."
             );
             match said {
                 Ok(()) => assert!(confirms, "{typed:?} confirmed it"),
@@ -804,18 +793,27 @@ mod tests {
         // with every serial shown of it; a disk its serial identifies is
         // said as before. The oracle is the specification's wording.
         use atomos_installer::serial::Identification;
-        let target = |member: u32, identification| atomos_installer::install::Target {
-            pool: "data".to_owned(),
-            member,
-            partition: atomos_image::gpt::Guid::from_bytes([0; 16]),
-            serial: format!("S{member}"),
+        let target = |number: u32, identification| atomos_installer::install::Target {
+            role: {
+                let member = atomos_installer::install::Member {
+                    pool: "data".to_owned(),
+                    number,
+                    partition: atomos_image::gpt::Guid::from_bytes([0; 16]),
+                };
+                if number == 1 {
+                    atomos_settings::Role::BootAndMember(member)
+                } else {
+                    atomos_settings::Role::Member(member)
+                }
+            },
+            serial: format!("S{number}"),
             identification,
-            path: std::path::PathBuf::from(format!("/dev/vd{member}")),
+            path: std::path::PathBuf::from(format!("/dev/vd{number}")),
             bytes: 1 << 30,
             sector: atomos_image::sector::Size::Bytes512,
             device: true,
-            numbers: (254, 16 * member),
-            said: format!("vd{member}: 1.0 GiB, not removable"),
+            numbers: (254, 16 * number),
+            said: format!("vd{number}: 1.0 GiB, not removable"),
         };
         let targets = [
             target(1, Identification::BySerial),
@@ -832,10 +830,10 @@ mod tests {
         ];
         assert_eq!(
             super::overwritten("box", &targets),
-            "Everything on /dev/vd1 (vd1: 1.0 GiB, not removable), the disk S1 of the pool data; \
-             /dev/vd2 (vd2: 1.0 GiB, not removable), the disk S2 of the pool data; /dev/vd3 (vd3: \
-             1.0 GiB, not removable), the disk S3 of the pool data will be overwritten to install \
-             box. No serial identifies /dev/vd2: it is the disk S2 only as --disk names it. No \
+            "Everything on /dev/vd1 (vd1: 1.0 GiB, not removable), the disk S1 of the boot set and \
+             of the pool data; /dev/vd2 (vd2: 1.0 GiB, not removable), the disk S2 of the pool \
+             data; /dev/vd3 (vd3: 1.0 GiB, not removable), the disk S3 of the pool data will be \
+             overwritten to install box. No serial identifies /dev/vd2: it is the disk S2 only as --disk names it. No \
              serial identifies /dev/vd3 as the disk S3: it is that disk only as --disk names it, \
              and its USB bridge shows the serial B; udev names it ata-M_X in /dev/disk/by-id."
         );
@@ -939,7 +937,7 @@ mod tests {
         .expect("a project");
         std::fs::write(
             at.join("gw.atomos.yaml"),
-            "users:\n  - name: nick\n    service: false\n",
+            "boot:\n  disks: 1\nusers:\n  - name: nick\n    service: false\n",
         )
         .expect("a machine");
         atomos_config::recommended::write(at).expect("its choices written");
@@ -975,16 +973,18 @@ mod tests {
         ),
         (
             "gw.atomos.yaml",
-            "pools:\n  - name: data\n    disks: 1\n    datasets:\n      \
-             - name: srv\n        path: /srv\n",
+            "boot:\n  disks: 1\npools:\n  - name: data\n    disks: 1\n    datasets:\n      \
+             - name: srv\n        path: /srv\nacknowledge:\n  - warning: single-disk-machine\n    \
+             digest: 3cde5c7336e674cac79d6e668357cf272a1a7f1659e48024d3dba95a40fe973f\n    \
+             because: a test's machine, whose one disk is thrown away with it\n",
         ),
         (
             "gw.settings.yaml",
-            "hostname: gw\npools:\n  - pool: data\n    disks: [S1]\n",
+            "hostname: gw\nboot: [S1]\npools:\n  - pool: data\n    disks: [S1]\n",
         ),
         (
             "laptop.atomos.yaml",
-            "users:\n  - name: nick\n    service: false\n",
+            "boot:\n  disks: 1\nusers:\n  - name: nick\n    service: false\n",
         ),
         ("laptop.settings.yaml", "hostname: laptop\n"),
     ];
@@ -1108,7 +1108,7 @@ mod tests {
         .expect("written");
         std::fs::write(
             at.join("gw.settings.yaml"),
-            "hostname: gw\npools:\n  - pool: data\n    disks: [S1, S2]\n",
+            "hostname: gw\nboot: [S1, S2]\npools:\n  - pool: data\n    disks: [S1, S2]\n",
         )
         .expect("written");
         atomos_config::recommended::write(at).expect("its choices written");
@@ -1256,8 +1256,9 @@ mod tests {
         for (second, refusal) in refusals {
             let why = installed(&second).expect_err("refused");
             assert!(
-                why.starts_with(&format!("the disk S2 of the pool data: {refusal}"))
-                    && why.contains("nothing has been written"),
+                why.starts_with(&format!(
+                    "the disk S2 of the boot set and of the pool data: {refusal}"
+                )) && why.contains("nothing has been written"),
                 "{why}"
             );
             assert_eq!(
@@ -1276,8 +1277,8 @@ mod tests {
             let why = installed(second).expect_err("named twice");
             assert!(
                 why.starts_with(&format!(
-                    "{} is the disk {} is, named for both S1 and S2: a disk is one member of one \
-                     pool",
+                    "{} is the disk {} is, named both S1 and S2: name each disk once, by its one \
+                     serial",
                     second.display(),
                     first.display()
                 )),

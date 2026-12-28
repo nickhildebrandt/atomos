@@ -53,7 +53,10 @@
 //! - [`redundancy`]: how many of its disks a pool survives by the standard,
 //!   for its members' medium and count, and the layout that keeps a number
 //!   -- the one table `validate`, the installation's plan and the pools'
-//!   creation read.
+//!   creation read;
+//! - [`roles`]: what each disk carries by its role -- the boot region on
+//!   the one to three disks of the boot set alone, a pool's member after it
+//!   or alone -- and how large each member is made.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -87,6 +90,7 @@ pub mod memory;
 pub mod parts;
 pub mod redundancy;
 pub mod requirements;
+pub mod roles;
 pub mod serial;
 pub mod signatures;
 pub mod smbios;
@@ -95,3 +99,11 @@ pub mod throttling;
 pub mod transport;
 pub mod uevent;
 pub mod vulnerability;
+
+/// The finding a copy of the boot region on a disk anybody can take out
+/// raises, which only a configuration's acknowledgement admits (the storage
+/// design's §3.4; [`roles`]): a disk of the boot set that carries a member
+/// of a pool whose configuration says `external: true`, the machine
+/// starting from it by design. A disk of the boot set alone is never one
+/// -- the installer refuses it, acknowledged or not.
+pub const EXTERNAL_BOOT: &str = "boot-on-an-external-disk";

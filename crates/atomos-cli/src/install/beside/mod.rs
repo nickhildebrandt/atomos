@@ -211,7 +211,7 @@ pub(super) fn prepared(
     let (selected, machine) = crate::machine::installed(settings_at, name)?;
     let (config, _) = reading::assembled(project, name)?;
     super::sealed_by_setup_alone(name, &config)?;
-    poolless(&config, at)?;
+    on_one_disk(&config, at)?;
     // Admitted as every disk is, under the policy of a disk shared with
     // the systems on it: every fact of it the opened device's, by its
     // numbers -- a link in /dev/disk/by-id is named for a serial, not for
@@ -714,16 +714,30 @@ fn within(
     }
 }
 
-/// A configuration with a pool is installed on disks of its own: the pool's
-/// members are whole partitions the machine creates it on (Q-370), and a
-/// disk shared with another system has none to give.
-fn poolless(config: &atomos_config::schema::Config, at: &Path) -> Result<(), Error> {
+/// A configuration installed beside another system is one disk's, the
+/// other system's: no pool -- whose members are whole partitions the
+/// machine creates it on (Q-370), and a disk shared with another system has
+/// none to give -- and a boot set of that one disk, `boot.disks: 1` (Q-508):
+/// an image that says its boot region is on two or three disks would
+/// declare a set the machine does not have.
+fn on_one_disk(config: &atomos_config::schema::Config, at: &Path) -> Result<(), Error> {
     if let Some(pool) = config.pools.first() {
         anyhow::bail!(
             "the configuration declares the pool {}, whose members are disks of its own, and {} \
              holds another system: install the machine onto its pools' disks with --disk, or \
              beside the other system without a pool",
             pool.name.value,
+            at.display()
+        );
+    }
+    let level = config.boot_level();
+    if level != atomos_hardware::roles::Level::Single {
+        anyhow::bail!(
+            "the configuration's boot set is {} disks, {}, and beside another system the \
+             machine starts from {} alone: write `boot:` with `disks: 1` in it, acknowledged, or \
+             install the machine onto disks of its own with --disk",
+            level.disks(),
+            level.said(),
             at.display()
         );
     }
@@ -1047,8 +1061,8 @@ pub(crate) mod tests {
     /// largest, as the test knows every file there.
     const WHOLE: u32 = u32::MAX;
 
-    /// A project of the machine `laptop`, its configuration `configured`,
-    /// its settings naming it, in `at`.
+    /// A project of the machine `laptop`, its configuration `configured`
+    /// after a boot set of one disk, its settings naming it, in `at`.
     fn laptop(at: &Path, configured: &str) -> (reading::Place, PathBuf) {
         std::fs::write(
             at.join("atomos.project.yaml"),
@@ -1056,7 +1070,12 @@ pub(crate) mod tests {
              - name: laptop\n    instances: one\n",
         )
         .expect("a project");
-        std::fs::write(at.join("laptop.atomos.yaml"), configured).expect("a machine");
+        // Beside another system, the machine is that one disk (Q-508).
+        std::fs::write(
+            at.join("laptop.atomos.yaml"),
+            format!("boot:\n  disks: 1\n{configured}"),
+        )
+        .expect("a machine");
         atomos_config::recommended::write(at).expect("its choices written");
         let settings = at.join("laptop.settings.yaml");
         std::fs::write(&settings, "hostname: laptop\n").expect("settings");
@@ -2248,6 +2267,48 @@ pub(crate) mod tests {
             "{}",
             atomos_error::said(undone.as_ref())
         );
+    }
+
+    #[test]
+    fn a_boot_set_of_more_than_the_one_disk_is_refused_beside_another_system() {
+        // Q-508: beside another system the machine is that one disk, and an
+        // image of the standard's two boot disks would declare a set it does
+        // not have. Technique: the partition of levels past one; oracle:
+        // the refusal's words.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
+        let disk = directory.path().join("disk.raw");
+        a_disk_beside_another_system(&disk, &[], "Basic data partition");
+        for (written, said) in [
+            ("", "2 disks, mirrored boot"),
+            ("boot:\n  disks: 3\n", "3 disks, three-way mirrored boot"),
+        ] {
+            std::fs::write(
+                directory.path().join("laptop.atomos.yaml"),
+                format!("{written}users:\n  - name: nick\n    service: false\n"),
+            )
+            .expect("a machine");
+            atomos_config::recommended::write(directory.path()).expect("its choices written");
+            let refused = format!(
+                "{:#}",
+                prepared(
+                    &place,
+                    &asked(&settings),
+                    (&disk, None),
+                    (true, &no_firmware())
+                )
+                .expect_err("refused")
+            );
+            assert!(
+                refused.starts_with(&format!(
+                    "the configuration's boot set is {said}, and beside another system"
+                )),
+                "{refused}"
+            );
+        }
     }
 
     #[test]

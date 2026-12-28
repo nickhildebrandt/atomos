@@ -74,10 +74,12 @@ fn disk_in(
     let layout = Layout {
         sector,
         guid: guid(0),
-        esp: guid(1),
-        uki,
-        beside,
-        system: None,
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki,
+            beside,
+            system: None,
+        }),
         data: vec![Data {
             name: "data".to_owned(),
             bytes: 64 << 20,
@@ -230,15 +232,17 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
     let mut layout = Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &first,
-        beside: &[],
-        system: Some(disk::System {
-            image: &image,
-            verity: &held.partition,
-            held: held.verity,
-            version: "20261209t0130z",
-            loader: b"MZ, systemd-boot",
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &first,
+            beside: &[],
+            system: Some(disk::System {
+                image: &image,
+                verity: &held.partition,
+                held: held.verity,
+                version: "20261209t0130z",
+                loader: b"MZ, systemd-boot",
+            }),
         }),
         data: Vec::new(),
         whole: None,
@@ -267,7 +271,9 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
     // Debian's -- above a counted one. The reason the writer gives the
     // version that runs boots to count before it puts an update in place
     // (`atomos_update::esp::Esp::ranked_below`).
-    layout.beside = &beside;
+    if let Some(boot) = layout.boot.as_mut() {
+        boot.beside = &beside;
+    }
     let two = read_back(&layout, "two.qcow2");
     assert!(differs(&two.uki, &first).is_none());
     let started = two.started.expect("started by systemd-boot");
@@ -281,7 +287,9 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
         path: "EFI/Linux/atomos_20261210t0800z+0-3.EFI",
         contents: &newer,
     }];
-    layout.beside = &spent;
+    if let Some(boot) = layout.boot.as_mut() {
+        boot.beside = &spent;
+    }
     let three = read_back(&layout, "three.qcow2");
     assert!(
         differs(&three.uki, &first).is_none(),
@@ -297,7 +305,9 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
         path: "EFI/Linux/atomos_20261210t0800z.efi",
         contents: &newer,
     }];
-    layout.beside = &blessed;
+    if let Some(boot) = layout.boot.as_mut() {
+        boot.beside = &blessed;
+    }
     let four = read_back(&layout, "four.qcow2");
     assert_eq!(four.uki, newer);
     assert_eq!(
@@ -316,7 +326,10 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     let temporary = place("beside");
     let theirs = b"MZ, the other system's boot loader";
     let path = disk_file(temporary.path(), Format::Raw, theirs);
-    let (esp, sectors) = disk::place(&[], Size::Bytes512).esp;
+    let (esp, sectors) = disk::place(true, &[], Size::Bytes512)
+        .region
+        .expect("a disk of the boot set")
+        .esp;
     let file = File::options()
         .read(true)
         .write(true)
@@ -404,7 +417,10 @@ fn what_is_no_image_is_refused_by_what_it_lacks() {
 
     // A disk whose ESP holds no boot file.
     let raw = disk_file(at, Format::Raw, &uki());
-    let (esp, _) = disk::place(&[], Size::Bytes512).esp;
+    let (esp, _) = disk::place(true, &[], Size::Bytes512)
+        .region
+        .expect("a disk of the boot set")
+        .esp;
     let boot: [u8; 512] = peek(&raw, esp * 512);
     let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
     let tables =
@@ -489,7 +505,10 @@ fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
 
     // A root directory whose chain leads back to itself.
     let raw = disk_file(at, Format::Raw, &uki);
-    let (esp, _) = disk::place(&[], Size::Bytes512).esp;
+    let (esp, _) = disk::place(true, &[], Size::Bytes512)
+        .region
+        .expect("a disk of the boot set")
+        .esp;
     let boot: [u8; 512] = peek(&raw, esp * 512);
     let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
     let root = u32::from_le_bytes(boot[44..48].try_into().expect("four"));
@@ -672,7 +691,10 @@ fn a_volume_that_is_no_fat32_or_leads_past_itself_is_said_to_be() {
     // directory or of a table in the fields FAT16 has them in; of sectors and
     // clusters of sizes no volume has; a chain that leads past the volume; a
     // file longer than its clusters.
-    let (esp, _) = disk::place(&[], Size::Bytes512).esp;
+    let (esp, _) = disk::place(true, &[], Size::Bytes512)
+        .region
+        .expect("a disk of the boot set")
+        .esp;
     let boot_at = esp * 512;
     for (offset, bytes, why) in [
         (510, &[0u8, 0][..], "not FAT32"),
@@ -727,10 +749,12 @@ fn small_disk() -> &'static [u8] {
         let layout = Layout {
             sector: Size::Bytes512,
             guid: guid(0),
-            esp: guid(1),
-            uki: &uki,
-            beside: &[],
-            system: None,
+            boot: Some(disk::Boot {
+                esp: guid(1),
+                uki: &uki,
+                beside: &[],
+                system: None,
+            }),
             data: vec![Data {
                 name: "data".to_owned(),
                 bytes: 1 << 20,
@@ -1256,7 +1280,10 @@ fn on_a_shared_esp_of_4096_byte_sectors_the_entry_counts_in_them() {
         b"MZ, the other system's boot loader",
         &[],
     );
-    let (esp, sectors) = disk::place(&[], Size::Bytes4096).esp;
+    let (esp, sectors) = disk::place(true, &[], Size::Bytes4096)
+        .region
+        .expect("a disk of the boot set")
+        .esp;
     assert_eq!((esp, sectors), (256, 262_144));
     let file = File::options()
         .read(true)

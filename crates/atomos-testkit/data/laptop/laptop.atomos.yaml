@@ -1,5 +1,7 @@
 # The laptop a person uses, installed beside another system on its disk: on
-# no network, so nothing pushes it a version.
+# no network, so nothing pushes it a version. Its boot set of that one disk
+# the tests write beside this (`LAPTOP` in tests/qemu.rs), where a test of a
+# pool of its own takes the standard's two.
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: us  # the console's layout, for a passphrase typed at boot

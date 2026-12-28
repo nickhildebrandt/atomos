@@ -484,7 +484,7 @@ struct Desk {
 }
 
 /// The settings a [`Desk`]'s ESP holds.
-const DESK: &str = "pools:\n  - pool: data\n    disks: [LATE-1]\n";
+const DESK: &str = "boot: [LATE-1]\npools:\n  - pool: data\n    disks: [LATE-1]\n";
 
 impl Desk {
     fn new() -> Self {
@@ -718,6 +718,46 @@ fn a_disk_of_another_machine_is_said_as_why_no_boot_entry_was_written_whatever_t
     );
 }
 
+/// What the installation of `declared` says, refusing the settings `text`
+/// before any disk is looked for, with `root` as its machine's tree.
+fn refused_before_a_disk(root: &Path, declared: &Declared, text: &str) -> String {
+    let mut front = Counting {
+        root: root.to_path_buf(),
+        staged: root.join("staged"),
+        late: None,
+        waited: Vec::new(),
+        found: Vec::new(),
+        confirmed: Vec::new(),
+    };
+    let said = admitted(
+        declared,
+        Settings {
+            at: Path::new("/efi/settings.yml"),
+            text,
+        },
+        (
+            &Here {
+                root,
+                processor: processor(),
+                efivars: Path::new("/nowhere"),
+                mounts: Path::new("/nowhere"),
+            },
+            Disks {
+                named: &BTreeMap::new(),
+                files: None,
+                another: false,
+                reader: crate::serial::Reader::Nobody,
+            },
+        ),
+        &mut front,
+        &atomos_output::Output::new(false),
+    )
+    .map(|_: Admitted| ())
+    .expect_err("refused");
+    assert!(front.found.is_empty(), "no disk looked for");
+    atomos_error::said(&said)
+}
+
 #[test]
 fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() {
     // Requirement: the settings name this image's machine as it is named,
@@ -728,43 +768,8 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
     // mount table unread, said as the boot entries' reason. Oracle:
     // `atomos_settings`' own rules and positions.
     let directory = tempfile::tempdir().expect("a directory");
-    let refused = |declared: &Declared, text: &str| {
-        let mut front = Counting {
-            root: directory.path().to_path_buf(),
-            staged: directory.path().join("staged"),
-            late: None,
-            waited: Vec::new(),
-            found: Vec::new(),
-            confirmed: Vec::new(),
-        };
-        let said = admitted(
-            declared,
-            Settings {
-                at: Path::new("/efi/settings.yml"),
-                text,
-            },
-            (
-                &Here {
-                    root: directory.path(),
-                    processor: processor(),
-                    efivars: Path::new("/nowhere"),
-                    mounts: Path::new("/nowhere"),
-                },
-                Disks {
-                    named: &BTreeMap::new(),
-                    files: None,
-                    another: false,
-                    reader: crate::serial::Reader::Nobody,
-                },
-            ),
-            &mut front,
-            &atomos_output::Output::new(false),
-        )
-        .map(|_: Admitted| ())
-        .expect_err("refused");
-        assert!(front.found.is_empty(), "no disk looked for");
-        atomos_error::said(&said)
-    };
+    let refused =
+        |declared: &Declared, text: &str| refused_before_a_disk(directory.path(), declared, text);
     let single = crate::declared::tests::declared("gw", Vec::new());
     // A vault its TPM opens, which nothing seals yet: refused before the
     // settings are read (decision 0258, roadmap M8.30).
@@ -806,6 +811,15 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
             "{unspelled}"
         );
     }
+    // A disk of the boot set alone is held to the same spelling.
+    let unspelled = refused(&single, "hostname: gw\nboot: [\"[vdb]\"]\n");
+    assert!(
+        unspelled.starts_with(
+            "/efi/settings.yml: the disk \"[vdb]\" of the boot set is named by no serial as udev \
+             spells one"
+        ),
+        "{unspelled}"
+    );
     let unnamed = refused(&single, "pools:\n  - pool: data\n    disks: [S1]\n");
     assert!(unnamed.contains("hostname is not written"), "{unnamed}");
     let class = Declared {
@@ -830,10 +844,13 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
         ..single
     };
     // A session's socket fits: the settings go on to their disks, which
-    // they name none of.
-    let no_pool = refused(&sessions, tagged);
+    // they name none of -- not even the boot set's.
+    let no_disk = refused(&sessions, tagged);
     assert!(
-        no_pool.starts_with("the settings put no pool on a disk"),
-        "{no_pool}"
+        no_disk.starts_with(
+            "the settings name 0 disk(s) in boot, and the image's boot set is 1 disk(s), a \
+             single boot disk"
+        ),
+        "{no_disk}"
     );
 }

@@ -62,9 +62,10 @@ $ atomos vault set dyndns-password --generate
 
 With every choice written, `atomos validate` says what the desks do not
 run: they are a class, many devices of one image, which runs no receiver of
-pushed versions; its finding is acknowledged at the end of its file.
+pushed versions; its finding is acknowledged as the first of its
+`acknowledge:` list, before its one disk's.
 
-At the end of `desk.atomos.yaml`:
+In place of the `acknowledge:` line of `desk.atomos.yaml`:
 
 ```yaml
 acknowledge:

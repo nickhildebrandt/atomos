@@ -20,6 +20,12 @@ and only there)
 > in every image, lays the disks out ([decision
 > 0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md), roadmap
 > M8.24, M19.31).
+>
+> Built 2026-12-28 (block bootset, roadmap M19.30, M19.31): the language's
+> `boot.disks`, the settings' `boot`, and the installer's layout by role --
+> an ESP on each disk of the boot set and on no other; [decision
+> 0061](0061-the-system-on-partitions-of-its-own.md)'s *What is built*
+> says what it lays.
 
 ## Context
 

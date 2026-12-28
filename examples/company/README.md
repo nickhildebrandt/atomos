@@ -72,9 +72,10 @@ acknowledge:
 ```
 
 The laptops are a class, many devices of one image, which runs no receiver
-of pushed versions; its finding is acknowledged at the end of its file.
+of pushed versions; its finding is acknowledged as the first of its
+`acknowledge:` list, before its one disk's.
 
-At the end of `laptop.atomos.yaml`:
+In place of the `acknowledge:` line of `laptop.atomos.yaml`:
 
 ```yaml
 acknowledge:
