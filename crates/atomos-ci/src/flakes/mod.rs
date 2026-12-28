@@ -1659,6 +1659,7 @@ fn kept_for_rerun(run: &Path, setting: &Setting<'_>, failures: &[Failure]) -> Re
             environment: set,
             built: BTreeMap::new(),
             target: Target::of(&of.target),
+            features: Vec::new(),
         };
         starts.push_str(&start.line());
         starts.push('\n');

@@ -731,6 +731,7 @@ mod tests {
             environment: std::collections::BTreeMap::from([("A".to_owned(), "b".to_owned())]),
             built: std::collections::BTreeMap::new(),
             target: None,
+            features: Vec::new(),
         };
         let said = entered(
             &start,
@@ -771,6 +772,7 @@ mod tests {
             environment: std::collections::BTreeMap::new(),
             built: std::collections::BTreeMap::new(),
             target: None,
+            features: Vec::new(),
         };
         let left = left_out(&start, &own, Some(&tests), ("answers", 6)).expect("left out");
         assert_eq!(left.arguments, ["--nocapture", "--skip", "binds"]);

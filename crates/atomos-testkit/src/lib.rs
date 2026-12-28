@@ -247,6 +247,7 @@ pub mod screen;
 pub mod secure_boot;
 pub mod served;
 pub mod shallow;
+pub mod sharing;
 pub mod silent;
 pub mod simulation;
 pub mod sockets;
