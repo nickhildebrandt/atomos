@@ -39,6 +39,7 @@ use atomos_dns::message::{
 use atomos_dns::name::Name;
 
 use super::dhcp;
+use super::hardware::Card;
 use super::layout::network_of;
 use super::starvation::SharedRunner;
 use super::{Address, Prober, Side, Stand, itself};
@@ -99,10 +100,6 @@ const INTO_THE_FLOOD: Duration = Duration::from_secs(1);
 /// flood, and the other device's announcements, which end three seconds
 /// after the lead, and three seconds more.
 const HEARD_FOR_FLOOD: Duration = Duration::from_secs(7);
-
-/// The hardware address of the other device beside a flood: locally
-/// administered, the prober's own.
-const ANOTHER: &str = "02:00:00:00:7e:01";
 
 /// What a reflection is of: the reflector's two protocols.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -979,7 +976,7 @@ impl Prober {
 }
 
 /// Another device beside the prober's own on `side`'s wire -- a card
-/// of [`ANOTHER`]'s in a namespace of its own -- addressed as a device
+/// of [`Card::Another`]'s in a namespace of its own -- addressed as a device
 /// on the network is: leased, where the machine hands addresses out
 /// there, or given the next address below the prober's own, `own`,
 /// that is not the machine's, `machine`. The device, and its address.
@@ -989,7 +986,7 @@ fn another_device(
     runner: SharedRunner<'_>,
 ) -> Result<(dhcp::Client, Ipv4Addr), String> {
     let asking: dhcp::Runner<'_> = runner;
-    let (client, made) = dhcp::client(&side.namespace, ANOTHER, asking);
+    let (client, made) = dhcp::client(&side.namespace, &Card::Another.written(), asking);
     let addressed = made.and_then(|()| match (side.stand, side.network.address) {
         (Stand::Client, _) => dhcp::leased(&client, "reflected", asking),
         (Stand::Beside { .. }, Address::Static { prefix, .. }) => {
