@@ -101,7 +101,7 @@ How the rows are made:
 - `GetState` and `Subscribe` give the profile in force and the chosen one, the profiles offered, the holds with their applications and reasons (not their users, which ppd does not show either), `lowBattery`, what holds performance back (`lap-detected`, `high-operating-temperature`), the supply, and every setting of the row in force that did not read back as written.
 - `SetProfile` makes a choice. `HoldProfile` places a hold.
 - Anyone may read.
-- Only root and the user in front of the first seat may change the profile. That user is `ACTIVE_UID` of logind's `/run/systemd/seats/seat0`.
+- Only root and the user in front of a seat may change the profile. That user is `ACTIVE_UID` of logind's record of the seat, `/run/systemd/seats/<seat>` (amended 2026-12-23: any seat, and the session judged).
   - This departs from ppd's polkit actions (`allow_active`), which judge the caller's session: here the caller's user is judged, so the same user's SSH session may change the profile too. A socket's peer credentials carry no session; the session is asked once the login daemon (M22.16) can say a process's.
 - A call that changes the policy ends its round: every later call, of any connection, is answered with the state the change made. The next round begins after the caller that made it, so no connection is starved.
 - A hold's application is one word of at most 255 bytes. Its reason is at most 256 bytes, and refused where it has a character that is not shown as itself or breaks the line, so that a reason shown to the person cannot pass for another program's:
@@ -260,6 +260,12 @@ places a process in its session (decision 0216 as amended on 2026-12-23).
   the profile while they sit in front -- as under power-profiles-daemon;
   within one user the manager is a hurdle, not a boundary (decision
   0216).
+- **Any seat, not only the first** (the coordinator's ruling on
+  2026-12-28): the Decision named the user in front of the first seat,
+  `ACTIVE_UID` of `seat0`; the person in front of any seat may change the
+  profile, the second seat's as the first's -- a person at the second
+  seat is as present as one at the first. The Decision's line reads "a
+  seat" since.
 - **Judged at each call that changes the profile** (`SetProfile`,
   `HoldProfile`), and when a connection past the 64 is taken: who is in
   front changes while a connection lasts. A connection holds its caller's
