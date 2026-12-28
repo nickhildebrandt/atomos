@@ -696,6 +696,11 @@ fn updates_asks_a_server_s_cluster_before_it_restarts_as_an_account_of_its_own()
 #[test]
 fn identity_writes_its_goldens() {
     built("description: The office's gateway\n").golden("identity", "identity/described");
+    // The office's file store, which greets a login as atomos does: its
+    // description, and no copy of its own over the greeting (roadmap
+    // M18.55). The gateway's own greeting replaces atomos's, and is in its
+    // files' golden (`the_office_gateway`).
+    built_example("office/files.atomos.yaml").golden("identity", "identity/office-files");
 }
 
 #[test]

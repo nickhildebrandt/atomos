@@ -264,6 +264,10 @@ mod host_key;
 // alone (roadmap M4.24).
 #[path = "qemu/ssh_algorithms.rs"]
 mod ssh_algorithms;
+// A login greeted by the project's own text where its copy replaces
+// atomos's (roadmap M18.55).
+#[path = "qemu/greeted.rs"]
+mod greeted;
 // `atomos test` from the command line: claims answered, files placed, the
 // vault copied (Q-144, Q-170, Q-185); and a machine dialling a provider the
 // test stands for, booted by itself and by `atomos test` (Q-157).
@@ -1187,33 +1191,57 @@ fn a_session_s_processes_live_in_logind_s_scope() {
 
 #[test]
 fn a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_before_it() {
-    // M4.148 (the owner, D-20261223-0745: no shell program ships): base-files'
-    // scripts of the message of the day are not unpacked, and with their
-    // directory gone Debian's pam_motd starts no shell at a login -- it runs
-    // `run-parts /etc/update-motd.d` through system() only where the
-    // directory is (pam 1.7.0-5, debian/patches/update-motd). An
-    // interactive login on a terminal is what a person sees: sshd shows
-    // what PAM's session modules said before the shell starts, and that is
-    // the static /etc/motd the image holds, from its first line -- a
-    // dynamic part, which pam_motd's first line in the SSH stack shows from
-    // /run/motd.dynamic, would come before it.
+    // M18.55: an SSH login is greeted by atomos -- the identity module's
+    // /etc/motd, the machine's name, its description where it has one, and
+    // the system's name and release -- in place of Debian's text. The
+    // oracle is what the build wrote of the machine, not the greeting
+    // itself: `IMAGE_ID` and `PRETTY_NAME` of its os-release and
+    // `PRETTY_HOSTNAME` of its machine-info, each read as a shell reads
+    // them. An interactive login on a terminal is what a person sees: the
+    // greeting is shown before the shell starts, from its first line --
+    // and, M4.148 (the owner, D-20261223-0745: no shell program ships),
+    // base-files' scripts of the message of the day are not unpacked, so
+    // no dynamic part comes before it. Which program of the login prints
+    // the greeting is not asked.
     let at = workspace();
     let (_machine, port, key) = a_machine_to_log_in_to(&at);
-    let (read, motd) = logged_in_as("root", port, &at.join("keys/ssh-root"), "cat /etc/motd");
-    assert!(read && !motd.trim().is_empty(), "no /etc/motd: {motd}");
-    let greeting = acceptance::login::greeted("ada", port, &key, &motd);
-    assert!(
-        greeting.starts_with(&motd),
-        "ada's login on a terminal did not begin with /etc/motd:\n--- /etc/motd\n{motd}\n--- \
-         shown\n{greeting}"
+    let root = at.join("keys/ssh-root");
+    let (read, said) = logged_in_as(
+        "root",
+        port,
+        &root,
+        ". /usr/lib/os-release && printf '%s\\n%s\\n' \"$IMAGE_ID\" \"$PRETTY_NAME\" && \
+         PRETTY_HOSTNAME= && { [ ! -e /etc/machine-info ] || . /etc/machine-info; } && \
+         printf '%s\\n' \"$PRETTY_HOSTNAME\"",
     );
+    let fields: Vec<&str> = said.lines().collect();
+    let [machine, system, description] = fields[..] else {
+        panic!("the machine's statement was not read: {said}");
+    };
+    assert!(
+        read && !machine.is_empty() && system.starts_with("atomos "),
+        "{said}"
+    );
+    let expected = if description.is_empty() {
+        format!("Machine: {machine}\n System: {system}\n")
+    } else {
+        format!("    Machine: {machine}\nDescription: {description}\n     System: {system}\n")
+    };
+    // A person's login and root's: one greeting, from the first line.
+    for (account, key) in [("ada", &key), ("root", &root)] {
+        let greeting = acceptance::login::greeted(account, port, key, &expected);
+        assert!(
+            greeting.starts_with(&expected),
+            "{account}'s login on a terminal did not begin with the greeting the build \
+             wrote:\n--- expected\n{expected}\n--- shown\n{greeting}"
+        );
+    }
     // The trace pam_motd's shell leaves, after logins of root and ada:
     // Debian's patch writes /run/motd.dynamic.new and renames it to
     // /run/motd.dynamic only by that system() call, which it makes only
     // where /etc/update-motd.d is. None of the three is there: an empty
     // directory, which a filter of the files alone would leave, would have
     // started run-parts and left its output, empty, behind.
-    let root = at.join("keys/ssh-root");
     let (asked, traces) = logged_in_as(
         "root",
         port,
@@ -1224,27 +1252,6 @@ fn a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_b
     assert!(
         asked && traces.trim().is_empty(),
         "pam_motd's shell left its trace: {traces}"
-    );
-    // A console login reaches pam_motd by the same two lines as an SSH
-    // login: what is proven of the one holds of the other.
-    let (read, lines) = logged_in_as(
-        "root",
-        port,
-        &root,
-        "grep -h '^session.*pam_motd' /etc/pam.d/sshd; echo --; \
-         grep -h '^session.*pam_motd' /etc/pam.d/login",
-    );
-    // Each line's words, whatever the space between them.
-    let words = |stack: &str| -> Vec<Vec<String>> {
-        stack
-            .lines()
-            .map(|line| line.split_whitespace().map(str::to_owned).collect())
-            .collect()
-    };
-    let (sshd, login) = lines.split_once("--\n").unwrap_or_default();
-    assert!(
-        read && words(sshd).len() == 2 && words(sshd) == words(login),
-        "the SSH and the console stacks reach pam_motd differently:\n{lines}"
     );
 }
 
@@ -2047,18 +2054,20 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     let (said, passed) = atomos_test_told(&gateway, &at, &arguments, &[PASSPHRASE]);
     assert!(passed, "the claims did not all hold:\n{said}");
     // Not asked: the content and the mode of the file the gateway copies
-    // into /etc/motd, exactly. What it was copied from is in the project on
+    // into /etc/motd, exactly, and that the copy replaced atomos's greeting
+    // there (roadmap M18.55). What it was copied from is in the project on
     // the machine that built the image, and `atomos test` hands the prober
     // the sources of the operator's tests alone, never those of a `files:`
     // block -- until brief 01-filessources hands them to whoever judges the
     // claims, and this list is empty.
     let unasked = not_asked(&said);
     assert!(
-        said.contains("Not asked  2")
-            && unasked
-                .keys()
-                .map(String::as_str)
-                .eq(["files:content/etc/motd", "files:mode/etc/motd"])
+        said.contains("Not asked  3")
+            && unasked.keys().map(String::as_str).eq([
+                "files:content/etc/motd",
+                "files:mode/etc/motd",
+                "files:replaced/etc/motd"
+            ])
             && unasked.values().all(|row| row.contains(
                 "what the file was copied from is on the machine that built the image, which \
                      this is not, and the prober did not ask it"

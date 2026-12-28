@@ -851,6 +851,7 @@ locale: de_DE.UTF-8
 files:
   - from: ./motd
     to: /etc/motd
+    replaces_atomos: true  # the office's own greeting of an SSH login
 
 # Only the project's administrators who hold `full` on this machine act as
 # root here, through run0 (Q-364 as changed on 2026-12-23); no group grants

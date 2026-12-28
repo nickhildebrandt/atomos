@@ -1097,7 +1097,11 @@ fn files_do_not_fight_a_generated_file(
 /// claim about the machine (§7), and a claim about a file's contents or shape
 /// names the file. A copy over one would be a second answer in that file, and
 /// replacing it would leave the first block's claim checking a file the
-/// configuration chose to replace.
+/// configuration chose to replace. An operator's test is no answer: it
+/// writes nothing and checks the machine as built, the copy among it -- a
+/// project's own greeting in place of atomos's, and the test that it is
+/// there (roadmap M18.55; Q-099 as amended 2026-12-28, the coordinator's
+/// ruling).
 fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> Result<(), Error> {
     let replacing: Vec<&crate::schema::FileCopy> = config
         .files
@@ -1111,7 +1115,9 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
     for file in replacing {
         let to = file.to.value.as_str();
         let Some(claim) = claims.iter().find(|claim| {
-            !claim.origin.field.starts_with("files") && claim.check.file() == Some(to)
+            !claim.origin.field.starts_with("files")
+                && claim.origin.field.split('.').next() != Some("tests")
+                && claim.check.file() == Some(to)
         }) else {
             continue;
         };

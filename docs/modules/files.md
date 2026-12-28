@@ -19,7 +19,7 @@ that carries payload stops being readable at a glance. Each entry is one step.
 | `files[].group` | name | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is refused (Q-337) |
 | `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
 | `files[].dot_files` | boolean | none | with `recursive` | Whether names beginning with a dot come along. Required with `recursive: true`, refused without it |
-| `files[].replaces_atomos` | boolean | `false` | no | That this copy replaces a file atomos writes of its own accord — the one way past "one file, one writer", and only for one named file (Q-099). Refused where the hardening lives, over a file another block describes, with `recursive`, and where atomos writes nothing |
+| `files[].replaces_atomos` | boolean | `false` | no | That this copy replaces a file atomos writes of its own accord — the one way past "one file, one writer", and only for one named file (Q-099). Refused where the hardening lives, over a file another block describes -- the project's own `tests:` excepted, which check its copy (Q-099 as amended 2026-12-28) --, with `recursive`, and where atomos writes nothing |
 | `files[].security_documents` | list of paths | none | no | What the supplier of what this copy brings in says of it ([decision 0281](../decisions/0281-what-software-s-suppliers-and-tools-say-about-it.md), R3): its bill of materials and its statements on vulnerabilities, each a path resolved as `from` is and read by its content -- CycloneDX's JSON 1.4 to 1.7, or OpenVEX 0.2.0. Each named once. [Below](#a-suppliers-documents) |
 
 What a copy carries:
@@ -272,11 +272,17 @@ finds, each said once whatever meets whatever.
 A copy onto any other file a module writes is stopped by the build: one file has
 one writer (§11c), and the build names both. **Unless the copy says so**, where
 it names the file: `replaces_atomos: true` lets one copy replace one file atomos
-writes of its own accord — `/etc/apt/sources.list`, say — and the build prints
-it with its decisions, every time. It is the configuration's to say and never a
-command line's; it is refused for a file another block of the configuration
-describes (two answers in one file), for a tree, where the hardening lives, and
-where atomos writes nothing (a field claiming what is not so).
+writes of its own accord — `/etc/apt/sources.list`, say, or `/etc/motd`, the
+greeting of an SSH login the [identity](identity.md) module writes — and the
+build prints it with its decisions, every time. It is the configuration's to
+say and never a command line's; it is refused for a file another block of the
+configuration describes (two answers in one file), for a tree, where the
+hardening lives, and where atomos writes nothing (a field claiming what is not
+so). The project's own tests are no such block: a test under `tests:` that
+reads the replaced file checks the project's copy and writes nothing, so it is
+no second answer in the file, and the copy stands beside it -- the reference
+project's `motd-greets` reads its own greeting so (the coordinator's ruling
+of 2026-12-28 on Q-099).
 
 ```yaml
 # gw01.atomos.yaml
@@ -361,15 +367,16 @@ everybody's on disk (`chmod 0644`) says that it is.
 The minimum: one file, root's, with Git's mode: `0644`.
 
 ```yaml
-# gw01.atomos.yaml
+# workstation.atomos.yaml
 files:
-  - from: ./motd
-    to: /etc/motd
+  - from: ./vimrc.local
+    to: /etc/vim/vimrc.local
 ```
 
-A small web host: a banner, a configuration file the web server's group may
-read and nobody else, and a site copied whole, without its dot files, owned by
-the account that deploys it:
+A small web host: a greeting of its own in place of atomos's, a
+configuration file the web server's group may read and nobody else, and a
+site copied whole, without its dot files, owned by the account that deploys
+it:
 
 ```yaml
 # web.atomos.yaml
@@ -381,6 +388,7 @@ files:
   - from: ./motd
     to: /etc/motd
     mode: "0644"
+    replaces_atomos: true
   - from: ./site.conf
     to: /etc/site/site.conf
     mode: "0640"

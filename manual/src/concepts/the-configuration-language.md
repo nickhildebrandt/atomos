@@ -376,9 +376,9 @@ last.
 
 ```text
 error[value-refused]: networks.pppoe.password: a value where a vault reference belongs
-  --> ./gw01.atomos.yaml:55:17
+  --> ./gw01.atomos.yaml:56:17
    |
-55 |       password: ********
+56 |       password: ********
    |                 ^^^^^^^^
    = expected: vault:<entry>, such as vault:wifi-passphrase
    = found:    a value, not repeated here: written in this place, it is the secret itself
