@@ -22,7 +22,7 @@ fn checks() -> Vec<(&'static str, &'static Check)> {
         .map(|entry| {
             (
                 entry.id,
-                entry.check.expect("a runtime entry has its check"),
+                entry.check().expect("a runtime entry has its check"),
             )
         })
         .collect()
@@ -39,7 +39,7 @@ fn every_runtime_entry_is_an_operational_check_of_an_item_of_a_category() {
         assert_eq!(entry.kind, Kind::Operational, "{}", entry.id);
         assert_eq!(entry.known, Known::Operation, "{}", entry.id);
         assert_eq!(entry.impact, None, "{}", entry.id);
-        let check = entry.check.expect("a check");
+        let check = entry.check().expect("a check");
         let category = check.item.split('.').next().expect("a first part");
         assert!(
             Category::from_str(category).is_ok(),
@@ -468,7 +468,7 @@ fn a_pool_s_room_is_one_row_the_status_judges_by_and_the_watch_reads() {
     assert_eq!(room.judge(Exact::decimal(9, 1)), Verdict::Fault);
     assert_eq!(room.judge(Exact::whole(1)), Verdict::Fault);
     assert!(room.source.contains("measurement 0203"), "{}", room.source);
-    let check = super::entries::POOL_ROOM.check.expect("a check");
+    let check = super::entries::POOL_ROOM.check().expect("a check");
     assert!(matches!(check.rule, Rule::Bounds(by) if std::ptr::eq(by, room)));
     assert_eq!(check.evaluator, "pool_room");
     assert_eq!(
@@ -554,14 +554,17 @@ fn a_row_is_judged_by_a_check_and_may_be_read_by_a_crate_besides() {
     assert_eq!(&checked | &read, named);
 }
 
-/// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle: specification.
+/// Verifies: REQ-OBSERVE-369. Technique: partition. Oracle: specification.
 #[test]
-fn an_entry_s_explanation_is_its_check_s() {
-    // `Entry::explanation` is the check's for a runtime entry, and none for
-    // an entry without a check.
+fn an_entry_s_check_is_its_explanation_s_and_a_written_entry_has_none() {
+    // Partition of the explanation: a runtime entry's is its check, which
+    // `Entry::check` gives; one written for a finding a command raises has
+    // no check.
     for entry in ENTRIES {
-        let check = entry.check.expect("a check");
-        assert_eq!(entry.explanation(), Some(check.explanation));
+        let crate::Explanation::Check(check) = entry.explanation else {
+            panic!("{} is explained by its check", entry.id);
+        };
+        assert_eq!(entry.check(), Some(check));
     }
     let built = crate::Entry {
         id: "some-finding",
@@ -571,11 +574,15 @@ fn an_entry_s_explanation_is_its_check_s() {
         subject: None,
         title: "A finding",
         impact: None,
-        check: None,
+        explanation: crate::Explanation::Written(&crate::Written {
+            says: "It says something.",
+            matters: "It matters.",
+            example: None,
+            remedy: "Mend it.",
+        }),
         message_id: None,
-        logged: None,
     };
-    assert_eq!(built.explanation(), None);
+    assert_eq!(built.check(), None);
 }
 
 /// A row as a test makes one: a bound of each verdict where given.
@@ -671,7 +678,7 @@ fn no_text_of_what_to_do_names_a_tool_that_changes_the_machine_by_hand() {
 
 /// The states `entry`'s check judges by.
 fn states_of(entry: &'static crate::Entry) -> &'static super::States {
-    match entry.check.map(|check| &check.rule) {
+    match entry.check().map(|check| &check.rule) {
         Some(Rule::States(states)) => states,
         _ => panic!("{} judges by states", entry.id),
     }

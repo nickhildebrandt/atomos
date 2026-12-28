@@ -794,7 +794,7 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
         "{journal:?}"
     );
     assert_eq!(
-        SECRET_STORE_LOST.logged.map(|logged| logged.remedy),
+        SECRET_STORE_LOST.logged().map(|logged| logged.remedy),
         Some(
             "Put the store back from the person's backups, the file secrets beside its key in \
              the provider's directory, and log in again."

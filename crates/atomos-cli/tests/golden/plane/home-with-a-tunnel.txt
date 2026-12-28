@@ -29,3 +29,4 @@ error[choice-not-written]: ./laptop-b.atomos.yaml: `updates.reachable_from` is n
   = or run, once the assistant is built (M3.61):
       atomos machine set laptop-b updates.reachable_from=[]
 error: refused: 3 refusals above, each of them to mend
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/choice-not-written.html
