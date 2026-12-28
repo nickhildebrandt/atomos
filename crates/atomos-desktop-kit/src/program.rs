@@ -8,9 +8,11 @@
 
 use std::ops::ControlFlow;
 use std::path::Path;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_journal::notify::{Supervisor, Watch};
 use atomos_namespace::ReverseDomainName;
 
 use crate::application::{self, Application};
@@ -747,6 +749,169 @@ pub fn ends_idle_as_a_service(application: &impl IsA<gio::Application>, idle: Du
     });
 }
 
+/// Tells `supervisor` the program is alive at every half of its watchdog's
+/// time ([`Watch::beat`], D-20261224-1434-20), by a timer of the main loop of
+/// `context`: a loop that stands still, caught in a handler, never turns to
+/// it, falls silent, and systemd takes the program for hung and starts it
+/// again. A whole half with nothing done rests the watch as every watched
+/// loop of the desktop rests (`Watch::until`, REQ-OBSERVE-392): the timer
+/// ends, and nothing wakes the program for systemd; a person's input to
+/// any of its windows, or [`Beating::woke`], watches it again before the
+/// work (`Watch::woken`). The beat, armed, or none where nothing watches.
+/// The one form for every GTK program of atomos's that runs as a service:
+/// the shell's parts, the login screen.
+pub fn beating(
+    supervisor: impl Supervisor + Send + 'static,
+    context: &glib::MainContext,
+) -> Option<Beating> {
+    let watch = Watch::of(&supervisor, Instant::now());
+    watch.beat().filter(|beat| !beat.is_zero())?;
+    let beating = Beating(Arc::new(Mutex::new(Beat {
+        supervisor: Box::new(supervisor),
+        watch,
+        due: false,
+        heard: false,
+        timer: None,
+        context: context.clone(),
+    })));
+    beating.armed();
+    Some(beating)
+}
+
+/// A GTK program's watch ([`beating`]): told of the work it does.
+#[derive(Clone)]
+pub struct Beating(Arc<Mutex<Beat>>);
+
+impl std::fmt::Debug for Beating {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let beat = self.beat_kept();
+        formatter
+            .debug_struct("Beating")
+            .field("watch", &beat.watch)
+            .field("due", &beat.due)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What [`Beating`] keeps: systemd, its watch, whether work came since the
+/// last wake, whether the windows' input is heard, and the timer armed.
+struct Beat {
+    supervisor: Box<dyn Supervisor + Send>,
+    watch: Watch,
+    due: bool,
+    heard: bool,
+    timer: Option<glib::Source>,
+    context: glib::MainContext,
+}
+
+impl Beating {
+    /// What it keeps, held: the one lock, taken by the main loop's thread
+    /// alone, never poisoned by a panic there that would matter.
+    fn beat_kept(&self) -> MutexGuard<'_, Beat> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Work came, to be done now: watched again at once where the watch
+    /// rests, before the work; told at the next beat otherwise.
+    pub fn woke(&self) {
+        let resting = {
+            let mut beat = self.beat_kept();
+            beat.due = true;
+            beat.watch.resting()
+        };
+        if resting {
+            {
+                let mut beat = self.beat_kept();
+                let Beat {
+                    supervisor, watch, ..
+                } = &mut *beat;
+                watch.woken(supervisor.as_mut(), Instant::now(), true);
+                beat.due = false;
+            }
+            self.armed();
+        }
+    }
+
+    /// The timer armed for the next beat the watch asks (`Watch::until`),
+    /// none while it rests.
+    fn armed(&self) {
+        let mut beat = self.beat_kept();
+        if let Some(timer) = beat.timer.take() {
+            timer.destroy();
+        }
+        let now = Instant::now();
+        let until = {
+            let Beat {
+                supervisor, watch, ..
+            } = &mut *beat;
+            watch.until(supervisor.as_mut(), now, None)
+        };
+        let Some(until) = until else {
+            return;
+        };
+        let beating = self.clone();
+        let timer = glib::timeout_source_new(
+            until.saturating_duration_since(now),
+            None,
+            glib::Priority::DEFAULT,
+            move || {
+                beating.beat();
+                glib::ControlFlow::Break
+            },
+        );
+        timer.attach(Some(&beat.context));
+        beat.timer = Some(timer);
+    }
+
+    /// The timer's wake: the windows' input heard once GTK runs, the watch
+    /// told what came since the last wake, and the next beat armed.
+    fn beat(&self) {
+        self.heard();
+        {
+            let mut beat = self.beat_kept();
+            beat.timer = None;
+            let due = std::mem::take(&mut beat.due);
+            let Beat {
+                supervisor, watch, ..
+            } = &mut *beat;
+            watch.woken(supervisor.as_mut(), Instant::now(), due);
+        }
+        self.armed();
+    }
+
+    /// Every window's input, now and as windows come, heard as work
+    /// ([`Self::woke`]): from the first beat after GTK started, once.
+    fn heard(&self) {
+        if self.beat_kept().heard || !gtk::is_initialized_main_thread() {
+            return;
+        }
+        self.beat_kept().heard = true;
+        let toplevels = gtk::Window::toplevels();
+        let beating = self.clone();
+        let hear = move |window: &gtk::Window| {
+            let input = gtk::EventControllerLegacy::new();
+            input.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let beating = beating.clone();
+            input.connect_event(move |_, _| {
+                beating.woke();
+                glib::Propagation::Proceed
+            });
+            window.add_controller(input);
+        };
+        let windows = |list: &gio::ListModel, from: u32, count: u32| {
+            (from..from.saturating_add(count))
+                .filter_map(|at| list.item(at).and_downcast::<gtk::Window>())
+                .collect::<Vec<_>>()
+        };
+        windows(&toplevels, 0, toplevels.n_items())
+            .iter()
+            .for_each(&hear);
+        toplevels.connect_items_changed(move |list, from, _, added| {
+            windows(list, from, added).iter().for_each(&hear);
+        });
+    }
+}
+
 /// Makes `application` a process apart: one that registers no name on the
 /// bus, so that no launcher reaches it and a later launch does not either
 /// (`G_APPLICATION_NON_UNIQUE`). For a launch whose command line asks work
@@ -829,5 +994,73 @@ pub fn styled(program: &Program) {
             &provider,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::net::UnixDatagram;
+
+    use atomos_journal::notify::Systemd;
+
+    use super::beating;
+
+    /// The datagrams `heard` holds.
+    fn told(heard: &UnixDatagram) -> Vec<String> {
+        let mut said = [0_u8; 64];
+        let mut told = Vec::new();
+        while let Ok(length) = heard.recv(&mut said) {
+            told.push(String::from_utf8_lossy(&said[..length]).into_owned());
+        }
+        told
+    }
+
+    /// Requirement: D-20261224-1434-20 item 1 and REQ-OBSERVE-392 -- a GTK
+    /// program of atomos's that runs as a service, watched as every service
+    /// of atomos's own that runs until it is stopped, tells systemd it is
+    /// alive from its main loop at every beat while it works, and rests
+    /// once a whole beat brought no work: told the watchdog's time again as
+    /// work comes. Technique: systemd's notification socket bound by the
+    /// test, a watchdog of two milliseconds, the loop turned with work at
+    /// every turn until three beats were told, then without until it
+    /// rested, then woken; and none watching. Oracle:
+    /// `sd_watchdog_enabled(3)` -- told every half of the watchdog's time
+    /// -- `sd_notify(3)`, a datagram `WATCHDOG=1` on the socket, and
+    /// systemd 257's `WATCHDOG_USEC=` (`atomos_journal::notify::Watch`).
+    #[test]
+    fn a_program_is_alive_at_every_beat_of_its_main_loop_and_rests_without_work() {
+        let place = atomos_testkit::shallow::directory("beating").expect("a directory");
+        let notify = place.path().join("notify");
+        let heard = UnixDatagram::bind(&notify).expect("systemd's socket");
+        heard.set_nonblocking(true).expect("read without waiting");
+        let context = glib::MainContext::new();
+        let started = std::time::Instant::now();
+        let watched = beating(
+            Systemd {
+                socket: Some(notify.display().to_string()),
+                watchdog: Some(std::time::Duration::from_millis(2)),
+            },
+            &context,
+        )
+        .expect("watched");
+        let mut said = Vec::new();
+        while said.iter().filter(|told| *told == "WATCHDOG=1").count() < 3 {
+            watched.woke();
+            context.iteration(true);
+            said.extend(told(&heard));
+        }
+        assert!(started.elapsed() >= std::time::Duration::from_millis(3));
+        assert!(said.iter().all(|told| told == "WATCHDOG=1"), "{said:?}");
+        let mut rested = Vec::new();
+        while !rested.iter().any(|told| told == "WATCHDOG_USEC=0") {
+            context.iteration(true);
+            rested.extend(told(&heard));
+        }
+        assert_eq!(rested.last().map(String::as_str), Some("WATCHDOG_USEC=0"));
+        // At rest nothing is armed: no turn of the loop is waited for.
+        assert!(!context.iteration(false));
+        watched.woke();
+        assert_eq!(told(&heard), ["WATCHDOG_USEC=2000"]);
+        assert!(beating(Systemd::default(), &context).is_none());
     }
 }

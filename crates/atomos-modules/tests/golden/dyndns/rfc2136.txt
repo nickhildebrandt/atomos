@@ -26,6 +26,8 @@ Slice=base-agent.slice
 OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-dyndns
 Restart=on-failure
+RestartMode=debug
+WatchdogSec=2min
 DynamicUser=yes
 LoadCredential=secret:/run/atomos-keyring/give
 

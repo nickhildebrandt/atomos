@@ -188,8 +188,12 @@ pub(super) fn early_giving(
 
 /// How the early unit answers on its socket: [`early::serve`], or a test's
 /// stand-in for it.
-pub(super) type Serving<'a> =
-    &'a dyn Fn(&UnixListener, early::Giving, &mut dyn Journal) -> Result<(), std::io::Error>;
+pub(super) type Serving<'a> = &'a dyn Fn(
+    &UnixListener,
+    early::Giving,
+    &mut dyn Journal,
+    &mut dyn Supervisor,
+) -> Result<(), std::io::Error>;
 
 /// Gives what `giving` holds on a socket at `socket`, said ready once it
 /// is there, by `serving`.
@@ -206,7 +210,7 @@ pub(super) fn early_given(
     } else {
         "READY=1\nSTATUS=The vault's unlock key is open, and held for the keyring"
     });
-    serving(&listener, giving, journal).map_err(Failure::Giving)
+    serving(&listener, giving, journal, systemd).map_err(Failure::Giving)
 }
 
 /// The unlock key `tpm` opens from the vault's seal, each place of the
@@ -273,7 +277,7 @@ mod tests {
         // for their units by the serving, a stand-in here that takes them.
         let socket = at.path().join("give");
         let offered = std::cell::Cell::new(0_usize);
-        let stand_in: super::Serving<'_> = &|_, giving, _| {
+        let stand_in: super::Serving<'_> = &|_, giving, _, _| {
             assert!(giving.key.is_some() && giving.unlock.is_some());
             offered.set(offered.get() + 1);
             Ok(())
@@ -363,7 +367,7 @@ mod tests {
         let (written, unlock, vault, _) = vault_and_credential(at.path(), "right");
         let none = tpm_opening(None);
         let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
-        let stand_in: super::Serving<'_> = &|_, _, _| panic!("offered");
+        let stand_in: super::Serving<'_> = &|_, _, _, _| panic!("offered");
         assert_eq!(
             early_unlocked(
                 (Way::Passphrase, true, &vault),
@@ -405,7 +409,7 @@ mod tests {
         let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
         let (none, measured) = (tpm_opening(None), tpm_measured_elsewhere());
         let stand_in: super::Serving<'_> =
-            &|_, _, _| panic!("nothing is offered where the vault did not open");
+            &|_, _, _, _| panic!("nothing is offered where the vault did not open");
         // Without an early key, the same ends -- but the cause is said as
         // the unlock key not held for the keyring, which says the vault's
         // alarm itself: no early key's datasets stay shut.
@@ -454,7 +458,7 @@ mod tests {
         // so as it is ready.
         let opened = tpm_opening(Some(installed(&written, &unlock)));
         let told = Told::default();
-        let held: super::Serving<'_> = &|_, giving, _| {
+        let held: super::Serving<'_> = &|_, giving, _, _| {
             assert!(giving.key.is_none() && giving.unlock.is_some());
             Ok(())
         };

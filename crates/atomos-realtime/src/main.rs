@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::Connection;
-use atomos_journal::notify::{Supervisor as _, Systemd};
+use atomos_journal::notify::Systemd;
 use atomos_peer::Roots;
 use atomos_realtime::canary::Watch;
 use atomos_realtime::command_line::COMMAND_LINE;
@@ -53,9 +53,12 @@ fn main() -> ExitCode {
     let served = Connection::open(&address, PATIENCE)
         .map_err(service::Error::from)
         .and_then(|mut connection| {
-            service::serve(&mut connection, &settings, journal, || {
-                Systemd::of_the_process().tell("READY=1");
-            })
+            service::serve(
+                &mut connection,
+                &settings,
+                journal,
+                &mut Systemd::of_the_process(),
+            )
         });
     match served {
         // The bus ended, as it does when the machine stops: systemd says

@@ -61,6 +61,7 @@ use atomos_journal::message::resolver_tls::{
     DNS_OVER_TLS_NO_VALID_CERTIFICATE, DNS_OVER_TLS_SERVING_AGAIN, DNS_OVER_TLS_THREADLESS,
     DNS_OVER_TLS_UNANSWERED,
 };
+use atomos_journal::notify::{Supervisor, Watch};
 use atomos_journal::{Journal, Priority};
 use atomos_secret::credential;
 use atomos_serving::accepting::{Accepted, Accepting, Listener};
@@ -1023,7 +1024,10 @@ fn answered(front: &Arc<Front>, stream: TcpStream) {
 /// ([`Accepting`]), each connection served under `front` on a thread of its
 /// own: until a socket accepts no more, which ends the service with a
 /// failure for systemd to start it again. A socket a failure paused accepts
-/// again at once when a connection is given back.
+/// again at once when a connection is given back. `supervisor`, systemd,
+/// is told the service is ready once every socket is on the loop, and that
+/// it is alive at each half of its watchdog's time, by the loop that
+/// accepts: each wait ends by the next beat (D-20261224-1434-20).
 ///
 /// # Errors
 ///
@@ -1031,7 +1035,11 @@ fn answered(front: &Arc<Front>, stream: TcpStream) {
 /// [`Unserved::Blocking`] where a socket cannot be made not to wait,
 /// [`Unserved::Loop`] where the loop fails, and [`Unserved::Ended`] once a
 /// socket accepts no more.
-pub fn serve(listeners: Vec<TcpListener>, front: &Arc<Front>) -> Result<(), Unserved> {
+pub fn serve(
+    listeners: Vec<TcpListener>,
+    front: &Arc<Front>,
+    supervisor: &mut (impl Supervisor + ?Sized),
+) -> Result<(), Unserved> {
     if listeners.is_empty() {
         return Err(Unserved::Unhanded);
     }
@@ -1051,9 +1059,17 @@ pub fn serve(listeners: Vec<TcpListener>, front: &Arc<Front>) -> Result<(), Unse
         })
         .collect::<Result<Vec<_>, Unserved>>()?;
     let mut event_loop = on_one_loop(sockets, front)?;
+    supervisor.tell("READY=1");
+    let mut watch = Watch::of(&*supervisor, Instant::now());
     let mut ended = None;
     event_loop
-        .run(&mut ended, |_| None)
+        .run(&mut ended, |_| {
+            let now = Instant::now();
+            watch.alive(supervisor, now);
+            watch
+                .until(supervisor, now, None)
+                .map(|until| until.saturating_duration_since(now))
+        })
         .map_err(Unserved::Loop)?;
     // The run stops only once a socket accepts no more, kept as it stops.
     Err(ended.map_or(Unserved::Unhanded, Unserved::Ended))
@@ -1174,6 +1190,7 @@ mod tests {
     use atomos_journal::message::resolver_tls::{
         DNS_OVER_TLS_CROWDED, DNS_OVER_TLS_NO_VALID_CERTIFICATE, DNS_OVER_TLS_SERVING_AGAIN,
     };
+    use atomos_journal::notify::Systemd;
     use atomos_journal::{Priority, Recorded, Sending};
     use atomos_serving::accepting::{Accepted, Accepting, Listener};
     use atomos_syscall_process::Errno;
@@ -1368,7 +1385,7 @@ mod tests {
         let at = listener.local_addr().expect("its address");
         let serving = Arc::clone(&front);
         // The listener's own loop, for as long as the test runs.
-        std::thread::spawn(move || serve(vec![listener], &serving));
+        std::thread::spawn(move || serve(vec![listener], &serving, &mut Systemd::default()));
         let started = Instant::now();
         let silent: Vec<TcpStream> = (0..PER_PEER)
             .map(|_| TcpStream::connect(at).expect("connected"))
@@ -1447,7 +1464,7 @@ mod tests {
         let at = listener.local_addr().expect("its address");
         let serving = Arc::clone(&front);
         // The listener's own loop, for as long as the test runs.
-        std::thread::spawn(move || serve(vec![listener], &serving));
+        std::thread::spawn(move || serve(vec![listener], &serving, &mut Systemd::default()));
         let client = TcpStream::connect(at).expect("connected");
         let peer = client.local_addr().expect("its address").to_string();
         let crowded = loop {
@@ -2093,7 +2110,7 @@ mod tests {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
             let at = listener.local_addr().expect("its address");
             let serving = Arc::clone(&front);
-            std::thread::spawn(move || serve(vec![listener], &serving));
+            std::thread::spawn(move || serve(vec![listener], &serving, &mut Systemd::default()));
             Self {
                 front,
                 at,

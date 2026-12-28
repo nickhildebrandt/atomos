@@ -561,11 +561,11 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
         ),
         (
             ProgramManifest {
-                kind: Kind::Exec,
+                kind: Kind::Oneshot,
                 watchdog: Some("1min".to_owned()),
                 ..plain()
             },
-            "only a unit that tells systemd over sd_notify gives",
+            "which a unit whose start is its run gives nobody",
         ),
         (
             ProgramManifest {
@@ -596,6 +596,34 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
         assert!(said.contains("thing") && said.contains(named), "{said}");
         assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
     }
+}
+
+/// Requirement: D-20261224-1434-20 -- a unit watched for a sign of life
+/// that may open no socket to give it is refused: the sign is a datagram to
+/// systemd's (`sd_notify(3)`). Technique: error guessing. Oracle:
+/// specification.
+#[test]
+fn a_watched_unit_that_may_open_no_socket_is_refused() {
+    let program = ProgramManifest {
+        kind: Kind::Notify,
+        watchdog: Some("1min".to_owned()),
+        ..plain().reaching(Network::Kernel)
+    };
+    let mut rootfs = Rootfs::new();
+    let said = systemd::install(
+        &mut rootfs,
+        atomos_modules::systemd::ID,
+        &Service::declared(program),
+    )
+    .expect_err("it cannot be said")
+    .to_string();
+    assert!(
+        said.contains("thing")
+            && said
+                .contains("it may open no local socket, and the sign is a datagram to systemd's"),
+        "{said}"
+    );
+    assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
 }
 
 /// Requirement: decisions 0067 and 0098, Q-300 -- a unit starts the

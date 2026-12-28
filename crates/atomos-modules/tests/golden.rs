@@ -1272,7 +1272,11 @@ fn a_machine_s_own_desktop_image_lays_no_road_to_observe_it_by() {
 /// the untouched desktop's test holds to its rest: read from what the
 /// module writes for its golden case, and counted -- at block
 /// watchdogatrest's base two, the session's compositor and the session
-/// manager -- so that a unit watched anew is seen here first. Technique:
+/// manager; with servicehangs' (D-20261224-1434-20) twelve, nine of them
+/// at two minutes and the login screen's session at ten seconds -- so that
+/// a unit watched anew is seen here first. The scan service, which the
+/// module writes only where the machine has a scanner, is named and not in
+/// the case. Technique:
 /// scenario, the golden case built. Oracle: the unit files the module
 /// writes.
 #[test]
@@ -1295,15 +1299,43 @@ fn every_unit_the_desktop_watches_is_named_with_its_time_and_counted() {
     let mut named = atomos_modules::desktop::watched_units("ada");
     from_its_files.sort();
     named.sort();
+    // Written where the machine has a scanner alone, which the case has
+    // not.
+    named.retain(|(name, _)| name != "atomos-scand.service");
     assert_eq!(named, from_its_files);
     assert_eq!(
         named,
         [
+            (
+                "atomos-clipboard-history.service".to_owned(),
+                "2min".to_owned()
+            ),
             ("atomos-desktop.service".to_owned(), "10s".to_owned()),
+            ("atomos-drawing.service".to_owned(), "2min".to_owned()),
+            (
+                "atomos-greeter-session.service".to_owned(),
+                "10s".to_owned()
+            ),
+            ("atomos-greeter.service".to_owned(), "2min".to_owned()),
+            ("atomos-realtime.service".to_owned(), "2min".to_owned()),
             (
                 "atomos-session-manager.service".to_owned(),
                 "120s".to_owned()
             ),
+            (
+                "atomos-shell-close-dialog.service".to_owned(),
+                "2min".to_owned()
+            ),
+            (
+                "atomos-shell-overview.service".to_owned(),
+                "2min".to_owned()
+            ),
+            ("atomos-shell-panel.service".to_owned(), "2min".to_owned()),
+            (
+                "atomos-shell-switcher.service".to_owned(),
+                "2min".to_owned()
+            ),
+            ("atomos-wake.service".to_owned(), "2min".to_owned()),
         ]
     );
 }
