@@ -116,6 +116,13 @@ struct Ready {
     crates: atomos_engine::sbom::crates::Lists,
     /// What the project derives that this build made, the vault lacking it.
     derived: Vec<crate::derived::Made>,
+    /// The local images of the workloads the machine's cluster runs, taken
+    /// from the container tool of the computer that builds (Q-709), and what
+    /// the cache did not keep of them.
+    local: (
+        Vec<crate::local_images::Took>,
+        Vec<atomos_engine::store::Unstored>,
+    ),
     named: placing::Named,
     registry: atomos_modulekit::registry::Registry,
     /// The cache the build keeps its results in, where it is, how much it
@@ -454,6 +461,10 @@ fn ready(
     let prepared = as_recorded(prepared, record, (&display, &read), route)?
         .fetching(crate::fetching::shared()?);
     Ok(Ready {
+        // The workloads' local images, once for the invocation, before the
+        // build takes minutes: a tool or image not there is said here
+        // (Q-709). First, while the configuration is borrowed from `read`.
+        local: crate::local_images::shared().taken(config, cache.store(), route)?,
         display,
         read,
         claimed,
@@ -713,6 +724,7 @@ pub(crate) fn build(
         vaulted,
         crates,
         derived,
+        local,
         named,
         registry,
         cache,
@@ -767,6 +779,10 @@ pub(crate) fn build(
     // column -- is somewhere a person can go (§6).
     .with_context(|| format!("{display}: building the image"))
     .inspect_err(|_| leg.failed())?;
+    // What the cache did not keep of the local images is said with what it
+    // did not keep of the build's own.
+    let (local, unkept) = local;
+    built.report.unstored.extend(unkept);
 
     // The material is kept before the image takes the place of the last one:
     // an image that trusts a key whose private half was never written is a
@@ -798,6 +814,7 @@ pub(crate) fn build(
                 built: &built,
                 kept_in: &kept_in,
                 derived: &derived,
+                local: &local,
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
                 lock,
@@ -876,6 +893,8 @@ struct Done<'a> {
     kept_in: &'a Path,
     /// What the project derives that the build made.
     derived: &'a [crate::derived::Made],
+    /// The local images it took.
+    local: &'a [crate::local_images::Took],
     written: &'a [PathBuf],
     /// Why the steps that ran did, when any did.
     why: Option<Summary>,
@@ -1003,6 +1022,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
         built,
         kept_in,
         derived,
+        local,
         written,
         why,
         lock,
@@ -1010,6 +1030,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
     } = done;
     let mut said = summary(display, named, *read, built, kept_in, route);
     crate::derived::told(derived, &mut said);
+    crate::local_images::told(local, &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());
     if !built.material.is_empty() {
@@ -1540,6 +1561,7 @@ mod tests {
                 written: &[],
                 why: None,
                 lock: None,
+                local: &[],
             };
             let tables = super::tables(&done, &route);
             // The summary, the key material where it was made, and what a
