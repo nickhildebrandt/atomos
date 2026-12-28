@@ -1394,13 +1394,18 @@ fn a_secret_short_of_its_field_s_floor_is_refused_as_the_build_reads_it() {
 /// length alone reaching the floor -- refused alike; 32 taken.
 #[test]
 fn a_tsig_secret_under_the_mac_s_floor_is_refused_as_the_build_reads_it() {
-    use atomos_config::schema::secret_floor::{DYNDNS_KEY, Floor};
+    use atomos_config::error::Location;
+    use atomos_config::expectations::Origin;
+    use atomos_config::schema::secret_floor::SecretField;
     let (_at, project, theirs, key) = a_project_s_vault();
     let as_a_tsig_secret = BTreeMap::from([(
         "tsig".to_owned(),
         vec![Reason {
-            place: "dyndns.key, line 4".to_owned(),
-            floor: Floor::of(DYNDNS_KEY),
+            place: Origin::at(
+                SecretField::DyndnsKey.path(),
+                Location { line: 4, column: 8 },
+            ),
+            floor: SecretField::DyndnsKey.floor(),
         }],
     )]);
     let text = |length: u8| {
@@ -1425,7 +1430,7 @@ fn a_tsig_secret_under_the_mac_s_floor_is_refused_as_the_build_reads_it() {
         let said = format!("{said:#}");
         for part in [
             format!(
-                "\"tsig\", which dyndns.key, line 4 refers to, is a key of {length} bytes, \
+                "\"tsig\", which dyndns.key:4:8 refers to, is a key of {length} bytes, \
                  decoded from its base64"
             ),
             "dyndns.key needs at least 32".to_owned(),
