@@ -218,8 +218,7 @@ impl Baseless {
 /// it -- the one [`VARIABLE`] names, else Git's history's -- on standard
 /// output, the object a comparison reads and, after a tab, the base said;
 /// or why there is none and how to give one, and 1.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let root = match arguments {
         [] => Path::new("."),
         [root] => Path::new(root),
@@ -231,7 +230,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
     let named = std::env::var(VARIABLE).ok();
     match resolved(root, named.as_deref()) {
         Ok(base) => {
-            atomos_output::answer(&told(&base));
+            output.answer(&told(&base));
             ExitCode::SUCCESS
         }
         Err(baseless) => {
@@ -702,7 +701,10 @@ mod tests {
         // base, whatever the environment names; more than one is misuse.
         let status = |arguments: &[&str]| {
             let arguments: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
-            format!("{:?}", super::main(&arguments))
+            format!(
+                "{:?}",
+                super::main(&arguments, &atomos_output::Output::kept(false).0)
+            )
         };
         let outside = tempfile::tempdir().expect("a directory of the test's own");
         assert_eq!(

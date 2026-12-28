@@ -1817,8 +1817,16 @@ mod tests {
         if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
             child.env("LLVM_PROFILE_FILE", profile);
         }
-        let status = child.status().expect("run");
-        assert!(status.success(), "{status:?}");
+        // What the child says is the test's to read, never this program's
+        // streams': a job's log holds those whole.
+        let said = child.output().expect("run");
+        assert!(
+            said.status.success(),
+            "{:?}: {}{}",
+            said.status,
+            String::from_utf8_lossy(&said.stdout),
+            String::from_utf8_lossy(&said.stderr)
+        );
     }
 
     /// The name this module's tests run under.
@@ -1850,14 +1858,20 @@ mod tests {
         // The test again, in a process that ignores SIGCHLD -- a disposition
         // a program inherits through exec, which coreutils' env sets.
         let program = std::env::current_exe().expect("the test's own program");
-        let status = atomos_testkit::run::command("/usr/bin/env")
+        let said = atomos_testkit::run::command("/usr/bin/env")
             .arg("--ignore-signal=CHLD")
             .arg(program)
             .args(["--exact", WAITED, "--test-threads", "1"])
             .env("ATOMOS_CI_UNWAITED", "1")
-            .status()
+            .output()
             .expect("run");
-        assert!(status.success(), "{status:?}");
+        assert!(
+            said.status.success(),
+            "{:?}: {}{}",
+            said.status,
+            String::from_utf8_lossy(&said.stdout),
+            String::from_utf8_lossy(&said.stderr)
+        );
     }
 
     #[test]
