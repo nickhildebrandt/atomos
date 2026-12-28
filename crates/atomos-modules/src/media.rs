@@ -154,6 +154,15 @@ pub struct SoundProgram {
     pub client_of: Option<SessionService>,
 }
 
+/// What the server and its session manager open: the sound cards and the
+/// cameras, as the device vocabulary's `audio` and `camera` rows admit them
+/// -- the one spelling of each (Q-193): libcamera opens a camera's media
+/// controller beside its video device.
+const SOUND_AND_CAMERAS: [Device; 2] = [
+    atomos_config::schema::devices::Device::Audio.grant().admits,
+    atomos_config::schema::devices::Device::Camera.grant().admits,
+];
+
 /// The sound stack's programs, in their order of start.
 pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
     SoundProgram {
@@ -162,7 +171,7 @@ pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
         program: "/usr/bin/pipewire",
         kind: Kind::Exec,
         network: Network::Unix,
-        devices: &[Device::Sound, Device::Video4Linux],
+        devices: &SOUND_AND_CAMERAS,
         places: &[],
         client_of: None,
     },
@@ -172,7 +181,7 @@ pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
         program: "/usr/bin/wireplumber",
         kind: Kind::Exec,
         network: Network::Kernel,
-        devices: &[Device::Sound, Device::Video4Linux],
+        devices: &SOUND_AND_CAMERAS,
         places: &atomos_programs::SOUND_HOME_PLACES,
         client_of: Some(PIPEWIRE),
     },

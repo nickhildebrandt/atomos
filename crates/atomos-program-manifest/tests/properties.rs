@@ -71,10 +71,8 @@ fn any_reach() -> impl Strategy<
                 Device::Disks,
                 Device::PtpClocks,
                 Device::Framebuffer,
-                Device::Sound,
-                Device::Video4Linux,
             ],
-            0..=8,
+            0..=6,
         ),
         subsequence(
             vec![
