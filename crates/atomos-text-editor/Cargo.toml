@@ -48,6 +48,9 @@ adw = { workspace = true }
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
 atomos-error = { workspace = true }
+# The language dialog's search matched as a pattern by the one matcher of
+# shell patterns.
+atomos-fnmatch = { workspace = true }
 # The desktop's one way of filling a translated message's placeholders,
 # upstream's printf style (`%s`, `%d`, `%N$s`), so that every translation
 # taken over from GNOME Text Editor fills as it was written.

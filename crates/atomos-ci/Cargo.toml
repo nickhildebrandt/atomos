@@ -49,6 +49,9 @@ atomos-elf = { workspace = true }
 # An error said with every cause under it, as every program says its last
 # word (§5d rule 39).
 atomos-error = { workspace = true }
+# The skips' list and the members' globs matched by the one matcher of
+# shell patterns, the product's (decision 0200's leaves).
+atomos-fnmatch = { workspace = true }
 # The desktop's fluidity harness (decision 0225): what each of its commands
 # does, which `cargo xtask frametrace` gives its grammar. No crate of the
 # product, so that the driver still builds while the product does not.
