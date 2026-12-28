@@ -71,7 +71,7 @@ pub(crate) fn stopwatch_tests() -> Vec<Test> {
             escape_on_the_list,
         ),
         test(
-            "escape_pauses_a_stopwatch_then_resets_it_then_leaves_its_page",
+            "escape_pauses_a_stopwatch_then_leaves_its_page_and_never_resets_it",
             escape_on_the_page,
         ),
         test(
@@ -382,6 +382,32 @@ fn started_paused_reset() {
     assert_eq!(item.state(), State::Reset);
     assert_eq!(time(&item), "00\u{200e}:00\u{200e}:00.0");
     assert_eq!(window.title().as_deref(), Some("Stopwatch"));
+    // Reset is undone from its toast: the time back, paused.
+    toasted(&window, "Stopwatch reset");
+    undone(&window);
+    assert_eq!(item.state(), State::Stopped);
+    assert_eq!(time(&item), "01\u{200e}:02\u{200e}:04.0");
+    // Started again after a Reset, the new run stays: the Reset's toast
+    // goes with its Undo.
+    act(&page, "stopwatch.secondary", None);
+    toasted(&window, "Stopwatch reset");
+    act(&page, "stopwatch.primary", None);
+    until_undrained("the Reset's toast goes", || undo_reset(&window).is_none());
+    clock.advance(SECOND);
+    act(&page, "stopwatch.primary", None);
+    assert_eq!(time(&item), "00\u{200e}:00\u{200e}:01.0");
+    // An older Reset's Undo restores nothing over a newer one's, wherever
+    // the stopwatch was started from; the newer one's gives its run back.
+    let older = item.reset();
+    item.primary();
+    clock.advance(SECOND);
+    item.primary();
+    let newer = item.reset();
+    item.restore(&older);
+    assert_eq!(item.state(), State::Reset);
+    item.restore(&newer);
+    assert_eq!(item.state(), State::Stopped);
+    assert_eq!(time(&item), "00\u{200e}:00\u{200e}:01.0");
     window.destroy();
 }
 
@@ -481,7 +507,29 @@ fn laps() {
     act(&page, "stopwatch.secondary", None);
     assert_eq!(item.lap_items().len(), 0);
     assert!(!scroller.is_visible());
+    // The toast's Undo gives the laps back, marked as they were.
+    toasted(&window, "Stopwatch reset");
+    undone(&window);
+    assert_eq!(item.lap_items().len(), 4);
+    assert_eq!(item.lap_items()[0].delta_class(), "error");
+    assert!(scroller.is_visible());
     window.destroy();
+}
+
+/// The Undo Reset button of the toast `window` shows, where one does.
+fn undo_reset(window: &Window) -> Option<gtk::Button> {
+    crate::descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some("_Undo Reset"))
+}
+
+/// Presses the Undo Reset of the toast `window` shows.
+fn undone(window: &Window) {
+    undo_reset(window)
+        .unwrap_or_else(|| panic!("no toast offers Undo Reset"))
+        .emit_clicked();
+    bus_drained();
 }
 
 /// Escape on the list pauses every running stopwatch, then is left to
@@ -511,8 +559,8 @@ fn escape_on_the_list() {
     window.destroy();
 }
 
-/// Escape on a stopwatch's page pauses it, then resets it, then leaves the
-/// page.
+/// Escape on a stopwatch's page pauses it, then leaves the page; it never
+/// resets it (R23.9: Escape leaves or cancels, and never destroys).
 fn escape_on_the_page() {
     let (window, clock) = stopwatch_window();
     let page = first_page(&window);
@@ -530,11 +578,10 @@ fn escape_on_the_page() {
     assert_eq!(item.state(), State::Stopped);
     assert_eq!(window.page(), "stopwatch");
     assert!(escape());
-    assert_eq!(item.state(), State::Reset);
-    assert_eq!(window.page(), "stopwatch");
-    assert!(escape());
     bus_drained();
     assert_eq!(window.page(), "main");
+    assert_eq!(item.state(), State::Stopped);
+    assert_eq!(time(&item), "00\u{200e}:00\u{200e}:02.0");
     window.destroy();
 }
 

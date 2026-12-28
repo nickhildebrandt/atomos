@@ -1,3 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
 # A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
+	This cannot be undone.	new in the port: the desktop's one sentence of a final act (atomos_desktop_vocabulary::finality), under the delete dialog's choice
+	_Show in Files	new in the port: the desktop's word for the act (atomos_desktop_vocabulary::acts::SHOW_IN_FILES), for upstream's "_Show the Files" of the extraction's toast
+shortcut window	Open	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Extract	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Save As	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Enter Location	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Select None	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context

@@ -73,6 +73,7 @@ use std::cell::{Cell, RefCell};
 
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::numbers;
+use atomos_gettext::filled;
 use atomos_journal::Priority;
 use atomos_journal::message::shell::SHELL_KEEP_AWAKE_NOT_HELD;
 use atomos_quantity_notation::Share;
@@ -738,7 +739,10 @@ impl QuickSettings {
                 );
                 return;
             };
-            let why = messages::text(&messages::KEPT_AWAKE);
+            let why = filled(
+                &messages::text(&messages::KEPT_AWAKE),
+                &[messages::text(&messages::SYSTEM)],
+            );
             let held = Inhibitor::hold(&application, None::<&gtk::Window>, Reason::KeptAwake, &why);
             imp.awake.replace(Some(held));
         } else {

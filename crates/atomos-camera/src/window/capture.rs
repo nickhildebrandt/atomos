@@ -81,11 +81,11 @@ impl Window {
                 glib::Propagation::from(
                     widget
                         .downcast_ref::<Self>()
-                        .is_some_and(|window| window.shutter_pressed(key)),
+                        .is_some_and(|window| window.shutter_pressed(key.keysym())),
                 )
             });
             controller.add_shortcut(gtk::Shortcut::new(
-                gtk::ShortcutTrigger::parse_string(key),
+                gtk::ShortcutTrigger::parse_string(&key.to_string()),
                 Some(action),
             ));
         }

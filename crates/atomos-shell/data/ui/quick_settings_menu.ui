@@ -159,8 +159,10 @@
                         <property name="orientation">vertical</property>
                         <property name="valign">center</property>
                         <child>
-                          <object class="GtkLabel">
-                            <property name="label" translatable="yes">Suspend</property>
+                          <!-- Its label is the desktop's session act's, set in code
+                               (atomos_desktop_vocabulary::acts). -->
+                          <object class="GtkLabel" id="suspend_label">
+                            <property name="use-underline">true</property>
                             <property name="xalign">0</property>
                           </object>
                         </child>
@@ -193,8 +195,10 @@
                         <property name="orientation">vertical</property>
                         <property name="valign">center</property>
                         <child>
-                          <object class="GtkLabel">
-                            <property name="label" translatable="yes">Restart…</property>
+                          <!-- Its label is the desktop's session act's, set in code
+                               (atomos_desktop_vocabulary::acts). -->
+                          <object class="GtkLabel" id="restart_label">
+                            <property name="use-underline">true</property>
                             <property name="xalign">0</property>
                           </object>
                         </child>
@@ -227,8 +231,10 @@
                         <property name="orientation">vertical</property>
                         <property name="valign">center</property>
                         <child>
-                          <object class="GtkLabel">
-                            <property name="label" translatable="yes">Power Off…</property>
+                          <!-- Its label is the desktop's session act's, set in code
+                               (atomos_desktop_vocabulary::acts). -->
+                          <object class="GtkLabel" id="power_off_label">
+                            <property name="use-underline">true</property>
                             <property name="xalign">0</property>
                           </object>
                         </child>
@@ -269,8 +275,10 @@
                   <object class="GtkButton" id="log_out">
                     <property name="action-name">quick-settings.log-out</property>
                     <property name="child">
-                      <object class="GtkLabel">
-                        <property name="label" translatable="yes">Log Out…</property>
+                      <!-- Its label is the desktop's session act's, set in code
+                           (atomos_desktop_vocabulary::acts). -->
+                      <object class="GtkLabel" id="log_out_label">
+                        <property name="use-underline">true</property>
                         <property name="xalign">0</property>
                       </object>
                     </property>

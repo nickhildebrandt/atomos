@@ -19,6 +19,13 @@
 //!   code sets as well as what the templates do. A dialog or a popover the
 //!   code makes only when it is asked for is not in the window then.
 //!
+//! Both hold a common act's words as well: a label, a menu's entry, a
+//! tooltip or an accessible name that writes an act of the catalogue in
+//! other words than its name, its mnemonic aside -- "Save as", "Select
+//! all" -- is a finding ([`atomos_desktop_vocabulary::acts::misworded`]),
+//! so that an act an app's interface definition writes by hand is still the
+//! catalogue's word (R23.6).
+//!
 //! The interface definitions are read as their messages are
 //! ([`crate::translations::Template`]): GtkBuilder builds no menu of a
 //! file that declares a template apart from it (its
@@ -32,6 +39,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::label::Label;
+use atomos_desktop_vocabulary::acts;
 use gtk::gio;
 
 use crate::translations::xml;
@@ -82,11 +90,13 @@ pub fn declared(directory: &Path) -> Vec<String> {
             }
         };
         for element in elements {
-            let Some(command) = command(&element) else {
-                continue;
-            };
-            if !Label::admits(&element.text) {
-                found.push(refused(&format!("{file}: {command}"), &element.text));
+            if let Some(command) = command(&element) {
+                if !Label::admits(&element.text) {
+                    found.push(refused(&format!("{file}: {command}"), &element.text));
+                }
+                found.extend(misworded(&format!("{file}: {command}"), &element.text));
+            } else if let Some(naming) = naming(&element) {
+                found.extend(misworded(&format!("{file}: {naming}"), &element.text));
             }
         }
     }
@@ -116,6 +126,22 @@ pub(crate) fn command(element: &xml::Element) -> Option<String> {
     None
 }
 
+/// What `element` of an interface definition is, where it names an act
+/// without being a command's label: a tooltip or an accessible name.
+fn naming(element: &xml::Element) -> Option<String> {
+    if !element.is("property") {
+        return None;
+    }
+    match element.attribute("name")? {
+        "tooltip-text" => Some(format!(
+            "{}'s tooltip",
+            element.object_class.as_deref().unwrap_or("an object")
+        )),
+        "label" if element.in_parent("accessibility") => Some("the accessible name".to_owned()),
+        _ => None,
+    }
+}
+
 /// What breaks the label rule in `window`: the label of every button,
 /// toggle, check, button content and button row it holds, shown or not --
 /// a split button's and a banner's among them, which are buttons inside
@@ -129,8 +155,17 @@ pub fn violations(window: &impl IsA<gtk::Window>) -> Vec<String> {
     let mut menus: Vec<(String, gio::MenuModel)> = Vec::new();
     for widget in descendants(window.upcast_ref()) {
         let (label, menu) = held(&widget);
-        if let Some(label) = label.filter(|label| !Label::admits(label)) {
-            found.push(refused(&named(&widget), &label));
+        if let Some(label) = label {
+            if !Label::admits(&label) {
+                found.push(refused(&named(&widget), &label));
+            }
+            found.extend(misworded(&named(&widget), &label));
+        }
+        if let Some(tooltip) = widget.tooltip_text() {
+            found.extend(misworded(
+                &format!("{}'s tooltip", named(&widget)),
+                &tooltip,
+            ));
         }
         if let Some(menu) = menu {
             menus.push((format!("the menu of {}", named(&widget)), menu));
@@ -204,9 +239,13 @@ fn entries(
             .and_then(|value| value.get::<String>());
         // A section's label is its heading, no command.
         if section.is_none()
-            && let Some(label) = label.filter(|label| !Label::admits(label))
+            && let Some(label) = label
         {
-            found.push(refused(&format!("{menu_name}: the entry"), &label));
+            let what = format!("{menu_name}: the entry");
+            if !Label::admits(&label) {
+                found.push(refused(&what, &label));
+            }
+            found.extend(misworded(&what, &label));
         }
         for link in [section, menu.item_link(index, gio::MENU_LINK_SUBMENU)]
             .into_iter()
@@ -215,6 +254,17 @@ fn entries(
             entries(menu_name, &link, walked, found);
         }
     }
+}
+
+/// The finding of `text`, `what` says, where it names a common act in
+/// other words than the catalogue's ([`acts::misworded`]).
+fn misworded(what: &str, text: &str) -> Option<String> {
+    acts::misworded(text).map(|act| {
+        format!(
+            "{what} {text:?} is the act {:?}, which the catalogue writes {:?} (R23.6)",
+            act.name.identifier, act.command.identifier
+        )
+    })
 }
 
 /// The finding of `label`, `what` says, that ends in an ellipsis.
