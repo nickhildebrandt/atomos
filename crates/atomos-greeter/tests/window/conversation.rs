@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_desktop_kit::clipboard;
 use atomos_desktop_testkit::harness::Test;
 use atomos_greeter_model::conversation::{ALLOWED_FAILURES, Finish, SHORTEST_READING};
 use atomos_json::json;
@@ -80,6 +81,10 @@ pub(crate) fn conversation_tests() -> Vec<Test> {
         Test::new(
             "conversation::an_unavailable_service_is_said",
             an_unavailable_service_is_said,
+        ),
+        Test::new(
+            "conversation::a_password_shown_and_copied_is_copied_as_a_secret",
+            a_password_shown_and_copied_is_copied_as_a_secret,
         ),
     ]
 }
@@ -520,4 +525,44 @@ fn seconds_shown(line: &str) -> u64 {
         .unwrap_or_else(|| panic!("minutes and seconds: {shown:?}"));
     let number = |text: &str| -> u64 { text.parse().unwrap_or_else(|_| panic!("{text:?}")) };
     number(minutes) * 60 + number(seconds)
+}
+
+/// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+///
+/// The prompt's password, which GTK holds as a mask while it is hidden, is
+/// not copied hidden; shown, it is copied whole -- the person's, not the
+/// mask -- and as a secret, which no clipboard history keeps. The hidden
+/// half holds GTK's own refusal, which the kit's guard repeats; only the
+/// shown half, copied marked, shows the guard at work.
+fn a_password_shown_and_copied_is_copied_as_a_secret() {
+    let rig = Rig::asked();
+    rig.type_in("right");
+    let prompt = rig.window.prompt();
+    let entry = prompt.password_entry();
+    let text = entry
+        .delegate()
+        .and_downcast::<gtk::Text>()
+        .unwrap_or_else(|| panic!("the entry types into a text"));
+    let held = || {
+        let board = entry.clipboard();
+        let copied = glib::MainContext::default()
+            .block_on(board.read_text_future())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        (
+            copied.map(String::from),
+            clipboard::is_secret(&board.formats()),
+        )
+    };
+    entry.clipboard().set_text("before");
+    drained();
+    text.select_region(0, -1);
+    text.emit_by_name::<()>("copy-clipboard", &[]);
+    drained();
+    assert_eq!(held(), (Some("before".to_owned()), false));
+    text.activate_action("misc.toggle-visibility", None)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    text.select_region(0, -1);
+    text.emit_by_name::<()>("copy-clipboard", &[]);
+    drained();
+    assert_eq!(held(), (Some("right".to_owned()), true));
 }

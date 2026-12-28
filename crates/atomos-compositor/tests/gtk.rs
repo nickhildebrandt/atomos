@@ -7,6 +7,8 @@
 //! clicked.
 
 mod common;
+#[path = "gtk/secret_mark.rs"]
+mod secret_mark;
 
 use std::cell::Cell;
 use std::fs::File;
