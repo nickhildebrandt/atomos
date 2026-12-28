@@ -14,6 +14,7 @@ use atomos_config::project::Trust;
 use atomos_config::schema::telemetry::{AUTHORITY, METRICS_UNIT, PROGRAM, UNIT};
 use atomos_config::schema::vault::GIVE;
 use atomos_config::state::{BUFFER, CLOCK, CURSOR, TIMERS};
+use atomos_http::coding::Coding;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_node::program::MEMORY;
@@ -105,6 +106,7 @@ fn what_the_build_writes_is_what_the_program_reads() {
                 to: "https://telemetry.office.example.com:4318".to_owned(),
                 root: Trust::FILE.to_owned(),
                 outside: false,
+                coding: Coding::Zstd,
                 journal: journal.to_owned(),
                 sources: Vec::new(),
             }
@@ -149,6 +151,9 @@ fn a_receiver_outside_the_domain_is_taken_by_the_authority_the_project_names() {
     // A server that is not atomos's, asked as every such server is
     // (D-20261227-1555-8).
     assert!(read.outside);
+    // Sent gzip, the one coding every receiver of OTLP's takes; the
+    // project's own stores are sent Zstandard.
+    assert_eq!(read.coding, Coding::Gzip);
     assert_eq!(text(&image, AUTHORITY), authority);
     let under = common::build_case(IN_MEMORY, &Recording::default());
     assert!(under.read(AUTHORITY).is_none());
@@ -183,7 +188,7 @@ fn the_unit_reads_the_journal_ships_it_and_keeps_its_cursor_beside_it() {
             // Its memory held to a round's at its largest, in the
             // mebibytes systemd's own suffix writes, as every unit's.
             format!("MemoryMax={}M", MEMORY >> 20),
-            "MemoryMax=336M".to_owned(),
+            "MemoryMax=352M".to_owned(),
         ] {
             assert!(
                 unit.lines().any(|written| written == expected),
@@ -420,7 +425,7 @@ fn the_libraries_the_program_links_are_installed() {
         .iter()
         .find(|step| step.iter().any(|word| word == "libzstd1"))
         .expect("the program's libraries asked for");
-    for package in ["libssl3t64", "libzstd1", "liblzma5"] {
+    for package in ["libssl3t64", "libzstd1", "liblzma5", "zlib1g"] {
         assert!(step.contains(&package.to_owned()), "{package} in {step:?}");
     }
 }

@@ -13,7 +13,8 @@ use std::io::{Cursor, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Gzip;
 use atomos_engine::upstream::Unfetched;
 use atomos_syscall_process::replacement::{self, Attributes, Existing};
 
@@ -195,7 +196,7 @@ pub(crate) fn refresh(
 /// an archive whose rule files enable a rule outside [`BSD_SIDS`] refused.
 fn licences(archive: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
     let unpacked = decode(
-        Gzip,
+        Gzip::default(),
         archive,
         Bounds {
             expanded_bytes: MOST_UNPACKED,
@@ -298,6 +299,7 @@ pub(crate) mod tests {
     use std::time::{Duration, SystemTime};
 
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
     use atomos_engine::upstream::Unfetched;
 
     use super::{ADDRESS, Error, FIXTURES, PIN, VERSION, refresh};
@@ -328,7 +330,7 @@ pub(crate) mod tests {
 
     /// `bytes` compressed by gzip.
     fn gzipped(bytes: &[u8]) -> Vec<u8> {
-        let mut encoder = Encoder::new(Encoding::Gzip(9), Vec::new()).expect("an encoder");
+        let mut encoder = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new()).expect("an encoder");
         encoder.write_all(bytes).expect("compressed");
         encoder.finish().expect("finished")
     }

@@ -37,6 +37,9 @@ version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 # of 2026): the one decoder of every compressed stream of atomos, each
 # held to its bounds (C-FORMATS-1, decision 0254).
 atomos-archive-decoder = { features = ["brotli", "deflate", "lzw"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 atomos-budget = { workspace = true }
 # The repair scan's search for `obj`, `endobj` and `trailer` in a file
 # of any size (decision 0254).

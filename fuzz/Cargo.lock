@@ -93,6 +93,7 @@ name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-encoder",
+ "atomos-archive-methods",
  "atomos-checksum",
  "thiserror",
 ]
@@ -101,6 +102,7 @@ dependencies = [
 name = "atomos-archive-decoder"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-methods",
  "brotli-decompressor",
  "bzip2",
  "flate2",
@@ -113,6 +115,7 @@ dependencies = [
 name = "atomos-archive-encoder"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-methods",
  "bzip2",
  "flate2",
  "liblzma",
@@ -125,6 +128,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-encoder",
+ "atomos-archive-methods",
  "atomos-confinement",
  "atomos-matching",
  "atomos-syscall",
@@ -134,11 +138,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-archive-methods"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-archive-read"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-methods",
  "atomos-checksum",
  "jiff",
  "thiserror",
@@ -151,6 +160,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-manager-model",
+ "atomos-archive-methods",
  "atomos-archive-read",
  "atomos-confinement",
  "atomos-error",
@@ -280,6 +290,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
+ "atomos-archive-methods",
  "atomos-checksum",
  "atomos-cryptography",
  "atomos-syscall",
@@ -358,6 +369,7 @@ name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-methods",
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-checksum",
@@ -755,6 +767,7 @@ name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-encoder",
+ "atomos-archive-methods",
  "atomos-gettext",
  "hex",
  "png",
@@ -822,6 +835,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-methods",
  "atomos-archive-read",
  "atomos-backup-moment",
  "atomos-bus-policy",
@@ -948,6 +962,7 @@ name = "atomos-exchange-rates"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
@@ -975,6 +990,7 @@ name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-methods",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -1042,9 +1058,10 @@ dependencies = [
 name = "atomos-forecasts"
 version = "0.1.0"
 dependencies = [
- "atomos-archive-decoder",
+ "atomos-archive-methods",
  "atomos-error",
  "atomos-forecasts-interface",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
@@ -1093,6 +1110,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-manager-model",
+ "atomos-archive-methods",
  "atomos-archive-read",
  "atomos-archive-reader",
  "atomos-arguments",
@@ -1426,6 +1444,9 @@ dependencies = [
 name = "atomos-http"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "atomos-archive-methods",
  "memchr",
  "thiserror",
 ]
@@ -1434,6 +1455,8 @@ dependencies = [
 name = "atomos-http-agent"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-http",
  "atomos-secret",
  "atomos-uri",
@@ -1462,6 +1485,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
+ "atomos-archive-methods",
  "atomos-checksum",
  "atomos-cryptography",
  "atomos-error",
@@ -2032,8 +2056,11 @@ name = "atomos-node"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "atomos-archive-methods",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-init",
@@ -2109,6 +2136,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-methods",
  "atomos-archive-read",
  "atomos-cache",
  "atomos-cryptography",
@@ -2222,6 +2250,7 @@ name = "atomos-pdf-font"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-methods",
  "atomos-budget",
  "atomos-pdf-syntax",
  "bitflags",
@@ -2248,6 +2277,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-methods",
  "atomos-archive-read",
  "atomos-cryptography",
  "atomos-error",
@@ -2266,6 +2296,7 @@ name = "atomos-pdf-syntax"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-methods",
  "atomos-budget",
  "memchr",
  "thiserror",
@@ -2353,6 +2384,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
+ "atomos-archive-methods",
  "atomos-checksum",
  "thiserror",
 ]
@@ -2584,6 +2616,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-methods",
  "atomos-archive-read",
  "atomos-cargo",
  "atomos-cryptography",
@@ -2721,6 +2754,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
+ "atomos-archive-methods",
  "atomos-archive-read",
  "atomos-cache",
  "atomos-catalogue",
@@ -2731,6 +2765,7 @@ dependencies = [
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-intake",
@@ -3083,6 +3118,7 @@ name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-methods",
  "hex",
  "thiserror",
 ]
@@ -3150,6 +3186,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-encoder",
+ "atomos-archive-methods",
  "atomos-bus",
  "atomos-bus-policy",
  "atomos-checksum",

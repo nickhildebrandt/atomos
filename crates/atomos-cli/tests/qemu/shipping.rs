@@ -168,6 +168,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
     let (taken, kept) = as_the_journal_holds(&received, &machine, port, &root_key);
 
     metered_and_broken(&received, &machine, port, &root_key);
+    every_request_coded(&received);
     eprintln!(
         "shipped: refused {refusals} times, the first {refused_after:?} after the start, \
          refusing the world's receiver {refusing_after:?} after it stood; booted after \
@@ -175,6 +176,22 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
          {away:?}, caught up {caught_up:?} after it was back; {taken} entries taken, \
          {kept} kept on the machine"
     );
+}
+
+/// Every request the booted machine sent to `received` -- its journal's and
+/// its readings' -- came coded as its shipper codes them, Zstandard to the
+/// project's own receiver (roadmap M7.72), and was taken decoded.
+fn every_request_coded(received: &Received) {
+    for path in [atomos_node::settings::LOGS, atomos_node::settings::METRICS] {
+        let codings = received.codings(path);
+        assert!(
+            !codings.is_empty()
+                && codings
+                    .iter()
+                    .all(|coding| coding.is_some_and(|coding| coding.word() == "zstd")),
+            "{path}: {codings:?}"
+        );
+    }
 }
 
 /// Metered (roadmap M7.2), on the machine `machine` that ships to

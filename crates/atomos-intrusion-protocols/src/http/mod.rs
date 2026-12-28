@@ -8,7 +8,8 @@
 
 use std::io::Read as _;
 
-use atomos_archive_decoder::{Decoder, Deflate, Gzip, Zlib};
+use atomos_archive_decoder::Decoder;
+use atomos_archive_methods::{Deflate, Gzip, Zlib};
 use atomos_budget::Budget;
 use atomos_http::observer::{
     Field, Observed, Observer, Personality, RequestHead, ResponseHead, Sender,
@@ -338,11 +339,11 @@ impl Flow {
                 return None;
             }
             let decoder = match coding.as_slice() {
-                b"gzip" | b"x-gzip" => Decoder::new(Gzip, bytes.as_slice(), bounds),
+                b"gzip" | b"x-gzip" => Decoder::new(Gzip::default(), bytes.as_slice(), bounds),
                 // `deflate` is zlib's format (RFC 9110 section 8.4.1.2);
                 // servers that send raw deflate under its name are read too.
-                b"deflate" if zlib(&bytes) => Decoder::new(Zlib, bytes.as_slice(), bounds),
-                b"deflate" => Decoder::new(Deflate, bytes.as_slice(), bounds),
+                b"deflate" if zlib(&bytes) => Decoder::new(Zlib::default(), bytes.as_slice(), bounds),
+                b"deflate" => Decoder::new(Deflate::default(), bytes.as_slice(), bounds),
                 _ => {
                     say(Event::HttpCodingUnknown);
                     return Some(bytes);

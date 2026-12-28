@@ -562,6 +562,7 @@ Within the units it follows, it did not take `src/client/redirect.rs` and
 - `ureq-proto:src/lib.rs` -> `src/lib.rs` -- the sans-IO design kept, bytes in and bytes out and no runtime, and the crate's own message model (`Request`, `Response`, `Fields`, `Limits`, `Error`) in place of the `http` crate's: HTTP/1.1, HTTP/2 and HTTP/3 share one model of a message, and every length is bounded by the caller
 - `ureq-proto:src/ext.rs` -> `src/lib.rs` -- `HeaderIterExt::has` as `Fields::lists`, a value read as bytes in place of `http`'s text and its empty elements passed over: a field's value is bytes, and RFC 9110 section 5.6.1 asks a recipient to pass over empty elements
 - own -> `src/authority.rs`
+- own -> `src/coding.rs`
 - own -> `src/forwarding.rs`
 - own -> `src/grammar.rs`
 - own -> `src/multipart.rs` -- written from RFC 7578 and RFC 2046 section 5.1; ureq-proto reads no body's format

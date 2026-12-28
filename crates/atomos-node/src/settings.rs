@@ -4,8 +4,9 @@
 //! the project's telemetry is received, the file that holds the one
 //! authority the receiver is checked against -- the project's root, or the
 //! receiver's own authority, as the project names it, where it is outside the
-//! project's domain -- where the machine's journal is, and the providers of
-//! metrics it reads -- each by its interface, its socket in
+//! project's domain -- the coding its requests are sent in, where the
+//! machine's journal is, and the providers of metrics it reads -- each by
+//! its interface, its socket in
 //! `/run/systemd/report/` ([`atomos_metrics::socket`]), named by the
 //! configuration that installs it, never found by looking through the
 //! directory. Written by the build with [`Settings::written`] and read by
@@ -16,6 +17,7 @@
 //! # Written by atomos: ...
 //! to https://telemetry.example.org:4318
 //! root /usr/local/share/ca-certificates/atomos-instance.crt
+//! coding zstd
 //! journal /var/log/journal
 //! sources de.ts13.atomos.Brake de.ts13.atomos.FeedsSets
 //! ```
@@ -33,6 +35,8 @@
 //! address at its line of the configuration. Names only, never a secret:
 //! the certificate the machine shows the receiver, and its key, are a
 //! credential the keyring gives the unit ([`CREDENTIAL`]).
+
+use atomos_http::coding::Coding;
 
 /// Where the settings are.
 pub const FILE: &str = "/etc/atomos/telemetry";
@@ -83,6 +87,22 @@ pub struct Settings {
     /// rather than the project's root, whose receiver is asked as atomos's
     /// machines ask each other: the key `authority` rather than `root`.
     pub outside: bool,
+    /// The coding every request is sent in, at the level atomos-http's
+    /// table sends it: Zstandard, where the receiver is the project's own
+    /// service under its domain -- its stores, `VictoriaLogs` and
+    /// `VictoriaMetrics`, decode `zstd` in the releases the project runs
+    /// (`VictoriaLogs` v1.40.0 and `VictoriaMetrics` v1.158.0, whose OTLP
+    /// paths take `zstd`, `gzip`, `deflate` and `snappy` by
+    /// `protoparserutil.ReadUncompressedData`, and vmauth hands a body and
+    /// its `Content-Encoding` on as they came; the telemetry module's build
+    /// refuses where a store's release does not),
+    /// and it is 2 to 29 % smaller than gzip -6 in an eighth to two thirds
+    /// of its processor time (measurement 0455); gzip, the one coding the
+    /// OTLP specification asks every receiver to take, where the receiver
+    /// is outside the domain and may be any receiver of OTLP's; `identity`,
+    /// sent as it is, which the build never writes. As each is written; a
+    /// file that names none is refused, as the build always writes one.
+    pub coding: Coding,
     /// The directory journald keeps the journal in, [`PERSISTENT`] or
     /// [`VOLATILE`], the machine's ID's directory under it.
     pub journal: String,
@@ -117,6 +137,13 @@ pub enum Malformed {
     Unsourced {
         /// What was said.
         interface: String,
+    },
+    /// A coding requests are not sent in: none of `zstd`, `gzip` and
+    /// `identity`, as they are written.
+    #[error("{coding:?} is none of zstd, gzip and identity")]
+    Uncoded {
+        /// What was said.
+        coding: String,
     },
     /// A journal's directory that is neither of journald's.
     #[error("{journal:?} is neither {PERSISTENT} nor {VOLATILE}")]
@@ -164,6 +191,9 @@ impl Settings {
             }
         };
         let journal = lines.one("journal")?.value.to_owned();
+        let coding = lines
+            .optional("coding")?
+            .map(|setting| setting.value.to_owned());
         let sources = lines
             .optional("sources")?
             .map(|setting| setting.value.to_owned());
@@ -180,6 +210,13 @@ impl Settings {
         if journal != PERSISTENT && journal != VOLATILE {
             return Err(Malformed::Elsewhere { journal });
         }
+        let said = coding.ok_or(Malformed::Lines(atomos_setting_lines::Error::Missing {
+            name: "coding",
+        }))?;
+        let coding = Coding::ALL
+            .into_iter()
+            .find(|coding| coding.word() == said)
+            .ok_or(Malformed::Uncoded { coding: said })?;
         let mut interfaces: Vec<String> = Vec::new();
         if let Some(sources) = sources {
             for interface in sources.split(' ') {
@@ -197,6 +234,7 @@ impl Settings {
             to,
             root,
             outside,
+            coding,
             journal,
             sources: interfaces,
         })
@@ -216,6 +254,7 @@ impl Settings {
         writer
             .setting("to", &self.to)?
             .setting(if self.outside { "authority" } else { "root" }, &self.root)?
+            .setting("coding", self.coding.word())?
             .setting("journal", &self.journal)?;
         if !self.sources.is_empty() {
             writer.setting("sources", &self.sources.join(" "))?;
@@ -244,7 +283,7 @@ impl Settings {
 mod tests {
     use atomos_setting_lines::Error as Lines;
 
-    use super::{Malformed, PERSISTENT, Settings, Unwritable, VOLATILE};
+    use super::{Coding, Malformed, PERSISTENT, Settings, Unwritable, VOLATILE};
 
     /// Where a machine of a project keeps the project's root (the `trust`
     /// module), as the build names it.
@@ -255,11 +294,12 @@ mod tests {
     /// read back as written, whatever order the file says them in.
     #[test]
     fn settings_written_are_read_back_as_they_were() {
-        for journal in [PERSISTENT, VOLATILE] {
+        for (journal, coding) in [(PERSISTENT, Coding::Zstd), (VOLATILE, Coding::Gzip)] {
             let settings = Settings {
                 to: "https://telemetry.example.org:4318/insert/opentelemetry/".to_owned(),
                 root: ROOT.to_owned(),
                 outside: false,
+                coding,
                 journal: journal.to_owned(),
                 sources: vec![
                     "de.ts13.atomos.Brake".to_owned(),
@@ -268,6 +308,10 @@ mod tests {
             };
             let written = settings.written().expect("written");
             assert_eq!(Settings::read(written.as_bytes()), Ok(settings.clone()));
+            assert!(
+                written.contains(&format!("\ncoding {}\n", coding.word())),
+                "{written}"
+            );
             assert_eq!(
                 settings.logs(),
                 "https://telemetry.example.org:4318/insert/opentelemetry/v1/logs"
@@ -296,11 +340,11 @@ mod tests {
         }
         let read = Settings::read(
             b"# Written by atomos: where atomos-node ships the journal to.\n\n\
-             journal /run/log/journal\nto https://receiver\nroot /etc/root.pem\n",
+             journal /run/log/journal\nto https://receiver\nroot /etc/root.pem\ncoding gzip\n",
         );
         assert_eq!(
-            read.map(|settings| settings.logs()),
-            Ok("https://receiver/v1/logs".to_owned())
+            read.map(|settings| (settings.logs(), settings.coding)),
+            Ok(("https://receiver/v1/logs".to_owned(), Coding::Gzip))
         );
     }
 
@@ -334,6 +378,7 @@ mod tests {
             to: "https://t.example\r\r".to_owned(),
             root: ROOT.to_owned(),
             outside: false,
+            coding: Coding::Zstd,
             journal: PERSISTENT.to_owned(),
             sources: Vec::new(),
         };
@@ -350,6 +395,7 @@ mod tests {
             to: to.to_owned(),
             root: root.to_owned(),
             outside: false,
+            coding: Coding::Zstd,
             journal: journal.to_owned(),
             sources: Vec::new(),
         };
@@ -499,6 +545,19 @@ mod tests {
         );
     }
 
+    /// Verifies: a file that names no coding is refused, as every file the
+    /// build writes names one -- none is taken to mean Zstandard. Technique:
+    /// partition, the one line left out.
+    #[test]
+    fn a_file_that_names_no_coding_is_refused() {
+        let refused = Malformed::Lines(Lines::Missing { name: "coding" });
+        assert_eq!(
+            Settings::read(b"to https://a\nroot /r\njournal /var/log/journal\n"),
+            Err(refused.clone())
+        );
+        assert_eq!(atomos_error::said(&refused), "coding is not said");
+    }
+
     /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
     /// specification -- a provider that is no interface's name, or one
     /// named twice, is refused as the shipper's own; no value, or one that
@@ -509,7 +568,9 @@ mod tests {
         // more of letters, digits and hyphens; anything else, a path, or a
         // name said twice, refused at the setting.
         let text = |source: &str| {
-            format!("to https://a\nroot /r\njournal /var/log/journal\nsources {source}\n")
+            format!(
+                "to https://a\nroot /r\ncoding zstd\njournal /var/log/journal\nsources {source}\n"
+            )
         };
         for source in [
             "io.a io.a",
@@ -532,11 +593,11 @@ mod tests {
         }
         assert_eq!(
             Settings::read(text("").as_bytes()),
-            Err(Malformed::Lines(Lines::Unpaired { line: 4 }))
+            Err(Malformed::Lines(Lines::Unpaired { line: 5 }))
         );
         assert_eq!(
             Settings::read(text("io.a ").as_bytes()),
-            Err(Malformed::Lines(Lines::Padded { line: 4 }))
+            Err(Malformed::Lines(Lines::Padded { line: 5 }))
         );
     }
 
@@ -557,6 +618,7 @@ mod tests {
                 to: format!("https://{host}"),
                 root,
                 outside,
+                coding: Coding::Zstd,
                 journal: if persistent { PERSISTENT } else { VOLATILE }.to_owned(),
                 sources: Vec::new(),
             };
@@ -582,11 +644,12 @@ mod tests {
                 to,
                 root,
                 outside: false,
+                coding: Coding::Zstd,
                 journal: journal.to_owned(),
                 sources: Vec::new(),
             };
             let by_hand = format!(
-                "to {}\nroot {}\njournal {}\n",
+                "to {}\nroot {}\ncoding zstd\njournal {}\n",
                 settings.to, settings.root, settings.journal
             );
             if let Ok(written) = settings.written() {
@@ -594,6 +657,37 @@ mod tests {
             } else {
                 proptest::prop_assert_ne!(Settings::read(by_hand.as_bytes()), Ok(settings));
             }
+        }
+    }
+
+    /// Verifies: the coding requests are sent in is read as it is written,
+    /// `zstd`, `gzip` or `identity`, and any other refused. Technique:
+    /// partition, each coding, one atomos does not send, a name in another
+    /// case. Oracle: the settings' documented form.
+    #[test]
+    fn a_coding_is_read_as_it_is_written_and_any_other_is_refused() {
+        let read = |coding: &str| {
+            Settings::read(
+                format!("to https://a\nroot /r\ncoding {coding}\njournal /var/log/journal\n")
+                    .as_bytes(),
+            )
+            .map(|settings| settings.coding)
+        };
+        assert_eq!(read("zstd"), Ok(Coding::Zstd));
+        assert_eq!(read("gzip"), Ok(Coding::Gzip));
+        assert_eq!(read("identity"), Ok(Coding::Identity));
+        for refused in ["br", "GZIP"] {
+            let malformed = read(refused).expect_err("refused");
+            assert_eq!(
+                malformed,
+                Malformed::Uncoded {
+                    coding: refused.to_owned()
+                }
+            );
+            assert_eq!(
+                malformed.to_string(),
+                format!("{refused:?} is none of zstd, gzip and identity")
+            );
         }
     }
 }

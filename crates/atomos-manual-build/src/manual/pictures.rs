@@ -508,6 +508,7 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{
@@ -545,7 +546,7 @@ pub(crate) mod tests {
             "crates/app/tests/golden/main/window.png",
             &encoded(&window()).expect("a PNG"),
         );
-        let mut screen = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
+        let mut screen = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
         screen
             .write_all(b"P6\n1 1\n255\n\x80\x80\x80")
             .expect("in memory");

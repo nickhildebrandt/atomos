@@ -105,6 +105,7 @@ impl<R: Read> Library for Tapped<R> {
     }
 }
 
+/// Not compressed: the stream is what it holds, held to the same bound.
 impl Begin for super::Plain {
     fn encoding(&self) -> Encoding {
         Encoding::Plain
@@ -135,21 +136,21 @@ impl Begin for Encoding {
         match self {
             Self::Plain => super::Plain.begin(input, bounds),
             #[cfg(feature = "deflate")]
-            Self::Gzip => super::Gzip.begin(input, bounds),
+            Self::Gzip => super::Gzip::default().begin(input, bounds),
             #[cfg(feature = "deflate")]
-            Self::Zlib => super::Zlib.begin(input, bounds),
+            Self::Zlib => super::Zlib::default().begin(input, bounds),
             #[cfg(feature = "deflate")]
-            Self::Deflate => super::Deflate.begin(input, bounds),
+            Self::Deflate => super::Deflate::default().begin(input, bounds),
             #[cfg(feature = "xz")]
-            Self::Xz => super::Xz.begin(input, bounds),
+            Self::Xz => super::Xz::default().begin(input, bounds),
             #[cfg(feature = "xz")]
-            Self::Lzma => super::Lzma.begin(input, bounds),
+            Self::Lzma => super::Lzma::default().begin(input, bounds),
             #[cfg(feature = "zstd")]
-            Self::Zstd => super::Zstd.begin(input, bounds),
+            Self::Zstd => super::Zstd::default().begin(input, bounds),
             #[cfg(feature = "bzip2")]
-            Self::Bzip2 => super::Bzip2.begin(input, bounds),
+            Self::Bzip2 => super::Bzip2::default().begin(input, bounds),
             #[cfg(feature = "brotli")]
-            Self::Brotli => super::Brotli.begin(input, bounds),
+            Self::Brotli => super::Brotli::default().begin(input, bounds),
             #[cfg(feature = "lzw")]
             Self::Lzw => super::Lzw::PDF.begin(input, bounds),
             #[cfg(not(all(
@@ -191,6 +192,8 @@ mod deflate {
         }
     }
 
+    /// gzip, by zlib: every member of the file, one after the other, as
+    /// gzip itself reads it, whatever level each was written at.
     impl Begin for Gzip {
         fn encoding(&self) -> Encoding {
             Encoding::Gzip
@@ -311,6 +314,7 @@ mod deflate {
         }
     }
 
+    /// zlib, by zlib: one stream, whatever level it was written at.
     impl Begin for Zlib {
         fn encoding(&self) -> Encoding {
             Encoding::Zlib
@@ -330,6 +334,8 @@ mod deflate {
         }
     }
 
+    /// Raw deflate, by zlib: one stream, as ZIP's method 8 stores it,
+    /// whatever level it was written at.
     impl Begin for Deflate {
         fn encoding(&self) -> Encoding {
             Encoding::Deflate
@@ -436,6 +442,9 @@ pub(crate) mod xz {
         )))
     }
 
+    /// xz, by liblzma: every stream of the file and the padding between
+    /// them, each block's check verified, and a check liblzma does not know
+    /// refused, whatever preset, check and dictionary it was written with.
     impl Begin for Xz {
         fn encoding(&self) -> Encoding {
             Encoding::Xz
@@ -457,6 +466,8 @@ pub(crate) mod xz {
         }
     }
 
+    /// The raw LZMA stream of LZMA Utils' `.lzma`, by liblzma: one stream,
+    /// whatever preset it was written at.
     impl Begin for Lzma {
         fn encoding(&self) -> Encoding {
             Encoding::Lzma
@@ -492,6 +503,8 @@ mod bzip2 {
         }
     }
 
+    /// bzip2, by libbz2: every stream of the file, one after the other, as
+    /// bzip2 itself reads it, whatever level it was written at.
     impl Begin for Bzip2 {
         fn encoding(&self) -> Encoding {
             Encoding::Bzip2

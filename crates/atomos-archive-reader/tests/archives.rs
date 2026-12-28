@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_archive::name::Name;
 use atomos_archive::{tar, zip};
-use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
+use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::destination::Destination;
@@ -28,6 +28,7 @@ use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::time::Utc;
 use atomos_archive_manager_model::writing;
+use atomos_archive_methods::Gzip;
 
 use common::{Node, created, lay_out, member_name, opened, said, scratch, tar_at, tree, zip_at};
 
@@ -451,7 +452,8 @@ fn an_archive_written_names_no_owner_whoever_writes_it() {
         expanded_bytes: u64::MAX,
         memory_bytes: PRESET_MEMORY,
     };
-    let mut archive = atomos_archive_read::tar::Reader::new(Decoder::new(Gzip, file, bounds));
+    let mut archive =
+        atomos_archive_read::tar::Reader::new(Decoder::new(Gzip::default(), file, bounds));
     let mut seen = 0;
     while let Some(member) = archive
         .next_member()

@@ -22,6 +22,9 @@ kind = "own"
 # DB-IP's database of countries, packed with gzip (decision 0092), unpacked
 # by the one bounded decoder (roadmap M4.80), Debian's zlib (decision 0039).
 atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # A zone's serial, from the SHA-256 of its entries: the policy's (§4,
 # decision 0074); and Mozilla's content signature over a Remote Settings
 # changeset, with the root Firefox holds it to (roadmap M4.270).

@@ -20,6 +20,9 @@ kind = "own"
 # a test's claims to what its machines said: a leaf on nothing of this
 # project.
 atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # Cargo's files a shipped program reads too, a leaf (R9-4): the resolved
 # features' writer and inputs, which `cargo xtask features` writes the
 # cache epochs' file with, and the one reader of Cargo's configuration,

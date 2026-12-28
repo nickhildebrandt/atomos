@@ -10,14 +10,19 @@ description = "Each compression a stream is written in -- gzip, zlib and raw def
 
 [package.metadata.atomos]
 # Every encoder of atomos (C-FORMATS-1), as its decoders are
-# atomos-archive-decoder's: the Archive Manager's, the cache's and
-# atomos-png's.
+# atomos-archive-decoder's: the Archive Manager's, the cache's,
+# atomos-png's and HTTP's content codings (atomos-http).
 domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"
 
 [dependencies]
+# The methods' names, the decoder's too: one family of types both sides
+# select by (the coordinator's ruling R1 of 2026-12-27), so that a program
+# that names a method's type links that method's library alone, whatever
+# features the build unified.
+atomos-archive-methods = { workspace = true }
 # The compressions encoded, each family a feature of its own and none on by
 # default, so that a program links the libraries of the families it writes
 # and no other: gzip, zlib and raw deflate by zlib (`deflate`), bzip2 by
@@ -44,11 +49,11 @@ atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
 [features]
-brotli = ["dep:brotli"]
-bzip2 = ["dep:bzip2"]
-deflate = ["dep:flate2"]
-xz = ["dep:liblzma"]
-zstd = ["dep:zstd"]
+brotli = ["atomos-archive-methods/brotli", "dep:brotli"]
+bzip2 = ["atomos-archive-methods/bzip2", "dep:bzip2"]
+deflate = ["atomos-archive-methods/deflate", "dep:flate2"]
+xz = ["atomos-archive-methods/xz", "dep:liblzma"]
+zstd = ["atomos-archive-methods/zstd", "dep:zstd"]
 
 [lints]
 workspace = true

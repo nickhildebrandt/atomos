@@ -27,7 +27,8 @@
 
 use std::io::Read as _;
 
-use atomos_archive_decoder::{Bounds, Decoder, Error, Format, Lzma, Xz, decode};
+use atomos_archive_decoder::{Bounds, Decoder, Error, Format, decode};
+use atomos_archive_methods::{Lzma, Xz};
 
 fn exercise(data: &[u8]) {
     let Some((header, stream)) = data.split_first_chunk::<3>() else {
@@ -45,9 +46,9 @@ fn exercise(data: &[u8]) {
     let fewest = usize::try_from(limit >> 16).unwrap_or(usize::MAX) + 1;
     let piece = (1 + usize::from(header[2]) * 61).max(fewest);
     if header[0] & 1 == 0 {
-        checked(Xz, "xz", bounds, piece, stream);
+        checked(Xz::default(), "xz", bounds, piece, stream);
     } else {
-        checked(Lzma, "lzma", bounds, piece, stream);
+        checked(Lzma::default(), "lzma", bounds, piece, stream);
     }
 }
 
