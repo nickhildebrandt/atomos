@@ -100,16 +100,6 @@ sites:
     # the site and the zone is several countries' -- Europe/Berlin is
     # Germany's, Denmark's, Norway's, Sweden's and Svalbard's.
     country: DE
-    # How many people work from the site: its headcount, a fact only the
-    # project knows, which the continuity model weighs an outage by
-    # (decision 0084, decision 0154). Required.
-    people: 10
-    # When its people work: a weekly time -- days, whole English names, a
-    # range of them with `-`, then a span; windows joined by ", "; a span
-    # that ends before it begins runs past midnight -- or `always`. Within
-    # it the continuity model counts an outage's hours (decision 0084).
-    # Default: assumed always, the conservative answer.
-    hours: monday-friday 07:00-19:00, saturday 08:00-12:00
     # Where the site is: degrees north and east on WGS 84, as a map shows
     # them, and the radius its machines are within, `m` or `km`. The
     # project's own data, for managing its machines -- the fleet, the risk
@@ -141,6 +131,12 @@ sites:
     # project knows, which the continuity model weighs an outage by
     # (decision 0084, decision 0154). Required.
     people: 10
+    # When its people work: a weekly time -- days, whole English names, a
+    # range of them with `-`, then a span; windows joined by ", "; a span
+    # that ends before it begins runs past midnight -- or `always`. Within
+    # it the continuity model counts an outage's hours (decision 0084).
+    # Default: assumed always, the conservative answer.
+    hours: monday-friday 07:00-19:00, saturday 08:00-12:00
     # The site's Kubernetes cluster (decision 0148). Default: none, and k3s
     # on no machine of the site.
     cluster:
