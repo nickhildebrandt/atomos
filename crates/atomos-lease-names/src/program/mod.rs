@@ -30,6 +30,7 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_event_loop::{EventLoop, Generic, PostAction};
+use atomos_hardware_address::HardwareAddress;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::lease_names::{
@@ -378,10 +379,10 @@ fn read(
 /// never names what its fields carry of a person (coretech-r48 L-10).
 fn refused(journal: &mut dyn Journal, refusal: &Refusal) {
     let name = refusal.name.to_string();
-    let hardware = refusal.hardware.as_ref().map_or_else(
-        || "-".to_owned(),
-        atomos_ingress_definition::leases::written,
-    );
+    let hardware = refusal
+        .hardware
+        .as_ref()
+        .map_or_else(|| "-".to_owned(), HardwareAddress::to_string);
     let address = refusal.address.to_string();
     let text = format!(
         "refused a lease the name its client asked for: {}",

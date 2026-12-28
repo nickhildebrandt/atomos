@@ -48,12 +48,9 @@ use super::{
 pub(super) const ACT: &str = "AtomosTestAct";
 
 /// [`ACT`]'s vendor GUID.
-pub(super) const ACT_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
-    0x5e7a_0b32,
-    0x8c1d,
-    0x4f6e,
-    [0x9a, 0x21, 0x7d, 0x30, 0x4b, 0x5c, 0x6e, 0x8f],
-);
+pub(super) const ACT_VARIABLES: atomos_uuid::Uuid = atomos_uuid::Uuid::from_bytes([
+    0x5e, 0x7a, 0x0b, 0x32, 0x8c, 0x1d, 0x4f, 0x6e, 0x9a, 0x21, 0x7d, 0x30, 0x4b, 0x5c, 0x6e, 0x8f,
+]);
 
 /// A version newer than [`VERSION`], of its day, which an update put in
 /// place and whose every try failed.
