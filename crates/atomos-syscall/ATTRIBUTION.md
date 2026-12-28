@@ -138,7 +138,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/backend/libc/net/syscalls.rs` -> `src/raw/net.rs`
 - `rustix:src/backend/libc/net/write_sockaddr.rs` -> `src/net/address.rs`
 - `rustix:src/backend/libc/process/syscalls.rs` -> `src/raw/fs.rs` -- `chdir` and `chroot`
-- `rustix:src/backend/libc/process/syscalls.rs` -> `src/raw/process.rs` -- the pidfd calls, `pivot_root`, `setsid`, `prlimit` and `setpriority`; its `kill`, `waitid` and `umask` are atomos-syscall-process's `src/raw/process.rs`
+- `rustix:src/backend/libc/process/syscalls.rs` -> `src/raw/process.rs` -- the pidfd calls, `pivot_root`, `setsid` and `setpriority`; its `kill`, `waitid`, `umask` and `prlimit` are atomos-syscall-process's `src/raw/process.rs`
 - `rustix:src/backend/libc/system/syscalls.rs` -> `src/raw/system.rs` -- `sethostname`; `uname` written here, the others taken from atomos-init's system calls
 - `rustix:src/backend/libc/thread/syscalls.rs` -> `src/raw/process.rs` -- `sched_setaffinity` and `sched_getaffinity`
 - `rustix:src/backend/libc/thread/syscalls.rs` -> `src/raw/thread.rs`
@@ -183,7 +183,6 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/process/id.rs` -> `src/process.rs`
 - `rustix:src/process/pidfd.rs` -> `src/process.rs` -- the wait by a pidfd atomos's own
 - `rustix:src/process/pivot_root.rs` -> `src/process.rs`
-- `rustix:src/process/rlimit.rs` -> `src/process.rs`
 - `rustix:src/pty.rs` -> `src/pseudo_terminal.rs` -- the multiplexer opened as a file, unlocked, and its terminal side's number read
 - `rustix:src/stdio.rs` -> `src/io.rs`
 - `rustix:src/system.rs` -> `src/system.rs` -- `sethostname`; `nodename` written here, the others taken from atomos-init's system calls

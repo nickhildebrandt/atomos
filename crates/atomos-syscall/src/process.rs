@@ -4,8 +4,8 @@
 // rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
 //! A process: its IDs, the signals it sends, the children it waits for, its
-//! limits, its mask of permissions, its session, its root, and the program
-//! it becomes.
+//! mask of permissions, its session, its root, and the program it becomes.
+//! Its limits are atomos-syscall-process's `limit` (decision 0200).
 
 use std::ffi::CStr;
 use std::os::fd::{AsFd, OwnedFd, RawFd};
@@ -80,86 +80,6 @@ pub enum ChildStatus {
     Killed(Signal),
     /// A signal ended it, and the kernel dumped its memory (`CLD_DUMPED`).
     Dumped(Signal),
-}
-
-/// A resource a process's use of is limited.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Resource {
-    /// `RLIMIT_NOFILE`: the descriptors it may have open.
-    Nofile,
-    /// `RLIMIT_AS`: the bytes of its address space.
-    AddressSpace,
-    /// `RLIMIT_FSIZE`: the bytes it may make a file grow to; one written
-    /// beyond them ends it with [`Signal::XFSZ`].
-    FileSize,
-    /// `RLIMIT_CORE`: the bytes of a dump of its memory; nought for none.
-    Core,
-    /// `RLIMIT_CPU`: the seconds of processor time it may use; the soft
-    /// limit reached sends `SIGXCPU`, the hard one [`Signal::KILL`].
-    ProcessorTime,
-    /// `RLIMIT_DATA`: the bytes of its data -- every private mapping it
-    /// may write, its heap among them -- counted as each is mapped, while
-    /// a reservation it may not touch (`PROT_NONE`), which a runtime makes
-    /// of address space it may never use, is not counted.
-    Data,
-    /// `RLIMIT_NPROC`: the processes and threads its real user may have at
-    /// once in its user namespace; a `fork` or `clone` past them fails with
-    /// `EAGAIN`.
-    Processes,
-    /// `RLIMIT_RTTIME`: the microseconds of processor time a thread under a
-    /// realtime policy may use without a call that blocks; past the soft
-    /// limit the kernel sends `SIGXCPU`, past the hard one [`Signal::KILL`].
-    RealtimeTime,
-    /// `RLIMIT_STACK`: the bytes the main thread's stack may grow to, its
-    /// arguments and environment at its top among them; the kernel reads
-    /// it as the stack grows, so a limit lowered while the program runs
-    /// holds, and a growth past it ends the program with `SIGSEGV`.
-    Stack,
-}
-
-impl Resource {
-    /// The C library's number of the resource.
-    const fn raw(self) -> libc::__rlimit_resource_t {
-        match self {
-            Self::Nofile => libc::RLIMIT_NOFILE,
-            Self::AddressSpace => libc::RLIMIT_AS,
-            Self::FileSize => libc::RLIMIT_FSIZE,
-            Self::Core => libc::RLIMIT_CORE,
-            Self::ProcessorTime => libc::RLIMIT_CPU,
-            Self::Data => libc::RLIMIT_DATA,
-            Self::Processes => libc::RLIMIT_NPROC,
-            Self::RealtimeTime => libc::RLIMIT_RTTIME,
-            Self::Stack => libc::RLIMIT_STACK,
-        }
-    }
-}
-
-/// A limit, `struct rlimit`: `None` for none (`RLIM_INFINITY`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Rlimit {
-    /// The soft limit, the one enforced.
-    pub current: Option<u64>,
-    /// The hard limit, the most the soft one may be raised to.
-    pub maximum: Option<u64>,
-}
-
-impl Rlimit {
-    /// The limit as the call reads it.
-    fn raw(self) -> libc::rlimit64 {
-        libc::rlimit64 {
-            rlim_cur: self.current.unwrap_or(libc::RLIM64_INFINITY),
-            rlim_max: self.maximum.unwrap_or(libc::RLIM64_INFINITY),
-        }
-    }
-
-    /// The limit the call wrote.
-    fn of(raw: libc::rlimit64) -> Self {
-        let limit = |value| (value != libc::RLIM64_INFINITY).then_some(value);
-        Self {
-            current: limit(raw.rlim_cur),
-            maximum: limit(raw.rlim_max),
-        }
-    }
 }
 
 /// `getuid(2)`: the process's real user.
@@ -363,38 +283,6 @@ pub fn pivot_root(new: impl Argument, old: impl Argument) -> Result<(), Errno> {
 /// answers and no `Pid` holds.
 pub fn setsid() -> Result<Pid, Errno> {
     raw::process::setsid().and_then(|pid| Pid::from_raw(pid).ok_or(Errno::INVAL))
-}
-
-/// `getrlimit(2)`: the process's limit of `resource`.
-///
-/// # Errors
-///
-/// What the kernel answered -- for a resource it knows and this process's
-/// own limit, nothing it is known to answer; said rather than taken for
-/// no limit.
-pub fn getrlimit(resource: Resource) -> Result<Rlimit, Errno> {
-    raw::process::prlimit(0, resource.raw(), None).map(Rlimit::of)
-}
-
-/// `setrlimit(2)`: the process's limit of `resource` set.
-///
-/// # Errors
-///
-/// What the kernel answered: [`Errno::PERM`] for a hard limit raised
-/// without `CAP_SYS_RESOURCE`, [`Errno::INVAL`] for a soft one above it.
-pub fn setrlimit(resource: Resource, limit: Rlimit) -> Result<(), Errno> {
-    raw::process::prlimit(0, resource.raw(), Some(&limit.raw())).map(drop)
-}
-
-/// `prlimit(2)`: a process's limit of `resource` set -- this process's for
-/// `None` -- and the one before.
-///
-/// # Errors
-///
-/// What the kernel answered.
-pub fn prlimit(pid: Option<Pid>, resource: Resource, limit: Rlimit) -> Result<Rlimit, Errno> {
-    let pid = pid.map_or(0, |pid| pid.as_raw_nonzero().get());
-    raw::process::prlimit(pid, resource.raw(), Some(&limit.raw())).map(Rlimit::of)
 }
 
 /// A thread's scheduling policy, as sched(7) names them.
@@ -634,14 +522,15 @@ mod tests {
     use std::os::unix::process::ExitStatusExt as _;
 
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit, setrlimit};
     use atomos_syscall_process::process::{WaitId, WaitIdOptions, waitid};
     use atomos_testkit::run::watched;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Scheduling, SchedulingPolicy, Signal,
-        SignalSet, pidfd_ended, sched_getaffinity, sched_getscheduler, sched_setaffinity,
-        sched_setscheduler, set_nice, waitid_pidfd, waitid_pidfd_stopped,
+        ChildStatus, Pid, PidfdFlags, Scheduling, SchedulingPolicy, Signal, SignalSet, pidfd_ended,
+        sched_getaffinity, sched_getscheduler, sched_setaffinity, sched_setscheduler, set_nice,
+        waitid_pidfd, waitid_pidfd_stopped,
     };
     use crate::fs::Mode;
     use crate::raw::process::forked;
@@ -741,48 +630,29 @@ mod tests {
         assert_eq!(status, 0);
     }
 
+    // The limits are atomos-syscall-process's, and held there: each
+    // resource's number, the limits as the call reads and writes them, and
+    // another process's set. What lowers this process's own is held here,
+    // in a child forked for it, which that crate makes none of.
     #[test]
     fn a_limit_is_read_lowered_and_raised_again() {
         let status = forked(|| {
-            let limit = super::getrlimit(Resource::Nofile).expect("read");
+            let limit = getrlimit(Resource::Nofile).expect("read");
             let lowered = Rlimit {
                 current: Some(64),
                 maximum: limit.maximum,
             };
-            super::setrlimit(Resource::Nofile, lowered).is_ok()
-                && super::getrlimit(Resource::Nofile).expect("read") == lowered
-                && super::prlimit(None, Resource::Nofile, limit) == Ok(lowered)
-                && super::getrlimit(Resource::Nofile).expect("read") == limit
+            setrlimit(Resource::Nofile, lowered).is_ok()
+                && getrlimit(Resource::Nofile).expect("read") == lowered
+                && prlimit(None, Resource::Nofile, limit) == Ok(lowered)
+                && getrlimit(Resource::Nofile).expect("read") == limit
                 // A soft limit above the hard one is refused.
-                && super::setrlimit(
+                && setrlimit(
                     Resource::Nofile,
                     Rlimit { current: None, maximum: limit.maximum },
                 ) == Err(Errno::INVAL)
         });
         assert_eq!(status, 0);
-        let child = atomos_testkit::run::command("/bin/sleep")
-            .arg("60")
-            .spawn()
-            .expect("started");
-        let pid = Pid::from_child(child.id()).expect("a child's ID");
-        let limit = super::getrlimit(Resource::Nofile).expect("read");
-        assert_eq!(
-            super::prlimit(Some(pid), Resource::Nofile, limit).map(|_| ()),
-            Ok(())
-        );
-        let mut child = child;
-        child.kill().expect("killed");
-        child.wait().expect("waited");
-        assert_eq!(
-            Rlimit::of(libc::rlimit64 {
-                rlim_cur: libc::RLIM64_INFINITY,
-                rlim_max: 7
-            }),
-            Rlimit {
-                current: None,
-                maximum: Some(7)
-            }
-        );
     }
 
     #[test]
@@ -1050,19 +920,6 @@ mod tests {
     #[test]
     fn the_limits_of_memory_a_file_a_dump_processor_time_the_stack_data_and_processes_are_lowered()
     {
-        use linux_raw_sys::general as kernel;
-        for (resource, number) in [
-            (Resource::AddressSpace, kernel::RLIMIT_AS),
-            (Resource::FileSize, kernel::RLIMIT_FSIZE),
-            (Resource::Core, kernel::RLIMIT_CORE),
-            (Resource::Nofile, kernel::RLIMIT_NOFILE),
-            (Resource::ProcessorTime, kernel::RLIMIT_CPU),
-            (Resource::Stack, kernel::RLIMIT_STACK),
-            (Resource::Data, kernel::RLIMIT_DATA),
-            (Resource::Processes, kernel::RLIMIT_NPROC),
-        ] {
-            assert_eq!(resource.raw(), number, "{resource:?}");
-        }
         // A file's limit lowered, not to nought: an instrumented child
         // writes its coverage counters as it ends, and nought would end it
         // by `SIGXFSZ` there. atomos-confinement's breakers show nought.
@@ -1083,7 +940,7 @@ mod tests {
                     current: Some(bytes),
                     maximum: Some(bytes),
                 };
-                super::setrlimit(resource, limit).is_ok() && super::getrlimit(resource) == Ok(limit)
+                setrlimit(resource, limit).is_ok() && getrlimit(resource) == Ok(limit)
             })
         });
         assert_eq!(status, 0);
@@ -1338,13 +1195,13 @@ mod tests {
     #[test]
     fn a_realtime_time_limit_is_set_and_read_back() {
         let status = forked(|| {
-            let limit = super::getrlimit(Resource::RealtimeTime).expect("read");
+            let limit = getrlimit(Resource::RealtimeTime).expect("read");
             let lowered = Rlimit {
                 current: Some(200_000),
                 maximum: Some(200_000),
             };
-            super::setrlimit(Resource::RealtimeTime, lowered).is_ok()
-                && super::getrlimit(Resource::RealtimeTime) == Ok(lowered)
+            setrlimit(Resource::RealtimeTime, lowered).is_ok()
+                && getrlimit(Resource::RealtimeTime) == Ok(lowered)
                 && std::fs::read_to_string("/proc/self/limits").is_ok_and(|limits| {
                     limits.lines().any(|line| {
                         line.starts_with("Max realtime timeout")
@@ -1355,7 +1212,7 @@ mod tests {
                 // The hard limit raised again is refused to a process
                 // without CAP_SYS_RESOURCE, and taken by one with it.
                 && matches!(
-                    super::setrlimit(Resource::RealtimeTime, limit),
+                    setrlimit(Resource::RealtimeTime, limit),
                     Ok(()) | Err(Errno::PERM)
                 )
         });

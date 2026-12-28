@@ -31,7 +31,8 @@
 //! (`mount_bind`, `mount_change`). A call fails with the
 //! [`Errno`](atomos_syscall_process::Errno) the kernel answered, which
 //! atomos-syscall-process, beneath this crate, owns with the process and
-//! signal calls and a terminal's settings (decision 0200).
+//! signal calls, a process's limits and a terminal's settings (decision
+//! 0200).
 //!
 //! ```
 //! use atomos_syscall::fs::{self, Mode, OFlags};

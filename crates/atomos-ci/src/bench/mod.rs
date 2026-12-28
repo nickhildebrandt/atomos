@@ -362,6 +362,7 @@ fn count(option: &str, value: &str) -> Result<usize, Misused> {
 pub fn main(arguments: &[String]) -> ExitCode {
     process::fixed_mask();
     let output = Output::new(false);
+    process::fixed_descriptors();
     match read(arguments) {
         Err(error) => {
             output.error(&atomos_error::said(&error));

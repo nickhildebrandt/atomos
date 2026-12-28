@@ -16,7 +16,7 @@ use std::os::fd::{AsRawFd as _, OwnedFd};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::authentication::GREETING;
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 
 use common::bus::{PATIENCE, socket, started};
 

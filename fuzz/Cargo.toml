@@ -459,7 +459,9 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # and sends of the client `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 # A control group's `cpu.stat` and `memory.peak`
-# (`read_control_group_files`).
+# (`read_control_group_files`); and a process's limits: every target's
+# fixed stack (`hold_the_fixed_stack`) and the address space a decoder's
+# target lowers (`decode_*`).
 atomos-syscall-process = { path = "../crates/atomos-syscall-process" }
 atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it

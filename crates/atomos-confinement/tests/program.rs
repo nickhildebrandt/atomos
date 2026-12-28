@@ -26,8 +26,9 @@ use atomos_confinement::program::{
     self, LEFT_TO_THE_KERNEL, Limits, denied, deny_system_calls, limit_resources, restrict_access,
 };
 use atomos_syscall::fs::{CWD, FileType, Mode};
-use atomos_syscall::process::{ChildStatus, Resource};
+use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
+use atomos_syscall_process::limit::Resource;
 use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::machine_code::{
     EXIT_OF_32_BITS, EXIT_OF_64_BITS, GETPID_OF_X32, UNSUPPORTED, calling, pausing,
@@ -48,7 +49,7 @@ const UNLAID: i32 = 70;
 /// kibibytes, and as many processes as its user may have -- a test's
 /// machine runs many, which a lower bound would count against it.
 fn limits() -> Limits {
-    let processes = atomos_syscall::process::getrlimit(Resource::Processes)
+    let processes = atomos_syscall_process::limit::getrlimit(Resource::Processes)
         .ok()
         .and_then(|limit| limit.maximum)
         .unwrap_or(1 << 20)

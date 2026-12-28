@@ -151,6 +151,9 @@ unsafe impl Zeroable for libc::statfs {}
 // SAFETY: SC-4 -- as above, a name of bytes and a union of integers and
 // pointers, null when zero, read only after the call that writes them.
 unsafe impl Zeroable for libc::ifreq {}
+// SAFETY: SC-4 -- as above, two integers, read only after `prlimit64`
+// wrote them.
+unsafe impl Zeroable for libc::rlimit64 {}
 
 #[cfg(test)]
 mod tests {
@@ -479,7 +482,10 @@ mod tests {
         // one replacement -- `openat`, `mkdirat`, `linkat`, `unlinkat`,
         // `renameat2`, `fstatfs`, `syncfs` and `getrandom` (decision 0200's
         // amendment of 2026-12-24); with them this crate's own descriptor
-        // taken and `statfs` zeroed, each crate under its own trait.
+        // taken and `statfs` zeroed, each crate under its own trait. And
+        // `prlimit` with the `rlimit64` it writes, a process's limits, by
+        // which the CI's driver sets the limit of descriptors its jobs
+        // start with (decision 0200): both moved whole, none added.
         let moved_added = ["owned", "Zeroable for statfs"];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment); and the

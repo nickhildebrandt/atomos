@@ -11,7 +11,7 @@ use std::io::Read as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::Arc;
 
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::connections::{Bound, Holder, Refused, Unsaid};

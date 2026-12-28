@@ -12,7 +12,7 @@
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::{ExitCode, ExitStatus};
 
-use atomos_syscall::process::{Resource, Rlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, setrlimit};
 use atomos_test_harness::{Failed, Threads, Trial};
 
 /// The first argument that makes this binary the probe.
