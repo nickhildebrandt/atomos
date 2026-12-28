@@ -245,6 +245,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-display-scale | yes | no -- one type and its arithmetic, pure functions held by its unit and property tests; `atomos-wayland`'s output and fractional-scale tests tell clients by it, and the compositor's window tests draw by it | yes | yes |
 | atomos-event-loop | yes | yes | yes | no -- it reads no format: a signalfd record is read into the C library's structure inside `atomos-syscall`'s `raw` module, and every other event is a token epoll hands back as the loop gave it |
 | atomos-wake | yes | yes | yes | no -- what a peer sends it is read by atomos-wake-interface's reader, and the files a peer is judged by by atomos-peer's, both fuzzed by read_wake_request |
+| atomos-resident | yes | yes | yes | yes |
 | atomos-wake-interface | yes | no -- eight bytes and one, held by its unit tests; the broker's tests and the alarm service's hold them as each writes and reads them over a socket | yes | yes |
 | atomos-mdns | yes | yes | yes | yes |
 | atomos-escl | yes | yes | yes | yes |

@@ -125,6 +125,9 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-power.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
+            // A client of the network may sleep: its way held in memory
+            // (decision 0400).
+            "atomos-resident.service",
             "NetworkManager.service"
         ]
     );
@@ -197,9 +200,12 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "smartmontools.service",
-            "atomos-power.service"
+            "atomos-power.service",
+            "atomos-resident.service"
         ]
     );
+    // A virtual machine holds no way to sleep: it has no lid, and its disk
+    // is its hypervisor's (decision 0400, item 12).
     assert_eq!(
         confined("", "target: vm\n"),
         [

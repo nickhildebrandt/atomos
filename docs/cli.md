@@ -649,8 +649,8 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  197                                                                                │
-│ Build steps   20                                                                                 │
+│ Expectations  199                                                                                │
+│ Build steps   21                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   a literal                                                                              │
 │ revision  printed by /usr/bin/git rev-parse --short=12 HEAD                                      │

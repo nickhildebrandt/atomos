@@ -106,6 +106,9 @@ pub enum Resource {
     /// it as the stack grows, so a limit lowered while the program runs
     /// holds, and a growth past it ends the program with `SIGSEGV`.
     Stack,
+    /// `RLIMIT_MEMLOCK`: the bytes of memory it may lock (`mlock(2)`), past
+    /// which a lock is refused.
+    LockedMemory,
 }
 
 impl Resource {
@@ -119,6 +122,7 @@ impl Resource {
             Self::ProcessorTime => libc::RLIMIT_CPU,
             Self::RealtimeTime => libc::RLIMIT_RTTIME,
             Self::Stack => libc::RLIMIT_STACK,
+            Self::LockedMemory => libc::RLIMIT_MEMLOCK,
         }
     }
 }
@@ -1341,6 +1345,38 @@ mod tests {
                     super::setrlimit(Resource::RealtimeTime, limit),
                     Ok(()) | Err(Errno::PERM)
                 )
+        });
+        assert_eq!(status, 0);
+    }
+
+    /// A bound of locked memory is set and read back, the kernel's own
+    /// table says it, and a lock past it is refused.
+    #[test]
+    fn a_locked_memory_limit_is_set_read_back_and_held_to() {
+        let status = forked(|| {
+            let Ok(page) = crate::system::page_size() else {
+                return false;
+            };
+            let Ok(bound) = u64::try_from(page) else {
+                return false;
+            };
+            let lowered = Rlimit {
+                current: Some(bound),
+                maximum: Some(bound),
+            };
+            let Ok(file) = std::fs::File::open("/proc/self/exe") else {
+                return false;
+            };
+            super::setrlimit(Resource::LockedMemory, lowered).is_ok()
+                && super::getrlimit(Resource::LockedMemory) == Ok(lowered)
+                && std::fs::read_to_string("/proc/self/limits").is_ok_and(|limits| {
+                    limits.lines().any(|line| {
+                        line.starts_with("Max locked memory")
+                            && line.split_whitespace().nth(3) == Some(&*bound.to_string())
+                    })
+                })
+                && crate::memory::Mapping::of(&file, 2 * page)
+                    .is_ok_and(|mapping| matches!(mapping.lock(), Err(Errno::NOMEM | Errno::PERM)))
         });
         assert_eq!(status, 0);
     }

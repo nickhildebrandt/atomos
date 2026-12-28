@@ -106,7 +106,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/kernel_sigset.rs` -- the kernel's signal set for rustix's raw system calls; this crate calls the C library, whose `sigset_t` its signal calls take
 - `rustix:src/lib.rs` -- rustix's root; the crate's root is atomos's own
 - `rustix:src/maybe_polyfill/` -- the standard library's items for builds without it; atomos builds with the standard library
-- `rustix:src/mm/` -- memory maps, their protection and advice; nothing of atomos maps memory through this crate
+- `rustix:src/mm/` -- memory maps, their protection and advice; the one mapping of atomos is atomos-syscall-process's, over which `src/memory.rs` lays a file's pages locked and asked
 - `rustix:src/msan.rs` -- MemorySanitizer's annotations of rustix's raw system calls; this crate calls the C library, which the sanitizer sees itself
 - `rustix:src/not_implemented.rs` -- rustix's documentation of what it does not implement; no code
 - `rustix:src/param/` -- `sysconf` and the auxiliary vector; the page size is a `sysconf` call of the crate's own (`raw/system.rs`)
@@ -208,6 +208,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/fs/handle.rs` -- rustix has no `name_to_handle_at(2)`
 - own -> `src/landlock.rs` -- rustix has no Landlock (decision 0139)
 - own -> `src/lib.rs`
+- own -> `src/memory.rs` -- a file's pages mapped, locked and asked whether they are in memory (decision 0400), over atomos-syscall-process's one mapping; nothing of rustix's `mm`
 - own -> `src/net/alg.rs` -- the kernel's crypto API, `AF_ALG`
 - own -> `src/net/datagrams.rs` -- rustix has no `recvmmsg` or `sendmmsg` with control data (decision 0125)
 - own -> `src/net/filter.rs` -- rustix has no socket filter (roadmap M21.7); written from socket(7) and the kernel's `filter.h`
