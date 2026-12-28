@@ -11,7 +11,7 @@
 use super::rows;
 use super::{Check, Exact, Marked, Marks, Measure, Rule, State, States};
 use crate::status::Verdict::{Fault, Fine, Unknown, Warning};
-use crate::{Category, Entry, Kind, Known};
+use crate::{Category, Entry, Explanation, Kind, Known};
 
 /// What to do where a pool's state could not be read.
 const POOL_UNREAD: &str = "The pool's state could not be read: see whether it is imported -- \
@@ -27,7 +27,7 @@ pub static POOL_ROOM: Entry = Entry {
     subject: Some("pool"),
     title: "A pool is filling up",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "storage.pool.<pool>",
         evaluator: "pool_room",
         inputs: &["the pool's allocated bytes", "the pool's size in bytes"],
@@ -49,7 +49,7 @@ pub static POOL_HEALTH: Entry = Entry {
     subject: Some("pool"),
     title: "A pool is not healthy",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "storage.pool.<pool>",
         evaluator: "pool_health",
         inputs: &["the pool's state, as ZFS says it"],
@@ -153,7 +153,7 @@ pub static FILE_SYSTEM_ROOM: Entry = Entry {
     subject: Some("file system, by where it is mounted"),
     title: "The machine's state is running out of room",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "storage.state",
         evaluator: "file_system_room",
         inputs: &["node_filesystem_avail_bytes", "node_filesystem_size_bytes"],
@@ -175,7 +175,7 @@ pub static CERTIFICATE_EXPIRING: Entry = Entry {
     subject: Some("certificate, by the name it is issued for"),
     title: "A certificate ends soon",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "security.certificates.<certificate>",
         evaluator: "certificate_expiring",
         inputs: &["the certificate's notAfter", "the time now"],
@@ -198,7 +198,7 @@ pub static BACKUP_LATE: Entry = Entry {
     subject: Some("backup"),
     title: "A backup's last good copy is late",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "backup.copies.<backup>",
         evaluator: "backup_late",
         inputs: &[
@@ -223,7 +223,7 @@ pub static CLOCK_OFFSET: Entry = Entry {
     subject: None,
     title: "The clock is off its time sources",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "time",
         evaluator: "clock_offset",
         inputs: &["the clock's offset from its time sources, as the time service says it"],
@@ -246,7 +246,7 @@ pub static MEMORY_PRESSURE: Entry = Entry {
     subject: None,
     title: "The machine stalls for memory",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "health.pressure",
         evaluator: "memory_pressure",
         inputs: &["node_pressure_memory_stalled_seconds_total"],
@@ -268,7 +268,7 @@ pub static IO_PRESSURE: Entry = Entry {
     subject: None,
     title: "The machine stalls for its disks",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "health.pressure",
         evaluator: "io_pressure",
         inputs: &["node_pressure_io_stalled_seconds_total"],
@@ -289,7 +289,7 @@ pub static BATTERY_LOW: Entry = Entry {
     subject: None,
     title: "The battery is low",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "health.power",
         evaluator: "battery_low",
         inputs: &[
@@ -313,7 +313,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
     subject: Some("sensor, by its chip and its label"),
     title: "A part of the machine is too hot",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "hardware",
         evaluator: "temperature_high",
         inputs: &[
@@ -420,7 +420,7 @@ pub static UNIT_FAILED: Entry = Entry {
     subject: Some("unit"),
     title: "A system unit failed",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "health.units.<unit>",
         evaluator: "unit_failed",
         inputs: &["the unit's active state, as systemd says it"],
@@ -503,7 +503,7 @@ pub static UNIT_RESTARTING: Entry = Entry {
     subject: Some("unit"),
     title: "A system unit restarts in a loop",
     impact: None,
-    check: Some(&Check {
+    explanation: Explanation::Check(&Check {
         item: "health.units.<unit>",
         evaluator: "unit_restarting",
         inputs: &["node_systemd_service_restart_total"],
