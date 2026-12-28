@@ -54,7 +54,6 @@ use std::path::Path;
 
 use atomos_cargo_workspace::manifest::{self, Fact};
 use atomos_conformance::Tree;
-use atomos_conformance::manifests::toml_of;
 
 /// The manifest of the package the Debian package is: the command line's.
 pub const CLI: &str = "crates/atomos-cli/Cargo.toml";
@@ -235,6 +234,9 @@ struct Built {
     tools: BTreeMap<String, String>,
     /// Each package whose program carries a settings schema.
     schemas: BTreeSet<String>,
+    /// The Debian package's assets, as [`CLI`] declares them: none where
+    /// the tree holds no such manifest.
+    assets: Option<Vec<manifest::Asset>>,
 }
 
 impl Built {
@@ -259,6 +261,7 @@ fn built(tree: &Tree) -> Result<Built, Unread> {
         programs: BTreeMap::new(),
         tools: BTreeMap::new(),
         schemas: BTreeSet::new(),
+        assets: None,
     };
     for (path, bytes) in tree.under(&["crates/"]) {
         // A crate's own manifest, flat or under its place; never one of a
@@ -276,6 +279,9 @@ fn built(tree: &Tree) -> Result<Built, Unread> {
         let text =
             std::str::from_utf8(bytes).map_err(|error| refused(atomos_error::said(&error)))?;
         let manifest = manifest::read(text).map_err(|error| refused(atomos_error::said(&error)))?;
+        if path == CLI {
+            built.assets = Some(manifest.assets.clone());
+        }
         let Some(package) = manifest.name.as_deref() else {
             continue;
         };
@@ -309,28 +315,13 @@ fn built(tree: &Tree) -> Result<Built, Unread> {
 /// the assets name none.
 pub fn assets(tree: &Tree) -> Result<Vec<Program>, Unread> {
     let built = built(tree)?;
-    let cli = toml_of(tree, CLI, RULE).map_err(|unread| Unread::File(unread.message))?;
-    let assets = cli
-        .get("package")
-        .and_then(|package| package.get("metadata"))
-        .and_then(|metadata| metadata.get("deb"))
-        .and_then(|deb| deb.get("assets"))
-        .and_then(toml::Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
+    let assets = built
+        .assets
+        .as_deref()
+        .ok_or_else(|| Unread::File(format!("{CLI} is not there ({RULE})")))?;
     let mut shipped = Vec::new();
     for asset in assets {
-        let (source, destination) = match asset {
-            toml::Value::Array(fields) => (
-                fields.first().and_then(toml::Value::as_str),
-                fields.get(1).and_then(toml::Value::as_str),
-            ),
-            toml::Value::Table(fields) => (
-                fields.get("source").and_then(toml::Value::as_str),
-                fields.get("dest").and_then(toml::Value::as_str),
-            ),
-            _ => (None, None),
-        };
-        let source = source.unwrap_or_default();
+        let source = asset.source.as_str();
         let Some(name) = source
             .strip_prefix(RELEASE)
             .filter(|name| !name.contains('/'))
@@ -353,7 +344,7 @@ pub fn assets(tree: &Tree) -> Result<Vec<Program>, Unread> {
             kind,
             profile: PROFILE.to_owned(),
             schema: built.schemas.contains(package),
-            directory: destination.map(installed_in),
+            directory: Some(installed_in(&asset.destination)),
         });
     }
     if shipped.is_empty() {
