@@ -1,0 +1,5 @@
+uplink	consumer	dhcp	-	exposed	-	52:54:00:00:30:01	untagged	-	-
+private	provider	192.168.10.1/24	10	-	192.168.10.100-192.168.10.200	trunk	tagged	-	-
+dmz	provider	172.16.0.1/28	20	-	-	pci-0000:00:12.0	untagged	-	-
+office	consumer	10.20.0.5/16	-	-	-	-	-	-	-
+isp	consumer	pppoe	7	-	-	-	-	-	-

@@ -54,13 +54,11 @@
 //! [decision 0061]: ../../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 //! [decision 0067]: ../../../../docs/decisions/0067-atomos-writes-its-own-updates.md
 
-use std::fmt::Write as _;
-
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, BRAKE, BRAKE_KEEP_TIMER, ENTRIES, FLOOR, NETWORKS, NETWORKS_ACCOUNT, ON_TRIAL,
-    PROGRAM, Published, QUORUM_ACCOUNT, RECEIVER, RECEIVER_KEY, RECOVERY, RESCUED_ON_TRIAL,
-    SLOT_RULES, TRIAL_GENERATOR, TRIAL_WINDOW, receiver_table,
+    BRAKE, BRAKE_KEEP_TIMER, ENTRIES, FLOOR, NETWORKS, NETWORKS_ACCOUNT, ON_TRIAL, PROGRAM,
+    Published, QUORUM_ACCOUNT, RECEIVER, RECEIVER_KEY, RECOVERY, RESCUED_ON_TRIAL, SLOT_RULES,
+    TRIAL_GENERATOR, TRIAL_WINDOW, receiver_table,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -72,6 +70,7 @@ use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::facts::SLOT_LINKS;
+use atomos_update::administrators::{self, FILE as ADMINISTRATORS};
 use atomos_update::settings::{FILE as SETTINGS, Settings};
 
 use crate::account::{self, Account};
@@ -252,7 +251,7 @@ impl Legacy for Updates {
             step = step
                 .declared("administrators", published.at)
                 .with("settings", settings)
-                .with("administrators", administrators(published))
+                .with("administrators", listed(published)?)
                 .with("brake", brake)
                 .with("entries", published.entries.text())
                 .writes(Place::path(SETTINGS))
@@ -329,13 +328,15 @@ impl Legacy for Updates {
         systemd::boot_check(build.image, ID, &NO_FAILURE_CHECKED, failed)?;
         let recovery = step.inputs.get("recovery").map(|recovery| {
             (
-                RECOVERY,
+                RECOVERY.to_owned(),
                 recovery,
                 "the project's recovery key, the one signature that admits a second \
                  administrator and releases what the velocity brake blocks on its own, and \
                  the key atomos Setup escrows the machine's own key to",
             )
         });
+        // The updater's list of administrators is said under the machine's
+        // root; the image's places are absolute.
         let published = match (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
@@ -344,20 +345,24 @@ impl Legacy for Updates {
         ) {
             (Some(settings), Some(administrators), Some(brake), Some(entries)) => {
                 vec![
-                    (SETTINGS, settings, "the project and the machine it is"),
                     (
-                        ADMINISTRATORS,
+                        SETTINGS.to_owned(),
+                        settings,
+                        "the project and the machine it is",
+                    ),
+                    (
+                        format!("/{ADMINISTRATORS}"),
                         administrators,
                         "whose signature the machine takes an update under",
                     ),
                     (
-                        BRAKE,
+                        BRAKE.to_owned(),
                         brake,
                         "how many acts of each class one administrator and the project may make \
                      before the velocity brake blocks the next",
                     ),
                     (
-                        ENTRIES,
+                        ENTRIES.to_owned(),
                         entries,
                         "the entries that keep the workloads' data, each one a newer version no \
                      longer keeps a deletion the velocity brake counts",
@@ -389,7 +394,7 @@ impl Legacy for Updates {
             systemfile::install(
                 build.image,
                 &SystemFile {
-                    path: path.to_owned(),
+                    path,
                     contents: contents.clone(),
                     because: format!("updates: {because}"),
                 },
@@ -651,6 +656,20 @@ fn settings(config: &Config, published: &Published) -> Settings {
     }
 }
 
+/// The administrators the project admits, as the image carries them: a
+/// line each, written by the updater's own writer of its list.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a list the updater would refuse, said as
+/// the updater would say it.
+fn listed(published: &Published) -> Result<String, Error> {
+    administrators::written(&published.administrators).map_err(|refused| Error::Unsupported {
+        module: ID,
+        problem: atomos_error::said(&refused),
+    })
+}
+
 /// The keyring's table of the receiver's key: this module's part of the
 /// keyring's. The receiver -- each instance of its template, one for each
 /// connection -- is given the key the project made for the machine, the
@@ -664,19 +683,6 @@ fn give_the_key(image: &mut atomos_modulekit::rootfs::Rootfs, entry: &str) -> Re
     image
         .write(&receiver_table(), table.as_bytes(), 0o600)
         .map_err(|error| Error::tree(ID, "the table of the receiver's key", error))
-}
-
-/// The administrators the project admits, a line each as
-/// [`atomos_vault::administrator::Administrator`]'s `Display` writes it, the
-/// one writer of the line, whose documentation is its grammar.
-fn administrators(published: &Published) -> String {
-    published
-        .administrators
-        .iter()
-        .fold(String::new(), |mut text, entry| {
-            let _ = writeln!(text, "{entry}");
-            text
-        })
 }
 
 /// The link that makes `boot-complete.target` require `unit`, as

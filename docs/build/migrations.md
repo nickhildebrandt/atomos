@@ -257,8 +257,8 @@ version.
 
 The **generation vector** of a build is the generation of each declared
 component that it carries, read from the packages its record names
-(`atomos_engine::manifest::generations`). A component the build does not
-carry is absent: a machine without a pool has no OpenZFS in its vector. The
+(`atomos_engine::recorded::Head::generations`). A component the build does
+not carry is absent: a machine without a pool has no OpenZFS in its vector. The
 vector is the one reading of generations; nothing else derives one from a
 version, a Debian release's name or a build date.
 
