@@ -209,7 +209,7 @@ mod tests {
     };
     static HIDDEN: Command = Command {
         shown: false,
-        ..Command::named("__manual", "Write the manual pages")
+        ..Command::named("__sandbox", "Be the inside of a build sandbox")
     };
     static ADMIN: Command = Command {
         commands: &[&ADD],
@@ -238,7 +238,7 @@ atomos
     -v, --verbose  global
     --yes[=NAME] (device)  global  whole
 
-atomos __manual  hidden
+atomos __sandbox  hidden
 
 atomos admin  posix-order
 

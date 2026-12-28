@@ -11,3 +11,8 @@ atomos: uses-dpkg-database-directly [usr/lib/atomos/atomos]
 # release page, not uploaded to Debian: there is no bug in Debian's tracker
 # for its first entry to close.
 atomos: initial-upload-closes-no-bugs [usr/share/doc/atomos/changelog.Debian.gz:1]
+
+# atomos has no manual pages (the owner, D-20261227-1912-7): its help at a
+# terminal is `--help`, of the program and of every command, and its
+# documentation is the manual.
+atomos: no-manual-page [usr/bin/atomos]
