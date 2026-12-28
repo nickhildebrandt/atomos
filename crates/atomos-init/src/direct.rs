@@ -39,10 +39,9 @@ use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
+use atomos_fat::medium::{Medium, Source};
 use atomos_syscall::fs::{AtFlags, OFlags, StatxFlags};
 use atomos_syscall_process::Errno;
-
-use crate::esp::medium::Medium;
 
 /// Why a file could not be read and written past the page cache.
 #[derive(Debug, thiserror::Error)]
@@ -349,7 +348,7 @@ fn overlap(at: u64, length: usize, (from, stretch): (u64, u64)) -> (usize, usize
     (within, offset, usize::try_from(end - start).unwrap_or(0))
 }
 
-impl<F: Positioned> Medium for Direct<'_, F> {
+impl<F: Positioned> Source for Direct<'_, F> {
     fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
         for span in spans(at, bytes.len(), self.alignment.offset) {
             let length = usize::try_from(span.1).unwrap_or(usize::MAX);
@@ -361,7 +360,9 @@ impl<F: Positioned> Medium for Direct<'_, F> {
         }
         Ok(())
     }
+}
 
+impl<F: Positioned> Medium for Direct<'_, F> {
     fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
         for span in spans(at, bytes.len(), self.alignment.offset) {
             let length = usize::try_from(span.1).unwrap_or(usize::MAX);
@@ -389,13 +390,13 @@ mod tests {
     use std::fs::File;
     use std::path::{Path, PathBuf};
 
+    use atomos_fat::medium::{Medium as _, Source as _};
     use atomos_syscall::fs::{OFlags, StatxFlags};
 
     use super::{
         Alignment, Direct, Positioned, STRETCH, aligned, device_past_the_cache, overlap,
         past_the_cache, spans,
     };
-    use crate::esp::medium::Medium;
 
     /// A file read and written through the cache, every request held to an
     /// alignment as the kernel holds one past it -- refused, `EINVAL`, where

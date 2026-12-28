@@ -59,17 +59,18 @@ fn another_system(at: &Path, bytes: u64) -> (Vec<u8>, u64) {
     file.write_all_at(&table.front, 0).expect("written");
     file.write_all_at(&table.back, (sectors - 33) * SECTOR)
         .expect("written");
-    let loader = atomos_image::fat::File {
+    let loader = atomos_fat::write::File {
         path: "EFI/BOOT/BOOTX64.EFI",
         contents: b"MZ, the other system's boot loader",
     };
-    let volume = atomos_image::fat::write(
+    let volume = atomos_fat::write::write(
         &[loader],
-        (
-            u32::try_from(FIRST).expect("small"),
-            u32::try_from(esp).expect("small"),
-        ),
-        Size::Bytes512,
+        atomos_fat::write::Layout {
+            hidden: u32::try_from(FIRST).expect("small"),
+            sectors: u32::try_from(esp).expect("small"),
+            sector: atomos_fat::boot::Sector::Bytes512,
+        },
+        &atomos_fat::write::Format::ESP,
     )
     .expect("their ESP");
     for piece in &volume.pieces {
