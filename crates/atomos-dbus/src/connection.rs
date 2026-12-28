@@ -337,6 +337,21 @@ impl Connection {
         Self::greeted(socket, Deadline::after(within))
     }
 
+    /// A connection on `socket` -- a stream socket connected to the bus, or
+    /// to what stands in for it, and set not to block -- authenticated and
+    /// greeted as [`Connection::open`] greets the one it connects, within
+    /// `within`: the fuzz targets' way in (`harness`, CONTRIBUTING §7),
+    /// which hands the bus's side a socket pair's other end instead of an
+    /// address.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for what failed first.
+    #[cfg(feature = "harness")]
+    pub fn greeted_on(socket: OwnedFd, within: Duration) -> Result<Self, Error> {
+        Self::greeted(socket, Deadline::after(within))
+    }
+
     /// The connection on `socket`, connected, authenticated and greeted
     /// before `deadline`.
     fn greeted(socket: OwnedFd, deadline: Deadline) -> Result<Self, Error> {
@@ -1130,6 +1145,19 @@ mod tests {
     /// A wait an answer is given.
     fn soon() -> Deadline {
         Deadline::after(atomos_testkit::timeout::Timeout::Answer.duration())
+    }
+
+    #[cfg(feature = "harness")]
+    #[test]
+    fn the_harness_s_greeting_of_a_bus_that_closed_is_an_end() {
+        let (here, peer) = UnixStream::pair().expect("a pair of sockets");
+        here.set_nonblocking(true).expect("not blocking");
+        drop(peer);
+        let greeted = super::Connection::greeted_on(
+            OwnedFd::from(here),
+            atomos_testkit::timeout::Timeout::Answer.duration(),
+        );
+        assert!(matches!(greeted, Err(Error::Closed)), "{greeted:?}");
     }
 
     #[test]

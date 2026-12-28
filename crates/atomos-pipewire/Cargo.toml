@@ -38,5 +38,10 @@ proptest = { workspace = true }
 # 0052).
 tempfile = { workspace = true }
 
+[features]
+# The fuzz targets' way in (`Connection::greeted_on`), a connection greeted
+# on a socket the target holds the other end of: no program enables it.
+harness = []
+
 [lints]
 workspace = true

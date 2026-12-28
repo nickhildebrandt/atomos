@@ -16,7 +16,8 @@
 //! - takes the context ID the host's kernel reported at the connection,
 //!   and refuses a peer that is no instance ([`program::attributed`]);
 //! - reads each request the instance sends as a whole frame of the
-//!   channel's format, refusing anything else before the issuer sees it;
+//!   channel's format, refusing anything else before the issuer sees it
+//!   ([`relay::request`]);
 //! - asks the issuer for it over the issuer's Varlink interface, as from
 //!   that context ID, and hands back the reply as the channel's answer,
 //!   held to the frame's bounds ([`relay::relayed`]).
