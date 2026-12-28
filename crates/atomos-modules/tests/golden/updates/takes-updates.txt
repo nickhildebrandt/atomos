@@ -96,6 +96,7 @@ After=tpm2.target dev-tpmrm0.device
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/bin/sh -c "mkdir -p /run/atomos-brake; { echo \"$$ATOMOS_BOOT\"; tpm2_readclock 2>/dev/null; } > /run/atomos-brake/sensed.new; mv -f /run/atomos-brake/sensed.new /run/atomos-brake/sensed; exit 0"
 ExecStart=/usr/lib/atomos/atomos-update brake anchor
 Restart=no
@@ -153,6 +154,7 @@ After=atomos-update-brake-clock.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-update brake keep 90 unsettable
 Restart=no
 KillSignal=SIGKILL
@@ -223,6 +225,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-update trial
 Restart=no
 KillSignal=SIGKILL
@@ -290,6 +293,7 @@ Description=Read this machine's minimum version from its TPM
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-update floor read
 ExecStart=/usr/lib/atomos/atomos-update floor held unsettable
@@ -358,6 +362,7 @@ After=atomos-update-floor.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-update hardware
 Restart=no
 KillSignal=SIGKILL
@@ -430,6 +435,7 @@ After=boot-complete.target systemd-bless-boot.service atomos-update-floor.servic
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -514,6 +520,7 @@ After=boot-complete.target systemd-bless-boot.service atomos-update-floor.servic
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -582,6 +589,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecCondition=/usr/lib/atomos/atomos-update marked-good
 ExecCondition=/usr/lib/atomos/atomos-time wait 0
@@ -647,6 +655,7 @@ ConditionDirectoryNotEmpty=/run/atomos-update-restart
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
@@ -695,6 +704,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=simple
 Slice=base-agent-atomos\x2dupdate\x2dreceive.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -788,6 +798,7 @@ After=atomos-update-floor.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal

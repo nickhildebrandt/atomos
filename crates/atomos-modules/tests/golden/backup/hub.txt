@@ -132,6 +132,7 @@ After=atomos-pool-import-backups.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/delegate-the-backup hub backups
 Restart=no
@@ -191,6 +192,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=simple
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/sbin/sshd -D -e -f /etc/atomos/backup/sshd_config
 Restart=on-failure
 User=atomos-backup
@@ -245,6 +247,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/pull-a-backup files
 Restart=no
 User=atomos-receive-1
@@ -305,6 +308,7 @@ After=atomos-backup-delegation.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/thin-the-backups
 Restart=no
 User=atomos-thin
