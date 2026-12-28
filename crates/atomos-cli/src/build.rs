@@ -285,14 +285,15 @@ fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// The two keys a build signs with, from `kept_in`: the db key -- every
-/// build signs with it, and none is built without it (Q-405, decision 0063)
-/// -- and the machine's own PCR policy key (decision 0065), which `atomos
-/// key create pcr-policy` makes where there is none.
-fn signing(kept_in: &Path, display: &str) -> Result<Signing, Error> {
-    let (key, certificate) = material::secure_boot(kept_in).with_context(|| display.to_owned())?;
+/// The two keys a build signs with: the project's db key, from its keys
+/// directory `project` alone -- every build signs with it, and none is
+/// built without it (Q-405, decision 0063) -- and the machine's own PCR
+/// policy key (decision 0065), from `kept_in`, which `atomos key create
+/// pcr-policy` makes where there is none.
+fn signing((project, kept_in): (&Path, &Path), display: &str) -> Result<Signing, Error> {
+    let (key, certificate) = material::secure_boot(project).with_context(|| display.to_owned())?;
     let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
-        .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
+        .with_context(|| format!("the Secure Boot db key in {}", project.display()))?;
     let policy = material::pcr_policy_key(kept_in).with_context(|| display.to_owned())?;
     Ok(Signing { db, policy })
 }
@@ -458,7 +459,7 @@ fn ready(
         })?;
     started(&atomos_engine::host::at_the_build_start(root), output)?;
 
-    let keys = signing(&kept_in, &display)?;
+    let keys = signing((&place.shared_keys(), &kept_in), &display)?;
     let sources = crate::program::sources_beside(place.file());
     let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
         atomos_engine::build::prepare(config, &registry, &sources, made)
@@ -818,6 +819,7 @@ pub(crate) fn build(
                 read: (&read, &claimed),
                 built: &built,
                 kept_in: &kept_in,
+                signed_in: &place.shared_keys(),
                 derived: &derived,
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
@@ -894,6 +896,9 @@ struct Done<'a> {
     read: (&'a Read, &'a crate::claiming::Claimed),
     built: &'a atomos_engine::build::Built,
     kept_in: &'a Path,
+    /// The project's keys directory, which holds the db key the image is
+    /// signed with (D-20261213-0062).
+    signed_in: &'a Path,
     /// What the project derives that the build made.
     derived: &'a [crate::derived::Made],
     written: &'a [PathBuf],
@@ -1027,13 +1032,14 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
         read,
         built,
         kept_in,
+        signed_in,
         derived,
         written,
         why,
         lock,
         ..
     } = done;
-    let mut said = summary(display, named, *read, built, kept_in, route);
+    let mut said = summary(display, named, *read, built, signed_in, route);
     crate::derived::told(derived, &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());
@@ -1212,7 +1218,7 @@ fn summary(
     named: &placing::Named,
     (read, claimed): (&Read, &crate::claiming::Claimed),
     built: &atomos_engine::build::Built,
-    kept_in: &Path,
+    signed_in: &Path,
     route: &Route,
 ) -> Summary {
     let mut summary = Summary::new("Build complete");
@@ -1254,7 +1260,7 @@ fn summary(
     summary.row(["Boot image", &sized(built.bytes)]);
     summary.row([
         "Secure Boot",
-        &format!("signed with the db key in {}", kept_in.display()),
+        &format!("signed with the db key in {}", signed_in.display()),
     ]);
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
     read.told(claimed, &mut summary);
@@ -1592,6 +1598,7 @@ mod tests {
                 read: (&read, &claimed),
                 built: &built,
                 kept_in: std::path::Path::new("keys"),
+                signed_in: std::path::Path::new("atomos.project.keys"),
                 derived: &[],
                 written: &[],
                 why: None,
@@ -2359,7 +2366,7 @@ mod tests {
                 &named,
                 (&read, &claimed),
                 &built(),
-                std::path::Path::new("keys"),
+                std::path::Path::new("atomos.project.keys"),
                 &route,
             )
         );
@@ -2369,7 +2376,7 @@ mod tests {
             "1 run, 1 from the cache",
             "at least 0.0 s: the steps one after another took 0.0 s; their programs' processor \
              time is not known: a test of the summary",
-            "signed with the db key in keys",
+            "signed with the db key in atomos.project.keys",
             "http://ftp.de.debian.org/debian, the first of 2 candidates whose answer held",
             "Files",
         ] {
@@ -2386,7 +2393,7 @@ mod tests {
                     mirror: None,
                     ..built()
                 },
-                std::path::Path::new("keys"),
+                std::path::Path::new("atomos.project.keys"),
                 &route,
             )
         );

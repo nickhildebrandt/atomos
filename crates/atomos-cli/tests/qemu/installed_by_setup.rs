@@ -35,7 +35,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{atomos_test_told, shared_with_every_test};
 use crate::acceptance::building::{
-    Starting, around, enrolled_firmware, every_machine_keyed, machine_keys, shipped, signed_with,
+    Starting, around, enrolled_firmware, every_machine_keyed, machine_keys, project_keys, shipped,
+    signed_with,
 };
 use crate::acceptance::projects::INSTALLED;
 use crate::acceptance::vaulted::atomos_installed;
@@ -115,18 +116,21 @@ fn medium(at: &Path) -> (PathBuf, PathBuf, String) {
 
 /// The disk Setup is started from in `at`: an overlay of `medium` that
 /// holds its ESP again around the test image made from the machine's UKI
-/// on it -- the one its menu begins on -- signed with the
-/// machine's keys in `keys`; the medium's entry of the machine, which
-/// starts Setup's profile; and that test image, the UKI Setup starts and so
-/// installs.
-fn started_into_setup(at: &Path, medium: &Path, keys: &Path) -> (PathBuf, String, Vec<u8>) {
+/// on it -- the one its menu begins on -- signed with the keys of the
+/// project in `project`, its db key and the machine's PCR policy key; the
+/// medium's entry of the machine, which starts Setup's profile; and that
+/// test image, the UKI Setup starts and so installs.
+fn started_into_setup(at: &Path, medium: &Path, project: &Path) -> (PathBuf, String, Vec<u8>) {
     let read = atomos_image::read::image(medium).expect("the medium, read");
     assert!(
         read.started.is_some(),
         "the medium starts no machine's UKI by systemd-boot"
     );
     let fitted = signed_with(
-        keys,
+        (
+            &project_keys(&project.join(atomos_config::project::FILE)),
+            &machine_keys(project, "box"),
+        ),
         &atomos_test_image::tested(
             &read.uki,
             &atomos_test_image::fitting::TestFitting::alone(
@@ -157,7 +161,7 @@ fn utf_16(text: &str) -> Vec<u8> {
 /// The machine started from `disks` in `at` into Setup's entry `entry` --
 /// highlighted by `LoaderEntryOneShot`, which under `menu-force` starts
 /// nothing by itself, and chosen by Enter once the menu shows it -- under
-/// the machine's keys in `keys`, its firmware's variables kept in the
+/// its project's db certificate in `keys`, its firmware's variables kept in the
 /// workspace: QEMU ends where the machine starts again. Its one card is in
 /// the slot the settings bind `lan` to, `pci-0000:00:10.0`: the wired port
 /// the image needs at the minimum, which Setup holds the machine to before
@@ -280,7 +284,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     let at = workspace();
     let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
-    let (overlay, entry, fitted) = started_into_setup(&at, &medium, &keys);
+    let (overlay, entry, fitted) = started_into_setup(&at, &medium, &project);
     let target = at.join("target.raw");
     std::fs::File::create(&target)
         .and_then(|file| file.set_len(24 << 30))
@@ -289,7 +293,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let mut machine = booted_into_setup(
         &run,
-        &keys,
+        &project_keys(&project.join(atomos_config::project::FILE)),
         &entry,
         vec![
             booted_from(&overlay),
@@ -394,8 +398,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     // and the medium's partition table read back as it was.
     let at = workspace();
     let (project, medium, _) = medium(&at);
-    let keys = machine_keys(&project, "box");
-    let (overlay, entry, _) = started_into_setup(&at, &medium, &keys);
+    let (overlay, entry, _) = started_into_setup(&at, &medium, &project);
     let table = |disk: &Path| {
         let read = atomos_testkit::run::command("qemu-img")
             .args(["dd", "-O", "raw", "bs=512", "count=34"])
@@ -411,7 +414,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let machine = booted_into_setup(
         &run,
-        &keys,
+        &project_keys(&project.join(atomos_config::project::FILE)),
         &entry,
         vec![named_by_its_serial(&overlay, machine::Format::Qcow2)],
     );
@@ -441,7 +444,6 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
     // blank.
     let at = workspace();
     let (project, medium, _) = medium(&at);
-    let keys = machine_keys(&project, "box");
     let target = at.join("target.raw");
     std::fs::File::create(&target)
         .and_then(|file| file.set_len(24 << 30))
@@ -449,7 +451,10 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
     let run = at.join("left-in");
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let machine = Machine::start(
-        &enrolled_firmware(&keys, &run),
+        &enrolled_firmware(
+            &project_keys(&project.join(atomos_config::project::FILE)),
+            &run,
+        ),
         &run,
         &machine::Machine {
             disks: vec![
