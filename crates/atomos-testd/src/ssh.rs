@@ -14,11 +14,12 @@
 //!
 //! - it speaks SSH 2 alone: `SSH-1.99` says it speaks SSH 1 beside it;
 //! - every key exchange, host key, cipher and MAC it offers is one of the
-//!   cut atomos writes into `sshd_config` (docs/modules/ssh.md, "Cut to
-//!   atomos"): post-quantum hybrids alone, so that no session recorded
-//!   now can be read with a quantum computer later (decision 0066);
-//!   Ed25519, the one host key atomos makes (Q-128); AES in GCM, nothing
-//!   else; encrypt-then-MAC with SHA-2;
+//!   cut atomos writes into `sshd_config`, the cryptography register's
+//!   (docs/modules/ssh.md, "The algorithms of the register"): ML-KEM's
+//!   hybrid with X25519 alone, so that no session recorded now can be read
+//!   with a quantum computer later (decision 0066); Ed25519, the one host
+//!   key atomos makes (Q-128); AES-256 in GCM, nothing else;
+//!   encrypt-then-MAC with SHA-512;
 //! - it holds its key exchange strict, `kex-strict-s-v00@openssh.com`:
 //!   OpenSSH's answer to the Terrapin attack (CVE-2023-48795), which drops
 //!   messages from a handshake unseen where the sequence numbers are not
@@ -257,29 +258,42 @@ mod tests {
     }
 
     /// The lists of the cut, as a finding names them.
-    const KEX_CUT: &str =
-        "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com";
+    const KEX_CUT: &str = "mlkem768x25519-sha256";
     const KEY_CUT: &str = "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519";
-    const ENC_CUT: &str = "aes256-gcm@openssh.com,aes128-gcm@openssh.com";
-    const MAC_CUT: &str = "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com";
+    const ENC_CUT: &str = "aes256-gcm@openssh.com";
+    const MAC_CUT: &str = "hmac-sha2-512-etm@openssh.com";
 
     /// Verifies: REQ-TEST-848. Technique: partition. Oracle: specification.
     #[test]
     fn what_lies_outside_the_cut_is_found_however_safe_it_is_elsewhere() {
-        // AES in CTR mode and ChaCha20-Poly1305, which the cut leaves out
-        // (docs/modules/ssh.md), and a 128-bit UMAC.
+        // AES in CTR mode, AES-128 in GCM and ChaCha20-Poly1305, which the
+        // cut leaves out (docs/modules/ssh.md), a 128-bit UMAC and SHA-256's
+        // encrypt-then-MAC, and NTRU Prime's hybrid beside ML-KEM's.
         let both = |list: &str| [names(list), names(list)];
         let offer = Offer {
-            ciphers: both("chacha20-poly1305@openssh.com,aes256-ctr,aes256-gcm@openssh.com"),
-            macs: both("umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com"),
+            key_exchange: names(
+                "mlkem768x25519-sha256,sntrup761x25519-sha512,ext-info-s,\
+                 kex-strict-s-v00@openssh.com",
+            ),
+            ciphers: both(
+                "chacha20-poly1305@openssh.com,aes256-ctr,aes256-gcm@openssh.com,\
+                 aes128-gcm@openssh.com",
+            ),
+            macs: both(
+                "umac-128-etm@openssh.com,hmac-sha2-512-etm@openssh.com,\
+                 hmac-sha2-256-etm@openssh.com",
+            ),
             ..atomos_s()
         };
         assert_eq!(
             judged(&offer),
             [
+                format!("(kex) sntrup761x25519-sha512: outside the cut, {KEX_CUT}"),
                 format!("(enc) chacha20-poly1305@openssh.com: outside the cut, {ENC_CUT}"),
                 format!("(enc) aes256-ctr: outside the cut, {ENC_CUT}"),
+                format!("(enc) aes128-gcm@openssh.com: outside the cut, {ENC_CUT}"),
                 format!("(mac) umac-128-etm@openssh.com: outside the cut, {MAC_CUT}"),
+                format!("(mac) hmac-sha2-256-etm@openssh.com: outside the cut, {MAC_CUT}"),
             ]
         );
     }
@@ -309,6 +323,7 @@ mod tests {
                 format!("(kex) ecdh-sha2-nistp256: outside the cut, {KEX_CUT}"),
                 format!("(key) rsa-sha2-512: outside the cut, {KEY_CUT}"),
                 format!("(enc) aes128-cbc: outside the cut, {ENC_CUT}"),
+                format!("(mac) hmac-sha2-256-etm@openssh.com: outside the cut, {MAC_CUT}"),
                 format!("(mac) hmac-sha1: outside the cut, {MAC_CUT}"),
                 "(comp) zlib@openssh.com: outside the cut, none".to_owned(),
             ]
@@ -339,7 +354,7 @@ mod tests {
     fn ssh_1_beside_2_a_handshake_not_held_strict_and_an_empty_list_are_found() {
         let offer = Offer {
             identification: "SSH-1.99-Old".to_owned(),
-            key_exchange: names("sntrup761x25519-sha512@openssh.com,ext-info-s"),
+            key_exchange: names("mlkem768x25519-sha256,ext-info-s"),
             host_keys: Vec::new(),
             compression: [Vec::new(), names("none")],
             ..atomos_s()

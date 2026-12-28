@@ -182,10 +182,13 @@ described in its `PROTOCOL.certkeys` document, and no chain of authorities.
   long it holds. A rotation of the authority trusts the old one beside the
   new until every machine is built again and `atomos key retire
   ssh-host-authority` ends it.
+- The key exchange is `mlkem768x25519-sha256` alone, the highest the
+  image's OpenSSH offers, and the cipher AES-256 in GCM alone, for every
+  client and between atomos's machines: a client older than OpenSSH 9.9
+  cannot connect, and is told that the server offers no key exchange it
+  has.
 - Short-lived user certificates for administrators in place of keys on
-  accounts are decided and planned, and so is `mlkem768x25519-sha256` alone
-  as the key exchange, so that clients older than OpenSSH 9.9 cannot
-  connect.
+  accounts are decided and planned.
 
 ## Specifications
 
