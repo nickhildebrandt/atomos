@@ -35,6 +35,13 @@ fn is_marker(line: &[u8]) -> bool {
         })
 }
 
+/// Whether `bytes`, a file's, hold a line that is a conflict's marker as
+/// the rule reads it: none where they hold a NUL byte, which no text does.
+#[must_use]
+pub fn holds_a_marker(bytes: &[u8]) -> bool {
+    !bytes.contains(&0) && bytes.split(|byte| *byte == b'\n').any(is_marker)
+}
+
 /// Every line of the tree that is a conflict's marker.
 fn check(tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();

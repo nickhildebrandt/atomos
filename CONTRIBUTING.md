@@ -4147,12 +4147,6 @@ inherited from the workspace, each by the crate it is:
   they saw, so that what halts a rollout is decided in one place, the
   same for one machine as for a fleet; nothing on a machine links it
   ([decision 0359](docs/decisions/0359-the-wave-plan-as-data.md)).
-<<<<<<< HEAD
-- `atomos-epoch` depends on `atomos-cargo-workspace`, which reads the
-  workspace for it, on `atomos-cargo`, which reads the resolved features
-||||||| parent of 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
-- `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
-=======
 - `atomos-fnmatch` depends on nothing of this project: the one matcher of
   shell patterns (§5d rule 28; roadmap M0.560) -- whether a name matches a
   pattern as the GNU C library's `fnmatch(3)` decides it, with the flags
@@ -4167,8 +4161,8 @@ inherited from the workspace, each by the crate it is:
   grammar of another's that is no shell pattern stays its owner's:
   EditorConfig's, Git's `**` across names, OpenSSH's host patterns and
   the settings portal's namespaces.
-- `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
->>>>>>> 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
+- `atomos-epoch` depends on `atomos-cargo-workspace`, which reads the
+  workspace for it, on `atomos-cargo`, which reads the resolved features
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), on `atomos-cryptography`, whose one framed SHA-256 an
   epoch is (decision 0007: an epoch is part of every key a result is kept
@@ -4187,7 +4181,6 @@ inherited from the workspace, each by the crate it is:
   may link a SHA-256 (sharedleaves' question to the owner on decision
   0261 §5).
 - `atomos-cargo` depends on nothing of this project but `atomos-tsv`, the
-<<<<<<< HEAD
   one reader of tab-separated values, and `atomos-crc`, whose FNV-1a names
   the lock and the manifests the resolved features were written from,
   leaves too (roadmap M0.296): the one reader and writer of the resolved
@@ -4195,31 +4188,6 @@ inherited from the workspace, each by the crate it is:
   which a cargo recipe's effective features are read with too -- what the
   cache epochs read the features with, and what the CI's driver, shipping
   nothing, writes them with (`cargo xtask features`). It is also the one
-||||||| parent of 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
-  one reader of tab-separated values, and `atomos-crc`, whose FNV-1a names
-  the lock and the manifests the resolved features were written from,
-  leaves too (roadmap M0.296): the workspace's one reader of a manifest and
-  of a `Cargo.lock`, the one reader and writer of the resolved features and
-  the one reader of `cargo tree`'s answer they are made of, which a cargo
-  recipe's effective features are read with too -- what the cache epochs
-  read the workspace with, and what the CI's driver, shipping nothing,
-  reads a fold's locks with (`cargo xtask fold locks`, [decision
-  0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
-  resolved features with (`cargo xtask features`). It is also the one
-=======
-  one reader of tab-separated values, `atomos-crc`, whose FNV-1a names the
-  lock and the manifests the resolved features were written from, and
-  `atomos-fnmatch`, the one matcher of shell patterns a member's name is
-  matched by, leaves too (roadmap M0.296, M0.560): the workspace's one
-  reader of a manifest and of a `Cargo.lock`, the one reader and writer of
-  the resolved features and the one reader of `cargo tree`'s answer they
-  are made of, which a cargo recipe's effective features are read with
-  too -- what the cache epochs read the workspace with, and what the CI's
-  driver, shipping nothing, reads a fold's locks with (`cargo xtask fold
-  locks`, [decision
-  0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
-  resolved features with (`cargo xtask features`). It is also the one
->>>>>>> 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
   reader of Cargo's configuration, its module `configuration`, an
   allow-list of the keys the repository uses, which `atomos-ci`'s deps
   stage holds every such file of the index to (decision 0149) and
@@ -5121,17 +5089,9 @@ project's programs: `atomos-syscall-process` (a process's own calls),
 `atomos-directories` (a person's directories, the XDG Base Directory
 places among them), `atomos-error` (an error said whole,
 and a JSON parser's fault, behind its `serde_json` feature), `atomos-cargo`
-<<<<<<< HEAD
 (Cargo's files a shipped program reads), `atomos-cargo-workspace` (a
 manifest, the lock and the members), `atomos-crc` (the one CRC-32 and FNV-1a), `atomos-tsv` (every table of tab-separated
-values), `atomos-output`, `atomos-debian`, `atomos-dns`,
-||||||| parent of 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
-(Cargo's files), `atomos-crc` (the one CRC-32 and FNV-1a), `atomos-tsv` (every table of tab-separated
-values), `atomos-output`, `atomos-debian`, `atomos-dns`,
-=======
-(Cargo's files), `atomos-crc` (the one CRC-32 and FNV-1a), `atomos-tsv` (every table of tab-separated
 values), `atomos-fnmatch` (the one matcher of shell patterns, roadmap M0.560), `atomos-output`, `atomos-debian`, `atomos-dns`,
->>>>>>> 29f430ac363 (refactor(fnmatch): match shell patterns by one crate)
 `atomos-toolchain-file`, `atomos-epoch`, and `atomos-intake`, a leaf of
 the same kind the driver links (roadmap M24.9); the calendar is `jiff`'s,
 the workspace's one library of time. A leaf that is wanted and
@@ -10592,10 +10552,16 @@ still running -- none with `--keep-going`, which runs every job to its end
 and fails all the same, and which a run of the feature tier, stage 2, does
 whether asked or not (R48-5) -- and names the one to run again alone.
 Before the first job the driver checks
-every row of `ci/tools.tsv` the planned stages need -- a package, a cargo
-tool and its version, a program and its version, a device, a setting of
-the kernel -- and stops at once on any missing, naming each and `cargo
-xtask setup`.
+every row of `ci/tools.tsv` the planned stages need -- the release of Rust
+`rust-toolchain.toml` pins, a package, a cargo tool and its version, a
+program and its version, a device, a setting of the kernel -- and stops at
+once on any missing, naming each and `cargo xtask setup`. A scheduled job
+of a stage installs the person's part of it itself -- the pinned release,
+handed to rustup by name with what the file names, the cargo tools, and
+what a tool keeps for the release, each step held to a deadline -- before
+it builds, and builds under that release alone; what only
+root installs it never asks for, and fails naming it (docs/ci.md,
+"Scheduled jobs").
 
 **A gate's verdict depends on no switch of its caller's.** A job is handed
 of the caller's variables of the project's own (`ATOMOS_*`) only the inputs

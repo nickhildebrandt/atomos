@@ -1,0 +1,14 @@
+UYC
+node.name=s4
+mode video/x-raw xRFB 98 00000000000000000000000000
+dpb
+node.name=js
+
+,§Yç
+mode video/x-raw xRGB 98 00000000000000000000000011 320 5e.name=s4
+mode video/x-raw xRFB 98 00000000000000000000000000
+dpb
+node.name=js
+
+,§Yç
+mode video/x-raw xRGB 98 00000000000000000000000011 320 51/1 /0 1/1/1 /0 1/00

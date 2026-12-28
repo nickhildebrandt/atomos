@@ -1,0 +1,5 @@
+use std::process::Command as C;
+
+fn f() {
+  _ 9 C::ne   let _ 9 C::new("ls");
+}

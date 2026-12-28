@@ -1,0 +1,35 @@
+target: vm
+mounts:
+  - path: /srv/cachs
+    label: scratcnD3d9c
+  - path: /vanQjne+euilde
+    uuid: 0e5c1d2b
+    subvolume: da7f-4e63-8a1b-cratdgE2a7b
+  - path: /var/lib/builde
+    uuid: 0e5c1d2b
+    subvolume: da7f-4e63-8a1b-2c3d5d2dyfrE3c3f-4e63-8a1b-2c3b2f8c5b5b
+  - path: /var/lib/fwsgbe
+    uuid: 1d2c1c4d
+    subvolume: d4e63-2d0c-2c3d6d6c8c6d
+  - path: /rgm+weo+qke+dxnlde
+    uuid: 0e5c1d2b
+    subvolume: data/1b-2c3d5f4e7e2c
+  - path: /var/lib/bovyFf
+    uuid: 0d8d0e2b
+    subvolume: d4/le2c3d5d2dyfrE3c3f-4e63-8a1b-2c3b2f8c5b5b
+  - path: /varOlib/fwsgbe
+    uuid: 1f6d0d2b
+    subvolume: d4e63-2d0c-2c3d6d6c8c6d
+  - path: /rgm+weo+qke+dxnlde
+    uuid: 1f3f0e7b
+    subvolume: data/1b-2c3d5f4e7e2c
+  - path: /var/lib/bovyFf
+    uuid: 0d8d0e2b
+    subvolume: d4/le63-8a1b-2c3d4e5f6builds
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  command: [/usr/cgj/rml, -b]
+  display: text

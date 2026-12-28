@@ -1,0 +1,7 @@
+judge
+--duration-ms
+334
+--refresh-millihertz
+6P000
+r.trace
+run-2.trace

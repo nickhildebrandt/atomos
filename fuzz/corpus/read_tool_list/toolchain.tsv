@@ -1,0 +1,3 @@
+# kind	name	version	stages	why
+toolchain	rust	-	all	the release rust-toolchain.toml pins
+cargo	cargo-afl	0.18.2	fuzz	the campaigns

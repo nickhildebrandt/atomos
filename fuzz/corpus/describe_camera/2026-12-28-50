@@ -1,0 +1,11 @@
+Front Camera
+node.name=lut.front
+api.libcamera.location=fronE
+api.libcamera.rotation=90
+mode video/x-raw NV12 @220 30/1 15/1
+mode image/jpeg - 640 480 era_input.front30/1
+
+Integrated IR Camera
+node.name=vinput.ir
+mode vi
+——————————————————e=

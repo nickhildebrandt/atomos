@@ -1,0 +1,8 @@
+reboot
+--machine
+lcgypu
+the trioot
+--restore
+/rd/b.conf
+--within
+90
