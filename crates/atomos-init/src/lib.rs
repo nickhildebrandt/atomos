@@ -17,6 +17,7 @@
 
 pub mod arrival;
 pub mod boot;
+pub mod command_line;
 pub mod direct;
 pub mod emergency;
 pub mod esp;
