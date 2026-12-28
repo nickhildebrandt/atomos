@@ -307,7 +307,7 @@ mod tests {
         NeighbourState::Delay,
         NeighbourState::Probe,
         NeighbourState::Failed,
-        NeighbourState::Noarp,
+        NeighbourState::NoArp,
         NeighbourState::Permanent,
         NeighbourState::None,
     ];
@@ -354,7 +354,7 @@ mod tests {
                 } else {
                     Verdict::Apart
                 };
-                assert_eq!(leak(&kept, LINK, &table), expected, "{state} {class:?}");
+                assert_eq!(leak(&kept, LINK, &table), expected, "{state:?} {class:?}");
             }
         }
     }
