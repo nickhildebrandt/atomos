@@ -917,6 +917,7 @@ fn the_compositor_s_records_are_held_to_the_trace() {
         planes: Some(vec![31]),
         rejected: Some(Vec::new()),
         profile: None,
+        pointer_alone_us: None,
     };
     let agreeing = written(
         directory.path(),

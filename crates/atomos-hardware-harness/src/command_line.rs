@@ -255,6 +255,12 @@ pub static OVERVIEW: Command = claimed(
     &SAMPLED,
     "Judge that the overview opens at the display rate",
 );
+/// `overview-pointer`.
+pub static OVERVIEW_POINTER: Command = claimed(
+    Claim::OverviewPointer,
+    &SAMPLED,
+    "Judge that the overview opens at the display rate while the pointer moves",
+);
 /// `window-switcher`.
 pub static WINDOW_SWITCHER: Command = claimed(
     Claim::WindowSwitcher,
@@ -479,7 +485,7 @@ pub static OVERVIEW_SHADERS: Command = claimed(
 );
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 50] = [
+pub static CLAIMS: [&Command; 51] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -493,6 +499,7 @@ pub static CLAIMS: [&Command; 50] = [
     &POINTER_MOTIONS,
     &DRAWING,
     &OVERVIEW,
+    &OVERVIEW_POINTER,
     &WINDOW_SWITCHER,
     &WORKSPACE_SWITCH,
     &WORKSPACE_SWIPE,
@@ -695,7 +702,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 56] = [
+static COMMANDS: [&Command; 57] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -709,6 +716,7 @@ static COMMANDS: [&Command; 56] = [
     &POINTER_MOTIONS,
     &DRAWING,
     &OVERVIEW,
+    &OVERVIEW_POINTER,
     &WINDOW_SWITCHER,
     &WORKSPACE_SWITCH,
     &WORKSPACE_SWIPE,

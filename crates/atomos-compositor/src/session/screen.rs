@@ -346,6 +346,15 @@ pub trait Screen: Debug {
         Vec::new()
     }
 
+    /// The pointer's moves committed alone on its plane since the last
+    /// call after they were left to a frame that did not take them --
+    /// one that drew nothing, or came too late (decision 0289, amended
+    /// 2026-12-28) --: each one's head and its lead to the latch it was
+    /// committed for, in microseconds.
+    fn take_cursor_leads(&mut self) -> Vec<(usize, i64)> {
+        Vec::new()
+    }
+
     /// Whether the frame drawn last on the head at `head` set the
     /// display's mode before it was committed -- the first frame of a
     /// configuration --, so that its time is the mode set's as much as its

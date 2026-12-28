@@ -330,6 +330,24 @@ impl FrameClock {
         self.estimate_max_update_time_us()
     }
 
+    /// The estimate of an update's longest duration alone, in microseconds:
+    /// from its dispatch to its commit made and its drawing finished on the
+    /// GPU, as measured -- the frame's own part of
+    /// [`FrameClock::max_update_time_estimate_us`], without the blank, the
+    /// evasion and the margin. A frame dispatched at
+    /// [`FrameClock::ready_time`] is to be ready this long after it, before
+    /// its latch. Unclamped, unlike the whole estimate: a frame measured past
+    /// the clamp is ready after its latch, and no cursor move is left to it
+    /// (decision 0289). `None` before the first measurement.
+    #[must_use]
+    pub const fn max_update_duration_us(&self) -> Option<i64> {
+        if self.ever_got_measurements {
+            Some(self.max_update_duration_us)
+        } else {
+            None
+        }
+    }
+
     /// How much earlier than the estimate a frame is to be dispatched, in
     /// microseconds: a margin an owner adds for work it knows is coming.
     pub fn set_deadline_evasion(&mut self, deadline_evasion_us: i64) {
