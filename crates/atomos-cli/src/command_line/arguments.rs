@@ -117,15 +117,16 @@ pub enum Command {
         /// also in a project's directory: read, refused where it contradicts
         /// itself, and what it binds said -- a file written by hand, how a
         /// machine built for its wiring gets its bindings, is checked so
-        /// before an installer exists. Named with a configuration, that
-        /// configuration is bound by it as `atomos build --settings` binds it
-        /// (Q-052), by the same function: what that build would refuse is
-        /// refused here -- a stateless image's network bound nowhere among
-        /// it -- and the expectations and the plan are the machine's as
-        /// bound. `--expectations` and `--plan` are refused with the file
-        /// alone, which has neither.
+        /// before an installer exists. Named with a configuration, the
+        /// machine its `hostname` names is bound by it as `atomos build
+        /// --settings` binds it (Q-052), by the same functions: what that
+        /// build would refuse is refused here -- a stateless image's network
+        /// bound nowhere among it -- and the expectations and the plan are
+        /// the machine's as bound. Given again for each machine, or for each
+        /// file checked alone. `--expectations` and `--plan` are refused with
+        /// files alone, which have neither.
         #[arg(long, value_name = "FILE")]
-        settings: Option<PathBuf>,
+        settings: Vec<PathBuf>,
     },
 
     /// Make the project's installer medium: a stick or a disk carrying
@@ -160,8 +161,9 @@ pub enum Command {
         config: Option<PathBuf>,
 
         /// The settings of the machine: its name, its wiring and which disk
-        /// is each pool's, by its serial.
-        #[arg(long)]
+        /// is each pool's, by its serial. Its `hostname` names the machine
+        /// installed.
+        #[arg(long, value_name = "FILE")]
         settings: PathBuf,
 
         /// A disk by its serial and where it is, `<serial>=<path>`, where it
@@ -280,12 +282,13 @@ pub enum Command {
         #[arg(long)]
         keys: Option<PathBuf>,
 
-        /// The settings of the one machine this image is for, when its wiring
-        /// is known when it is built -- a virtual machine's, a test's: its
-        /// networks are bound to its sockets as the installer would bind them
-        /// (Q-052).
-        #[arg(long)]
-        settings: Option<PathBuf>,
+        /// A machine's settings, when its wiring is known when it is built --
+        /// a virtual machine's, a test's: its networks are bound to its
+        /// sockets as the installer would bind them (Q-052). Given again for
+        /// each machine, each file to the machine its `hostname` names; one
+        /// that names none, to the one machine built.
+        #[arg(long, value_name = "FILE")]
+        settings: Vec<PathBuf>,
 
         /// Do every step again, and keep what they produce.
         #[arg(long)]
@@ -1483,8 +1486,14 @@ pub struct PublishArguments {
     pub image: Option<PathBuf>,
 
     /// The settings of the machine, as it was installed with: its name,
-    /// its wiring and its disks. Needed to build here.
-    #[arg(long, required_unless_present = "image")]
+    /// its wiring and its disks, its `hostname` the machine's. Needed to
+    /// build here, and refused with `--image`, which was built already.
+    #[arg(
+        long,
+        value_name = "FILE",
+        required_unless_present = "image",
+        conflicts_with = "image"
+    )]
     pub settings: Option<PathBuf>,
 
     /// Where atomos's own programs for the image are (`--programs`).
@@ -1738,10 +1747,11 @@ pub struct TestArguments {
     #[arg(long)]
     pub keys: Option<PathBuf>,
 
-    /// For a configuration: the settings of the one machine its image is
-    /// built for, as for `atomos build`.
-    #[arg(long)]
-    pub settings: Option<PathBuf>,
+    /// For a configuration: a machine's settings, as for `atomos build` --
+    /// given again for each machine, each file to the machine its `hostname`
+    /// names, the machines a test boots beside the one tested among them.
+    #[arg(long, value_name = "FILE")]
+    pub settings: Vec<PathBuf>,
 
     /// A device's own file, as wg-quick reads it, for the prober to stand on
     /// its network as that device: `vpn/camera=camera.conf`. Its key has to

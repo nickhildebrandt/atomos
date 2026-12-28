@@ -19,6 +19,7 @@ use atomos_engine::upstream::Asked;
 use atomos_output::timeline::Timed;
 use atomos_output::{Output, Route, Summary, size};
 
+use crate::assignment::Assigned;
 use crate::cache::Caching;
 use crate::program::{Inputs, Wanted, Where};
 use crate::reading::{self, Place, Read, Reading};
@@ -331,11 +332,12 @@ fn key_material(
 /// root, its SSH host authority, a link's other end, the backup's -- from
 /// where the build keeps the rest of the keys when it is told, then beside
 /// the project; the machine's own where the build keeps them, `kept_in`;
-/// and its settings file.
+/// and the settings file given for it, `settings`.
 fn binding_of<'a>(
     place: &Place,
     asked: &Where<'a>,
     kept_in: &Path,
+    settings: Option<&'a Path>,
 ) -> crate::claiming::Binding<'a> {
     crate::claiming::Binding {
         keys: asked
@@ -345,13 +347,13 @@ fn binding_of<'a>(
             .chain([place.shared_keys()])
             .collect(),
         machine_keys: kept_in.to_path_buf(),
-        settings: asked.settings,
+        settings,
     }
 }
 
 /// The steps before the route is known.
 fn ready(
-    place: &Place,
+    machine: Assigned<'_>,
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted,
@@ -362,12 +364,12 @@ fn ready(
         record,
         lock,
     } = inputs;
+    let place = machine.place();
     // A record is read before the project is ([`recorded_from`]), and every
     // file of it is resolved as the record names its variables
     // ([`reading::located_from`]); its lock list is not taken.
     let taking = crate::lock::taken(place, lock, record.is_some())?;
-    let reading = Reading::on(route);
-    let (display, mut read) = reading::checked(place, route, &reading)?;
+    let (display, mut read) = reading::checked(place, route, &Reading::on(route))?;
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
     crate::module::needs_met(std::slice::from_ref(place))??;
@@ -388,7 +390,7 @@ fn ready(
     if let reading::Secrets::Held { unmade, .. } = &mut read.secrets {
         unmade.clear();
     }
-    let binding = binding_of(place, asked, &kept_in);
+    let binding = binding_of(place, asked, &kept_in, machine.settings());
     let given: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
     reading::linking(&display, &mut read.config, &given, reading::Absent::Refused)?;
     reading::backing_up(&display, &mut read.config, &given, reading::Absent::Refused)?;
@@ -424,6 +426,7 @@ fn ready(
             Ok((wants, made, handed))
         })?;
     let config = &read.config;
+    unbound_refused(wanted, (&display, config))?;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
     if let Some(made) = own.as_ref().and_then(|own| own.pair_made(place.home())) {
         output.note(&made);
@@ -492,6 +495,20 @@ fn ready(
         prepared,
         taking,
     })
+}
+
+/// A build for a test, as `wanted` asks, of a machine a network of which
+/// is bound to no socket, refused before anything is built: its test would
+/// not boot it ([`crate::machine::unbound_for_a_test`]). A build of what
+/// ships goes on, its networks left to its installer.
+fn unbound_refused(
+    wanted: Wanted,
+    (display, config): (&str, &atomos_config::schema::Config),
+) -> Result<(), Error> {
+    match wanted {
+        Wanted::ATest => crate::machine::unbound_for_a_test(display, config),
+        Wanted::WhatShips => Ok(()),
+    }
 }
 
 /// What a build says once its route is walked.
@@ -712,10 +729,12 @@ fn delivery<'a>(
     }
 }
 
-/// Build the image a configuration describes, in the cache `command` holds
-/// -- which the command collects once it ends ([`crate::cache::Commanding`]).
+/// Build the image a configuration describes -- `machine`, bound by the
+/// settings file the command gave it ([`crate::assignment`]) -- in the cache
+/// `command` holds, which the command collects once it ends
+/// ([`crate::cache::Commanding`]).
 pub(crate) fn build(
-    place: &Place,
+    machine: Assigned<'_>,
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted,
@@ -729,6 +748,7 @@ pub(crate) fn build(
     // with what to change: its kernel's floor, and the secret memory every
     // secret of the build is kept in.
     atomos_engine::host::checked()?;
+    let place = machine.place();
     let route = output.route(format!("Build {}", place.file().display()));
     let Ready {
         display,
@@ -753,7 +773,7 @@ pub(crate) fn build(
         prepared,
         taking,
     } = ready(
-        place,
+        machine,
         (asked, command),
         inputs,
         wanted,
