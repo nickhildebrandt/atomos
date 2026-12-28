@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, in memory the kernel itself does not map, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on atomos-syscall-process's secret memory and no OpenSSL, which every crate reaches, PID 1 among them"
+description = "A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, in memory the kernel itself does not map, wiped when it goes and never printed, and the one reader of a credential systemd hands a service or a key of its length, opened through no link and judged by its descriptor -- a leaf on atomos-syscall-process's secret memory and its openat(2), and no OpenSSL, which every crate reaches, PID 1 among them"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -17,7 +17,11 @@ kind = "own"
 [dependencies]
 # The secret memory every secret is kept in, memfd_secret(2)'s, made in the
 # one place beneath atomos-syscall that may say `unsafe` for it (decision
-# 0156, its amendment of 2026-12-27; §3).
+# 0156, its amendment of 2026-12-27; §3); and a credential opened by
+# `openat(2)` with `READ_UNFOLLOWED` -- no link at its name followed, no
+# wait on a named pipe -- the flags the kernel's interface beneath
+# atomos-syscall names (§3, decision 0125), so that the open needs no look
+# at the name before it (decision 0156, its amendment of 2026-12-28).
 atomos-syscall-process = { workspace = true }
 # A credential that cannot be read, said as every crate of atomos says its
 # errors (§5d rule 22).
@@ -27,6 +31,9 @@ thiserror = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+# A named pipe made where a credential is looked for, which the reader
+# refuses without waiting for a writer (§7).
+atomos-syscall = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
