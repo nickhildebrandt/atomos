@@ -131,6 +131,7 @@ mod tests {
     use atomos_http::{Head as _, Limits, Request};
     use atomos_http_agent::policy::{self, Policy};
     use atomos_http_agent::{Bound, Failure, Step, Unread};
+    use atomos_testkit::decision_table::{Condition, judge};
     use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
     use atomos_testkit::timeout::Timeout;
 
@@ -778,67 +779,103 @@ mod tests {
             .expect("one answer")
     }
 
-    // Requirement: RFC 9112 section 9.8 and decision 0261 (amended
-    // 2026-12-23) -- a world's or a device's server that ends without TLS's
-    // closure ended an answer whole only where its framing says so; atomos's
-    // own servers end one by the closure alone. Technique: the framings'
-    // partition (a length, chunks with a trailer cut, chunks cut, a body to
-    // the close), each ended both ways, asked by each kind of client.
-    // Oracle: the RFC's three rules.
+    /// Verifies: REQ-CRYPTO-103, REQ-CRYPTO-104, REQ-CRYPTO-105, REQ-CRYPTO-106, REQ-CRYPTO-279. Technique: decision-table, exhaustive. Oracle: specification.
+    /// Every framing a response's body can be in where its connection ends
+    /// -- whole by its length, its chunks or its status, a length short,
+    /// the last chunk missing after a whole chunk, a chunk's data cut and
+    /// cut before its line's end, the last chunk's line alone, the trailer
+    /// section cut after it, a body to the close -- ended with TLS's
+    /// closure and without it, asked by each kind of client: whole where
+    /// its framing ended it before its connection, or at the closure where
+    /// the body runs to the close; after the terminal chunk, whole at the
+    /// closure from every server and without it only from the world's and
+    /// devices' servers; cut short everywhere else, as RFC 9112 sections
+    /// 6.3, 7.1 and 9.8, decision 0261 as amended 2026-12-23 and the
+    /// coordinator's rulings of 2026-12-23 22:42 and 2026-12-28 say. An end without the closure taken from atomos's
+    /// own servers is the class the reader took before it knew whose
+    /// servers it reached.
     #[test]
-    fn a_response_cut_without_the_closure_is_complete_only_where_its_framing_says_so() {
-        const LENGTH: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
-        const TRAILER_CUT: &[u8] =
-            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\nX-Tr";
-        const CHUNK_CUT: &[u8] =
-            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n";
-        const TO_THE_CLOSE: &[u8] = b"HTTP/1.1 200 OK\r\n\r\nok";
-        const SHORT: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nok";
-        let cut = "the answer was cut short";
-        for asking in [Asking::Device, Asking::World] {
-            assert_eq!(
-                read_through(asking, LENGTH, Ending::Cut),
-                Ok("ok".to_owned())
-            );
-            assert_eq!(
-                read_through(asking, TRAILER_CUT, Ending::Cut),
-                Ok("ok".to_owned())
-            );
-            assert_eq!(
-                read_through(asking, CHUNK_CUT, Ending::Cut),
-                Err(cut.to_owned())
-            );
-            assert_eq!(
-                read_through(asking, TO_THE_CLOSE, Ending::Cut),
-                Err(cut.to_owned())
-            );
-            assert_eq!(
-                read_through(asking, TO_THE_CLOSE, Ending::Closed),
-                Ok("ok".to_owned())
-            );
-            assert_eq!(
-                read_through(asking, SHORT, Ending::Closed),
-                Err(cut.to_owned())
-            );
+    fn an_end_without_the_closure_ends_a_body_only_after_its_last_chunk_and_only_from_others_servers()
+     {
+        const FRAMINGS: [&[u8]; 11] = [
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n",
+            b"HTTP/1.1 204 No Content\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nok",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\no",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\nX-Tr",
+            b"HTTP/1.1 200 OK\r\n\r\nok",
+        ];
+        // What each framing's body holds, where it is read whole.
+        const BODIES: [&str; 11] = ["ok", "", "", "ok", "", "", "", "", "ok", "ok", "ok"];
+        let conditions = [
+            Condition {
+                name: "client",
+                levels: &["device", "world", "own"],
+            },
+            Condition {
+                name: "framing",
+                levels: &[
+                    "length",
+                    "length zero",
+                    "no content",
+                    "chunks",
+                    "length short",
+                    "last chunk missing",
+                    "chunk data cut",
+                    "chunk line end missing",
+                    "last chunk line alone",
+                    "trailer cut",
+                    "to the close",
+                ],
+            },
+            Condition {
+                name: "ending",
+                levels: &["closure", "cut"],
+            },
+        ];
+        let judged = judge(
+            &conditions,
+            |rule| {
+                let asking = [Asking::Device, Asking::World, Asking::Own][rule[0]];
+                let ending = [Ending::Closed, Ending::Cut][rule[2]];
+                read_through(asking, FRAMINGS[rule[1]], ending)
+            },
+            |rule| {
+                let (own, framing, closure) = (rule[0] == 2, rule[1], rule[2] == 0);
+                let whole = match framing {
+                    // Ended by its framing: the connection's end is never
+                    // read (REQ-CRYPTO-105).
+                    0..=3 => true,
+                    // The terminal chunk read, the trailer section not
+                    // ended: whole at the closure (REQ-CRYPTO-279), and
+                    // without it, RFC 9112 section 9.8's incomplete
+                    // close, for the world's and devices' servers alone
+                    // (REQ-CRYPTO-103, REQ-CRYPTO-106).
+                    8 | 9 => closure || !own,
+                    // A body without a length: at the closure alone
+                    // (REQ-CRYPTO-104).
+                    10 => closure,
+                    _ => false,
+                };
+                if whole {
+                    Ok(BODIES[framing].to_owned())
+                } else {
+                    Err("the answer was cut short".to_owned())
+                }
+            },
+        )
+        .unwrap_or_else(|disagreement| panic!("{}", atomos_error::said(&disagreement)));
+        assert_eq!(judged.rules(), 66);
+        // Every condition turns a pair of rules, in the code's answer and
+        // the specification's outcome both.
+        if let Err(undecided) = judged.pairs() {
+            panic!("{}", atomos_error::said(&undecided));
         }
-        // atomos's own: no end without the closure is taken where any of
-        // the answer is still to read.
-        assert_eq!(
-            read_through(Asking::Own, LENGTH, Ending::Cut),
-            Ok("ok".to_owned())
-        );
-        assert_eq!(
-            read_through(Asking::Own, TRAILER_CUT, Ending::Cut),
-            Err(cut.to_owned())
-        );
-        assert_eq!(
-            read_through(Asking::Own, TO_THE_CLOSE, Ending::Cut),
-            Err(cut.to_owned())
-        );
-        assert_eq!(
-            read_through(Asking::Own, TO_THE_CLOSE, Ending::Closed),
-            Ok("ok".to_owned())
-        );
     }
 
     // Requirement: RFC 9112 section 9.3 -- a connection carries one

@@ -365,6 +365,12 @@ impl Incoming {
                 Ok(0) => {
                     // Read to its close: never kept.
                     self.connection = None;
+                    // RFC 9112 sections 7.1 and 9.8: a body whose last
+                    // chunk came is whole at its connection's close; no
+                    // caller reads the trailer section it leaves.
+                    if downloading.trailing() {
+                        return Ok(0);
+                    }
                     downloading.close().map_err(unread)?;
                     return Ok(0);
                 }
