@@ -1081,7 +1081,7 @@ fn said(sys: &Path, holds: u64) -> String {
     // the machine's hardware record writes and a settings file names the
     // disk by (`atomos_hardware::serial`).
     match atomos_hardware::serial::shown(sys).ok().flatten() {
-        Some(Shown::Disk(serial)) => parts.push(format!("serial {serial}")),
+        Some(Shown::Disk(serial)) => parts.push(with_label(&serial, sys)),
         Some(Shown::Bridge(serial)) => {
             parts.push(format!("its USB bridge's serial {serial}"));
         }
@@ -1095,6 +1095,26 @@ fn said(sys: &Path, holds: u64) -> String {
         .to_owned(),
     );
     parts.join(", ")
+}
+
+/// The serial `serial` the disk under `sys` is named by, as a person reads
+/// it: with its label's beside it where the two differ -- a SCSI disk
+/// `scsi_id` names by page 0x83's world-wide name, whose label shows page
+/// 0x80's unit serial number ([`atomos_hardware::serial::label`]).
+fn with_label(serial: &str, sys: &Path) -> String {
+    let said = match atomos_hardware::serial::label(sys) {
+        Some(label) if label != serial => format!("serial {serial} (its label's {label})"),
+        _ => format!("serial {serial}"),
+    };
+    // Said where the disk is chosen, not at the next start that misses it.
+    if atomos_hardware::serial::named_only_where_ata_answers(sys) {
+        format!(
+            "{said}, which udev names it by only where its USB bridge passes ATA's IDENTIFY \
+             through -- atomos may not find it again by it (roadmap M19.70)"
+        )
+    } else {
+        said
+    }
 }
 
 /// Where the disk under `sys` or any of its partitions is mounted, as the
@@ -1550,6 +1570,69 @@ mod tests {
             "sdx"
         );
         assert_eq!(named(&directory.path().join("gone"), Path::new("/")), "/");
+    }
+
+    /// Verifies: M19.67, REQ-STORAGE-348. Technique: example. Oracle: specification.
+    #[test]
+    fn a_scsi_disk_named_by_its_world_wide_name_is_said_with_its_label_s_serial() {
+        // A SAS disk `scsi_id` names by page 0x83's NAA: the serial it is
+        // named by, and its label's of page 0x80 beside it; and, with no
+        // page 0x83, the name of page 0x80 after the vendor and model.
+        // Oracle: REQ-STORAGE-348, the label's serial said where the two
+        // differ.
+        let directory = tempfile::tempdir().expect("a directory");
+        let sys = directory.path().join("8:16");
+        let device = sys.join("device");
+        std::fs::create_dir_all(&device).expect("made");
+        std::fs::write(device.join("vendor"), "SEAGATE \n").expect("written");
+        std::fs::write(device.join("model"), "ST4000NM0035    \n").expect("written");
+        std::fs::write(device.join("vpd_pg80"), b"\x00\x80\x00\x08ZC1A2B3C").expect("written");
+        std::fs::write(
+            device.join("vpd_pg83"),
+            b"\x00\x83\x00\x0c\x01\x03\x00\x08\x50\x00\xc5\x00\x15\xea\x71\xac",
+        )
+        .expect("written");
+        assert_eq!(
+            said(&sys, 1 << 30),
+            "SEAGATE ST4000NM0035, 1.0 GiB, serial 5000c50015ea71ac (its label's ZC1A2B3C), \
+             not removable"
+        );
+        std::fs::remove_file(device.join("vpd_pg83")).expect("removed");
+        assert_eq!(
+            said(&sys, 1 << 30),
+            "SEAGATE ST4000NM0035, 1.0 GiB, serial SEAGATE_ST4000NM0035_ZC1A2B3C (its label's \
+             ZC1A2B3C), not removable"
+        );
+    }
+
+    /// Verifies: M19.67, M19.70, REQ-STORAGE-348. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_disk_atomos_may_not_find_again_by_its_serial_is_said_so_where_it_is_chosen() {
+        // A disk behind a USB bridge that does not come out, named by its
+        // page 0x80 as `ata_id` names it -- which the bridge may not pass
+        // through -- said so at the choice (the coordinator's ruling 2 of
+        // 2026-12-28); one that comes out, named by its USB device's
+        // serial, is not. Oracle: the ruling.
+        let directory = tempfile::tempdir().expect("a directory");
+        let sys = directory.path().join("8:32");
+        let scsi = directory
+            .path()
+            .join("usb1/1-2/1-2:1.0/host0/target0:0:0/0:0:0:0");
+        std::fs::create_dir_all(&scsi).expect("made");
+        std::fs::create_dir_all(&sys).expect("made");
+        std::fs::write(directory.path().join("usb1/1-2/idVendor"), "174c\n").expect("written");
+        std::fs::write(directory.path().join("usb1/1-2/serial"), "BRIDGE01\n").expect("written");
+        std::fs::write(scsi.join("vpd_pg80"), b"\x00\x80\x00\x06SSD001").expect("written");
+        std::fs::write(sys.join("removable"), "0\n").expect("written");
+        std::os::unix::fs::symlink(&scsi, sys.join("device")).expect("a link");
+        assert_eq!(
+            said(&sys, 1 << 30),
+            "1.0 GiB, serial SSD001, which udev names it by only where its USB bridge passes \
+             ATA's IDENTIFY through -- atomos may not find it again by it (roadmap M19.70), not \
+             removable"
+        );
+        std::fs::write(sys.join("removable"), "1\n").expect("written");
+        assert_eq!(said(&sys, 1 << 30), "1.0 GiB, serial BRIDGE01, removable");
     }
 
     #[test]

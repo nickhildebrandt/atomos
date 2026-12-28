@@ -718,6 +718,85 @@ fn a_disk_of_another_machine_is_said_as_why_no_boot_entry_was_written_whatever_t
     );
 }
 
+/// What the settings `text` of an image `declared` are refused with before
+/// a disk is looked for, in a root at `directory`, said whole.
+fn refused_before_a_disk(directory: &Path, declared: &Declared, text: &str) -> String {
+    let mut front = Counting {
+        root: directory.to_path_buf(),
+        staged: directory.join("staged"),
+        late: None,
+        waited: Vec::new(),
+        found: Vec::new(),
+        confirmed: Vec::new(),
+    };
+    let said = admitted(
+        declared,
+        Settings {
+            at: Path::new("/efi/settings.yml"),
+            text,
+        },
+        (
+            &Here {
+                root: directory,
+                processor: processor(),
+                efivars: Path::new("/nowhere"),
+                mounts: Path::new("/nowhere"),
+            },
+            Disks {
+                named: &BTreeMap::new(),
+                files: None,
+                another: false,
+                reader: crate::serial::Reader::Nobody,
+            },
+        ),
+        &mut front,
+        &atomos_output::Output::new(false),
+    )
+    .map(|_: Admitted| ())
+    .expect_err("refused");
+    assert!(front.found.is_empty(), "no disk looked for");
+    atomos_error::said(&said)
+}
+
+/// Verifies: M19.67, REQ-STORAGE-348. Technique: partition. Oracle: reference (systemd 257.13's source, each rule's lines as atomos-hardware's serial.rs cites them).
+#[test]
+fn a_disk_named_by_no_serial_udev_spells_is_refused_with_each_rule_s_spelling() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let single = crate::declared::tests::declared("gw", Vec::new());
+    // A disk named by what udev spells no serial as: a kernel's name the
+    // hardware record shows in brackets for a disk with no serial, and a
+    // serial as its driver gives it with a space in it (the coordinator's
+    // ruling of 2026-12-27, option B), and spaces alone, which udev spells
+    // as nothing.
+    // Each spelling said with the disks udev writes it for (roadmap M19.67).
+    for (named, spelled) in [
+        ("[vdb]", ": udev spells it \"_vdb_\" on every bus"),
+        (
+            "WD-WCC4  E1",
+            ": udev spells it \"WD-WCC4__E1\" on NVMe; \"WD-WCC4_E1\" on virtio/MMC/Memory \
+             Stick, SATA, USB and SAS/SCSI",
+        ),
+        (
+            "a/b ",
+            ": udev spells it \"a_b\" on NVMe, SATA, USB and SAS/SCSI",
+        ),
+        ("   ", ""),
+    ] {
+        let unspelled = refused_before_a_disk(
+            directory.path(),
+            &single,
+            &format!("hostname: gw\npools:\n  - pool: data\n    disks: [\"{named}\"]\n"),
+        );
+        assert!(
+            unspelled.starts_with(&format!(
+                "/efi/settings.yml: the disk {named:?} of the pool data is named by no serial as \
+                 udev spells one{spelled} -- "
+            )),
+            "{unspelled}"
+        );
+    }
+}
+
 #[test]
 fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() {
     // Requirement: the settings name this image's machine as it is named,
@@ -728,43 +807,8 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
     // mount table unread, said as the boot entries' reason. Oracle:
     // `atomos_settings`' own rules and positions.
     let directory = tempfile::tempdir().expect("a directory");
-    let refused = |declared: &Declared, text: &str| {
-        let mut front = Counting {
-            root: directory.path().to_path_buf(),
-            staged: directory.path().join("staged"),
-            late: None,
-            waited: Vec::new(),
-            found: Vec::new(),
-            confirmed: Vec::new(),
-        };
-        let said = admitted(
-            declared,
-            Settings {
-                at: Path::new("/efi/settings.yml"),
-                text,
-            },
-            (
-                &Here {
-                    root: directory.path(),
-                    processor: processor(),
-                    efivars: Path::new("/nowhere"),
-                    mounts: Path::new("/nowhere"),
-                },
-                Disks {
-                    named: &BTreeMap::new(),
-                    files: None,
-                    another: false,
-                    reader: crate::serial::Reader::Nobody,
-                },
-            ),
-            &mut front,
-            &atomos_output::Output::new(false),
-        )
-        .map(|_: Admitted| ())
-        .expect_err("refused");
-        assert!(front.found.is_empty(), "no disk looked for");
-        atomos_error::said(&said)
-    };
+    let refused =
+        |declared: &Declared, text: &str| refused_before_a_disk(directory.path(), declared, text);
     let single = crate::declared::tests::declared("gw", Vec::new());
     // A vault its TPM opens, which nothing seals yet: refused before the
     // settings are read (decision 0258, roadmap M8.30).
@@ -783,29 +827,6 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
     );
     let unread = refused(&single, "hostname: [\n");
     assert!(unread.starts_with("/efi/settings.yml:1:"), "{unread}");
-    // A disk named by what udev spells no serial as: a kernel's name the
-    // hardware record shows in brackets for a disk with no serial, and a
-    // serial as its driver gives it with a space in it (the coordinator's
-    // ruling of 2026-12-27, option B), and spaces alone, which udev spells
-    // as nothing.
-    for (named, spelled) in [
-        ("[vdb]", None),
-        ("WD-WCC4 E1", Some("WD-WCC4_E1")),
-        ("   ", None),
-    ] {
-        let unspelled = refused(
-            &single,
-            &format!("hostname: gw\npools:\n  - pool: data\n    disks: [\"{named}\"]\n"),
-        );
-        assert!(
-            unspelled.starts_with(&format!(
-                "/efi/settings.yml: the disk {named:?} of the pool data is named by no serial as \
-                 udev spells one"
-            )) && spelled.is_none_or(|spelled| unspelled.contains(&format!("{spelled:?}")))
-                && !(named.trim().is_empty() && unspelled.contains("udev spells it")),
-            "{unspelled}"
-        );
-    }
     let unnamed = refused(&single, "pools:\n  - pool: data\n    disks: [S1]\n");
     assert!(unnamed.contains("hostname is not written"), "{unnamed}");
     let class = Declared {

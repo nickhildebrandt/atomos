@@ -131,6 +131,11 @@ mod radios;
 // root in a guest that sets one (Q-308): a seam of its own.
 #[path = "qemu/room.rs"]
 mod room;
+// A disk's serial as udev writes it into its links on each way into them,
+// and every disk it names by one found by the serial the hardware record
+// writes (roadmap M19.67): a seam of its own.
+#[path = "qemu/serial_paths.rs"]
+mod serial_paths;
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -206,9 +211,11 @@ const BUSYBOX: (&str, &str) = ("busybox-static", "usr/bin/busybox");
 /// blocks and none ships, which the guest that asks the kernel to load it
 /// is refused ([`blocked`]); PPP's, for the guest that drives it
 /// ([`ppp::FOR_PPP`]); a USB stick's drivers, from its xHCI controller's
-/// to SCSI disks', as an image's are; and the simulated radios' with what
-/// they need, for the guest that reads them ([`radios::FOR_RADIOS`]).
-const MODULES: [&str; 43] = [
+/// to SCSI disks', as an image's are; the simulated radios' with what
+/// they need, for the guest that reads them ([`radios::FOR_RADIOS`]); and
+/// `NVMe`'s, the chipset's AHCI's and virtio's SCSI controller's, for the
+/// guest whose udev names its disks ([`serial_paths`]).
+const MODULES: [&str; 50] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -252,6 +259,13 @@ const MODULES: [&str; 43] = [
     "lib/crypto/libarc4.ko.xz",
     "net/mac80211/mac80211.ko.xz",
     "drivers/net/wireless/virtual/mac80211_hwsim.ko.xz",
+    "drivers/nvme/common/nvme-auth.ko.xz",
+    "drivers/nvme/host/nvme-core.ko.xz",
+    "drivers/nvme/host/nvme.ko.xz",
+    "drivers/ata/libata.ko.xz",
+    "drivers/ata/libahci.ko.xz",
+    "drivers/ata/ahci.ko.xz",
+    "drivers/scsi/virtio_scsi.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index
