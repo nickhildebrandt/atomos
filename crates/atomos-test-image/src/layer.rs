@@ -992,8 +992,10 @@ fn provisioning_stand_in(installed: u64) -> String {
          # The test's own, as every unit of the test's is: a shipped image\n\
          # never carries it.\n\
          Slice={TEST_SLICE}\n\
-         # Root's, in a PID namespace of its own, as every unit of root's is.\n\
+         # Root's, in a PID namespace of its own, as every unit of root's is,\n\
+         # so stopped by the one signal that reaches it there.\n\
          PrivatePIDs=yes\n\
+         KillSignal=SIGKILL\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
          ExecStart={SETUP_PROGRAM} {SETUP_NV} {installed}\n\
