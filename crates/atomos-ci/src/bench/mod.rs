@@ -19,7 +19,9 @@
 //! It is the instrument every block that makes atomos faster measures
 //! itself with, before and after, and the stage-3 gate that holds what they
 //! gained: the `bench` stage of the release tier runs it with the release
-//! before (`main`) as the one version and the tree under test as the other.
+//! before (`main`) as the one version and the tree under test as the other
+//! -- or, where no release is, with the base `ci/bench-base.tsv` pins
+//! ([`base`], which chooses it and says why: `cargo xtask scenario why`).
 //!
 //! - **What is measured**: the [scenarios](scenario), each a project of
 //!   `examples/` and a state of the cache, with the network taken out of
@@ -66,7 +68,7 @@
 //!   own interval. A scenario slower is measured again, as many rounds more
 //!   and as many as its wall time's noise asks for, and fails the bench
 //!   only where the same time is slower again: so that one pass's chance
-//!   does not hold a release. A shift accepted for this release before (its
+//!   does not hold a release. A shift accepted for this base (its
 //!   row's `accepted: +<n> % for <commit>`, the bench's `--base`) judges its
 //!   time where the row's own shift would fail it, and is said with its
 //!   grant. Phases are said, never judged: compared one by one, a few dozen
@@ -98,6 +100,7 @@
 //! and the row's own test turns red once it lands.
 
 pub mod archive;
+pub mod base;
 pub mod bounds;
 pub mod host;
 pub mod instructions;
@@ -120,7 +123,7 @@ use atomos_statistics::{Criterion, Level, Sample, Verdict, compared};
 use atomos_syscall_process::supervision;
 use atomos_task_grammar::bench::{
     ATOMOS, BASE, BUDGET_VERIFY, BUILD_SYNTHETIC, ROUNDS_FLAG, SCALE, SCENARIO_FLAG, SCENARIO_LIST,
-    SEED_ROOM, WARM_ROUNDS,
+    SCENARIO_WHY, SEED_ROOM, WARM_ROUNDS,
 };
 
 use crate::process::{self, Program};
@@ -193,6 +196,9 @@ pub enum Task {
         /// The directory it is written into.
         into: PathBuf,
     },
+    /// The base the release tier compares a checkout with ([`base`];
+    /// `scenario why`).
+    Base(PathBuf),
 }
 
 /// What a comparison was asked for.
@@ -212,8 +218,9 @@ pub struct Asked {
     pub warm_rounds: usize,
     /// The scenarios named, by their names; none for every one.
     pub scenarios: Vec<String>,
-    /// The commit of the release before, in full, which a shift accepted
-    /// for one release names.
+    /// The commit of the bench's base, in full -- the release before, or
+    /// where no release is the base `ci/bench-base.tsv` pins -- which a
+    /// shift accepted for that base names.
     pub base: Option<String>,
     /// The room a seed is counted as, in bytes.
     pub seed_room: u64,
@@ -356,6 +363,8 @@ pub fn task_of(invocation: &Invocation) -> Result<Task, Misused> {
     let command = invocation.command();
     if std::ptr::eq(command, &raw const SCENARIO_LIST) {
         Ok(Task::List)
+    } else if std::ptr::eq(command, &raw const SCENARIO_WHY) {
+        Ok(Task::Base(place(invocation, &CANDIDATE)?))
     } else if std::ptr::eq(command, &raw const BUDGET_VERIFY) {
         budget_of(invocation)
     } else if std::ptr::eq(command, &raw const BUILD_SYNTHETIC) {
@@ -373,9 +382,9 @@ pub fn task_of(invocation: &Invocation) -> Result<Task, Misused> {
     }
 }
 
-/// `cargo xtask scenario list`, `scenario verify`, `budget verify` and
-/// `build synthetic`, as the tree read them, said on `output`, the
-/// program's one display: the status.
+/// `cargo xtask scenario list`, `scenario verify`, `scenario why`, `budget
+/// verify` and `build synthetic`, as the tree read them, said on `output`,
+/// the program's one display: the status.
 pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
     run_with(invocation, output, Path::new(instructions::VALGRIND))
 }
@@ -443,6 +452,17 @@ fn run_with(
                     counted.count,
                 ));
                 count_status(counted)
+            }
+            Err(error) => {
+                output.error(&atomos_error::said(&error));
+                ExitCode::FAILURE
+            }
+        },
+        Task::Base(checkout) => match base::chosen(&checkout) {
+            Ok(base) => {
+                output.note(&base.to_string());
+                output.answer(&format!("{}\n", base.commit));
+                ExitCode::SUCCESS
             }
             Err(error) => {
                 output.error(&atomos_error::said(&error));
@@ -2429,7 +2449,7 @@ fn measures(
 /// ([`measures`]) is beyond its least change by its criterion -- for the
 /// programs' times the shift of each one's row of the table of budgets,
 /// `bound`, or where that alone would fail it, the shift the row accepts for
-/// this release before -- and, measured again, slower in the first pass
+/// this base -- and, measured again, slower in the first pass
 /// too; else not resolved where the wall time is undecided, which its runs
 /// cannot tell from noise, or where only the second pass finds slower a
 /// wall time the first left not resolved; else held. A wall time whose row

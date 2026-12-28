@@ -1747,8 +1747,54 @@ the instrument every block that makes atomos faster measures itself with,
 before and after (CONTRIBUTING §13, "Performance is a standing job"; roadmap
 M15.49, research performance-2026-12 §10). In the release tier it is the
 `bench` stage: the candidate this checkout, its programs built as the effect
-stage builds them, and the version before `main`, the last release, which
-every release moves -- and nothing else: no variable names another base.
+stage builds them, and the version before the **base** -- and nothing else:
+no variable names another base. The driver chooses it and says why in the
+stage's log (`cargo xtask scenario why --candidate <checkout>`,
+`atomos_ci::bench::base`):
+
+- the release before, the newest commit `main` names, which every release
+  moves: the checkout's own `main`, and where the checkout has none -- the
+  release lane's is cloned from a bundle of `develop` -- `main` of the
+  repository it was cloned from (`origin`), fetched into
+  `refs/remotes/origin/main` and from nowhere else;
+- where no release is, the commit `ci/bench-base.tsv` pins, with why and the
+  decision it rests on: where `main` names no commit there either, and
+  where `main` is from before the entry point a release is built by -- a
+  release is a `main` whose task program builds its programs by the entry
+  point -- `build programs`, or before the command-line standard (decision
+  0285) `release programs` -- read with Git from the commit's files that
+  declare it (the tree's `crates/atomos-task-grammar/src/release.rs`; the
+  task program's help before). The stage builds a base by `cargo xtask
+  build programs` alone, as its built program's `cargo xtask build --help`
+  names it: a base from before the command-line standard is not compared,
+  a skip said in the run's summary (the coordinator's ruling (b) on the
+  review's finding 1), until the pin moves to a commit after it.
+  `main` stood on 2026-12-08 at a commit from before it, which no release
+  tier made, so that a bench against it could compare nothing; the pin is
+  the first landed develop that builds its programs by that entry point
+  (the coordinator, D-20261228-1905). Once a release is
+  `main`, `main` is the base whatever the list pins -- no pin moved by hand
+  outweighs a release -- and the pin is spent: the stage says so. Taking
+  its line out is to be the release step's, 02-releasepointer, the act
+  that moves `main`, which is also to bundle `refs/heads/main` for the
+  release lane beside `develop`; neither is done yet (roadmap M15.49,
+  "Left"). The list holds one line at most, as its head says, and its
+  commit is one that builds its programs by the entry point, held by the
+  lint stage's job, which reads it from Git's objects -- a pin the stage
+  could only fail on is refused before it lands (C-BENCH-2, §10,
+  `atomos-conformance`'s `bench_base`); commit by commit a pin is
+  written or moved only by the owner's grant -- its decision a question
+  settled on the change's base that names the list and that the list cited
+  on no line before -- its line goes freely, the list never, and the list
+  came in once without a grant (C-BENCH-3), so that no later commit pins a
+  base past a slowdown it would hide; a pin the candidate was not made
+  from, or one the checkout does not hold, is refused; where `main` is
+  from before the entry point and nothing is pinned, `main` is the base and
+  the stage fails, saying it cannot be built as a release (below);
+- neither: the stage fails, "main names no commit, and the release before
+  is what the candidate is compared with", and the places it looked.
+
+The stage's last line names both commits, the candidate's and the base's.
 The version before is cloned beside the tree, on its disk, sharing its
 objects -- outside it, as cargo reads the configuration of every directory
 above the one it runs in, and the candidate's must not build the version
@@ -1763,6 +1809,7 @@ cargo xtask scenario verify --before ../atomos-base --candidate . --into /srv/wo
 cargo xtask build synthetic --scale 4 --into /srv/work/synthetic4  # the synthetic project
 cargo xtask budget verify synthetic-processor-exponent --atomos target/release/atomos --into /srv/work/synthetic  # its growth
 cargo xtask budget verify validate-instructions-reference --candidate . --into /srv/work/count  # validate's instructions
+cargo xtask scenario why --candidate .  # the base the release tier compares with, and why
 ```
 
 **The candidate's own work, counted.** Where every scenario is asked, the
@@ -2093,7 +2140,8 @@ together, and refuses a scenario without both rows.
 **A slowdown on purpose** -- an example grown, a feature that costs time, a
 build made longer for the running machine's speed (§11a) -- is accepted for
 one release beside its row's own shift, which stands: `accepted: +<n> % for
-<the commit of main in full>`; for processor time only by the owner's grant,
+<the commit of the bench's base in full>` -- `main`'s, or the one
+`ci/bench-base.tsv` pins --; for processor time only by the owner's grant,
 `granted: Q-<n>`, a question settled on the change's base that names the
 table and the row; for wall time by a measurement record the change brings,
 named in the row's measurement column (C-BUDGETS-2). Where the bench's
@@ -2102,9 +2150,9 @@ against the accepted shift, the scenario is held and said as accepted, and
 fails nothing -- and a wall time's resolution is judged against the accepted
 shift too, so that a slowdown accepted is never held as not resolved;
 without `--base` it is judged by the row's own shift. An acceptance holds
-for its release before alone: once `main` moves, the bench refuses to run
-until it is taken out -- nothing is accepted for good, and no base but
-`main` is compared with.
+for its base alone: once the base moves, the bench refuses to run until it
+is taken out -- nothing is accepted for good, and no base but the stage's
+is compared with.
 
 ### The table of budgets
 
@@ -2221,8 +2269,8 @@ allows holds `main`, and each row is the owner's to consent to (Q-322):
 
 | The bench stage's skip | When |
 | --- | --- |
-| `bench: not compared: the last release, main, has no cargo xtask entry point to be built as it was released by` | `main` from before the entry point: its driver's help names no `build programs` (decision 0285's grammar), so it cannot build its set as it was released |
-| `bench: not compared: the last release, main, could not be built as it was released` | its build failed |
+| `bench: not compared: the base, <commit>, has no cargo xtask entry point to be built as it was released by` | a base from before the entry point: its driver's help names no `build programs` (decision 0285's grammar), so it cannot build its set as it was released |
+| `bench: not compared: the base, <commit>, could not be built as it was released` | its build failed |
 | `bench: <scenario> not compared: the version before could not run it` | its example, seed or run failed |
 | `bench: <scenario> not compared: neither version could be seeded for it` | both seeds failed |
 | `bench: <scenario> not compared: the archive moved between the two versions' seeds` | their lock lists pin unlike states |
@@ -2414,8 +2462,9 @@ and why:
   §14, CONTRIBUTING §7a rule 17). A renamed import, a glob, a macro's
   expansion and a function pointer are all the same call to Clippy.
 - **A change, commit by commit, from its base.** The rules over a change
-  (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2, C-QUARANTINE-1, C-LEGACY-1
-  and C-LEGACY-2, §13, C-TECHNOLOGY-2, and §7a rule 2, C-SPEC-6) read from
+  (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2, C-QUARANTINE-1, C-LEGACY-1,
+  C-LEGACY-2 and C-BENCH-3, §13, C-TECHNOLOGY-2, and §7a rule 2,
+  C-SPEC-6) read from
   Git's objects the base's commit -- `ATOMOS_AFFECTED_BASE`, else where the
   branch parts from `develop` (a block's commits, or QA's stack), else, on
   `develop`, `HEAD` where a tracked file has changes and `HEAD~1` where
@@ -2433,7 +2482,9 @@ and why:
   changes with a look older than 60 days, or after the day of the run,
   fails (C-TECHNOLOGY-2), and so does a step that grows `ci/legacy.sh` by
   a line, a shell function or a check, or writes it again once deleted
-  (C-LEGACY-1), or adds or renames a shell file under `ci/` (C-LEGACY-2).
+  (C-LEGACY-1), or adds or renames a shell file under `ci/` (C-LEGACY-2);
+  so does a pin of the bench's base, `ci/bench-base.tsv`, written or
+  moved but by the owner's grant, and the list taken out (C-BENCH-3).
   The table of cited standards of the change's last tree is held on the
   day of the run, its form, each replacement and each day, and no
   requirement in force citing a row replaced (C-SPEC-6).
