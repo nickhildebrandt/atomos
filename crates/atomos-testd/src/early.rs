@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_test_world::early::{EarlyTasks, PREFIX};
+use atomos_test_world::early::{Early, EarlyTasks};
 
 /// How long systemd is given to say what it knows: it answers at once.
 const SHOWING: Duration = Duration::from_secs(10);
@@ -49,8 +49,11 @@ pub(crate) fn on_the_machine(arguments: &[&str]) -> Result<String, String> {
 /// The line the daemon says as it starts: what it read, or that it could
 /// not, and why.
 pub(crate) fn said(systemctl: Systemctl<'_>, groups: &Path) -> String {
-    read(systemctl, groups)
-        .map_or_else(|why| format!("{PREFIX}unread\t{why}"), |early| early.line())
+    match read(systemctl, groups) {
+        Ok(tasks) => Early::Tasks(tasks),
+        Err(why) => Early::Unread(why),
+    }
+    .written()
 }
 
 /// What `systemctl` and the journal's group under `groups` say of the
@@ -90,7 +93,7 @@ fn read(systemctl: Systemctl<'_>, groups: &Path) -> Result<EarlyTasks, String> {
 mod tests {
     use std::path::Path;
 
-    use atomos_test_world::early::EarlyTasks;
+    use atomos_test_world::early::{Early, EarlyTasks};
 
     use super::said;
 
@@ -147,14 +150,14 @@ mod tests {
         bounded(groups.path(), "9441");
         let line = said(&manager(HELD), groups.path());
         assert_eq!(
-            EarlyTasks::read(&line),
-            Some(EarlyTasks {
+            Early::read(&line),
+            Some(Early::Tasks(EarlyTasks {
                 journal: "9441".to_owned(),
                 default: "9441".to_owned(),
                 began: 6_810_998,
                 sysctl: 8_202_275,
                 loaded: 0,
-            }),
+            })),
             "{line}"
         );
         // Each failure the reading distinguishes, said and never a reading.
@@ -179,11 +182,11 @@ mod tests {
             let mut figures = HELD;
             figures[at] = moved;
             let line = said(&manager(figures), groups.path());
+            assert!(line.starts_with("TESTD early-tasks unread\t"), "{line}");
             assert!(
-                line.starts_with("TESTD early-tasks unread\t") && line.contains(why),
+                matches!(Early::read(&line), Some(Early::Unread(read)) if read.contains(why)),
                 "{line}"
             );
-            assert_eq!(EarlyTasks::read(&line), None, "{line}");
         }
         let refused = |_: &[&str]| -> Result<String, String> { Err("no bus".to_owned()) };
         assert_eq!(

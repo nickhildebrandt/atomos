@@ -461,14 +461,13 @@ fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
         FLOOD_SHARE, HANDSHAKE_SECONDS,
     };
     use atomos_config::schema::firewall::CONNECTION_TABLE;
-    use atomos_connection_table::{
-        BUCKETS_PER_PAGE, ENTRY, HANDSHAKES, LEAST, MOST, SETTINGS, SHARE,
-    };
+    use atomos_connection_table::{BUCKETS_PER_PAGE, ENTRY, HANDSHAKES, LEAST, MOST, SETTINGS};
 
     // atomos-connection-table links no configuration: the numbers it sizes
     // the table by at every start are its own, and held here to the build's
     // and the claim's; its places are the ones the module writes, one
-    // constant each (decision 0367).
+    // constant each (decision 0367), the share's the format's owner's
+    // (decision 0432).
     assert_eq!(ENTRY, CONNECTION_ENTRY);
     assert_eq!(BUCKETS_PER_PAGE, CONNECTION_BUCKETS_PER_PAGE);
     assert_eq!(LEAST, u64::from(CONNECTION_TABLE));
@@ -479,7 +478,7 @@ fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
         HANDSHAKE_SECONDS
     );
     let image = public(PUBLIC);
-    let share = text(&image, SHARE);
+    let share = text(&image, atomos_hardware::memory::CONNECTION_SHARE);
     assert_eq!(
         atomos_hardware::memory::Share::read(&share).map(atomos_hardware::memory::Share::percent),
         Ok(CONNECTION_SHARE)

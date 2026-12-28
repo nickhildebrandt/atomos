@@ -336,9 +336,11 @@ fn a_way_out_is_a_consumer_network_with_an_address_of_its_own() {
     assert!(out("lte").is_some());
     assert_eq!(out("dsl"), None);
     assert_eq!(out("lan"), None);
-    // Handed on as written, never escaped twice (tsvkinded1's review, finding 5).
-    let escaped = "a\\\\b\tconsumer\t192.0.2.2/24\t-\texposed\t-\tpci\\t0\t-\t-\t-\n";
-    let handed = super::way_out(escaped, "a\\\\b").expect("networks");
+    // A column in the one escape is read as it was before its escape,
+    // and handed on as written, never escaped twice (the review of
+    // tsvkinded1, finding 5).
+    let escaped = "a\\\\b\tconsumer\t192.0.2.2/24\t-\texposed\t-\tpci\\t0\tuntagged\t-\t-\n";
+    let handed = super::way_out(escaped, "a\\b").expect("networks");
     assert_eq!(handed.as_deref(), Some(escaped.trim_end()));
     // A line of another form is said by its number, never passed over.
     let refused =
@@ -1107,7 +1109,7 @@ fn the_networks_beside_it_are_those_its_neighbours_run_and_a_wrong_line_is_said(
         .to_owned();
     assert_eq!(
         super::run_beside(std::slice::from_ref(&neighbour)).expect("read"),
-        std::collections::BTreeSet::from(["lan"])
+        std::collections::BTreeSet::from(["lan".to_owned()])
     );
     neighbour.carried.networks.push_str("lte\tconsumer\tdhcp\n");
     let refused = super::run_beside(std::slice::from_ref(&neighbour)).expect_err("a wrong line");
@@ -1605,8 +1607,8 @@ fn a_boot_after_the_first_starts_the_prober_then_the_image_and_waits_for_each_su
     let run = Path::new("/run/steps/t");
     let image = Saying::new("TESTD ok a:one [a:1]\nTESTD summary 1 answered, 0 failed\n");
     let prober = Saying::new(
-        "TESTD probing on 1 wire\nTESTD probed ok b:two [b:2]\nTESTD probed summary 1 \
-             answered, 0 failed\n",
+        "TESTD probing: on every wire, waiting for the machine\nTESTD probed ok b:two \
+         [b:2]\nTESTD probed summary 1 answered, 0 failed\n",
     );
     let route = output.route("Take tests:t in a world of its own");
     let again = super::Again::planned(&route, ("gw", 1), true);
