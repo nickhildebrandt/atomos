@@ -37,7 +37,9 @@
 //! PCR 7 of this start makes, which a test machine, enrolling nothing,
 //! keeps -- where the TPM holds no index at any of atomos's handles: on a
 //! machine installed already, it lays nothing, as Setup installs once and
-//! nothing at run time defines an index.
+//! nothing at run time defines an index. A lay a restart at the first start
+//! cut off -- every index there, the record, which it writes last, never
+//! written -- it finishes, as Setup's act asked again does.
 //!
 //! And, for the breaker of the claim `updates:recorded`,
 //! `atomos-test-setup nv lower <kept>` and `atomos-test-setup nv restore
@@ -248,7 +250,8 @@ pub const OWN: &str = atomos_test_world::SETUP_NV_OWN;
 /// `atomos-test-setup nv <count>`: atomos's NV indices laid in the TPM on
 /// `device` as Setup lays them ([`atomos_tpm::nv::lay`]), the minimum
 /// counted to `count`, where the TPM holds no index at any of atomos's
-/// handles; said.
+/// handles -- or finished where a lay a restart cut off left them
+/// ([`cut_off`]); said.
 fn provisioned(
     device: Device,
     count: &str,
@@ -262,14 +265,23 @@ fn provisioned(
     // another program's -- is an installation's, and a later start lays
     // nothing over it, so that an index a test took away stays missing, as
     // nothing at run time defines one (decision 0094 as amended
-    // 2026-12-26).
+    // 2026-12-26). But for the one state only a lay cut off leaves.
     let mut tpm = Tpm::open(device).map_err(atomos_tpm::Error::from)?;
+    let mut found = Vec::new();
     for index in NvIndex::ALL {
         if tpm
             .nv_found(index.handle())
             .map_err(atomos_tpm::Error::from)?
             .is_some()
         {
+            found.push(index);
+        }
+    }
+    drop(tpm);
+    let finished = match found.first() {
+        None => false,
+        Some(_) if found.len() == NvIndex::ALL.len() && cut_off(device)? => true,
+        Some(index) => {
             say(
                 Priority::Info,
                 format!(
@@ -279,18 +291,45 @@ fn provisioned(
             );
             return Ok(());
         }
-    }
-    drop(tpm);
+    };
     let done = atomos_tpm::nv::lay(device, installed, &atomos_monotonic::Monotonic)?;
     say(
         Priority::Info,
         format!(
-            "atomos's NV indices are defined as Setup defines them: the minimum counted to {}, \
-             the record of the last version marked good at {}",
-            done.minimum, done.proven
+            "atomos's NV indices are defined as Setup defines them{}: the minimum counted to \
+             {}, the record of the last version marked good at {}",
+            if finished {
+                ", a lay a restart cut off finished"
+            } else {
+                ""
+            },
+            done.minimum,
+            done.proven
         ),
     );
     Ok(())
+}
+
+/// Whether atomos's indices on the TPM on `device`, every one of them
+/// there, are as a lay cut off after its definitions leaves them -- the
+/// stand-in is stopped by `SIGKILL` alone, which a restart at the first
+/// start sends while it counts the minimum -- and so are finished as
+/// Setup's own act, asked again, finishes them
+/// ([`atomos_tpm::nv::provision`]: it reads before it writes): the record
+/// of the last version marked good never written, which the lay writes
+/// last. No installation leaves it so, and no test: a record a test lowers
+/// or writes elsewhere is written, and one it takes away is missing. The
+/// minimum's count says nothing of a cut: a later image's stand-in is given
+/// its own, later day.
+fn cut_off(device: Device) -> Result<bool, Failure> {
+    let (mut tpm, parent, pcr_7) = opened(device)?;
+    let policy = atomos_tpm::nv::proven_policy(&pcr_7);
+    match atomos_tpm::nv::held(&mut tpm, &parent, NvIndex::Proven, &policy) {
+        Ok(held) => Ok(held == Held::Unwritten),
+        // Another program's index: an installation's all the same.
+        Err(atomos_tpm::Error::Foreign { .. }) => Ok(false),
+        Err(error) => Err(Failure::from(error)),
+    }
 }
 
 /// The TPM on `device`, its storage parent, and the PCR 7 of this start:
