@@ -3,11 +3,11 @@
 //! The examples of every command people run (STD-DOC-10): declared once,
 //! here, by the command's words, and derived everywhere a command is
 //! described -- its `--help`, where [`attached`] puts them after the
-//! options; its manual page's EXAMPLES section (`crate::man`); and its page
-//! of the manual's command reference, which `cargo xtask manual` renders
-//! from the grammar. Each is a command line as a person types it in the
-//! directory of a project made by `atomos init` -- the manual's first
-//! project, `first-image` -- with what it does in one sentence.
+//! options, and its page of the manual's command reference, which `cargo
+//! xtask manual` renders from the grammar. Each is a command line as a
+//! person types it in the directory of a project made by `atomos init` --
+//! the manual's first project, `first-image` -- with what it does in one
+//! sentence.
 //!
 //! `tests/examples.rs` holds the table to the grammar, both ways: every
 //! command people see -- a group of commands as well as each command in it

@@ -4117,9 +4117,9 @@ inherited from the workspace, each by the crate it is:
   repository, or copied into a test guest to record a trace there, never on
   a machine atomos builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
-  reference is written from and whose manual pages it holds to that grammar
-  (decision 0071), on `atomos-output`, on `atomos-error`, whose one line
-  it says its last word in (§5d rule 39), and on `atomos-engine`,
+  reference is written from (decision 0071), on `atomos-output`, on
+  `atomos-error`, whose one line it says its last word in (§5d rule 39),
+  and on `atomos-engine`,
   `atomos-modulekit`, `atomos-modules` and `atomos-oci`, whose resolver,
   fetch scheduler and extractor pin and lay out the oracles' packages (decision
   0077), on `atomos-cryptography`, whose digest names a laid-out
@@ -9344,11 +9344,11 @@ the brain; §8a binds the manual.
   page and a kind added brings its page whole.
 - **Every command its examples** (C-DOCS-2, STD-DOC-10): every command
   people see, a group of commands included, has at least one example,
-  declared once in `atomos_cli::examples` and derived into its `--help`,
-  its manual page's EXAMPLES and its page of the manual's command
-  reference; each is parsed by the grammar to its own command -- a group's
-  to a command in it -- and each that works on the project alone is run in
-  a project made as a reader makes one (decision 0072), what it asks
+  declared once in `atomos_cli::examples` and derived into its `--help`
+  and its page of the manual's command reference; each is parsed by the
+  grammar to its own command -- a group's to a command in it -- and each
+  that works on the project alone is run in a project made as a reader
+  makes one (decision 0072), what it asks
   answered on its standard input, the ones that change the project in the
   order a person runs them; one that builds, boots, writes a disk, reaches
   another machine, needs what a reader's project does not hold yet or asks
@@ -9497,11 +9497,11 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   planned`; the build marks it as planned for the reader. A feature is done
   when its pages are written and pass these rules, and its roadmap row says
   so.
-- **The reference is generated, never written**: a page and a manual page
-  for `atomos` and each of its commands, from the grammar in
-  `atomos-cli`'s library (decision 0071) -- the manual pages by one
-  generator, `atomos __manual`, which the Debian package is made with; the
-  configuration reference from the configuration types (roadmap M14.7);
+- **The reference is generated, never written**: a page for `atomos` and
+  each of its commands, from the grammar in `atomos-cli`'s library
+  (decision 0071); atomos has no manual pages, `--help` being its help at
+  a terminal (D-20261227-1912-7); the configuration reference from the
+  configuration types (roadmap M14.7);
   the glossary from `manual/terminology.yaml`. Generated pages are made at
   build time and are never in the source tree; their prose is held to the
   style as `src/` is.
@@ -9707,7 +9707,7 @@ as its source is now and held to what a diagram of the manual may draw,
 every picture made from its test's reference picture and held to the
 pixels its words are pinned to, every page of the desktop with its
 pictures,
-every command, argument and option with its page and manual page, every
+every command, argument and option with its page, every
 page's front matter and shape, a directive mdBook left unresolved, two
 builds from two copies of the sources compared to the byte and the mode,
 every link and anchor of the built pages and their style sheets followed
@@ -9720,7 +9720,7 @@ the width, the arrows and each diagram's labels within their boxes to what
 the browser computes; then
 Vale on the pages the build generates, the diagrams' words among them, and
 the manual's examples (`atomos-cli`'s `tests/manual.rs`). Stage 3 follows
-the pages (`tests/qemu.rs`). The mechanism stage asks `mandoc` and `groff` about every manual page.
+the pages (`tests/qemu.rs`).
 
 ## §8b The website
 
