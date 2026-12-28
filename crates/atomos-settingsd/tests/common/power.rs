@@ -19,6 +19,7 @@ use std::thread::JoinHandle;
 
 use atomos_json::Value;
 use atomos_power::critical::{AGAIN, Critical, HOLD, Moment};
+use atomos_power::gauge::Gauged;
 use atomos_power::interface::{State, refusal};
 use atomos_power::policy::{Policy, Refused};
 use atomos_power::profile::Profile;
@@ -83,6 +84,7 @@ fn stated(chosen: Profile, mains: bool, percent: u8, charging: bool) -> Value {
         &[],
         false,
         critical.powering_off(),
+        &Gauged::UNKNOWN,
     )
     .0
 }
