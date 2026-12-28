@@ -644,12 +644,11 @@ impl Served {
                 failure(inserted, "a client could not be served")
                     .unwrap_or_else(|| String::from("a client connected"))
             }
-            Accepted::Resumed((_, line)) => line,
+            Accepted::Resumed((_, line)) | Accepted::Shut((_, line)) => line,
             Accepted::Refused { said, .. } => said.map_or_else(
                 || String::from("a connection was refused"),
                 |(_, line)| line,
             ),
-            Accepted::Shut((_, line)) => line,
         }
     }
 
