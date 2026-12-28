@@ -1465,8 +1465,8 @@ fn a_service_s_devices_and_requirements_are_claimed_where_they_are_said() {
 
 /// A pool the machine keeps its state on, with a dataset of the
 /// configuration's own.
-const POOL: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
-                    capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
+const POOL: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    capacity: 8GiB\n    \
+                    datasets:\n      - name: srv\n        path: /srv\n";
 
 /// Requirement M3.22 with decisions 0054 and 0094: on a machine with a
 /// pool, what a service keeps is a dataset named by it on the pool that
@@ -1547,8 +1547,7 @@ fn what_a_service_keeps_is_a_dataset_named_by_it_on_the_state_pool() {
 /// model, a dataset named by each service on the pool that holds state.
 #[test]
 fn a_pool_that_keeps_a_service_s_data_is_one_the_machine_uses() {
-    let bare = "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
-                capacity: 8GiB\n";
+    let bare = "target: vm\npools:\n  - name: data\n    disks: 1\n    capacity: 8GiB\n";
     let config = accepted_at_home(&format!("{bare}{}", at_home(RELEASES)));
     assert!(
         config
