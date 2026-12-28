@@ -71,7 +71,10 @@ pub(crate) fn told(network: &Network<'_>) -> Vec<String> {
                 "TESTD network {part} failed\t{}",
                 escape(ran.said.trim())
             )),
-            Err(why) => said.push(format!("TESTD network {part} failed\t{}", escape(&why))),
+            Err(why) => said.push(format!(
+                "TESTD network {part} failed\t{}",
+                escape(&why.to_string())
+            )),
         }
     }
     said.push("TESTD network done".to_owned());

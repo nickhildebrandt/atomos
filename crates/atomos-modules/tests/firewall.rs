@@ -20,6 +20,7 @@ use atomos_error::said;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sources::Sources;
 use atomos_statistics::{BudgetSequence, Level, Sample};
+use atomos_test_world::answer::Outcome;
 
 use common::build;
 use common::files::rules;
@@ -2463,13 +2464,16 @@ fn a_client_kept_apart_reaches_through_the_router_only_what_a_machine_opens() {
     // The isolation claim's breaker, its nft command as the claim writes it
     // (after the ruleset is saved, which here nothing restores).
     let claims = atomos_config::expectations::derive(&hairpinned());
-    let Some(Breaker::Commands { breaks, .. }) = claims
+    let Some(Breaker::Commands {
+        breaks, outcome, ..
+    }) = claims
         .iter()
         .find(|claim| claim.id == "networks:isolation/private")
         .map(|claim| &claim.breaker)
     else {
         panic!("no isolation claim with commands: {claims:#?}");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     let planted = breaks
         .rsplit(" && nft ")
         .next()

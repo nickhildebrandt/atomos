@@ -167,7 +167,9 @@ pub(crate) fn asked(arguments: &[String], out: impl std::io::Write) -> Result<()
 /// language would translate.
 fn mount(argv: &[&str]) -> Result<(bool, String), String> {
     let argv: Vec<&str> = ["env", "LC_ALL=C"].iter().chain(argv).copied().collect();
-    output_within(&argv, PATIENCE).map(|ran| (ran.worked, ran.said.trim().to_owned()))
+    output_within(&argv, PATIENCE)
+        .map(|ran| (ran.worked, ran.said.trim().to_owned()))
+        .map_err(String::from)
 }
 
 /// A file given to the user `owner`, its group as it was.

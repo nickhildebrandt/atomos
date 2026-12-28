@@ -522,7 +522,7 @@ mod tests {
     /// derived.
     #[test]
     fn the_claim_is_placed_where_the_raise_waits_and_broken_by_a_plus() {
-        use crate::expectations::{Breaker, Check};
+        use crate::expectations::{Breaker, Check, Outcome};
         let receiving = super::super::tests::receiving();
         let claims = super::super::derive(&receiving);
         let claim = claims
@@ -549,9 +549,15 @@ mod tests {
             "{}",
             argv[4]
         );
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             panic!("{:?}", claim.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.contains("atomos-update-raise.service.d")
                 && breaks.contains("[Service]")

@@ -30,7 +30,7 @@ fn name_kept(
     let (client, made) = client(namespace, asking, runner);
     let own = match made.and_then(|()| leased(&client, label, runner)) {
         Ok(own) => own,
-        Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        Err(why) => return Answer::Unasked(format!("not asked: {why}")),
     };
     match given_within(
         (namespace, resolver),
@@ -77,10 +77,10 @@ impl Prober {
     ) -> Answer {
         match self.approach(network, network) {
             Ok((side, resolver)) if side.stand == Stand::Client => ask((&side.namespace, resolver)),
-            Ok(_) => Answer::Failed(format!(
+            Ok(_) => Answer::Unasked(format!(
                 "not asked: the machine hands the prober no address on {network}"
             )),
-            Err(why) => Answer::Failed(format!("not asked: {why}")),
+            Err(why) => Answer::Unasked(format!("not asked: {why}")),
         }
     }
 }
@@ -173,7 +173,7 @@ mod tests {
         world.refusing = Some("udhcpc -i wire");
         let (answer, waited) = kept_in(&world);
         assert!(
-            matches!(&answer, Answer::Failed(why) if why.starts_with("not asked: ip netns exec probe1-ask020000004e06")),
+            matches!(&answer, Answer::Unasked(why) if why.starts_with("not asked: ip netns exec probe1-ask020000004e06")),
             "{answer:?}"
         );
         assert!(waited.is_empty(), "{waited:?}");
