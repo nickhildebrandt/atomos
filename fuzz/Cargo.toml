@@ -346,6 +346,10 @@ atomos-node-health = { path = "../crates/atomos-node-health" }
 # a new password judged (`read_password_blocklist`, `read_password_attempts`,
 # `check_password`).
 atomos-password-policy = { path = "../crates/atomos-password-policy" }
+# The one matcher of inspection and validation: a PCRE pattern read and run
+# by both runners (`read_pcre_pattern`), and a literal set held to a
+# comparison at every offset (`find_literals`), roadmap M5.254.
+atomos-patterns = { path = "../crates/atomos-patterns" }
 atomos-mounts = { path = "../crates/atomos-mounts" }
 # The central search's names index as it is kept (`read_search_names`), and
 # a result's identifier the shell hands back (`read_result_id`).
@@ -3587,3 +3591,11 @@ path = "targets/read_printer_raster.rs"
 [[bin]]
 name = "judge_parts_evidence"
 path = "targets/judge_parts_evidence.rs"
+
+[[bin]]
+name = "read_pcre_pattern"
+path = "targets/read_pcre_pattern.rs"
+
+[[bin]]
+name = "find_literals"
+path = "targets/find_literals.rs"
