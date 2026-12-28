@@ -52,7 +52,7 @@ protocols:
     upstream: wayland-protocols
     path: unstable/text-input/text-input-unstable-v3.xml
     sha256: ea0548232f12abea2160955205b8537368485fa84955b00fddbada44c5fdd404
-    version: 1
+    version: 2
   - module: input_method
     sides: [server, client]
     upstream: wlroots
@@ -112,3 +112,21 @@ protocols:
     upstream: wayland-protocols
     path: unstable/pointer-gestures/pointer-gestures-unstable-v1.xml
     sha256: 9f7b6ad542f444001312113395b8de6f24e59d6f0c57c9b44f6c3c498ef004d7
+  - module: single_pixel_buffer
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/single-pixel-buffer/single-pixel-buffer-v1.xml
+    sha256: 4c2cc1355b06a2d2fe68ccb1cf4b72cca51e1ba21c5d3e0c404f577f40d1301e
+  - module: alpha_modifier
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/alpha-modifier/alpha-modifier-v1.xml
+    sha256: f0b4a43b9e48783fafdb46319fa72b34a41afd932f8613d7cadaf7203f2ffa35
+  - module: atomos_motion
+    sides: [server, client]
+    path: atomos-motion-v1.xml
+    sha256: 48a4fcf117e9584a666f47d6abe6cb05785b1743172057ed3379e82d7ed95382
+  - module: atomos_keys
+    sides: [server, client]
+    path: atomos-keys-v1.xml
+    sha256: f8cd25b00d97ec70ddd4f127003a4394d6a72daf89c57c849566bdb58f6a3148
