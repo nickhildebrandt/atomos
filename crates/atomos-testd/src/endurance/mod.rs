@@ -311,7 +311,9 @@ pub(crate) fn taken(
     // The kernel's account of the memory, read by its one parser (§5d
     // rule 28): an account that does not read says nothing of either.
     let account = atomos_syscall_process::meminfo::read(meminfo.as_bytes()).ok();
-    let total = account.as_ref().and_then(atomos_syscall_process::meminfo::Meminfo::total);
+    let total = account
+        .as_ref()
+        .and_then(atomos_syscall_process::meminfo::Meminfo::total);
     let available = account
         .as_ref()
         .and_then(|account| account.bytes("MemAvailable"));
