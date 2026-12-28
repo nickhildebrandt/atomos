@@ -14,8 +14,11 @@ with the owner's bar kept, the coordinator's ruling (below); the architecture's 
 study's, recorded by the block mediarecord · **Paragraphs:** §3, §4, §11,
 §12 · **Evidence:** the study ownmedia (its report of 2026-12-26; the
 prototype, the corpus and every run's raw line kept outside the
-repository) · roadmap M22.214 · [Q-650](../QUESTIONS.md), Q-653 ·
-**Amended by:** [0421](0421-one-picture-library-of-atomos-s-own.md)
+repository); for the amendment of 2026-12-27 the study mediaediting
+(its report of 2026-12-27; its raw lines kept outside the repository) · roadmap M22.214 · [Q-650](../QUESTIONS.md), Q-653 ·
+**Amended by:** the owner's decisions D-20261227-0900, D-20261227-0926-4,
+D-20261227-1526-40, D-20261227-1526-41 and D-20261227-1555-4 (2026-12-27,
+quoted in the amendment after point 12); [0421](0421-one-picture-library-of-atomos-s-own.md)
 (point 4: FFmpeg's native decoders read GIF, AVIF, HEIC and the rare
 still formats in the worker) ·
 **Supersedes in part:**
@@ -305,6 +308,195 @@ the worker's start.
     The last block, gstreamerexit, removes every GStreamer package, rank,
     claim and tool and adds the hard check that no crate depends on a
     GStreamer binding and that no file of an image links GStreamer.
+
+> **Amended 2026-12-27** (the owner, dictated in the chat at 09:00,
+> D-20261227-0900: "atomos Media must be able to carry a complex video
+> editor the owner plans to build one day: full-featured beyond
+> playback, and laid out from the start in performance, extensibility
+> and design so that such an editor can stand on it; world class is the
+> measure"; and at 09:26, D-20261227-0926-4, quoted at items 9 and 10;
+> the coordinator's rulings on the study's questions, 2026-12-27 (intake
+> mediaeditingintake); the owner's answers to the study's three
+> questions, dictated in the chat at 15:26 and 15:55, D-20261227-1526-40,
+> D-20261227-1526-41 and D-20261227-1555-4, quoted at the items they
+> answer; the study mediaediting, its report of 2026-12-27 and its raw
+> lines, kept outside the repository). The editor itself is planned
+> (item 10), its blocks briefed when the engine's have landed. What
+> changes now, so that nothing built for playback is thrown away when
+> the editor comes -- "item" names this amendment's items, "point" the
+> record's points above:
+>
+> 1. **Exact time.** Every time in atomos Media is an exact rational
+>    number of seconds: a frame's or a sound block's ticks over its
+>    stream's time base, a composition's over its own; never a
+>    floating-point number; a time turned into a frame or a sample names
+>    its rounding. Point 2's protocol carries ticks and time bases.
+> 2. **One worker per source.** Point 2's "one confined process per app
+>    instance" reads: one confined worker for every source an app
+>    instance opens -- a player one, an editor one for every file on its
+>    timeline -- never shared between app instances, never a daemon
+>    (Q-497). The app's engine gives every worker its threads and slots
+>    from one budget. Measured: a worker costs about 5 MB before decoding
+>    (0.9 MB private, on a statically linked lab build; the product's
+>    dynamic link measured by uimediahost1); one per source confines a
+>    file to itself.
+> 3. **Source, plan, renderer, playback.** atomos-media separates a
+>    *source* (one file in its worker: frames and sound by exact time,
+>    seeks, read-ahead bounded by a credit and by its slots; no clock)
+>    from *playback* (the clock, the schedule, sound out, the picture
+>    sink), which plays a *composition*: a plain value of tracks of
+>    clips, gaps, transitions, nested compositions and generated items,
+>    with parameters constant or keyed at exact times, holding no file
+>    and no handle, so that an edit is a new value and undo a list of
+>    values. A player plays a composition of one clip. A pure *plan* says
+>    what a composition shows at a time, or that one source's frame
+>    passes through untouched.
+> 4. **One renderer.** A crate of its own, `atomos-media-render`, safe
+>    Rust on atomos-graphics, draws a plan on the graphics card, in
+>    linear light in half floats (32-bit floats where an export asks),
+>    and does every pixel operation of a composition atomos Media draws:
+>    scaling, cropping, rotation, colour conversion, and later effects,
+>    transitions and titles. A frame that passes through is not drawn:
+>    the player's zero copy and scan-out stay as point 6 says. The
+>    renderer runs in the process that draws the composition: an app, or
+>    for the converter the convert purpose's worker (the owner,
+>    2026-12-27 15:26, D-20261227-1526-40: "The converter's confined part
+>    uses the graphics card (med-1); FFmpeg's resampler is used with its
+>    small unsafe module (med-2). The way we do media may always be
+>    criticised."); so point 3's "a render node only for VA-API" reads "a
+>    render node for VA-API and, in the convert purpose, for the
+>    renderer, also where it decodes in software", its EGL context made
+>    before the worker confines itself; point 2's one worker program
+>    links the renderer, made only in the convert purpose. A recording
+>    program converts and turns its frames by the renderer before the
+>    encoding worker takes them; a quarter turn is the container's
+>    display matrix where the container has one (MP4), drawn only where
+>    it has none (WebM) (the coordinator's ruling (h)). The converter is
+>    an export of a one-clip composition; an export copies the packets of
+>    every range that passes through untouched and re-encodes only the
+>    groups of pictures at its cuts (smart cut). Point 4 changes:
+>    **libswscale is not built** (the coordinator's ruling (a): one pixel
+>    path, D-20261226-2153); libavfilter is built only for the ready-made
+>    stages a source needs before anything is composed -- `bwdif` and
+>    `deinterlace_vaapi`, and the HDR conversion of D-20261225-0427-4 --
+>    with `buffer`, `buffersink` and `format`; a video thumbnail is
+>    converted out of YCbCr by atomos-colour and scaled by
+>    atomos-resample, the one resampler. The muxers gain `matroska`, for
+>    the export: WebM is a subset of Matroska, and libavformat writes
+>    both with one writer, WebM's the stricter list (the coordinator's
+>    ruling of 2026-12-27 on coretech-r20; D-20261227-0926-4). Point 2's
+>    four crates are five, the renderer the fifth, and point 11's names
+>    gain `atomos-media-render`.
+> 5. **Pictures keep their depth and say their colour.** Point 7 reads: a
+>    frame keeps its decoder's depth and layout (8 to 12 bits; planar, or
+>    P010 from VA-API), described in its event with its colour
+>    description of ITU-T H.273 (matrix, range, primaries, transfer,
+>    chroma siting); nothing in the worker lowers a depth or converts
+>    colour; a slot is sized for its stream's format. The surface hands
+>    matrix and range to the compositor by `color-representation-v1`.
+>    Colour transforms have one owner, atomos-colour. The working space
+>    is linear BT.709, and HDR output stays out (D-20261225-0414-6, and
+>    D-20261227-1526-28, which the register reads as "Colours are shown
+>    rightly on strong displays automatically, HDR content too, quick,
+>    safe and stable (r80-5); HDR output itself stays out"): an HDR
+>    picture shown -- in playback and in an editor's preview -- reaches
+>    the working space by atomos-colour's one mapping of HDR content to
+>    an ordinary panel (the brief screencolour), never as HDR output.
+>    The converter's HDR path is the coordinator's open reading: whether a
+>    conversion may take atomos-colour's one mapping beside FFmpeg's
+>    ready-made filter, a source stage of the worker (D-20261225-0427-4
+>    as decision 0399 reads it), is a reading of D-20261225-0427-4 against
+>    D-20261227-1526-28 that the coordinator makes (the brief 05-tonemap).
+> 6. **Sound at one rate.** The worker hands sound in 32-bit float at the
+>    rate and channel layout its playback asks (the engine's `Playback`,
+>    item 3), converted by atomos Media's one sample-rate conversion,
+>    libswresample through atomos-media-codec (built for the Opus decoder
+>    already), its first sample exact and the codec's delay removed; the
+>    engine mixes in 32-bit float at that rate and hands PipeWire one
+>    stream at the rate it asks, so PipeWire converts nothing in the
+>    usual case. libswresample's calls are a sixth submodule of point
+>    5's `raw` module, past point 5's five: the owner's answer to med-2
+>    (D-20261227-1526-40, quoted at item 4). The block
+>    samplerateconversion names it, its name passing the rulebook, builds
+>    it, each `unsafe` block with its precondition and test as point 5
+>    asks, and counts it in CONTRIBUTING §3; anything past the six goes
+>    to the coordinator before it is built.
+> 7. **Extensible without plugins** (0311 unchanged): an effect, a
+>    transition or a generator is a module of the renderer, in a folder
+>    of its own, with typed parameters, its program and a reference model
+>    its tests alone use, listed by one registration from which an
+>    editor's controls derive; looks are data (3D LUTs, presets, title
+>    templates) read by atomos's own checked readers; a format is a
+>    component line of the recipe with its purpose and a row of the
+>    corpus generator.
+> 8. **Proxies** are renditions the converter writes with every frame's
+>    time kept and every frame a key frame; a composition names one
+>    beside its source, and the renderer takes it for preview.
+> 9. **At least as good as GStreamer in every case** (the owner, 09:26,
+>    D-20261227-0926-4: "atomos Media gets every optimisation and is at
+>    least as good as GStreamer in every case, special formats included,
+>    better wherever possible"): sound goes through the app's pool as
+>    pictures do, in blocks of about 100 ms converted by the one
+>    sample-rate conversion of item 6, never as a message's payload;
+>    every decoder runs with the threads its purpose needs from the app's
+>    one budget; the corpus gate compares every format's processor time
+>    with GStreamer's, recorded once as ratios to FFmpeg's own `ffmpeg`
+>    program on the same files (AV1 with `dav1ddec`'s, point 10), and is
+>    red where atomos Media's ratio is worse beyond the runs' spread; no
+>    GStreamer runs in a check after it leaves atomos. Theora and raw
+>    FLAC files, which the study measured worse (9-22 % and 14 % more
+>    processor time), are held to the same bar with no exception, by the
+>    owner's answers to med-3 (15:26, D-20261227-1526-41: "Video is
+>    encoded on the graphics card whenever it can be, and nowhere may
+>    atomos fall behind GStreamer: so H.264 is also written without a
+>    card (h264-1), and Theora and raw FLAC must become as quick as
+>    GStreamer's (med-3)."; 15:55, D-20261227-1555-4: "All codecs by one
+>    clean way: FFmpeg's official release, unpatched. Theora and FLAC at
+>    least as fast as GStreamer, better if possible. An AV1 decoder of
+>    our own is not kept beside it unless it is better."): the block
+>    mediaspeed names each cause by measurement and mends it within
+>    FFmpeg's official release, unpatched. The converter's software
+>    H.264 encoder, which point 4 left decision 0296's open matter, is
+>    to be built by that answer (h264-1); which one is open: the block
+>    transcoder compares the encoders atomos may ship and brings its
+>    choice to the coordinator before it is built, and until the
+>    coordinator rules point 4's LGPL build ("no x264, no x265") stands.
+> 10. **The editor is a core task** (D-20261227-0926-4: "a full, fast
+>     video editor with all core functions is planned on it from the
+>     start as a core task"): its blocks are planned after the engine's,
+>     on the engine's composition, renderer and workers -- roadmap
+>     M22.640 to M22.660 the core editor and M22.661 to M22.664 beyond
+>     it (the study's blocks E1 to E25), each briefed when the engine's
+>     blocks have landed (the coordinator's ruling (d)); the engine's new
+>     blocks are M22.637 (colourmatrix), M22.638 (graphicsmedia) and
+>     M22.639 (mediarender1).
+>
+> **Consequences:** mediaengine1 and mediaengine2 carry the time, the
+> source and playback split, the composition with clips and gaps, the
+> plan and the mix; uimediahost1 the protocol's ticks, layouts, colour
+> descriptions, credits and the sound ring; the block
+> samplerateconversion sound at a playback's rate (item 6); the new
+> block colourmatrix atomos-colour's matrix coefficients and range; the
+> new block graphicsmedia what atomos-graphics lacks for the renderer;
+> the new block mediarender1 the renderer with the converter's stages;
+> uiexternalsurface the planar uploads and the colour representation;
+> uimediahost4 frames converted and turned by the renderer in the
+> recording program, so that the Camera's and the shell's recording wait
+> for mediarender1; the converter draws through the renderer in its
+> convert worker (item 4), and the smart cut plans through the
+> composition's plan, drawing only where a range has a stage; the block
+> mediaspeed brings Theora and raw FLAC files to GStreamer's speed
+> (item 9); the effect library, transitions, titles, key frames'
+> curves, the render cache and the editor's views wait for the editor,
+> built on these. Amended with it, each by a dated amendment of its own:
+> [0296](0296-files-is-the-one-place-for-work-on-a-person-s-files.md)
+> point 6 and
+> [0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md) as
+> this record amended them (libswscale's scaling and libavfilter's
+> turning give way to the renderer), CONTRIBUTING §3
+> (`atomos-media-codec`'s exception: libswscale not built, the sixth
+> submodule granted), and the roadmap's rows M22.170, M22.214, M22.220,
+> M22.222, M22.595, M22.598 and M22.600 by dated notes.
 
 ### The owner's earlier words on media, as they stand now
 
