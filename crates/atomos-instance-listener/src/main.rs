@@ -34,11 +34,7 @@ fn main() -> ExitCode {
     }
     // systemd's socket first, before the program opens any descriptor of
     // its own (`take_inherited`).
-    let listener = handed(
-        std::env::var("LISTEN_PID").ok().as_deref(),
-        std::env::var("LISTEN_FDS").ok().as_deref(),
-        std::process::id(),
-    );
+    let listener = handed();
     ExitCode::from(run(
         listener,
         Path::new(atomos_instance_channel::issuer::SOCKET),
