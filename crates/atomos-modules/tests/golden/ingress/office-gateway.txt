@@ -76,6 +76,7 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -142,6 +143,7 @@ After=atomos-ingress.service
 [Service]
 Type=notify
 Slice=base-network.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-ingress clients 1:private/10=early,dhcp,storm@192.168.10.0
 Restart=on-failure
 RestartSec=1s
@@ -198,6 +200,7 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -274,6 +277,7 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -341,6 +345,7 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
