@@ -205,74 +205,79 @@ fn release(url: &str, date: u64) -> crate::upstream::ReleaseFile {
     }
 }
 
+/// Verifies: REQ-UPDATE-183. Technique: decision-table (a version
+/// asked or not; inputs taken with moments or none). Oracle:
+/// specification (Q-325 as amended 2026-12-27).
 #[test]
-fn the_version_is_the_newest_moment_of_the_inputs_the_lock_holds() {
-    // Q-325, amended 2026-12-23: the newest date among the release
-    // files of the archive's state -- the security suite's here, signed
-    // after the release's own -- to the minute; the same for every build
-    // of that state, whenever it runs.
-    let releases = vec![
-        release(
+fn the_version_is_the_one_asked_else_the_newest_moment_of_the_inputs_taken() {
+    // Q-325, amended 2026-12-27 (roadmap M9.78): the newest moment of
+    // the inputs the lock list holds of the image -- its configuration
+    // here, locked after every release file of the archive's state --
+    // to the minute; the same for every build of that lock list,
+    // whenever it runs.
+    let lock = crate::lock::Lock::of(
+        vec![
+            release(
+                "http://deb.debian.org/debian/dists/trixie/InRelease",
+                1_796_000_000,
+            ),
+            release(
+                "http://security.debian.org/debian-security/dists/trixie-security/InRelease",
+                1_796_700_000,
+            ),
+        ],
+        Vec::new(),
+    )
+    .with(
+        crate::lock::Kind::Configuration,
+        "gw",
+        &"c".repeat(64),
+        1_796_774_459,
+    )
+    .built_by(crate::lock::UNKNOWN, 1_796_000_000);
+    let locking = crate::lock::Locking {
+        lock,
+        image: "gw".to_owned(),
+        mode: crate::lock::Mode::Held,
+        current: Some(crate::lock::Current::of(&[], (None, None))),
+    };
+    let crate::lock::Taken {
+        inputs,
+        version: taken,
+    } = crate::lock::taken(Some(&locking), None, None);
+    assert_eq!(
+        inputs
+            .iter()
+            .map(|input| input.name.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "configuration",
+            "atomos",
             "http://deb.debian.org/debian/dists/trixie/InRelease",
-            1_796_000_000,
-        ),
-        release(
             "http://security.debian.org/debian-security/dists/trixie-security/InRelease",
-            1_796_774_459,
-        ),
-    ];
-    for upstream in [
-        super::Asked::Answered {
-            source: "the archive".to_owned(),
-            state: [1; 32],
-            releases: releases.clone(),
-        },
-        super::Asked::Recorded {
-            source: "the record".to_owned(),
-            state: [1; 32],
-            releases: releases.clone(),
-        },
-        super::Asked::Remembered {
-            source: "the archive".to_owned(),
-            state: [1; 32],
-            releases: releases.clone(),
-            since: std::time::UNIX_EPOCH,
-            why: "offline".to_owned(),
-        },
-    ] {
-        // 1_796_774_459 s is 2026-12-09 00:00:59 UTC: its minute.
-        assert_eq!(
-            super::versioned(None, &upstream).expect("a version"),
-            "20261209T0000Z"
-        );
-        // A version asked for is the version, whatever the inputs.
-        assert_eq!(
-            super::versioned(Some("20261214T0517Z"), &upstream).expect("asked"),
-            "20261214T0517Z"
-        );
-    }
-}
-
-#[test]
-fn an_image_whose_inputs_have_no_moment_and_no_version_asked_is_refused() {
-    for upstream in [
-        super::Asked::Nothing,
-        super::Asked::Unknown {
-            source: "the archive".to_owned(),
-            why: "offline".to_owned(),
-        },
-    ] {
-        let refused = super::versioned(None, &upstream).expect_err("no version");
-        assert!(
-            matches!(refused, super::Error::Unversioned),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        assert_eq!(
-            super::versioned(Some("20261214T0517Z"), &upstream).expect("asked"),
-            "20261214T0517Z"
-        );
-    }
+        ]
+    );
+    // 1_796_774_459 s is 2026-12-09 00:00:59 UTC: its minute.
+    assert_eq!(
+        super::versioned(None, taken.as_deref()).expect("a version"),
+        "20261209T0000Z"
+    );
+    // A version asked for is the version, whatever the inputs.
+    assert_eq!(
+        super::versioned(Some("20261214T0517Z"), taken.as_deref()).expect("asked"),
+        "20261214T0517Z"
+    );
+    // Neither: refused.
+    let refused = super::versioned(None, None).expect_err("no version");
+    assert!(
+        matches!(refused, super::Error::Unversioned),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert_eq!(
+        super::versioned(Some("20261214T0517Z"), None).expect("asked"),
+        "20261214T0517Z"
+    );
 }
 
 #[test]
@@ -297,20 +302,15 @@ fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
     rootfs
         .write("/usr/lib/os-release", b"ID=debian\n", 0o644)
         .expect("written");
-    let stamped = super::stamped(
-        &config,
-        (Some("20261214T0517Z"), &super::Asked::Nothing),
-        &mut rootfs,
-    )
-    .expect("stamped");
+    let stamped =
+        super::stamped(&config, (Some("20261214T0517Z"), None), &mut rootfs).expect("stamped");
     assert_eq!(stamped, "20261214T0517Z");
     assert_eq!(
         String::from_utf8_lossy(rootfs.read("/usr/lib/os-release").expect("there")),
         format!("ID=debian\nIMAGE_VERSION=20261214T0517Z\n{declared}\n")
     );
     // No moment and none asked: refused before the root is touched.
-    let refused = super::stamped(&config, (None, &super::Asked::Nothing), &mut rootfs)
-        .expect_err("no version");
+    let refused = super::stamped(&config, (None, None), &mut rootfs).expect_err("no version");
     assert!(
         matches!(refused, super::Error::Unversioned),
         "{}",
@@ -321,12 +321,8 @@ fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
     blocked
         .write("/usr/lib", b"a file", 0o644)
         .expect("written");
-    let refused = super::stamped(
-        &config,
-        (Some("20261214T0517Z"), &super::Asked::Nothing),
-        &mut blocked,
-    )
-    .expect_err("refused");
+    let refused = super::stamped(&config, (Some("20261214T0517Z"), None), &mut blocked)
+        .expect_err("refused");
     assert!(
         matches!(refused, super::Error::Stated(_)),
         "{}",

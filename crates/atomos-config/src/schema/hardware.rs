@@ -57,7 +57,7 @@ pub const SUPPLICANT_ACCOUNT: &str = "atomos-wpa-supplicant";
 /// Ordered as the categories are declared here rather than as a file happens to
 /// list them: the build sorts by this, so two configurations naming the same
 /// categories in different orders are the same build (§13).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Hardware {
     /// An AMD or ATI graphics card: `amdgpu`, its firmware, and the Mesa stack.

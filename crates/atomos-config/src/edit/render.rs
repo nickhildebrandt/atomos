@@ -24,7 +24,7 @@ pub(super) enum Context {
 }
 
 /// A single value, written.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub(super) enum Form {
     /// On its line.
     Inline(String),

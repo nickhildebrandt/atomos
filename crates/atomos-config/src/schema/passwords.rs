@@ -30,7 +30,7 @@ use crate::error::Error;
 use crate::warnings::{self, Warning};
 
 /// The block.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Passwords {
     /// The fewest characters a person's password may have: 15 where it is

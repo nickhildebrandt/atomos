@@ -39,7 +39,7 @@ use super::{at, once, one_line};
 use crate::error::Error;
 
 /// One role.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Role {
     /// What the role is called, in the project's file and in every

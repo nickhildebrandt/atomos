@@ -19,7 +19,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 /// The name a machine of the project is known and referred to by.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct MachineName(String);
 

@@ -31,7 +31,7 @@ use atomos_yaml::Spanned;
 /// administrator from (decision 0098): a block of one field, a choice
 /// written wherever it applies (decision 0100), and read by
 /// [`crate::schema::Config::pushed_from`].
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Updates {
     /// The networks the machine's receiver answers on ([`RECEIVER`], on
@@ -383,7 +383,7 @@ pub const TRIAL_WINDOW: &str = "15min";
 /// What a machine of the project is told of its updates, from the project
 /// file it is assembled with: present where the project admits an owner,
 /// who can sign a version (decision 0096).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Published {
     /// The project's name, which a manifest is signed for.
     pub project: String,
@@ -392,6 +392,7 @@ pub struct Published {
     /// The project's owners, the administrators it admits with `full`
     /// (decision 0096): whose signature a version is taken under, and whose
     /// certificate the receiver admits.
+    #[serde(serialize_with = "crate::canonical::administrators")]
     pub administrators: Vec<atomos_vault::administrator::Administrator>,
     /// The public half of the project's recovery key, where it has one: what
     /// may give any approval of the velocity brake alone (decision 0097).
@@ -399,11 +400,13 @@ pub struct Published {
     /// The velocity brake's limits the machine counts an update by
     /// (decision 0097): the project's `brake` block, over atomos's
     /// defaults.
+    #[serde(serialize_with = "crate::canonical::limits")]
     pub brake: atomos_brake::limits::Limits,
     /// The entries that keep the workloads' data the version keeps, where
     /// the machine is a member of the cluster that runs them (roadmap
     /// M5.87): each one a newer version no longer keeps is a deletion the
     /// machine counts before it writes that version (decision 0097).
+    #[serde(serialize_with = "crate::canonical::kept")]
     pub entries: atomos_brake::kept::Kept,
 }
 
@@ -426,9 +429,10 @@ impl Published {
 
 /// The public half of the project's recovery key, and where the project
 /// file writes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct RecoveryKey {
     /// The key.
+    #[serde(serialize_with = "crate::canonical::said")]
     pub key: atomos_vault::administrator::PublicKey,
     /// Where its `key` is written.
     pub at: crate::error::Location,
