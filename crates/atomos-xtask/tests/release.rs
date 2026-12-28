@@ -8,9 +8,9 @@
 //! built in, or a failure -- and on the build directories it left. A
 //! release is built once: the release VM's build, in the reference
 //! surroundings and naming the stage-3 run that tested it, is the commit's
-//! alone and attested, and it is what the lane hands the signer and the
-//! signer signs, held while its commit's release set is no root of the
-//! epoch generator; the signer refuses to run but as its unit. A rebuild in
+//! alone and attested, and it is what the lane asks the owner to carry to
+//! the release signer on his signing computer, held while its commit's
+//! release set is no root of the epoch generator. A rebuild in
 //! the changed surroundings, which reach it each of them, is compared with
 //! another build byte for byte -- a test of repeatability, wherever the two
 //! ran -- and a difference is named with `diffoscope`'s report kept.
@@ -19,7 +19,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use atomos_ci::release::provenance::Statement;
+use atomos_release_record::provenance::Statement;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -722,7 +722,7 @@ fn an_attested_release_build_is_held_while_its_release_set_is_no_root() {
             fixture.path("keys").as_os_str(),
             OsStr::new("main"),
             build.as_os_str(),
-            fixture.path("exchange").as_os_str(),
+            fixture.path("outbox").as_os_str(),
         ],
         &[],
     );
@@ -739,97 +739,32 @@ fn an_attested_release_build_is_held_while_its_release_set_is_no_root() {
             OsStr::new("request"),
             OsStr::new("main"),
             fixture.path("nowhere").as_os_str(),
-            fixture.path("exchange").as_os_str(),
+            fixture.path("outbox").as_os_str(),
         ],
         &[],
     );
     assert_eq!(said.status, Some(1));
     assert!(
-        said.errors.contains("nowhere/SHA256SUMS could not be read"),
+        said.errors.contains("nowhere could not be read"),
         "{}",
         said.errors
     );
 }
 
+/// Verifies: REQ-SIGN-160. Technique: partition of the command line.
+/// Oracle: the release task's documented commands.
 #[test]
-fn the_signer_runs_only_as_its_unit_and_signs_nothing_without_a_request() {
+fn a_command_release_does_not_take_is_a_usage_error_naming_those_it_takes() {
     let fixture = Project::new("same");
-    let exchange = fixture.path("exchange");
-    fs::create_dir_all(&exchange).expect("made");
-    let sign = |environment: &[(&str, &OsStr)]| {
-        fixture.release(&[OsStr::new("sign"), exchange.as_os_str()], environment)
-    };
-    let unopened = Run::new(PROGRAM)
-        .args([
-            OsStr::new("release"),
-            OsStr::new("sign"),
-            exchange.as_os_str(),
-        ])
-        .env_remove("CREDENTIALS_DIRECTORY")
-        .timeout(Timeout::Answer)
-        .output()
-        .expect("the program ran");
-    assert_eq!(unopened.status.code(), Some(1));
-    assert!(
-        String::from_utf8_lossy(&unopened.stderr)
-            .contains("no CREDENTIALS_DIRECTORY: the signer runs as its unit"),
-    );
-    let said = sign(&[(
-        "CREDENTIALS_DIRECTORY",
-        fixture.path("credentials").as_os_str(),
-    )]);
-    assert_eq!(said.status, Some(0));
-    assert!(
-        said.errors.contains("no request to sign"),
-        "{}",
-        said.errors
-    );
-    let said = fixture.release(&[OsStr::new("publish")], &[]);
+    let said = fixture.release(&[OsStr::new("sign"), OsStr::new("x")], &[]);
     assert_eq!(said.status, Some(3));
     assert!(
         said.errors
-            .contains("release takes build, compare, request, sign or programs, not publish")
+            .contains("release takes build, compare, request or programs, not sign"),
+        "{}",
+        said.errors
     );
     assert_eq!(said.output, "");
-}
-
-/// A hybrid key of the test's own, made with openssl: its private halves in
-/// a credentials directory, as the signer's unit has systemd open them, its
-/// public halves in a directory of their own.
-fn key(fixture: &Project) -> (PathBuf, PathBuf) {
-    let (credentials, public) = (fixture.path("credentials"), fixture.path("keys"));
-    for directory in [&credentials, &public] {
-        fs::create_dir_all(directory).expect("made");
-    }
-    for (half, algorithm) in [("ed25519", "ED25519"), ("mldsa87", "ML-DSA-87")] {
-        let private = credentials.join(format!("atomos-release-{half}"));
-        let pem = public.join(format!("release-key-{half}.pem"));
-        for arguments in [
-            vec![
-                OsStr::new("genpkey"),
-                OsStr::new("-algorithm"),
-                OsStr::new(algorithm),
-                OsStr::new("-out"),
-                private.as_os_str(),
-            ],
-            vec![
-                OsStr::new("pkey"),
-                OsStr::new("-in"),
-                private.as_os_str(),
-                OsStr::new("-pubout"),
-                OsStr::new("-out"),
-                pem.as_os_str(),
-            ],
-        ] {
-            let said = Run::new("openssl")
-                .args(arguments)
-                .timeout(Timeout::Answer)
-                .output()
-                .expect("openssl ran");
-            assert!(said.status.success());
-        }
-    }
-    (credentials, public)
 }
 
 /// The release VM's build of the fixture's `main` -- in the reference
@@ -917,88 +852,54 @@ fn awaited(path: &Path) {
     }
 }
 
+/// Verifies: REQ-SIGN-205. Technique: state transition. Oracle: the lane
+/// module's protocol (decision 0115 as amended 2026-12-28).
 #[test]
-fn an_attested_release_build_is_signed_by_the_signer_and_verified_by_the_lane() {
-    // End to end, as the signing machine runs it: the lane's request of the
-    // one build in its own process, the signer in another, the exchange
-    // between them.
+fn an_attested_release_build_is_asked_for_through_the_outbox_and_waited_for_without_waiting() {
+    // The lane as the publishing builder runs it: the first run asks
+    // (status 4) and leaves the request whole in the outbox for the owner
+    // to carry; the next says it waits to be carried (status 4) and asks
+    // nothing again.
     let fixture = Project::new("same");
     rooted(&fixture);
     let build = release_build(&fixture);
-    let (credentials, keys) = key(&fixture);
-    let exchange = fixture.path("exchange");
-    fs::create_dir_all(&exchange).expect("made");
-    let lane = started(
-        &fixture,
-        &[
-            OsStr::new("release"),
-            OsStr::new("request"),
-            OsStr::new("--keys"),
-            keys.as_os_str(),
-            OsStr::new("main"),
-            build.as_os_str(),
-            exchange.as_os_str(),
-        ],
-    );
-    awaited(&exchange.join("request"));
-    let said = fixture.release(
-        &[OsStr::new("sign"), exchange.as_os_str()],
-        &[("CREDENTIALS_DIRECTORY", credentials.as_os_str())],
-    );
-    assert_eq!(said.status, Some(0), "{}", said.errors);
-    assert!(said.errors.contains("signed"), "{}", said.errors);
-    let (status, errors) = finished(lane);
-    assert_eq!(status, Some(0), "{errors}");
+    let outbox = fixture.path("outbox");
+    fs::create_dir_all(&outbox).expect("made");
+    let ask = || {
+        fixture.release(
+            &[
+                OsStr::new("request"),
+                OsStr::new("main"),
+                build.as_os_str(),
+                outbox.as_os_str(),
+            ],
+            &[],
+        )
+    };
+    let said = ask();
+    assert_eq!(said.status, Some(4), "{}", said.errors);
     assert!(
-        errors.contains(&format!("signed: {}", exchange.join("answer").display())),
-        "{errors}"
-    );
-    assert_eq!(
-        fs::read(exchange.join("answer/SHA256SUMS")).expect("read"),
-        fs::read(build.join("SHA256SUMS")).expect("read")
-    );
-}
-
-#[test]
-fn a_signer_that_cannot_start_openssl_refuses_and_says_so() {
-    let fixture = Project::new("same");
-    rooted(&fixture);
-    let build = release_build(&fixture);
-    let (credentials, _) = key(&fixture);
-    let exchange = fixture.path("exchange");
-    let request = exchange.join("request");
-    fs::create_dir_all(request.join("build")).expect("made");
-    fs::write(
-        request.join("commit"),
-        format!("{}\n", fixture.git(&["rev-parse", "HEAD"])),
-    )
-    .expect("written");
-    for name in ["SHA256SUMS", "provenance.json"] {
-        fs::copy(build.join(name), request.join("build").join(name)).expect("copied");
-    }
-    let nothing = fixture.path("nothing");
-    fs::create_dir_all(&nothing).expect("made");
-    let said = fixture.release(
-        &[OsStr::new("sign"), exchange.as_os_str()],
-        &[
-            ("CREDENTIALS_DIRECTORY", credentials.as_os_str()),
-            ("PATH", nothing.as_os_str()),
-        ],
-    );
-    assert_eq!(said.status, Some(1));
-    // The statement's sum is taken in the signer's own process; the first
-    // signature, of the list by the first half, is what openssl is started
-    // for.
-    assert!(
-        said.errors
-            .contains("openssl did not sign SHA256SUMS with the ed25519 half: openssl dgst -sign ")
-            && said.errors.contains("could not be started"),
+        said.errors.contains(&format!(
+            "asked: carry {} to the signing computer, and its answer back beside it",
+            outbox.join("request").display()
+        )),
         "{}",
         said.errors
     );
-    let refused = fs::read_to_string(exchange.join("answer/refused")).expect("the refusal");
-    assert!(refused.contains("could not be started"), "{refused}");
-    assert!(!exchange.join("answer/SHA256SUMS").exists());
+    assert_eq!(
+        fs::read_to_string(outbox.join("request/commit")).expect("read"),
+        format!("{}\n", fixture.git(&["rev-parse", "HEAD"]))
+    );
+    let said = ask();
+    assert_eq!(said.status, Some(4), "{}", said.errors);
+    assert!(
+        said.errors.contains(&format!(
+            "asked before, and not answered yet: {} waits to be carried to the signing computer",
+            outbox.join("request").display()
+        )),
+        "{}",
+        said.errors
+    );
 }
 
 /// Verifies: REQ-CI-493.
@@ -1034,14 +935,14 @@ fn the_programs_are_not_listed_and_none_built_where_the_set_cannot_be_read() {
 #[test]
 fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     // Partition of the steps' own failures: no repository, a builds
-    // directory that cannot be made, an exchange directory that cannot be
-    // written, a commit with no lock list.
+    // directory that cannot be made, an outbox that cannot be written, a
+    // commit with no lock list.
     let fixture = Project::new("same");
     let elsewhere = fixture.path("elsewhere");
     fs::create_dir_all(&elsewhere).expect("made");
     for arguments in [
         vec!["build", "--tested-by", RUN, "main", "builds"],
-        vec!["request", "main", "build", "exchange"],
+        vec!["request", "main", "build", "outbox"],
         vec!["programs"],
     ] {
         let said = Run::new(PROGRAM)
@@ -1087,29 +988,6 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
         said.errors
     );
 
-    let exchange = fixture.path("locked");
-    fs::create_dir_all(exchange.join("request")).expect("made");
-    let mode = |mode: u32| {
-        let mut permissions = fs::metadata(&exchange).expect("its mode").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, mode);
-        fs::set_permissions(&exchange, permissions).expect("its mode set");
-    };
-    mode(0o555);
-    let said = fixture.release(
-        &[OsStr::new("sign"), exchange.as_os_str()],
-        &[("CREDENTIALS_DIRECTORY", fixture.path("nothing").as_os_str())],
-    );
-    mode(0o755);
-    assert_eq!(said.status, Some(1));
-    assert!(
-        said.errors.contains(&format!(
-            "{} could not be written",
-            exchange.join("signing").display()
-        )),
-        "{}",
-        said.errors
-    );
-
     let lockless = Project::new("lockless");
     let said = lockless.build("reference", &lockless.path("builds"));
     assert_eq!(said.status, Some(1));
@@ -1134,10 +1012,8 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     );
     assert_eq!(said.status, Some(1));
     assert!(
-        said.errors.contains(&format!(
-            "{} could not be read",
-            missing.join("SHA256SUMS").display()
-        )),
+        said.errors
+            .contains(&format!("{} could not be read", missing.display())),
         "{}",
         said.errors
     );
