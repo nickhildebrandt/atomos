@@ -32,7 +32,16 @@
 //! session waits for its password, and comes up once it is there, is the
 //! claim `networks:pppoe_dials_with_its_password`.
 //!
-//! The bus is asked once ([`agent`]). It ends where the connection to the
+//! The bus is asked once ([`agent`]), once it is there. The keyring may
+//! start before it -- where the TPM opens the vault, the keyring is ready
+//! before `sysinit.target`, and the system bus's socket listens after it --,
+//! and is ready all the same, before its agent opens the bus: the agent
+//! opens it as systemd-networkd and systemd-resolved open theirs, sd-bus's
+//! "watch bind", its socket waited for by an inotify(7) event on its path
+//! and tried again on that event alone
+//! ([`Connection::open_when_listening`]; decision 0032 as amended
+//! 2026-12-28). It says once at info that it waits, and at info each time
+//! NetworkManager took the keyring. It ends where the connection to the
 //! bus ended or failed. Where the bus closed it between two whole messages,
 //! it ended in order, and that is all the agent knows: a bus that stops
 //! before the keyring -- at a machine's stop, where the TPM opens the vault
@@ -117,6 +126,14 @@ pub const IDENTIFIER: atomos_namespace::ReverseDomainName = atomos_namespace::na
 /// How long a question to the bus or to NetworkManager is waited on:
 /// every D-Bus library's patience by default, [`REPLY_TIMEOUT`].
 const PATIENCE: Duration = REPLY_TIMEOUT;
+
+/// How long the bus is given to authenticate and greet the agent once its
+/// socket listens: sd-bus's own bound on a bus's authentication
+/// (`BUS_AUTH_TIMEOUT`, src/libsystemd/sd-bus/bus-internal.h:337 of systemd
+/// v257.13: `DEFAULT_TIMEOUT_USEC`, 90 s by Debian's build), since the
+/// agent connects the moment systemd's socket listens, and the daemon
+/// behind it starts only once the boot reaches `basic.target`.
+const GREETED: Duration = Duration::from_secs(90);
 
 /// How long the loop waits for a message before it looks again.
 const IDLE: Duration = Duration::from_secs(60);
@@ -349,6 +366,9 @@ struct Unanswered(#[source] Error);
 /// `systemd` after `open`, and said once through `say`: at
 /// [`Priority::Notice`] where the bus closed the connection in order, at
 /// [`Priority::Error`] with what answers NetworkManager again otherwise.
+/// Said through `say` at [`Priority::Info`] besides: once, where the bus
+/// did not listen yet, that the agent waits for it, and each time
+/// NetworkManager took the keyring, that it did.
 ///
 /// Asked once: an end is not mended by the keyring (the module's
 /// documentation). NetworkManager's own restarts are followed within
@@ -361,14 +381,35 @@ pub fn agent(
     systemd: &mut dyn Supervisor,
     say: &mut dyn FnMut(Priority, &str),
 ) {
-    let Err(ended) = answer(address, secrets, table, &mut || {
-        systemd.tell(&format!(
-            "STATUS={open}; NetworkManager asks it for its networks' secrets"
-        ));
-    });
+    // Said from both of what `answer` calls, one after the other.
+    let say = std::cell::RefCell::new(say);
+    let Err(ended) = answer(
+        address,
+        secrets,
+        table,
+        &mut |why| {
+            (say.borrow_mut())(
+                Priority::Info,
+                &format!(
+                    "the keyring answers NetworkManager once the system bus listens, and waits \
+                     for it: {}",
+                    atomos_error::said(why)
+                ),
+            );
+        },
+        &mut || {
+            (say.borrow_mut())(
+                Priority::Info,
+                "NetworkManager took the keyring, and asks it for its networks' secrets",
+            );
+            systemd.tell(&format!(
+                "STATUS={open}; NetworkManager asks it for its networks' secrets"
+            ));
+        },
+    );
     let (priority, status, line) = ending(ended);
     systemd.tell(&format!("STATUS={open}; {status}"));
-    say(priority, &line);
+    (say.into_inner())(priority, &line);
 }
 
 /// What the agent says of its end `ended`: at which priority, as the unit's
@@ -395,7 +436,9 @@ fn ending(ended: Error) -> (Priority, String, String) {
 /// Answers NetworkManager on the bus at `address` -- the system bus where
 /// none is named -- from `secrets`, for as long as that bus is there: makes the keyring known
 /// to NetworkManager when it is there, and again each time it comes back,
-/// calling `known` each time it was.
+/// calling `known` each time it was. A bus whose socket does not listen
+/// yet is waited for by its event, `waiting` told why once before the
+/// wait ([`Connection::open_when_listening`]).
 ///
 /// # Errors
 ///
@@ -404,9 +447,11 @@ pub fn answer(
     address: Option<&str>,
     secrets: Secrets,
     table: Table,
+    waiting: &mut dyn FnMut(&Error),
     known: &mut dyn FnMut(),
 ) -> Result<Infallible, Error> {
-    let mut connection = Connection::open(address.unwrap_or(SYSTEM_BUS), PATIENCE)?;
+    let mut connection =
+        Connection::open_when_listening(address.unwrap_or(SYSTEM_BUS), GREETED, waiting)?;
     let mut agent = Agent {
         secrets,
         table,

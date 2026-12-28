@@ -114,6 +114,39 @@ provider refuses is dialled again and again by NetworkManager's retry policy,
 and a restart of NetworkManager after the keyring took it may cost one refused
 session before the keyring's next turn.
 
+**Amended 2026-12-28** (the coordinator's ruling on the flagship's red in
+train S, its cause proven by QEMU: where the TPM opens the vault, the keyring
+is ordered before `sysinit.target` (decision 0258 as amended 2026-12-23); its
+agent asked the bus 11.70 s into the boot and was answered `ENOENT`, as
+`dbus.socket` listened from 11.80 s; asking once, it never registered, no
+PPPoE session was dialled, and every claim behind the way out failed): the
+agent waits for the bus by its event before it asks it once. It opens the
+system bus as systemd-networkd and systemd-resolved open theirs, which start
+before the bus for the same reason: sd-bus's "watch bind"
+(`sd_bus_set_watch_bind(3)`; `bus_socket_connect` and
+`bus_socket_inotify_setup`, src/libsystemd/sd-bus/bus-socket.c:1072-1155 and
+791-966 of systemd v257.13, the version the images run). Where connecting to
+the socket fails with `ENOENT` -- it, or a directory above it, is not there --
+or with `ECONNREFUSED` -- it is there and nothing listens, since systemd binds
+the socket's file before it calls listen(2) --, the agent waits for an
+inotify(7) event on the socket's path and the directories above it, and tries
+again on that event alone; no clock. The watch is set before each try, so
+that what makes the socket listen after a try's answer is told, and the
+socket's file is watched for its metadata, which systemd touches right after
+listen(2) for such waiters (`socket_address_listen`,
+src/shared/socket-label.c:122-129 of v257.13). The capability is
+`atomos-dbus`'s, once, for every program that starts before its bus
+(`Connection::open_when_listening`); its inotify goes through
+`atomos_syscall::fs::inotify`, the tree's one place for it. The keyring's
+readiness never waits for the agent: it is ready before `sysinit.target`, and
+the bus comes after it. "Asks once" stands: one connection, made when the bus
+is there, and one registration with each holder of NetworkManager's name. The
+agent says once at info that it waits, with why, and at info each time
+NetworkManager took it. Two other ways were weighed and are worse: ordering
+`dbus.socket` before the keyring moves systemd's own early boot for one
+client, and an agent split off into a unit ordered after the bus would be a
+second process holding the secrets NetworkManager is given.
+
 A table that is not one the profiles' maker writes, or one naming an entry the
 vault does not hold, stops the keyring and so the machine, with the reason: the
 build wrote it and checked the names, and anything else is a fault.
