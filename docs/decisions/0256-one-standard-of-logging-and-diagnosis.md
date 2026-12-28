@@ -1100,5 +1100,5 @@ written by their own writers (`docs/warnings/runtime/` by atomos-catalogue's
 test, the messages' page by `cargo xtask build generated messages`) until the one
 page writer of the brief explainwarnings lands, which takes all three; a
 stanza names no page's address (`Documentation:`) until that writer's
-`page::address` is on the tree.
+`atomos_output::warning_page` is on the tree.
 
