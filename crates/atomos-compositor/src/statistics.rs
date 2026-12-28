@@ -21,6 +21,27 @@
 //! up to 16.7 seconds, in 641 counters. The session says them when
 //! it stops; the debug interface that asks them while it runs comes with
 //! the shell's (roadmap M22.6).
+//!
+//! **Why the histogram is the compositor's, and its reading the one crate
+//! of statistics'.** A percentile here is the time at least its share of
+//! the times counted were less than: the upper edge of the bucket of the
+//! time at the lower quantile's rank, `atomos_statistics::Level::lower_rank`
+//! -- the definition `atomos-statistics` holds for a reading that must
+//! never be below what was seen -- so that only the storage is this
+//! module's. It stays here, not in `atomos-statistics`, because it keeps no
+//! time: a frame counts into a fixed array and allocates nothing, where a
+//! `atomos_statistics::Sample` holds every value in order, and no other
+//! user must count without keeping -- the fluidity harness, the hardware
+//! harness, the bench and the CI's judge keep their samples, which their
+//! confidence sequences and intervals need. A second user that may not
+//! keep its samples moves it into the crate.
+
+use std::num::NonZeroUsize;
+
+use atomos_statistics::Level;
+
+/// The 99th percentile, which the journal's lines say beside the median.
+pub(crate) const P99: Level = Level::percent::<99>();
 
 /// The bits of a time below its highest that choose its bucket: 32
 /// buckets to each power of two.
@@ -93,16 +114,15 @@ impl Histogram {
         self.longest_us = self.longest_us.max(us);
     }
 
-    /// The time at least `per_mille` thousandths of the times counted were
-    /// less than: the upper edge of the bucket that count reaches, above
-    /// the times in it by at most 1/32 of them or a microsecond, whichever
-    /// is more; or the longest where that bucket is the last, past 2^24 us.
-    /// `None` before a time was counted.
-    pub(crate) fn percentile_us(&self, per_mille: u64) -> Option<i64> {
-        if self.count == 0 {
-            return None;
-        }
-        let wanted = (self.count * per_mille.min(1000)).div_ceil(1000).max(1);
+    /// The time at least `level`'s share of the times counted were less
+    /// than: the upper edge of the bucket of the time at the lower
+    /// quantile's rank ([`Level::lower_rank`]), above the times in it by at
+    /// most 1/32 of them or a microsecond, whichever is more; or the
+    /// longest where that bucket is the last, past 2^24 us. `None` before a
+    /// time was counted.
+    pub(crate) fn percentile_us(&self, level: Level) -> Option<i64> {
+        let count = NonZeroUsize::new(usize::try_from(self.count).ok()?)?;
+        let wanted = u64::try_from(level.lower_rank(count)).ok()?;
         // Every time counted is in a bucket, so the count reaches `wanted`.
         let bucket = self
             .counts
@@ -116,11 +136,11 @@ impl Histogram {
         Some(edge_of(bucket).unwrap_or(self.longest_us))
     }
 
-    /// The percentile of `per_mille` said in milliseconds, rounded up to
-    /// ten microseconds, so that what is said is never below the time; or
+    /// The percentile at `level` said in milliseconds, rounded up to ten
+    /// microseconds, so that what is said is never below the time; or
     /// `none`.
-    pub(crate) fn said(&self, per_mille: u64) -> String {
-        self.percentile_us(per_mille).map_or_else(
+    pub(crate) fn said(&self, level: Level) -> String {
+        self.percentile_us(level).map_or_else(
             || String::from("none"),
             |us| {
                 let tens = u64::try_from(us).unwrap_or(0).div_ceil(10);
@@ -198,13 +218,13 @@ impl Statistics {
         self.to_screen.count
     }
 
-    /// The time at least `per_mille` thousandths of the pointer's moves
-    /// shown took from their input to the screen, as
+    /// The time at least `level`'s share of the pointer's moves shown took
+    /// from their input to the screen, as
     /// [`Statistics::render_percentile_us`] says a frame's; `None` before
     /// one was shown.
     #[must_use]
-    pub fn pointer_percentile_us(&self, per_mille: u64) -> Option<i64> {
-        self.to_screen.percentile_us(per_mille)
+    pub fn pointer_percentile_us(&self, level: Level) -> Option<i64> {
+        self.to_screen.percentile_us(level)
     }
 
     /// A frame that changed nothing, and so was not drawn.
@@ -299,15 +319,15 @@ impl Statistics {
         self.drawn_pixels
     }
 
-    /// The drawing time at least `per_mille` thousandths of the drawn
-    /// frames took less than, in microseconds: the upper edge of the
-    /// bucket that count reaches, above the times in it by at most 1/32 of
-    /// them or a microsecond, whichever is more; or the longest frame where
-    /// that bucket is the last, past 2^24 us. `None` before a frame was
-    /// drawn.
+    /// The drawing time at least `level`'s share of the drawn frames took
+    /// less than, in microseconds: the upper edge of the bucket of the
+    /// frame at the lower quantile's rank ([`Level::lower_rank`]), above
+    /// the times in it by at most 1/32 of them or a microsecond, whichever
+    /// is more; or the longest frame where that bucket is the last, past
+    /// 2^24 us. `None` before a frame was drawn.
     #[must_use]
-    pub fn render_percentile_us(&self, per_mille: u64) -> Option<i64> {
-        self.times.percentile_us(per_mille)
+    pub fn render_percentile_us(&self, level: Level) -> Option<i64> {
+        self.times.percentile_us(level)
     }
 
     /// The statistics as the journal's line.
@@ -321,11 +341,11 @@ impl Statistics {
                 "; the pointer on its plane: {} moves shown, from the input to the commit \
                  p50 {}, p99 {}, to the screen p50 {}, p95 {}, p99 {}",
                 self.to_screen.count,
-                self.to_commit.said(500),
-                self.to_commit.said(990),
-                self.to_screen.said(500),
-                self.to_screen.said(950),
-                self.to_screen.said(990),
+                self.to_commit.said(Level::MEDIAN),
+                self.to_commit.said(P99),
+                self.to_screen.said(Level::MEDIAN),
+                self.to_screen.said(Level::percent::<95>()),
+                self.to_screen.said(P99),
             )
         };
         format!(
@@ -339,8 +359,8 @@ impl Statistics {
             self.late,
             self.checked,
             self.differing,
-            self.times.said(500),
-            self.times.said(990),
+            self.times.said(Level::MEDIAN),
+            self.times.said(P99),
             ratio(self.damaged_pixels, output),
             ratio(self.drawn_pixels, output),
             self.fenced,
@@ -375,15 +395,16 @@ fn ratio(part: u64, whole: u64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::{prop_assert, proptest};
+    use atomos_statistics::{Level, Sample};
+    use proptest::prelude::{prop, prop_assert, prop_assert_eq, proptest};
 
-    use super::{BUCKETS, Statistics, bucket_of, edge_of, is_late};
+    use super::{BUCKETS, Histogram, P99, Statistics, bucket_of, edge_of, is_late};
 
     #[test]
     fn no_frame_has_no_percentile_and_says_so() {
         let statistics = Statistics::new();
         assert_eq!(statistics, Statistics::default());
-        assert_eq!(statistics.render_percentile_us(500), None);
+        assert_eq!(statistics.render_percentile_us(Level::MEDIAN), None);
         assert_eq!(
             statistics.said(),
             "frames: 0 drawn, 0 unchanged and not drawn, 0 shown, 0 late; \
@@ -419,8 +440,8 @@ mod tests {
         assert_eq!(statistics.drawn_pixels(), 1025);
         // 120 us is in the bucket of 120 and 121; 4999 us in the one of
         // 4992 to 5119.
-        assert_eq!(statistics.render_percentile_us(500), Some(122));
-        assert_eq!(statistics.render_percentile_us(990), Some(5_120));
+        assert_eq!(statistics.render_percentile_us(Level::MEDIAN), Some(122));
+        assert_eq!(statistics.render_percentile_us(P99), Some(5_120));
         assert_eq!(
             statistics.said(),
             "frames: 2 drawn, 1 unchanged and not drawn, 2 shown, 1 late; \
@@ -450,11 +471,13 @@ mod tests {
         let mut statistics = Statistics::new();
         statistics.record_drawn(-5, 1, 0, 0);
         statistics.record_drawn(100_000_000, 1, 0, 0);
+        let least = Level::new(f64::MIN_POSITIVE).expect("a level");
+        let most = Level::new(1.0 - f64::EPSILON).expect("a level");
         // A time below zero is counted as none.
-        assert_eq!(statistics.render_percentile_us(0), Some(1));
+        assert_eq!(statistics.render_percentile_us(least), Some(1));
         // Past the histogram, the longest frame itself.
-        assert_eq!(statistics.render_percentile_us(1000), Some(100_000_000));
-        assert_eq!(statistics.render_percentile_us(2000), Some(100_000_000));
+        assert_eq!(statistics.render_percentile_us(most), Some(100_000_000));
+        assert_eq!(statistics.render_percentile_us(P99), Some(100_000_000));
     }
 
     #[test]
@@ -465,8 +488,11 @@ mod tests {
         for render_us in [150_000, 200_000, 250_000, 300_000, 900_000] {
             statistics.record_drawn(render_us, 1, 0, 0);
         }
-        assert_eq!(statistics.render_percentile_us(500), Some(253_952));
-        assert_eq!(statistics.render_percentile_us(990), Some(901_120));
+        assert_eq!(
+            statistics.render_percentile_us(Level::MEDIAN),
+            Some(253_952)
+        );
+        assert_eq!(statistics.render_percentile_us(P99), Some(901_120));
     }
 
     #[test]
@@ -475,7 +501,7 @@ mod tests {
         // 0.07 ms, not 0.06 ms.
         let mut statistics = Statistics::new();
         statistics.record_drawn(65, 1, 0, 0);
-        assert_eq!(statistics.render_percentile_us(500), Some(66));
+        assert_eq!(statistics.render_percentile_us(Level::MEDIAN), Some(66));
         assert!(
             statistics
                 .said()
@@ -489,7 +515,10 @@ mod tests {
     fn the_pointer_s_moves_are_said_from_their_input_to_commit_and_to_the_screen() {
         let mut statistics = Statistics::new();
         assert_eq!(statistics.pointer_moves(), 0);
-        assert_eq!(statistics.pointer_percentile_us(950), None);
+        assert_eq!(
+            statistics.pointer_percentile_us(Level::percent::<95>()),
+            None
+        );
         assert!(!statistics.said().contains("pointer"), "none shown: unsaid");
         for (to_commit, to_screen) in [(150, 2_000), (180, 9_000), (200, 15_000), (40, 16_000)] {
             statistics.record_pointer(to_commit, to_screen);
@@ -497,8 +526,11 @@ mod tests {
         assert_eq!(statistics.pointer_moves(), 4);
         // 9,000 us is in the bucket of 8,960 to 9,215; 16,000 us in the
         // one of 15,872 to 16,127.
-        assert_eq!(statistics.pointer_percentile_us(500), Some(9_216));
-        assert_eq!(statistics.pointer_percentile_us(950), Some(16_128));
+        assert_eq!(statistics.pointer_percentile_us(Level::MEDIAN), Some(9_216));
+        assert_eq!(
+            statistics.pointer_percentile_us(Level::percent::<95>()),
+            Some(16_128)
+        );
         assert!(
             statistics.said().ends_with(
                 "; the pointer on its plane: 4 moves shown, from the input to the commit \
@@ -547,6 +579,28 @@ mod tests {
             prop_assert!(edge <= render_us + (render_us / 32).max(1), "{} us, edge {}", render_us, edge);
             let below = bucket.checked_sub(1).and_then(edge_of).unwrap_or(0);
             prop_assert!(below <= render_us, "{} us past the bucket below's edge {}", render_us, below);
+        }
+
+        /// Verifies: REQ-CI-6149. Technique: property, over times each a
+        /// bucket of its own. Oracle: `atomos_statistics::Sample`'s lower
+        /// quantile -- below 64 us a time's bucket is the microsecond
+        /// itself, its upper edge the next -- which holds the bucket walk
+        /// to the crate's definition; the rank itself is held to exact
+        /// integer arithmetic in the crate's own property test.
+        #[test]
+        fn a_percentile_is_the_edge_of_the_lower_quantile_s_bucket(
+            times in prop::collection::vec(0_i64..64, 1..200),
+            thousandths in 1_u16..1000,
+        ) {
+            let mut histogram = Histogram::new();
+            for time in &times {
+                histogram.record(*time);
+            }
+            let level = Level::new(f64::from(thousandths) / 1000.0).expect("a level");
+            let lower = Sample::of_integers(&times).expect("times").lower_quantile(level);
+            #[expect(clippy::cast_possible_truncation, reason = "a time below 64 us, a whole number")]
+            let lower = lower as i64;
+            prop_assert_eq!(histogram.percentile_us(level), Some(lower + 1));
         }
     }
 }

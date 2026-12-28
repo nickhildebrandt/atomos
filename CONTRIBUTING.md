@@ -2106,7 +2106,7 @@ can test.
 | `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table and the one vocabulary of an address's prefix (decision 0364), nothing of it on the machine |
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 | `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike |
-| `atomos-statistics` | The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile (Hyndman and Fan's eighth), the robust spread, the shift between two versions with its exact distribution-free interval, and a quantile's confidence sequence, valid at whatever sample a run stops; a leaf |
+| `atomos-statistics` | The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile for a measurement (Hyndman and Fan's eighth) and the lower and upper quantile for a reading that leans one way or equals another's, the robust spread, the shift between two versions with its exact distribution-free interval, and a quantile's confidence sequence, valid at whatever sample a run stops; a leaf |
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
 | `atomos-status` | What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing |
 | `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
@@ -4520,7 +4520,12 @@ inherited from the workspace, each by the crate it is:
   `atomos-cli`'s QEMU test says the desktop's time to serve in it
   ([measurement
   0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)), as a
-  development dependency.
+  development dependency. The test daemon says its read costs and the
+  desktop testkit its frames' work in it; and the readings no gate judges
+  take its definitions too: the compositor's pace of a fade and its frame
+  times' percentiles, the effect stage's order of its tests, and the image
+  viewer's percentiles of a photo's tones and the median of its details
+  (decision 0343, amended 2026-12-28).
 - Each on-target service reaches the vault for **its own secret and no other**.
   `atomos-dyndns` gets the credential for the service it updates; it cannot
   enumerate the vault and cannot read anything else in it. That is the first

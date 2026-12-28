@@ -141,12 +141,13 @@ use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{FRAME_RATE_FELL, FRAMES_PRESENTED};
 use atomos_journal::{Journal, Priority};
+use atomos_statistics::Level;
 
 use crate::desktop::WindowNumber;
 use crate::frame_clock::{FALLBACK_REFRESH_MILLIHERTZ, Target, interval_of};
 use crate::logind::DeviceNumber;
 use crate::session::Head;
-use crate::statistics::{Histogram, is_late};
+use crate::statistics::{Histogram, P99, is_late};
 use detail::{Settled, line};
 
 pub use detail::{BOUND, Clocks, Detail, Profile, thread_time_us};
@@ -1584,13 +1585,13 @@ fn presented(
         (PRESENTED, period.presented.to_string()),
         (MISSED, period.missed.to_string()),
     ];
-    for (name, histogram, per_mille) in [
-        (DRAW_P50, &period.drawing, 500),
-        (DRAW_P99, &period.drawing, 990),
-        (PRESENT_P50, &period.to_screen, 500),
-        (PRESENT_P99, &period.to_screen, 990),
+    for (name, histogram, level) in [
+        (DRAW_P50, &period.drawing, Level::MEDIAN),
+        (DRAW_P99, &period.drawing, P99),
+        (PRESENT_P50, &period.to_screen, Level::MEDIAN),
+        (PRESENT_P99, &period.to_screen, P99),
     ] {
-        if let Some(us) = histogram.percentile_us(per_mille) {
+        if let Some(us) = histogram.percentile_us(level) {
             fields.push((name, us.to_string()));
         }
     }
@@ -1634,10 +1635,10 @@ fn presented(
             counted(period.presented, "frame", "frames"),
             counted(period.missed, "refresh", "refreshes"),
             hertz(refresh_millihertz),
-            period.drawing.said(500),
-            period.drawing.said(990),
-            period.to_screen.said(500),
-            period.to_screen.said(990),
+            period.drawing.said(Level::MEDIAN),
+            period.drawing.said(P99),
+            period.to_screen.said(Level::MEDIAN),
+            period.to_screen.said(P99),
         ),
         fields,
         location: Location::caller(),
