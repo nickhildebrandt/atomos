@@ -98,8 +98,6 @@ profile:
   release:
     flags: [-O2, -pedantic, -fomit-frame-pointer]
     verified_in: ["configure.ac:221-225", "configure.ac:468-469", "configure.ac:1720-1723", "configure.ac:2259"]
-check:
-  command: [make, check]
 outputs:
   runtime:
     - file: /usr/lib/libgmp.so.10.5.0

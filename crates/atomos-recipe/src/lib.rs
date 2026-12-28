@@ -33,7 +33,6 @@
 //!   build system has no option for them, with where, and the upstream's
 //!   constraints, each with its citation -- nothing else changes how it is
 //!   compiled;
-//! - **its `check`**: the release's own tests, or none with the reason;
 //! - **its `outputs`** ([`outputs`]): every file, link and directory it
 //!   installs, with modes and owners.
 //!
@@ -127,8 +126,6 @@
 //!   headers: {}
 //! profile:
 //!   kept: "nothing of it is compiled: the kernel's headers, installed"
-//! check:
-//!   none: "headers only: nothing of them is compiled that a suite could test"
 //! outputs:
 //!   runtime: []
 //!   development:
@@ -200,7 +197,7 @@ use self::key::{Given, Keyed, Unkeyed};
 use self::outputs::{Kind, Outputs};
 use self::profile::{BuildProfile, Changes, Language};
 use self::source::Source;
-use self::system::{Build, Check, Directory};
+use self::system::{Build, Directory};
 use self::value::{Citations, Licence, Moment, Name, Version, Word};
 use self::watch::Watch;
 
@@ -234,8 +231,6 @@ pub struct Recipe {
     pub profile: Changes,
     /// The other recipes of the line it is built from.
     pub inputs: Inputs,
-    /// How the release's own tests run.
-    pub check: Check,
     /// What it installs.
     pub outputs: Outputs,
 }
@@ -267,7 +262,6 @@ struct RawRecipe {
     profile: Changes,
     #[serde(default)]
     inputs: Inputs,
-    check: Check,
     outputs: Outputs,
 }
 
@@ -337,21 +331,12 @@ pub enum Contradiction {
          climbs no higher than that directory"
     )]
     FromOutsideSource(String),
-    /// A check by a Makefile's targets where no Makefile builds.
-    #[error(
-        "a check by targets is made with a Makefile build's directory and variables: only a \
-         makefile build has them, every other kind is checked by its command"
-    )]
-    CheckTargets,
     /// No output at all.
     #[error("a recipe makes something: its runtime and its development outputs are both empty")]
     NothingMade,
     /// An input that is the recipe itself.
     #[error("{0} is its own input: a recipe is built from what was built before it")]
     OwnInput(String),
-    /// Go's tests as the check of a build that is not Go's.
-    #[error("go's tests are the check of a go build alone, and this build is {0}'s")]
-    GoTestsOutsideGo(String),
     /// A switch whose value, taken from the release, cannot be given: a
     /// part of it the recipe does not say.
     #[error(transparent)]
@@ -369,9 +354,6 @@ impl TryFrom<RawRecipe> for Recipe {
             return Err(Contradiction::KernelProfile);
         }
         raw.profile.fit(language, &profile::PROFILE)?;
-        if matches!(raw.check, Check::Targets { .. }) && !matches!(raw.build, Build::Makefile(_)) {
-            return Err(Contradiction::CheckTargets);
-        }
         // A switch a measurement chose departs from the project's release
         // as a departure of the profile does: either is a tuning row.
         let measured = !raw.profile.departures.is_empty()
@@ -413,9 +395,6 @@ impl TryFrom<RawRecipe> for Recipe {
         if raw.inputs.of(raw.name.as_str()).is_some() {
             return Err(Contradiction::OwnInput(raw.name.to_string()));
         }
-        if matches!(raw.check, Check::Go(_)) && !matches!(raw.build, Build::Go(_)) {
-            return Err(Contradiction::GoTestsOutsideGo(raw.build.kind().to_owned()));
-        }
         let mut build = raw.build;
         build.derive(&system::ReleaseIdentity {
             tag: &raw.tag,
@@ -434,7 +413,6 @@ impl TryFrom<RawRecipe> for Recipe {
             compiler: raw.compiler,
             profile: raw.profile,
             inputs: raw.inputs,
-            check: raw.check,
             outputs: raw.outputs,
         })
     }
@@ -663,8 +641,8 @@ impl Recipe {
         self.build.language()
     }
 
-    /// The recipe in `line` keyed by what it is given ([`key`]): its key,
-    /// its check's, and the places its build is laid with, each of what
+    /// The recipe in `line` keyed by what it is given ([`key`]): its key
+    /// and the places its build is laid with, each of what
     /// its build reads and of nothing else -- not its citations or reasons,
     /// its watch, the release's licence or how its source was
     /// authenticated, so that none of them rebuilds anything.

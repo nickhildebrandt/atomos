@@ -4,8 +4,7 @@
 # the fixes the 2.44 tarball lacks, its security fixes among them. Built
 # by GCC, which the project prefers (D-20261224-0016), in the toolchain's
 # passes (data/toolchain.yaml): first into the sysroot by a GCC without a
-# C library, then again into the line's root by the whole GCC, its suite
-# run there.
+# C library, then again into the line's root by the whole GCC.
 #
 # Built for the line's processor level and with its profile, less what the
 # library sets itself (the constraints below): its own fortification,
@@ -145,26 +144,6 @@ profile:
       verified_in: [Makeconfig:628-629, Makeconfig:721]
     - remove: -Wl,--gc-sections
       verified_in: [Makeconfig:438, Makeconfig:507]
-check:
-  command: [make, check, run-built-tests=yes]
-  # Nothing is waived (the coordinator, 2026-12-24 21:41): the suite runs
-  # all its sandbox can run, the two tests that ask for root and niceness 0
-  # left out of it by glibc's own configparms (tests-unsupported); each of
-  # them runs alone against the very build in a guest as root at niceness
-  # 0, through glibc's own test-wrapper, its result held as the suite's
-  # (measurement 0355).
-  apart:
-    file: configparms
-    variable: tests-unsupported
-    wrapper: test-wrapper
-    run: [make, test, stop-on-test-failure=y]
-    named: t
-    verified_in: [INSTALL:323-328, Rules:438-447, INSTALL:359-360, Makefile:982-988, Makeconfig:800-801, Makeconfig:1492-1494]
-    tests:
-      - test: nptl/tst-setuid3
-        reason: "it changes its ids with setuid, which in the sandbox's user namespace -- the builder's id alone mapped -- fails with EINVAL (measurement 0355)"
-      - test: posix/tst-nice
-        reason: "it lowers and reads its niceness from 0, and the build runs at niceness 19 (measurement 0355)"
 outputs:
   runtime:
     - file: /usr/lib/ld-linux-x86-64.so.2

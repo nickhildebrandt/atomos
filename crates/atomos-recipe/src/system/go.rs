@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A Go build ([`super::Build::Go`]) and its tests ([`super::Check::Go`]):
-//! the programs of its main module, what its release's build lays in for
-//! them to embed, the C definitions it gives its cgo, and the packages its
-//! tests leave out -- each held, as it is read, to what `go build` and
-//! `go test` take.
+//! A Go build ([`super::Build::Go`]): the programs of its main module, what
+//! its release's build lays in for them to embed, and the C definitions it
+//! gives its cgo -- each held, as it is read, to what `go build` takes.
 
 use serde::Deserialize;
 
@@ -206,71 +204,6 @@ impl Go {
             return Err(Unbuildable::DefinitionsWithoutCgo);
         }
         Ok(())
-    }
-}
-
-/// A Go build's tests, `go test` of every package a pattern of its
-/// directory names -- as `go list` lists them, with the build's tags -- but
-/// those excepted: written so, a package the release adds later is tested
-/// by itself, and the plan fails where an excepted one is no longer listed
-/// ([`crate::plan::Step::GoTests`]), so that no exception outlives its
-/// package. Only a pattern of every package below a directory (`/...`)
-/// excepts any: one that names a single package has none to leave out.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, try_from = "RawGoTests")]
-pub struct GoTests {
-    /// The pattern, as `go list` takes it in the build's directory: `.`,
-    /// `./<directory>`, or either with `/...` for every package below.
-    pub packages: Word,
-    /// The packages not tested, each named once.
-    pub except: Vec<ExceptedPackage>,
-}
-
-/// A package a Go build's tests leave out, by its import path as `go list`
-/// prints it, with the measured reason its tests cannot run where a build
-/// runs.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ExceptedPackage {
-    /// Its import path.
-    pub package: Word,
-    /// Why it is not tested.
-    pub reason: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawGoTests {
-    packages: Word,
-    #[serde(default)]
-    except: Vec<ExceptedPackage>,
-}
-
-impl TryFrom<RawGoTests> for GoTests {
-    type Error = Unbuildable;
-
-    fn try_from(raw: RawGoTests) -> Result<Self, Unbuildable> {
-        let pattern = raw.packages.as_str();
-        let directory = pattern.strip_suffix("/...").unwrap_or(pattern);
-        if !package_directory(directory) || directory.contains("...") {
-            return Err(Unbuildable::TestPattern(pattern.to_owned()));
-        }
-        let mut named = std::collections::BTreeSet::new();
-        for exception in &raw.except {
-            let package = exception.package.as_str();
-            if !pattern.ends_with("/...")
-                || package.starts_with('.')
-                || package.contains("...")
-                || exception.reason.trim().is_empty()
-                || !named.insert(package)
-            {
-                return Err(Unbuildable::ExceptedPackage(package.to_owned()));
-            }
-        }
-        Ok(Self {
-            packages: raw.packages,
-            except: raw.except,
-        })
     }
 }
 

@@ -22,7 +22,10 @@ by the coordinator (roadmap M0.123), the watch made a work item; by
 roadmap M21.7 (2026-12-23), the Network Manager's calls; and §6 amended
 2026-12-24 (block originmanifest, roadmap M0.377): the record declared in
 the manifest; and 2026-12-26 (block onewatch2, roadmap M24.9): the watch in
-the CI's driver, every kind of upstream · **Supersedes:**
+the CI's driver, every kind of upstream; and 2026-12-28 (block suitesout,
+roadmap M24.91): the owner's D-20261225-0414-8, whose record this is --
+adopted code tested in full, a foreign project's own suite never run ·
+**Supersedes:**
 [0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
 the workspace, atomos-syscall binding a socket to its device, roadmap
 M21.7)
@@ -458,3 +461,23 @@ in Rust), and every kind of upstream a manifest declares is watched:
   kept beside the items; one not read is said each run with that day,
   stale past two days (decision 0147), its items kept as they were, and
   the run fails -- never a silent pass.
+
+## Amendment of 2026-12-28 (block suitesout; roadmap M24.91; the owner, D-20261225-0414-8)
+
+The owner's words of 2026-12-25 04:14, of which this record is the
+register's record: "Foreign projects' source test suites are not run
+(whoever releases has tested); tests of the finished system are our own,
+theirs at most read as a model; code adopted into our repository is
+tested in full" (replacing D-20261224-1413-9). For this decision's own
+subject that confirms what it asks: rustix, adopted as `atomos-syscall`,
+is atomos's code, and its tests are atomos's, run in full. For what atomos
+only builds -- a release of the base line built from its pinned source by
+its recipe, which no `ci/adopted.tsv` row or crate manifest declares
+adopted -- the project's own suite is not run: the recipe format has no
+key for one ([the recipes](../build/recipes.md), "The plan and its key"),
+no plan has a step that runs one, and what will hold the result is
+atomos's own tests of the finished system -- roadmap M24.92, which lands
+before the base line is laid into any image; until it is built, no test
+holds the base line's libraries' behaviour beyond the toolchain's probe,
+which proves that a C and a C++ program link and run. A project's suite
+is at most read as a model for them.

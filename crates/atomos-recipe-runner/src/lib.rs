@@ -27,14 +27,10 @@
 //!   ([`debug`]).
 //!
 //! The first step that fails ends the build, named by its place in the plan
-//! and by what the plan prints of it ([`Failed`]). A step of a guest
-//! ([`Step::Guest`]) and a Go build's tests ([`Step::GoTests`]) are a
-//! check's, and no check runs here: a foreign
-//! project's own suite is not run for what atomos only builds (the owner,
-//! D-20261225-0414-8). A kernel's own steps -- its module certificate and
-//! the line's configuration laid ([`Step::Certificate`],
-//! [`Step::Configure`]) -- are refused by name until the build is handed
-//! both, 02-buildpath2's first item (roadmap M24.13).
+//! and by what the plan prints of it ([`Failed`]). A kernel's own steps --
+//! its module certificate and the line's configuration laid
+//! ([`Step::Certificate`], [`Step::Configure`]) -- are refused by name until
+//! the build is handed both, 02-buildpath2's first item (roadmap M24.13).
 //!
 //! A plan's one program carried out below a directory of its own, the
 //! sandbox's door a stand-in that keeps what it was asked to start:
@@ -182,7 +178,7 @@ pub struct Order<'a> {
     pub crates: &'a [Crate],
     /// The plan's variables, in order.
     pub variables: &'a [(String, String)],
-    /// The plan's build steps, in order: never its check.
+    /// The plan's steps, in order.
     pub steps: &'a [Step],
     /// How many programs a build may run at once: the facility's, given to
     /// make and cargo, never the plan's (it makes no other bytes).
@@ -246,12 +242,6 @@ pub enum Cause {
     /// variable of its programs.
     #[error("the strings the link sets do not hold")]
     Symbols(#[from] symbols::Refused),
-    /// A step of a guest: a check's, which is not run.
-    #[error("a guest's step is a check's, and no check runs in a build (D-20261225-0414-8)")]
-    Guest,
-    /// A Go build's tests: a check's, which is not run.
-    #[error("a Go build's tests are its check, and no check runs in a build (D-20261225-0414-8)")]
-    GoTests,
     /// A kernel's step: its module certificate or the line's configuration
     /// laid, neither of which the build is handed yet: the engine handing
     /// both in beside the releases is 02-buildpath2's first item (roadmap
@@ -397,8 +387,6 @@ fn taken(
             std::fs::write(&kept, effective.to_string()).map_err(unwritten(&kept))
         }
         Step::Unpack { file, into } => Ok(laid(&at(RELEASES).join(file), file, &at(into))?),
-        Step::Guest { .. } => Err(Cause::Guest),
-        Step::GoTests { .. } => Err(Cause::GoTests),
         Step::Certificate { .. } | Step::Configure { .. } => Err(Cause::Kernel),
         Step::Accepts { script, options } => Ok(options::taken(&read(&at(script))?, options)?),
         Step::Create { path } => {

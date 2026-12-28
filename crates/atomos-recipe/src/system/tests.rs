@@ -3,7 +3,7 @@
 //! The tests of the build systems' forms: each kind's spelling, its
 //! fields and what it refuses at its line.
 
-use super::{Build, Check, Switch, Toggle, Written};
+use super::{Build, Switch, Toggle, Written};
 use crate::effective::Format;
 
 fn build(text: &str) -> Result<Build, atomos_yaml::Error> {
@@ -1225,192 +1225,6 @@ fn a_go_build_said_well_holds_its_parts() {
     );
 }
 
-/// Requirement: a recipe declares its check, or none with a reason;
-/// neither does not parse (debianexit's addendum, item 2). Technique:
-/// construction. Oracle: the addendum's rule.
-#[test]
-fn a_check_is_a_command_or_none_with_its_reason() {
-    let check = |text: &str| atomos_yaml::read::<Check>(text);
-    assert_eq!(
-        check("command: [make, test]\n")
-            .expect("a command")
-            .to_string(),
-        "make test"
-    );
-    assert_eq!(
-        check("none: \"its suite needs the network\"\n")
-            .expect("none")
-            .to_string(),
-        "none: its suite needs the network"
-    );
-    for refused in [
-        "{}\n",
-        "command: []\n",
-        "none: \" \"\n",
-        "command: [make]\nnone: x\n",
-        "command: [make]\ngo: {packages: ./...}\n",
-        "go: {packages: ./...}\nnone: x\n",
-    ] {
-        assert!(check(refused).is_err(), "{refused}");
-    }
-}
-
-/// Requirement: a Go build's tests are of every package a pattern of
-/// its directory names but those excepted, each excepted once, by its
-/// import path, with its reason -- so that a package the release adds
-/// later is tested by itself (the coordinator's ruling on M24.74, item
-/// 5) -- and said so that each reason reads back whole, whatever it
-/// holds. Technique: equivalence partitioning of the pattern (its
-/// directory, below it, outside it, absolute, a pattern inside it) and of
-/// an exception (well-formed, relative, a pattern, twice, without a
-/// reason, of a pattern of one package). Oracle: `go help packages` -- a
-/// relative pattern begins with `.`, and `...` is its wildcard; `go test`
-/// given no package tests its directory's own -- and the ruling.
-#[test]
-fn go_s_tests_are_of_every_package_a_pattern_names_but_those_excepted() {
-    let check = |text: &str| atomos_yaml::read::<Check>(text);
-    for (text, said) in [
-        ("go: {packages: .}\n", "go test ."),
-        ("go: {packages: ./...}\n", "go test ./..."),
-        ("go: {packages: ./pkg}\n", "go test ./pkg"),
-        (
-            "go:\n  packages: ./pkg/...\n  except:\n    - {package: example.org/m/pkg/a, \
-             reason: \"needs a network; and b: root\"}\n    - {package: \
-             example.org/m/pkg/b, reason: \"needs \\\"root\\\"\"}\n",
-            "go test ./pkg/..., but example.org/m/pkg/a \"needs a network; and b: root\", \
-             example.org/m/pkg/b \"needs \\\"root\\\"\"",
-        ),
-    ] {
-        let read = check(text).expect(text);
-        assert_eq!(read.to_string(), said);
-    }
-    let Ok(Check::Go(tests)) = check(
-        "go:\n  packages: ./pkg/...\n  except:\n    - {package: example.org/m/pkg/a, \
-         reason: r}\n",
-    ) else {
-        panic!("go's tests");
-    };
-    assert_eq!(tests.packages.as_str(), "./pkg/...");
-    assert_eq!(tests.except[0].package.as_str(), "example.org/m/pkg/a");
-    assert_eq!(tests.except[0].reason, "r");
-    for (text, named) in [
-        ("go: {packages: pkg/...}\n", "pkg/..."),
-        ("go: {packages: ./pkg/.../a}\n", "./pkg/.../a"),
-        ("go: {packages: ...}\n", "..."),
-        ("go: {packages: ./...a}\n", "./...a"),
-    ] {
-        let refused = atomos_error::said(&check(text).expect_err(text));
-        assert!(
-            refused.contains(&format!("{named}: go's tests are of the packages")),
-            "{refused}"
-        );
-    }
-    for (except, named) in [
-        ("[{package: ./pkg/a, reason: r}]", "./pkg/a"),
-        (
-            "[{package: example.org/m/..., reason: r}]",
-            "example.org/m/...",
-        ),
-        (
-            "[{package: example.org/m/a, reason: \" \"}]",
-            "example.org/m/a",
-        ),
-        (
-            "[{package: example.org/m/a, reason: r}, {package: example.org/m/a, reason: s}]",
-            "example.org/m/a",
-        ),
-    ] {
-        let text = format!("go:\n  packages: ./...\n  except: {except}\n");
-        let refused = atomos_error::said(&check(&text).expect_err(&text));
-        assert!(
-            refused.contains(&format!("{named}: a package go's tests leave out")),
-            "{refused}"
-        );
-    }
-    // A pattern of one package has none to leave out: were it left
-    // out, go test would be given no package and test its directory's.
-    for packages in [".", "./pkg"] {
-        let text = format!(
-            "go:\n  packages: {packages}\n  except: [{{package: example.org/m/pkg, reason: r}}]\n"
-        );
-        let refused = atomos_error::said(&check(&text).expect_err(&text));
-        assert!(
-            refused.contains(
-                "example.org/m/pkg: a package go's tests leave out is one of \
-                              those a pattern with /... names"
-            ),
-            "{refused}"
-        );
-    }
-    for refused in [
-        "go: {packages: /pkg}\n",
-        "go: {packages: ../pkg}\n",
-        "go: {except: []}\n",
-        "go: {packages: ./..., except: [{package: a}]}\n",
-    ] {
-        assert!(check(refused).is_err(), "{refused}");
-    }
-}
-
-/// Requirement: a test the sandbox cannot run as it asks is set apart
-/// by name, each with its reason, by the project's own means -- never
-/// left to fail, never waived -- and only beside a command (the review
-/// of gnupart, finding 3; the coordinator, 2026-12-24 21:41).
-/// Technique: equivalence partitioning of the tests set apart, valid
-/// and not. Oracle: glibc's `INSTALL` (configparms, test-wrapper) and
-/// `Rules` (tests-unsupported) at 21db70be.
-#[test]
-fn a_test_set_apart_is_named_with_its_reason_beside_a_command() {
-    let check = |text: &str| atomos_yaml::read::<Check>(text);
-    let apart = |tests: &str| {
-        format!(
-            "apart:\n  file: configparms\n  variable: tests-unsupported\n  wrapper: \
-             test-wrapper\n  run: [make, test]\n  named: t\n  verified_in: [Rules:438]\n  \
-             tests:\n{tests}"
-        )
-    };
-    let one = "    - test: nptl/tst-setuid3\n      reason: \"its ids\"\n";
-    let two = format!("{one}    - test: posix/tst-nice\n      reason: \"niceness 0\"\n");
-    let read = check(&format!("command: [make, check]\n{}", apart(&two))).expect("apart");
-    assert_eq!(
-        read.to_string(),
-        "make check, apart and in a guest: nptl/tst-setuid3 posix/tst-nice"
-    );
-    let super::Check::Command(_, Some(set)) = &read else {
-        panic!("a command with tests apart: {read:?}");
-    };
-    assert_eq!(set.tests[1].reason, "niceness 0");
-    for (text, says) in [
-        (apart(one), "a check is a command"),
-        (format!("none: x\n{}", apart(one)), "a check is a command"),
-        (
-            format!("command: [make]\n{}", apart("    []\n")),
-            "the tests a check sets apart are named",
-        ),
-        (
-            format!(
-                "command: [make]\n{}",
-                apart("    - test: tst-nice\n      reason: \"niceness 0\"\n")
-            ),
-            "each as its suite names it (directory/name)",
-        ),
-        (
-            format!(
-                "command: [make]\n{}",
-                apart("    - test: posix/tst-nice\n      reason: \" \"\n")
-            ),
-            "each with the reason",
-        ),
-    ] {
-        let refused = check(&text).expect_err(&text);
-        assert!(
-            atomos_error::said(&refused).contains(says),
-            "{text}: {}",
-            atomos_error::said(&refused)
-        );
-    }
-}
-
 /// A feature is enabled with a value only where its build system takes one
 /// -- configure's `--enable-N=V`, libxcrypt's `--enable-hashes=yescrypt`
 /// (D-20261213-0000-9) -- and is refused where it is written for every
@@ -2102,7 +1916,7 @@ fn a_build_s_other_names_reach_their_command_line_as_the_one_name_each_is() {
         assert_eq!(at(&refused, says), 4, "{archive} {soname} {script}");
     }
     // A Makefile's targets, at their line, of every list: to build, to
-    // install, configure's install, the check's.
+    // install, configure's install.
     for target in ["-fx.mk", "--file=x.mk", "CC=gcc", "a=b"] {
         let refused = build(&format!(
             "makefile:\n{DIRECTORIES}  targets:\n    targets: [all, {target}]\n    \
@@ -2115,10 +1929,6 @@ fn a_build_s_other_names_reach_their_command_line_as_the_one_name_each_is() {
         ))
         .expect_err(target);
         assert_eq!(at(&refused, "a Makefile's target begins with no -"), 3);
-        let refused =
-            atomos_yaml::read::<Check>(&format!("targets: [{target}]\nverified_in: [a:1]\n"))
-                .expect_err(target);
-        assert_eq!(at(&refused, "a Makefile's target begins with no -"), 1);
     }
 }
 
