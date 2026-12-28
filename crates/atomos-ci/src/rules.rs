@@ -136,6 +136,13 @@ fn judged_against(
     // process, leave their small trees' reading to it as well.
     let checked = atomos_conformance::check_costed(&rules, &tree, scope, Ending::WithTheProcess);
     let mut findings: Vec<String> = checked.findings.iter().map(ToString::to_string).collect();
+    // The bench's pinned base beside its form (C-BENCH-2): a commit the
+    // bench stage can build as it was released, which only Git's objects
+    // say, so the rule's part that reads them is the job's.
+    if set == Set::Lint {
+        let pin = crate::bench::base::refused(root, &tree);
+        findings.extend(pin.iter().map(ToString::to_string));
+    }
     let introduced = change.as_ref().map_or_else(Vec::new, |(_, history)| {
         let judged = atomos_conformance::check_history(CHANGE_RULES, history);
         findings.extend(judged.findings.iter().map(ToString::to_string));
@@ -771,9 +778,9 @@ mod tests {
                 atomos_conformance::of(Set::Lint).len(),
                 // The records, the lock and the list it is pinned from, the
                 // accuracy statement's list, the lists -- the table of budgets
-                // among them --, the registry of generated files, and what the
-                // rules lint.
-                RECORDS.len() + 6 + linted().len()
+                // and the bench's pinned base among them --, the registry of
+                // generated files, and what the rules lint.
+                RECORDS.len() + 7 + linted().len()
             )),
             "{said}"
         );
@@ -820,7 +827,8 @@ mod tests {
     /// reads and the list it is pinned from (C-ORACLES-1), the accuracy
     /// statement's list, holding no crate, a list of `ci/`, which the rules
     /// over a change read, the table of budgets, which C-BUDGETS-1 reads,
-    /// what the rules of errors and tests read ([`linted`]), and the
+    /// the bench's pinned base, none, which C-BENCH-2 reads, what the
+    /// rules of errors and tests read ([`linted`]), and the
     /// registry of generated files, which C-GENERATED-1 reads.
     fn clean(root: &Path) {
         git(root, &["init", "-q"]);
@@ -840,6 +848,11 @@ mod tests {
             "# kind: data\n# columns:\tpath\twhy\na.rs\ta fact\n",
         );
         staged(root, "ci/budgets.tsv", BUDGETS);
+        staged(
+            root,
+            "ci/bench-base.tsv",
+            "# kind: data\n# columns:\tbase\twhy\tdecision\n",
+        );
         for (path, text) in linted() {
             staged(root, &path, &text);
         }
@@ -1727,6 +1740,12 @@ mod tests {
         staged(root, "ci/oracles/packages", "# The packages.\n");
         // The table of budgets, a list of them, which C-BUDGETS-1 reads.
         staged(root, "ci/budgets.tsv", BUDGETS);
+        // The bench's pinned base, which C-BENCH-2 reads: none pinned.
+        staged(
+            root,
+            "ci/bench-base.tsv",
+            "# kind: data\n# columns:\tbase\twhy\tdecision\n",
+        );
         for (path, text) in linted() {
             staged(root, &path, &text);
         }
@@ -2259,6 +2278,12 @@ mod tests {
             root,
             "ci/generated.tsv",
             "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
+        // The bench's pinned base, which C-BENCH-2 reads: none pinned.
+        staged(
+            root,
+            "ci/bench-base.tsv",
+            "# kind: data\n# columns:\tbase\twhy\tdecision\n",
         );
         // The accuracy statement's list, which its rule reads: it holds no crate.
         staged(
