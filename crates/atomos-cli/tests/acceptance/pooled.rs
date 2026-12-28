@@ -26,7 +26,7 @@ use super::booted::{
 };
 use super::building::{
     built_answering, created_on_its_member, enrolled_firmware, laying, on_what_it_needs, output,
-    signing_keys, started_from,
+    setup_credential, signing_keys, started_from,
 };
 use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{handed_as, logged_in_as};
@@ -254,7 +254,11 @@ fn started_in(
                         .chain(beside.iter().cloned())
                         .collect(),
                     cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
-                    credentials: std::iter::once(credential("atomos.vault", own))
+                    // Beside its passphrase, the image's key the stand-in for
+                    // atomos Setup installs its vault with at the first start
+                    // (D-20261224-0120).
+                    credentials: [credential("atomos.vault", own), setup_credential(at, own)]
+                        .into_iter()
                         .chain(handed.iter().cloned())
                         .collect(),
                     ports: vec![asked(workspace)],

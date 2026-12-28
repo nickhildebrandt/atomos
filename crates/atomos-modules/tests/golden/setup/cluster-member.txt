@@ -128,6 +128,7 @@ AllowIsolate=yes
 == /usr/lib/atomos/installation  file, 0644, 0:0
 machine node1
 naming itself
+keyed
 hardware-minimum boot 0 memory 1702887424 cores 2 disks 27382513664 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 hardware-recommended boot 0 memory 2973761536 cores 4 disks 27382513664 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 hardware-copies 3

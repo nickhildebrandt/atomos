@@ -5,8 +5,9 @@
 //! M8.18; the setupinstall review, finding 1): every hold an installation
 //! makes, in one order, before anything is written, and then the writing.
 //!
-//! 1. An image whose vault its TPM opens refused, as long as Setup does not
-//!    seal it there (decision 0258, roadmap M8.30); the settings, read and
+//! 1. An image whose vault opens at boot refused, as long as Setup does not
+//!    make the device's own key there (decision 0258, D-20261224-0120,
+//!    roadmap M8.30); the settings, read and
 //!    held to who names the machine and to the
 //!    socket rule, as the image declares both ([`crate::declared`]): a
 //!    class's device's settings name no machine, a single machine's name
@@ -263,25 +264,36 @@ impl Installed {
     }
 }
 
-/// Refused where the vault of the machine `name` is opened by its TPM
-/// (`sealed`): atomos Setup seals it there as it installs the machine
-/// (decision 0258), and does not seal yet (roadmap M8.30) -- installed now,
-/// the machine would find no seal at its first start and stop at every
-/// start. The first hold of an installation ([`admitted`]), which every
-/// front end asks before anything else as well: Setup before it reads the
-/// system it started, `atomos install` and an installer medium before they
-/// build.
+/// Refused where the vault of the machine `name` opens at boot (`keyed`) --
+/// by its TPM, or by a passphrase typed or handed over by the hypervisor:
+/// it opens with the device's own key (D-20261224-0120), which atomos Setup
+/// makes there as it installs the machine -- sealed to the TPM, or wrapped
+/// under the image's key -- and does not make yet: the image's key reaches
+/// Setup only in the installation bundle (05-setupbundle, roadmap M8.14),
+/// and Setup seals or wraps the device's key only once 06-setupseals builds
+/// it (roadmap M8.30). Installed now, the machine would find no key of its
+/// own at its first start, and the image's key, which every device of the
+/// image shares, is put on no device in its place (the coordinator's
+/// ruling of 2026-12-27 on devicekeypassphrase). The one check every
+/// installer asks, a virtual machine's disk too, without exception
+/// (archreview-r91). The first hold of an installation ([`admitted`]),
+/// which every front end asks before anything else as well: Setup before it reads the system it started, `atomos install` and
+/// an installer medium before they build.
 ///
 /// # Errors
 ///
-/// A vault the TPM opens, said with why and what ends it.
-pub fn not_sealed_yet(name: &str, sealed: bool) -> Result<(), Error> {
-    if sealed {
+/// A vault that opens at boot, said with why and what ends it.
+pub fn not_keyed_yet(name: &str, keyed: bool) -> Result<(), Error> {
+    if keyed {
         return Err(Error::new(format!(
-            "{name}'s vault is opened by its TPM, which atomos Setup seals there as it installs \
-             the machine (decision 0258) and does not seal yet (roadmap M8.30): installed now, \
-             {name} would find no seal at its first start and stop at every start, so nothing \
-             has been written (`unbuilt-tpm-staging`)"
+            "{name}'s vault opens at boot with the device's own key (D-20261224-0120), which \
+             atomos Setup makes there as it installs the machine (decision 0258) and does not \
+             make yet: the image's key reaches Setup only in the installation bundle \
+             (05-setupbundle), and Setup seals or wraps the device's key only once 06-setupseals \
+             builds it (roadmap M8.30). Installed now, {name} would find no key of its own at its \
+             first start and open its vault at no start, and the image's key, which every device \
+             of the image shares, is put on no device in its place, so nothing has been written \
+             (`unbuilt-tpm-staging`)"
         )));
     }
     Ok(())
@@ -295,7 +307,8 @@ pub fn not_sealed_yet(name: &str, sealed: bool) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// An image whose vault its TPM opens, which nothing seals yet; settings
+/// An image whose vault opens at boot, whose device's key nothing makes
+/// yet; settings
 /// that do not read or do not fit the image, a disk not found or one the
 /// admission refuses, or what the front end refuses: nothing written.
 pub fn admitted(
@@ -305,7 +318,7 @@ pub fn admitted(
     front: &mut dyn FrontEnd,
     output: &Output,
 ) -> Result<Admitted, Error> {
-    not_sealed_yet(&declared.machine, declared.sealed)?;
+    not_keyed_yet(&declared.machine, declared.keyed)?;
     let read = settings_read(settings, declared)?;
     let machine = read
         .hostname

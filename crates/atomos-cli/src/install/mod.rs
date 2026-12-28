@@ -129,26 +129,29 @@ pub(crate) struct Installed {
     files: Vec<PathBuf>,
 }
 
-/// Refused where the vault of `config`, the machine `name`, is opened by its
-/// TPM, as the installer refuses it
-/// ([`atomos_installer::installation::not_sealed_yet`]): said before
-/// anything is built or written, by every command that writes a machine's
-/// disk; the warning `unbuilt-tpm-staging` says it at every build, and both
-/// go when atomos Setup seals the vault (roadmap M8.30).
+/// Refused where the vault of `config`, the machine `name`, opens at boot --
+/// by its TPM, or by a passphrase typed or handed over by the hypervisor --
+/// as the installer refuses it
+/// ([`atomos_installer::installation::not_keyed_yet`]): it opens with the
+/// device's own key (D-20261224-0120), which atomos Setup alone makes as it
+/// installs the machine. Said before anything is built or written, by every
+/// command that writes a machine's disk; the warning `unbuilt-tpm-staging`
+/// says it at every build of such a machine, asking the same check
+/// ([`atomos_config::schema::Config::vault_opened_at_boot`]) -- held where
+/// the TPM opens the vault, said alone where a passphrase or the hypervisor
+/// does -- and both go when atomos Setup makes the device's key
+/// (06-setupseals, roadmap M8.30).
 ///
 /// # Errors
 ///
-/// A vault the TPM opens, said with why and what ends it.
-pub(crate) fn sealed_by_setup_alone(
+/// A vault that opens at boot, said with why and what ends it.
+pub(crate) fn keyed_by_setup_alone(
     name: &str,
     config: &atomos_config::schema::Config,
 ) -> Result<(), Error> {
-    let sealed = config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value == atomos_config::schema::vault::Unlock::Tpm);
-    Ok(atomos_installer::installation::not_sealed_yet(
-        name, sealed,
+    Ok(atomos_installer::installation::not_keyed_yet(
+        name,
+        config.vault_opened_at_boot().is_some(),
     )?)
 }
 
@@ -223,7 +226,7 @@ pub(crate) fn install(
             place.file().display()
         );
     }
-    sealed_by_setup_alone(name, &config)?;
+    keyed_by_setup_alone(name, &config)?;
     let settings_at = asked
         .settings
         .context("an installation is of one machine: --settings names its file")?;
@@ -895,30 +898,38 @@ mod tests {
             "{refused}"
         );
         assert!(!at.join("gw.efi").exists(), "nothing built");
-        // A machine whose vault its TPM opens, which only atomos Setup seals
-        // there as it installs it (decision 0258), and does not seal yet
-        // (M8.30): refused, nothing built -- it would stop at every start.
-        std::fs::write(
-            at.join("gw.atomos.yaml"),
-            "target: installation\nvault:\n  unlock: tpm\npools:\n  - name: data\n    disks: \
-             1\n    encrypted: true\n    datasets:\n      - name: srv\n        \
-             path: /srv\n",
-        )
-        .expect("a machine");
-        atomos_config::recommended::write(at).expect("its choices written");
-        let refused = atomos_error::said(
-            super::command(&asked, true, &atomos_output::Output::new(false))
-                .expect_err("a vault the TPM opens")
-                .as_ref(),
-        );
-        assert!(
-            refused.contains("gw's vault is opened by its TPM, which atomos Setup seals there")
-                && refused.contains("stop at every start")
-                && refused.contains("nothing has been written")
-                && refused.contains("`unbuilt-tpm-staging`"),
-            "{refused}"
-        );
-        assert!(!at.join("gw.efi").exists(), "nothing built");
+        // A machine whose vault opens at boot -- by its TPM, or by a
+        // passphrase -- with the device's own key, which only atomos Setup
+        // makes there as it installs it (decision 0258, D-20261224-0120),
+        // and does not make yet (M8.30): refused, nothing built -- it would
+        // open its vault at no start.
+        for way in ["tpm", "passphrase"] {
+            std::fs::write(
+                at.join("gw.atomos.yaml"),
+                format!(
+                    "target: installation\nvault:\n  unlock: {way}\npools:\n  - name: data\n    \
+                     disks: 1\n    encrypted: true\n    datasets:\n      - name: srv\n        \
+                     path: /srv\n"
+                ),
+            )
+            .expect("a machine");
+            atomos_config::recommended::write(at).expect("its choices written");
+            let refused = atomos_error::said(
+                super::command(&asked, true, &atomos_output::Output::new(false))
+                    .expect_err("a vault that opens at boot")
+                    .as_ref(),
+            );
+            assert!(
+                refused.contains("gw's vault opens at boot with the device's own key")
+                    && refused.contains("open its vault at no start")
+                    && refused.contains("05-setupbundle")
+                    && refused.contains("06-setupseals")
+                    && refused.contains("nothing has been written")
+                    && refused.contains("`unbuilt-tpm-staging`"),
+                "{way}: {refused}"
+            );
+            assert!(!at.join("gw.efi").exists(), "nothing built");
+        }
         // Asked for another command, it says so.
         let other = crate::command_line::arguments::Command::Completion {
             shell: crate::command_line::arguments::ShellName::Bash,

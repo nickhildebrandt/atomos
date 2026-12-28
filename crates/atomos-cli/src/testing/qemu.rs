@@ -256,22 +256,35 @@ pub(crate) struct Lines {
     pub(crate) timekeeping: Option<PathBuf>,
 }
 
-/// What a machine's hypervisor or a person at its console would hand its
-/// vault at boot, handed by the test instead: the passphrase of the copy the
-/// test made (Q-170).
+/// What a machine's vault is handed at boot by the test, which stands in
+/// for what atomos Setup, the machine's hypervisor or a person at its
+/// console would hand it, of the copy the test made (Q-170): the image's
+/// key the stand-in for atomos Setup installs the device's vault with at
+/// the first start, and what opens it at every start after.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Opened<'a> {
-    /// The credential `atomos.vault`, from a file in the run's directory,
-    /// which only this user can read -- never on QEMU's command line, which
-    /// every user of the machine can.
+pub(crate) struct Opened<'a> {
+    /// The credential `atomos.test.setup`, from a file in the run's
+    /// directory, which only this user can read -- never on QEMU's command
+    /// line, which every user of the machine can: the stand-in for atomos
+    /// Setup installs the device's vault with it at the first start -- the
+    /// device's own key sealed to the TPM, or wrapped under the image's key
+    /// (decision 0258, D-20261224-0120) -- and, where the TPM opens the
+    /// vault, starts the machine again: that one reboot is let through, in
+    /// place.
+    pub(crate) installed: &'a Path,
+    /// What opens it at every start after.
+    pub(crate) by: By<'a>,
+}
+
+/// What opens a machine's vault at every start after its installation.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum By<'a> {
+    /// Its TPM, by the seal the installation made: nothing handed.
+    Tpm,
+    /// The credential `atomos.vault`, from such a file.
     Credential(&'a Path),
     /// Typed on its serial line each time it asks.
     Typed(&'a SecretBox<str>),
-    /// The credential `atomos.test.setup`, from such a file, which the
-    /// stand-in for atomos Setup seals to the TPM at the first start, and
-    /// then starts the machine again (decision 0258): that one reboot is let
-    /// through, in place.
-    Sealed(&'a Path),
 }
 
 /// What systemd's console agent says each time it asks for a password: the
@@ -298,8 +311,8 @@ impl Typing {
     /// Where `vault` is typed at the machine's console, the passphrase typed
     /// on its serial line's `socket`: nothing otherwise.
     fn at(vault: Option<Opened<'_>>, socket: Option<PathBuf>) -> Option<Self> {
-        match (vault, socket) {
-            (Some(Opened::Typed(line)), Some(socket)) => Some(Self {
+        match (vault.map(|vault| vault.by), socket) {
+            (Some(By::Typed(line)), Some(socket)) => Some(Self {
                 socket,
                 stream: None,
                 line: SecretBox::new(Box::from(line.expose_secret())),
@@ -360,7 +373,8 @@ pub(crate) struct Running {
     /// The clock it keeps, which what is waited for is waited for by.
     clock: Clock,
     /// Whether a reboot it asks for still starts it again in place: until
-    /// the start after the stand-in for atomos Setup's ([`Opened::Sealed`]).
+    /// the start after the stand-in for atomos Setup's
+    /// ([`Opened::installed`]).
     sealing: bool,
     /// Where in what it said each reboot or stop the test ordered began,
     /// and where the order ended -- none while it stands: a reboot it asks
@@ -374,6 +388,13 @@ pub(crate) struct Running {
 }
 
 impl Machine<'_> {
+    /// Whether its vault is sealed to its TPM at its first start, which the
+    /// stand-in for atomos Setup ends by starting it again
+    /// ([`Opened::installed`]).
+    fn sealed(&self) -> bool {
+        matches!(self.vault, Some(Opened { by: By::Tpm, .. }))
+    }
+
     /// Its hypervisor's socket, its files in `at`: what a disturbance asks
     /// it on, and the harness its clock where the world keeps that.
     pub(crate) fn monitor_in(&self, at: &Path) -> PathBuf {
@@ -438,8 +459,8 @@ impl Machine<'_> {
             typing: Typing::at(self.vault, socket),
             asked,
             clock: self.clock,
-            sealing: matches!(self.vault, Some(Opened::Sealed(_))),
-            ordered: std::cell::RefCell::new(if matches!(self.vault, Some(Opened::Sealed(_))) {
+            sealing: self.sealed(),
+            ordered: std::cell::RefCell::new(if self.sealed() {
                 vec![(0, None)]
             } else {
                 Vec::new()
@@ -483,8 +504,11 @@ impl Machine<'_> {
         let file = |kind: &str| at.join(format!("{}.{kind}", self.name));
         let log = file("serial.log");
         let mut credentials: Vec<Credential> = Vec::new();
-        if let Some(Opened::Credential(file) | Opened::Sealed(file)) = self.vault {
-            credentials.push(Credential::File(file.to_owned()));
+        if let Some(vault) = self.vault {
+            credentials.push(Credential::File(vault.installed.to_owned()));
+            if let By::Credential(file) = vault.by {
+                credentials.push(Credential::File(file.to_owned()));
+            }
         }
         credentials.extend(self.credentials.iter().cloned().map(Credential::File));
         let disk = |file: &Path, format, written, boot_order| Disk {
@@ -525,7 +549,7 @@ impl Machine<'_> {
             identity: Identity::Virtual,
             // Until the start after the stand-in for atomos Setup's, where
             // the test stands in for it: then as every other machine's.
-            reboot: if matches!(self.vault, Some(Opened::Sealed(_))) {
+            reboot: if self.sealed() {
                 Reboot::Restarts
             } else {
                 Reboot::Ends
@@ -535,13 +559,13 @@ impl Machine<'_> {
             directory: directory.to_owned(),
             variables: variables.to_owned(),
             tpm: Some(tpm.clone()),
-            serial: match self.vault {
-                Some(Opened::Typed(_)) => Serial::Socket {
+            serial: match self.vault.map(|vault| vault.by) {
+                Some(By::Typed(_)) => Serial::Socket {
                     socket: file("serial.sock"),
                     log,
                     listens: true,
                 },
-                Some(Opened::Credential(_) | Opened::Sealed(_)) | None => Serial::Logged { log },
+                Some(By::Credential(_) | By::Tpm) | None => Serial::Logged { log },
             },
             // Its hypervisor, which a disturbance asks (Q-187): its cables,
             // its reset button, what a reboot does.
@@ -1020,7 +1044,7 @@ pub(crate) fn past_their_sealing_starts(mut running: Vec<Running>) -> Result<Vec
 /// Whether `said` shows a start after the stand-in for atomos Setup sealed
 /// the vault: `atomos-init` speaking after its line.
 pub(crate) fn started_again_after_sealing(said: &str) -> bool {
-    said.find(atomos_test_image::fitting::SETUP_SEALED)
+    said.find(atomos_test_image::fitting::SETUP_INSTALLED)
         .is_some_and(|at| said[at..].contains("atomos-init: "))
 }
 
@@ -1244,7 +1268,7 @@ pub(super) mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        ASKED, Asked, Emulator, Lines, Machine, Opened, READ_AFTER, Running, Typing, Watched,
+        ASKED, Asked, By, Emulator, Lines, Machine, Opened, READ_AFTER, Running, Typing, Watched,
         said_last,
     };
 
@@ -1826,7 +1850,7 @@ pub(super) mod tests {
     fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_way() {
         use std::io::{BufRead as _, BufReader, Write as _};
 
-        use atomos_test_image::fitting::SETUP_SEALED;
+        use atomos_test_image::fitting::SETUP_INSTALLED;
 
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let run = deep_run(&temporary);
@@ -1834,7 +1858,7 @@ pub(super) mod tests {
         // Its first start, the seal made: nothing asked of its hypervisor yet.
         std::fs::write(
             &serial,
-            format!("atomos-init: the machine ID is 0123\n{SETUP_SEALED}\n"),
+            format!("atomos-init: the machine ID is 0123\n{SETUP_INSTALLED}\n"),
         )
         .expect("written");
         let mut running = running_on_a_stand_in(&run, serial.clone());
@@ -1842,10 +1866,10 @@ pub(super) mod tests {
         running.qmp = run.join("gw.qmp.sock");
         let said = running
             .until("its line", Timeout::Answer.duration(), |said| {
-                said.contains(SETUP_SEALED)
+                said.contains(SETUP_INSTALLED)
             })
             .expect("said");
-        assert!(said.contains(SETUP_SEALED));
+        assert!(said.contains(SETUP_INSTALLED));
         assert!(running.sealing, "still to start again");
         // The start after it: told over QMP that a reboot ends it again, once.
         let listener = std::os::unix::net::UnixListener::bind(
@@ -1871,7 +1895,7 @@ pub(super) mod tests {
         std::fs::write(
             &serial,
             format!(
-                "{BOOTED}atomos-init: the machine ID is 0123\n{SETUP_SEALED}\nBdsDxe: loading\n\
+                "{BOOTED}atomos-init: the machine ID is 0123\n{SETUP_INSTALLED}\nBdsDxe: loading\n\
                  {BOOTED}atomos-init: the machine ID is 0123\nTESTD summary\n"
             ),
         )
@@ -1918,6 +1942,14 @@ pub(super) mod tests {
 
     #[test]
     fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
+        // Opened `by` what the test gives, the stand-in for atomos Setup
+        // handed its credential from a file as well.
+        fn opened(by: By<'_>) -> Opened<'_> {
+            Opened {
+                installed: Path::new("/run/setup.credential"),
+                by,
+            }
+        }
         let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
         let described = |vault, credentials: Vec<PathBuf>| {
             Machine {
@@ -1937,12 +1969,13 @@ pub(super) mod tests {
         // the run's own beside it, the claims left out (Q-187), from a file
         // as well.
         let credited = described(
-            Opened::Credential(Path::new("/run/vault.credential")),
+            opened(By::Credential(Path::new("/run/vault.credential"))),
             vec![PathBuf::from("/run/left-out.credential")],
         );
         assert_eq!(
             credited.credentials,
             [
+                Credential::File(PathBuf::from("/run/setup.credential")),
                 Credential::File(PathBuf::from("/run/vault.credential")),
                 Credential::File(PathBuf::from("/run/left-out.credential"))
             ]
@@ -1954,7 +1987,7 @@ pub(super) mod tests {
             }
         );
         let line = SecretBox::new(Box::from("the run's passphrase"));
-        let typed = described(Opened::Typed(&line), Vec::new());
+        let typed = described(opened(By::Typed(&line)), Vec::new());
         assert_eq!(
             typed.serial,
             Serial::Socket {
@@ -1963,39 +1996,52 @@ pub(super) mod tests {
                 listens: true,
             }
         );
-        assert_eq!(typed.credentials, []);
+        assert_eq!(
+            typed.credentials,
+            [Credential::File(PathBuf::from("/run/setup.credential"))]
+        );
         let told = typed.arguments().expect("told").join(" ");
         assert!(!told.contains("the run's passphrase"), "{told}");
         // A reboot it asks for ends it -- but the one the stand-in for atomos
-        // Setup ends the first start with, where the test stands in for it
-        // (decision 0258), which starts it again in place.
-        assert_eq!(credited.reboot, Reboot::Ends);
-        assert_eq!(typed.reboot, Reboot::Ends);
-        let sealed = described(
-            Opened::Sealed(Path::new("/run/vault.credential")),
-            Vec::new(),
-        );
+        // Setup ends the first start with where the TPM opens its vault
+        // (decision 0258), which starts it again in place; where a
+        // passphrase opens it, the start goes on (D-20261224-0120).
+        let sealed = described(opened(By::Tpm), Vec::new());
         assert_eq!(sealed.reboot, Reboot::Restarts);
+        for machine in [&credited, &typed] {
+            assert_eq!(machine.reboot, Reboot::Ends);
+        }
+        let opened_at_none = Machine {
+            vault: None,
+            ..gateway(&FIRMWARE)
+        }
+        .described(
+            Path::new("/run"),
+            Path::new("/run"),
+            Path::new("/run/gw.vars.fd"),
+            &tpm,
+        );
+        assert_eq!(opened_at_none.reboot, Reboot::Ends);
         // Typed where its console is a socket, and nowhere else.
         let socket = || Some(PathBuf::from("/run/gw.serial.sock"));
-        let typing = super::Typing::at(Some(Opened::Typed(&line)), socket()).expect("typed");
+        let typing = super::Typing::at(Some(opened(By::Typed(&line))), socket()).expect("typed");
         assert_eq!(
             (typing.socket.as_path(), typing.answered, typing.asked),
             (Path::new("/run/gw.serial.sock"), 0, None)
         );
         assert_eq!(typing.line.expose_secret(), "the run's passphrase");
-        assert!(super::Typing::at(Some(Opened::Typed(&line)), None).is_none());
+        assert!(super::Typing::at(Some(opened(By::Typed(&line))), None).is_none());
         let file = Path::new("/run/vault.credential");
         for vault in [
-            Some(Opened::Sealed(file)),
-            Some(Opened::Credential(file)),
+            Some(opened(By::Tpm)),
+            Some(opened(By::Credential(file))),
             None,
         ] {
             assert!(super::Typing::at(vault, socket()).is_none(), "{vault:?}");
         }
         assert_eq!(
             sealed.credentials,
-            [Credential::File(PathBuf::from("/run/vault.credential"))]
+            [Credential::File(PathBuf::from("/run/setup.credential"))]
         );
         assert_eq!(
             sealed.serial,
@@ -2007,13 +2053,13 @@ pub(super) mod tests {
 
     #[test]
     fn the_start_after_the_stand_in_for_setup_is_told_by_atomos_init_speaking_after_its_line() {
-        use atomos_test_image::fitting::SETUP_SEALED;
+        use atomos_test_image::fitting::SETUP_INSTALLED;
 
         use super::started_again_after_sealing;
 
         let first = "atomos-init: the machine ID is 0123\n[  OK  ] Started units\n";
         assert!(!started_again_after_sealing(first));
-        let sealed = format!("{first}{SETUP_SEALED}\n[  OK  ] Reached target reboot.target\n");
+        let sealed = format!("{first}{SETUP_INSTALLED}\n[  OK  ] Reached target reboot.target\n");
         assert!(!started_again_after_sealing(&sealed));
         assert!(started_again_after_sealing(&format!(
             "{sealed}BdsDxe: loading Boot0001\natomos-init: the machine ID is 0123\n"
@@ -2541,11 +2587,15 @@ pub(super) mod tests {
         let name = longest_name();
         let firmware = super::Firmware::enforcing_unread(b"the store".to_vec());
         let line = SecretBox::new(Box::from("its passphrase"));
+        let installed = run.join("setup.credential");
         let machine = Machine {
             name: &name,
             // Its passphrase typed at its console, a line to its daemon and
             // one it reads the world's time on: every socket a machine has.
-            vault: Some(Opened::Typed(&line)),
+            vault: Some(Opened {
+                installed: &installed,
+                by: By::Typed(&line),
+            }),
             lines: Lines {
                 asked: true,
                 timekeeping: Some(run.join("image.qmp.sock")),

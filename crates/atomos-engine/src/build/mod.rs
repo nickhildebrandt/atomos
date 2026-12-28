@@ -1127,6 +1127,7 @@ fn recorded_warnings(said: &[Said]) -> Vec<manifest::Warning> {
             text: said.warning.text.clone(),
             subject: said.warning.subject.clone(),
             acknowledged: said.because.clone(),
+            said_alone: said.warning.said_alone,
         })
         .collect()
 }

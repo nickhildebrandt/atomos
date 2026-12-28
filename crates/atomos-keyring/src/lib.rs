@@ -6,9 +6,11 @@
 //! it gives the units systemd starts (decision 0033) and the table that says
 //! which; the internal CA's intermediate it issues, and the watch over when it
 //! and its root end (Q-201); before any of it, the early key that opens
-//! the datasets the vault itself needs first (Q-399); and the vault's
-//! passphrase as the TPM keeps it, opened by the keyring itself from its
-//! seal on the ESP (decision 0258 as amended 2026-12-23); its configuration,
+//! the datasets the vault itself needs first (Q-399); and the device's own
+//! unlock key as the TPM keeps it, opened by the keyring itself from its
+//! seal on the ESP (decision 0258 as amended 2026-12-23), or as a
+//! passphrase reaches it, wrapped on the ESP under the image's key
+//! (D-20261224-0120); its configuration,
 //! which says the periods it issues and watches by (Q-266); and, where the
 //! vault does not open, the machine running without it (Q-499, roadmap
 //! M7.34).
@@ -58,3 +60,4 @@ pub mod sealed;
 pub mod secrets;
 pub mod state;
 pub mod watch;
+pub mod wrapped;
