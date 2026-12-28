@@ -5,3 +5,4 @@ error[schema-mismatch]: unknown field `domian`, expected one of name, descriptio
   | ^^^^^^
   = help: did you mean `domain`?
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/schema-mismatch.html

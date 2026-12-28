@@ -10,3 +10,4 @@ error[value-refused]: dyndns.address_from: not a URL the address can be asked of
    = found:    the port is no number from 0 to 65535, at byte 13 (the address holds an `@` after it)
    = help: HTTPS, so that nobody between can tell the machine another address; where a password holds a `/`, `?` or `#`, write them %2F, %3F and %23: each ends the authority before its `@`
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html

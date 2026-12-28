@@ -35,7 +35,7 @@ pub use crate::testing::Preview;
 /// The command `cli` names, run, every word said through `output`: the
 /// status `atomos` exits with.
 pub fn run(cli: &Cli, output: &Output) -> ExitCode {
-    match begun(cli, output).and_then(|()| dispatched(cli, output)) {
+    let code = match begun(cli, output).and_then(|()| dispatched(cli, output)) {
         Ok(code) => code,
         Err(error) => {
             // The chain is the message. Each layer added the context it had,
@@ -46,7 +46,11 @@ pub fn run(cli: &Cli, output: &Output) -> ExitCode {
             reading::failed(output, &error);
             ExitCode::FAILURE
         }
-    }
+    };
+    // Then, once, how to read on about every finding it said (roadmap
+    // M14.8): its identifiers, and where each one's page is.
+    output.read_on();
+    code
 }
 
 /// The status atomos exits with before its words are read, where it is

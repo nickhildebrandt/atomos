@@ -10367,8 +10367,13 @@ stands.)*
 
 - A warning is raised through the catalogue alone, never as a line printed
   where it happens: its identifier, kind, text, why it warns and what to
-  do about it are one entry, with a page under `docs/warnings/`
-  (C-WARNINGS-1).
+  do about it are one entry (C-WARNINGS-1). Its page is written from the
+  entry by one writer, `atomos_catalogue::page`, never by hand, in four
+  sections -- what it says, why it matters, an example, what to do -- and
+  read in two places: `docs/warnings/<id>.md` and the manual's
+  `reference/warnings/<id>.html`, which a finding said names (roadmap
+  M14.8). An identifier is never reused: one no longer raised keeps its
+  page, which says why.
 - Every entry has one of four kinds ([decision
   0154](docs/decisions/0154-one-taxonomy-of-findings.md)): *held until
   acknowledged* (about the configuration's described state), *operational*
@@ -10402,8 +10407,8 @@ stands.)*
   code, and the crate's own test holds the row to naming it; a row
   nothing reads is not kept, and comes in with the block that reads it
   (REQ-OBSERVE-390). Its pages under
-  [`docs/warnings/runtime/`](docs/warnings/runtime/README.md) are generated
-  from it. As Kea checks its messages, every runtime entry and every
+  [`docs/warnings/runtime/`](docs/warnings/runtime/README.md) are written
+  from it by the same writer. As Kea checks its messages, every runtime entry and every
   message of the journal -- read from each program's file of
   `crates/atomos-journal/src/message/`, its one `messages! { .. }` -- is
   raised at exactly one place, the entry's evaluator, the message's say;
@@ -10420,12 +10425,13 @@ stands.)*
   2026-12-29).
 
 **Enforcement:** a `Warning` is made from a catalogue entry or not at all
-(`crates/atomos-config/src/warnings.rs`, decisions
+(`crates/atomos-config/src/warnings/`, decisions
 [0042](docs/decisions/0042-the-warnings-catalogue.md) and
-[0154](docs/decisions/0154-one-taxonomy-of-findings.md)); the `docs` stage fails on
-an entry without its page in [`docs/warnings/`](docs/warnings/README.md), a page
-without its entry, and an entry nothing raises; the `lint` stage, which reads
-every Rust file's tokens once, on a runtime entry or a journal's message
+[0154](docs/decisions/0154-one-taxonomy-of-findings.md)); the `docs` stage
+fails on an entry nothing raises, and the pages of
+[`docs/warnings/`](docs/warnings/README.md) are held to their entries by the
+test that writes them, a page of no entry among them; the `lint` stage, which
+reads every Rust file's tokens once, on a runtime entry or a journal's message
 raised at no place or at two, without exception (C-WARNINGS-2). An entry a
 crate beneath the configuration raises by reference -- a fitness rule of
 `atomos-hardware` names the `&'static Entry` its finding is, its kind the
@@ -10437,7 +10443,7 @@ in tests too: the `clippy` stage, of the feature and release tiers, fails on it,
 and the commit tier does not see it. An error has its identifier as a
 warning does: a refusal is an entry of the same catalogue, of the kind
 *refused*, said as `error[<id>]` at its line
-([the findings' catalogue](docs/warnings/README.md#four-kinds),
+([the findings' catalogue](docs/findings.md#four-kinds),
 `atomos-catalogue`).
 
 ## §6b The command line speaks one way

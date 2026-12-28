@@ -154,7 +154,7 @@ pub fn catalogue<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> Result<Str
 /// finding a command raises, whose page says it.
 #[must_use]
 pub fn meaning(entry: &Entry) -> Option<&'static str> {
-    match (entry.logged, entry.check) {
+    match (entry.logged(), entry.check()) {
         (Some(logged), _) => Some(logged.explanation),
         (None, Some(check)) => Some(check.explanation),
         (None, None) => None,
@@ -168,7 +168,7 @@ pub fn meaning(entry: &Entry) -> Option<&'static str> {
 /// entry with neither.
 #[must_use]
 pub fn remedies(entry: &Entry) -> Vec<String> {
-    match (entry.logged, entry.check) {
+    match (entry.logged(), entry.check()) {
         (Some(logged), _) => vec![logged.remedy.to_owned()],
         (None, Some(check)) => check
             .rule
@@ -225,7 +225,7 @@ pub fn stanza(entry: &Entry) -> Result<Option<String>, Unsayable> {
         sayable(entry, "title", entry.title)?
     );
     let _ = writeln!(text, "{}", sayable(entry, "meaning", meaning)?);
-    if let Some(finding) = entry.logged.and_then(|logged| logged.finding) {
+    if let Some(finding) = entry.logged().and_then(|logged| logged.finding) {
         let finding = sayable(entry, "finding", finding)?;
         let _ = write!(
             text,
@@ -271,13 +271,12 @@ mod tests {
         subject: None,
         title: "Entries left out for their number",
         impact: None,
-        check: None,
-        message_id: Some(MessageId::new(0xfdac_e22a_75b8_4508_b6bb_5001_fb22_5e10)),
-        logged: Some(&Logged {
+        explanation: crate::Explanation::Logged(&Logged {
             explanation: "One line said more than it may.",
             remedy: "Read the line's entries before.",
             finding: None,
         }),
+        message_id: Some(MessageId::new(0xfdac_e22a_75b8_4508_b6bb_5001_fb22_5e10)),
     };
 
     static NAMING: Entry = Entry {
@@ -288,13 +287,12 @@ mod tests {
         subject: None,
         title: "A pool's member is an external disk",
         impact: None,
-        check: None,
-        message_id: Some(MessageId::new(1)),
-        logged: Some(&Logged {
+        explanation: crate::Explanation::Logged(&Logged {
             explanation: "It is.",
             remedy: "Move it.",
             finding: Some("pool-on-external-disks"),
         }),
+        message_id: Some(MessageId::new(1)),
     };
 
     /// Verifies: decision 0028 (a command printed whole). Technique:
@@ -414,14 +412,13 @@ mod tests {
             subject: TEMPERATURE_HIGH.subject,
             title: TEMPERATURE_HIGH.title,
             impact: TEMPERATURE_HIGH.impact,
-            check: TEMPERATURE_HIGH.check,
+            explanation: TEMPERATURE_HIGH.explanation,
             message_id,
-            logged: None,
         };
         let check = of(Some(MessageId::new(2)));
         let unidentified = of(None);
         let said = stanza(&check).ok().flatten().unwrap_or_default();
-        let rule = check.check.expect("the temperature's entry is a check");
+        let rule = check.check().expect("the temperature's entry is a check");
         assert!(said.starts_with(
             "\n-- 00000000000000000000000000000002\nSubject: A part of the machine is too hot\n"
         ));
@@ -494,13 +491,12 @@ mod tests {
             subject: None,
             title: leak(title),
             impact: None,
-            check: None,
-            message_id: identified.then(|| MessageId::new(u128::try_from(index).unwrap_or(0) + 1)),
-            logged: Some(Box::leak(Box::new(Logged {
+            explanation: crate::Explanation::Logged(Box::leak(Box::new(Logged {
                 explanation: leak(explanation),
                 remedy: leak(remedy),
                 finding: finding.map(leak),
             }))),
+            message_id: identified.then(|| MessageId::new(u128::try_from(index).unwrap_or(0) + 1)),
         }))
     }
 
@@ -565,7 +561,7 @@ mod tests {
                 .map(|(index, (identified, texts))| drawn(index, identified, texts))
                 .collect();
             let refused = entries.iter().find_map(|entry| {
-                let logged = entry.logged?;
+                let logged = entry.logged()?;
                 let parts = [
                     ("title", Some(entry.title)),
                     ("meaning", Some(logged.explanation)),
@@ -594,7 +590,7 @@ mod tests {
                     let written = entry.message_id.map(|id| id.to_string());
                     prop_assert_eq!(Some(id.clone()), written);
                     prop_assert_eq!(subject.as_str(), entry.title);
-                    let logged = entry.logged.map(|logged| (logged.explanation, logged.remedy));
+                    let logged = entry.logged().map(|logged| (logged.explanation, logged.remedy));
                     let says = logged.is_some_and(|(explanation, remedy)| {
                         said.contains(explanation) && said.contains(remedy)
                     });
