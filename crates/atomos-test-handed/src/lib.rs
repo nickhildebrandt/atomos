@@ -5,8 +5,10 @@
 //! and the rest -- each packed by Zstandard where the test writes it
 //! (`atomos_test_image::handed::written`, on the host), and unpacked where
 //! the machine reads it ([`unpacked`]): the name of the packed file and the
-//! bound of what it unpacks to are this module's, so that both sides read
-//! them from one place.
+//! bound of what it unpacks to are this crate's, so that both sides read
+//! them from one place -- a leaf apart from `atomos-test-world`, whose
+//! line formats the CI's driver reads, so that the driver links no
+//! decoder for them.
 //!
 //! **Why packed.** Linux reads a file of the firmware configuration a page
 //! a `read` (kernfs), and for each read selects the file again and skips
@@ -32,6 +34,18 @@
 //! build's record does not keep it (`atomos_test_image::LINKS`). The
 //! decoder's bzip2 is a feature nobody here asks for: the test daemon links
 //! no libbz2.
+//!
+//! ```
+//! use atomos_test_handed::{Unhanded, packed_name, unpacked};
+//!
+//! assert_eq!(packed_name("claims"), "claims.zst");
+//! assert!(matches!(
+//!     unpacked("claims", b"no Zstandard frame"),
+//!     Err(Unhanded::Unpackable { .. })
+//! ));
+//! ```
+
+#![forbid(unsafe_code)]
 
 use atomos_archive_decoder::{Bounds, Zstd};
 

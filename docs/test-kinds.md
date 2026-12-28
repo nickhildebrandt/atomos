@@ -198,6 +198,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | yes | yes |
 | atomos-template | yes | yes | yes | yes |
+| atomos-test-handed | yes | no -- one function over bytes, held by its unit tests and by the test image's round trip of what the host packs | no -- its input is bounded by its decoder, whose own property tests and fuzz targets hold every frame | no -- no target under fuzz/targets/ names its library; the decoder's targets fuzz the Zstandard frames it reads |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-image-names | yes | no -- seven constants, held by its unit tests and by the tests of each side that writes or reads them: the test fitting's, the identity module's, atomos-init's and the daemon's | no -- reads nothing | no -- reads nothing |
 | atomos-test-image | yes | yes | yes | no -- it parses nothing of its own: the UKI it is handed is read by atomos-image's reader (`read_image`), and the world's lines by atomos-test-world's (`read_world`) |

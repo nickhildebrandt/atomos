@@ -257,6 +257,9 @@ atomos-settings = { workspace = true }
 atomos-syscall = { workspace = true }
 # And beneath it the process's own calls.
 atomos-syscall-process = { workspace = true }
+# What a test hands a machine packed, by the name the prober unpacks it
+# under (`testing::handing`).
+atomos-test-handed = { workspace = true }
 # The image a test boots, made from the image that ships with the test
 # fitting declared once (Q-184).
 atomos-test-image = { workspace = true }

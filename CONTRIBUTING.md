@@ -1809,6 +1809,7 @@ can test.
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-test-handed` | What a test hands a machine through QEMU's firmware configuration, packed by Zstandard: the packed file's name, the bounds of what it unpacks to, and its unpacking by the workspace's one bounded decoder, for the test's host and the machine's test daemon alike |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
@@ -3144,6 +3145,11 @@ inherited from the workspace, each by the crate it is:
   line takes a kept version and a test's run away whole by it, and `cargo
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
   41) that no crate both may reach held (§5d rule 28).
+- `atomos-test-handed` depends on `atomos-archive-decoder` alone, the
+  one bounded decoder, by which the test daemon unpacks what the test
+  hands it; the host's side packs with `atomos-archive-encoder` in
+  `atomos-test-image`. A leaf of its own, apart from `atomos-test-world`,
+  so that the line formats the CI's driver reads bring it no decoder.
 - `atomos-error`, `atomos-mounts` and `atomos-test-world` depend on nothing
   of this project, and `atomos-journal` on `atomos-error` and on
   `atomos-syscall` alone, whose socket call sends systemd's notification

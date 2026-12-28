@@ -3,7 +3,7 @@
 //! The files a test hands a machine through QEMU's firmware configuration,
 //! written on the host: each text kept whole for whoever reads the run, and
 //! packed by Zstandard beside it as what QEMU hands -- the machine unpacks
-//! it ([`atomos_test_world::handed`], which says why it is packed, its name
+//! it ([`atomos_test_handed`], which says why it is packed, its name
 //! and its bound). Packed as the image's squashfs packs a block
 //! ([`atomos_image::squashfs::Zstd`]): in one call with the size known, so
 //! that a frame's window is no larger than its text, by the libzstd `atomos`
@@ -14,7 +14,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_image::squashfs::{Compressor, Zstd};
-use atomos_test_world::handed::{MOST, packed_name};
+use atomos_test_handed::{MOST, packed_name};
 
 /// A text that could not be handed.
 #[derive(Debug, thiserror::Error)]
@@ -111,7 +111,7 @@ mod tests {
     use std::fmt::Write as _;
     use std::os::unix::fs::PermissionsExt as _;
 
-    use atomos_test_world::handed::{MOST, packed_name, unpacked};
+    use atomos_test_handed::{MOST, packed_name, unpacked};
 
     use super::{Unhandable, packed_by, written};
 

@@ -40,6 +40,9 @@ atomos-program-manifest = { workspace = true }
 # A tunnel's profile with the test's own device let in, as the writer of
 # every profile writes a peer's group (Q-251).
 atomos-settings = { workspace = true }
+# What a test image hands the prober packed, by the name and within the
+# bound the prober unpacks it by.
+atomos-test-handed = { workspace = true }
 # A field escaped as the line the prober reads it in: the WLANs a test
 # image hands it; and the slice a test's own units run in, which the daemon
 # reads (§5d rule 28).
