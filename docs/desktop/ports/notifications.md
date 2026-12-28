@@ -12,13 +12,14 @@ banners and the list that show what it holds are the desktop shell's
 
 | Upstream | Here |
 |---|---|
-| `FdoNotificationDaemon` (`Notify`, `CloseNotification`, `GetCapabilities`, `GetServerInformation`, the two signals) | `service.rs`, the `org.freedesktop.Notifications` arms |
+| `FdoNotificationDaemon` (`Notify`, `CloseNotification`, `GetCapabilities`, `GetServerInformation`, `NotificationClosed`, `ActionInvoked`) | `service.rs`, the `org.freedesktop.Notifications` arms |
 | `GtkNotificationDaemon` (`AddNotification`, `RemoveNotification`), `GtkNotificationDaemonNotification` | `service.rs`, the `org.gtk.Notifications` arms |
-| `GtkNotificationDaemonAppSource.activateAction` / `open` | `service.rs`, `announced`: `org.freedesktop.Application.ActivateAction` and `Activate`, sent without a reply asked |
+| `GtkNotificationDaemonAppSource.activateAction` / `open` | `service.rs`, `announced`: `org.freedesktop.Application.ActivateAction` and `Activate`, sent without a reply asked, the activation token the shell handed in their platform data |
+| `FdoNotificationDaemon._emitActivationToken`, which asks Mutter for a token in the shell's own process | `service.rs`, `announced`: `ActivationToken` with the token the shell asked the compositor for and handed with `Invoke` |
 | `MessageTray.Source`'s list, its count, `NotificationClosedReason` | `store.rs` |
 | the body's markup, which St parses as Pango markup | `markup.rs`: reduced to `b`, `i`, `u`, the specification's set, before it is kept |
 | GNOME keeps nothing across a restart of gnome-shell; `org.gnome.desktop.notifications` holds the switches | `record.rs`: the store on disk, written whole and renamed |
-| -- | `de.ts13.atomos.Notifications1`, the desktop shell's own interface: `List`, `State`, `Dismiss`, `BannerDone`, `Invoke`, `SetDoNotDisturb`, `MarkRead`, and the signals `Added`, `Removed`, `StateChanged`, answered and sent to the owner of `de.ts13.atomos.DesktopShell` alone |
+| -- | `de.ts13.atomos.Notifications1`, the desktop shell's own interface: `List`, `State`, `Dismiss`, `BannerDone`, `Invoke(u id, s action, s activation_token)`, `SetDoNotDisturb`, `MarkRead`, and the signals `Added`, `Removed`, `StateChanged`, answered and sent to the owner of `de.ts13.atomos.DesktopShell` alone |
 | upstream's in-process `Main.messageTray`, which no other process reaches | `service.rs`, and `main.rs` with atomos-dbus's follower of a name's owner (`atomos_dbus::owner::Followed`): the desktop shell's connection is the owner of `de.ts13.atomos.DesktopShell`, asked of the bus at the start and followed by its `NameOwnerChanged` |
 | -- | `pacing.rs`: when the record is written, at most once a second |
 
@@ -37,8 +38,32 @@ banners and the list that show what it holds are the desktop shell's
   and the same application's: upstream replaces any number it holds, so
   one app could overwrite another's.
 - `CloseNotification` closes the caller's own notifications alone, for the
-  same reason. `NotificationClosed` and `ActionInvoked` go to the sender
-  alone, as upstream's `emitSignalToDestination`.
+  same reason. `NotificationClosed`, `ActivationToken` and `ActionInvoked`
+  go to the sender alone, as upstream's `emitSignalToDestination`.
+- **The activation token** (1.2's `ActivationToken(UINT32 id, STRING
+  activation_token)`): a window takes the focus only for an act of the
+  person's that the compositor vouches for with an xdg-activation token
+  (decision 0116). The person acts in the desktop shell's banner or list,
+  and the daemon is no Wayland client, so the desktop shell asks the
+  compositor for a token for the notification's app as the person
+  presses, and hands it with `Invoke(id, action, activation_token)`, an
+  empty string where it has none (uiportshell4's token step, under
+  "Waiting for"). The compositor grants the desktop shell's components a
+  token whenever they ask, so that a token stands for the person's press
+  is the desktop shell's to keep; the daemon's is to send none but the one
+  the desktop shell handed for the act it invokes. It makes and keeps no token, and its `Debug` never
+  prints one: it sends `ActivationToken` with the token it was handed
+  right before `ActionInvoked`, as the specification orders, to the
+  sender alone; for a GLib notification, restored from disk or not, the
+  token goes into the platform data of `ActivateAction` or `Activate`,
+  under `activation-token` and `desktop-startup-id`, as GIO writes both
+  (decision 0238). No token goes without an `ActionInvoked` or an
+  application's activation: not for a notification of the
+  specification's opened that has no default action, asked for an action
+  it does not have or restored from disk, not for one dismissed, closed
+  or whose banner is gone, nor where the desktop shell handed none.
+  Upstream's shell is the daemon too and asks Mutter for a token in its
+  own process at every action.
 - `AddNotification` replaces, and `RemoveNotification` removes, only a
   notification the same connection added, as `Notify` and
   `CloseNotification` do: another connection's `AddNotification` with the
@@ -155,8 +180,9 @@ byte now writes five at the most.
 
 ## Tests
 
-- `store.rs`: 13 tests and two property tests (the bounds hold whatever
-  the calls; bounding twice is bounding once).
+- `store.rs`: 14 tests and two property tests (the bounds hold whatever
+  the calls; bounding twice is bounding once); an activation token none
+  where empty, kept whole and never printed.
 - `markup.rs`: 10 tests and two property tests (the result is well formed,
   reduced once and five times its input at the most; a body bounded once
   is bounded already, within its bound).
@@ -165,13 +191,22 @@ byte now writes five at the most.
   store of the longest fields fits a record.
 - `pacing.rs`: 5 tests and a property test (writes a second apart, no
   change waiting longer; a failed write tried again; a turn bounded).
-- `tests/service.rs`: 15 tests, each interface's methods and signals,
-  every refusal, the desktop shell's interface refused to every other connection,
-  its signals to its owner alone, its owner followed by the bus's word
-  alone, a GLib notification replaced and removed by its own sender alone
-  and by its names past their bound, and a restored notification
-  belonging to no sender.
-- `tests/program.rs`: 12 tests on a bus of the test's own, atomos's broker
+- `tests/service.rs`: 21 tests and a property test, each interface's
+  methods and signals, every refusal, the desktop shell's interface refused
+  to every other connection, its signals to its owner alone, its owner
+  followed by the bus's word alone, a GLib notification replaced and
+  removed by its own sender alone and by its names past their bound, a
+  restored notification belonging to no sender, and the activation token:
+  the specification's signal, to the sender alone right before its
+  action, none without an action or a token, a GLib application's
+  platform data, and any token carried unchanged (the property test).
+- `tests/activation.rs`: 2 pair tests on `atomos-wayland`'s reference
+  compositor, the desktop shell and the app its clients over socket pairs: the
+  token the desktop shell asked for the person's press, carried through
+  the daemon, gives the app's window the keyboard; an action the desktop
+  shell then invokes without a token hands the app none, not even the
+  earlier one, and the keyboard stays where the person left it.
+- `tests/program.rs`: 14 tests on a bus of the test's own, atomos's broker
   (Debian's `dbus-daemon` until 2026-12-22): serving,
   keeping across a restart, a burst written whole without a stop,
   `SIGTERM` right after a burst losing nothing, a flood of calls stopped a
@@ -180,7 +215,8 @@ byte now writes five at the most.
   and its change of hands followed, a record it cannot read, one it cannot
   write said once and written when the disk is back, and tried once more
   as it stops, a name owned by another, no bus and no state, `--version`,
-  and what it links.
+  what it links, and the activation token on the wire: the sender hears
+  it right before the action, a bystander nothing.
 - The fuzz target `read_notification_record`: the record, the markup and
   its bound.
 
@@ -216,3 +252,8 @@ byte now writes five at the most.
   (`org.freedesktop.Notifications.service`) and its place in the bundle.
 - The desktop shell's banner and list (R21.2's second point), Settings' per-app
   switches and the lock screen's count.
+- uiportshell4's token step: the desktop shell asks the compositor for an
+  activation token on the person's press of a banner or a list row alone,
+  for the notification's app, and hands it with `Invoke`; an `Invoke` that
+  no press made carries none; both held by breakers there. Until then no
+  caller hands a token, and the click brings no window forward.

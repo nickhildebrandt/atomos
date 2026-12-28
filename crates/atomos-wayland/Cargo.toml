@@ -90,7 +90,9 @@ xkbcommon = { workspace = true }
 
 [features]
 # The reference server and the wire driver the fuzz targets drive the
-# protocols with (`harness`): off in every program.
+# protocols with, and the compositor another crate's pair test runs its
+# clients against -- atomos-notifications' activation token (`harness`):
+# off in every program.
 harness = []
 
 [lints]
