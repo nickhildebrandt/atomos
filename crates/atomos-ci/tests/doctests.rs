@@ -108,6 +108,7 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
                 deadline::of_job(job.stage, "feature", &[], &deadline::Work::default())
             },
             opening: &atomos_ci::evidence::Opening::of(&planned, "-", None),
+            repeat_via: None,
         },
     )
     .expect("run")

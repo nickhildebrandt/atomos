@@ -183,6 +183,7 @@ fn held(
             keep_going,
             deadline,
             opening: &atomos_ci::evidence::Opening::of(&plan, "-", None),
+            repeat_via: None,
         },
     )
 }
@@ -844,6 +845,22 @@ fn verdict_over(log: &str) -> atomos_ci::verdict::Verdict {
     })
 }
 
+/// The tests whose failure fails the job `verdict` judged, each with how it
+/// is repeated -- of a run no longer there, by no command: what a reader of
+/// a red names them by is all these tests read.
+fn failures_judged(
+    verdict: &atomos_ci::verdict::Verdict,
+) -> Vec<atomos_ci::verdict::program::Failed> {
+    verdict.failed(&atomos_ci::verdict::rerun::Repeater::new(
+        atomos_ci::verdict::rerun::Repeating {
+            run: Path::new("/nonexistent/ci/1-2"),
+            root: Path::new("/nonexistent"),
+            job: "affected/legacy",
+            via: None,
+        },
+    ))
+}
+
 /// Verifies: REQ-CI-6115, REQ-CI-653. Technique: scenario -- the fixture's
 /// `affected` stage failing its test `closes`, run in a child of the test's
 /// own as a job's test program runs, its standard streams read as the
@@ -900,8 +917,7 @@ fn a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass() {
     // The fixture's red, the test's to read.
     assert!(kept.contains("test closes ... FAILED\n"), "{kept}");
     let fixture = verdict_over(&kept);
-    let failed: Vec<(Option<String>, String, Option<String>)> = fixture
-        .failed()
+    let failed: Vec<(Option<String>, String, Option<String>)> = failures_judged(&fixture)
         .into_iter()
         .map(|failed| (failed.krate, failed.program, failed.test))
         .collect();
@@ -925,6 +941,6 @@ fn a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass() {
     assert!(read.failed.is_empty(), "{log}");
     assert!(read.findings.is_empty(), "{log}");
     let job = verdict_over(&log);
-    assert!(job.failed().is_empty(), "{log}");
+    assert!(failures_judged(&job).is_empty(), "{log}");
     assert!(!job.found, "{log}");
 }
