@@ -2205,7 +2205,7 @@ mod tests {
         };
         let said = std::cell::RefCell::new(Vec::<String>::new());
         let say = |line: &str| said.borrow_mut().push(line.to_owned());
-        let (held, failed) = crate::round(
+        let (held, failed) = crate::program::round(
             &claims,
             (&[], "", false),
             (&Moved::new(), &crate::taken::Watch::own_hardware()),
