@@ -540,7 +540,7 @@ mod tests {
         let a4 = Jws::read(A4.as_bytes()).expect("the appendix's JWS");
         assert_eq!(a4.compact(), A4);
         assert_eq!(a4.signature_bytes().map(|bytes| bytes.len()), Ok(132));
-        assert_eq!(a4.header(), Err(Error::Algorithm("ES512".to_owned())));
+        assert_eq!(a4.header(), Err(Error::Algorithm));
         assert!(!a4.verified_by(&a3()));
     }
 
@@ -615,7 +615,7 @@ mod tests {
         for (text, refusal) in [
             (
                 r#"{"alg":"none"}"#.to_owned(),
-                Error::Algorithm("none".to_owned()),
+                Error::Algorithm,
             ),
             (
                 r#"{"alg":"ES256","crit":["b64"]}"#.to_owned(),
@@ -623,7 +623,7 @@ mod tests {
             ),
             (
                 r#"{"alg":"ES256","jwk":{"kty":"RSA"}}"#.to_owned(),
-                Error::Key(Unusable::Type("RSA".to_owned())),
+                Error::Key(Unusable::Type),
             ),
             (
                 r#"{"alg":"ES256","jwk":{"kty":"EC"}}"#.to_owned(),
