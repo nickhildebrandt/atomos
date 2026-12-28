@@ -62,6 +62,26 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// What the steps read beside the configuration, as the digest of each
+    /// thing a step reads by its name and what it contains (`aux`), step
+    /// after step: the files of the configuration's own that its build
+    /// takes besides its text -- never the steps' own forms, which hold the
+    /// key material bound into them, nor the modules' epochs, which are
+    /// atomos's (roadmap M9.78, the review of 2026-12-24).
+    #[must_use]
+    pub fn read_beside(&self, aux: &Auxiliary) -> [u8; 32] {
+        let mut read = Framed::new("atomos read beside the configuration");
+        for planned in &self.steps {
+            let mut needs: Vec<&Need> = planned.step.needs.iter().collect();
+            needs.sort_by(|a, b| a.name.cmp(&b.name));
+            for need in needs {
+                let digest = aux.digest(need).unwrap_or_default();
+                read.field(need.name.as_bytes()).field(&digest);
+            }
+        }
+        read.finish()
+    }
+
     /// How many steps there are.
     #[must_use]
     pub fn len(&self) -> usize {

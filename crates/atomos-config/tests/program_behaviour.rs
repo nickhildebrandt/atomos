@@ -1120,6 +1120,30 @@ fn the_catalogue_reads_the_lock_s_state_as_the_engine_wrote_it() {
     assert!(said.success, "the generator refused: {}", said.error);
     assert_eq!(said.table.trim(), archive);
     let directory = scratch();
+    // A release file's moment, the fourth field the lock list holds it by,
+    // is no part of the state (review of 2026-12-24, finding 3): the lock's
+    // lines are read with it, and the state made without it.
+    let moved = directory.path().join("moved.lock");
+    let released: Vec<String> = text
+        .lines()
+        .map(
+            |line| match line.split(' ').collect::<Vec<_>>().as_slice() {
+                ["release", url, date, _] => format!("release {url} {date} 4102444800"),
+                _ => line.to_owned(),
+            },
+        )
+        .collect();
+    assert!(
+        released.iter().any(|line| line.ends_with(" 4102444800")),
+        "the lock holds release files at a moment"
+    );
+    std::fs::write(&moved, released.join("\n") + "\n").expect("written");
+    let said = answered(
+        &[OsStr::new("state"), OsStr::new("--lock"), moved.as_os_str()],
+        "",
+    );
+    assert!(said.success, "the generator refused: {}", said.error);
+    assert_eq!(said.table.trim(), archive);
     let mutated = directory.path().join("packages.lock");
     std::fs::write(&mutated, text.replacen(archive, &"0".repeat(64), 1)).expect("written");
     let said = answered(

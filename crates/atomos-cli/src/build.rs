@@ -14,6 +14,7 @@ use std::sync::{Mutex, PoisonError};
 use anyhow::{Context as _, Error};
 use atomos_cache::usage::Reference;
 use atomos_config::warnings::{self, Said, Warning};
+use atomos_engine::lock::Kind;
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
 use atomos_output::timeline::Timed;
@@ -311,6 +312,54 @@ fn signing(kept_in: &Path, display: &str) -> Result<Signing, Error> {
         .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
     let policy = material::pcr_policy_key(kept_in).with_context(|| display.to_owned())?;
     Ok(Signing { db, policy })
+}
+
+/// The image's own inputs as this build takes them, each by its kind and
+/// its SHA-256 ([`crate::lock`]): its configuration as it is assembled,
+/// in its canonical form; the public halves of the keys it is signed with,
+/// of the key material it carries and of the SSH host authority and
+/// certificate bound into it; and the vault it carries, where it carries
+/// one -- what the lock list holds of it beside atomos, the archive and
+/// the downloads.
+///
+/// # Errors
+///
+/// A configuration serde's writer refuses, or a PCR policy key whose
+/// public half cannot be written.
+fn own_inputs(
+    read: &Read,
+    prepared: &atomos_engine::build::Prepared,
+    (keys, vaulted): (&Signing, Option<&Carried>),
+) -> Result<Vec<(Kind, [u8; 32])>, Error> {
+    let hosts = &read.config.ssh_hosts;
+    let bound = [
+        (
+            "ssh-host-authority",
+            hosts.authority.as_ref().map(ToString::to_string),
+        ),
+        (
+            "ssh-host-previous-authority",
+            hosts.previous_authority.as_ref().map(ToString::to_string),
+        ),
+        ("ssh-host-certificate", hosts.certificate.clone()),
+    ];
+    let public = prepared.public_halves().chain(
+        bound
+            .iter()
+            .filter_map(|(name, half)| half.as_deref().map(|half| (*name, half))),
+    );
+    let mut own = vec![
+        (
+            Kind::Configuration,
+            crate::lock::configuration(&read.config, prepared)?,
+        ),
+        (
+            Kind::Keys,
+            crate::lock::keys(&keys.db, &keys.policy, public)?,
+        ),
+    ];
+    own.extend(vaulted.map(|carried| (Kind::Vault, crate::lock::vault(&carried.vault))));
+    Ok(own)
 }
 
 /// The key material the configuration wants, loaded from where the build
@@ -750,6 +799,8 @@ pub(crate) fn build(
         taking.as_ref(),
     );
 
+    let own = own_inputs(&read, &prepared, (&keys, vaulted.as_ref()))?;
+    let locking = crate::lock::locking(taking.as_ref(), config, &own);
     let leg = Leg::from(&route, steps.first);
     let ends = leg.ending(output, &display);
     let mut placing = placing::Placing::default();
@@ -757,10 +808,7 @@ pub(crate) fn build(
         (config, &registry, &sources),
         &sandbox,
         cache.store(),
-        prepared.locked(crate::lock::locking(
-            taking.as_ref(),
-            &config.name.value.to_string(),
-        )),
+        prepared.locked(locking),
         delivery(
             (&read, &display),
             (&booted, &programs, vaulted.as_ref(), &crates),

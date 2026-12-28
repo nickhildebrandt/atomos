@@ -98,7 +98,7 @@ pub const STATE: &str = "atomos-node";
 pub const AUTHORITY: &str = "/etc/atomos/telemetry-authority.pem";
 
 /// The block itself.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Telemetry {
     /// The receiver's address: `https://`, its host -- a name, never an

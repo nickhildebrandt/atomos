@@ -27,7 +27,7 @@ use crate::error::Error;
 /// One network, as the machine is on it: the project's network and the
 /// machine's attachment to it, assembled ([`crate::project::assemble_every`]) --
 /// never read from text.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct Network {
     /// Logical name, used everywhere else in the file to refer to this network.
     pub name: Spanned<String>,
@@ -202,7 +202,7 @@ pub const RULE_IN_ITS_PLACE: u32 = 35_000;
 /// an address in `networks.address`, and a session by its `pppoe` block
 /// alone; the image's files say it as [`Addressing`]'s `Display` writes it,
 /// which [`FromStr`](std::str::FromStr) reads back.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Addressing {
     /// The network's DHCP server hands it one, and with it a router and a
     /// resolver.
@@ -265,7 +265,7 @@ impl std::str::FromStr for Addressing {
 /// The address arithmetic's own type until the project's one vocabulary
 /// of prefixes and scopes is built (roadmap M3, 21-addressscope), which
 /// takes its place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Fixed {
     /// The address.
     address: std::net::Ipv4Addr,
@@ -346,7 +346,7 @@ impl std::str::FromStr for Fixed {
 }
 
 /// What the internet is to a network (Q-330).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Internet {
     /// It is not behind the network. The default.
@@ -375,7 +375,7 @@ impl Internet {
 }
 
 /// What a network keeps apart: whether its clients reach each other.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Isolation {
     /// Nothing: they reach each other, as the hosts on one wire do. A
@@ -581,7 +581,7 @@ pub fn a_range(value: &str) -> bool {
 /// A block rather than two fields on the network, like `dhcp` and `wifi`: the
 /// two only mean anything together, and one of them is a secret — which is the
 /// same shape `wifi` already has for its passphrase.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pppoe {
     /// The account name the provider issued. Often an address-shaped thing.
@@ -651,7 +651,7 @@ fn derived(network: &str, suffix: &str) -> String {
 }
 
 /// What this machine is on a network.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     /// Somebody else runs this network and we are on it.
@@ -661,14 +661,14 @@ pub enum Role {
 }
 
 /// The addresses handed out on a network we serve.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct Dhcp {
     /// First and last address, inclusive: `192.168.10.100-192.168.10.200`.
     pub range: Spanned<String>,
 }
 
 /// A wireless network to join.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Wifi {
     /// The network name as it is broadcast.

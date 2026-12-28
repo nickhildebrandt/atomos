@@ -164,7 +164,7 @@ pub fn meant(field: &str, expected: &[&str]) -> Option<&'static str> {
 /// A key the language has no more: refused, wherever it is written, with
 /// `R`'s reason. No value of it is ever read, so nothing after the reader
 /// can depend on one.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct Removed<R>(PhantomData<R>);
 
 impl<R> Default for Removed<R> {
@@ -184,7 +184,7 @@ impl<'de, R: Removal> Deserialize<'de> for Removed<R> {
 /// operator's test that queried it: removed on 2026-12-16 (the owner's
 /// decision, Q-362), as PostgreSQL runs only through `CloudNativePG` in k3s,
 /// even on one machine -- one way for one function.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub enum Postgres {}
 
 impl Removal for Postgres {
@@ -225,7 +225,7 @@ impl Removal for Postgresql {
 /// a firewall can hold, since any client there may take it, and a second
 /// way of segmenting beside the networks. A device's network comes from its
 /// 802.1X certificate or its port, at run time.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub enum ClientGroups {}
 
 impl Removal for ClientGroups {
@@ -264,7 +264,7 @@ impl Removal for Journal {
 /// `dyndns.every`, how often the public address is asked: removed on
 /// 2026-12-17 (Q-518, decision 0100). Protocol etiquette, atomos's standard
 /// of five minutes: asked often, updated only on a change.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub enum DyndnsEvery {}
 
 impl Removal for DyndnsEvery {
@@ -294,7 +294,7 @@ impl Removal for UseOfFeeds {
 /// `dns.feeds_key`, abuse.ch's key on a machine: removed (Q-496, Q-518,
 /// decision 0100). A keyed feed names its key where the project's
 /// `threats` takes it.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub enum FeedsKey {}
 
 impl Removal for FeedsKey {
@@ -326,7 +326,7 @@ impl Removal for ProjectFirewall {
 /// which port, so that the documentation and the risk analysis understand
 /// what is meant; its ports follow from its protocol's standard
 /// ([`crate::protocols`]).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize)]
 pub enum ServicePorts {}
 
 impl Removal for ServicePorts {

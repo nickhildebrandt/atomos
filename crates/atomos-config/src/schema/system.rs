@@ -17,7 +17,7 @@ use crate::error::Error;
 /// Whether the machine may sleep: suspend or hibernate, by its lid, its keys
 /// or idling. A choice where the machine provides nothing; one that
 /// provides anything never sleeps, which follows and is not written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sleep {
     /// As the system it is built from does: a lid closed or a sleep key

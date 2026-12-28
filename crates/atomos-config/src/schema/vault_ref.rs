@@ -29,7 +29,7 @@ const LONGEST: usize = atomos_brake::kept::NAME;
 /// the parser: a parse error quotes the line it is about, and when somebody
 /// typed the secret itself where the reference belongs, that line is the
 /// secret. The check step names the line and never repeats what is on it.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize)]
 pub struct VaultRef {
     written: String,
 }

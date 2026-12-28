@@ -905,7 +905,7 @@ fn build_config(preset: Option<&str>) -> (bool, String, String) {
     atomos_testkit::executable::write(
         stand_ins.join("python3"),
         "#!/bin/bash\nprintf 'ATOMOS_COMMIT=0123456789abcdef0123456789abcdef01234567\\n\
-         ATOMOS_COMMIT_DATE=2026-12-25\\n'\n",
+         ATOMOS_COMMIT_DATE=2026-12-25T08:15:42Z\\n'\n",
         0o755,
     );
     let path = std::env::var("PATH").unwrap_or_default();
@@ -951,7 +951,7 @@ fn the_release_s_flags_state_the_compiler_and_refuse_another_already_set() {
         assert!(
             printed.starts_with(
                 "--config\nenv.ATOMOS_COMMIT=\"0123456789abcdef0123456789abcdef01234567\"\n\
-                 --config\nenv.ATOMOS_COMMIT_DATE=\"2026-12-25\"\n"
+                 --config\nenv.ATOMOS_COMMIT_DATE=\"2026-12-25T08:15:42Z\"\n"
             ),
             "{printed}"
         );

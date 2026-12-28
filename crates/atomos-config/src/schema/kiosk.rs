@@ -75,7 +75,7 @@ pub const WATCHDOG: &str = "10s";
 pub const STATE: &str = "atomos-kiosk";
 
 /// The kiosk.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kiosk {
     /// The account it runs as -- on a graphical display, its program, the
@@ -133,8 +133,8 @@ pub const LONGEST_LIT: u64 = atomos_kiosk_options::LONGEST_BLANK_AFTER_S;
 /// machine's second console: a [`Chord`], read by the one grammar the
 /// compositor it is handed to reads it by (`atomos_kiosk_options`), so that
 /// what the configuration accepts is what the compositor takes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AdministratorKey(pub Chord);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct AdministratorKey(#[serde(serialize_with = "crate::canonical::said")] pub Chord);
 
 impl std::fmt::Display for AdministratorKey {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -158,7 +158,7 @@ impl<'de> Deserialize<'de> for AdministratorKey {
 }
 
 /// What a kiosk is shown on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Display {
     /// A graphical screen: the atomos Desktop's compositor in its kiosk

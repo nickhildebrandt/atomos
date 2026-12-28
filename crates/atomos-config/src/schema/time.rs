@@ -322,7 +322,7 @@ pub fn served_name(config: &super::Config, network: &super::networks::Network) -
 }
 
 /// The block itself.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Time {
     /// The servers to keep time from: names or IPv4 addresses, one at
