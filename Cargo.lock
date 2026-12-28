@@ -2587,6 +2587,7 @@ dependencies = [
  "atomos-signer",
  "atomos-template",
  "atomos-test-harness",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
  "atomos-time",

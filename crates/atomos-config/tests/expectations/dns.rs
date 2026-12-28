@@ -178,6 +178,7 @@ fn a_refused_forgery_is_explained_to_the_client_in_its_answer() {
     // a client asks it; broken by the resolver told to say no reason, its
     // validation kept.
     use atomos_config::expectations::Breaker;
+    use atomos_test_world::answer::Outcome;
     let claims = claims_on(HOME, COHERENT);
     let explained = claims
         .iter()
@@ -193,9 +194,15 @@ fn a_refused_forgery_is_explained_to_the_client_in_its_answer() {
         }
     );
     assert_eq!(explained.origin.field, "dns.upstream");
-    let Breaker::Commands { breaks, mends } = &explained.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &explained.breaker
+    else {
         panic!("a breaker of commands")
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(breaks.contains("'    ede: no'"), "{breaks}");
     assert!(
         breaks.ends_with("systemctl reload unbound.service"),
@@ -429,6 +436,7 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
 #[test]
 fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_are_out_of_reach() {
     use atomos_config::expectations::{Breaker, Level};
+    use atomos_test_world::answer::Outcome;
     let claims = claims_on(HOME, COHERENT);
     let claim = claims
         .iter()
@@ -476,6 +484,7 @@ fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_ar
             mends: "rm /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl reload \
                     unbound.service"
                 .to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     // In the clear, port 53 is where the resolvers are asked: no claim of
@@ -515,6 +524,7 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
     // way the resolver asks them -- on port 853, the certificate checked for
     // the name -- broken by dropping that.
     use atomos_config::expectations::Breaker;
+    use atomos_test_world::answer::Outcome;
     let claims = claims_on(HOME, COHERENT);
     assert_eq!(
         check_of(&claims, "dns:upstream/9.9.9.9"),
@@ -558,9 +568,13 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
         ]
         .map(str::to_owned)
     );
-    let Breaker::Commands { breaks, .. } = &reached.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &reached.breaker
+    else {
         panic!("{:?}", reached.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("ip daddr 149.112.112.112 tcp dport 853 drop"),
         "{breaks}"

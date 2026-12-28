@@ -4,7 +4,7 @@
 //! service (Q-232): the package that answers by name, and the machine's way
 //! of finding accounts asking it.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 
 /// What every image claims about finding its made-up accounts.
 pub(super) fn derive() -> Vec<Expectation> {
@@ -25,6 +25,7 @@ pub(super) fn derive() -> Vec<Expectation> {
                          '/^passwd:/s/ systemd//' /etc/nsswitch.conf"
                     .to_owned(),
                 mends: "cp /run/atomos-nsswitch.kept /etc/nsswitch.conf".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "nss:asked".to_owned(),
             level: Level::Two,

@@ -3,6 +3,7 @@
 //! What the build delivers: the id a machine keeps and the UKI.
 
 use atomos_config::expectations::{Breaker, Check, Expectation, Level};
+use atomos_test_world::answer::Outcome;
 
 use super::common::claims::claims;
 
@@ -52,9 +53,15 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
         // what the kernel set up at the start is not.
         let breaker = |id: &str| {
             let claim = claims.iter().find(|claim| claim.id == id).expect("claimed");
-            let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            let Breaker::Commands {
+                breaks,
+                mends,
+                outcome,
+            } = &claim.breaker
+            else {
                 panic!("{id}: broken by commands");
             };
+            assert_eq!(*outcome, Outcome::Otherwise, "{id}");
             (breaks.clone(), mends.clone())
         };
         let (breaks, mends) = breaker("target:root/hash");
@@ -119,9 +126,15 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
             claim.id,
             argv[2]
         );
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             continue;
         };
+        assert_eq!(*outcome, Outcome::Otherwise, "{}", claim.id);
         for script in [breaks, mends] {
             let read = atomos_testkit::run::pinned("bash")
                 .args(["-n", "-c", script])
@@ -275,9 +288,13 @@ fn the_hash_driver_claim_holds_where_dm_verity_took_the_processor_s_best() {
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command");
     };
-    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &claim.breaker
+    else {
         panic!("broken by commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     let directory = tempfile::Builder::new()
         .prefix("atomos-config-hash-driver-")
         .tempdir()

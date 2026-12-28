@@ -17,8 +17,8 @@
 //! (`hardening:confined/atomos-dyndns.service`).
 
 use super::{
-    BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Section, Why, covered,
-    quoted,
+    BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Outcome, Section, Why,
+    covered, quoted,
 };
 use crate::schema::Config;
 use crate::schema::dyndns::{CREDENTIAL, Dyndns, Protocol, SETTINGS, UNIT};
@@ -144,6 +144,7 @@ fn kept(domain: &str, (field, line): (&'static str, u64)) -> Expectation {
                  {ELSEWHERE}/32 dev lo && systemctl restart {UNIT}",
                 drop_in.taken()
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "dyndns:kept".to_owned(),
         level: Level::Four,
@@ -216,6 +217,7 @@ fn learned(name: &str, line: u64) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(name)),
             mends: format!("nmcli connection up {}", quoted(name)),
+            outcome: Outcome::Otherwise,
         },
         id: format!("dyndns:learns/{name}"),
         level: Level::Three,

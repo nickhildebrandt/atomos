@@ -5,6 +5,7 @@
 
 use atomos_config::expectations::{Breaker, Check, Level};
 use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::claims_on;
@@ -217,7 +218,7 @@ fn every_client_s_ceilings_are_claimed_alike_with_the_table_they_share() {
     let held = find("firewall:connection_table");
     assert_eq!(held.level, Level::Three);
     assert!(
-        matches!(&held.breaker, Breaker::Commands { breaks, .. } if breaks.contains("nf_conntrack_max")),
+        matches!(&held.breaker, Breaker::Commands { breaks, outcome: Outcome::Otherwise, .. } if breaks.contains("nf_conntrack_max")),
         "{:?}",
         held.breaker
     );

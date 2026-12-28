@@ -6,6 +6,7 @@
 //! and each app it carries, running.
 
 use atomos_config::expectations::{Breaker, Check};
+use atomos_test_world::answer::Outcome;
 
 use super::common::claims::claims;
 
@@ -36,7 +37,7 @@ fn a_page_opens_in_chromium_unless_the_project_lays_its_own_defaults() {
     assert_eq!(entry.as_deref(), Some("chromium.desktop"));
     // Every entry hidden, whichever the defaults name.
     assert!(
-        matches!(&breaker, Breaker::Commands { breaks, mends }
+        matches!(&breaker, Breaker::Commands { breaks, mends, outcome: Outcome::Otherwise }
             if breaks.contains("tmpfs") && breaks.ends_with("/usr/share/applications")
                 && mends == "umount /usr/share/applications"),
         "{breaker:?}"
@@ -180,9 +181,15 @@ fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one(
         ]
     );
     assert_eq!(needle, "LoadState=not-found");
-    let Breaker::Commands { breaks, mends } = claim.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = claim.breaker
+    else {
         panic!("a breaker of commands: {:?}", claim.breaker);
     };
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(
         breaks,
         "printf '%s\\n' '[Service]\nExecStart=/bin/true' > \
@@ -217,9 +224,15 @@ fn a_desktop_s_machine_claims_its_compositor_starts_as_it_ships() {
         ]
     );
     assert_eq!(needle, "--frame-records");
-    let Breaker::Commands { breaks, mends } = claim.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = claim.breaker
+    else {
         panic!("a breaker of commands: {:?}", claim.breaker);
     };
+    assert_eq!(outcome, Outcome::Otherwise);
     let drop_in = "'/run/systemd/system/atomos-desktop.service.d/atomos-broken.conf'";
     assert_eq!(
         breaks,
@@ -337,7 +350,7 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
     // Mended by the mask taken away alone: nothing starts an app before it
     // is opened.
     assert!(
-        matches!(&files.breaker, Breaker::Commands { breaks, mends }
+        matches!(&files.breaker, Breaker::Commands { breaks, mends, outcome: Outcome::Otherwise }
             if breaks == "systemctl --user --machine=ada@.host mask --runtime --now \
                           app-de.ts13.atomos.Files.service"
                 && mends == "systemctl --user --machine=ada@.host unmask --runtime \
@@ -363,7 +376,7 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
     );
     assert_eq!(needle, "ActiveState=active");
     assert!(
-        matches!(&session.breaker, Breaker::Commands { breaks, mends }
+        matches!(&session.breaker, Breaker::Commands { breaks, mends, outcome: Outcome::Otherwise }
             if breaks == "systemctl stop atomos-desktop.service"
                 && mends == "systemctl start atomos-desktop.service"),
         "{:?}",

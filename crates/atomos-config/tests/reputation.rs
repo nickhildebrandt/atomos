@@ -14,6 +14,7 @@ use atomos_config::error::Error;
 use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
 use atomos_config::threats::{blocking, country_set, fetched, left_out, narrowings};
 use atomos_feeds::feed::Feed;
+use atomos_test_world::answer::Outcome;
 
 use common::projects::{machine, on};
 use common::refusals::{expect_contradiction_on, expect_invalid_on};
@@ -199,9 +200,8 @@ fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
         panic!("{:?}", claims[0].check);
     };
     assert!(argv[2].contains("grep -qF '@blocked.'"), "{}", argv[2]);
-    let Breaker::Commands { breaks, mends } = &claims[0].breaker else {
-        panic!("{:?}", claims[0].breaker);
-    };
+    let (breaks, mends, outcome) = common::claims::commands(&claims[0].breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(breaks.contains("@blocked.broken drop"), "{breaks}");
     assert!(
         mends.starts_with("{ echo 'add table inet atomos'; echo 'delete table inet atomos';"),
@@ -268,9 +268,8 @@ fn each_feed_s_set_is_claimed_holding_its_canary_and_dropped_by() {
             .to_vec(),
         }
     );
-    let Breaker::Commands { breaks, mends } = &canary.breaker else {
-        panic!("{:?}", canary.breaker);
-    };
+    let (breaks, mends, outcome) = common::claims::commands(&canary.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(breaks, "nft flush set inet atomos blocked.drop");
     assert_eq!(mends, "systemctl start atomos-feeds-sets.service");
     let dropped = claims
@@ -289,9 +288,8 @@ fn each_feed_s_set_is_claimed_holding_its_canary_and_dropped_by() {
         "{}",
         argv[2]
     );
-    let Breaker::Commands { breaks, .. } = &dropped.breaker else {
-        panic!("{:?}", dropped.breaker);
-    };
+    let (breaks, _, outcome) = common::claims::commands(&dropped.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("grep -F -- 'counter name \"dropped.feodo\"'"),
         "{breaks}"
@@ -379,9 +377,8 @@ fn a_service_s_countries_narrow_what_the_internet_reaches_it_from() {
         "{}",
         argv[2]
     );
-    let Breaker::Commands { breaks, .. } = &narrowed.breaker else {
-        panic!("{:?}", narrowed.breaker);
-    };
+    let (breaks, _, outcome) = common::claims::commands(&narrowed.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(breaks.ends_with("'{ 0.0.0.0/0 }'"), "{breaks}");
     // The ruleset fills it from the image's floor by itself, at a start or
     // a reload: loaded alone in a network namespace of the claim's own, the
@@ -403,9 +400,8 @@ fn a_service_s_countries_narrow_what_the_internet_reaches_it_from() {
          'elements = ' && ! nft get element inet atomos countries.at.ch.de '{ 255.255.255.254 }' \
          2>/dev/null"
     );
-    let Breaker::Commands { breaks, mends } = &floor.breaker else {
-        panic!("{:?}", floor.breaker);
-    };
+    let (breaks, mends, outcome) = common::claims::commands(&floor.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(
         breaks,
         "printf 'add element inet atomos countries.at.ch.de { 0.0.0.0/0 }\\n' > \
@@ -433,9 +429,8 @@ fn a_service_s_countries_narrow_what_the_internet_reaches_it_from() {
         "{}",
         argv[2]
     );
-    let Breaker::Commands { breaks, .. } = &rule.breaker else {
-        panic!("{:?}", rule.breaker);
-    };
+    let (breaks, _, outcome) = common::claims::commands(&rule.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(
         breaks.contains(
             "nft -a list chain inet atomos early | grep -F -- 'counter name \"narrowed.page\"'"
@@ -464,9 +459,8 @@ fn a_narrowed_port_is_asked_refused_to_the_prober_and_nothing_before_it() {
         &refused.check,
         Check::PortNotReachableFrom { network, .. } if network == "wan"
     ));
-    let Breaker::Commands { breaks, mends } = &refused.breaker else {
-        panic!("{:?}", refused.breaker);
-    };
+    let (breaks, mends, outcome) = common::claims::commands(&refused.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(
         breaks,
         "nft flush set inet atomos countries.at.ch.de && nft add element inet atomos \
@@ -627,7 +621,8 @@ fn the_fetcher_s_request_to_fill_the_sets_is_claimed_taken_wherever_they_are_fil
     assert_eq!(
         claimed[0].breaker,
         Breaker::Stopped(
-            Stopped::units(["atomos-feeds-sets.path"]).then(": > '/run/atomos-feeds/listed'")
+            Stopped::units(["atomos-feeds-sets.path"], Outcome::Otherwise)
+                .then(": > '/run/atomos-feeds/listed'")
         )
     );
     // Nothing forwarded: the service's countries alone.

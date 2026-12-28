@@ -27,8 +27,8 @@
 //! true, the alarm where the clock keeps no time (RFC 8915, RFC 5905).
 
 use super::{
-    Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, Stopped, TlsFrom,
-    dropped_in_sections,
+    Breaker, CertFrom, Check, Expectation, Level, Origin, Outcome, Section, Speaks, Stopped,
+    TlsFrom, dropped_in_sections,
 };
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Role};
@@ -69,8 +69,11 @@ fn served(config: &Config) -> Vec<Expectation> {
                 .map(Fixed::host)
                 .map(|address| Expectation {
                     // Its sockets and the server stopped: nothing is bound to the
-                    // port, and nothing answers there.
-                    breaker: Breaker::Stopped(Stopped::units([SERVER_SOCKET, SERVER_UNIT])),
+                    // port, and the kernel turns the request away.
+                    breaker: Breaker::Stopped(Stopped::units(
+                        [SERVER_SOCKET, SERVER_UNIT],
+                        Outcome::Refused,
+                    )),
                     id: format!("time:answers/{}", network.name.value),
                     level: Level::Three,
                     origin: Origin::declared("networks.role", network.role.defined.line()),
@@ -153,7 +156,8 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                 // and answers with the alarm.
                 Expectation {
                     breaker: Breaker::Stopped(
-                        Stopped::units([SYNCHRONISER_UNIT]).then(format!("rm -f {STATUS}")),
+                        Stopped::units([SYNCHRONISER_UNIT], Outcome::Otherwise)
+                            .then(format!("rm -f {STATUS}")),
                     ),
                     id: format!("time:nts_served/{on}"),
                     level: Level::Four,
@@ -250,7 +254,8 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
             // Stopped, and its record taken away with it: the directory
             // outlives the process, as the steerer's socket is in it.
             breaker: Breaker::Stopped(
-                Stopped::units([SYNCHRONISER_UNIT]).then(format!("rm -f {STATUS}")),
+                Stopped::units([SYNCHRONISER_UNIT], Outcome::Otherwise)
+                    .then(format!("rm -f {STATUS}")),
             ),
             id: "time:kept".to_owned(),
             level: Level::Three,
@@ -487,6 +492,7 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
                      {SYNCHRONISER_UNIT} \"IPAddressDeny=$at\" && {SYNCHRONISER_AGAIN}"
                 ),
                 mends: format!("rm {denied} && systemctl daemon-reload && {SYNCHRONISER_AGAIN}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("time:router_reached/{}", network.name.value),
             level: Level::Three,

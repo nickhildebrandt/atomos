@@ -6,6 +6,7 @@
 //! voter of etcd is, each refusal at the field it is of.
 
 use atomos_config::project::{self, ClusterMember as Member};
+use atomos_test_world::answer::Outcome;
 
 use super::{office_of, refused};
 
@@ -158,14 +159,13 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
             .iter()
             .find(|claim| claim.id == format!("hardening:{key}"))
             .expect("claimed");
-        assert!(
-            matches!(
-                &claim.breaker,
-                atomos_config::expectations::Breaker::Commands { breaks, .. }
-                    if *breaks == format!("sysctl -q -w '{key}=1'")
-            ),
-            "{:?}",
-            claim.breaker
+        let (breaks, _, outcome) = crate::common::claims::commands(&claim.breaker);
+        assert_eq!(
+            (breaks, outcome),
+            (
+                format!("sysctl -q -w '{key}=1'").as_str(),
+                atomos_test_world::answer::Outcome::Otherwise
+            )
         );
     }
     let desk = machines
@@ -284,7 +284,11 @@ fn a_member_reserves_no_huge_page_and_each_count_is_claimed_whole() {
         assert!(
             matches!(
                 &claim.breaker,
-                atomos_config::expectations::Breaker::Commands { breaks, mends }
+                atomos_config::expectations::Breaker::Commands {
+                    breaks,
+                    mends,
+                    outcome: Outcome::Otherwise,
+                }
                     if *breaks == format!("sysctl -q -w '{key}=1'")
                         && *mends == format!("sysctl -q -w '{key}=0'")
             ),
