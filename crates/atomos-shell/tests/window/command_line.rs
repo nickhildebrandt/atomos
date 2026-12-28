@@ -109,11 +109,10 @@ fn run(arguments: &[&str], environment: &[(&str, &str)]) -> (Option<i32>, String
 /// `why`: an entry read by its identity, never by its prose (decision
 /// 0256).
 fn not_started(why: &str) -> String {
-    format!(
-        "<{}>[{}] {why}",
-        Priority::Error.level(),
-        SHELL_COMPONENT_NOT_STARTED.name
-    )
+    atomos_journal::entry::Entry::new(Priority::Error, &SHELL_COMPONENT_NOT_STARTED, why)
+        .text()
+        .trim_end_matches('\n')
+        .to_owned()
 }
 
 fn an_unknown_role_is_refused() {

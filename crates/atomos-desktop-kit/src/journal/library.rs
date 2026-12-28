@@ -36,12 +36,16 @@
 //!   it while it loaded), which for a structured message only the writer
 //!   ends the process for -- GLib's own writer does, and so does this one.
 //!   A message of GLib's older interface (`g_log`) GLib ends the process
-//!   for itself.
+//!   for itself. Such a message is never dropped: one at debug, which the
+//!   journal says only where the process's detail is raised (decision
+//!   0352), is said at info.
 
 use std::borrow::Cow;
 use std::sync::{Mutex, PoisonError};
 
+use atomos_journal::detail::Detail;
 use atomos_journal::entry::{Entry, FieldName, LibraryPlace};
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::{Journal, Priority};
 use glib::{LogField, LogLevel, LogLevels, LogWriterOutput};
 
@@ -131,17 +135,33 @@ pub fn write(
         line: text("CODE_LINE").and_then(|line| line.parse().ok()),
         function: text("CODE_FUNC"),
     };
-    let own: Vec<(FieldName, &str)> = fields
+    let own: Vec<Field> = fields
         .iter()
         .filter(|field| !SAID_BY_THE_ENTRY.contains(&field.key()))
-        .filter_map(|field| Some((FieldName::checked(field.key())?, field.value_str()?)))
+        .filter_map(|field| {
+            let (name, value) = (FieldName::checked(field.key())?, field.value_str()?);
+            Some(if [DOMAIN, OLDER_INTERFACE].contains(&field.key()) {
+                Field::new(name, &Technical(value))
+            } else {
+                // What a library puts into a field of its own is not
+                // known here: personal detail, as what names a person may.
+                Field::new(name, &Personal(value))
+            })
+        })
         .collect();
     let message = fields
         .iter()
         .find(|field| field.key() == "MESSAGE")
         .and_then(LogField::value_bytes)
         .map_or(Cow::Borrowed(""), String::from_utf8_lossy);
-    journal.record(&Entry::library(priority(level), &message, place).with(&own));
+    // A message that ends the process is never dropped: one at debug, which
+    // the journal says only where the process's detail is raised (decision
+    // 0352), is said at info.
+    let said_at = match priority(level) {
+        debug if fatal && !Detail::Normal.admits(debug) => Priority::Info,
+        other => other,
+    };
+    journal.record(&Entry::library(said_at, &message, place).with(&own));
     LogWriterOutput::Handled
 }
 
@@ -154,7 +174,13 @@ pub const fn priority(level: LogLevel) -> Priority {
         LogLevel::Critical | LogLevel::Warning => Priority::Warning,
         LogLevel::Message => Priority::Notice,
         LogLevel::Info => Priority::Info,
-        LogLevel::Debug => Priority::Debug,
+        // Read back as syslog counts it, the last of its levels: a debug
+        // priority is the journal's to make, and said only where the
+        // process's detail is raised (decision 0352).
+        LogLevel::Debug => {
+            let [.., debug] = Priority::ALL;
+            debug
+        }
     }
 }
 
@@ -289,12 +315,13 @@ mod tests {
             LogWriterOutput::Handled
         );
         assert_eq!(received(&socket), Vec::<String>::new());
-        // The same message where it ends the process is said all the same.
+        // The same message where it ends the process is said all the same,
+        // at info: at debug the normal detail would drop it.
         let _ = write(&mut journal, LogLevel::Debug, &fields, true);
         assert_eq!(
             received(&socket),
             [
-                "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=7\nGLIB_DOMAIN=Gtk\n\
+                "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=6\nGLIB_DOMAIN=Gtk\n\
               MESSAGE=a frame clock tick\n"
             ]
         );
@@ -345,7 +372,10 @@ mod tests {
             (LogLevel::Warning, Priority::Warning),
             (LogLevel::Message, Priority::Notice),
             (LogLevel::Info, Priority::Info),
-            (LogLevel::Debug, Priority::Debug),
+            (
+                LogLevel::Debug,
+                Priority::of_level(7).expect("syslog's debug"),
+            ),
         ] {
             assert_eq!(priority(level), wanted, "{level:?}");
         }

@@ -546,7 +546,9 @@ fn pools(config: &Config) -> Option<Step> {
     // A machine with a pool keeps its state on one of them, and every
     // machine keeps at least its clock's place and the timers' records; a
     // cluster member's keeps k3s's data, root's alone, though k3s has not
-    // started (decision 0148).
+    // started (decision 0148); and a machine that raises detail its
+    // diagnostic record, journald's, though nothing was said into it yet
+    // (decision 0352).
     step = step.writes(Place::path(OWNERS));
     let owned = config
         .state_places()
@@ -555,7 +557,10 @@ fn pools(config: &Config) -> Option<Step> {
         .chain(
             datasets
                 .iter()
-                .filter(|one| one.path == CLUSTER_DATA)
+                .filter(|one| {
+                    one.path == CLUSTER_DATA
+                        || one.path == atomos_config::schema::journal::RECORD_DIRECTORY
+                })
                 .map(|one| {
                     (
                         one.path.as_ref(),
@@ -844,7 +849,7 @@ fn give_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         step,
         HELD,
         build.image,
-        HOMES_OWNED,
+        (HOMES_OWNED, String::new()),
         "each person's home a mount or a dataset holds the person's, whoever made the \
          filesystem (users, mounts, pools.datasets)",
     )
@@ -1106,9 +1111,10 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         step,
         OWNED,
         build.image,
-        OWNERS,
+        (OWNERS, record_place(&datasets)),
         "each place a service keeps state in its owner's, though the service has not started \
-         (decision 0094)",
+         (decision 0094); the diagnostic record's directory in the journal's, where a pool is \
+         (decision 0352)",
     )?;
     if pools.iter().any(|declared| declared.encrypted) {
         build
@@ -1139,16 +1145,16 @@ fn planned(step: &Step, pool: &str) -> Vec<String> {
 /// The rules of `file`, [`OWNERS`] or [`HOMES_OWNED`]: each place the
 /// step says is owned under the inputs' `prefix`, [`OWNED`] or [`HELD`], a
 /// directory of its owner, group and mode -- made where it is not there,
-/// and given them where it is, as `tmpfiles.d(5)` reads `d` -- or nothing
-/// where the step says none.
+/// and given them where it is, as `tmpfiles.d(5)` reads `d` -- after the
+/// `rules` the file has whatever the step says, or nothing where neither
+/// says any.
 fn owned(
     step: &Step,
     prefix: &str,
     image: &mut Rootfs,
-    file: &str,
+    (file, mut rules): (&str, String),
     because: &str,
 ) -> Result<(), Error> {
-    let mut rules = String::new();
     for (key, value) in &step.inputs {
         let Some(path) = key.strip_prefix(prefix) else {
             continue;
@@ -1176,6 +1182,24 @@ fn owned(
             because: because.to_owned(),
         },
     )
+}
+
+/// The rule of [`OWNERS`] for the diagnostic record's directory in the
+/// journal's, on a machine with a pool: named by the machine's ID, which no
+/// mount of a build can name, so made at every start (decision 0352).
+/// Where the image raises detail -- the record's dataset among `datasets`
+/// -- a link to that dataset's mountpoint; where it raises none, the
+/// directory removed with whatever an earlier image's record left in it.
+/// The record's quota and the removal of its dataset where the image no
+/// longer raises detail are the pools' acts' to take on, not this build's.
+fn record_place(datasets: &[Mounted<'_>]) -> String {
+    use atomos_config::schema::journal::{DIRECTORY, RECORD, RECORD_DATASET, RECORD_DIRECTORY};
+    let directory = format!("{DIRECTORY}/%m.{RECORD}");
+    if datasets.iter().any(|one| one.name == RECORD_DATASET) {
+        format!("L+ {directory} - - - - {RECORD_DIRECTORY}\n")
+    } else {
+        format!("R {directory}\n")
+    }
 }
 
 /// The credential a pool's key is given to its unit under.
@@ -1849,6 +1873,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             part_of: &[],
             start_before: &[],
             reloaded: &[],
+            logs: None,
         },
     )?;
     systemd::harden(
