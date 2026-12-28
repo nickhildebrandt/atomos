@@ -316,6 +316,27 @@ pub enum Error {
     },
 }
 
+/// The slice a person's apps run in, directly in the person's service
+/// manager (systemd.special(7)): where the manager lays a unit or a scope
+/// it is not told a slice of -- a terminal's, a user service's. A program
+/// that tells an app by its unit (`atomos_peer::unit`, decision 0227)
+/// refuses a process there that runs as no app's, so no test runs there
+/// ([`crate::reaper`], [`crate::flakes::groups::apart`]).
+pub const APPS: &str = "app.slice";
+
+/// Whether `group` lies in [`APPS`] of a person's service manager: the
+/// group below a `user@<uid>.service` is that slice, and a slice named
+/// like it deeper down is not.
+#[must_use]
+pub fn among_apps(group: &Path) -> bool {
+    group
+        .components()
+        .map(|component| component.as_os_str().to_str().unwrap_or_default())
+        .skip_while(|name| !(name.starts_with("user@") && name.ends_with(".service")))
+        .nth(1)
+        .is_some_and(|slice| slice == APPS)
+}
+
 /// Where the unified hierarchy is mounted, and where the processes are
 /// listed: the system's, or a test's stand-ins.
 #[derive(Debug, Clone, PartialEq, Eq)]
