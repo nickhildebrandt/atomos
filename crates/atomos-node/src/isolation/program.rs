@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal};
 use atomos_journal::message::node::{ISOLATION_LEAK, ISOLATION_LEAK_CLEARED};
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_syscall_process::Errno;
@@ -184,10 +185,10 @@ fn said_of(change: &Change, machine: &str, out: &mut dyn atomos_journal::Journal
                  access point between them does not keep its ports apart"
             );
             let fields = [
-                (NETWORK, network.as_str()),
-                (PEER_ADDRESS, peer.as_str()),
-                (PEER_HARDWARE_ADDRESS, hardware.as_str()),
-                (PROVIDER_HARDWARE_ADDRESSES, provider.as_str()),
+                Field::new(NETWORK, &Personal(network.as_str())),
+                Field::new(PEER_ADDRESS, &Personal(peer.as_str())),
+                Field::new(PEER_HARDWARE_ADDRESS, &Personal(hardware.as_str())),
+                Field::new(PROVIDER_HARDWARE_ADDRESSES, &Personal(provider.as_str())),
             ];
             out.record(&Entry::new(Priority::Warning, &ISOLATION_LEAK, &text).with(&fields));
         }
@@ -196,7 +197,7 @@ fn said_of(change: &Change, machine: &str, out: &mut dyn atomos_journal::Journal
                 "atomos-node: isolation-leak/{network} cleared: no neighbour on {network} reaches \
                  {machine} directly any more"
             );
-            let fields = [(NETWORK, network.as_str())];
+            let fields = [Field::new(NETWORK, &Personal(network.as_str()))];
             out.record(&Entry::new(Priority::Notice, &ISOLATION_LEAK_CLEARED, &text).with(&fields));
         }
     }

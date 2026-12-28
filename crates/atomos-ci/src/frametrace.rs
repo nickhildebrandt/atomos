@@ -49,8 +49,9 @@ commands, on the host:
                      input to latch, over the inputs marked in the traces
   idle <trace>       the flips of a stretch of idle, which must be none
   compare <trace> <records>
-                     the compositor's frame records, a JSON object a line, held to the trace
-                     of the same run
+                     the compositor's frame records, its entries as journalctl
+                     --namespace=atomos-record --output=json --all writes them, held to the
+                     trace of the same run
 options of every command:
   -v, --verbose      everything each step logs, between the steps
   -h, --help         this, as help and help <command> say it
