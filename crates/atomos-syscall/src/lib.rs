@@ -16,8 +16,10 @@
 //! reads the vDSO's clock.
 //!
 //! It is the crate CONTRIBUTING §3 lets say `unsafe` for the kernel: every
-//! `unsafe` block is in its [`raw`](self) module, one call each, under the
-//! preconditions that module names. Everything else here is safe Rust that
+//! `unsafe` block is in its [`raw`](self) module, one call each -- but
+//! `raw::mm`'s slice of a mapping and its promises that the mapping may be
+//! sent to and shared between threads, which the safe [`mm`] lends -- under
+//! the preconditions that module names. Everything else here is safe Rust that
 //! decides what those calls are given -- the flags as typed sets, a path
 //! as a C string, an address as the bytes the kernel reads -- and turns what
 //! they answer into values. No function is `unsafe` to call: a call that
@@ -57,6 +59,7 @@ pub mod event;
 pub mod fs;
 pub mod io;
 pub mod landlock;
+pub mod mm;
 pub mod mount;
 pub mod net;
 pub mod path;

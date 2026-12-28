@@ -11,7 +11,9 @@
 //! wrapper, or `syscall(2)` where glibc has none -- with its arguments
 //! converted, and turns what it returns into a value or the [`Errno`] it
 //! failed with; nothing else. The decisions are in the safe modules beside
-//! it. A few make two calls where a precondition is the pair's, and say so.
+//! it. A few make two calls where a precondition is the pair's, and say so;
+//! and a mapping (`mm`) is one value that owns what `mmap` made, lends its
+//! bytes as a slice -- no call -- and unmaps it when dropped (SC-21).
 //! No function here is `unsafe` to call: what a call needs is held by the
 //! types it takes, and the preconditions are named once, here, so that each
 //! `SAFETY:` comment names the ones it rests on. The tests of the module a
@@ -64,7 +66,8 @@
 //!   memory or descriptors invalid, moved with `unshare`, the call it was
 //!   named for, to atomos-syscall-process, which defines it (decision
 //!   0200); no call here unmaps memory or closes a descriptor it does not
-//!   own.
+//!   own -- `munmap` unmaps only the mapping of the value that owns it
+//!   (SC-21).
 //! - **SC-9** A vector of pointers the C library reads (`execv`'s
 //!   arguments) ends with a null pointer, and each pointer before it is a
 //!   string of SC-1.
@@ -157,6 +160,51 @@
 //!   value the kernel reads or writes once for each processor is refused
 //!   its elements; the kernel touches no such buffer of a descriptor that
 //!   is no map.
+//! - **SC-20** A file is mapped only where no process but one with root's
+//!   rights can change its bytes while it is mapped, and it is mapped
+//!   readable and private (`PROT_READ`, `MAP_PRIVATE`) alone -- constants
+//!   of `raw::mm`, which takes no protection and no kind, and changes none
+//!   after the call -- so the process does not write it either. The file is
+//!   one of two kinds, judged by `mm` on the open descriptor before the call
+//!   and handed over as an `mm::Unchanging`, which nothing else makes:
+//!   - a memory file sealed against writing and shrinking (`F_SEAL_WRITE`,
+//!     `F_SEAL_SHRINK`, read back by `F_GET_SEALS`; seals are never taken
+//!     off, and the kernel grants the write seal only while no mapping that
+//!     could write is left), whose bytes no process can change;
+//!   - a regular file of the verified layer that root alone may write: its
+//!     device, as `fstat(2)` says it through the overlay that `/` is, the
+//!     one atomos-init recorded in `mm::VERIFIED_LAYER` (decision 0061,
+//!     amended 2026-12-27) -- the image's squashfs under dm-verity
+//!     (decision 0094), which the kernel cannot write -- its owner root, and
+//!     its mode granting neither its group nor others writing, as `fstat(2)`
+//!     says it of the same descriptor (an access control list that grants a
+//!     named user or group writing shows in the group's bits, as its mask).
+//!     The device alone is no proof: a file copied up out of that layer into
+//!     the writable one keeps its device and inode (measured 2026-12-27), and
+//!     who may write it is then its owner and mode; these keep out every
+//!     file a lesser user can write or shorten. A machine without the
+//!     record, or a process that cannot read it, maps no such file. Another
+//!     squashfs is no such proof: one on a loop device of a file somebody
+//!     may write is read again from that file whenever its pages leave the
+//!     cache. Nor is a read-only mount: a bind of a writable file system
+//!     says `ST_RDONLY` while the file is written through its other mounts.
+//!
+//!   **The one trust the mapping takes:** a process with root's rights may
+//!   still change or shorten such a file in place while it is mapped, which
+//!   faults the reader past the new end or changes bytes under a borrowed
+//!   slice -- the trust the dynamic loader takes for every library it maps,
+//!   and a process with those rights can change those libraries already.
+//!   Every writer of atomos's own that puts files under the trees mapped
+//!   replaces a file by rename, never in place. The length mapped is the
+//!   file's size read after the judgement, which the seals keep from falling
+//!   and, for a file of the verified layer, only that trust could lower, so
+//!   no page mapped lies past the file's end.
+//! - **SC-21** A mapping is owned by one value, `raw::mm::Region`, from the
+//!   call that made it: its bytes are lent only as a slice whose lifetime is
+//!   a borrow of that value, and it is unmapped once, by the value's `Drop`,
+//!   with the address and length of the call that made it and no other.
+//!   As the process never writes its bytes (SC-20), the value may be sent
+//!   to and read from any thread.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -178,6 +226,7 @@ pub(crate) mod event;
 pub(crate) mod fs;
 pub(crate) mod io;
 pub(crate) mod landlock;
+pub(crate) mod mm;
 pub(crate) mod mount;
 pub(crate) mod net;
 pub(crate) mod ppp;
