@@ -6180,7 +6180,9 @@ source until the base's SDK lays that library's headers in the sysroot
    which both sides run. The program's own targets link it, its tests too
    -- through the crate's development dependency on itself where they turn
    on a feature of its library no program has (`atomos-compositor`'s
-   `harness`, which grants a test's session the lock role).
+   `harness`, which grants a test's session the lock role;
+   `atomos-picture-loader`'s `counted`, which counts a picture's decodes,
+   named `testing-only` in its manifest, C-CRYPTO-3).
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** (C-RUSTDOC-1) No
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds. **A library shows how it is used** (learned from
@@ -7466,7 +7468,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `budgets-judged`), is red for a budget its last run did not judge
     within its bound -- one added to the table alone among them --, a last
     run more than a day old, and no record or one that cannot be read
-    (roadmap M0.503). A budget written past the judgement is found by
+    (roadmap M0.503). A decode done twice in code an overhead's reference
+    runs too slows both alike and on a shared machine reads as load, so
+    only the absolute figure would see it; it is held on every gate by a
+    count, compiled into the tests' build alone behind a feature no shipped
+    program is built with (which nothing checks until roadmap M0.580): the
+    first frame's decodes of its picture, one, the helper's and the shared
+    decode's (`atomos_picture_loader::decode::counted`, roadmap M0.504). A
+    budget written past the judgement is found by
     what it reads: test code that reads processor time -- a process's or a thread's
     clock, the judgement's `held::thread_time`, a `schedstat` of `/proc`
     -- in a file that declares no `Absolute` fails C-BUDGETS-3, unless
@@ -7490,8 +7499,9 @@ again to write it (`atomos_syscall_process::file::openat2`,
     cache's store --, the synthetic heavy user project's growth, the
     instructions `atomos validate` executes over the schema's reference
     project, counted by Valgrind's callgrind (`cargo xtask bench
-    --count-validate`, judged in the `bench` stage), and the absolute
-    budgets. An absolute budget's row is a cpu gate whose
+    --count-validate`, judged in the `bench` stage), the absolute budgets,
+    and the first frame's decodes, a count gate scoped to its test as an
+    absolute budget is. An absolute budget's row is a cpu gate whose
     instrument is the judgement,
     `crates/atomos-testkit/src/budget/mod.rs::judged_where`, and whose
     scope is its test, `test:<crate>/<target>/<test>` -- the target as
