@@ -170,22 +170,27 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
 /// (decision 0152); powered off, its stop is held up by nothing it started.
 fn runs_on_without_its_vault(sealed: &Sealed, at: &Path) {
     let Started { mut machine, .. } = sealed.started(at, &the_firmware(at, true));
-    let refused = plain(&machine.waiting_for(
-        "the machine running on without its vault, or halted",
-        Timeout::Boot.duration(),
-        |said| {
-            let said = plain(said);
-            said.contains(RUNS_ON) || said.contains(HALTED)
-        },
-    ));
-    for line in [
+    // Every line asserted is waited for: the console writes the lines of
+    // several units in no order among each other, and the target can be
+    // reached before the line in which systemd said the keyring failed is
+    // handed on to it -- as in part 4 of QA's look at d13bb87ea43.
+    let said_all = [
         HANDED_IN_FULL,
         "Failed to start atomos-vault-open.service",
         "is never asked for on the machine (Q-484): recover it through atomos Setup (M8.24)",
         "Failed to start atomos-keyring.service",
         "atomos-keyring.service: Triggering OnFailure= dependencies.",
         RUNS_ON,
-    ] {
+    ];
+    let refused = plain(&machine.waiting_for(
+        "the machine running on without its vault, every line of it said, or halted",
+        Timeout::Boot.duration(),
+        |said| {
+            let said = plain(said);
+            said.contains(HALTED) || said_all.iter().all(|line| said.contains(line))
+        },
+    ));
+    for line in said_all {
         assert!(refused.contains(line), "{line}:\n{}", tail(&refused));
     }
     for line in [HALTED, "atomos-ask-password-serial"] {
