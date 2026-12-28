@@ -20,8 +20,8 @@ mod catalogue;
 mod comments;
 mod cut;
 mod links;
-mod modules;
 mod runtime;
+mod sections;
 mod standards;
 mod technology;
 
@@ -60,8 +60,9 @@ pub(crate) const API_STANDARD: Rule = standards::API;
 pub(crate) const DATABASE_STANDARDS: Rule = standards::DATABASE;
 
 /// §8: every module has its page, with the nine sections, linked from the
-/// index.
-pub(crate) const MODULE_PAGES: Rule = modules::RULE;
+/// index; and every runbook of the maintainers' part has the eleven
+/// sections, those alone, in order (decision 0412).
+pub(crate) const PAGE_SECTIONS: Rule = sections::RULE;
 
 /// §12e: every module page in scope says how it is cut to atomos.
 pub(crate) const CUT_TO_ATOMOS: Rule = cut::RULE;
@@ -337,6 +338,8 @@ mod tests {
                 "a.md",
                 "docs/modules/ssh.md",
                 "docs/modules/README.md",
+                "docs/upkeep/README.md",
+                "docs/upkeep/sources.md",
                 "docs/api/standard.md",
                 "docs/database/design.md",
                 "docs/database/access.md",
