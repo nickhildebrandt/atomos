@@ -58,6 +58,8 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use atomos_test_world::said::{Act, Reply};
+
 use self::crossing::answering;
 use self::forged::source_port;
 use self::layout::{at_the_gateways, network_of, networks, plan, provided, wires};
@@ -71,7 +73,13 @@ use crate::claim::Claim;
 use crate::settling;
 use crate::taken::Timed;
 
+// The world's certificate and key, and what the internet is to a network
+// (Q-330) as the networks file's one reader reads it: not behind it,
+// behind it -- the prober standing for the router that translates
+// addresses, the network an inward one -- or reaching in, the prober
+// standing for the internet itself.
 pub(crate) use self::world::{CERTIFICATE, KEY};
+pub(crate) use atomos_test_world::networks::Internet;
 
 /// The probe's pause, handed to what asks again after a while
 /// ([`dhcp::SYSTEM`]) so that its tests run without one.
@@ -149,18 +157,6 @@ pub(crate) struct Network {
     /// of one -- which the prober, standing for that somebody, hands out of
     /// -- as its first address and prefix length.
     pub(crate) subnet: Option<(Ipv4Addr, u8)>,
-}
-
-/// What the internet is to a network, as its configuration says (Q-330).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Internet {
-    /// It is not behind it.
-    None,
-    /// It is behind it and does not reach in: the prober stands for the
-    /// router that translates addresses, and the network is an inward one.
-    Outbound,
-    /// It reaches in: the prober stands for the internet itself.
-    Exposed,
 }
 
 impl Network {
@@ -373,10 +369,7 @@ pub(crate) fn probed(
     match handed {
         Ok(handed) => handed.is_none_or(|handed| run(&handed)),
         Err(why) => {
-            transcript.say(&format!(
-                "TESTD probed nothing\t{}",
-                atomos_error::said(&why)
-            ));
+            transcript.say(&could_not(atomos_error::said(&why)));
             false
         }
     }
@@ -1481,10 +1474,20 @@ fn asked_round(
     );
 
     let failed = answers.iter().filter(|(_, answer)| answer.fails()).count();
-    transcript.say(&format!(
-        "TESTD probed summary {} answered, {failed} failed",
-        answers.len() - failed
-    ));
+    let summary = atomos_test_world::said::Summary::Prober {
+        answered: answers.len() - failed,
+        failed,
+    };
+    transcript.say(&summary.written());
+}
+
+/// What the prober says where it could ask nothing, and `why`.
+fn could_not(why: String) -> String {
+    atomos_test_world::said::Nothing {
+        speaker: atomos_test_world::answer::Speaker::Prober,
+        why,
+    }
+    .written()
 }
 
 /// The prober's answer to `claim`, asking it having taken `took`, said on
@@ -1535,22 +1538,26 @@ fn probed_lines(
     lines
 }
 
-/// What became of a disturbance's `gone` or `back`: the word and the
-/// service, and after a tab why nothing was done, said into `transcript`.
+/// What became of a disturbance's `gone` or `back`, `act`: the service,
+/// and why nothing was done where nothing was, said into `transcript`.
 fn said_served(
-    word: &str,
+    act: Act,
     service: Service,
     done: Result<usize, String>,
     transcript: &crate::transcript::Transcript,
 ) {
-    let service = service.word();
-    match done {
-        Ok(0) => transcript.say(&format!(
-            "TESTD probed {word} {service}\tthe prober serves none"
-        )),
-        Ok(_) => transcript.say(&format!("TESTD probed {word} {service}")),
-        Err(why) => transcript.say(&format!("TESTD probed {word} {service}\t{why}")),
-    }
+    transcript.say(&served_reply(act, service, done).written());
+}
+
+/// The reply [`said_served`] says: done where the prober served any of
+/// `service` and did what `act` asks of it.
+fn served_reply(act: Act, service: Service, done: Result<usize, String>) -> Reply {
+    let came = match done {
+        Ok(0) => Err("the prober serves none".to_owned()),
+        Ok(_) => Ok(()),
+        Err(why) => Err(why),
+    };
+    Reply::new(act, service.word(), came)
 }
 
 /// What became of what a line asked of the prober's leases, `asked`, said
@@ -1571,14 +1578,16 @@ fn said_leased(
 /// on carry the routes `leasing` says -- on a way out aimed past the
 /// tunnels it stands for, or none; on a network that is no way out its
 /// hostile set or its site alone --; the line said of it with its word,
-/// and after a tab why nothing was done.
+/// and why nothing was done where nothing was
+/// ([`atomos_test_world::said::Act::Lease`]).
 fn said_answering(prober: &mut Prober, leasing: crate::dhcp::Leasing) -> String {
     let word = leasing.word();
-    match prober.leasing(leasing) {
-        Ok(0) => format!("TESTD probed lease {word}\tthe prober serves no DHCP"),
-        Ok(_) => format!("TESTD probed lease {word}"),
-        Err(why) => format!("TESTD probed lease {word}\t{why}"),
-    }
+    let came = match prober.leasing(leasing) {
+        Ok(0) => Err("the prober serves no DHCP".to_owned()),
+        Ok(_) => Ok(()),
+        Err(why) => Err(why),
+    };
+    Reply::new(Act::Lease, word, came).written()
 }
 
 /// What became of the wait for the machine to lose its lease on `network`
@@ -1647,13 +1656,17 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
     let mut prober = match prober {
         Ok(prober) => prober,
         Err(why) => {
-            transcript.say(&format!("TESTD probed nothing\t{why}"));
+            transcript.say(&could_not(why));
             return false;
         }
     };
 
     if handed.unasked {
-        transcript.say("TESTD probed summary 0 answered, 0 failed");
+        let summary = atomos_test_world::said::Summary::Prober {
+            answered: 0,
+            failed: 0,
+        };
+        transcript.say(&summary.written());
     } else {
         asked_round(
             &prober,
@@ -1673,7 +1686,11 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
         let (id, when) = match command {
             crate::asked::Command::Round => {
                 rounds += 1;
-                transcript.say(&format!("TESTD probed round {rounds}"));
+                let begun = atomos_test_world::said::Round {
+                    speaker: atomos_test_world::answer::Speaker::Prober,
+                    round: rounds,
+                };
+                transcript.say(&begun.written());
                 asked_round(
                     &prober,
                     &claims,
@@ -1684,22 +1701,18 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
                 return;
             }
             crate::asked::Command::At(network, address) => {
-                match prober.moved(&network, address) {
-                    Ok(()) => {
-                        transcript.say(&format!("TESTD probed at {network} {address}"));
-                    }
-                    Err(why) => {
-                        transcript.say(&format!("TESTD probed at {network} {address}\t{why}"));
-                    }
-                }
+                let came = prober.moved(&network, address);
+                let at = Reply::new(Act::At, &format!("{network} {address}"), came);
+                transcript.say(&at.written());
                 return;
             }
             crate::asked::Command::Gone(service) => {
-                said_served("gone", service, prober.served(service, false), transcript);
+                let gone = prober.served(service, false);
+                said_served(Act::Gone, service, gone, transcript);
                 return;
             }
             crate::asked::Command::Back(service) => {
-                said_served("back", service, prober.served(service, true), transcript);
+                said_served(Act::Back, service, prober.served(service, true), transcript);
                 return;
             }
             crate::asked::Command::Lease(carrier) => {

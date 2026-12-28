@@ -14,7 +14,8 @@
 //! when it comes after all, rather than taking a time read seconds before.
 
 use std::io::{BufRead, Write};
-use std::str::FromStr;
+
+use crate::answer::decimal;
 
 /// The word a question begins with.
 pub const ASKED: &str = "now";
@@ -115,16 +116,6 @@ pub fn serve(
         line.clear();
     }
     Ok(())
-}
-
-/// `text` as a number written in decimal digits alone -- none of the sign or
-/// the spaces Rust's own reading of a number takes -- where it is one in
-/// range.
-pub(crate) fn decimal<T: FromStr>(text: &str) -> Option<T> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
 }
 
 #[cfg(test)]

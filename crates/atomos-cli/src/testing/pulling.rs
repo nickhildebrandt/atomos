@@ -39,6 +39,7 @@ use anyhow::{Context as _, Error, anyhow};
 use atomos_config::expectations::wire::Pulling;
 use atomos_config::schema::backup::pulled_claim;
 use atomos_syscall::event::{EventfdFlags, eventfd};
+use atomos_test_world::answer::{Answer, Speaker, Verdict};
 
 use super::lending::DaemonLine;
 use super::qemu;
@@ -466,11 +467,9 @@ pub(super) fn hubs<'a, N: Line + 'a>(
 /// the ask of `claim`: the claim held, or did not -- why is the hub's own to
 /// say.
 fn answered(said: &str, claim: &str) -> bool {
-    said.lines().any(|line| {
-        ["ok", "failed"]
-            .iter()
-            .any(|verdict| line.starts_with(&format!("TESTD {verdict} {claim} ")))
-    })
+    said.lines()
+        .filter_map(Answer::read)
+        .any(|answer| answer.id == claim && matches!(answer.verdict, Verdict::Ok | Verdict::Failed))
 }
 
 /// `during` run while each of `hubs` is asked on its line to pull, an ask
@@ -617,7 +616,7 @@ fn asking(hub: Hub<'_>, ending: &Ending) -> Result<(), Error> {
     let reads = |said: &str| {
         lent_by
             .as_deref()
-            .map_or_else(|| report::summed_up(said, "TESTD "), DaemonLine::lent)
+            .map_or_else(|| report::summed_up(said, Speaker::Machine), DaemonLine::lent)
     };
     line.until("the reading of its line", reading, &told, &mut |said| {
         ended() || reads(said)
