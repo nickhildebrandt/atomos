@@ -702,7 +702,9 @@ impl Cache {
         }
         let taken = Self::pruned(directory, now)?;
         match std::fs::remove_dir(directory) {
-            Err(why) if why.kind() != std::io::ErrorKind::DirectoryNotEmpty => {
+            // Kept where it is not empty, by either number a file system
+            // answers.
+            Err(why) if !atomos_syscall_process::Errno::says_directory_not_empty(&why) => {
                 Err(Self::failed(Part::Person)(why))
             }
             _ => Ok(taken),
