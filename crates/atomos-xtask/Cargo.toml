@@ -37,7 +37,9 @@ atomos-base-line = { workspace = true }
 # written by their one definition (decision 0225).
 atomos-compositor-interface = { workspace = true }
 # The width table a test's repository holds, made from its character
-# database as the lint stage's rule of §6b makes it (archreview R26-9).
+# database as the lint stage's rule of §6b makes it (archreview R26-9), and
+# the browser's seam protocol it holds, its code what C-GENERATED-3 makes of
+# its schema.
 atomos-conformance = { workspace = true }
 # A test's failure said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

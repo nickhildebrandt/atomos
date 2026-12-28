@@ -775,6 +775,9 @@ fn the_host_s_export_says_which_lines_count_and_another_only_marks_them_reached(
     assert!(!is_measured(
         "crates/atomos-wayland-protocols/src/generated/a.rs"
     ));
+    assert!(!is_measured(
+        "crates/atomos-web-protocol/src/generated/codec.rs"
+    ));
     assert!(!is_measured("crates/a/tests/t.rs"));
     assert!(!is_measured("crates/a/build.rs"));
     // A count below zero, and a file that is no Rust, said.
