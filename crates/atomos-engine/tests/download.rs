@@ -166,12 +166,6 @@ fn from(published: &Published) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetche
     }
 }
 
-/// A fetch that must not happen: what a download the lock list pins is
-/// resolved without.
-fn unasked(url: &str, _: u64) -> Result<Vec<u8>, Unfetched> {
-    panic!("{url} was asked for")
-}
-
 /// The plan of a build of `gw` with [`Geography`] wanting `wanted`, and
 /// what it was derived from.
 fn planned(wanted: Wanted, asks: &'static str) -> (atomos_modulekit::registry::Registry, Plan) {
@@ -206,6 +200,7 @@ fn pinning(pin: &Pin, images: &[&str]) -> Lock {
 /// `lock`, as a build of `gw` takes it in `mode`.
 fn locking(lock: Lock, mode: Mode) -> Locking {
     Locking {
+        at: None,
         lock,
         image: common::NAME.to_owned(),
         mode,
@@ -221,7 +216,7 @@ fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
     let (_, plan) = planned(wanted, wanted.name);
     let pin = pin_of(&wanted, "2026-10", b"DE,1.0.0.0");
     let none = Cache::none();
-    let fetching = Fetching::new(&none, (&unasked, &unasked));
+    let fetching = Fetching::new(&none, (&common::unasked, &common::unasked));
     // Said by its store alone: a fetch is a closure, which says nothing.
     assert_eq!(
         format!("{fetching:?}"),
@@ -452,8 +447,8 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
     let (_, plan) = planned(wanted, wanted.name);
     let fetching = Fetching {
         cache: &Cache::none(),
-        fetch: &unasked,
-        files: &unasked,
+        fetch: &common::unasked,
+        files: &common::unasked,
     };
     let refused = |lock: Lock| {
         download::resolved(
@@ -753,15 +748,15 @@ fn a_pinned_download_keys_its_step_and_a_plan_that_fetches_nothing_keys_it_unres
     assert_eq!(
         plan.downloads()
             .into_iter()
-            .map(|(wanted, planned)| (wanted.name, planned.module.word()))
+            .map(|(wanted, planned)| (wanted.name().to_owned(), planned.module.word()))
             .collect::<Vec<_>>(),
-        [("dbip-country-lite", "geography")]
+        [("dbip-country-lite".to_owned(), "geography")]
     );
     let pin = pin_of(&wanted, "2026-10", b"DE");
     let fetching = Fetching {
         cache: &Cache::none(),
-        fetch: &unasked,
-        files: &unasked,
+        fetch: &common::unasked,
+        files: &common::unasked,
     };
     let asked = atomos_engine::plan::Answers::of(
         &config,
@@ -821,6 +816,7 @@ fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_dow
         &registry,
         &atomos_modulekit::sources::Sources::new("/nonexistent"),
         atomos_engine::material::Material::default(),
+        None,
     )
     .expect("prepared");
     assert!(
@@ -867,7 +863,7 @@ fn ran(
     let supplies = atomos_engine::run::Supplies {
         catalogue: &catalogue,
         universe: &universe,
-        fetch: &unasked,
+        fetch: &common::unasked,
         epoch: None,
         admitted: None,
         recipes: None,

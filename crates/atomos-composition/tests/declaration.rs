@@ -19,7 +19,8 @@ use std::num::NonZeroU32;
 use atomos_composition::resource::{
     Account, BootCritical, Class, Cmdline, Command, Content, Credential, Directory, Download,
     DropIn, Edit, Enablement, File, Form, Format, Group, Identifier, KernelModule, Link, Mode,
-    Opening, Output, Owner, Owns, Piece, Setting, Start, Structured, Sysctl, Tmpfiles, Unit, Value,
+    Opening, Output, Owner, Owns, Piece, Reviewed, Setting, Start, Structured, Sysctl, Tmpfiles,
+    Unit, Value,
 };
 use atomos_composition::{
     Builder, Catalogue, Claim, Declared, Derivation, Error, Footprint, Frame, Grants, NoCatalogue,
@@ -400,6 +401,7 @@ fn example(kind: ResourceKind) -> (Resource, [&'static [&'static str]; 3], Place
                 name: valid_name("zfs"),
                 url: HttpsUrl::read("https://example.org/zfs.tar.gz")
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                reviewed: Reviewed::Sha256([0x5a; 32]),
             }),
             [&[], &["pin zfs"], &[]],
             Place::Outside,
@@ -596,7 +598,8 @@ fn a_resource_s_text_is_its_kind_s_word_and_its_fields_in_order() {
         ),
         (
             ResourceKind::Download,
-            "(download zfs https://example.org/zfs.tar.gz)",
+            "(download zfs https://example.org/zfs.tar.gz (reviewed \
+             5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a))",
         ),
         (
             ResourceKind::Command,
@@ -1727,13 +1730,15 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
             names(),
             // A URL written bare and one written quoted: RFC 3986 takes `(`
             // and `)` in a path, a bare atom does not.
-            prop::sample::select(vec!["https://a", "https://a/(b)"])
+            prop::sample::select(vec!["https://a", "https://a/(b)"]),
+            prop::option::of(any::<[u8; 32]>()),
         )
-            .prop_map(|(name, url)| {
+            .prop_map(|(name, url, reviewed)| {
                 Resource::Download(Download {
                     name,
                     url: HttpsUrl::read(url)
                         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                    reviewed: reviewed.map_or(Reviewed::Unreviewed, Reviewed::Sha256),
                 })
             }),
         (

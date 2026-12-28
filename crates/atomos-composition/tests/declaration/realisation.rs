@@ -11,42 +11,55 @@ use atomos_composition::realise::{
 use atomos_composition::realisers::{
     Realised, Realiser, Realisers, Registered, SetRealiser, TwoRealisers,
 };
-use atomos_composition::resource::{Directory, Mode};
+use atomos_composition::resource::{Content, Directory, File, Form, Mode, Owner, Piece, Value};
 use atomos_composition::{Read, Resource, ResourceKind};
 use atomos_objects::{Aggregate, Name, NormalPath, Object, ProjectPath};
-use proptest::prelude::{prop_assert_eq, proptest};
+use proptest::prelude::{Strategy, prop_assert_eq, proptest};
 
 use super::instance::instance;
 use super::{drawn_resources, example, path, valid_name};
 
-/// A composition's answers, each read counted.
+/// A composition's answers, each read counted -- or, where `bare`, a
+/// composition that has no account, group, pin, download or file.
 #[derive(Default)]
 struct World {
     /// The reads made, each as often as it was made.
     asked: usize,
     /// Every aggregate's contributions.
     contributions: Vec<Resource>,
+    /// Whether it answers nothing.
+    bare: bool,
+}
+
+impl World {
+    /// The composition that answers nothing.
+    fn bare() -> Self {
+        Self {
+            bare: true,
+            ..Self::default()
+        }
+    }
 }
 
 impl View for World {
     fn account(&mut self, name: &Name) -> Option<Identifiers> {
         self.asked += 1;
-        (name.text() != "nobody-here").then_some(Identifiers { uid: 100, gid: 101 })
+        (!self.bare && name.text() != "nobody-here").then_some(Identifiers { uid: 100, gid: 101 })
     }
 
     fn group(&mut self, name: &Name) -> Option<u32> {
         self.asked += 1;
-        (name.text() != "nobody-here").then_some(102)
+        (!self.bare && name.text() != "nobody-here").then_some(102)
     }
 
     fn path(&mut self, _: &NormalPath) -> Option<[u8; 32]> {
         self.asked += 1;
-        Some([1; 32])
+        (!self.bare).then_some([1; 32])
     }
 
     fn listing(&mut self, _: &NormalPath) -> Option<Vec<String>> {
         self.asked += 1;
-        Some(vec!["a".to_owned()])
+        (!self.bare).then(|| vec!["a".to_owned()])
     }
 
     fn absent(&mut self, _: &NormalPath) -> bool {
@@ -56,7 +69,7 @@ impl View for World {
 
     fn project(&mut self, _: &ProjectPath) -> Option<Vec<u8>> {
         self.asked += 1;
-        Some(b"project".to_vec())
+        (!self.bare).then(|| b"project".to_vec())
     }
 
     fn contributions(&mut self, _: &Aggregate) -> Vec<Resource> {
@@ -66,7 +79,12 @@ impl View for World {
 
     fn pin(&mut self, _: &Name) -> Option<[u8; 32]> {
         self.asked += 1;
-        Some([2; 32])
+        (!self.bare).then_some([2; 32])
+    }
+
+    fn download(&mut self, _: &Name) -> Option<Vec<u8>> {
+        self.asked += 1;
+        (!self.bare).then(|| b"downloaded".to_vec())
     }
 
     fn source_date(&mut self) -> u64 {
@@ -799,5 +817,343 @@ fn the_view_of_nothing_answers_every_read_with_nothing() {
     assert_eq!(nothing.project(&project), None);
     assert_eq!(nothing.contributions(&Aggregate::Accounts), Vec::new());
     assert_eq!(nothing.pin(&name), None);
+    assert_eq!(nothing.download(&name), None);
     assert_eq!(nothing.source_date(), 0);
+}
+
+/// The mode `bits`.
+fn mode_of_bits(bits: u16) -> Mode {
+    Mode::new(bits).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// A file at `at` holding `content`, of mode 0644, owned by `user` and
+/// `group`.
+fn file(at: &str, content: Content, (user, group): (&str, &str)) -> Resource {
+    Resource::File(File {
+        path: path(at),
+        content,
+        mode: mode_of_bits(0o644),
+        owner: Owner {
+            user: valid_name(user),
+            group: valid_name(group),
+        },
+        replaces: false,
+    })
+}
+
+/// What the built realisers make of `resource` through `view`, said.
+fn made(resource: &Resource, view: &mut dyn View) -> Result<Vec<(String, Entry)>, String> {
+    Realisers::built()
+        .realise(resource, view)
+        .map(|realised| {
+            realised
+                .patch
+                .entries()
+                .iter()
+                .map(|(at, entry)| (at.text().to_owned(), entry.clone()))
+                .collect()
+        })
+        .map_err(|refusal| atomos_error::said(&refusal))
+}
+
+/// Verifies: REQ-RESOURCE-39. Technique: partition over a line's pieces
+/// (text, a user's identifier, a group's) and over owners (root's, read
+/// nothing; another's, read). Oracle: decision 0275 point 1 (a file's
+/// realisation a pure function of its parameters and what it reads) and
+/// `Content::Lines` ("each line ended by a line feed").
+#[test]
+fn a_file_of_lines_is_each_line_and_a_line_feed_its_identifiers_as_the_accounts_give_them() {
+    let lines = Content::Lines(vec![
+        Value(vec![Piece::Text(super::line("first"))]),
+        Value(Vec::new()),
+        Value(vec![
+            Piece::Text(super::line("uid=")),
+            Piece::Uid(valid_name("kea")),
+            Piece::Text(super::line(" gid=")),
+            Piece::Gid(valid_name("adm")),
+        ]),
+    ]);
+    for (owner, uid, gid) in [(("root", "root"), 0, 0), (("kea", "adm"), 100, 102)] {
+        let resource = file("/etc/kea/kea.conf", lines.clone(), owner);
+        let mut world = World::default();
+        assert_eq!(
+            made(&resource, &mut world),
+            Ok(vec![(
+                "/etc/kea/kea.conf".to_owned(),
+                Entry {
+                    body: Body::File(b"first\n\nuid=100 gid=102\n".to_vec()),
+                    mode: mode_of_bits(0o644),
+                    uid,
+                    gid,
+                }
+            )]),
+            "{owner:?}"
+        );
+        assert_eq!(
+            world.asked,
+            2 + 2 * usize::from(uid != 0),
+            "{owner:?}: the line's two identifiers, and the owner's two where not root's"
+        );
+    }
+    for (piece, refusal) in [
+        (
+            Piece::Uid(valid_name("nobody-here")),
+            "no account nobody-here gives its identifier",
+        ),
+        (
+            Piece::Gid(valid_name("nobody-here")),
+            "no group nobody-here gives its identifier",
+        ),
+    ] {
+        let resource = file(
+            "/etc/a",
+            Content::Lines(vec![Value(vec![piece])]),
+            ("root", "root"),
+        );
+        assert_eq!(
+            made(&resource, &mut World::default()),
+            Err(refusal.to_owned())
+        );
+    }
+}
+
+/// Verifies: REQ-RESOURCE-39. Technique: state-transition -- a download
+/// the view has as pinned, and one it has not. Oracle: decision 0275
+/// point 1 and Q-307 (a download's bytes the lock's pin holds, read
+/// through the one cache).
+#[test]
+fn a_file_of_a_download_holds_the_bytes_the_lock_pins_or_is_refused() {
+    let resource = file(
+        "/usr/share/fonts/noto/NotoSans.ttf",
+        Content::Download(valid_name("noto-sans")),
+        ("root", "root"),
+    );
+    assert_eq!(
+        made(&resource, &mut World::default()),
+        Ok(vec![(
+            "/usr/share/fonts/noto/NotoSans.ttf".to_owned(),
+            Entry {
+                body: Body::File(b"downloaded".to_vec()),
+                mode: mode_of_bits(0o644),
+                uid: 0,
+                gid: 0,
+            }
+        )])
+    );
+    assert_eq!(
+        made(&resource, &mut World::bare()),
+        Err(
+            "the download noto-sans is not had as the lock pins it: `atomos lock` pins it, \
+             and the build fetches what it pins"
+                .to_owned()
+        )
+    );
+}
+
+/// Verifies: REQ-RESOURCE-39. Technique: partition over the forms of a
+/// file this realiser does not make yet. Oracle: roadmap M3.139: a file of
+/// the project's, a template, a structured value and a file that takes
+/// the place of a package's file (held to the package's file list) are
+/// M3.139's rest, and refused here by their form, never made empty or laid
+/// unchecked -- and said so before anything is realised
+/// (`Realisers::unmade`), as the plan asks.
+#[test]
+fn a_file_of_another_form_is_refused_by_its_form() {
+    let (edited, ..) = example(ResourceKind::Edit);
+    let Resource::Edit(edit) = edited else {
+        panic!("an edit");
+    };
+    let value = super::structured_of(Form::Text(edit.value.clone()));
+    for (content, form) in [
+        (
+            Content::Project(
+                ProjectPath::read("files/motd")
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            ),
+            "file of the project's",
+        ),
+        (
+            Content::Template {
+                source: vec![super::line("{{ a }}")],
+                values: value.clone(),
+            },
+            "file rendered from a template",
+        ),
+        (
+            Content::Structured {
+                format: edit.format,
+                value: value.clone(),
+            },
+            "file of a structured value",
+        ),
+    ] {
+        let refused = format!("the realiser of the kind file makes no {form}");
+        let resource = file("/etc/a", content, ("root", "root"));
+        assert_eq!(made(&resource, &mut World::default()), Err(refused.clone()));
+        assert_eq!(
+            Realisers::built()
+                .unmade(&resource)
+                .map(|refusal| atomos_error::said(&refusal)),
+            Some(refused)
+        );
+    }
+    let Resource::File(lines) = file("/etc/a", Content::Lines(Vec::new()), ("root", "root")) else {
+        panic!("a file");
+    };
+    for replacing in [
+        File {
+            replaces: true,
+            ..lines.clone()
+        },
+        File {
+            replaces: true,
+            content: Content::Download(valid_name("noto-sans")),
+            ..lines
+        },
+    ] {
+        let refused = "the realiser of the kind file makes no file that takes the place of a \
+                       package's file"
+            .to_owned();
+        let resource = Resource::File(replacing);
+        assert_eq!(made(&resource, &mut World::default()), Err(refused.clone()));
+        assert_eq!(
+            Realisers::built()
+                .unmade(&resource)
+                .map(|refusal| atomos_error::said(&refusal)),
+            Some(refused)
+        );
+    }
+}
+
+/// Verifies: REQ-RESOURCE-39. Technique: partition over what the plan asks
+/// before anything is realised: a form the built realisers make, a kind
+/// whose realiser makes every form, a kind none makes, a kind realised a set
+/// at a time, and a realiser that says nothing of forms. Oracle: decision
+/// 0275 point 1 (a kind without a realiser is refused), its amendment of
+/// 2026-12-28 (a set's resource is never realised alone) and
+/// `Realiser::makes`' contract (every form of its kind unless it says
+/// otherwise).
+#[test]
+fn the_realisers_say_before_realising_what_they_do_not_make() {
+    let built = Realisers::built();
+    let lines = file("/etc/a", Content::Lines(Vec::new()), ("root", "root"));
+    let (directory, _) = owned("root", "root");
+    let (account, ..) = example(ResourceKind::Account);
+    let (sysctl, ..) = example(ResourceKind::Sysctl);
+    assert_eq!(built.unmade(&lines), None);
+    assert_eq!(built.unmade(&directory), None);
+    assert_eq!(
+        built.unmade(&account),
+        Some(Refusal::Unrealised(ResourceKind::Account))
+    );
+    assert_eq!(
+        built.unmade(&sysctl),
+        Some(Refusal::Alone(ResourceKind::Sysctl))
+    );
+    assert_eq!(directories().unmade(&directory), None, "every form");
+}
+
+/// Verifies: REQ-RESOURCE-39. Technique: partition over owners: root's,
+/// another's, and an account or a group the composition does not have.
+/// Oracle: decision 0275 point 1: a directory at its path with its mode
+/// and owner, or refused naming the owner it does not have.
+#[test]
+fn a_directory_is_made_with_its_mode_and_owner() {
+    let made_entry = |(uid, gid): (u32, u32)| -> Result<_, String> {
+        Ok(vec![(
+            "/usr/share/fonts/noto".to_owned(),
+            Entry {
+                body: Body::Directory,
+                mode: mode_of_bits(0o750),
+                uid,
+                gid,
+            },
+        )])
+    };
+    for (user, group, answer) in [
+        ("root", "root", made_entry((0, 0))),
+        ("kea", "adm", made_entry((100, 102))),
+        (
+            "nobody-here",
+            "root",
+            Err("no account nobody-here owns it".to_owned()),
+        ),
+        (
+            "root",
+            "nobody-here",
+            Err("no group nobody-here owns it".to_owned()),
+        ),
+    ] {
+        let directory = Resource::Directory(Directory {
+            path: path("/usr/share/fonts/noto"),
+            mode: mode_of_bits(0o750),
+            owner: Owner {
+                user: valid_name(user),
+                group: valid_name(group),
+            },
+            exclusive: true,
+        });
+        assert_eq!(
+            made(&directory, &mut World::default()),
+            answer,
+            "{user}:{group}"
+        );
+    }
+}
+
+/// Verifies: REQ-RESOURCE-39. Technique: state-transition -- a download
+/// the lock pins, and one it does not. Oracle: decision 0275 point 1
+/// (a download is fetched outside every image, `Place::Outside`) and
+/// Q-307: its realisation lays nothing, and a download without a pin is
+/// refused where it is declared.
+#[test]
+fn a_download_lays_nothing_and_is_refused_without_a_pin() {
+    let (download, ..) = example(ResourceKind::Download);
+    let Resource::Download(declared) = &download else {
+        panic!("a download");
+    };
+    assert_eq!(made(&download, &mut World::default()), Ok(Vec::new()));
+    assert_eq!(
+        made(&download, &mut World::bare()),
+        Err(format!(
+            "the download {} from {} is pinned by no lock: `atomos lock` pins it",
+            declared.name.text(),
+            declared.url.text()
+        ))
+    );
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-RESOURCE-39. Technique: property, over every
+    /// file, directory and download drawn. Oracle: decision 0275
+    /// points 1 and 7 (the primitivesplan study's failing class: a
+    /// realisation that reads beyond its footprint, 3 of 150 in the
+    /// spike): every realisation of the built realisers reads within
+    /// its resource's footprint whatever the view answers -- what it
+    /// read is no more than the footprint covers, and none is refused
+    /// as undeclared.
+    #[test]
+    fn every_realisation_of_the_built_realisers_reads_within_its_footprint(
+        // Three kinds of the closed set's nineteen: the others are
+        // filtered out as they are drawn.
+        resource in drawn_resources().prop_filter(
+            "a kind the built realisers make",
+            |resource| Realisers::built().kinds().any(|kind| kind == resource.kind()),
+        ),
+        bare in proptest::prelude::any::<bool>(),
+    ) {
+        let realisers = Realisers::built();
+        let footprint = resource.footprint();
+        let mut world = World { bare, ..World::default() };
+        let mut recording = Recording::new(&mut world);
+        let _ = realisers.realise(&resource, &mut recording);
+        prop_assert_eq!(recording.undeclared(&footprint), Vec::<Read>::new());
+        let refused_as_undeclared = matches!(
+            realisers.realise(&resource, &mut World::bare()),
+            Err(Refusal::Undeclared { .. })
+        );
+        prop_assert_eq!(refused_as_undeclared, false);
+    }
 }
