@@ -1037,6 +1037,7 @@ pub fn refusals(
             everywhere: false,
             reason,
             comments,
+            debt: None,
         });
     }
     (rows, findings)
