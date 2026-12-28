@@ -94,7 +94,8 @@ impl Watch {
     }
 
     /// Wait until an address is added or taken away anywhere, or `patience`
-    /// has passed: whichever it was, what to do next is to ask again. Every
+    /// has passed: whether something may have changed -- an announcement
+    /// came, or announcements were lost -- or the patience ran out. Every
     /// announcement already there is read with the first, so that a burst of
     /// them is asked about once.
     ///
@@ -103,7 +104,7 @@ impl Watch {
     /// What the kernel said, but that nothing came, or that announcements
     /// were lost (`ENOBUFS`) -- which says that something changed, and is
     /// answered as any announcement is: by asking again.
-    pub fn wait(&self, patience: Duration) -> Result<(), std::io::Error> {
+    pub fn wait(&self, patience: Duration) -> Result<bool, std::io::Error> {
         use atomos_syscall_process::Errno;
         let mut buffer = vec![0u8; 16 * 1024];
         // A signal -- the unit frozen and thawed -- is no announcement: the
@@ -114,6 +115,9 @@ impl Watch {
         let heard = Uninterrupted::new(&self.socket, patience).received(|socket| {
             Ok(atomos_syscall::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
         });
+        // A wait that ran out heard nothing; any other end heard an
+        // announcement, or that announcements were lost.
+        let changed = !matches!(&heard, Err(error) if error.kind() == ErrorKind::TimedOut);
         match heard {
             Err(error) if !waited_out(&error) => return Err(error),
             _ => {}
@@ -123,11 +127,11 @@ impl Watch {
         for _ in 0..64 {
             match atomos_syscall::net::recv(&self.socket.0, &mut buffer, RecvFlags::DONTWAIT) {
                 Ok(_) | Err(Errno::NOBUFS | Errno::INTR) => {}
-                Err(Errno::AGAIN) => return Ok(()),
+                Err(Errno::AGAIN) => return Ok(changed),
                 Err(error) => return Err(error.into()),
             }
         }
-        Ok(())
+        Ok(changed)
     }
 }
 

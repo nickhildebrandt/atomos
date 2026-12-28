@@ -11,6 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_namespace::ReverseDomainName;
 
 use crate::application::{self, Application};
@@ -726,6 +727,26 @@ pub fn ends_idle_as_a_service(application: &impl IsA<gio::Application>, idle: Du
     });
 }
 
+/// Tells `supervisor` the program is alive at every beat of its watchdog
+/// ([`Heartbeat`], D-20261224-1434-20), by a timer of the main loop of
+/// `context`: a loop that stands still, caught in a handler, never turns to
+/// it, falls silent, and systemd takes the program for hung and starts it
+/// again. The timer's source, attached, or none where nothing watches. The
+/// one form for every GTK program of atomos's that runs as a service: the
+/// shell's parts, the login screen.
+pub fn beating(
+    mut supervisor: impl Supervisor + Send + 'static,
+    context: &glib::MainContext,
+) -> Option<glib::Source> {
+    let every = Heartbeat::of(&supervisor, std::time::Instant::now()).every()?;
+    let source = glib::timeout_source_new(every, None, glib::Priority::DEFAULT, move || {
+        supervisor.tell("WATCHDOG=1");
+        glib::ControlFlow::Continue
+    });
+    source.attach(Some(context));
+    Some(source)
+}
+
 /// Makes `application` a process apart: one that registers no name on the
 /// bus, so that no launcher reaches it and a later launch does not either
 /// (`G_APPLICATION_NON_UNIQUE`). For a launch whose command line asks work
@@ -808,5 +829,59 @@ pub fn styled(program: &Program) {
             &provider,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::net::UnixDatagram;
+
+    use atomos_journal::notify::{SHORTEST_BEAT, Systemd};
+
+    use super::beating;
+
+    /// The datagrams `heard` holds, counted where they are `WATCHDOG=1`.
+    fn beats(heard: &UnixDatagram) -> usize {
+        let mut said = [0_u8; 64];
+        let mut beats = 0;
+        while let Ok(length) = heard.recv(&mut said) {
+            beats += usize::from(said.get(..length) == Some(&b"WATCHDOG=1"[..]));
+        }
+        beats
+    }
+
+    /// Requirement: D-20261224-1434-20 item 1 -- a GTK program of atomos's
+    /// that runs as a service, watched as every service of atomos's own
+    /// that runs until it is stopped, tells systemd it is alive from its
+    /// main loop, at every beat. Technique: systemd's notification socket
+    /// bound by the test, a watchdog of two shortest beats, the loop turned
+    /// until three were told; and none watching. Oracle:
+    /// `sd_watchdog_enabled(3)` -- told every half of the watchdog's time --
+    /// and `sd_notify(3)`, a datagram `WATCHDOG=1` on the socket.
+    #[test]
+    fn a_program_is_alive_at_every_beat_of_its_main_loop() {
+        let place = atomos_testkit::shallow::directory("beating").expect("a directory");
+        let notify = place.path().join("notify");
+        let heard = UnixDatagram::bind(&notify).expect("systemd's socket");
+        heard.set_nonblocking(true).expect("read without waiting");
+        let context = glib::MainContext::new();
+        let started = std::time::Instant::now();
+        let source = beating(
+            Systemd {
+                socket: Some(notify.display().to_string()),
+                watchdog: Some(SHORTEST_BEAT * 2),
+            },
+            &context,
+        )
+        .expect("watched");
+        let mut told = 0;
+        while told < 3 {
+            context.iteration(true);
+            told += beats(&heard);
+        }
+        source.destroy();
+        assert!(started.elapsed() >= SHORTEST_BEAT * 3);
+        assert_eq!(told, 3);
+        assert!(beating(Systemd::default(), &context).is_none());
     }
 }

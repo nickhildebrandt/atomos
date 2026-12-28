@@ -91,6 +91,8 @@ pub fn scan_service() -> Service {
         groups: &atomos_scand::found::MDNS_GROUPS,
     });
     program.kind = Kind::Notify;
+    // Told it is alive by the loop that accepts, which waits no longer.
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     program.user = User::Fixed(SCAN_SERVICE.to_owned());
     program.netlink = true;
     // No device of the machine's: a /dev of its own, with the pseudo

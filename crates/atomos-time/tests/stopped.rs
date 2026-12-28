@@ -15,6 +15,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{NtsClient, Server};
+use atomos_journal::notify::Systemd;
 use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::timeout::Timeout;
@@ -73,7 +74,7 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
             Path::new("/nonexistent/ptp_kvm"),
             Path::new("/nonexistent/ptp"),
         ),
-        &mut journal,
+        (&mut journal, &mut Systemd::default()),
     );
     let waited = started.elapsed();
     sender.join().map_err(|_| "the sender panicked")??;

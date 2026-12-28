@@ -1819,6 +1819,125 @@ fn every_unit_an_example_s_modules_write_is_ordered_after_what_gives_it_a_creden
     }
 }
 
+/// Requirement: D-20261224-1434-20 -- on every machine, every service of
+/// atomos's own that runs until it is stopped is watched for a sign of life
+/// (item 1), and every service systemd starts again after a failure is
+/// started then with the detail of a debug run, but where the restart must
+/// pass no failed state (item 3). Technique: a decision table over every
+/// service unit every example's every machine is written, each row read
+/// from the unit's own lines: its restart and its span, `OnFailure=`, its
+/// program, its kind and whether it says it is one blocking wait, a time of
+/// its own, whether it may open a socket -- a failure that halts the
+/// machine watched as well, a hang being a failure (the coordinator's
+/// ruling 3 on servicehangs' review, 2026-12-27). Oracle:
+/// `systemd.service(5)`, `sd_notify(3)` and the table of programs atomos ships
+/// (`atomos_programs::PROGRAMS`), never the unit module's own rule.
+#[test]
+fn every_service_an_example_writes_is_watched_and_restarted_in_debug_as_its_lines_ask() {
+    let mut wrong = Vec::new();
+    let mut seen = (0, 0, 0);
+    for machine in &common::every_example_machine() {
+        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let services: Vec<(&str, String)> = image
+            .entries()
+            .iter()
+            .filter_map(|(path, entry)| {
+                let unit = path.strip_prefix("etc/systemd/system/")?;
+                let atomos_modulekit::rootfs::Content::File(bytes) = &entry.content else {
+                    return None;
+                };
+                (!unit.contains('/') && unit.ends_with(".service") && !unit.ends_with("@.service"))
+                    .then(|| (unit, String::from_utf8_lossy(bytes).into_owned()))
+            })
+            .collect();
+        for (unit, text) in &services {
+            let line = |directive: &str| {
+                text.lines()
+                    .filter_map(|line| line.strip_prefix(&format!("{directive}=")))
+                    .next_back()
+                    .map(str::to_owned)
+            };
+            let restart = line("Restart");
+            let after_a_failure = matches!(restart.as_deref(), Some("always" | "on-failure"));
+            let mode = line("RestartMode");
+            // Started again after a span of its own alone (`RestartSec=`
+            // with no steps): a client whose restart is its own -- the login
+            // screen, whose compositor, bound to it, keeps its session.
+            let alone = line("RestartSec").is_some() && line("RestartSteps").is_none();
+            let starts_others = line("OnFailure").is_some();
+            let wanted_mode = match (after_a_failure, starts_others || alone) {
+                // A failure a restart answers starts nothing it names, and
+                // a restart alone restarts no unit bound to it.
+                (true, true) => Some("direct"),
+                (true, false) => Some("debug"),
+                (false, false) => None,
+                // Started again on its own status alone, and starting others
+                // as it fails: the unit module's own table holds it
+                // (tests/systemd_restarts.rs); no example writes one.
+                (false, true) => mode.as_deref(),
+            };
+            if mode.as_deref() != wanted_mode {
+                wrong.push(format!(
+                    "{machine}: {unit} restarts {restart:?} and says RestartMode={mode:?}, not \
+                     {wanted_mode:?}"
+                ));
+            }
+            seen.0 += usize::from(wanted_mode == Some("debug"));
+            let program = line("ExecStart").and_then(|start| {
+                start.split_whitespace().next().map(|word| {
+                    word.trim_start_matches(['-', '@', ':', '+', '!'])
+                        .to_owned()
+                })
+            });
+            let ours = program.as_deref().is_some_and(|program| {
+                atomos_programs::PROGRAMS
+                    .iter()
+                    .any(|ours| ours.path == program)
+            });
+            let keeps_running = !matches!(line("Type").as_deref(), Some("oneshot"));
+            let bound = line("RuntimeMaxSec").is_some();
+            // A unit that says its program is one blocking wait, with no
+            // loop of its own, is watched for no sign of life -- which is a
+            // datagram to systemd's socket (sd_notify(3)), and of such a
+            // unit no loop's: today a console's holder alone, which holds a
+            // descriptor and may open no socket (decision 0293, rule 2; the
+            // coordinator, 2026-12-28). And every holder says so.
+            let waits = text
+                .lines()
+                .any(|line| line.starts_with("# One blocking wait until it is stopped"));
+            let silent = line("RestrictAddressFamilies").as_deref() == Some("none");
+            let holder = line("ExecStart").as_deref()
+                == Some(&*format!(
+                    "{} {}",
+                    atomos_programs::INIT.path,
+                    atomos_init::boot::HOLD_THE_CONSOLE
+                ));
+            if ours && keeps_running && !bound && (waits || holder) {
+                seen.2 += 1;
+                if !(waits && holder && silent) || line("WatchdogSec").is_some() {
+                    wrong.push(format!(
+                        "{machine}: {unit} runs {program:?} until it is stopped (one blocking \
+                         wait said: {waits}), and is no console's unwatched holder that may open \
+                         no socket"
+                    ));
+                }
+            } else if ours && keeps_running && !bound {
+                seen.1 += 1;
+                if line("WatchdogSec").is_none() {
+                    wrong.push(format!(
+                        "{machine}: {unit} runs {program:?} until it is stopped, unwatched"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // The table is empty on no side: services restarted in debug, services
+    // of atomos's own watched, and consoles' holders are among what the
+    // examples write.
+    assert!(seen.0 > 0 && seen.1 > 0 && seen.2 > 0, "{seen:?}");
+}
+
 #[test]
 fn no_person_is_granted_a_graphics_card_and_udev_reads_the_rule() {
     // The text the claim holds the machine to, as it is laid (decision
