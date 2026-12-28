@@ -25,6 +25,8 @@ use std::marker::PhantomData;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Instant;
 
+use tracing::level_filters::LevelFilter;
+
 /// A log nobody speaks to, known to `tracing` from the first capture on and
 /// for as long as the process runs. While `tracing` knows a single log, it
 /// asks the log of the thread that reaches a statement first whether the
@@ -33,8 +35,17 @@ use std::time::Instant;
 /// thread no capture listens to would be heard by no capture after it.
 /// Beside this one, which answers "never", `tracing` asks every log it
 /// knows, and where a capture answers otherwise the two answers make
-/// "sometimes": each line asks the log of the thread it is said on. Held by
-/// `tests/heard_alone.rs`, whose one capture is the only one its process
+/// "sometimes": each line asks the log of the thread it is said on.
+///
+/// It listens to no level, and tells `tracing` so: while it is the only log
+/// known, `tracing` lets no statement be reached at all, so that the single
+/// log's answer -- asked without the lock that orders every other, and kept
+/// whenever it comes -- is asked of no statement. A statement another
+/// thread first reached while the first capture was being made, its answer
+/// asked so and kept after the capture's own, was heard by no capture until
+/// another was made (the engine's variables test under load, 2026-12-27,
+/// the only one of its process that listens). Held
+/// by `tests/heard_alone.rs`, whose one capture is the only one its process
 /// knows, and by `tests/own_subscriber_alone.rs` for a test's own
 /// subscriber ([`unheard_known`]).
 static UNHEARD: OnceLock<tracing::Dispatch> = OnceLock::new();
@@ -45,7 +56,12 @@ static UNHEARD: OnceLock<tracing::Dispatch> = OnceLock::new();
 /// `set_default` rather than by [`listen`] -- calls before it sets it, so
 /// that its subscriber hears a statement whichever thread reached it first.
 pub fn unheard_known() {
-    UNHEARD.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
+    UNHEARD.get_or_init(|| {
+        tracing::Dispatch::new(Listener {
+            lines: Arc::new(Lines::new(None)),
+            deepest: LevelFilter::OFF,
+        })
+    });
 }
 
 /// Listen to the log of this thread, and of every thread its log is handed
@@ -56,14 +72,13 @@ pub fn listen() -> Heard {
     let enclosing = tracing::dispatcher::get_default(|current| {
         current
             .downcast_ref::<Listener>()
-            .map(|listener| Arc::clone(&listener.0))
+            .map(|listener| Arc::clone(&listener.lines))
     });
-    let lines = Arc::new(Lines {
-        said: Mutex::new(Vec::new()),
-        told: Condvar::new(),
-        enclosing,
+    let lines = Arc::new(Lines::new(enclosing));
+    let dispatch = tracing::Dispatch::new(Listener {
+        lines: Arc::clone(&lines),
+        deepest: LevelFilter::DEBUG,
     });
-    let dispatch = tracing::Dispatch::new(Listener(Arc::clone(&lines)));
     let listening = tracing::dispatcher::set_default(&dispatch);
     Heard {
         lines,
@@ -156,8 +171,8 @@ impl std::fmt::Display for Heard {
     }
 }
 
-/// What a capture heard: every line at `debug` or louder, with its level, in
-/// the order it was said.
+/// What a log heard: every line it keeps, with its level, in the order it
+/// was said -- a capture's at `debug` or louder, the unheard log's none.
 struct Lines {
     /// The lines.
     said: Mutex<Vec<(tracing::Level, String)>>,
@@ -168,6 +183,15 @@ struct Lines {
 }
 
 impl Lines {
+    /// None yet, kept in `enclosing` too where it is a capture's.
+    fn new(enclosing: Option<Arc<Self>>) -> Self {
+        Self {
+            said: Mutex::new(Vec::new()),
+            told: Condvar::new(),
+            enclosing,
+        }
+    }
+
     /// Keep a line, here and in every capture around this one.
     fn keep(&self, level: tracing::Level, line: &str) {
         if let Some(enclosing) = &self.enclosing {
@@ -181,12 +205,22 @@ impl Lines {
     }
 }
 
-/// The log a capture is: it keeps what is said at `debug` and louder.
-struct Listener(Arc<Lines>);
+/// A log that keeps what is said down to a level: a capture, which keeps
+/// what is said at `debug` and louder; and `UNHEARD`, which keeps nothing.
+struct Listener {
+    /// What it keeps.
+    lines: Arc<Lines>,
+    /// The quietest level it keeps, which it tells `tracing`.
+    deepest: LevelFilter,
+}
 
 impl tracing::Subscriber for Listener {
     fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
-        *metadata.level() <= tracing::Level::DEBUG
+        *metadata.level() <= self.deepest
+    }
+
+    fn max_level_hint(&self) -> Option<LevelFilter> {
+        Some(self.deepest)
     }
 
     fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
@@ -200,7 +234,7 @@ impl tracing::Subscriber for Listener {
     fn event(&self, event: &tracing::Event<'_>) {
         let mut message = Message(String::new());
         event.record(&mut message);
-        self.0.keep(*event.metadata().level(), &message.0);
+        self.lines.keep(*event.metadata().level(), &message.0);
     }
 
     fn enter(&self, _: &tracing::span::Id) {}
