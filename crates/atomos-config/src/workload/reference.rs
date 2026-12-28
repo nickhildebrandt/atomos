@@ -12,6 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_database_terms::{NAME_WITH_A_DATABASE, role};
 use atomos_yaml::Spanned;
 
 use super::derivation::{
@@ -71,14 +72,6 @@ pub trait Reference {
     fn observation(&self, scope: Scope<'_>) -> Answer<Observation>;
     /// What is backed up, and what can be restored: the entry's, inherited.
     fn protection(&self, scope: Scope<'_>) -> Answer<Protection>;
-}
-
-/// The name a PostgreSQL role of `workload` takes: its name, a hyphen made
-/// an underscore -- a name has no underscore, so two workloads' never meet
-/// -- and the role's (DAS-100).
-#[must_use]
-pub fn role(workload: &str, of: &str) -> String {
-    format!("{}_{of}", workload.replace('-', "_"))
 }
 
 /// The port on the pod's loopback a workload's `index`-th reference of a
@@ -682,12 +675,6 @@ fn names_of<'p, T>(
         .map(|declaration| name(declaration.declared).value.as_str())
         .collect()
 }
-
-/// The longest name of a workload with a database: its Services'
-/// `<name>-database-rw` is one DNS label, and its roles' `<name>_migrator`
-/// one PostgreSQL identifier, each 63 characters at most -- a longer name
-/// PostgreSQL would cut, and two roles would meet.
-pub const NAME_WITH_A_DATABASE: usize = 63 - "-database-rw".len();
 
 /// A workload with a database is named short enough for the names derived
 /// of it ([`NAME_WITH_A_DATABASE`]).

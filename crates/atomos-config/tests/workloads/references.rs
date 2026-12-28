@@ -431,7 +431,7 @@ fn an_outside_system_s_lines_each_do_something() {
 /// one: 51 characters are taken, 52 refused.
 #[test]
 fn a_workload_with_a_database_is_named_short_enough_for_its_derived_names() {
-    assert_eq!(atomos_config::workload::reference::NAME_WITH_A_DATABASE, 51);
+    assert_eq!(atomos_database_terms::NAME_WITH_A_DATABASE, 51);
     let named = |length: usize| {
         let name = format!("s{}", "x".repeat(length - 1));
         project_of_machines(

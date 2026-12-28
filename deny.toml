@@ -258,6 +258,13 @@ deny = [
     { crate = "zstd-safe", wrappers = ["zstd"], reason = "libzstd's safe layer, reached only through zstd, the crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
     { crate = "zstd-sys", wrappers = ["zstd-safe"], reason = "libzstd's binding, reached only through zstd-safe, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
     { crate = "libz-sys", wrappers = ["flate2"], reason = "zlib's binding, Debian's zlib (decision 0039), reached only through flate2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)" },
+    # D-20261227-1953-5: libpq is reached through atomos's own binding, and
+    # Diesel's connection over it; Diesel's `postgres` feature would bring the
+    # foreign binding (pq-sys, and pq-src, which builds libpq from its sources)
+    # that the decision rules out. atomos-db takes Diesel's `postgres_backend`
+    # alone.
+    { crate = "pq-sys", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding (D-20261227-1953-5, decision 0230 as amended 2026-12-23)" },
+    { crate = "pq-src", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding built from libpq's sources (D-20261227-1953-5, decision 0230 as amended 2026-12-23)" },
     # One owner per data format (CONTRIBUTING.md §4, C-FORMATS-1):
     # each library of ci/formats.tsv is refused to every crate but
     # its format's owner, the crates the row names and the debts of
@@ -303,11 +310,24 @@ deny = [
 # ancillary compressed chunks with in the Files thumbnailer, beside the 0.9
 # that `png`'s dependency on flate2's defaults brings under flate2 1.1. It
 # goes when `png` moves to 0.9 (decision 0235).
+#
+# And `darling` 0.20, `derive_builder`'s, beside the 0.24 of Diesel's
+# derives (`diesel_derives`, `dsl_auto_type`, D-20261223-0140): procedural
+# macros compiled for the compiler, in no binary.
+#
+# And `downcast-rs` 1, `wayland-backend`'s in the compositor and the
+# Wayland clients, beside the 2 Diesel takes in `atomos-db`, which a
+# service links (roadmap M5.29): a crate of downcasting traits, shipped,
+# but in programs that never share one, so the two cannot meet.
 skip = [
     { crate = "system-deps@7", reason = "libadwaita-sys's, sourceview5-sys's and vte4-sys's build scripts, in no binary (decision 0104)" },
     { crate = "syn@2", reason = "serde_derive, zerocopy-derive and derive_builder's darling, procedural macros compiled for the compiler and in no binary" },
     { crate = "target-lexicon@0.12", reason = "tss-esapi-sys's build script, in no binary (decision 0074 as amended 2026-12-23)" },
     { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the Files thumbnailer, beside flate2 1.1's 0.9 (decision 0235)" },
+    { crate = "darling@0.20", reason = "derive_builder's, beside diesel_derives' 0.24, procedural macros compiled for the compiler and in no binary (D-20261223-0140)" },
+    { crate = "darling_core@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140)" },
+    { crate = "darling_macro@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140)" },
+    { crate = "downcast-rs@1", reason = "wayland-backend's, in the compositor and the Wayland clients, beside diesel's 2 in atomos-db, which a service links; never in one binary (roadmap M5.29)" },
     { crate = "io-lifetimes@1", reason = "udev 0.9's under input 0.10 in the compositor, both the newest (decision 0116), beside vte4 0.10's io-lifetimes 2 in the Console (decision 0104); never in one binary" },
 ]
 
