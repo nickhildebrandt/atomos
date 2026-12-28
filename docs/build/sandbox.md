@@ -384,7 +384,9 @@ warden -- and lays what the plan builds from where the plan names it:
 ```text
   /                 the build environment, read-only
   /releases         the recipe's release, those beside it, its crates:
-                    read-only and noexec, each by its file's name
+                    read-only and noexec, each by its file's name; a
+                    kernel's configuration and module certificate by
+                    their SHA-256
   /inputs/<recipe>  each input's artefact, read-only; a link input noexec
   /opt/llvm         the official LLVM, read-only
   /tools /sysroot   a toolchain pass's places, as the pass before left them:
@@ -404,7 +406,9 @@ signature is checked within: a pinned digest proves whose release it is,
 not that it is small), refused by name past it -- a file
 made, written, installed or linked, a configuring script held to taking
 every option, the build's record of its switches held and kept, the debug
-information split off. That crate is the one thing a recipe's key names
+information split off, a kernel's configuration and module certificate
+held to the SHA-256 each is handed by and written where its plan says.
+That crate is the one thing a recipe's key names
 of how it was built (its `protocol` part): it holds no recipe, so a recipe
 changed rebuilds no other. The first step that fails ends the build, named
 by its place in the plan; a guest's step, a check's, is refused, since no

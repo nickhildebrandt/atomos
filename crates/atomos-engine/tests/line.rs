@@ -10,43 +10,43 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use atomos_engine::line::{self, Definition, Failure, Grounds, Item, Unmade};
+use atomos_engine::line::{self, CertificateFile, Definition, Failure, Grounds, Item, Unmade};
 use atomos_engine::sandbox::{self, Access, Realisation, Realised};
 use atomos_engine::store::{Cache, RECIPES_SERVED_ONLY};
 use atomos_modulekit::facility::Made;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-use atomos_recipe::key::Environment;
+use atomos_recipe::key::{Environment, Issued};
 use atomos_recipe::outputs::Kind;
 use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::Toolchain;
+use atomos_recipe::value::Sha256;
 use atomos_recipe::{Line, Recipe};
 
-/// The line as it is written: its definition, its toolchain and both sets
-/// of recipes.
+/// The line as it is written: its definition, its toolchain, both sets
+/// of recipes and the kernel configurations it carries.
 struct Written {
     line: Line,
     toolchain: Toolchain,
     toolchain_recipes: Vec<Recipe>,
     recipes: Vec<Recipe>,
+    configurations: Vec<Vec<u8>>,
 }
 
 fn written() -> Written {
+    let recipes = atomos_base_line::recipes().expect("the line's recipes");
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-base-line/data");
+    let configurations = (recipes.iter())
+        .filter_map(|recipe| {
+            atomos_base_line::configuration(&data, recipe).expect("the line's configuration")
+        })
+        .collect();
     Written {
         line: atomos_base_line::BASE,
         toolchain: atomos_base_line::toolchain().expect("the line's toolchain"),
         toolchain_recipes: atomos_base_line::toolchain_recipes().expect("its recipes"),
-        recipes: atomos_base_line::recipes().expect("the line's recipes"),
+        recipes,
+        configurations,
     }
-}
-
-/// The line without its kernel: what a line's build runs today, since no
-/// release's module certificate is handed to it yet and a kernel is
-/// refused there unkeyed, by name (02-buildpath2's first item, roadmap
-/// M24.13).
-fn runnable() -> Written {
-    let mut written = written();
-    (written.recipes).retain(|recipe| !matches!(recipe.build, Build::Kernel(_)));
-    written
 }
 
 impl Written {
@@ -56,11 +56,16 @@ impl Written {
             toolchain: &self.toolchain,
             toolchain_recipes: &self.toolchain_recipes,
             recipes: &self.recipes,
+            configurations: &self.configurations,
         }
     }
 }
 
-/// What a run stands on: trees and digests of the test's own.
+/// The certificate a test's kernel's modules are trusted by.
+const CERTIFICATE: &[u8] = b"-----BEGIN CERTIFICATE-----\na test's\n-----END CERTIFICATE-----\n";
+
+/// What a run stands on: trees and digests of the test's own, and a
+/// test's certificate for the kernel's modules.
 fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs) -> Grounds<'a> {
     Grounds {
         environment,
@@ -73,6 +78,10 @@ fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs) -> Grounds<'a> {
         llvm,
         protocol: [5; 32],
         jobs: 16,
+        module_certificate: Some(CertificateFile {
+            issued: Issued::Test,
+            pem: CERTIFICATE,
+        }),
     }
 }
 
@@ -108,11 +117,14 @@ fn as_declared(recipe: &Recipe, salt: &str) -> Rootfs {
 }
 
 /// What a plan's build was handed: its own release's file, every release
-/// by its file, and each tree laid with how it is laid.
+/// by its file and with its bytes, the certificate its kernel's modules
+/// are trusted by, and each tree laid with how it is laid.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Handed {
     release: Option<String>,
     releases: Vec<String>,
+    bytes: BTreeMap<String, Vec<u8>>,
+    certificate: Option<Sha256>,
     laid: Vec<(String, Access)>,
 }
 
@@ -170,6 +182,10 @@ impl<'a> Builder<'a> {
                 releases: (realisation.releases.iter())
                     .map(|release| release.file.to_owned())
                     .collect(),
+                bytes: (realisation.releases.iter())
+                    .map(|release| (release.file.to_owned(), release.bytes.to_vec()))
+                    .collect(),
+                certificate: realisation.certificate,
                 laid: (realisation.laid.iter())
                     .map(|laid| (laid.path.to_owned(), laid.access))
                     .collect(),
@@ -258,14 +274,28 @@ fn run_line_releasing(
     releases: &(dyn Fn(&Recipe) -> Result<line::Releases, Unmade> + Sync),
 ) -> Result<line::Built, Failure> {
     let (environment, llvm) = (Rootfs::new(), Rootfs::new());
-    let planned = line::planned(written.definition()).expect("the line is a graph");
-    line::run(
-        &planned,
+    run_line_on(
+        written,
         &grounds(&environment, &llvm),
         cache,
+        builder,
         releases,
-        &|realisation| builder.realise(realisation),
     )
+}
+
+/// The line run on `grounds` and `cache`, built by `builder`, each
+/// recipe's releases as `releases` has them.
+fn run_line_on(
+    written: &Written,
+    grounds: &Grounds<'_>,
+    cache: &Cache,
+    builder: &Builder<'_>,
+    releases: &(dyn Fn(&Recipe) -> Result<line::Releases, Unmade> + Sync),
+) -> Result<line::Built, Failure> {
+    let planned = line::planned(written.definition()).expect("the line is a graph");
+    line::run(&planned, grounds, cache, releases, &|realisation| {
+        builder.realise(realisation)
+    })
 }
 
 /// Each node's key, by its name.
@@ -304,7 +334,7 @@ fn the_line_has_one_plan() {
 /// record of what it built, and the keys of both runs).
 #[test]
 fn the_release_and_a_persons_build_differ_only_in_where_results_come_from() {
-    let written = runnable();
+    let written = written();
     let directory = tempfile::tempdir().expect("a directory");
     let released = {
         let builder = Builder::new(&written.recipes);
@@ -377,7 +407,7 @@ fn the_release_and_a_persons_build_differ_only_in_where_results_come_from() {
 /// input whose artefact differs between two runs; oracle: the keys).
 #[test]
 fn a_node_is_keyed_by_what_its_inputs_built() {
-    let mut written = runnable();
+    let mut written = written();
     let (reader, read, other) = ("curl", "zstd", "xz");
     let input: atomos_recipe::input::Inputs =
         atomos_yaml::read(&format!("- run: {read}\n  verified_in: [\"README:1\"]\n"))
@@ -417,7 +447,7 @@ fn a_node_is_keyed_by_what_its_inputs_built() {
 /// oracle: the failure's node and the stand-in's record).
 #[test]
 fn a_failed_node_ends_the_run() {
-    let written = runnable();
+    let written = written();
     let directory = tempfile::tempdir().expect("a directory");
     let mut builder = Builder::new(&written.recipes);
     builder.failing = Some("probe");
@@ -466,23 +496,174 @@ fn a_failed_node_ends_the_run() {
     );
 }
 
-/// Roadmap M24.13 (requirement: no line's build is handed a release's
-/// module certificate yet, so the line's kernel is refused before it is
-/// built, unkeyed and by its name, never built unsigned; technique: the
-/// requirement's own scenario, the whole line run; oracle: the failure's
-/// kind and recipe, and the stand-in's record, which holds no kernel).
+/// Roadmap M24.13 (requirement: a kernel is keyed by the certificate its
+/// modules are trusted by, so a run given none refuses the line's kernel
+/// before it is built, unkeyed and by its name, never building it
+/// unsigned; technique: the requirement's own scenario, the whole line run
+/// without a certificate; oracle: the failure's kind and recipe, and the
+/// stand-in's record, which holds no kernel).
 #[test]
-fn the_line_s_kernel_is_refused_unkeyed_by_name() {
+fn a_kernel_given_no_certificate_is_refused_unkeyed_by_name() {
     let written = written();
     let directory = tempfile::tempdir().expect("a directory");
     let builder = Builder::new(&written.recipes);
-    match run_line(&written, &cache(directory.path()), &builder) {
+    let (environment, llvm) = (Rootfs::new(), Rootfs::new());
+    let uncertified = Grounds {
+        module_certificate: None,
+        ..grounds(&environment, &llvm)
+    };
+    let ran = run_line_on(
+        &written,
+        &uncertified,
+        &cache(directory.path()),
+        &builder,
+        &|_| Ok(Vec::new()),
+    );
+    match ran {
         Err(Failure::Unkeyed(atomos_recipe::key::Unkeyed::Uncertified { recipe })) => {
             assert_eq!(recipe, "linux");
         }
         other => panic!("{other:?}"),
     }
     assert!(!builder.asked().iter().any(|title| title == "linux"));
+}
+
+/// Roadmap M24.13, 02-buildpath2's first item (requirement: a kernel's
+/// build is handed the configuration its recipe pins, as the line carries
+/// it, and the certificate its key was given, each beside its releases by
+/// its SHA-256, so that the key changes with every byte of either; a
+/// recipe of another kind is handed neither; technique: the
+/// requirement's own scenario, the line run with two certificates; oracle:
+/// what the stand-in was handed, and the keys of both runs).
+#[test]
+fn a_kernel_s_build_is_handed_its_configuration_and_certificate_by_their_digests() {
+    let written = written();
+    let (environment, llvm) = (Rootfs::new(), Rootfs::new());
+    let linux = written
+        .recipes
+        .iter()
+        .find(|recipe| matches!(recipe.build, Build::Kernel(_)))
+        .expect("the line's kernel");
+    let Build::Kernel(kernel) = &linux.build else {
+        panic!("a kernel")
+    };
+    let pinned = kernel.configuration().sha256;
+    let certified = Sha256::of(CERTIFICATE);
+    let directory = tempfile::tempdir().expect("a directory");
+    let builder = Builder::new(&written.recipes);
+    let built = run_line(&written, &cache(directory.path()), &builder)
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    let handed = builder.handed_to(linux.name.as_str());
+    assert_eq!(handed.certificate, Some(certified));
+    assert_eq!(
+        handed.releases,
+        [
+            atomos_recipe_runner::handed(&pinned),
+            atomos_recipe_runner::handed(&certified)
+        ],
+        "both beside its releases, by their digests"
+    );
+    assert_eq!(
+        handed.bytes[&atomos_recipe_runner::handed(&pinned)],
+        written.configurations[0],
+        "the configuration as the line carries it"
+    );
+    assert_eq!(
+        handed.bytes[&atomos_recipe_runner::handed(&certified)],
+        CERTIFICATE
+    );
+    let zstd = builder.handed_to("zstd");
+    assert_eq!(
+        (zstd.certificate, zstd.releases.len()),
+        (None, 0),
+        "a recipe of another kind is handed neither"
+    );
+
+    // Another certificate: the kernel's key moves, and nothing else's.
+    let other = b"-----BEGIN CERTIFICATE-----\nanother\n-----END CERTIFICATE-----\n";
+    let recertified = Grounds {
+        module_certificate: Some(CertificateFile {
+            issued: Issued::Test,
+            pem: other,
+        }),
+        ..grounds(&environment, &llvm)
+    };
+    let directory = tempfile::tempdir().expect("a directory");
+    let again = run_line_on(
+        &written,
+        &recertified,
+        &cache(directory.path()),
+        &Builder::new(&written.recipes),
+        &|_| Ok(Vec::new()),
+    )
+    .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    let (first, second) = (keys(&built), keys(&again));
+    for (name, key) in &first {
+        if name == linux.name.as_str() {
+            assert_ne!(second[name], *key, "the kernel is keyed by its certificate");
+        } else {
+            assert_eq!(second[name], *key, "{name} is not");
+        }
+    }
+}
+
+/// Roadmap M24.13 (requirement: a line that carries no configuration of
+/// the SHA-256 its kernel's recipe pins refuses the kernel by the file it
+/// names and what can be done, before its releases are fetched and before
+/// any build of it; technique: the requirement's own scenario, the line
+/// run without its configurations; oracle: the failure's node and words,
+/// the releases asked for, and the stand-in's record).
+#[test]
+fn a_kernel_whose_configuration_the_line_lacks_is_refused_before_its_releases() {
+    let written = written();
+    let linux = written
+        .recipes
+        .iter()
+        .find(|recipe| matches!(recipe.build, Build::Kernel(_)))
+        .expect("the line's kernel");
+    let Build::Kernel(kernel) = &linux.build else {
+        panic!("a kernel")
+    };
+    let pinned = kernel.configuration().sha256;
+    let mut unconfigured = self::written();
+    unconfigured.configurations.clear();
+    let directory = tempfile::tempdir().expect("a directory");
+    let builder = Builder::new(&unconfigured.recipes);
+    let fetched = Mutex::new(Vec::new());
+    let fetching = |recipe: &Recipe| -> Result<line::Releases, Unmade> {
+        fetched
+            .lock()
+            .expect("the record")
+            .push(recipe.name.to_string());
+        Ok(Vec::new())
+    };
+    match run_line_releasing(&unconfigured, &cache(directory.path()), &builder, &fetching) {
+        Err(Failure::Unmade { item, cause }) => {
+            assert_eq!(item, Item::Recipe(linux.name.to_string()));
+            assert_eq!(
+                cause.to_string(),
+                format!(
+                    "the line carries no kernel configuration {} of SHA-256 {pinned}: lay the \
+                     file the recipe pins into the line's configurations, or pin the one the \
+                     line carries",
+                    kernel.configuration().file
+                )
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        !builder
+            .asked()
+            .iter()
+            .any(|title| title == linux.name.as_str())
+    );
+    let fetched = fetched.into_inner().expect("the record");
+    assert!(
+        !fetched.iter().any(|name| name == linux.name.as_str()),
+        "no release of the kernel fetched: {fetched:?}"
+    );
+    assert!(!fetched.is_empty(), "the others' releases were");
 }
 
 /// Roadmap M24.4 (requirement: the line's recipes are a graph a build can
@@ -525,7 +706,7 @@ fn a_line_that_is_no_graph_is_refused() {
 /// what the stand-in was handed).
 #[test]
 fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
-    let mut written = runnable();
+    let mut written = written();
     let input: atomos_recipe::input::Inputs =
         atomos_yaml::read("- link: zstd\n  verified_in: [\"README:1\"]\n").expect("an input");
     (written.recipes.iter_mut())
@@ -599,7 +780,7 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
 /// and the stand-in's record).
 #[test]
 fn a_toolchain_that_names_its_environment_is_refused_before_it_is_kept() {
-    let written = runnable();
+    let written = written();
     let directory = tempfile::tempdir().expect("a directory");
     let mut builder = Builder::new(&written.recipes);
     builder.passes_make = vec![("/usr/lib/notes.txt", b"made by the line")];
@@ -643,7 +824,7 @@ fn a_toolchain_that_names_its_environment_is_refused_before_it_is_kept() {
 /// and record, equal).
 #[test]
 fn what_a_node_made_comes_back_from_the_store_as_it_was_made() {
-    let written = runnable();
+    let written = written();
     let directory = tempfile::tempdir().expect("a directory");
     let mut builder = Builder::new(&written.recipes);
     builder.effective = Some(b"--disable-static\n");
@@ -747,7 +928,7 @@ fn a_hard_link_is_the_file_it_names_in_an_artefact() {
 /// node and cause, and the stand-in's record).
 #[test]
 fn a_build_that_unwinds_ends_the_run() {
-    let mut written = runnable();
+    let mut written = written();
     let input: atomos_recipe::input::Inputs =
         atomos_yaml::read("- run: zstd\n  verified_in: [\"README:1\"]\n").expect("an input");
     (written.recipes.iter_mut())

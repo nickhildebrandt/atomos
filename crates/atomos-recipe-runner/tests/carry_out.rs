@@ -178,6 +178,7 @@ fn words(words: &[&str]) -> Vec<String> {
 fn order<'a>(release: Option<&'a str>, steps: &'a [Step]) -> Order<'a> {
     Order {
         release,
+        certificate: None,
         crates: &[],
         variables: &[],
         steps,
@@ -601,46 +602,124 @@ fn the_runners_own_steps_do_as_the_plan_says() {
     }
 }
 
-/// Requirement: a kernel's own steps -- its module certificate and the
-/// line's configuration laid -- are refused by name, as no build is handed
-/// either yet (roadmap M24.13; the hand-in is 02-buildpath2's first item),
-/// so that the refusal cannot outlive the hand-in unnoticed. Technique:
-/// equivalence partitioning, one case per step. Oracle: the refusal's own
-/// words, and no program asked.
+/// Requirement: a kernel's build is handed the line's configuration and
+/// the certificate its modules are trusted by, each laid beside the
+/// releases by its SHA-256 and held to it: the configuration is written as
+/// the line carries it with the plan's switches after it, each a line, and
+/// the certificate as it was handed; a build handed no certificate, a file
+/// whose bytes are not its digest's, and a file not laid end the build at
+/// that step, named (roadmap M24.13; 02-buildpath2's first item).
+/// Technique: example-based for the files written (a configuration that
+/// ends its last line and one that does not), equivalence
+/// partitioning for the refusals, one class each. Oracle: the files'
+/// bytes, and each refusal's own sentence.
 #[test]
-fn a_kernel_s_certificate_and_configuration_are_refused_by_name() {
-    let root = root(&[]);
-    let configuration = Configuration {
-        file: Word::try_from("debian.config".to_owned()).expect("a word"),
-        sha256: Sha256::of(b"CONFIG_A=y\n"),
-        from: "a test's".to_owned(),
+fn a_kernel_s_configuration_and_certificate_are_written_as_handed() {
+    // A configuration without its last newline: the switches still start
+    // a line of their own.
+    let carried = b"CONFIG_A=y\n# CONFIG_B is not set".to_vec();
+    // One that ends its last line: taken as it is.
+    let whole = b"CONFIG_A=m\n".to_vec();
+    let closed = Sha256::of(&whole);
+    let certificate = b"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n".to_vec();
+    let (sha256, signer) = (Sha256::of(&carried), Sha256::of(&certificate));
+    let root = root(&[
+        (&atomos_recipe_runner::handed(&sha256), carried.clone()),
+        (&atomos_recipe_runner::handed(&signer), certificate.clone()),
+        (&atomos_recipe_runner::handed(&closed), whole),
+    ]);
+    let configured = |sha256: Sha256| Step::Configure {
+        path: "/build/.config".to_owned(),
+        configuration: Configuration {
+            file: Word::try_from("debian.config".to_owned()).expect("a word"),
+            sha256,
+            from: "a test's".to_owned(),
+        },
+        lines: words(&["CONFIG_B=y", "CONFIG_C=m"]),
     };
-    for step in [
-        Step::Certificate {
-            path: "/source/certs/signing_key.x509".to_owned(),
-        },
-        Step::Configure {
-            path: "/source/.config".to_owned(),
-            configuration,
-            lines: words(&["CONFIG_A=y"]),
-        },
-    ] {
-        let steps = [step];
-        let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
-        assert!(asked.is_empty(), "{}", steps[0]);
+    let certified = Step::Certificate {
+        path: "/source/certs/atomos-release-modules.pem".to_owned(),
+    };
+    let steps = [certified.clone(), configured(sha256)];
+    let handed = Order {
+        certificate: Some(signer),
+        ..order(None, &steps)
+    };
+    let (asked, ended) = carried_out(root.path(), &handed);
+    ended.expect("both are written");
+    assert_eq!(
+        asked,
+        Vec::<Asked>::new(),
+        "no program is started for either"
+    );
+    assert_eq!(
+        std::fs::read(below(root.path(), "/build/.config")).expect("written"),
+        b"CONFIG_A=y\n# CONFIG_B is not set\nCONFIG_B=y\nCONFIG_C=m\n"
+    );
+    let steps = [configured(closed)];
+    let (_, written) = carried_out(root.path(), &order(None, &steps));
+    written.expect("written");
+    assert_eq!(
+        std::fs::read(below(root.path(), "/build/.config")).expect("written"),
+        b"CONFIG_A=m\nCONFIG_B=y\nCONFIG_C=m\n",
+        "no line added between"
+    );
+    assert_eq!(
+        std::fs::read(below(
+            root.path(),
+            "/source/certs/atomos-release-modules.pem"
+        ))
+        .expect("written"),
+        certificate
+    );
+
+    // The sentence the first step's refusal is said in.
+    let refusal = |order: &Order<'_>| -> String {
+        let (asked, ended) = carried_out(root.path(), order);
+        assert_eq!(asked, Vec::<Asked>::new(), "no program is started");
         match ended {
             Err(Failed::Step {
                 index: 1, cause, ..
-            }) => assert_eq!(
-                cause.to_string(),
-                "a kernel's module certificate and the line's configuration are not handed to \
-                 the build yet (roadmap M24.13, 02-buildpath2): no kernel is built here",
-                "{}",
-                steps[0]
-            ),
-            other => panic!("{}: {other:?}", steps[0]),
+            }) => cause.to_string(),
+            other => panic!("{other:?}"),
         }
-    }
+    };
+    let steps = [certified];
+    assert_eq!(
+        refusal(&order(None, &steps)),
+        "the build is handed no certificate for its kernel's modules: a kernel is built only \
+         with the certificate its key names, which the release's signer issues before the \
+         build (roadmap M24.11)"
+    );
+    // The certificate named by the configuration's digest: a file of other
+    // bytes than its name says.
+    std::fs::write(
+        below(root.path(), RELEASES).join(atomos_recipe_runner::handed(&sha256)),
+        &certificate,
+    )
+    .expect("another file under the configuration's name");
+    let steps = [configured(sha256)];
+    let path = below(root.path(), RELEASES).join(atomos_recipe_runner::handed(&sha256));
+    assert_eq!(
+        refusal(&order(None, &steps)),
+        format!(
+            "{} holds a file of SHA-256 {signer}, not the {sha256} it was handed by: the build \
+             is refused, since it would not be built from what its key names",
+            path.display()
+        )
+    );
+    let absent = Sha256::of(b"no file");
+    let steps = [configured(absent)];
+    let path = below(root.path(), RELEASES).join(atomos_recipe_runner::handed(&absent));
+    assert_eq!(
+        refusal(&order(None, &steps)),
+        format!("{} could not be read", path.display())
+    );
+}
+
+/// `order` carried out below `root`, every program succeeding.
+fn carried_out(root: &Path, order: &Order<'_>) -> (Vec<Asked>, Result<(), Failed>) {
+    carried(root, order, succeeded)
 }
 
 /// Requirement: a crate a cargo build compiles is unpacked into its
@@ -841,32 +920,41 @@ fn what_a_release_is_unpacked_into_is_held() {
     );
 }
 
-/// Requirement: a build whose releases cannot be laid ends before its
-/// first step, naming what could not be: a release that is not there or
-/// does not read, a crate that carries cargo's checksum file itself, a
-/// home that cannot be made (roadmap M24.4). Technique: equivalence
-/// partitioning, one root per class. Oracle: the refusal's path, and the
+/// Requirement: a build whose home, releases or crates cannot be laid ends
+/// before its first step, each failure named for what failed: a release
+/// that is not there or does not read, a crate that carries cargo's
+/// checksum file itself, a home that cannot be made (roadmap M24.4;
+/// clarity round 22, A22-11). Technique: equivalence partitioning, one
+/// root per class. Oracle: the refusal's kind, path and sentence, and the
 /// door asked nothing.
 #[test]
-fn a_build_whose_releases_cannot_be_laid_ends_first() {
+fn a_build_that_cannot_be_laid_ends_first() {
     use atomos_recipe_runner::unpack::Refused;
     let steps = [Step::Run {
         directory: "/build".to_owned(),
         command: words(&["make"]),
     }];
-    let refused_at = |root: &Path, order: &Order<'_>| -> PathBuf {
+    // Each refusal's path, and its sentence's.
+    let refused_at = |root: &Path, order: &Order<'_>| -> (PathBuf, String) {
         let (asked, ended) = carried(root, order, succeeded);
         assert!(asked.is_empty(), "no step is taken");
-        match ended {
-            Err(Failed::Unpacked(Refused::Io { path, .. })) => path,
-            other => panic!("{other:?}"),
-        }
+        let failed = ended.expect_err("refused");
+        let path = match &failed {
+            Failed::Unpacked(Refused::Io { path, .. })
+            | Failed::Home { path, .. }
+            | Failed::Checksum { path, .. } => path.clone(),
+            other => panic!("{}", atomos_error::said(other)),
+        };
+        (path, failed.to_string())
     };
 
     let absent = root(&[]);
     assert_eq!(
         refused_at(absent.path(), &order(Some("absent.tar.gz"), &steps)),
-        below(absent.path(), RELEASES).join("absent.tar.gz")
+        (
+            below(absent.path(), RELEASES).join("absent.tar.gz"),
+            "the build's releases were not laid".to_owned()
+        )
     );
 
     let unreadable = root(&[]);
@@ -874,7 +962,10 @@ fn a_build_whose_releases_cannot_be_laid_ends_first() {
     std::fs::create_dir(&directory).expect("a directory where the release is");
     assert_eq!(
         refused_at(unreadable.path(), &order(Some("r.tar.gz"), &steps)),
-        PathBuf::from("r.tar.gz")
+        (
+            PathBuf::from("r.tar.gz"),
+            "the build's releases were not laid".to_owned()
+        )
     );
 
     let packed = released(&[
@@ -894,16 +985,27 @@ fn a_build_whose_releases_cannot_be_laid_ends_first() {
         crates: &crates,
         ..order(None, &steps)
     };
+    let checksum = below(carrying.path(), CRATES).join("itoa-1.0.15/.cargo-checksum.json");
     assert_eq!(
         refused_at(carrying.path(), &order_of_crates),
-        below(carrying.path(), CRATES).join("itoa-1.0.15/.cargo-checksum.json")
+        (
+            checksum.clone(),
+            format!(
+                "cargo's checksum file {} could not be written",
+                checksum.display()
+            )
+        )
     );
 
     let homeless = root(&[]);
     std::fs::write(below(homeless.path(), "/tmp"), b"a file").expect("a file where /tmp is");
+    let home = below(homeless.path(), HOME);
     assert_eq!(
         refused_at(homeless.path(), &order(None, &steps)),
-        below(homeless.path(), HOME)
+        (
+            home.clone(),
+            format!("the programs' home {} could not be made", home.display())
+        )
     );
 }
 
@@ -974,8 +1076,17 @@ fn a_record_is_held_to_the_switches_asked() {
         asked: asked("CONFIG_A=y"),
     }];
     let (_, ended) = carried(unrecorded.path(), &order(None, &steps), succeeded);
-    assert!(matches!(cause_of(ended), Cause::Io { path, .. }
-            if path == below(unrecorded.path(), "/build/.config")));
+    let unread = below(unrecorded.path(), "/build/.config");
+    let cause = cause_of(ended);
+    assert!(
+        matches!(&cause, Cause::Unread { path, .. } if *path == unread),
+        "{}",
+        atomos_error::said(&cause)
+    );
+    assert_eq!(
+        cause.to_string(),
+        format!("{} could not be read", unread.display())
+    );
 
     // A build whose kind writes no log of its checks is held by its record
     // alone.
@@ -1061,45 +1172,81 @@ fn a_configuring_script_is_held_to_taking_every_option() {
 }
 
 /// Requirement: a step whose file cannot be laid, or whose program cannot
-/// be started, ends the build, naming the path or the start that failed
-/// (roadmap M24.4). Technique: equivalence partitioning -- a file made
-/// where no directory is, a file written below a file, a file that is the
-/// root itself, a door that cannot start the program. Oracle: the cause.
+/// be started, ends the build, named for what failed, with the path or the
+/// start that failed (roadmap M24.4; clarity round 22, A22-11). Technique:
+/// equivalence partitioning -- a file made where no directory is, a
+/// directory to make where a file is, a file that is the root itself, a
+/// file installed that the build did not leave, a door that cannot start
+/// the program. Oracle: the cause's kind, its paths and its sentence.
 #[test]
 fn a_step_that_cannot_be_taken_ends_the_build() {
     let root = root(&[]);
     std::fs::create_dir_all(below(root.path(), SOURCE)).expect("the source directory");
     std::fs::write(below(root.path(), "/source/README"), b"a file").expect("a file");
+    let at = |path: &str| below(root.path(), path);
     let cases = [
         (
             Step::Create {
                 path: "/nowhere/ChangeLog".to_owned(),
             },
-            "/nowhere/ChangeLog",
+            format!(
+                "{} could not be written",
+                at("/nowhere/ChangeLog").display()
+            ),
         ),
         (
             Step::Write {
                 path: "/source/README/.config".to_owned(),
                 lines: words(&["A=y"]),
             },
-            "/source/README",
+            format!(
+                "the directory {} could not be made",
+                at("/source/README").display()
+            ),
         ),
         (
             Step::Write {
                 path: "/".to_owned(),
                 lines: words(&["A=y"]),
             },
-            "/",
+            format!("{} could not be written", at("/").display()),
+        ),
+        // A file the build did not leave cannot be installed: named by
+        // both its places.
+        (
+            Step::Install {
+                from: "/build/absent".to_owned(),
+                to: "/destination/usr/bin/absent".to_owned(),
+                mode: "755".to_owned(),
+            },
+            format!(
+                "{} could not be copied to {}",
+                at("/build/absent").display(),
+                at("/destination/usr/bin/absent").display()
+            ),
         ),
     ];
-    for (step, path) in cases {
+    for (step, sentence) in cases {
         let steps = [step];
         let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
         match ended {
-            Err(Failed::Step {
-                cause: Cause::Io { path: failed, .. },
-                ..
-            }) => assert_eq!(failed, below(root.path(), path)),
+            Err(Failed::Step { cause, .. }) => {
+                let kind = match (&steps[0], &cause) {
+                    (Step::Create { .. }, Cause::Unwritten { path, .. }) => {
+                        *path == at("/nowhere/ChangeLog")
+                    }
+                    (Step::Write { path, .. }, Cause::Directory { path: made, .. }) => {
+                        path == "/source/README/.config" && *made == at("/source/README")
+                    }
+                    (Step::Write { .. }, Cause::Unwritten { path, .. }) => *path == at("/"),
+                    (Step::Install { .. }, Cause::Uncopied { from, to, .. }) => {
+                        *from == at("/build/absent") && *to == at("/destination/usr/bin/absent")
+                    }
+                    _ => false,
+                };
+                assert!(kind, "{}: {}", steps[0], atomos_error::said(&cause));
+                assert_eq!(cause.to_string(), sentence, "{}", steps[0]);
+            }
             other => panic!("{}: {other:?}", steps[0]),
         }
     }

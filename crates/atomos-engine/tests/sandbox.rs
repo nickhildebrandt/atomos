@@ -220,6 +220,11 @@ const TESTS: &[common::Named] = &[
         realise::a_plan_is_carried_out,
     ),
     (
+        "a kernel's configuration and certificate, handed by their digests, are written where \
+         its plan says",
+        realise::a_kernel_s_files_are_written_as_handed,
+    ),
+    (
         "the first step of a plan that fails ends it, and a link input's programs do not run",
         realise::a_failed_step_ends_the_plan,
     ),
