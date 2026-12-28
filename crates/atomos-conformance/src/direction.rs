@@ -96,11 +96,12 @@ fn column(keyed: &[String], key: &str) -> Vec<String> {
 /// finding that its header does not declare the columns the rule reads.
 fn table(text: &str) -> Result<(Rows, Vec<Finding>), Finding> {
     let declaration = list::declaration(text, &COLUMNS)
-        .map_err(|undeclared| finding(TABLE, 0, atomos_error::said(&undeclared)))?;
+        .map_err(|undeclared| Finding::undeclared(TABLE, ID, &undeclared))?;
     let (read, misread) = list::rows(text, &declaration);
     let mut findings: Vec<Finding> = misread
         .into_iter()
-        .map(|(line, _)| {
+        .map(|refused| {
+            let line = refused.line();
             let row = text.lines().nth(line - 1).unwrap_or_default();
             finding(
                 TABLE,
@@ -735,7 +736,8 @@ mod tests {
         assert_eq!(
             said(8),
             [
-                "ci/dependency-direction.tsv:0:0: declares the columns `crate [uses:] why`, where \
+                "ci/dependency-direction.tsv:2:12: line 2, column 12 declares the columns `crate \
+                 [uses:] why`, where \
                  its reader reads `crate [links:] [unreached:] why` (C-CRATES-2, §5 direction)"
             ]
         );
