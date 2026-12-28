@@ -781,6 +781,7 @@ cargo xtask __programs run  exits 0 1 3 129 130 143
     --results=DIRECTORY (path)
     --machine-bound=FILE (path)
     --jobserver=JOBSERVER (environment|none)
+    --forking=FILE (path)
     one of --jobs
     one of --floor
     one of --ceiling
@@ -791,6 +792,7 @@ cargo xtask __programs run  exits 0 1 3 129 130 143
     one of --results
     one of --machine-bound
     one of --jobserver
+    one of --forking
 
 cargo xtask __programs enter  posix-order  exits 0 1 3 125 126
     PROGRAM (path)
