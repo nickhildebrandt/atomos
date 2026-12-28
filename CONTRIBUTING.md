@@ -9935,8 +9935,11 @@ lines once those before it have ended, and kept: every run writes
 job's start and end and outcome, and, where a window test's picture
 differed from its reference, `atomos-pictures/` with both and their
 difference (§5d rule 32); a job is given the directory as
-`ATOMOS_CI_RUN`. The record of each test a test job ran is 02-testrecord's
-one record of a test run (archreview-r48 R48-6). A failure ends the jobs
+`ATOMOS_CI_RUN`. The run says its directory before its first job, and a
+reader -- a test, a tool -- takes it by that (`atomos_ci::run::found`),
+never by the order of the runs' names, which `atomos_ci::run::Name` alone
+makes and reads and the pruner alone orders, by the clock. The record of
+each test a test job ran is 02-testrecord's one record of a test run (archreview-r48 R48-6). A failure ends the jobs
 still running -- none with `--keep-going`, which runs every job to its end
 and fails all the same, and which a run of the feature tier, stage 2, does
 whether asked or not (R48-5) -- and names the one to run again alone.
