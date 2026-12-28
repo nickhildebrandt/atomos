@@ -24,6 +24,11 @@
 //!   the libraries atomos's programs link of it until then (the own
 //!   interface library in place of GTK, libadwaita, GLib and the drawing
 //!   beneath them, D-20261226-1736);
+//! - **`module`**: built from its pinned source by a module's own recipe
+//!   and laid by that module -- the recipe, one the build registers
+//!   ([`ModuleRecipe`]: its release pinned by its content and built in the
+//!   build sandbox, never a Debian package), and the libraries it ships
+//!   (OpenZFS's, which the `zfs` module builds, decision 0054);
 //! - **`finished`**: taken finished from its project and never built, by
 //!   the decision that says so -- never with the hosts' packages beside it,
 //!   which are Debian's build of it: while the hosts hold them, the move to
@@ -39,14 +44,14 @@
 //!
 //! **What the list answers is which source provides a library**
 //! ([`RecipeList::provider`]): the source whose recipe ships a file by that
-//! name, or whose plan or replacement names it. Two sources never provide
-//! one library: the list is refused where they would. A program of
-//! atomos's that needs a library no source provides is one whose base
-//! would lack it -- archreview-r23 §7 found Giac and its libraries missing
-//! from the first list of the base -- and [`RecipeList::unprovided`] names
-//! each such library; the effect stage holds every program of atomos's that
-//! ships to it, each program's `DT_NEEDED` read by the one reader of ELF
-//! (`atomos_elf`).
+//! name, or whose plan, replacement or module's recipe names it. Two
+//! sources never provide one library: the list is refused where they
+//! would. A program of atomos's that needs a library no source provides is
+//! one whose base would lack it -- archreview-r23 §7 found Giac and its
+//! libraries missing from the first list of the base -- and
+//! [`RecipeList::unprovided`] names each such library; the effect stage
+//! holds every program of atomos's that ships to it, each program's
+//! `DT_NEEDED` read by the one reader of ELF (`atomos_elf`).
 //!
 //! **A planned or a replaced library counts as provided, until the base is
 //! laid** (the coordinator's ruling of 2026-12-27 on M24.8): the list says
@@ -54,9 +59,11 @@
 //! decision. Those libraries no recipe of the line ships yet are each
 //! program's [`RecipeList::unbuilt`]; the effect stage prints them by
 //! program, and their number may only fall
-//! (`atomos_base_line::UNBUILT`). From the first image laid from the
-//! recipes (`atomos_engine::base::lay`'s first caller), a planned library is
-//! no provider. What such an image has is the loader's to say as well:
+//! (`atomos_base_line::UNBUILT`). A module's library is provided and never
+//! unbuilt: its recipe builds it today, from its pin, and the number is
+//! what still comes from Debian. From the first image laid from the recipes
+//! (`atomos_engine::base::lay`'s first caller), a planned library is no
+//! provider. What such an image has is the loader's to say as well:
 //! laying atomos's programs into it refuses one whose library its recipes
 //! did not lay (`atomos_engine::deliver::loadable`, by the one reader's
 //! search). And the list holds a program's own needs, not its libraries'
@@ -72,7 +79,7 @@ use serde::Deserialize;
 
 use super::Recipe;
 use super::reason::{Decision, Row};
-use super::value::Name;
+use super::value::{Name, Sha256};
 
 /// Why a text is not a value of the list: each a sentence that names the
 /// text and what the value takes, for the reader to place at its line.
@@ -93,12 +100,16 @@ pub enum Malformed {
     /// An entry of none, or more than one, of the kinds.
     #[error(
         "an entry says what becomes of its source by exactly one of recipe, planned, replaced, \
-         finished or host"
+         module, finished or host"
     )]
     NotOneKind,
     /// A recipe entry that names no recipe.
     #[error("a recipe entry names the recipes that build its source: one at least")]
     NoRecipe,
+    /// A module entry that names no library: what its recipe ships is what
+    /// it is in the list for.
+    #[error("a module entry names the libraries its module's recipe ships: one at least")]
+    NoLibrary,
     /// A planned or a replaced entry that names no library and no
     /// development package: an entry for nothing the list is about.
     #[error(
@@ -243,6 +254,14 @@ pub enum Disposition {
         /// The libraries atomos's programs link of it.
         libraries: Vec<Library>,
     },
+    /// A module's own recipe builds it from its pinned source, and that
+    /// module lays these libraries of it: provided, and built today.
+    Module {
+        /// The module's recipe, one the build registers ([`ModuleRecipe`]).
+        recipe: Name,
+        /// The libraries the recipe ships.
+        libraries: Vec<Library>,
+    },
     /// Taken finished from its project, by this decision.
     Finished(Decision),
     /// It stays on the build hosts and reaches no image, by this decision.
@@ -278,12 +297,22 @@ struct RawReplaced {
     libraries: Vec<Library>,
 }
 
+/// A module's recipe, as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawModule {
+    recipe: Name,
+    #[serde(default)]
+    libraries: Vec<Library>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawEntry {
     recipe: Option<Vec<Name>>,
     planned: Option<RawPlanned>,
     replaced: Option<RawReplaced>,
+    module: Option<RawModule>,
     finished: Option<Decision>,
     host: Option<Decision>,
     #[serde(default)]
@@ -297,6 +326,7 @@ impl TryFrom<RawEntry> for Entry {
         let recipes = raw.recipe.iter().flatten().map(Name::as_str);
         let libraries = (raw.planned.iter().flat_map(|planned| &planned.libraries))
             .chain(raw.replaced.iter().flat_map(|replaced| &replaced.libraries))
+            .chain(raw.module.iter().flat_map(|module| &module.libraries))
             .map(Library::as_str);
         if let Some(repeated) = first_repeated(recipes)
             .or_else(|| first_repeated(libraries))
@@ -310,16 +340,17 @@ impl TryFrom<RawEntry> for Entry {
             raw.recipe,
             raw.planned,
             raw.replaced,
+            raw.module,
             raw.finished,
             raw.host,
         ) {
-            (Some(recipes), None, None, None, None) => {
+            (Some(recipes), None, None, None, None, None) => {
                 if recipes.is_empty() {
                     return Err(Malformed::NoRecipe);
                 }
                 Disposition::Recipe(recipes)
             }
-            (None, Some(planned), None, None, None) => {
+            (None, Some(planned), None, None, None, None) => {
                 if for_nothing(&planned.libraries) {
                     return Err(Malformed::ForNothing);
                 }
@@ -328,7 +359,7 @@ impl TryFrom<RawEntry> for Entry {
                     libraries: planned.libraries,
                 }
             }
-            (None, None, Some(replaced), None, None) => {
+            (None, None, Some(replaced), None, None, None) => {
                 if for_nothing(&replaced.libraries) {
                     return Err(Malformed::ForNothing);
                 }
@@ -337,13 +368,22 @@ impl TryFrom<RawEntry> for Entry {
                     libraries: replaced.libraries,
                 }
             }
-            (None, None, None, Some(decision), None) => {
+            (None, None, None, Some(module), None, None) => {
+                if module.libraries.is_empty() {
+                    return Err(Malformed::NoLibrary);
+                }
+                Disposition::Module {
+                    recipe: module.recipe,
+                    libraries: module.libraries,
+                }
+            }
+            (None, None, None, None, Some(decision), None) => {
                 if !raw.development.is_empty() {
                     return Err(Malformed::FinishedOnHosts);
                 }
                 Disposition::Finished(decision)
             }
-            (None, None, None, None, Some(decision)) => Disposition::Host(decision),
+            (None, None, None, None, None, Some(decision)) => Disposition::Host(decision),
             _ => return Err(Malformed::NotOneKind),
         };
         Ok(Self {
@@ -384,6 +424,19 @@ pub enum Contradiction {
         /// The other.
         second: Source,
     },
+    /// A module entry names a recipe the build registers none of: no recipe
+    /// of a module, pinned by its release's content and built in the build
+    /// sandbox -- a Debian package, say, which is no module's recipe.
+    #[error(
+        "{entry}: {recipe} is no module's recipe the build registers, built from a release \
+         pinned by its content in the build sandbox: a Debian package is none"
+    )]
+    NoSuchModuleRecipe {
+        /// The entry's source.
+        entry: Source,
+        /// The recipe it names.
+        recipe: Name,
+    },
     /// A recipe of the line that no entry names: a source the list lacks.
     #[error("the line's recipe {0} is no source's of the list: an entry says recipe: {0}")]
     RecipeUnlisted(Name),
@@ -414,13 +467,16 @@ pub enum Contradiction {
     },
 }
 
-/// Why the list is refused: the line's recipes are, its text is no list,
-/// or it contradicts the line.
+/// Why the list is refused: the line's recipes or its modules' are, its
+/// text is no list, or it contradicts the line.
 #[derive(Debug, thiserror::Error)]
 pub enum Refused {
     /// A recipe of the line it is held to is refused.
     #[error(transparent)]
     Line(#[from] super::Refused),
+    /// A module's recipe it is held to is none: no name, or no pin.
+    #[error("a module's recipe of the line is refused")]
+    Module(#[from] super::value::Malformed),
     /// Its text is no list.
     #[error("the recipe list is refused")]
     Read(#[source] Box<atomos_yaml::Error>),
@@ -436,7 +492,7 @@ pub struct RecipeList {
     /// Each library a source provides, by its file name.
     providers: BTreeMap<Library, Source>,
     /// The libraries a source provides that no recipe of the line ships
-    /// yet: a plan's and a replacement's.
+    /// yet: a plan's and a replacement's, never a module's.
     unbuilt: BTreeSet<Library>,
     /// Each development package an entry names, by its name.
     developers: BTreeMap<Package, Source>,
@@ -450,8 +506,8 @@ impl RecipeList {
     }
 
     /// The source that provides the library `library`: none where no
-    /// recipe of the line ships it, no planned recipe will and no
-    /// replacement names it.
+    /// recipe of the line ships it, no planned recipe will, no replacement
+    /// names it and no module's recipe builds it.
     #[must_use]
     pub fn provider(&self, library: &str) -> Option<&Source> {
         self.providers.get(library)
@@ -483,18 +539,53 @@ impl RecipeList {
     }
 }
 
+/// A recipe of a module of the build's, which a `module` entry may name:
+/// one of the build facility's closed list (`atomos_modulekit::recipes`),
+/// which builds its source in the build sandbox from a release pinned by
+/// its content, and whose module lays what it ships. Made only with that
+/// pin, so that no Debian package, which the archive's state names and no
+/// pin of its own, is one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModuleRecipe {
+    /// Its name, as an entry names it.
+    pub name: Name,
+    /// The SHA-256 its release is pinned to.
+    pub release: Sha256,
+}
+
+impl ModuleRecipe {
+    /// The recipe `name`, of the release whose SHA-256 is `release`, in
+    /// hexadecimal.
+    ///
+    /// # Errors
+    ///
+    /// [`super::value::Malformed`]: no name of a recipe, or no SHA-256.
+    pub fn new(name: &str, release: &str) -> Result<Self, super::value::Malformed> {
+        Ok(Self {
+            name: Name::try_from(name.to_owned())?,
+            release: Sha256::try_from(release.to_owned())?,
+        })
+    }
+}
+
 /// The recipe list `text`, held to `recipes`, every recipe of the line --
-/// an image's and the toolchain's: each entry's recipe one of them, each of
-/// them some entry's, and each library and development package one
+/// an image's and the toolchain's -- and to `modules`, every module's
+/// recipe the build registers: each entry's recipe one of them, each recipe
+/// of the line some entry's, and each library and development package one
 /// source's. A recipe's libraries are the files and links it ships whose
-/// names are a library's ([`Library`]), as a loader finds them by name.
+/// names are a library's ([`Library`]), as a loader finds them by name; a
+/// module's recipe's, those its entry names.
 ///
 /// # Errors
 ///
 /// [`Refused::Read`], at the line and column of what is no list;
 /// [`Refused::Contradiction`], for the first entry, in the order of the
 /// sources' names, that contradicts the line.
-pub fn read(text: &str, recipes: &[Recipe]) -> Result<RecipeList, Refused> {
+pub fn read(
+    text: &str,
+    recipes: &[Recipe],
+    modules: &[ModuleRecipe],
+) -> Result<RecipeList, Refused> {
     let entries: BTreeMap<Source, Entry> =
         atomos_yaml::read(text).map_err(|cause| Refused::Read(Box::new(cause)))?;
     let by_name: BTreeMap<&str, &Recipe> = recipes
@@ -505,6 +596,7 @@ pub fn read(text: &str, recipes: &[Recipe]) -> Result<RecipeList, Refused> {
     let mut unbuilt: BTreeSet<Library> = BTreeSet::new();
     let mut developers: BTreeMap<Package, Source> = BTreeMap::new();
     let mut named: BTreeMap<&str, &Source> = BTreeMap::new();
+    let mut modules_named: BTreeMap<&str, &Source> = BTreeMap::new();
     for (source, entry) in &entries {
         let provided: Vec<Library> = match &entry.disposition {
             Disposition::Recipe(builders) => {
@@ -531,6 +623,24 @@ pub fn read(text: &str, recipes: &[Recipe]) -> Result<RecipeList, Refused> {
             }
             Disposition::Planned { libraries, .. } | Disposition::Replaced { libraries, .. } => {
                 unbuilt.extend(libraries.iter().cloned());
+                libraries.clone()
+            }
+            Disposition::Module { recipe, libraries } => {
+                if !modules.iter().any(|module| module.name == *recipe) {
+                    return Err(Contradiction::NoSuchModuleRecipe {
+                        entry: source.clone(),
+                        recipe: recipe.clone(),
+                    }
+                    .into());
+                }
+                if let Some(first) = modules_named.insert(recipe.as_str(), source) {
+                    return Err(Contradiction::RecipeTwice {
+                        recipe: recipe.clone(),
+                        first: first.clone(),
+                        second: source.clone(),
+                    }
+                    .into());
+                }
                 libraries.clone()
             }
             Disposition::Finished(_) | Disposition::Host(_) => Vec::new(),

@@ -5,7 +5,9 @@
 //! and what a list that contradicts the line is refused with.
 
 use atomos_recipe::Recipe;
-use atomos_recipe::list::{Contradiction, Disposition, Library, Malformed, Package, Refused, read};
+use atomos_recipe::list::{
+    Contradiction, Disposition, Library, Malformed, ModuleRecipe, Package, Refused, read,
+};
 use atomos_recipe::value::Name;
 
 /// The line's recipes by their names.
@@ -24,9 +26,14 @@ fn named(names: &[&str]) -> Vec<Recipe> {
         .collect()
 }
 
-/// What reading `text` against `recipes` contradicts, said.
+/// The recipes of the build's modules the line registers.
+fn modules() -> Vec<ModuleRecipe> {
+    atomos_base_line::module_recipes().expect("the modules' recipes")
+}
+
+/// What reading `text` against `recipes` and the modules' contradicts, said.
 fn contradiction(text: &str, recipes: &[Recipe]) -> Contradiction {
-    match read(text, recipes) {
+    match read(text, recipes, &modules()) {
         Err(Refused::Contradiction(contradiction)) => contradiction,
         other => panic!("a contradiction, not {other:?}"),
     }
@@ -34,7 +41,7 @@ fn contradiction(text: &str, recipes: &[Recipe]) -> Contradiction {
 
 /// The reader's refusal of `text`, said whole.
 fn refusal(text: &str) -> String {
-    match read(text, &[]) {
+    match read(text, &[], &[]) {
         Err(error @ Refused::Read(_)) => atomos_error::said(&error),
         other => panic!("a refusal, not {other:?}"),
     }
@@ -167,6 +174,7 @@ fn each_kind_reads_and_a_recipe_provides_the_libraries_it_ships() {
          llvm-toolchain-19:\n  finished: D-20261224-0014\n\
          dpkg:\n  host: \"0069\"\n  development: [dpkg-dev]\n",
         &named(&["zlib-rs", "systemd", "glibc", "linux-headers"]),
+        &[],
     )
     .expect("a list");
     let disposition = |source: &str| {
@@ -292,7 +300,7 @@ fn a_list_that_contradicts_the_line_is_refused_naming_the_entries() {
         "zlib: the line has no recipe zlib-ng"
     );
     // The refusal says the contradiction as its cause, once.
-    let Err(refused) = read("zlib:\n  recipe: [zlib]\n", &zlib) else {
+    let Err(refused) = read("zlib:\n  recipe: [zlib]\n", &zlib, &[]) else {
         panic!("a contradiction");
     };
     assert_eq!(
@@ -345,4 +353,137 @@ fn the_line_s_list_is_read() {
             recipe.name
         );
     }
+}
+
+// Requirement: a module entry names a recipe the build registers and the
+// libraries it ships, which are provided and never unbuilt: built today,
+// from their pinned release (the coordinator's ruling of 2026-12-28 on
+// C-RECIPES-1). Technique: one module entry beside a plan, read against
+// the line's modules. Oracle: the module's grammar.
+#[test]
+fn a_module_s_libraries_are_provided_and_not_unbuilt() {
+    let list = read(
+        "atomos-openzfs:\n  module:\n    recipe: openzfs\n    libraries: [libzfs.so.7, \
+         libnvpair.so.3]\n\
+         vte2.91:\n  planned:\n    row: M24.25\n    libraries: [libvte-2.91-gtk4.so.0]\n",
+        &[],
+        &modules(),
+    )
+    .expect("a list");
+    let (_, entry) = list
+        .entries()
+        .iter()
+        .find(|(source, _)| source.as_str() == "atomos-openzfs")
+        .expect("the entry");
+    assert!(matches!(
+        &entry.disposition,
+        Disposition::Module { recipe, libraries }
+            if recipe.as_str() == "openzfs"
+                && libraries.iter().map(Library::as_str).eq(["libzfs.so.7", "libnvpair.so.3"])
+    ));
+    let provider = |library: &str| list.provider(library).map(Package::as_str);
+    assert_eq!(provider("libzfs.so.7"), Some("atomos-openzfs"));
+    assert_eq!(provider("libnvpair.so.3"), Some("atomos-openzfs"));
+    assert_eq!(
+        list.unprovided(["libzfs.so.7", "libzfs_core.so.3"]),
+        ["libzfs_core.so.3"]
+    );
+    assert_eq!(
+        list.unbuilt(["libzfs.so.7", "libnvpair.so.3", "libvte-2.91-gtk4.so.0"]),
+        ["libvte-2.91-gtk4.so.0"]
+    );
+}
+
+// Requirement: a module entry names the libraries its recipe ships, each
+// once, and is one kind alone. Technique: an empty list, a repeat, a
+// module beside a plan. Oracle: the module's grammar.
+#[test]
+fn a_module_entry_names_what_its_recipe_ships_and_nothing_beside() {
+    let empty = refusal("atomos-openzfs:\n  module:\n    recipe: openzfs\n");
+    assert!(empty.contains(&Malformed::NoLibrary.to_string()), "{empty}");
+    let twice = refusal(
+        "atomos-openzfs:\n  module:\n    recipe: openzfs\n    libraries: [libzfs.so.7, \
+         libzfs.so.7]\n",
+    );
+    assert!(twice.contains("is named twice in one entry"), "{twice}");
+    let two_kinds = refusal(
+        "atomos-openzfs:\n  module:\n    recipe: openzfs\n    libraries: [libzfs.so.7]\n  \
+         planned:\n    row: M24.14\n    libraries: [libnvpair.so.3]\n",
+    );
+    assert!(
+        two_kinds.contains(&Malformed::NotOneKind.to_string()),
+        "{two_kinds}"
+    );
+}
+
+// Requirement: the form is taken only for a source whose recipe the build
+// registers as a module's, its release pinned by its content and built in
+// the build sandbox: a Debian package under it is refused (the
+// coordinator's ruling of 2026-12-28), and one module's recipe is one
+// source's. Technique: the breaker -- PAM, a Debian package atomos-login
+// links, written as a module's -- and a recipe named by two sources, read
+// against the line's own modules. Oracle: the module's contradictions.
+#[test]
+fn a_debian_package_is_no_module_s_recipe() {
+    assert_eq!(
+        contradiction(
+            "pam:\n  module:\n    recipe: libpam0g\n    libraries: [libpam.so.0]\n",
+            &[]
+        )
+        .to_string(),
+        "pam: libpam0g is no module's recipe the build registers, built from a release pinned by \
+         its content in the build sandbox: a Debian package is none"
+    );
+    assert_eq!(
+        contradiction(
+            "atomos-openzfs:\n  module:\n    recipe: openzfs\n    libraries: [libzfs.so.7]\n\
+             zfs-linux:\n  module:\n    recipe: openzfs\n    libraries: [libnvpair.so.3]\n",
+            &[]
+        )
+        .to_string(),
+        "the recipe openzfs is named by atomos-openzfs and by zfs-linux: a recipe is one source's"
+    );
+    // Without the registered recipe, OpenZFS's own entry is refused as well.
+    assert!(matches!(
+        read(
+            "atomos-openzfs:\n  module:\n    recipe: openzfs\n    libraries: [libzfs.so.7]\n",
+            &[],
+            &[]
+        ),
+        Err(Refused::Contradiction(
+            Contradiction::NoSuchModuleRecipe { .. }
+        ))
+    ));
+}
+
+// Requirement: a module's recipe is registered only with its release's
+// content pin, a SHA-256: a version or a package's name is none.
+// Technique: the line's own registration, a version in the pin's place, a
+// name no recipe's. Oracle: the recipe format's values.
+#[test]
+fn a_module_s_recipe_is_pinned_by_its_release_s_content() {
+    let modules = modules();
+    assert_eq!(modules.len(), 1);
+    assert_eq!(modules[0].name.as_str(), "openzfs");
+    assert_eq!(
+        modules[0].release.to_string(),
+        atomos_zfs_model::pin::SHA256
+    );
+    assert_eq!(
+        ModuleRecipe::new("openzfs", atomos_zfs_model::pin::VERSION),
+        Err(atomos_recipe::value::Malformed::Sha256(
+            atomos_zfs_model::pin::VERSION.to_owned()
+        ))
+    );
+    assert!(matches!(
+        ModuleRecipe::new("Open ZFS", atomos_zfs_model::pin::SHA256),
+        Err(atomos_recipe::value::Malformed::Name(_))
+    ));
+    // Refused so, the list says it as its own refusal, the value beneath.
+    let refused = Refused::from(atomos_recipe::value::Malformed::Name("Open ZFS".to_owned()));
+    assert!(
+        atomos_error::said(&refused).starts_with("a module's recipe of the line is refused: "),
+        "{}",
+        atomos_error::said(&refused)
+    );
 }
