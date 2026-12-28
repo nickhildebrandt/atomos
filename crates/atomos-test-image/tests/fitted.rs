@@ -295,6 +295,15 @@ fn holds_the_layer(
     assert_eq!(laid_by, expected, "{case}");
 }
 
+/// The journal on the console, every test image's first part (Q-184): a
+/// drop-in of journald's, which the daemon takes away for the attack round,
+/// not the kernel's parameter, which no file overrides (measurement 0491).
+const THE_CONSOLE_S: (&str, u32, Fitting) = (
+    "atomos/test/etc/systemd/journald.conf.d/50-atomos-test-console.conf",
+    0o100_644,
+    Fitting::JournalOnTheConsole,
+);
+
 /// The daemon's part of every test image's layer (Q-184): the program,
 /// the claims, the networks, the world and the breakers it reads, the
 /// drop-in it holds a stopped unit with, and its unit and the link that
@@ -375,8 +384,8 @@ const TEST_PARTS_SAID: (&str, u32, Fitting) = (
 /// The layer of the fitting every test image has, of an image whose world
 /// asks nothing over TLS: written down from the decisions.
 fn specified_alone() -> Vec<(&'static str, u32, Fitting)> {
-    THE_DAEMON_S
-        .into_iter()
+    std::iter::once(THE_CONSOLE_S)
+        .chain(THE_DAEMON_S)
         .chain([
             THE_WORLD_S_KEY,
             // Root's alone (roadmap M3.151).
@@ -399,8 +408,8 @@ fn specified_alone() -> Vec<(&'static str, u32, Fitting)> {
 /// that makes it.
 fn specified_every() -> Vec<(&'static str, u32, Fitting)> {
     let drop_in = |unit: &'static str| (unit, 0o100_644, Fitting::WorldTrust);
-    THE_DAEMON_S
-        .into_iter()
+    std::iter::once(THE_CONSOLE_S)
+        .chain(THE_DAEMON_S)
         .chain([
             // The test's own device on the tunnel with room for it, let in
             // by the tunnel's profile laid over the image's (Q-251).
@@ -593,6 +602,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
 ///
 /// The fitting every test image has, on a hardware image, with the paths
 /// written down from the decisions, never from the declaration: the
+/// journal on the console by a drop-in of journald's (Q-184, M4.222), the
 /// daemon, what it reads and its unit (Q-184), the world's key (Q-151),
 /// the directory the operator's files are placed from,
 /// root's alone (M3.151), below `atomos/test`, which `atomos-init` lays
@@ -616,6 +626,7 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
     assert_eq!(
         leaves,
         BTreeSet::from([
+            (THE_CONSOLE_S.0, 0o100_644),
             ("atomos/test/usr/lib/atomos/atomos-testd", 0o100_755),
             ("atomos/test/usr/lib/atomos/expectations", 0o100_644),
             ("atomos/test/usr/lib/atomos/networks", 0o100_644),
@@ -666,6 +677,14 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
     ] {
         assert_eq!(bytes_at(path), bytes, "{path}");
     }
+    // The journal on the console by a drop-in of journald's (Q-184), which
+    // the daemon takes away for the attack round: journald.conf(5)'s
+    // section and key, no kernel parameter (measurement 0491).
+    assert!(
+        String::from_utf8_lossy(bytes_at(THE_CONSOLE_S.0))
+            .ends_with("\n[Journal]\nForwardToConsole=yes\n"),
+        "the journal on the console"
+    );
     let said = String::from_utf8_lossy(bytes_at(&format!("atomos/test{unit}"))).into_owned();
     assert!(
         said.contains("ExecStart=/usr/lib/atomos/atomos-testd /usr/lib/atomos/expectations\n"),
@@ -842,10 +861,11 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
             "the crash store is missing: {image}"
         );
     }
-    assert!(
-        tested.contains("forward_to_console"),
-        "a service that failed says why in the journal, which a harness cannot log in to read"
-    );
+    // A service that failed says why in the journal, which a harness cannot
+    // log in to read -- forwarded by a drop-in of the layer's, never by the
+    // kernel's parameter, which would override the attack round's taking
+    // it away (measurement 0491).
+    assert!(!tested.contains("forward_to_console"), "{tested}");
     // Every record of the kernel's audit reaches its log under test: no
     // rate limit drops one uncounted (roadmap M4.97); the shipped image
     // keeps the kernel's limit.

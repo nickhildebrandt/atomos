@@ -145,7 +145,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 23] = [
+pub const CLAIMS: [&str; 24] = [
     "suspend",
     "power",
     "thermal",
@@ -169,6 +169,7 @@ pub const CLAIMS: [&str; 23] = [
     "idle-blanked",
     "attack-surface",
     "app-memory",
+    "storm",
 ];
 
 /// The claim that starts each app of the kit, cold and warm, up to its

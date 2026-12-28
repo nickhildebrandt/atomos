@@ -313,8 +313,8 @@ fn as_the_clock_starts(moment: SystemTime) -> Moment {
 /// The oracle for the steerer's entries is the journal, read back, each
 /// found by its message's identity and its datum read from its field; the
 /// console, to which journald forwards every line as it takes it
-/// (`systemd.journald.forward_to_console`, on the command line every test
-/// image is fitted with), is kept as evidence.
+/// (`ForwardToConsole=yes`, a drop-in every test image is fitted with), is
+/// kept as evidence.
 fn set_once_and_slewed_after(at: &Path, off: Off) {
     let earliest = SystemTime::now();
     let starts_at = off.of_now();

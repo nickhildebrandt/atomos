@@ -31,9 +31,6 @@ pub enum Fitting {
     /// The kernel's console on the serial line, which a harness reads with
     /// a pipe and nothing else (Q-184: "a console on the serial line").
     Console,
-    /// The journal on that console: a service that failed says why there,
-    /// where a harness that cannot log in reads it (Q-184).
-    JournalOnTheConsole,
     /// Every record of the kernel's audit in its log: with no audit daemon,
     /// `kauditd` prints each record under the printk rate limit -- ten lines
     /// in five seconds, for every caller at once -- and drops the rest
@@ -42,6 +39,16 @@ pub enum Fitting {
     /// `hardening:apparmor/nothing_denied` where the limit is on (roadmap
     /// M4.97); the kernel takes the word before its first program starts.
     KernelLogUnlimited,
+    /// The journal on the console: a service that failed says why there,
+    /// where a harness that cannot log in reads it (Q-184). A drop-in of
+    /// journald's, [`atomos_test_world::JOURNAL_ON_THE_CONSOLE`], not the kernel's parameter
+    /// `systemd.journald.forward_to_console`, which overrides every file of
+    /// journald's: the test daemon takes the journal off the console for
+    /// the attack round ([`atomos_test_world::ROUND_OFF_THE_CONSOLE`]), as no installed machine
+    /// forwards it, so that journald, starved beside a fork bomb while it
+    /// holds the console's lock, holds no start of PID 1's with it
+    /// (measurement 0491; the coordinator's ruling of 2026-12-28).
+    JournalOnTheConsole,
     /// The assertion daemon, the claims it answers, the networks, the world
     /// and the breakers it reads, and its unit (Q-184, Q-230); and the unit
     /// that hands the machine's journal to the harness on the port it gives
@@ -116,8 +123,8 @@ impl Fitting {
     pub const ALL: [Self; 18] = [
         Self::Breaking,
         Self::Console,
-        Self::JournalOnTheConsole,
         Self::KernelLogUnlimited,
+        Self::JournalOnTheConsole,
         Self::Daemon,
         Self::Devices,
         Self::WorldTrust,
@@ -140,7 +147,8 @@ impl Fitting {
         match self {
             Self::Breaking => "Q-230",
             Self::ShortPeriods => "Q-266",
-            Self::Console | Self::JournalOnTheConsole | Self::Daemon => "Q-184",
+            Self::Console | Self::Daemon => "Q-184",
+            Self::JournalOnTheConsole => "Q-184, roadmap M4.222",
             Self::KernelLogUnlimited => "roadmap M4.97",
             Self::CommandLine => "decision 0102, decision 0260",
             Self::Policy => "decision 0065",
@@ -164,9 +172,9 @@ impl Fitting {
         match self {
             Self::Breaking => Some(atomos_image_names::BREAK),
             Self::Console => Some("console=ttyS0"),
-            Self::JournalOnTheConsole => Some("systemd.journald.forward_to_console=1"),
             Self::KernelLogUnlimited => Some("sysctl.kernel.printk_ratelimit=0"),
-            Self::Daemon
+            Self::JournalOnTheConsole
+            | Self::Daemon
             | Self::Devices
             | Self::WorldTrust
             | Self::ShortPeriods
@@ -218,8 +226,8 @@ impl Fitting {
 /// test's line where `atomos-init` reads it, and no policy of the machine's.
 pub const ALWAYS: [Fitting; 8] = [
     Fitting::Console,
-    Fitting::JournalOnTheConsole,
     Fitting::KernelLogUnlimited,
+    Fitting::JournalOnTheConsole,
     Fitting::Daemon,
     Fitting::WorldTrust,
     Fitting::Fixtures,
@@ -546,10 +554,7 @@ mod tests {
             let line = fitting.command_line(image);
             assert_eq!(
                 line,
-                format!(
-                    "{image}{said} console=ttyS0 systemd.journald.forward_to_console=1 \
-                     sysctl.kernel.printk_ratelimit=0"
-                )
+                format!("{image}{said} console=ttyS0 sysctl.kernel.printk_ratelimit=0")
             );
             assert!(fitted_for_a_test(&line), "{line}");
             // A virtual machine's consoles are the test's one console.
@@ -568,8 +573,8 @@ mod tests {
         match fitting {
             Fitting::Breaking => 0,
             Fitting::Console => 1,
-            Fitting::JournalOnTheConsole => 2,
-            Fitting::KernelLogUnlimited => 3,
+            Fitting::KernelLogUnlimited => 2,
+            Fitting::JournalOnTheConsole => 3,
             Fitting::Daemon => 4,
             Fitting::Devices => 5,
             Fitting::WorldTrust => 6,
@@ -657,17 +662,12 @@ mod tests {
             [
                 Fitting::Breaking,
                 Fitting::Console,
-                Fitting::JournalOnTheConsole,
                 Fitting::KernelLogUnlimited
             ]
         );
         assert_eq!(
             TestFitting::alone(b"a daemon").on_the_command_line(),
-            [
-                Fitting::Console,
-                Fitting::JournalOnTheConsole,
-                Fitting::KernelLogUnlimited
-            ]
+            [Fitting::Console, Fitting::KernelLogUnlimited]
         );
         assert!(ALWAYS.iter().all(|fitting| Fitting::ALL.contains(fitting)));
     }
