@@ -370,20 +370,102 @@ pub fn failure(what: impl Display, error: &dyn std::error::Error) -> String {
     format!("{what}: {}", atomos_error::said(error))
 }
 
+/// Text written into `journal` at one priority, an entry of one message of
+/// the catalogue for each line: a writer for what another crate writes as
+/// text -- a refused command line, which `atomos_output::invoked_with_refusals`
+/// writes as GNU's two lines -- so that it is said at the priority the
+/// program says it at, and as an instance of the catalogue's entry, as
+/// every entry is (CONTRIBUTING §5d rule 27). A line is said once it ends,
+/// and what is left without an end when the writer is flushed or dropped.
+#[derive(Debug)]
+pub struct Lines<'j, J: Journal + ?Sized> {
+    /// Where the lines go.
+    journal: &'j mut J,
+    /// Each line's priority.
+    priority: Priority,
+    /// The catalogue's entry each line is an instance of.
+    message: &'static Message,
+    /// What was written past the last line's end.
+    pending: Vec<u8>,
+}
+
+impl<'j, J: Journal + ?Sized> Lines<'j, J> {
+    /// Lines said in `journal` at `priority`, each an instance of the
+    /// catalogue's `message`.
+    #[must_use]
+    pub fn new(journal: &'j mut J, priority: Priority, message: &'static Message) -> Self {
+        Self {
+            journal,
+            priority,
+            message,
+            pending: Vec::new(),
+        }
+    }
+
+    /// Says `line`, its bytes as text.
+    fn said(&mut self, line: &[u8]) {
+        let text = String::from_utf8_lossy(line);
+        self.journal
+            .record(&Entry::new(self.priority, self.message, &text));
+    }
+}
+
+/// Where a program says its refused command line: [`Lines`] of the
+/// catalogue's `command-line-refused` in `journal`, each at `priority`, the
+/// level its program said a refusal at before its tree -- the one place
+/// every program raises that message (C-WARNINGS-2), handed to
+/// `atomos_output::invoked_with_refusals`.
+#[must_use]
+pub fn command_line_refusals<J: Journal + ?Sized>(
+    journal: &mut J,
+    priority: Priority,
+) -> Lines<'_, J> {
+    Lines::new(
+        journal,
+        priority,
+        &crate::message::journal::COMMAND_LINE_REFUSED,
+    )
+}
+
+impl<J: Journal + ?Sized> Write for Lines<'_, J> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.pending.extend_from_slice(bytes);
+        while let Some(end) = self.pending.iter().position(|&byte| byte == b'\n') {
+            let line: Vec<u8> = self.pending.drain(..=end).collect();
+            self.said(&line[..end]);
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if !self.pending.is_empty() {
+            let left = std::mem::take(&mut self.pending);
+            self.said(&left);
+        }
+        Ok(())
+    }
+}
+
+impl<J: Journal + ?Sized> Drop for Lines<'_, J> {
+    fn drop(&mut self) {
+        let _ = self.flush();
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::io;
+    use std::io::{self, Write as _};
     use std::os::fd::AsFd as _;
     use std::os::linux::fs::MetadataExt as _;
     use std::os::unix::net::UnixDatagram;
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::Instant;
 
-    use super::{Journal, System, native, stream_is_the_journal};
+    use super::{Journal, Lines, System, native, stream_is_the_journal};
     use crate::Priority;
     use crate::entry::{Entry, LibraryPlace};
     use crate::limit::{BURST, INTERVAL};
-    use crate::message::journal::ENTRIES_LEFT_OUT;
+    use crate::message::journal::{COMMAND_LINE_REFUSED, ENTRIES_LEFT_OUT};
 
     /// A socket in `directory` that takes datagrams, as journald's does.
     fn journald(directory: &tempfile::TempDir) -> (UnixDatagram, std::path::PathBuf) {
@@ -717,5 +799,29 @@ mod tests {
         let mut stream = Vec::new();
         stream.record(&Entry::new(Priority::Warning, &ENTRIES_LEFT_OUT, "a\nb"));
         assert_eq!(stream, b"<4>[entries-left-out] a\n<4>b\n");
+    }
+
+    /// Verifies: REQ-ARG-15. Technique: partition -- two whole lines, a
+    /// line written in parts, a rest without an end. Oracle: specification
+    /// (an entry per line at the writer's priority; the rest said once
+    /// flushed).
+    #[test]
+    fn lines_are_said_one_entry_each_at_the_writer_s_priority() {
+        let mut journal: Vec<u8> = Vec::new();
+        {
+            let mut lines = Lines::new(&mut journal, Priority::Error, &COMMAND_LINE_REFUSED);
+            lines
+                .write_all(b"prog: unknown command 'x'\nTry 'prog --help'")
+                .expect("written");
+            lines
+                .write_all(b" for more information.\n")
+                .expect("written");
+            lines.write_all(b"left").expect("written");
+        }
+        assert_eq!(
+            String::from_utf8_lossy(&journal),
+            "<3>[command-line-refused] prog: unknown command 'x'\n<3>[command-line-refused] Try \
+             'prog --help' for more information.\n<3>[command-line-refused] left\n"
+        );
     }
 }
