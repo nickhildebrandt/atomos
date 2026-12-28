@@ -217,13 +217,13 @@ pub(crate) fn told(held: &[PathBuf], begun: bool, summary: &mut atomos_output::S
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use atomos_config::schema::Config;
     use atomos_cryptography::certificate::Issuer;
     use atomos_cryptography::key::{Kind, PrivateKey};
     use atomos_cryptography::policy::keys::KeyKind;
     use atomos_pki::profile::{self, DAY, Profile};
-
-    use std::path::{Path, PathBuf};
 
     use super::{DIRECTORY, bound, file, for_the_run, linked, made, made_first, now, told};
 
