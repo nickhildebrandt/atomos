@@ -1089,7 +1089,7 @@ mod tests {
     fn the_tests_group_holds_every_stage_that_runs_the_crates_tests() {
         assert_eq!(
             super::words(&super::group("tests").unwrap_or_default()),
-            "affected, mechanism, coverage, flakes, budgets and mutation"
+            "affected, mechanism, coverage, flakes, mutation and budgets"
         );
     }
 
