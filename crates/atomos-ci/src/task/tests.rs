@@ -815,6 +815,35 @@ fn the_driver_s_own_program_runs_the_lists_job() {
     );
 }
 
+// Requirement: the driver's own program runs the job that builds the
+// release programs twice (D-20261225-0413-5). Technique: the one partition
+// that builds nothing, a feature tier's run in no checkout. Oracle: the
+// job's own refusal, naming what it could not read first.
+#[test]
+fn the_driver_s_own_program_runs_the_repetition() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let log = std::fs::File::create(directory.path().join("log")).expect("made");
+    let within = super::Within {
+        tier: Tier::Feature,
+        strict: false,
+        run: directory.path().join("run"),
+        history: directory.path().join("history"),
+        driver: directory.path().join("driver"),
+        base: None,
+    };
+    let outcome = super::ran(
+        &plan::Work::Repeated,
+        &directory.path().join("no checkout"),
+        log,
+        &within,
+    );
+    assert!(
+        matches!(&outcome, (Outcome::Failed(why), None)
+            if why.starts_with("what the change since the run's base reaches of the release set")),
+        "{outcome:?}"
+    );
+}
+
 fn read(words: &[&str]) -> Result<Command, Misused> {
     read_command(
         &words

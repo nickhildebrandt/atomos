@@ -787,7 +787,7 @@ fn lock_of(directory: &Path, commit: &str) -> Result<Digest, Error> {
 
 /// What `sha256sum` says of `names` in `directory`: a line each, in their
 /// order.
-fn sha256sum(directory: &Path, names: &[String]) -> Result<Vec<u8>, Error> {
+pub(crate) fn sha256sum(directory: &Path, names: &[String]) -> Result<Vec<u8>, Error> {
     answered(
         &Program::new("sha256sum")
             .arg("--")
