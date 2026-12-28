@@ -216,3 +216,103 @@ fn a_written_unit_is_read_back_to_its_assignments() {
     assert_eq!(read.last("Service", "ExecStart"), Some("/bin/a \"b c\""));
     assert_eq!(read.last("Service", "Environment"), Some("\"A=x y\""));
 }
+
+/// Verifies: REQ-RESOURCE-53. Technique: partition. Oracle: specification.
+///
+/// A command line's words: a plain word as it is, a lone `;` -- which
+/// systemd reads as the start of the next command -- escaped, a word with a
+/// blank or none at all quoted, a quote and a backslash escaped, `%` and
+/// `$` doubled, an ASCII control character and one beyond ASCII named by
+/// the escape systemd resolves back into it.
+#[test]
+fn a_command_s_words_are_read_back_as_they_are() {
+    let words = |words: &[&str]| {
+        words
+            .iter()
+            .map(|word| (*word).to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(command_line(&words(&["/usr/bin/a", "-x"])), "/usr/bin/a -x");
+    assert_eq!(command_line(&words(&["/usr/bin/a", ";"])), "/usr/bin/a \\;");
+    assert_eq!(
+        command_line(&words(&["/usr/bin/a", "b c", ""])),
+        "/usr/bin/a \"b c\" \"\""
+    );
+    assert_eq!(command_line(&words(&["a\"b'c\\d"])), "a\\\"b\\'c\\\\d");
+    assert_eq!(command_line(&words(&["50%$HOME"])), "50%%$$HOME");
+    assert_eq!(command_line(&words(&["a\tb\u{85}"])), "a\\x09b\\u0085");
+}
+
+/// Verifies: REQ-RESOURCE-53. Technique: partition. Oracle: specification.
+///
+/// An assignment's word, where systemd expands no variable: `$` as it is,
+/// `%` doubled; and the same word in a command line, `$` doubled.
+#[test]
+fn an_assignment_doubles_a_dollar_only_where_systemd_expands_it() {
+    assert_eq!(quoted("A=$x 5%", false), "\"A=$x 5%%\"");
+    assert_eq!(quoted("A=$x", true), "A=$$x");
+}
+
+/// Verifies: REQ-RESOURCE-53. Technique: partition. Oracle: specification.
+///
+/// Paths as `ReadWritePaths=` reads them: one beside another, a quote, a
+/// backslash and a colon escaped and the path quoted, a blank quoted, `%`
+/// doubled.
+#[test]
+fn paths_are_listed_as_systemd_reads_each() {
+    let paths = |paths: &[&str]| {
+        paths
+            .iter()
+            .map(|path| (*path).to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(listed(&paths(&["/srv/a", "/srv/b"])), "/srv/a /srv/b");
+    assert_eq!(
+        listed(&paths(&["/srv/a:b", "/srv/c d", "/srv/'e\""])),
+        "\"/srv/a\\:b\" \"/srv/c d\" \"/srv/\\'e\\\"\""
+    );
+    assert_eq!(listed(&paths(&["/srv/50%"])), "/srv/50%%");
+    assert_eq!(listed(&paths(&["/srv/a\\b"])), "\"/srv/a\\\\b\"");
+}
+
+/// The words of a unit's command line `line`, or why systemd does not
+/// read it as written.
+fn unit_words(line: &str) -> Result<Vec<String>, crate::command::Unread> {
+    let mut rest = line;
+    let mut words = Vec::new();
+    while let Some(next) = word(&mut rest)? {
+        words.push(next);
+    }
+    Ok(words)
+}
+
+/// Verifies: REQ-RESOURCE-53, REQ-RESOURCE-54. Technique: metamorphic.
+/// Oracle: relation -- what the writer quotes, the reader reads back as
+/// the word it was: a blank, both quotes, a backslash, a control character
+/// and one beyond ASCII among them.
+#[test]
+fn a_word_the_writer_quotes_is_read_back_as_it_was() {
+    for said_word in [
+        "plain",
+        "",
+        "a b",
+        "it's \"so\"",
+        "back\\slash",
+        "tab\there",
+        "\u{85}next",
+        "LD_PRELOAD=/srv/x.so",
+    ] {
+        let said = quoted(said_word, false);
+        let mut rest = said.as_str();
+        assert_eq!(word(&mut rest), Ok(Some(said_word.to_owned())), "{said}");
+        assert_eq!(rest, "", "{said}");
+    }
+    assert_eq!(
+        unit_words("'a").map_err(|error| error.to_string()),
+        Err("a ' it opens is never closed".to_owned())
+    );
+    assert_eq!(
+        unit_words("\\q").map_err(|error| error.to_string()),
+        Err("\\q is no escape systemd decodes".to_owned())
+    );
+}
