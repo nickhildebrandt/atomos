@@ -176,17 +176,13 @@ mod tests {
     fn a_network_not_there_is_a_fault_the_assessment_said_and_its_kea_does_not_run() {
         let mut missing = machine(None);
         missing.keas = Looks::of([Ok(running(&[("guests", kea("b", 1, &[5]))]))]);
-        missing.said = Some(Ok(vec![
-            "something else".to_owned(),
-            format!(
-                "{}no interface here, and none of its sockets is (52:54:00:00:00:03)",
-                atomos_ingress::assessment::missing("lan")
-            ),
-        ]));
-        assert_eq!(
-            asked(&mut missing),
-            crate::answer::content(atomos_ingress::assessment::missing("lan")).written()
+        let line = format!(
+            "{}no interface here, and none of its sockets is (52:54:00:00:00:03)",
+            atomos_ingress::assessment::missing("lan")
         );
+        missing.said = Some(Ok(vec!["something else".to_owned(), line.clone()]));
+        // The line itself, as the journal holds it, is the evidence.
+        assert_eq!(asked(&mut missing), crate::answer::content(line).written());
         // Another network said missing, or lan named past the entry's start:
         // not lan's.
         let mut other = machine(None);

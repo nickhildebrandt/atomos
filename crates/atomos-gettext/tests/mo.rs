@@ -316,7 +316,7 @@ fn the_mo_file_is_msgfmt_s_byte_for_byte() {
 /// The messages an MO file of `catalogue` holds, as `msgfmt` writes them:
 /// the header, fuzzy or not, without its `POT-Creation-Date:` line, and
 /// every other message that is not fuzzy and whose first form is said,
-/// sorted by key, with no notes.
+/// sorted by key, with no comments and no notes.
 fn as_written(catalogue: &Catalogue) -> Catalogue {
     let mut entries: Vec<Entry> = catalogue
         .entries
@@ -347,6 +347,7 @@ fn as_written(catalogue: &Catalogue) -> Catalogue {
             };
             Entry {
                 fuzzy: false,
+                comments: Vec::new(),
                 notes: Vec::new(),
                 translations,
                 ..message.clone()
