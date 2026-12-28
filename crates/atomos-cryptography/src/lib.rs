@@ -11,7 +11,8 @@
 //! stead: a [`digest`], [`random`] bytes, a [`seal`], an [`object`] sealed
 //! in segments under a key of its own, a key from a
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], CHAP's
-//! response a PPPoE line's concentrator dictates ([`chap`]), the Secret
+//! response a PPPoE line's concentrator dictates ([`chap`]), Mozilla's
+//! content signatures as Firefox verifies them ([`content_signature`]), the Secret
 //! Service API's encrypted transfer of a secret ([`secret_service`]), the
 //! composite [`signature`] every signature of atomos's is, CMS's
 //! `SignedData` a signature travels in where a format asks for CMS or
@@ -51,6 +52,7 @@ pub mod base64;
 pub mod certificate;
 pub mod chap;
 pub mod cms;
+pub mod content_signature;
 mod der;
 pub mod derive;
 pub mod digest;
