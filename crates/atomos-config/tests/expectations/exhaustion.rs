@@ -804,7 +804,7 @@ fn the_grant_beside_a_fork_bomb_is_claimed_where_the_machine_runs_it_and_broken_
         "spawns || fail \"the base could not start a process while a fork \
              bomb ran above it\""
     ));
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);
     };
     assert!(
