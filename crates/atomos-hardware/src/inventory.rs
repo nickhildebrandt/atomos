@@ -1659,7 +1659,7 @@ pub(crate) mod tests {
             good.replace("aes,graphics", "aes")
         );
         let read = super::read(&nvidia).expect("read");
-        assert!(!read.capabilities.contains_key(&Capability::Graphics));
+        assert!(!read.had().contains(&Capability::Graphics));
         assert_eq!(read.lines(), nvidia);
         assert_eq!(
             refused(&format!(
