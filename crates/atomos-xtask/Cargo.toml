@@ -53,6 +53,9 @@ atomos-json = { workspace = true }
 # The recipe list's names of a package, read by its one reader (roadmap
 # M24.8).
 atomos-recipe = { workspace = true }
+# A release build's statement, read as the release signer reads it
+# (decision 0115).
+atomos-release-record = { workspace = true }
 # A lock a test holds on the history of the test programs' times, and a
 # signal it sends the runner (decision 0144).
 atomos-syscall-process = { workspace = true }

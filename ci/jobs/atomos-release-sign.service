@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-# The release key's one user (decision 0115, the release key's rules): the
-# two private halves, a file whose security the owner looks after
-# (D-20261223-0652-2), opened by systemd for this unit alone, from the
-# encrypted credential store
-# (/etc/credstore.encrypted/ or /run/credstore.encrypted/), and handed to
-# `cargo xtask release sign`, which checks the release build's list against
-# its statement and the commit itself and signs only that list. No key on a disk in plaintext, no
-# network, no account of its own, no capability; it writes nothing but the
-# exchange directory, which it shares with the lane's group alone.
+# The release key's one user, on the owner's signing computer (decision
+# 0115 as amended 2026-12-28; the owner, 2026-12-23 06:52 and 2026-12-27
+# 15:26, D-20261223-0652-2, D-20261227-1526-9): the key, the owner's one
+# file at /etc/atomos/release-key, root's alone, is loaded by the manager
+# into this unit's own credentials directory (LoadCredential=, read as
+# PID 1), for atomos-release-signer alone, which checks the request the
+# owner brought itself and signs in process. No network, no account of its
+# own, no capability; it writes nothing but the exchange directory, which it
+# shares with the group the owner's account is a member of.
 [Unit]
-Description=Sign atomos's release build (decision 0115)
+Description=Sign atomos's release as its one build (decision 0115)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/libexec/atomos/atomos-xtask release sign /var/lib/atomos-release-sign
-LoadCredentialEncrypted=atomos-release-ed25519
-LoadCredentialEncrypted=atomos-release-mldsa87
+ExecStart=/usr/local/libexec/atomos/atomos-release-signer sign /var/lib/atomos-release-sign /etc/atomos/release-key
+LoadCredential=atomos-release-key:/etc/atomos/release-key
+# 2 is "no request to sign": the path unit started it after the request
+# was taken already.
+SuccessExitStatus=2
 Environment=PATH=/usr/bin:/bin
-# As long as the lane waits for the answer (ANSWER_WITHIN): a signer that
-# runs longer is ended, and the lane says it did not answer.
+# Reading two files and making two composite signatures takes well under a
+# second; two minutes bound a computer under load.
 TimeoutStartSec=2min
-# A list, a statement, and openssl signing a few lines: far below.
 MemoryMax=256M
 TasksMax=16
 DynamicUser=yes
@@ -35,6 +36,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateDevices=yes
+PrivateTmp=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

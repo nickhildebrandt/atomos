@@ -18,8 +18,13 @@
 //! sides -- the one `diffoscope` is asked about
 //! ([`crate::release::evidence`]) -- or the list that could not be read.
 
-use crate::release::provenance::Side;
-use crate::release::sums::{Digest, Entry, Malformed, Sums};
+use std::path::Path;
+
+use atomos_release_record::exchange::{self, Unreleased};
+use atomos_release_record::provenance::{self, Side, Statement, Unattested};
+use atomos_release_record::sums::{Digest, Entry, Malformed, Sums};
+
+use crate::release::evidence;
 
 /// The list two builds both wrote, the same bytes on both sides.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,14 +146,193 @@ fn alone(entry: &Entry, side: Side) -> Disagreement {
     }
 }
 
+/// Why two builds do not agree.
+#[derive(Debug, thiserror::Error)]
+pub enum Refusal {
+    /// A build's list or statement could not be read, or is not one.
+    #[error("{side} could not be read")]
+    Unread {
+        /// Whose.
+        side: Side,
+        /// Why.
+        #[source]
+        source: Unreleased,
+    },
+    /// The two lists differ, or one is not a list.
+    #[error(transparent)]
+    Disagreement(#[from] Disagreement),
+    /// A statement does not attest the list both wrote, or the two name
+    /// other inputs.
+    #[error(transparent)]
+    Unattested(#[from] Unattested),
+}
+
+/// Two builds' statements checked against the commit they built and the
+/// list both wrote: each attests the list ([`provenance::attests`]), and
+/// both name the same version and lock list.
+///
+/// # Errors
+///
+/// The first thing that does not hold.
+pub fn attested(
+    first: &Statement,
+    second: &Statement,
+    commit: &str,
+    agreed: &Agreed,
+) -> Result<(), Unattested> {
+    for (side, statement) in [(Side::First, first), (Side::Second, second)] {
+        provenance::attests(side, statement, commit, agreed.entries())?;
+    }
+    if first.version() != second.version() {
+        return Err(Unattested::Inputs {
+            what: "the version",
+        });
+    }
+    if first.lock() != second.lock() {
+        return Err(Unattested::Inputs {
+            what: "the lock list",
+        });
+    }
+    Ok(())
+}
+
+/// Two builds' directories compared, as `cargo xtask release compare`
+/// does: the list they agree on, the commit both built; or the refusal,
+/// kept with `diffoscope`'s report on the first artefact that differs in
+/// `evidence` where one is named ([`evidence::kept`]).
+///
+/// # Errors
+///
+/// Why they do not agree, and the report's fate where one was asked.
+pub fn compared(
+    first: &Path,
+    second: &Path,
+    evidence: Option<&Path>,
+) -> Result<(Agreed, String), (Refusal, Option<evidence::Report>)> {
+    let read = |side, directory: &Path| {
+        exchange::built(directory).map_err(|source| (Refusal::Unread { side, source }, None))
+    };
+    let (one, other) = (read(Side::First, first)?, read(Side::Second, second)?);
+    let commit = one.1.commit().to_owned();
+    compare(&one.0, &other.0)
+        .map_err(Refusal::from)
+        .and_then(|agreed| {
+            attested(&one.1, &other.1, &commit, &agreed)?;
+            Ok(agreed)
+        })
+        .map(|agreed| (agreed, commit))
+        .map_err(|refusal| {
+            let report = match (&refusal, evidence) {
+                (Refusal::Disagreement(difference), Some(into)) => {
+                    difference.artefact().map(|artefact| {
+                        let said = atomos_error::said(&refusal);
+                        evidence::kept(first, second, (artefact, &said), into)
+                    })
+                }
+                _ => None,
+            };
+            (refusal, report)
+        })
+}
+
 #[cfg(test)]
 mod tests {
+    use atomos_release_record::provenance::{Made, Side, Statement, Unattested};
+    use atomos_release_record::sums::{Digest, Entry, Malformed, Sums};
     use proptest::prelude::{Strategy, prop, prop_assert, prop_assert_eq};
     use proptest::proptest;
 
-    use super::{Disagreement, compare};
-    use crate::release::provenance::Side;
-    use crate::release::sums::{Digest, Entry, Malformed, Sums};
+    use super::{Disagreement, attested, compare};
+
+    const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+    const L: &str = "3333333333333333333333333333333333333333333333333333333333333333";
+
+    fn listed() -> Vec<Entry> {
+        vec![Entry {
+            name: "atomos_0.1.0~nightly.20261222-1_amd64.deb".to_owned(),
+            digest: Digest::of_text(A).expect("a digest"),
+        }]
+    }
+
+    /// A build's statement on `host`, as `release build` makes one.
+    fn statement(host: &str) -> Statement {
+        let release = host == "atomos-build4";
+        Statement::of(
+            &Made {
+                commit: COMMIT.to_owned(),
+                version: "0.1.0-nightly.20261222".to_owned(),
+                epoch: 1_766_400_000,
+                lock: Digest::of_text(L).expect("a digest"),
+                toolchain: vec!["rustc 1.99.0".to_owned()],
+                environment: if release { "reference" } else { "changed" }.to_owned(),
+                surroundings: vec!["CARGO_BUILD_JOBS=4".to_owned()],
+                tested_by: release.then(|| "stage3-run-1".to_owned()),
+                host: host.to_owned(),
+                invocation: "build".to_owned(),
+                times: (
+                    jiff::Timestamp::UNIX_EPOCH,
+                    jiff::Timestamp::from_second(86_399).expect("a second"),
+                ),
+            },
+            &listed(),
+        )
+    }
+
+    fn agreed() -> super::Agreed {
+        let bytes = format!("{A}  {}\n", listed()[0].name).into_bytes();
+        compare(&bytes, &bytes).expect("agreed")
+    }
+
+    #[test]
+    fn two_builds_of_the_commit_attest_the_list_both_wrote_wherever_they_ran() {
+        // Equivalence classes of two builds compared, as `release compare`
+        // takes them: the release's package and a build the CI made of the
+        // same commit for its own tests, in either order. A tool run by no
+        // job and no condition of a signature: the test of repeatability
+        // that stays is the package check's second package on the same
+        // machine (D-20261224-0010).
+        let tested = statement("atomos-build4");
+        let ci_build = statement("atomos-build5");
+        for (first, second) in [(&tested, &ci_build), (&ci_build, &tested)] {
+            assert_eq!(attested(first, second, COMMIT, &agreed()), Ok(()));
+        }
+    }
+
+    #[test]
+    fn two_builds_that_name_other_inputs_or_whose_first_is_not_a_statement_are_refused() {
+        // Partition: the version, the lock list, and the first side's form
+        // (oracle: decision 0115's comparison names one version and one
+        // lock list for both).
+        let first = statement("atomos-build4");
+        let mut version = statement("router");
+        version
+            .predicate
+            .build_definition
+            .external_parameters
+            .version = "0.1.0-nightly.20261223".to_owned();
+        assert_eq!(
+            attested(&first, &version, COMMIT, &agreed()),
+            Err(Unattested::Inputs {
+                what: "the version"
+            })
+        );
+        let mut locked = statement("router");
+        locked.predicate.build_definition.resolved_dependencies[1]
+            .digest
+            .sha256 = Some(A.to_owned());
+        assert_eq!(
+            attested(&first, &locked, COMMIT, &agreed()),
+            Err(Unattested::Inputs {
+                what: "the lock list"
+            })
+        );
+        let mut kind = statement("router");
+        kind.predicate_type = "https://slsa.dev/provenance/v0.2".to_owned();
+        assert_eq!(
+            attested(&kind, &first, COMMIT, &agreed()),
+            Err(Unattested::Form { side: Side::First })
+        );
+    }
 
     /// An artefact's name: of the characters a name may hold.
     fn names() -> impl Strategy<Value = String> {
