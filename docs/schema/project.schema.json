@@ -1964,6 +1964,13 @@
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none is assumed: `atomos validate` refuses a site without it, all at once with the line to copy -- how many people work from the site is a fact only the project knows, the headcount the continuity model weighs an outage by (decision 0084, decision 0154)"
         },
+        "hours": {
+          "description": "When its people work, a weekly time, `monday-friday 07:00-19:00`: a fact the continuity model counts an outage's hours within (decision 0084).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "`always`: assuming closing hours would make an outage look free (D5)"
+        },
         "cluster": {
           "description": "The machines of the site that run its Kubernetes cluster together; a cluster never spans sites.",
           "allOf": [
@@ -3050,6 +3057,89 @@
           },
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the dashboard atomos makes for it alone"
+        },
+        "tolerable_downtime": {
+          "description": "Its maximum tolerable period of disruption (MTPD, ISO 22301 8.2.2; BSI 200-4): how long it may be down before the harm is unacceptable.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: it states none, and none is judged but what the workloads that depend on it tolerate (decision 0084)"
+        },
+        "recovery_time": {
+          "description": "Its recovery time objective (RTO, ISO 22300; BSI 200-4): within how long it is to serve again at its minimum level; at most `tolerable_downtime`.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "derived from `tolerable_downtime`"
+        },
+        "recovery_point": {
+          "description": "Its recovery point objective (RPO, ISO 22300; BSI 200-4): how much of its data, as time, a recovery may lose.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none"
+        },
+        "minimum_access": {
+          "description": "The access its minimum business continuity objective (MBCO, ISO 22300; ISO/IEC 27031) asks back first.",
+          "type": "string",
+          "enum": [
+            "read",
+            "write"
+          ],
+          "x-atomos-words": {
+            "read": "Its data read, nothing written: a recovery may start there.",
+            "write": "Its whole service, writes too: the conservative assumption."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "`write`: recovery means full service (D5)"
+        },
+        "minimum_capacity": {
+          "description": "The share of its capacity its minimum business continuity objective asks back first.",
+          "type": "string",
+          "x-atomos-value": "share",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "`100%` (D5)"
+        },
+        "confidentiality": {
+          "description": "The protection need of its data's confidentiality (BSI 200-2, section 8.2.1).",
+          "type": "string",
+          "enum": [
+            "normal",
+            "high",
+            "very_high"
+          ],
+          "x-atomos-words": {
+            "normal": "The harm a loss does is limited and manageable: the baseline the standard protection is built for.",
+            "high": "The harm can be considerable.",
+            "very_high": "The harm can reach an existentially threatening, catastrophic extent."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "`normal`, the baseline the standard protection is built for, unless what depends on it needs more"
+        },
+        "integrity": {
+          "description": "The protection need of its data's integrity, as `confidentiality`.",
+          "type": "string",
+          "enum": [
+            "normal",
+            "high",
+            "very_high"
+          ],
+          "x-atomos-words": {
+            "normal": "The harm a loss does is limited and manageable: the baseline the standard protection is built for.",
+            "high": "The harm can be considerable.",
+            "very_high": "The harm can reach an existentially threatening, catastrophic extent."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "`normal`, the baseline the standard protection is built for, unless what depends on it needs more"
+        },
+        "availability": {
+          "description": "The protection need of its availability.",
+          "not": {},
+          "x-atomos-kind": "consequence",
+          "x-atomos-absent": "BSI 200-2 defines the availability category by the tolerable downtime -- more than 24 hours normal, one to 24 hours high, less than one hour very high -- so it is derived from `tolerable_downtime` and printed, never said twice (decision 0084)"
         }
       },
       "required": [
