@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The list of messages not translated yet, its columns in the one escape of
+# a table's column (roadmap M0.296).
+atomos-tsv = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
