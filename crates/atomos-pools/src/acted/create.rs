@@ -41,14 +41,13 @@
 //! at any instant, which the next start finishes -- until systemd 263,
 //! which hands the process over as its own child (roadmap M24.79).
 
-use std::os::fd::OwnedFd;
 use std::time::Instant;
 
 use atomos_error::said;
+use atomos_event_loop::Signals;
 use atomos_journal::Priority;
 use atomos_pools_model::acts::Told;
 use atomos_pools_model::{Creation, Machine, Noticed, PATIENCE, Pool};
-use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
 use atomos_syscall_process::process::Signal;
 use atomos_zfs::Zfs;
 use atomos_zfs::pool::{BUSY_WHOLE, napped};
@@ -164,39 +163,38 @@ pub(super) fn created(
 }
 
 /// A stop held off: SIGTERM, what systemd sends a unit it stops, blocked
-/// and read off a signalfd of its own, asked for where the act may end --
-/// so that a stop systemd waits for never cuts a clearing or a creation,
-/// and is said. The process ends after the act, the stop with it. A stop
-/// systemd 257 follows with `SIGKILL` at once cuts it anywhere, as a power
-/// lost does, which the next start finishes (roadmap M24.79).
+/// and read off atomos-event-loop's one source of signals, asked for where
+/// the act may end -- so that a stop systemd waits for never cuts a
+/// clearing or a creation, and is said. The process ends after the act,
+/// the stop with it. A stop systemd 257 follows with `SIGKILL` at once cuts
+/// it anywhere, as a power lost does, which the next start finishes
+/// (roadmap M24.79).
 pub(super) struct Held {
     /// Where a stop asked meanwhile is read.
-    stops: OwnedFd,
+    stops: Signals,
 }
 
 impl Held {
-    /// A stop held off from now on.
+    /// A stop held off from now on, while the program runs its one thread,
+    /// before the libraries are opened.
     ///
     /// # Errors
     ///
-    /// Where the kernel refuses the signalfd -- the process has as many
-    /// descriptors as it may -- before anything is looked at.
+    /// Where it cannot be held off -- the kernel refuses the signalfd, the
+    /// process having as many descriptors as it may, or the process runs a
+    /// thread besides its one -- before anything is looked at.
     pub(super) fn off() -> Result<Self, String> {
-        let refused = |why: atomos_syscall_process::Errno| {
+        let stops = Signals::new(&[Signal::TERM]).map_err(|why| {
             format!(
                 "the pool is not created: a stop could not be held off while it would be ({})",
                 said(&why)
             )
-        };
-        let set = SignalSet::empty().with(Signal::TERM).map_err(refused)?;
-        signal::pthread_sigmask(Masking::Block, set).map_err(refused)?;
-        let stops = signal::signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)
-            .map_err(refused)?;
+        })?;
         Ok(Self { stops })
     }
 
     /// Whether a stop was asked while it was held off.
     fn asked(&self) -> bool {
-        signal::signalfd_read(&self.stops).is_ok()
+        matches!(self.stops.pending(), Ok(Some(_)))
     }
 }

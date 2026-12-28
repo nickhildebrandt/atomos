@@ -20,6 +20,10 @@ kind = "own"
 
 [dependencies]
 atomos-error = { workspace = true }
+# A stop held off while a pool is created: SIGTERM blocked and read where
+# the act may end, by the one source of signals (atomos-event-loop's
+# `Signals`), never a signalfd of its own.
+atomos-event-loop = { workspace = true }
 atomos-journal = { workspace = true }
 # What the program decides, without ZFS's libraries: the members, the
 # record, the acts' words and what each makes of ZFS's answers.
