@@ -40,8 +40,8 @@ use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::own_time;
-use atomos_testkit::retained::Memcheck;
 use atomos_testkit::retained::descriptors::{self, Descriptor};
+use atomos_testkit::retained::{self, Memcheck};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
@@ -128,7 +128,7 @@ fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
         .env("RUNTIME_DIRECTORY", NO_RUNTIME)
         .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS)
         .env("XDG_SESSION_ID", "31")
-        .timeout(Timeout::Start)
+        .timeout(retained::WITHIN)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&output.stderr);
@@ -667,7 +667,7 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
     ] {
         let mut command = atomos_testkit::run::command(PROGRAM);
         command.arg(ask);
-        let mut program = started_by(command, &[], &[]);
+        let mut program = started_by(command, Timeout::Start, &[], &[]);
         assert_eq!(line_after(&mut program.lines, &said), said);
         let pid =
             Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
@@ -730,7 +730,7 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
 fn the_frame_records_switch_the_attribution_on_and_the_stop_switches_it_off() {
     let mut command = atomos_testkit::run::command(PROGRAM);
     command.arg("--frame-records");
-    let mut program = started_by(command, &[], &[]);
+    let mut program = started_by(command, Timeout::Start, &[], &[]);
     let on = format!(
         "{}the attribution of frames to whom they are for is on",
         opening(Priority::Notice, &COMPOSITOR_FRAME_ATTRIBUTION)
