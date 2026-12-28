@@ -204,57 +204,37 @@ class Refused(Exception):
 # ---------------------------------------------------------------------------
 # The table's format: one fact a row, tab-separated, every field escaped.
 
+# The one escape of a table's column (atomos-tsv's `escape`, which the
+# catalogue rule reads the table by): each character beside the letter its
+# backslash is written before.
+ESCAPES = {"\\": "\\", "\t": "t", "\n": "n", "\r": "r"}
+
+
 def escaped(text):
-    """A field as the table writes it: printable ASCII but the backslash
-    itself; every other byte of its UTF-8 as `\\xNN`, tab and newline as
-    `\\t` and `\\n`, the backslash doubled."""
-    out = []
-    for byte in text.encode("utf-8", "surrogatepass"):
-        if byte == 0x5C:
-            out.append("\\\\")
-        elif byte == 0x09:
-            out.append("\\t")
-        elif byte == 0x0A:
-            out.append("\\n")
-        elif 0x20 <= byte < 0x7F:
-            out.append(chr(byte))
-        else:
-            out.append(f"\\x{byte:02x}")
-    return "".join(out)
+    """A field as the table writes it: the one escape of a table's column,
+    a backslash, a tab, a line feed and a carriage return as `\\\\`, `\\t`,
+    `\\n` and `\\r`, and every other character as itself, in UTF-8."""
+    return "".join("\\" + ESCAPES[char] if char in ESCAPES else char for char in text)
 
 
 def unescaped(field, where):
-    """The text a field of the table stands for; a field no `escaped` writes
-    is refused with where it is."""
-    out = bytearray()
+    """The text a field of the table stands for; an escape the one escape
+    does not write is refused with where it is."""
+    letters = {letter: char for char, letter in ESCAPES.items()}
+    out = []
     index = 0
     while index < len(field):
         char = field[index]
         if char != "\\":
-            if not 0x20 <= ord(char) < 0x7F:
-                raise Malformed(f"{where}: a raw byte {ord(char):#04x} where the table escapes it")
-            out.append(ord(char))
+            out.append(char)
             index += 1
             continue
         escape = field[index + 1:index + 2]
-        if escape == "\\":
-            out.append(0x5C)
-            index += 2
-        elif escape == "t":
-            out.append(0x09)
-            index += 2
-        elif escape == "n":
-            out.append(0x0A)
-            index += 2
-        elif escape == "x" and re.fullmatch(r"[0-9a-f]{2}", field[index + 2:index + 4]):
-            out.append(int(field[index + 2:index + 4], 16))
-            index += 4
-        else:
+        if escape not in letters:
             raise Malformed(f"{where}: `\\{escape}` is no escape the table writes")
-    try:
-        return out.decode("utf-8", "surrogatepass")
-    except UnicodeDecodeError as error:
-        raise Malformed(f"{where}: escapes that make no UTF-8 ({error})") from None
+        out.append(letters[escape])
+        index += 2
+    return "".join(out)
 
 
 Row = collections.namedtuple("Row", "package version program fact value run")

@@ -141,7 +141,7 @@ pub fn rows(text: &str) -> Result<Vec<Row>, atomos_tsv::Undeclared> {
                 _ => Row::Malformed(row.line),
             }
         })
-        .chain(misread.into_iter().map(|(line, _)| Row::Malformed(line)))
+        .chain(misread.iter().map(|refused| Row::Malformed(refused.line())))
         .collect();
     rows.sort_by_key(|row| match row {
         Row::Group(group) => group.line,

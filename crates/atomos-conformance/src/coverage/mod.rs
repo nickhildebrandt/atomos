@@ -376,10 +376,12 @@ fn listed(tree: &Tree, path: &str, wrong: &mut Vec<String>) -> Vec<Row> {
     let declaration = match declared(&text, path == GAPS) {
         Ok(declaration) => declaration,
         Err(malformed) => {
+            // Each says its line and column itself, or that the table
+            // lacks a line.
             wrong.extend(
                 malformed
-                    .into_iter()
-                    .map(|(line, why)| format!("{path}:{line}: {why}")),
+                    .iter()
+                    .map(|malformed| format!("{path}: {}", atomos_error::said(malformed))),
             );
             return Vec::new();
         }
@@ -388,7 +390,7 @@ fn listed(tree: &Tree, path: &str, wrong: &mut Vec<String>) -> Vec<Row> {
     wrong.extend(
         misread
             .into_iter()
-            .map(|(line, why)| format!("{path}:{line}: {why}")),
+            .map(|refused| format!("{path}:{}: {refused}", refused.line())),
     );
     rows
 }

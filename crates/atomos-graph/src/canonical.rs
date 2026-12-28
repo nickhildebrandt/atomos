@@ -28,9 +28,10 @@
 //! - **Counted.** Each section says how many lines it holds, so that a
 //!   record cut short at a line's end is refused, not read as a smaller
 //!   graph.
-//! - **Escaped.** A node's or a reason's text writes a backslash, a tab and
-//!   a line feed as `\\`, `\t` and `\n`, and nothing else is escaped, so a
-//!   text has one spelling.
+//! - **Escaped.** A node's or a reason's text is written in the one escape
+//!   of a table's column (`atomos_tsv::escape`): a backslash, a tab, a line
+//!   feed and a carriage return as `\\`, `\t`, `\n` and `\r`, and nothing
+//!   else is escaped, so a text has one spelling.
 //!
 //! [`Graph::read`] accepts exactly what [`Graph::canonical`] writes: the
 //! sections in their order, the numbers in decimal without a leading zero,
@@ -40,8 +41,11 @@
 //! caller takes of them -- through the one cryptography crate, which this
 //! leaf does not link -- names one graph.
 
+use std::borrow::Cow;
 use std::fmt::{self, Write as _};
 use std::str::FromStr;
+
+use atomos_tsv::{escape, unescape};
 
 use crate::graph::{Builder, Graph};
 use crate::relation::{Relation, Strength};
@@ -184,8 +188,18 @@ pub enum Malformed {
     },
 
     /// An escape the form does not write.
-    #[error("line {line}: \"{text}\" holds an escape other than \\\\, \\t and \\n")]
+    #[error("line {line}: \"{text}\" holds an escape other than \\\\, \\t, \\n and \\r")]
     Escape {
+        /// Where.
+        line: usize,
+        /// The field, as written.
+        text: String,
+    },
+
+    /// A character the form escapes, written as itself: a carriage return,
+    /// which the form writes `\r`, so that a text has one spelling.
+    #[error("line {line}: {text:?} holds a carriage return as itself, which the form writes \\r")]
+    Unescaped {
         /// Where.
         line: usize,
         /// The field, as written.
@@ -267,40 +281,6 @@ pub enum Malformed {
     },
 }
 
-/// A text with a backslash, a tab and a line feed escaped.
-fn escaped(text: &str) -> String {
-    let mut written = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '\\' => written.push_str("\\\\"),
-            '\t' => written.push_str("\\t"),
-            '\n' => written.push_str("\\n"),
-            other => written.push(other),
-        }
-    }
-    written
-}
-
-/// A field's text, its escapes undone; `None` for an escape the form does
-/// not write.
-fn unescaped(field: &str) -> Option<String> {
-    let mut text = String::with_capacity(field.len());
-    let mut characters = field.chars();
-    while let Some(character) = characters.next() {
-        if character == '\\' {
-            text.push(match characters.next() {
-                Some('\\') => '\\',
-                Some('t') => '\t',
-                Some('n') => '\n',
-                _ => return None,
-            });
-        } else {
-            text.push(character);
-        }
-    }
-    Some(text)
-}
-
 impl<N: Canonical, E: Canonical + Ord> Graph<N, E> {
     /// The graph's canonical form: the same text for the same graph,
     /// however it was handed to the builder (the module's documentation
@@ -325,11 +305,11 @@ impl<N: Canonical, E: Canonical + Ord> Graph<N, E> {
         let _ = writeln!(text, "{HEADER}");
         let _ = writeln!(text, "nodes {}", self.values().len());
         for (node, needed) in self.values().iter().zip(self.thresholds()) {
-            let _ = writeln!(text, "{needed}\t{}", escaped(&node.canonical()));
+            let _ = writeln!(text, "{needed}\t{}", escape(&node.canonical()));
         }
         let _ = writeln!(text, "reasons {}", reasons.len());
         for reason in reasons {
-            let _ = writeln!(text, "{}", escaped(&reason.canonical()));
+            let _ = writeln!(text, "{}", escape(&reason.canonical()));
         }
         let _ = writeln!(text, "edges {}", self.edges().len());
         for (edge, rank) in self.edges().iter().zip(rank) {
@@ -440,10 +420,18 @@ fn ranked(line: usize, what: &'static str, text: &str, count: usize) -> Result<u
 /// A node or a reason from its field: unescaped, read by its type, and in
 /// its own spelling.
 fn value<T: Canonical>(line: usize, what: &'static str, field: &str) -> Result<T, Malformed> {
-    let text = unescaped(field).ok_or_else(|| Malformed::Escape {
-        line,
-        text: field.to_owned(),
-    })?;
+    let text = unescape(field)
+        .map(Cow::into_owned)
+        .map_err(|_unknown| Malformed::Escape {
+            line,
+            text: field.to_owned(),
+        })?;
+    if escape(&text) != field {
+        return Err(Malformed::Unescaped {
+            line,
+            text: field.to_owned(),
+        });
+    }
     let value = T::read(&text).map_err(|cause| Malformed::Value {
         line,
         what,
@@ -563,7 +551,9 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Canonical, Malformed, NoRelation, RELATIONS, escaped, unescaped};
+    use atomos_tsv::{escape, unescape};
+
+    use super::{Canonical, Malformed, NoRelation, RELATIONS};
     use crate::graph::{Builder, Graph};
     use crate::relation::{Relation, Strength};
 
@@ -688,11 +678,11 @@ mod tests {
     fn escaping_is_undone_and_an_unknown_escape_is_none() {
         // Boundary: each escaped character alone, at either end, and the
         // backslash before what the form never escapes.
-        for text in ["\\", "\t", "\n", "\\t", "a\\", "\nb", ""] {
-            assert_eq!(unescaped(&escaped(text)).as_deref(), Some(text));
+        for text in ["\\", "\t", "\n", "\r", "\\t", "a\\", "\nb", ""] {
+            assert_eq!(unescape(&escape(text)).as_deref(), Ok(text));
         }
-        assert_eq!(unescaped("\\r"), None);
-        assert_eq!(unescaped("a\\"), None);
+        assert!(unescape("\\q").is_err());
+        assert!(unescape("a\\").is_err());
     }
 
     #[test]
@@ -707,7 +697,7 @@ mod tests {
     /// its line.
     #[test]
     fn every_departure_from_the_form_is_refused_at_its_line() {
-        let cases: [(String, &str); 20] = [
+        let cases: [(String, &str); 21] = [
             (
                 String::new(),
                 "line 1: the text ends before its last section",
@@ -741,8 +731,12 @@ mod tests {
                 "line 4: \"<needed>\\t<node>\" was expected",
             ),
             (
-                SAMPLE.replace("0\tgnutls\n", "0\tgnu\\rtls\n"),
-                "line 4: \"gnu\\rtls\" holds an escape other than \\\\, \\t and \\n",
+                SAMPLE.replace("0\tgnutls\n", "0\tgnu\\qtls\n"),
+                "line 4: \"gnu\\qtls\" holds an escape other than \\\\, \\t, \\n and \\r",
+            ),
+            (
+                SAMPLE.replace("0\tgnutls\n", "0\tgnu\rtls\n"),
+                "line 4: \"gnu\\rtls\" holds a carriage return as itself, which the form writes \\r",
             ),
             (
                 SAMPLE.replace("0\tgnutls\n0\topenssl\n", "0\topenssl\n0\tgnutls\n"),
