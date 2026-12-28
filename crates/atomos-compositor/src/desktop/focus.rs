@@ -203,18 +203,9 @@ impl Desktop {
         self.repick(time);
     }
 
-    /// The key `code` pressed or released at `time`, told to the input
-    /// method where it takes keys, else to the client with the keyboard's
-    /// focus.
-    pub fn key(&mut self, time: u32, code: u32, pressed: bool) {
-        if !self.key_to_input_method(time, code, pressed) {
-            self.key_to_client(time, code, pressed);
-        }
-    }
-
     /// The key `code` pressed or released at `time`, told to the client
     /// with the keyboard's focus.
-    pub(super) fn key_to_client(&mut self, time: u32, code: u32, pressed: bool) {
+    pub fn key(&mut self, time: u32, code: u32, pressed: bool) {
         let client = self
             .seat
             .keyboard_focus()
@@ -236,18 +227,16 @@ impl Desktop {
         }
     }
 
-    /// The modifiers as they are now, told to the input method where it
-    /// takes keys, else to the client with the focus, where they changed.
-    pub fn set_modifiers(&mut self, modifiers: Modifiers) {
-        self.modifiers_changed(modifiers);
+    /// The modifiers as they are now, told to the client with the focus
+    /// where they changed.
+    pub fn set_modifiers(&self, modifiers: Modifiers) {
+        self.seat.set_modifiers(modifiers);
     }
 
     /// Forgets the keys held, whose releases will not come: the session's
-    /// keyboards were taken away. The input method is told the keys it took
-    /// went up.
-    pub fn forget_keys(&mut self) {
+    /// keyboards were taken away.
+    pub fn forget_keys(&self) {
         self.seat.forget_keys();
-        self.input_method_keys_lost();
     }
 
     /// The window of the surface `window` stopped being shown, or went: it
@@ -307,7 +296,7 @@ impl Desktop {
         if !self.away && self.is_prompting() {
             let question = self.prompt_keyboard();
             self.give_keyboard_from_prompt(question.as_ref(), true);
-            self.text_focus_moved();
+            self.text_input_focus_moved();
             return;
         }
         let target = if self.holding || self.away {
@@ -334,7 +323,16 @@ impl Desktop {
                 })
         };
         self.give_keyboard_from_prompt(target.as_ref(), false);
-        self.text_focus_moved();
+        self.text_input_focus_moved();
+    }
+
+    /// The text inputs' focus moved with the keyboard's: each field of the
+    /// surface the focus left is told it left, each of the surface it went
+    /// to that it entered (decision 0303, item 7, reads the one enabled
+    /// there).
+    fn text_input_focus_moved(&self) {
+        self.text_input
+            .set_focus(self.seat.keyboard_focus().as_ref());
     }
 
     /// The index in the stack of the window of the surface `window`.

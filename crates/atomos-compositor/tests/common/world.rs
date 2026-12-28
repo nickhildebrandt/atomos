@@ -33,14 +33,8 @@ use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::socket::Accepted;
-use atomos_wayland_protocols::input_method::client::{
-    zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
-};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::text_input::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
-use atomos_wayland_protocols::virtual_keyboard::client::{
-    zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1,
-};
 use atomos_wayland_protocols::xdg_shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
@@ -602,10 +596,10 @@ impl<S: Screen> World<S> {
     /// on to it at once: nothing else is due before it, so no time passes
     /// between that the session could tell -- or, where it names none, a
     /// little for what a client or another thread sends, the time standing.
-    /// So while a peer's answer is on its way -- an input method's, a
-    /// bus's --, the stepped clock runs on from deadline to deadline as fast
-    /// as the session meets them: a test may judge what the session did
-    /// with an answer, never how much of its time passed before it came.
+    /// So while a peer's answer is on its way -- a client's, a bus's --, the
+    /// stepped clock runs on from deadline to deadline as fast as the session
+    /// meets them: a test may judge what the session did with an answer,
+    /// never how much of its time passed before it came.
     pub(crate) fn rest(&mut self) {
         let deadline = self.session.deadline();
         if let (Some(clock), Some(deadline)) = (&self.stepped, deadline) {
@@ -1427,54 +1421,6 @@ pub(crate) fn near(one: [u8; 4], other: [u8; 4]) -> bool {
 }
 
 delegate_noop!(Told: zwp_text_input_manager_v3::ZwpTextInputManagerV3);
-delegate_noop!(Told: zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
-delegate_noop!(Told: zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);
-delegate_noop!(Told: zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
-
-impl Dispatch<zwp_input_method_v2::ZwpInputMethodV2, ()> for Told {
-    fn event(
-        told: &mut Self,
-        _method: &zwp_input_method_v2::ZwpInputMethodV2,
-        event: zwp_input_method_v2::Event,
-        (): &(),
-        _connection: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-        let line = match event {
-            zwp_input_method_v2::Event::Activate => "method activate",
-            zwp_input_method_v2::Event::Deactivate => "method deactivate",
-            zwp_input_method_v2::Event::Done => "method done",
-            _ => return,
-        };
-        told.heard.push(line.to_owned());
-    }
-}
-
-impl Dispatch<zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2, ()> for Told {
-    fn event(
-        told: &mut Self,
-        _grab: &zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2,
-        event: zwp_input_method_keyboard_grab_v2::Event,
-        (): &(),
-        _connection: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-        let line = match event {
-            zwp_input_method_keyboard_grab_v2::Event::Key { key, state, .. } => {
-                let pressed = state == WEnum::Value(wl_keyboard::KeyState::Pressed);
-                format!(
-                    "grab key {key} {}",
-                    if pressed { "pressed" } else { "released" }
-                )
-            }
-            zwp_input_method_keyboard_grab_v2::Event::RepeatInfo { rate, delay } => {
-                format!("grab repeat {rate} {delay}")
-            }
-            _ => return,
-        };
-        told.heard.push(line);
-    }
-}
 
 impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Told {
     fn event(
@@ -1488,17 +1434,9 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Told {
         let line = match event {
             zwp_text_input_v3::Event::Enter { surface } => format!("text enter {}", id(&surface)),
             zwp_text_input_v3::Event::Leave { surface } => format!("text leave {}", id(&surface)),
-            zwp_text_input_v3::Event::PreeditString { text, .. } => {
-                format!("preedit {}", text.unwrap_or_default())
-            }
-            zwp_text_input_v3::Event::CommitString { text } => {
-                format!("commit {}", text.unwrap_or_default())
-            }
-            zwp_text_input_v3::Event::DeleteSurroundingText {
-                before_length,
-                after_length,
-            } => format!("delete {before_length} {after_length}"),
-            zwp_text_input_v3::Event::Done { serial } => format!("text done {serial}"),
+            // Text the compositor never sends, with no input method: heard
+            // whole, should it come.
+            other => format!("text {other:?}"),
         };
         told.heard.push(line);
     }

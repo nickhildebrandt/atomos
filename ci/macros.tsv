@@ -68,7 +68,6 @@ crates/atomos-wayland/src/compositor/mod.rs	1	generated: the dispatch delegation
 crates/atomos-wayland/src/data_control.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for data-control's interfaces
 crates/atomos-wayland/src/data_device.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for the data device's interfaces
 crates/atomos-wayland/src/fractional_scale.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for fractional-scale's interfaces
-crates/atomos-wayland/src/input_method.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for input-method-v2's interfaces
 crates/atomos-wayland/src/linux_dmabuf/mod.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for linux-dmabuf's interfaces and the wl_buffers made of them
 crates/atomos-wayland/src/output.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for wl_output
 crates/atomos-wayland/src/presentation.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for presentation-time's interfaces
@@ -80,7 +79,6 @@ crates/atomos-wayland/src/shell/mod.rs	1	generated: the dispatch delegations of 
 crates/atomos-wayland/src/shm.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for wl_shm and its pools
 crates/atomos-wayland/src/text_input.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for text-input-v3
 crates/atomos-wayland/src/viewporter.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for viewporter's interfaces
-crates/atomos-wayland/src/virtual_keyboard.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for virtual-keyboard-v1
 crates/atomos-wayland/src/xdg/mod.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for xdg-shell
 crates/atomos-wayland/tests/common/server.rs	1	repetition: each of the crate's delegations on the tests' server state
 crates/atomos-yaml/src/de.rs	1	repetition: the deserializer methods of each integer type

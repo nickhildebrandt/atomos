@@ -931,15 +931,14 @@ impl<S: Screen> Session<S> {
     /// Serves a client of `role` on `stream`, as [`Session::accept`] serves
     /// one whose process the grant judged a component's or the greeter's
     /// ([`shell::grant`]): the way a test serves a component of the shell,
-    /// the greeter, or the input method, its connection. It
-    /// sees the privileged globals its role is given (desktop-quality
-    /// SE-17), and no other client ever can. A program may hold more than
-    /// one such connection. Its `process`, a pidfd of the program, is what
-    /// the desktop ends it through where it stops answering
-    /// (`desktop::liveness`). The protected dialog is never served so: its
-    /// role comes only with a live question's cookie, from the login daemon
-    /// ([`Session::attend_questions`]), so `role` is one the compositor
-    /// hands ([`HandedRole`]).
+    /// or the greeter, its connection. It sees the privileged globals its
+    /// role is given (desktop-quality SE-17), and no other client ever can.
+    /// A program may hold more than one such connection. Its `process`, a
+    /// pidfd of the program, is what the desktop ends it through where it
+    /// stops answering (`desktop::liveness`). The protected dialog is never
+    /// served so: its role comes only with a live question's cookie, from
+    /// the login daemon ([`Session::attend_questions`]), so `role` is one
+    /// the compositor hands ([`HandedRole`]).
     ///
     /// # Errors
     ///

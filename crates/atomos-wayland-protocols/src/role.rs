@@ -46,9 +46,6 @@ pub enum ShellRole {
     /// The sandbox's launcher, which makes each sandboxed app's own socket
     /// through `wp_security_context_v1` (desktop-quality SE-12).
     Launcher,
-    /// The input method (decision 0222): it is told what the focused field
-    /// holds, writes into it and types keys for it (desktop-quality SE-17).
-    InputMethod,
     /// The protected dialog of every secret and approval (roadmap M22.227):
     /// its two windows, the question and the badge in the top bar's
     /// region. Never a program the compositor starts: its connection is
@@ -61,7 +58,7 @@ pub enum ShellRole {
 
 impl ShellRole {
     /// Every role, in the order of the enumeration.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 10] = [
         Self::Panel,
         Self::Overview,
         Self::Switcher,
@@ -71,7 +68,6 @@ impl ShellRole {
         Self::Lock,
         Self::Greeter,
         Self::Launcher,
-        Self::InputMethod,
         Self::Prompt,
     ];
 
@@ -89,7 +85,6 @@ impl ShellRole {
             Self::Lock => "lock",
             Self::Greeter => "greeter",
             Self::Launcher => "launcher",
-            Self::InputMethod => "input-method",
             Self::Prompt => "prompt",
         }
     }

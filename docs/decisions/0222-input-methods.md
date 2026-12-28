@@ -1,16 +1,28 @@
 # 0222 -- Input methods: text-input-v3, input-method-v2 and virtual-keyboard-v1 in the compositor, fcitx5 the input method
 
-**Date:** 2026-12-21 · **Status:** accepted (the owner's yes to input methods
-of 2026-12-18; roadmap M22.14) · **Paragraphs:** §3, §5, §7 · **Settled:**
-DQ-16 by [Q-616](../QUESTIONS.md) -- fcitx5, after a spike of its Wayland
-front end, which this record holds -- and the coordinator's word of
-2026-12-21 that a password field switches to a plain keyboard by default
-· **Amended 2026-12-22** (the independent review's fix round; the owner's
-voice decisions of 2026-12-22, about 05:45): the compose key is Menu with
-right Ctrl where the keyboards have no Menu key; the virtual keyboard types
-only into the field the input method serves; one role mechanism for the
-shell's components and the input method; the supervisor clause widened to
-the input method (CONTRIBUTING §15.16)
+**Date:** 2026-12-21 · **Status:** amended; accepted (the owner's yes to
+input methods of 2026-12-18; roadmap M22.14) · **Paragraphs:** §3, §5, §7
+· **Settled:** DQ-16 by [Q-616](../QUESTIONS.md) -- fcitx5, after a spike
+of its Wayland front end, which this record holds -- and the coordinator's
+word of 2026-12-21 that a password field switches to a plain keyboard by
+default · **Amended 2026-12-22** (the independent review's fix round; the
+owner's voice decisions of 2026-12-22, about 05:45): the compose key is
+Menu with right Ctrl where the keyboards have no Menu key; the virtual
+keyboard types only into the field the input method serves; one role
+mechanism for the shell's components and the input method; the supervisor
+clause widened to the input method (CONTRIBUTING §15.16) · **Amended by:**
+the owner's decisions of 2026-12-27 (D-20261227-2016: the desktop's 25
+languages, all written left to right; D-20261227-2253-8: no screen
+keyboard in 1.0) -- the input method leaves, text-input-v3 stays for a
+field's sensitivity (the amendment of 2026-12-28 below)
+
+> **Amended 2026-12-28** (block inputmethodout; roadmap M22.714): **no
+> input method.** fcitx5, input-method-v2, virtual-keyboard-v1, the input
+> method's role and its popups leave; **text-input-v3, version 1, stays**,
+> read only for whether the field that takes text is sensitive, which
+> decision 0303's item 7 keeps a copy from out of the clipboard history.
+> The compose key stays as decided. Everything above the amendment at
+> the end is the record as it was decided.
 
 ## Context
 
@@ -317,3 +329,68 @@ never serves is an arm it must answer (the coordinator's decision of
 - The desktop's keymap carries `compose:menu`, or `compose:rctrl` where
   the machine's keyboards have no Menu key; the console's carries
   neither.
+
+## Amendment (2026-12-28, block inputmethodout): the input method leaves, text input stays for a field's sensitivity
+
+The owner fixed the desktop's languages on 2026-12-27 at 20:16
+(D-20261227-2016): exactly 25, every one written left to right and typed
+with a keyboard layout, dead keys and compose. He was told before he chose
+that the typing aids for Arabic, Hebrew, Chinese, Japanese, Korean, Indian
+and African languages fall away, and that every script is still shown
+right. At 22:53 the same day the screen keyboard left 1.0
+(D-20261227-2253-8, replacing D-20261227-1526-27). Nothing of the
+desktop's then needs an input method, and what this record built for one
+leaves:
+
+- **fcitx5 is no input method of atomos's.** Its spike's oracle
+  (`fcitx5_composes_dead_keys_and_a_compose_sequence_over_the_input_method`),
+  its packages in `ci/oracles/packages` and its group in `ci/oracles.tsv`
+  are removed. DQ-16's answer (Q-616) has nothing left to choose, and the
+  supervisor clause's widening to the input method's front end (Q-551,
+  never built) nothing to start. M22.89 (popups, CJK engines, the
+  indicator), M22.90 (fcitx5's start), M22.301 (the input method told the
+  newest field) and M22.510 (fcitx5 paired with the library's field) are
+  dropped. `ci/oracles/packages.lock` keeps fcitx5's packages until the
+  pin runs again (CONTRIBUTING's oracles paragraph: the lock records no
+  package as asked for, M0.462).
+- **input-method-v2 and virtual-keyboard-v1 are not served.**
+  `atomos_wayland::input_method` and `virtual_keyboard`, the compositor's
+  routing of keys to an input method (`desktop::input_method`), the
+  surface role of its popups (`Role::InputPopup`), the role
+  `ShellRole::InputMethod` and the privileges `InputMethod` and
+  `VirtualKeyboard` are removed, with the protocols' generated code and
+  XML, the wlroots release they were pinned from and its key: the update
+  of the protocols takes the Wayland projects' releases alone. A key goes
+  to the client with the keyboard's focus, its release with it, the
+  modifiers too, as before this record (decision 0116).
+- **text-input-v3, version 1, stays, for one reader.** Whether the field
+  that takes text is a password's, a PIN's, hidden or sensitive text's,
+  or of a purpose the version does not name (`TextState::is_sensitive`)
+  is what decision 0303's item 7 asks before a copy is offered to the
+  clipboard history, and what the queued block of D-20261227-2253-3
+  (03-secretselectionend) asks of the primary selection. The compositor
+  tells each text input where the keyboard's focus is, keeps of a field
+  only whether it is enabled and its content type, one enabled at a time,
+  and sends no text: no preedit, commit, deletion or `done`. The text
+  around a field's cursor, why it changed and where the cursor is are an
+  input method's to read, and are taken and kept nowhere, which retires
+  `quota::SURROUNDING_TEXT_BYTES` and the fuzz target `check_text_input`.
+  Version 2 adds actions, a language and preedit hints, which serve an
+  input method or a screen keyboard alone, and is not served (roadmap
+  M22.490 dropped).
+- **What stays as it was.** The compose key (Menu, or right Ctrl where the
+  keyboards have no Menu key, the machine's own `compose:` option first;
+  M22.151); the keyboard layouts of every country libxkbcommon knows;
+  dead keys and compose sequences, composed by each GTK client with its
+  own compose tables (`GtkIMContextSimple`, which takes the compose key's
+  `Multi_key`), and for the own user interface library by the
+  compositor's composer (roadmap M22.488); the emoji chooser, a component
+  of the library inside the app (04-uiediting3), which needs no protocol;
+  M22.88's acceptance of umlauts, dead keys and a compose sequence in the
+  Text Editor, without fcitx5.
+- **"Withheld fields", "The threat model" and the input method's role**
+  above describe an input method no image carries; they are kept as the
+  record of what was decided. Should a screen keyboard or an input method
+  come after 1.0, its protocols, role and confinement are decided anew
+  then: nothing of this record is reserved for it.
+

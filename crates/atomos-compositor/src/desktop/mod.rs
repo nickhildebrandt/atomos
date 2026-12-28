@@ -62,7 +62,6 @@ mod copies;
 mod expose;
 mod focus;
 pub mod handover;
-mod input_method;
 mod liveness;
 mod lock;
 mod occlusion;
@@ -89,7 +88,7 @@ use std::sync::Arc;
 use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Texture};
 use atomos_journal::Priority;
-use atomos_wayland::access::{self, ClientAccess, Privilege};
+use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::clients::connections::Holder;
 use atomos_wayland::clipboard_history::ClipboardHistoryState;
@@ -102,13 +101,12 @@ use atomos_wayland::data_device::DataDeviceState;
 use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
-use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
 use atomos_wayland::output::Output;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::retained::{Retained, RetainedHandler};
-use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
+use atomos_wayland::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::SessionLockState;
@@ -116,20 +114,18 @@ use atomos_wayland::shell::ShellState;
 use atomos_wayland::shm::{self, ShmState};
 use atomos_wayland::text_input::TextInputState;
 use atomos_wayland::viewporter::{self, ViewporterState};
-use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland::{
     delegate_activation, delegate_clipboard_history, delegate_compositor, delegate_data_control,
-    delegate_data_device, delegate_fractional_scale, delegate_input_method, delegate_linux_dmabuf,
-    delegate_output, delegate_presentation, delegate_primary_selection, delegate_seat,
-    delegate_security_context, delegate_session_lock, delegate_shm, delegate_text_input,
-    delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
+    delegate_data_device, delegate_fractional_scale, delegate_linux_dmabuf, delegate_output,
+    delegate_presentation, delegate_primary_selection, delegate_seat, delegate_security_context,
+    delegate_session_lock, delegate_shm, delegate_text_input, delegate_viewporter,
+    delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
-use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3;
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
@@ -507,15 +503,9 @@ pub struct Desktop {
     handover: handover::Screen,
     /// The top bar's room in the work area, and the windows held for it.
     bar: bar::Room,
+    /// The text inputs: the focus they are told, and whether the field
+    /// that takes text holds a secret (decision 0303, item 7).
     text_input: TextInputState,
-    input_method: InputMethodState,
-    /// The text input the input method is active for.
-    serving: Option<ZwpTextInputV3>,
-    /// The keys whose presses went to the input method: their releases go
-    /// there too.
-    input_method_keys: Vec<u32>,
-    /// The modifiers the keyboard holds, as XKB read them last.
-    modifiers: Modifiers,
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
@@ -684,29 +674,10 @@ impl Desktop {
             .ok();
         let middle = outputs::centred(primary, Size::default());
         let seat = SeatState::new::<Self>(display, SEAT, keymap, REPEAT, Arc::clone(&serials));
-        // The input method's globals are seen by the client served in the
-        // input method's role alone (`access::ROLES`, desktop-quality SE-16,
-        // SE-17).
-        let input_method = InputMethodState::new::<Self>(
-            display,
-            seat.keymap(),
-            seat.repeat(),
-            Arc::clone(&serials),
-            Box::new(|client| access::permits(client, Privilege::InputMethod)),
-        );
-        let _virtual_keyboard = VirtualKeyboardManagerState::new::<Self>(
-            display,
-            seat.keymap(),
-            Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
-        );
         let desktop = Self {
             xdg: XdgShellState::new::<Self>(display, Arc::clone(&serials)),
             seat,
             text_input: TextInputState::new::<Self>(display),
-            input_method,
-            serving: None,
-            input_method_keys: Vec::new(),
-            modifiers: Modifiers::default(),
             session_lock: SessionLockState::new::<Self>(display, Arc::clone(&serials)),
             lock: lock::Lock::default(),
             activation: ActivationState::new::<Self>(display),
@@ -2738,8 +2709,6 @@ delegate_data_control!(Desktop);
 delegate_clipboard_history!(Desktop);
 delegate_seat!(Desktop);
 delegate_text_input!(Desktop);
-delegate_input_method!(Desktop);
-delegate_virtual_keyboard!(Desktop);
 delegate_session_lock!(Desktop);
 delegate_activation!(Desktop);
 delegate_security_context!(Desktop);

@@ -132,24 +132,6 @@ pub const TEXT_INPUTS: usize = 16;
 /// data-control device.
 pub const DATA_DEVICES: usize = 16;
 
-/// Bytes of the text around a field's cursor that are kept: the protocol's
-/// own bound (`zwp_text_input_v3.set_surrounding_text`). Longer text is not
-/// kept, and the input method is told none.
-pub const SURROUNDING_TEXT_BYTES: usize = 4000;
-
-/// Bytes of text an input method may send in one commit, its preedit and
-/// its committed text each: a sentence's worth many times over, and under
-/// the wire's 4096 bytes a message holds.
-pub const INPUT_METHOD_TEXT_BYTES: usize = 4000;
-
-/// Popup surfaces one input method may make: a candidate list and a few
-/// more.
-pub const INPUT_POPUPS: usize = 8;
-
-/// Virtual keyboards one client may make: an input method makes one a
-/// seat.
-pub const VIRTUAL_KEYBOARDS: usize = 4;
-
 /// Objects one client may hold -- every object of its connection the
 /// backend keeps, those it made and those the compositor made for it;
 /// past it, the client is ended with `wl_display.no_memory`
@@ -394,9 +376,8 @@ pub const HELD_DESCRIPTORS: usize = CONNECTIONS
 mod tests {
     use atomos_wayland_protocols::{
         atomos_clipboard_history, desktop_shell, ext_data_control, ext_idle_notify,
-        ext_session_lock, fractional_scale, input_method, linux_dmabuf, presentation_time,
-        primary_selection, security_context, text_input, viewporter, virtual_keyboard, wayland,
-        xdg_activation, xdg_shell,
+        ext_session_lock, fractional_scale, linux_dmabuf, presentation_time, primary_selection,
+        security_context, text_input, viewporter, wayland, xdg_activation, xdg_shell,
     };
     use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
 
@@ -409,7 +390,7 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 64] = [
+    const INTERFACES: [&Interface; 58] = [
         &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
         &desktop_shell::interfaces::ATOMOS_DESKTOP_SHELL_V1_INTERFACE,
         &ext_data_control::interfaces::EXT_DATA_CONTROL_MANAGER_V1_INTERFACE,
@@ -423,10 +404,6 @@ mod tests {
         &ext_session_lock::interfaces::EXT_SESSION_LOCK_SURFACE_V1_INTERFACE,
         &fractional_scale::interfaces::WP_FRACTIONAL_SCALE_MANAGER_V1_INTERFACE,
         &fractional_scale::interfaces::WP_FRACTIONAL_SCALE_V1_INTERFACE,
-        &input_method::interfaces::ZWP_INPUT_METHOD_V2_INTERFACE,
-        &input_method::interfaces::ZWP_INPUT_POPUP_SURFACE_V2_INTERFACE,
-        &input_method::interfaces::ZWP_INPUT_METHOD_KEYBOARD_GRAB_V2_INTERFACE,
-        &input_method::interfaces::ZWP_INPUT_METHOD_MANAGER_V2_INTERFACE,
         &linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_V1_INTERFACE,
         &linux_dmabuf::interfaces::ZWP_LINUX_BUFFER_PARAMS_V1_INTERFACE,
         &linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_FEEDBACK_V1_INTERFACE,
@@ -442,8 +419,6 @@ mod tests {
         &text_input::interfaces::ZWP_TEXT_INPUT_MANAGER_V3_INTERFACE,
         &viewporter::interfaces::WP_VIEWPORTER_INTERFACE,
         &viewporter::interfaces::WP_VIEWPORT_INTERFACE,
-        &virtual_keyboard::interfaces::ZWP_VIRTUAL_KEYBOARD_V1_INTERFACE,
-        &virtual_keyboard::interfaces::ZWP_VIRTUAL_KEYBOARD_MANAGER_V1_INTERFACE,
         &wayland::interfaces::WL_DISPLAY_INTERFACE,
         &wayland::interfaces::WL_REGISTRY_INTERFACE,
         &wayland::interfaces::WL_CALLBACK_INTERFACE,

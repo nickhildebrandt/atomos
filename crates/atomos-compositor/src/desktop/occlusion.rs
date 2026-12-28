@@ -107,8 +107,8 @@ pub const SUSPEND_AFTER_US: i64 = 3_000_000;
 /// are not: the greeter's and the lock's, whose old picture is no picture
 /// to show on a return (the module's "Drawn anew"), and the protected
 /// dialog's, which as a part is never suspended, and whose old picture
-/// would be no question to show either. The shell's parts, the launcher's
-/// and the input method's return as they were, as an application's do.
+/// would be no question to show either. The shell's parts and the
+/// launcher's return as they were, as an application's do.
 /// One match over every role, so that a role added is placed here by
 /// decision.
 #[must_use]
@@ -121,8 +121,7 @@ pub const fn drawn_anew(role: ShellRole) -> bool {
         | ShellRole::CloseDialog
         | ShellRole::ClipboardHistory
         | ShellRole::Notifications
-        | ShellRole::Launcher
-        | ShellRole::InputMethod => false,
+        | ShellRole::Launcher => false,
     }
 }
 

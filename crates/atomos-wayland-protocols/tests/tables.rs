@@ -40,14 +40,6 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         &protocols::desktop_shell::interfaces::INTERFACES,
     ),
     ("text_input", &protocols::text_input::interfaces::INTERFACES),
-    (
-        "input_method",
-        &protocols::input_method::interfaces::INTERFACES,
-    ),
-    (
-        "virtual_keyboard",
-        &protocols::virtual_keyboard::interfaces::INTERFACES,
-    ),
     ("viewporter", &protocols::viewporter::interfaces::INTERFACES),
     (
         "presentation_time",
@@ -184,8 +176,11 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // more. ext_data_control, the clipboard history's, adds one protocol of
     // 4 interfaces and 17 messages (`grep -c` as above).
     // atomos_clipboard_history_v1, the history's keeping of a copy past its
-    // program, adds one protocol of 1 interface and 3 messages.
-    assert_eq!((sources.len(), interfaces, messages), (17, 64, 347));
+    // program, adds one protocol of 1 interface and 3 messages. The input
+    // method's leaving (D-20261227-2016) takes two protocols away:
+    // input-method-v2's 4 interfaces and 23 messages and
+    // virtual-keyboard-v1's 2 and 5 (`grep -c` as above).
+    assert_eq!((sources.len(), interfaces, messages), (15, 58, 319));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -232,6 +227,11 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // takes its 4 side files away, with 10 of those fields and 5 of those
     // parameters. ext_data_control adds 8 side files and no such field or
     // parameter: its enumerations are its errors alone. So does
-    // atomos_clipboard_history, with 2 side files.
-    assert_eq!((files, typed), (100, 91));
+    // atomos_clipboard_history, with 2 side files. The input method's
+    // leaving takes 12 side files away, with 10 of those fields and 5 of
+    // those parameters: the 5 arguments of an enumeration's type
+    // input-method-v2's events carry (the content type's hint and purpose,
+    // the change's cause, a grabbed key's state and the keymap's format), a
+    // field on each side and a parameter on the server's.
+    assert_eq!((files, typed), (88, 76));
 }
