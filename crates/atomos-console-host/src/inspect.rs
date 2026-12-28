@@ -12,7 +12,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use atomos_console_model::status::{MAX_ARGUMENTS, MAX_STATUS, Process, Status};
+use atomos_console_model::status::{MAX_CMDLINE, MAX_STATUS, Process, Status};
 use atomos_dbus::connection::Connection;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
@@ -78,7 +78,7 @@ impl Kernel {
     fn process(&self, pid: u32) -> Option<Process> {
         let directory = self.processes.join(pid.to_string());
         let status = bounded(&directory.join("status"), MAX_STATUS + 1)?;
-        let cmdline = bounded(&directory.join("cmdline"), MAX_ARGUMENTS)?;
+        let cmdline = bounded(&directory.join("cmdline"), MAX_CMDLINE)?;
         Process::read(&status, &cmdline).ok()
     }
 }

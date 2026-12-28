@@ -871,7 +871,7 @@ impl Plan {
                     "  {:wide$}  {}",
                     stage.word(),
                     if tiers.is_empty() {
-                        "in no tier: the router's VM runs it, by its name".to_owned()
+                        format!("in no tier: {}", run_by(*stage))
                     } else {
                         format!("run in: {}", tiers.join(", "))
                     },
@@ -896,6 +896,17 @@ pub fn gibibytes(bytes: u64) -> String {
     }
 }
 
+/// Who runs `stage`, which no tier runs: the place of the scheduled job
+/// that runs it (`cargo xtask schedule`), by the stage's name.
+fn run_by(stage: Stage) -> String {
+    crate::schedule::JOBS
+        .iter()
+        .find(|job| job.work == crate::schedule::Work::Stage(stage))
+        .map_or_else(String::new, |job| {
+            format!("{} runs it, by its name", job.place.said())
+        })
+}
+
 /// What `--list` says: every stage in the order it runs, and the tiers that
 /// run it.
 #[must_use]
@@ -908,7 +919,7 @@ pub fn listed() -> String {
             "  {:<12} {}",
             stage.word(),
             if tiers.is_empty() {
-                "none: the router's VM runs it, by its name".to_owned()
+                format!("none: {}", run_by(stage))
             } else {
                 tiers.join(" ")
             }

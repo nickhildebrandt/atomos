@@ -66,13 +66,7 @@ fn the_mutation_stage_needs_every_tool_running_the_tests_needs() {
 fn the_list_reads_and_names_every_kind_a_stage_needs() {
     let tools = listed();
     assert!(tools.len() > 50, "{} rows", tools.len());
-    for kind in [
-        Kind::Package,
-        Kind::Cargo,
-        Kind::Program,
-        Kind::Device,
-        Kind::Setting,
-    ] {
+    for kind in Kind::ALL {
         assert!(
             tools.iter().any(|tool| tool.kind == kind),
             "no row of kind {}",

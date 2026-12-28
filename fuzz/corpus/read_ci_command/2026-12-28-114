@@ -1,0 +1,6 @@
+run
+--machine
+root@1.2.7
+camera
+--seconds
+30000000

@@ -1,0 +1,7 @@
+[= "atocli"
+
+[packag].me]
+name = "atomos-cli"
+
+[packag].metadata.deb]
+assets = {["te/at", "usr/bin/", "755"]]
