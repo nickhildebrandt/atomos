@@ -4,13 +4,15 @@
 //! own session bus ([`crate::display`]): GNOME's session manager, which
 //! GTK asks an application's inhibitions of (`gtk::Application::inhibit`)
 //! and the shell asks the session's end of (gnome-session's `Logout`,
-//! `Reboot`, `Shutdown`, `CanReboot`, `CanShutdown`), and the notification
-//! server. A test reads back what each was asked --
-//! the session manager's requests in the order they came, each inhibition
-//! with the cookie it was answered -- and which inhibitions the session
-//! manager still holds; it makes the session manager serve the
-//! session's end or not ([`Ending`]), and leave the bus and come back
-//! ([`Services::leave`], [`Services::come_back`]).
+//! `Reboot`, `Shutdown`, `CanReboot`, `CanShutdown`) and reads what holds
+//! it off of, as GNOME Shell's end-session dialog reads it
+//! (`GetInhibitors`, each inhibitor's object, `InhibitedActions` and the
+//! signals that announce them), and the notification server. A test reads
+//! back what each was asked -- the session manager's requests in the order
+//! they came, each inhibition with the cookie it was answered -- and which
+//! inhibitions the session manager still holds; it makes the session
+//! manager serve the session's end or not ([`Ending`]), and leave the bus
+//! and come back ([`Services::leave`], [`Services::come_back`]).
 //!
 //! The fakes run on a thread, a connection and a main context of their own:
 //! GTK asks the session manager synchronously, which the test's main thread
@@ -57,8 +59,40 @@ const SESSION_MANAGER: &str = r#"<node>
     <method name="CanSuspend">
       <arg type="u" direction="out"/>
     </method>
+    <method name="GetInhibitors">
+      <arg type="ao" direction="out"/>
+    </method>
+    <signal name="InhibitorAdded">
+      <arg type="o"/>
+    </signal>
+    <signal name="InhibitorRemoved">
+      <arg type="o"/>
+    </signal>
+    <property name="InhibitedActions" type="u" access="read"/>
   </interface>
 </node>"#;
+
+/// An inhibition's object's interface, as GNOME Shell's dialog reads it.
+const INHIBITOR: &str = r#"<node>
+  <interface name="org.gnome.SessionManager.Inhibitor">
+    <method name="GetAppId">
+      <arg type="s" direction="out"/>
+    </method>
+    <method name="GetReason">
+      <arg type="s" direction="out"/>
+    </method>
+    <method name="GetFlags">
+      <arg type="u" direction="out"/>
+    </method>
+  </interface>
+</node>"#;
+
+/// The session manager's object.
+const SESSION_MANAGER_PATH: &str = "/org/gnome/SessionManager";
+
+/// gnome-session's `GSM_INHIBITOR_FLAG_LOGOUT`: an inhibition that holds
+/// the session's end off.
+const LOGOUT: u32 = 1;
 
 /// The fake notification server's interface: what GIO's freedesktop
 /// back-end asks.
@@ -102,6 +136,11 @@ pub enum Answer {
     /// It refuses with an error, as a session manager that cannot hold it
     /// does.
     Refused,
+    /// It holds the inhibition and hands out its cookie, announcing
+    /// nothing of it -- neither the inhibitor added nor the actions held
+    /// off --: a hold the shell missed, as one made while it was not yet
+    /// listening. Given back, its removal is announced as any is.
+    Unannounced,
 }
 
 /// What the session manager was asked, in the order it came.
@@ -145,6 +184,13 @@ pub enum Ending {
     /// `CanShutdown` and `Suspend` refused with logind's `AccessDenied`,
     /// passed on as atomos's session manager passes it on; the rest taken.
     Refused,
+    /// It serves them and offers each action (`ActionAvailability` 3), and
+    /// logind refuses each when it is taken -- `Suspend`, `Logout`,
+    /// `Reboot` and `Shutdown` refused with logind's `AccessDenied`,
+    /// passed on as atomos's session manager passes it on --, as logind
+    /// refuses an act its authority does not grant though it answered the
+    /// question.
+    Ungranted,
 }
 
 /// The session manager's name, which the fakes own while it is there.
@@ -164,6 +210,8 @@ struct Asked {
     requests: Vec<Request>,
     /// The inhibitions the session manager holds, by their cookies.
     held: Vec<(u32, Inhibition)>,
+    /// Each held inhibition's object, by its cookie.
+    objects: Vec<(u32, gio::RegistrationId)>,
     /// The last cookie the session manager handed out.
     cookie: u32,
     /// Each notification: its summary and body.
@@ -175,7 +223,7 @@ impl Asked {
     /// as [`Asked::answer`] says, or `None` where it refuses.
     fn inhibit(&mut self, inhibition: Inhibition) -> Option<u32> {
         let cookie = match self.answer {
-            Answer::Held => {
+            Answer::Held | Answer::Unannounced => {
                 self.cookie += 1;
                 self.held.push((self.cookie, inhibition.clone()));
                 self.cookie
@@ -191,6 +239,19 @@ impl Asked {
         self.held.retain(|(held, _)| *held != cookie);
         self.requests.push(Request::Uninhibit(cookie));
     }
+
+    /// What the held inhibitions hold off together: the session manager's
+    /// `InhibitedActions`.
+    fn inhibited_actions(&self) -> u32 {
+        self.held
+            .iter()
+            .fold(0, |actions, (_, inhibition)| actions | inhibition.flags)
+    }
+}
+
+/// The object path of the inhibition `cookie`.
+fn inhibitor_path(cookie: u32) -> String {
+    format!("{SESSION_MANAGER_PATH}/Inhibitor{cookie}")
 }
 
 /// Why the fakes could not be served.
@@ -446,12 +507,7 @@ pub(crate) fn ended() {
 /// The fakes' connection, each interface served and each name taken.
 fn set_up(asked: &Arc<Mutex<Asked>>) -> Result<gio::DBusConnection, glib::Error> {
     let session = connected()?;
-    served(
-        &session,
-        asked,
-        SESSION_MANAGER,
-        "/org/gnome/SessionManager",
-    )?;
+    served(&session, asked, SESSION_MANAGER, SESSION_MANAGER_PATH)?;
     served(
         &session,
         asked,
@@ -491,17 +547,38 @@ fn served(
 ) -> Result<(), glib::Error> {
     let info = gio::DBusNodeInfo::for_xml(node)?;
     let interfaces = info.interfaces();
+    let properties = asked.clone();
     let asked = asked.clone();
     let mut registration = connection.register_object(path, &interfaces[0]);
-    registration =
-        registration.method_call(move |_, _, _, interface, method, parameters, invocation| {
+    registration = registration
+        .method_call(move |_, _, _, interface, method, parameters, invocation| {
             let mut asked = asked.lock().unwrap_or_else(PoisonError::into_inner);
             match (interface, method) {
                 (_, "Inhibit") => inhibited(&mut asked, &parameters, invocation),
                 (_, "Uninhibit") => {
                     let (cookie,) = parameters.get::<(u32,)>().unwrap_or_default();
+                    let before = asked.inhibited_actions();
                     asked.uninhibit(cookie);
+                    let connection = invocation.connection();
+                    let (gone, kept) = std::mem::take(&mut asked.objects)
+                        .into_iter()
+                        .partition::<Vec<_>, _>(|(held, _)| *held == cookie);
+                    asked.objects = kept;
+                    for (_, object) in gone {
+                        let _ = connection.unregister_object(object);
+                        announced(&connection, "InhibitorRemoved", cookie, &asked, before);
+                    }
                     invocation.return_value(None);
+                }
+                (_, "GetInhibitors") => {
+                    let paths: Vec<glib::variant::ObjectPath> = asked
+                        .held
+                        .iter()
+                        .filter_map(|(cookie, _)| {
+                            glib::variant::ObjectPath::try_from(inhibitor_path(*cookie)).ok()
+                        })
+                        .collect();
+                    invocation.return_value(Some(&(paths,).to_variant()));
                 }
                 (
                     _,
@@ -527,9 +604,74 @@ fn served(
             // What a test waits for on its main context changed here, on
             // the fakes' own.
             crate::wait::announce();
+        })
+        .property(move |_, _, _, _, _| {
+            let asked = properties.lock().unwrap_or_else(PoisonError::into_inner);
+            asked.inhibited_actions().to_variant()
         });
     registration.build()?;
     Ok(())
+}
+
+/// Announces on `connection` the inhibition `cookie` added or removed --
+/// `member` -- and, where what is held off changed from `before`, the
+/// session manager's `InhibitedActions`, as gnome-session announces them:
+/// the property first, so that a reader of the signal finds it changed.
+fn announced(
+    connection: &gio::DBusConnection,
+    member: &str,
+    cookie: u32,
+    asked: &Asked,
+    before: u32,
+) {
+    let now = asked.inhibited_actions();
+    if now != before {
+        let changed = glib::VariantDict::new(None);
+        changed.insert_value("InhibitedActions", &now.to_variant());
+        let _ = connection.emit_signal(
+            None,
+            SESSION_MANAGER_PATH,
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            Some(&glib::Variant::tuple_from_iter([
+                SESSION_MANAGER_NAME.to_variant(),
+                changed.end(),
+                Vec::<String>::new().to_variant(),
+            ])),
+        );
+    }
+    let _ = glib::variant::ObjectPath::try_from(inhibitor_path(cookie)).map(|path| {
+        connection.emit_signal(
+            None,
+            SESSION_MANAGER_PATH,
+            SESSION_MANAGER_NAME,
+            member,
+            Some(&(path,).to_variant()),
+        )
+    });
+}
+
+/// Serves the object of the inhibition `cookie`, `inhibition`, on
+/// `connection`: what it holds off and why, as GNOME Shell's dialog reads
+/// it.
+fn inhibitor_served(
+    connection: &gio::DBusConnection,
+    cookie: u32,
+    inhibition: Inhibition,
+) -> Result<gio::RegistrationId, glib::Error> {
+    let info = gio::DBusNodeInfo::for_xml(INHIBITOR)?;
+    let interfaces = info.interfaces();
+    connection
+        .register_object(&inhibitor_path(cookie), &interfaces[0])
+        .method_call(move |_, _, _, _, method, _, invocation| {
+            let value = match method {
+                "GetAppId" => inhibition.application.to_variant(),
+                "GetReason" => inhibition.why.to_variant(),
+                _ => inhibition.flags.to_variant(),
+            };
+            invocation.return_value(Some(&glib::Variant::tuple_from_iter([value])));
+        })
+        .build()
 }
 
 /// Answers one of the session's end's methods, `method` with `parameters`,
@@ -541,16 +683,32 @@ fn ending(
     invocation: gio::DBusMethodInvocation,
 ) {
     asked.ended.push(format!("{method}{parameters}"));
+    // As atomos's session manager refuses an end that busy apps hold off
+    // where the shell did not ask the person, before it asks logind; a
+    // forced log out (mode 2) heeds nothing.
+    let heeding = method != "Logout" || parameters.get::<(u32,)>() != Some((2,));
+    let held = heeding && asked.inhibited_actions() & LOGOUT != 0;
     match (asked.ending, method) {
+        (
+            Ending::Served { .. } | Ending::Refused | Ending::Ungranted,
+            "Logout" | "Reboot" | "Shutdown",
+        ) if held => {
+            invocation.return_dbus_error(
+                "org.gnome.SessionManager.GeneralError",
+                "busy apps hold the end off, and the desktop shell did not ask the person",
+            );
+        }
         (Ending::Unserved, _) => invocation.return_gerror(glib::Error::new(
             gio::DBusError::UnknownMethod,
             "the session manager serves the inhibitions alone",
         )),
-        (Ending::Refused, "CanSuspend" | "CanReboot" | "CanShutdown" | "Suspend") => invocation
+        (Ending::Refused, "CanSuspend" | "CanReboot" | "CanShutdown" | "Suspend")
+        | (Ending::Ungranted, "Suspend" | "Logout" | "Reboot" | "Shutdown") => invocation
             .return_dbus_error(
                 "org.freedesktop.DBus.Error.AccessDenied",
                 "Permission denied",
             ),
+        (Ending::Ungranted, _) => invocation.return_value(Some(&(3_u32,).to_variant())),
         (Ending::Served { suspend, .. }, "CanSuspend") => {
             invocation.return_value(Some(&(suspend,).to_variant()));
         }
@@ -575,8 +733,23 @@ fn inhibited(asked: &mut Asked, parameters: &glib::Variant, invocation: gio::DBu
         why,
         flags,
     };
-    match asked.inhibit(inhibition) {
-        Some(cookie) => invocation.return_value(Some(&(cookie,).to_variant())),
+    let before = asked.inhibited_actions();
+    match asked.inhibit(inhibition.clone()) {
+        Some(0) => invocation.return_value(Some(&(0_u32,).to_variant())),
+        Some(cookie) => {
+            // Its object served and announced before the call is answered,
+            // as gnome-session announces it.
+            let connection = invocation.connection();
+            asked.objects.extend(
+                inhibitor_served(&connection, cookie, inhibition)
+                    .ok()
+                    .map(|object| (cookie, object)),
+            );
+            if asked.answer == Answer::Held {
+                announced(&connection, "InhibitorAdded", cookie, asked, before);
+            }
+            invocation.return_value(Some(&(cookie,).to_variant()));
+        }
         None => invocation.return_gerror(glib::Error::new(
             gio::DBusError::AccessDenied,
             "the session cannot hold it",

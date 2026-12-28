@@ -16,7 +16,7 @@ Window GtkWindow
         Generic GtkBox
           Generic GtkBox
             Presentation GtkImage
-            Label GtkLabel "Power Off" [named]
+            Label GtkLabel "Power" [named]
           Button GtkButton
             Generic GtkBox
               Label GtkLabel "_Suspend" [named]
@@ -31,7 +31,8 @@ Window GtkWindow
               Label GtkLabel "Not allowed on this computer" [named]
           Separator GtkSeparator
           Button GtkButton
-            Label GtkLabel "_Log Out" [named]
+            Generic GtkBox
+              Label GtkLabel "_Log Out" [named]
       Generic GtkBox
         Button GtkButton [named]
           Presentation GtkImage

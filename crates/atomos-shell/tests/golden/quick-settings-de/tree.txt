@@ -16,7 +16,7 @@ Window GtkWindow
         Generic GtkBox
           Generic GtkBox
             Presentation GtkImage
-            Label GtkLabel "Ausschalten" [named]
+            Label GtkLabel "Ein/Aus" [named]
           Button GtkButton
             Generic GtkBox
               Label GtkLabel "Bereitschaft" [named]
@@ -28,7 +28,8 @@ Window GtkWindow
               Label GtkLabel "Ausschalten" [named]
           Separator GtkSeparator
           Button GtkButton
-            Label GtkLabel "Abmelden" [named]
+            Generic GtkBox
+              Label GtkLabel "Abmelden" [named]
       Generic GtkBox
         Button GtkButton [named]
           Presentation GtkImage

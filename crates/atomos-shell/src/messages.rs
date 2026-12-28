@@ -7,8 +7,8 @@
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_desktop_vocabulary::{acts, nouns};
-use atomos_gettext::Message;
-use atomos_shell_model::quick_settings::Hindrance;
+use atomos_gettext::{Message, filled};
+use atomos_shell_model::quick_settings::{Hindrance, Holder};
 
 /// The shell's translation domain.
 pub const DOMAIN: &str = "atomos-shell";
@@ -82,8 +82,34 @@ pub const UNANSWERED: Message = Message::in_context(
     "The computer did not answer",
 );
 
-/// What the power menu says under an action that `hindrance` keeps it
-/// from taking.
+/// The context of what the power menu says under an end that an app's
+/// work holds off.
+const HELD_CONTEXT: &str = "Why the power menu cannot end the session now";
+
+/// An app whose work holds the session's end off, under the power menu's
+/// end: its name as the dock shows it, and its own reason (the owner,
+/// 2026-12-27 15:26, D-20261227-1526-19: with work open the person is
+/// asked, and no dialog asks yet): new in the port.
+pub const HOLDER: Message = Message::in_context(HELD_CONTEXT, "%s: %s");
+
+/// What the person does next where apps' work holds the session's end off,
+/// by how many apps hold it: new in the port.
+pub const HELD_NEXT: Message = Message {
+    context: Some(HELD_CONTEXT),
+    identifier: "Finish its work, or close it first.",
+    plural: Some("Finish their work, or close them first."),
+};
+
+/// Where an app's work holds the session's end off and which app is not
+/// known yet: new in the port.
+pub const HELD_UNNAMED: Message = Message::in_context(
+    HELD_CONTEXT,
+    "An app is still at work. Finish its work, or close it first.",
+);
+
+/// What the power menu says under an action the session manager did not
+/// say it may take, or did not take, by `hindrance`: work holding the
+/// session's end off is said by the apps it names ([`held`]).
 #[must_use]
 pub const fn hindrance(hindrance: Hindrance) -> Message {
     match hindrance {
@@ -92,9 +118,26 @@ pub const fn hindrance(hindrance: Hindrance) -> Message {
     }
 }
 
+/// What the power menu says under an end that the work of `holders` holds
+/// off -- each app by its name and its own reason, a line each, then what
+/// the person does next --, `translated` looking each message up.
+#[must_use]
+pub fn held(holders: &[Holder], translated: impl Fn(&Message, u64) -> String) -> String {
+    if holders.is_empty() {
+        return translated(&HELD_UNNAMED, 1);
+    }
+    let count = u64::try_from(holders.len()).unwrap_or(u64::MAX);
+    holders
+        .iter()
+        .map(|holder| filled(&translated(&HOLDER, 1), &[&holder.name, &holder.reason]))
+        .chain([translated(&HELD_NEXT, count)])
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Every message the program's code says; the templates' own are in
 /// `data/ui/`.
-pub const ALL: [Message; 11] = [
+pub const ALL: [Message; 14] = [
     WORKSPACE,
     LAUNCH_FAILED,
     BATTERY_PERCENTAGE,
@@ -106,11 +149,14 @@ pub const ALL: [Message; 11] = [
     KEPT_AWAKE,
     REFUSED,
     UNANSWERED,
+    HOLDER,
+    HELD_NEXT,
+    HELD_UNNAMED,
 ];
 
 /// The port's comments to translators, by message: what a placeholder
 /// stands for -- upstream's own where it has one.
-const NOTES: [(Message, &str); 5] = [
+const NOTES: [(Message, &str); 6] = [
     (
         WORKSPACE,
         "Translators: A workspace's name; %d is its number, counted from 1.",
@@ -127,6 +173,10 @@ const NOTES: [(Message, &str); 5] = [
     (
         KEPT_AWAKE,
         "Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, \"System\" in the top bar.",
+    ),
+    (
+        HOLDER,
+        "Translators: Under Restart, Power Off or Log Out, one line for each app whose work keeps the session from ending; the first %s is the app's name, the second %s the app's own reason, in its words.",
     ),
 ];
 
@@ -145,12 +195,18 @@ pub fn text(message: &Message) -> String {
     translation::message(DOMAIN, message)
 }
 
+/// `message` in the person's language, in its form for `count`.
+#[must_use]
+pub fn counted(message: &Message, count: u64) -> String {
+    translation::counted(DOMAIN, message, count)
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_gettext::Message;
-    use atomos_shell_model::quick_settings::Hindrance;
+    use atomos_shell_model::quick_settings::{Hindrance, Holder};
 
-    use super::{ALL, REFUSED, UNANSWERED, hindrance, note};
+    use super::{ALL, HELD_NEXT, HOLDER, REFUSED, UNANSWERED, held, hindrance, note};
 
     #[test]
     fn every_message_with_a_placeholder_tells_translators_what_it_stands_for() {
@@ -181,5 +237,36 @@ mod tests {
         assert_eq!(hindrance(Hindrance::Unanswered), UNANSWERED);
         assert_eq!(hindrance(Hindrance::Unreached), UNANSWERED);
         assert!(ALL.contains(&REFUSED) && ALL.contains(&UNANSWERED));
+    }
+
+    #[test]
+    fn an_end_held_off_names_each_app_and_what_to_do_next() {
+        // Requirement: a refused end says why, the apps by the names the
+        // dock shows (the brief's Do 3). Technique: boundary values of the
+        // apps listed -- none known yet, one, two. Oracle: the messages'
+        // English, ngettext's choice of the form by the count.
+        let english = |message: &Message, count: u64| message.english(Some(count)).to_owned();
+        assert_eq!(
+            held(&[], english),
+            "An app is still at work. Finish its work, or close it first."
+        );
+        let files = Holder {
+            name: "Files".to_owned(),
+            reason: "Operations are running".to_owned(),
+        };
+        let editor = Holder {
+            name: "Text Editor".to_owned(),
+            reason: "There are unsaved documents".to_owned(),
+        };
+        assert_eq!(
+            held(std::slice::from_ref(&files), english),
+            "Files: Operations are running\nFinish its work, or close it first."
+        );
+        assert_eq!(
+            held(&[files, editor], english),
+            "Files: Operations are running\nText Editor: There are unsaved documents\nFinish \
+             their work, or close them first."
+        );
+        assert!(ALL.contains(&HOLDER) && ALL.contains(&HELD_NEXT));
     }
 }

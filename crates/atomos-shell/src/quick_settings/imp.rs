@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 
 use atomos_desktop_kit::inhibit::Inhibitor;
-use atomos_shell_model::quick_settings::{PowerMenu, Slider, Sound, Toggle};
+use atomos_shell_model::quick_settings::{Holders, PowerMenu, Slider, Sound, Toggle};
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -78,8 +78,11 @@ pub struct QuickSettings {
     /// Whether the power menu shows Power Off, likewise.
     #[property(get)]
     pub(super) power_off_shown: Cell<bool>,
-    /// Why Suspend is shown and cannot be chosen, as the person reads it;
-    /// empty where nothing hinders it.
+    /// Whether the power menu shows Log Out, likewise.
+    #[property(get)]
+    pub(super) log_out_shown: Cell<bool>,
+    /// Why Suspend is shown and cannot be chosen, or was refused when it
+    /// was, as the person reads it; empty where nothing hinders it.
     #[property(get)]
     pub(super) suspend_hindrance: RefCell<String>,
     /// Why Restart is shown and cannot be chosen, likewise.
@@ -88,6 +91,9 @@ pub struct QuickSettings {
     /// Why Power Off is shown and cannot be chosen, likewise.
     #[property(get)]
     pub(super) power_off_hindrance: RefCell<String>,
+    /// Why Log Out is shown and cannot be chosen, or was refused, likewise.
+    #[property(get)]
+    pub(super) log_out_hindrance: RefCell<String>,
     /// Whether the power menu is shown: where it shows anything.
     #[property(get)]
     pub(super) power_menu_shown: Cell<bool>,
@@ -147,6 +153,8 @@ pub struct QuickSettings {
     pub(super) slider: Cell<Slider>,
     /// What the power menu's owners said.
     pub(super) power: Cell<PowerMenu>,
+    /// The apps whose work holds the session's end off.
+    pub(super) holders: RefCell<Holders>,
     /// The sound, as written, asked and told.
     pub(super) sound: RefCell<Sound>,
     /// The outputs to choose from, each a `glib::BoxedAnyObject` of a
@@ -186,9 +194,11 @@ impl Default for QuickSettings {
             suspend_shown: Cell::new(false),
             restart_shown: Cell::new(false),
             power_off_shown: Cell::new(false),
+            log_out_shown: Cell::new(false),
             suspend_hindrance: RefCell::default(),
             restart_hindrance: RefCell::default(),
             power_off_hindrance: RefCell::default(),
+            log_out_hindrance: RefCell::default(),
             power_menu_shown: Cell::new(false),
             output_volume: Cell::new(-1),
             output_muted: Cell::new(false),
@@ -208,6 +218,7 @@ impl Default for QuickSettings {
             toggle: Cell::default(),
             slider: Cell::default(),
             power: Cell::default(),
+            holders: RefCell::default(),
             sound: RefCell::default(),
             output_devices: gio::ListStore::new::<glib::BoxedAnyObject>(),
             input_devices: gio::ListStore::new::<glib::BoxedAnyObject>(),

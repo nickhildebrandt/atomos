@@ -77,6 +77,9 @@ pub struct QuickSettingsMenu {
     /// Why Power Off cannot be taken, under its name.
     #[template_child]
     pub(super) power_off_hindrance: gtk::TemplateChild<gtk::Label>,
+    /// Why Log Out cannot be taken, or was refused, under its name.
+    #[template_child]
+    pub(super) log_out_hindrance: gtk::TemplateChild<gtk::Label>,
     /// The output's slider's row.
     #[template_child]
     pub(super) output: gtk::TemplateChild<gtk::Box>,
@@ -350,6 +353,7 @@ impl QuickSettingsMenu {
             (&*self.suspend_hindrance, "suspend-hindrance"),
             (&*self.restart_hindrance, "restart-hindrance"),
             (&*self.power_off_hindrance, "power-off-hindrance"),
+            (&*self.log_out_hindrance, "log-out-hindrance"),
         ] {
             model
                 .bind_property(hindrance, label, "label")
@@ -377,6 +381,7 @@ impl QuickSettingsMenu {
             self.suspend_hindrance.upcast_ref(),
             self.restart_hindrance.upcast_ref(),
             self.power_off_hindrance.upcast_ref(),
+            self.log_out_hindrance.upcast_ref(),
         ] {
             // A button's and a label's own properties alike.
             for property in ["visible", "sensitive", "label"] {
