@@ -14,6 +14,8 @@
 //! - [`service`]: the API answered, a core without a socket.
 //! - [`portal`]: the Secret portal's back end.
 //! - [`program`]: the bus, the socket and the loop.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 //!
 //! It is atomos-keyring's family and apart from it: the keyring holds the
 //! machine's vault as a system service; this holds one person's secrets as
@@ -26,6 +28,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod objects;
 pub mod portal;
 pub mod program;
