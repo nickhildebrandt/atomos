@@ -43,14 +43,14 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt as _};
 use std::path::{Path, PathBuf};
 
+use atomos_archive::name::Name;
 use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, ResolveFlags, Timestamps};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::replacement::{
-    self, Attributes, Name, Replacement, Synced, Uncommitted, moved,
+    self, Attributes, Replacement, Synced, Uncommitted, moved,
 };
 
 use crate::error::Error;
-use crate::path::EntryPath;
 use crate::register::{self, Partial, Register};
 
 /// How every folder on the way to a name is opened: beneath the
@@ -87,7 +87,7 @@ pub struct Staged<'a> {
     /// Its descriptor, open for writing.
     file: File,
     /// Where it goes.
-    path: EntryPath,
+    path: Name,
     /// Its folder, looked at for what the file left once the file is gone:
     /// last, so that it is dropped after the file.
     leftovers: Leftovers<'a>,
@@ -150,7 +150,7 @@ fn holds_name_of(folder: &OwnedFd, prefix: &str) -> bool {
 #[derive(Debug)]
 pub struct Unpublished {
     /// The file.
-    pub path: EntryPath,
+    pub path: Name,
     /// What the system said.
     pub source: io::Error,
 }
@@ -181,7 +181,7 @@ pub struct Batch<'a> {
     waiting: VecDeque<Waiting>,
     /// Each folder named in since the batch last gave its names, by its
     /// path: a name in it, and how the hidden names there begin.
-    folders: HashMap<EntryPath, (EntryPath, String)>,
+    folders: HashMap<Name, (Name, String)>,
     /// The bytes its files hold.
     bytes: u64,
 }
@@ -190,7 +190,7 @@ pub struct Batch<'a> {
 #[derive(Debug)]
 struct Waiting {
     /// Where it goes.
-    path: EntryPath,
+    path: Name,
     /// The file or the link.
     made: Made,
 }
@@ -222,8 +222,11 @@ impl Made {
             // where both are links to one file -- a hard link made over its
             // own file -- rename(2) does nothing and leaves both.
             Self::Link(hidden) => moved(
-                Name::in_directory(hidden.folder.as_fd(), OsStr::from_bytes(&hidden.name)),
-                Name::in_directory(hidden.folder.as_fd(), name),
+                replacement::Name::in_directory(
+                    hidden.folder.as_fd(),
+                    OsStr::from_bytes(&hidden.name),
+                ),
+                replacement::Name::in_directory(hidden.folder.as_fd(), name),
                 replacement::Existing::Replaced,
             ),
         }
@@ -286,12 +289,7 @@ impl Batch<'_> {
     /// # Errors
     ///
     /// [`Unpublished`] with what the system says.
-    pub fn link(
-        &mut self,
-        path: &EntryPath,
-        target: &[u8],
-        replace: bool,
-    ) -> Result<(), Unpublished> {
+    pub fn link(&mut self, path: &Name, target: &[u8], replace: bool) -> Result<(), Unpublished> {
         let failed = unpublished(path);
         let folder = self.destination.folder_of(path, true).map_err(&failed)?;
         if !replace {
@@ -319,8 +317,8 @@ impl Batch<'_> {
     /// `existing` is no regular file.
     pub fn hard_link(
         &mut self,
-        path: &EntryPath,
-        existing: &EntryPath,
+        path: &Name,
+        existing: &Name,
         replace: bool,
     ) -> Result<(), Unpublished> {
         let failed = unpublished(path);
@@ -396,7 +394,7 @@ impl Batch<'_> {
     /// batch is full.
     fn queued(
         &mut self,
-        path: EntryPath,
+        path: Name,
         prefix: String,
         made: Made,
         bytes: u64,
@@ -430,7 +428,7 @@ impl Drop for Batch<'_> {
 }
 
 /// What the system said of the file at `path`, as a batch says it.
-fn unpublished(path: &EntryPath) -> impl Fn(io::Error) -> Unpublished + '_ {
+fn unpublished(path: &Name) -> impl Fn(io::Error) -> Unpublished + '_ {
     move |source| Unpublished {
         path: path.clone(),
         source,
@@ -489,7 +487,7 @@ impl Destination {
 
     /// The path a name in the destination has, for what is said of it.
     #[must_use]
-    pub(crate) fn path_of(&self, name: &EntryPath) -> PathBuf {
+    pub(crate) fn path_of(&self, name: &Name) -> PathBuf {
         self.path.join(OsStr::from_bytes(name.as_bytes()))
     }
 
@@ -505,7 +503,7 @@ impl Destination {
     /// The folder `path` lies in, open: each component reached beneath the
     /// destination and through no link, and made where it is missing and
     /// `make` says so.
-    fn folder_of(&self, path: &EntryPath, make: bool) -> Result<OwnedFd, io::Error> {
+    fn folder_of(&self, path: &Name, make: bool) -> Result<OwnedFd, io::Error> {
         let mut folder = atomos_syscall::io::dup(&self.root)?;
         let parent = path.parent();
         for component in parent.components() {
@@ -533,7 +531,7 @@ impl Destination {
     /// # Errors
     ///
     /// What the system says where it cannot look.
-    pub fn existing(&self, path: &EntryPath) -> Result<Option<Existing>, io::Error> {
+    pub fn existing(&self, path: &Name) -> Result<Option<Existing>, io::Error> {
         let folder = match self.folder_of(path, false) {
             Ok(folder) => folder,
             Err(error) if missing(&error) => return Ok(None),
@@ -557,7 +555,7 @@ impl Destination {
     ///
     /// What the system says, `NotADirectory` among it where a file or a
     /// link is in the way.
-    pub fn folder(&self, path: &EntryPath) -> Result<(), io::Error> {
+    pub fn folder(&self, path: &Name) -> Result<(), io::Error> {
         let folder = self.folder_of(path, true)?;
         let mode = Mode::from_raw_mode(PERMISSIONS);
         match atomos_syscall::fs::mkdirat(&folder, path.last(), mode) {
@@ -594,7 +592,7 @@ impl Destination {
     /// What the system says.
     pub fn file<'a>(
         &self,
-        path: &EntryPath,
+        path: &Name,
         mode: u32,
         replace: bool,
         register: Option<&'a Register>,
@@ -629,7 +627,7 @@ impl Destination {
     /// How the hidden names made beside `path` begin: with the register's
     /// token, `path`'s folder recorded in it first; with one no sweep takes
     /// where there is no register, or it cannot be written.
-    fn prefix(&self, path: &EntryPath, register: Option<&Register>) -> String {
+    fn prefix(&self, path: &Name, register: Option<&Register>) -> String {
         let token = register
             .and_then(|register| register.marked(&self.path_of(&path.parent())).ok())
             .unwrap_or_else(register::unrecorded);
@@ -648,7 +646,7 @@ impl Destination {
     ///
     /// What the system says: `NotFound` where nothing is at `path`, a
     /// folder on the way missing, a link or no folder among them.
-    pub fn kind(&self, path: &EntryPath) -> Result<Kind, io::Error> {
+    pub fn kind(&self, path: &Name) -> Result<Kind, io::Error> {
         let folder = self.folder_of(path, false)?;
         let opened = atomos_syscall::fs::openat2(
             &folder,
@@ -671,7 +669,7 @@ impl Destination {
     /// # Errors
     ///
     /// What the system says.
-    pub fn touch(&self, path: &EntryPath, modified: i64) -> Result<(), io::Error> {
+    pub fn touch(&self, path: &Name, modified: i64) -> Result<(), io::Error> {
         let folder = self.folder_of(path, false)?;
         let time = Timespec {
             tv_sec: modified,
@@ -733,16 +731,15 @@ mod tests {
     use std::io::Write as _;
     use std::path::Path;
 
+    use atomos_archive::name::{Bounds, Form, Name};
     use atomos_syscall::fs::{Mode, OFlags};
 
     use super::{Destination, Staged, hidden_name, removed};
-    use crate::control::Limits;
-    use crate::path::EntryPath;
     use crate::register::{Partial, Register};
 
-    /// The entry path of `name`.
-    fn entry_path(name: &str) -> EntryPath {
-        EntryPath::read(name.as_bytes(), &Limits::default())
+    /// The member's name `name`, read normalised within the default bounds.
+    fn member_name(name: &str) -> Name {
+        Name::read(name.as_bytes(), Form::Normalised, Bounds::default())
             .unwrap_or_else(|refusal| panic!("{refusal:?}"))
     }
 
@@ -794,7 +791,7 @@ mod tests {
         data: &[u8],
     ) -> Staged<'a> {
         let mut staged = destination
-            .file(&entry_path(name), 0o644, replace, register)
+            .file(&member_name(name), 0o644, replace, register)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         staged
             .file()
@@ -830,7 +827,7 @@ mod tests {
                     panic!("{}", atomos_error::said(&unpublished.source))
                 });
         }
-        let prefix = destination.prefix(&entry_path("in/new.txt"), Some(&register));
+        let prefix = destination.prefix(&member_name("in/new.txt"), Some(&register));
         assert!(!out.join("in/new.txt").exists());
         assert_eq!(
             fs::read(out.join("in/kept.txt")).ok(),
@@ -875,7 +872,7 @@ mod tests {
         };
         added(&mut batch, "over.txt", true);
         batch
-            .link(&entry_path("pointer"), b"over.txt", true)
+            .link(&member_name("pointer"), b"over.txt", true)
             .unwrap_or_else(|unpublished| panic!("{}", atomos_error::said(&unpublished.source)));
         added(&mut batch, "taken.txt", false);
         added(&mut batch, "after.txt", false);
@@ -887,7 +884,7 @@ mod tests {
             .publish()
             .err()
             .unwrap_or_else(|| panic!("a taken name replaced"));
-        assert_eq!(stopped.path, entry_path("taken.txt"));
+        assert_eq!(stopped.path, member_name("taken.txt"));
         assert_eq!(stopped.source.kind(), std::io::ErrorKind::AlreadyExists);
         // Named again, it names nothing of what waited after.
         batch
@@ -940,7 +937,7 @@ mod tests {
         // What a writer killed between a file's two names leaves.
         let register = Register::at(&marks_folder);
         let half = staged(&destination, "a.txt", false, Some(&register), b"half");
-        let prefix = destination.prefix(&entry_path("a.txt"), Some(&register));
+        let prefix = destination.prefix(&member_name("a.txt"), Some(&register));
         let token = marks(&marks_folder).pop().unwrap_or_default();
         assert_eq!(prefix, Partial::Extracted.prefix(&token));
         let hidden = String::from_utf8(
