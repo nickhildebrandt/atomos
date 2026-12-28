@@ -35,7 +35,7 @@ use atomos_syscall_process::Errno;
 
 /// What a listener is handed, before a network's name, for an agent on its
 /// card: `lldp/<network>`.
-pub(crate) const WORD: &str = "lldp/";
+pub(crate) const WORD: &str = atomos_testd::values::AGENT;
 
 /// The card in a side's namespace: the prober's end of the wire.
 pub(super) const CARD: &str = "wire";
@@ -82,7 +82,7 @@ fn started(
         running.push(std::thread::spawn(move || {
             let Err(ended) = told(|| net::sendto(&socket, &lldpdu, &to).map(drop), INTERVAL);
             let ended = format!("the LLDP agent on {network} ended: {}", said(&ended));
-            crate::say(Priority::Warning, &ended);
+            crate::program::say(Priority::Warning, &ended);
         }));
     }
     Ok((running, ports.into_iter().cloned().collect()))

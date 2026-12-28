@@ -85,6 +85,30 @@ fn refused(errno: Errno) -> String {
     format!("error {}", errno.raw_os_error())
 }
 
+/// Verifies: REQ-ARG-17. Technique: partition -- the guest's one start of the daemon.
+/// Oracle: specification (the guest's words; atomos-testd's own tests read the golden by its
+/// tree).
+#[test]
+fn the_guest_starts_the_daemon_as_held_for_its_tree() {
+    let line = PPP_GUEST
+        .lines()
+        .find_map(|line| line.strip_prefix("/usr/bin/atomos-testd "))
+        .expect("the guest starts the daemon");
+    let words: Vec<String> = line
+        .split_once(" > ")
+        .map_or(line, |(command, _)| command)
+        .split(' ')
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(words, ["attach-ppp", "lo"]);
+    atomos_testkit::command_line::held_starts(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        atomos_programs::TESTD.name,
+        "ppp",
+        &[words],
+    );
+}
+
 /// Verifies: REQ-SYSCALL-4. Technique: scenario, partition. Oracle: observation.
 #[test]
 fn the_kernel_s_ppp_carries_a_pppoe_session_s_channel_through_a_unit_and_refuses_what_it_must() {

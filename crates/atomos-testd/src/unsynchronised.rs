@@ -42,7 +42,7 @@ pub(crate) const VERB: &str = "mark-unsynchronised";
 /// where it was marked; why not, on its standard error, and a failure,
 /// where it was not.
 pub(crate) fn mark_unsynchronised(arguments: &[String]) -> ExitCode {
-    crate::exited(VERB, asked(arguments, crate::probe::clock::adjusted))
+    crate::program::exited(VERB, asked(arguments, crate::probe::clock::adjusted))
 }
 
 /// [`marked`] by `adjust`, where `arguments` are none: the usage, where

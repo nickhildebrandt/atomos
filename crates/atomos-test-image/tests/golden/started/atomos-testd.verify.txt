@@ -1,0 +1,1 @@
+verify	/usr/lib/atomos/expectations
