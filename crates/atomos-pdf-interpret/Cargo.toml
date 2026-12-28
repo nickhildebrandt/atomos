@@ -1,0 +1,81 @@
+[package]
+name = "atomos-pdf-interpret"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The PDF engine's interpreter (decision 0254), adopted from hayro-interpret: a page's content streams, forms, Type 3 glyphs, patterns and annotation appearances interpreted once into atomos-paint's display list, each item with the bytes of the operator that made it and its marked content, colours in their source spaces, Type 4 functions run with a bounded stack and fuel, every cache an entry of the document's store, and every construct not drawn as written said as a finding with its page and its bytes"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "dfbe7770c59913e595be4ac3b3b05b1330d3dd9a36506f79aa38f6d42bf87d5b"
+follows = "abc33a272b68c018b12c9f56b918925fe97e54d4"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-interpret"
+published = "0.10.0"
+source = "git+https://github.com/LaurenzV/hayro"
+version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
+
+[dependencies]
+# The document's budget, its request's generation and its one store, which
+# every cache of the interpreter is an entry of (decision 0254 section 1).
+atomos-budget = { workspace = true }
+# FNV-1a, the workspace's one: an image's identity from its bytes and a
+# Type 3 glyph list's key from what the glyph inherits.
+atomos-crc = { workspace = true }
+# The one display list a page is interpreted into, and its geometry
+# (decision 0254 section 3).
+atomos-paint = { workspace = true }
+# The fonts a page's text is shown in: glyphs, advances and their Unicode
+# (decision 0254 section 5).
+atomos-pdf-font = { workspace = true }
+# The image filters' codecs, an image decoded at the size it is drawn
+# (decision 0254, REQ-PDF-23).
+atomos-pdf-image = { workspace = true }
+# The objects, pages, content streams and PostScript of the document
+# (decision 0254).
+atomos-pdf-syntax = { workspace = true }
+# The raster an image's source hands the display list (atomos-paint's
+# `Source`).
+atomos-resample = { workspace = true }
+# The errors a function that cannot be read is refused with: the
+# workspace's one way to write an error type.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refused read in a test's message with every cause under it (CONTRIBUTING
+# section 5d rule 39).
+atomos-error = { workspace = true }
+# The workspace's one fetch scheduler, which the lab's store is filled
+# through.
+atomos-oci = { workspace = true }
+# The interpretation gate's one line that must outlive an abort -- where the
+# file being interpreted is named -- said as the workspace's tools say what
+# they do (CONTRIBUTING section 6b).
+atomos-output = { workspace = true }
+# The hostile files of the engine's bounds, from the lab's one generator
+# (the printdrawing addendum to roadmap M22.192), and the corpus files the
+# interpretation gate reads, pinned by their digests (decision 0254 section
+# 8).
+atomos-pdf-lab = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Random programs, content streams and documents (CONTRIBUTING section 7a).
+proptest = { workspace = true }
+
+[features]
+# The corpus gate extended to interpretation, which fetches the corpus files
+# from their origins (CONTRIBUTING section 5d rule 33): stage 2's affected
+# stage and stage 3's mechanism stage run it.
+network = []
+
+[lints]
+workspace = true

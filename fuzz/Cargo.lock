@@ -1198,6 +1198,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-pdf-font",
  "atomos-pdf-image",
+ "atomos-pdf-interpret",
  "atomos-pdf-lab",
  "atomos-pdf-syntax",
  "atomos-peer",
@@ -2188,6 +2189,20 @@ dependencies = [
  "atomos-jpeg",
  "atomos-jpeg2000",
  "atomos-pdf-syntax",
+]
+
+[[package]]
+name = "atomos-pdf-interpret"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-crc",
+ "atomos-paint",
+ "atomos-pdf-font",
+ "atomos-pdf-image",
+ "atomos-pdf-syntax",
+ "atomos-resample",
+ "thiserror",
 ]
 
 [[package]]
