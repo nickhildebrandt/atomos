@@ -16,7 +16,7 @@
 use std::time::Duration;
 
 use atomos_qemu::machine::Display;
-use atomos_testkit::contention::Contention;
+use atomos_testkit::contention::{Contention, percent};
 use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -108,7 +108,9 @@ fn the_boot_s_time_on_a_screen_console() {
             };
             let boot = ScreenBoot {
                 first,
-                pressure: met.processors.map_or(f64::NAN, |processors| processors.ten),
+                pressure: met
+                    .processors
+                    .map_or(f64::NAN, |processors| percent(processors.avg10)),
                 points: [
                     stamp("UserspaceTimestampMonotonic"),
                     stamp("sysinitActiveEnterTimestampMonotonic"),

@@ -7,11 +7,12 @@
 //! is in, a group made beneath another and removed, a process moved into
 //! one, the controllers one hands down, and what the kernel accounts to
 //! one -- the one reader of `cpu.stat` ([`cpu_stat`]), `memory.peak`
-//! ([`memory_peak`]), `memory.stat` ([`memory_stat`]) and `memory.events`
-//! ([`memory_events`]) in atomos, and of what a group holds and has left
-//! of its bound ([`Group::memory_held`], [`Group::memory_left`],
-//! [`bounded`]) and of which group along a process's path leaves it least
-//! ([`tightest`]) (the coordinator's rulings of 2026-12-23 and 2026-12-27 and
+//! ([`memory_peak`]), `memory.stat` ([`memory_stat`]), `memory.events`
+//! ([`memory_events`]) and the pressure files ([`pressure`]) in atomos, and
+//! of what a group holds and has left of its bound ([`Group::memory_held`],
+//! [`Group::memory_left`], [`bounded`]) and of which group along a
+//! process's path leaves it least ([`tightest`]) (the coordinator's rulings
+//! of 2026-12-23 and 2026-12-27 and
 //! cioneworld's of 2026-12-24: every crate that reads them reads them
 //! here, the CI's driver among them, which links no atomos-syscall). The
 //! CI's driver still makes, moves and watches its tests' groups by its
@@ -27,6 +28,7 @@ pub mod cpu_stat;
 pub mod memory_events;
 pub mod memory_peak;
 pub mod memory_stat;
+pub mod pressure;
 pub mod tightest;
 
 use std::path::{Path, PathBuf};
@@ -98,6 +100,16 @@ pub enum Error {
         /// What the reader refused.
         #[source]
         source: memory_events::Error,
+    },
+    /// A group's pressure file says nothing [`pressure::read`] can take:
+    /// the kernel never writes it so.
+    #[error("{} says no pressure its reader can take", path.display())]
+    PressureUnread {
+        /// The file.
+        path: PathBuf,
+        /// What the reader refused.
+        #[source]
+        source: pressure::Error,
     },
     /// A file of the hierarchy says nothing its reader can take: the kernel
     /// never writes it so.
@@ -369,6 +381,23 @@ impl Group {
         cpu_stat::read(&read(&path)?).map_err(|source| Error::ProcessorTimeUnread { path, source })
     }
 
+    /// How much of the time the tasks of this group and of those beneath it
+    /// waited for `resource`, lately and since it was made
+    /// ([`pressure::read`] of its pressure file), which the kernel keeps for
+    /// every group, whatever its controllers, where it keeps pressure stall
+    /// information at all.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read -- `ENOENT` where the
+    /// kernel keeps no pressure (`CONFIG_PSI` off, or `psi=0` at its
+    /// start) --, [`Error::PressureUnread`] where it says nothing
+    /// [`pressure::read`] can take.
+    pub fn pressure(&self, resource: pressure::Resource) -> Result<pressure::Pressure, Error> {
+        let path = self.0.join(resource.file());
+        pressure::read(&read(&path)?).map_err(|source| Error::PressureUnread { path, source })
+    }
+
     /// The most memory charged to this group and those beneath it at once
     /// since it was made, in bytes ([`memory_peak::read`] of its
     /// `memory.peak`): a group has the file where the group above hands
@@ -570,6 +599,51 @@ mod tests {
                 processes: "/proc".into(),
             }
         );
+    }
+
+    /// Verifies: REQ-SYSCALL-115. Technique: partition. Oracle:
+    /// specification (psi.rst: each resource's file of the group; a file
+    /// the kernel does not keep, and one its reader refuses, said with the
+    /// file).
+    #[test]
+    fn a_group_s_pressure_is_read_from_the_resource_s_file() {
+        use super::pressure::Resource;
+
+        let (_root, hierarchy) = stand_in("0::/own\n");
+        let own = Group::at(hierarchy.mount.join("own"));
+        std::fs::write(
+            own.path().join("io.pressure"),
+            "some avg10=0.00 avg60=0.00 avg300=0.00 total=9\n\
+             full avg10=0.00 avg60=0.00 avg300=0.00 total=4\n",
+        )
+        .expect("laid");
+        let totals = own.pressure(Resource::Disk).map(|pressure| {
+            (
+                pressure.some.map(|some| some.total),
+                pressure.full.map(|full| full.total),
+            )
+        });
+        assert_eq!(
+            totals.expect("read"),
+            (
+                Some(std::time::Duration::from_micros(9)),
+                Some(std::time::Duration::from_micros(4))
+            )
+        );
+        assert!(matches!(
+            own.pressure(Resource::Processor),
+            Err(Error::Io { path, what: "read", .. }) if path == own.path().join("cpu.pressure")
+        ));
+        std::fs::write(own.path().join("memory.pressure"), "full total=1\n").expect("laid");
+        let refused = own.pressure(Resource::Memory).expect_err("no shares");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "{} says no pressure its reader can take",
+                own.path().join("memory.pressure").display()
+            )
+        );
+        assert!(matches!(refused, Error::PressureUnread { .. }));
     }
 
     /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification

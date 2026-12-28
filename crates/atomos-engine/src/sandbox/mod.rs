@@ -1393,9 +1393,7 @@ impl Sandbox {
         let pipe = named_pipe(&path).map_err(at)?;
         let ended = std::sync::atomic::AtomicBool::new(false);
         let (entered, read) = std::thread::scope(|scope| {
-            let reading = scope.spawn(atomos_journal::event::inherited(|| {
-                read_back(&pipe, &ended)
-            }));
+            let reading = scope.spawn(crate::spent::accounted(|| read_back(&pipe, &ended)));
             let entered = self.enter(shape, beside, commands, environment);
             // Ordering: Release -- pairs with the reader's Acquire load in `Waiting::read`: once it
             // sees the inside ended, a pipe nobody has opened will not be opened.
@@ -2689,10 +2687,8 @@ impl Said {
         let programs = child.stdout.take();
         let own = child.stderr.take();
         Self {
-            programs: std::thread::spawn(atomos_journal::event::inherited(move || {
-                said::logged(programs)
-            })),
-            own: std::thread::spawn(atomos_journal::event::inherited(move || {
+            programs: std::thread::spawn(crate::spent::accounted(move || said::logged(programs))),
+            own: std::thread::spawn(crate::spent::accounted(move || {
                 let mut said = Vec::new();
                 let mut failed = None;
                 for line in said::lines(own) {
