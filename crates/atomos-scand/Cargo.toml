@@ -33,6 +33,9 @@ serves = ["Scanner"]
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # A scanner's key, judged by its fingerprint; and the hash an id is made of
 # where a device names no UUID.
 atomos-cryptography = { workspace = true }
@@ -63,6 +66,10 @@ atomos-mdns = { workspace = true }
 # Its interface's name and its socket's, built from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
