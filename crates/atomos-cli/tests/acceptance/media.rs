@@ -34,6 +34,7 @@ use std::time::{Duration, Instant};
 
 use atomos_config::media::{SOUND_EXPOSURE, SOUND_UNITS};
 use atomos_modules::media::NEVER_PLAYED_BY;
+use atomos_statistics::Sample;
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::{Desktop, a_desktop_with};
@@ -1270,9 +1271,13 @@ fn heard(samples: &[f64]) -> (f64, f64) {
     if last == first {
         return (0.0, 0.0);
     }
-    let mut intervals: Vec<usize> = loud.windows(2).map(|pair| pair[1] - pair[0]).collect();
-    intervals.sort_unstable();
-    let median = f64::from(u32::try_from(intervals[intervals.len() / 2]).unwrap_or(u32::MAX));
+    let intervals: Vec<i64> = loud
+        .windows(2)
+        .map(|pair| i64::try_from(pair[1] - pair[0]).unwrap_or(i64::MAX))
+        .collect();
+    let median = Sample::of_integers(&intervals)
+        .expect("an interval between the first crossing and the last")
+        .median();
     let between = &samples[first..last];
     let level = (between.iter().map(|s| s * s).sum::<f64>()
         / f64::from(u32::try_from(between.len()).unwrap_or(u32::MAX)))
