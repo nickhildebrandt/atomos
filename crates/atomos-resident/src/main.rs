@@ -9,6 +9,16 @@
 //! place signals are taken (decision 0149), after which it ends of its own,
 //! letting go of what it held.
 //!
+//! A disk may sleep where the kernel cannot see it: the test laptop's USB
+//! SSD answered its first read after 45 idle minutes in about 880 ms, and a
+//! lid closed while one page of the way to sleep was not in memory waited
+//! that long before the machine froze (2026-12-26). So every file that way
+//! reads, listed by the image's build, is held here until the program
+//! ends, and it does nothing else: it reads no disk after its start, and
+//! the machine's own steps to sleep are systemd's. The list and the holding
+//! of a file are `atomos-resident-interface`'s, shared with the build that
+//! writes the list (§5d rule 4).
+//!
 //! Its list is the image's, [`list::PATH`]; one word, a path, names
 //! another, as a test of the program does.
 
@@ -20,8 +30,8 @@ use atomos_error::said;
 use atomos_event_loop::Signals;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor, Systemd};
-use atomos_resident::held::Held;
-use atomos_resident::list;
+use atomos_resident_interface::held::Held;
+use atomos_resident_interface::list;
 use atomos_syscall_process::process::Signal;
 
 /// Why the program did not start to hold.

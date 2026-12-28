@@ -17,7 +17,7 @@
 //! Checksums: none.
 
 use atomos_hardware_harness::disk;
-use atomos_resident::list;
+use atomos_resident_interface::list;
 
 /// The rest as the list.
 fn listed(text: &str) {

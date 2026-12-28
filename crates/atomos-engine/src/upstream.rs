@@ -943,7 +943,7 @@ pub fn asked_of(registry: &Registry) -> [u8; 32] {
                     .field(&counted(archive.releases.len()));
                 for release in &archive.releases {
                     asked
-                        .field(release.url.as_bytes())
+                        .field(release.path.as_bytes())
                         .field(&counted(release.indexes.len()));
                     for index in &release.indexes {
                         asked.field(index.as_bytes());

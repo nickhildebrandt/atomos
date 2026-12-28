@@ -5,7 +5,7 @@
 //! bytes the unit sets (`LimitMEMLOCK=`, decision 0400) is the kernel's to
 //! enforce. A test program of its own, as the bound is the process's.
 
-use atomos_resident::held::{Held, Unheld};
+use atomos_resident_interface::held::{Held, Unheld};
 use atomos_syscall::process::{Resource, Rlimit};
 use atomos_syscall_process::Errno;
 

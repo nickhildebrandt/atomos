@@ -40,7 +40,7 @@
 use std::collections::BTreeSet;
 
 use atomos_modulekit::rootfs::{Rootfs, Unresolvable};
-use atomos_resident::list;
+use atomos_resident_interface::list;
 
 use crate::deliver;
 use crate::edges::{Shebang, searched};
@@ -210,11 +210,14 @@ fn started_and_read(rootfs: &Rootfs) -> Result<(Vec<String>, BTreeSet<String>), 
             continue;
         }
         let own = unit_files(rootfs, &name)?;
-        let texts: Vec<String> = own
+        let texts: Vec<(&str, String)> = own
             .iter()
-            .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
+            .map(|(path, bytes)| (path.as_str(), String::from_utf8_lossy(bytes).into_owned()))
             .collect();
-        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let texts: Vec<(&str, &str)> = texts
+            .iter()
+            .map(|(path, text)| (*path, text.as_str()))
+            .collect();
         let section = units::unit_section(&texts);
         waiting.extend(DEPENDENCIES.iter().flat_map(|key| section.added(key)));
         for kind in ["wants", "requires"] {
@@ -630,10 +633,15 @@ mod tests {
     fn the_list_is_laid_where_the_program_reads_it_in_its_form() {
         let mut rootfs = image();
         let listed = laid(&mut rootfs).expect("laid");
-        let text = rootfs.read(atomos_resident::list::PATH).expect("the list");
+        let text = rootfs
+            .read(atomos_resident_interface::list::PATH)
+            .expect("the list");
         let text = String::from_utf8(text.to_vec()).expect("text");
         assert!(text.starts_with("# Written by atomos: every file the way to sleep"));
-        assert_eq!(atomos_resident::list::read(&text), Ok(listed.paths));
+        assert_eq!(
+            atomos_resident_interface::list::read(&text),
+            Ok(listed.paths)
+        );
     }
 
     #[test]
@@ -860,7 +868,7 @@ mod tests {
 
     #[test]
     fn the_list_is_laid_where_the_image_carries_its_holder_and_nowhere_else() {
-        let listed_at = atomos_resident::list::PATH.trim_start_matches('/');
+        let listed_at = atomos_resident_interface::list::PATH.trim_start_matches('/');
         let mut without = image();
         laid_for_its_holder(&mut without).expect("nothing to lay");
         assert!(!without.entries().contains_key(listed_at));

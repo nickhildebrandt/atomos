@@ -188,12 +188,13 @@ impl Section {
 }
 
 /// The `[Unit]` sections of a unit's files -- its own, then its drop-ins in
-/// the order systemd reads them -- as one, their assignments in order.
-pub(crate) fn unit_section(files: &[&str]) -> Section {
+/// the order systemd reads them, each its path as the image keys it and its
+/// text -- as one, their assignments in order.
+pub(crate) fn unit_section(files: &[(&str, &str)]) -> Section {
     Section(
         files
             .iter()
-            .flat_map(|contents| atomos_modulekit::unit_file::assignments(contents, "Unit"))
+            .flat_map(|(path, contents)| lines_of(path, contents, "Unit"))
             .collect(),
     )
 }

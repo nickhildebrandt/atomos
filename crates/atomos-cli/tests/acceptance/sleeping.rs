@@ -21,7 +21,7 @@
 //! maps, so memory is then reclaimed as pressure reclaims it
 //! (`memory.reclaim`) just before the lid, from the control groups its
 //! pages are counted to: the units of the programs logind waits for --
-//! their delay locks, `atomos_resident::list::DELAYING` -- and the slice of
+//! their delay locks, `atomos_resident_interface::list::DELAYING` -- and the slice of
 //! the service that holds the way, which read each file of the list first
 //! and so is counted its pages. Those programs are held to no read of the
 //! disk over the lid -- their threads' reads in the block trace, those of
@@ -152,7 +152,7 @@ fn harness() -> Vec<u8> {
             "{}: {}; the effect stage builds it: {}",
             path.display(),
             atomos_error::said(&error),
-            crate::common::released::LAY
+            crate::common::released::lay()
         )
     })
 }
@@ -308,11 +308,11 @@ fn swaps(desktop: &Desktop, round: &str) -> Vec<String> {
 }
 
 /// The programs logind waits for on the way to sleep -- the units that take
-/// its delay lock ([`atomos_resident::list::DELAYING`]) -- that run on
+/// its delay lock ([`atomos_resident_interface::list::DELAYING`]) -- that run on
 /// `desktop`: each unit's main process, by its name and its ID, and the
 /// unit's control group, below [`CGROUPS`].
 fn delaying(desktop: &Desktop) -> Vec<(String, String, String)> {
-    atomos_resident::list::DELAYING
+    atomos_resident_interface::list::DELAYING
         .iter()
         .map(|delaying| delaying.unit)
         .filter_map(|unit| {
