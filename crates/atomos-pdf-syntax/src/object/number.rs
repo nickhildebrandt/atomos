@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::number` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); one grammar for reading and skipping, checked
-// accumulation, and every real converted by the standard library's
-// correctly rounded conversion instead of a table of powers are atomos's
-// own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/number.rs`; one grammar for
+//! reading and skipping, checked accumulation, and every real converted by the
+//! standard library's correctly rounded conversion instead of a table of powers
+//! are atomos's own.
+//!
 //! Numbers (ISO 32000-2 section 7.3.3).
 //!
 //! PDF has two kinds of number. An *integer* is one or more decimal
@@ -22,10 +20,15 @@
 //! by the standard library's correctly rounded conversion.
 //!
 //! Two departures from the grammar are read, as pdf.js reads them: a sign
-//! or a period without any digit (`-`, `+`, `.`, `-.`) is zero (pdf.js
-//! issues 9252, 1753983 and 1953099), and a `-` after at least one digit
-//! ends the number, it and the digits and minus signs after it ignored
-//! (`0.00-50` is zero, written so by some producers).
+//! or a period without any digit (`-`, `+`, `.`, `-.`) is zero
+//! (pdf.js issue 9252 (<https://github.com/mozilla/pdf.js/issues/9252>),
+//! Mozilla bug 1753983
+//! (<https://bugzilla.mozilla.org/show_bug.cgi?id=1753983>) and
+//! Mozilla bug 1953099
+//! (<https://bugzilla.mozilla.org/show_bug.cgi?id=1953099>)), and a `-`
+//! after at least one digit ends the number, it and the digits and minus
+//! signs after it ignored (`0.00-50` is zero, written so by some
+//! producers).
 
 use core::fmt::{Display, Formatter};
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Sync files (`linux/sync_file.h`): a descriptor of one or more fences --
 //! the points at which a device's work, a GPU's drawing of a buffer among
 //! them, is done -- and what they say: whether every fence has signalled,

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-ccitt's `group4.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the fuel and the names are atomos's own.
 
+//! Follows `hayro-ccitt`: `hayro-ccitt/src/group4.rs`; the fuel and the names
+//! are atomos's own.
+//!
 //! T.6's Group 4 coding: every row in two dimensions against the row
 //! before it, the first against an imaginary white row (T.6 2.2), and the
 //! end of facsimile block (EOFB, two end-of-line codes) that ends it

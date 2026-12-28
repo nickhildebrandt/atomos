@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `xref` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the revisions, the diagnostics, the budget and the refusal of encryption
-// are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/xref.rs`; the revisions, the
+//! diagnostics, the budget, the table kept in force for the entries the repair
+//! does not prove wrong and the refusal of encryption are atomos's own.
+//!
 //! A file's cross-reference data (ISO 32000-2 section 7.5): where each object is,
 //! the trailer, the revisions, and the one repair when the data is wrong.
 //!

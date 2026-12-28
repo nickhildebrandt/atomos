@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `decode/symbol.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the symbols, widths and contexts held to the budget
-// with the dictionary that keeps them, the fuel of every height class,
-// symbol and export run, and the code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/decode/symbol.rs`; the symbols,
+//! widths and contexts held to the budget with the dictionary that keeps them,
+//! the fuel of every height class, symbol and export run, and the code base's
+//! names are atomos's own.
+//!
 //! Symbol dictionary decoding (T.88 section 6.5) and the symbol
 //! dictionary segment (section 7.4.2).
 //!

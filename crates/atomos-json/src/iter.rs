@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/iter.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/iter.rs`; changed for atomos, which counts a
+//! place in characters.
+//!
 //! A byte iterator that counts the line and the column it has reached, for
 //! the position a reader's error names.
 

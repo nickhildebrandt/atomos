@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::ascii_hex` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the decode into the budgeted output, one byte at a
-// time, is atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/ascii_hex.rs`; the decode
+//! into the budgeted output, one byte at a time, is atomos's own.
+//!
 //! `ASCIIHexDecode` (ISO 32000-2 section 7.4.2).
 //!
 //! Each pair of hexadecimal digits, of either case, stands for one byte;

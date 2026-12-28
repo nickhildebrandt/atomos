@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! wp-security-context-v1: a sandbox's own socket for one app, whose
 //! clients the compositor knows as that app's (desktop-quality SE-12).
 //!

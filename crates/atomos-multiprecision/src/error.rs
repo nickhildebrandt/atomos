@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What reading a number's text can fail with.
 
 /// A text that is no number of the form asked.

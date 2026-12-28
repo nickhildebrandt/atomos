@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `net` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/net/send_recv.rs`,
+//! `src/net/send_recv/mod.rs`, `src/net/socket.rs`, `src/net/socketpair.rs`,
+//! `src/net/types.rs`; every socket closed on exec and the packet socket are
+//! atomos's own.
+//!
 //! Sockets: made, bound, connected, listened and accepted on, sent and
 //! received on -- with descriptors beside the bytes, over a Unix socket
 //! (`message`), and the moment the kernel received a datagram --; their

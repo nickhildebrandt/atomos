@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI header `linux/input.h`
-// (Linux 6.12).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI header `linux/input.h` (Linux 6.12).
+//!
 //! An event device's absolute axes, as `EVIOCGABS` reads them from its
 //! node (`/dev/input/eventN`): what the kernel holds a touchpad's or a
 //! tablet's coordinates to -- the range, the noise it filters, the dead

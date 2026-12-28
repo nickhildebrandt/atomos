@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `tests` by Armin Ronacher, under the Apache License
-// 2.0 (ATTRIBUTION.md); changed for atomos: Jinja2's tests, named apart from
-// the crate's own.
 
+//! Follows `minijinja`: `minijinja/src/tests.rs`; changed: Jinja2's tests,
+//! named apart from the crate's own.
+//!
 //! The built-in tests: Jinja2's, written `value is name(arguments)`.
 //!
 //! A test answers true or false; `is not` negates it. Like the filters, each

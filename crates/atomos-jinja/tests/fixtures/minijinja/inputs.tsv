@@ -1,10 +1,10 @@
 # The inputs of MiniJinja's tests (minijinja/tests/inputs at f42734b6e445,
-# 2026-12-12, the commit archreview-r22's reading of 3.0.0 to main followed),
-# each once: `ported` as the case of jinja2/upstream.jsonl that names it as
-# `from`, judged by Jinja2 3.1.6, or the reason of NOT_PORTED (tests/jinja2.rs)
-# it is not. A context is ported as `{% set %}` before the template; an
-# `.html` input renders as HTML. tests/jinja2.rs holds the list and the cases
-# to each other; 06-originmanifest's watch reads it again at each release.
+# the commit the crate follows, ATTRIBUTION.md), each once: `ported` as the
+# case of jinja2/upstream.jsonl that names it as `from`, judged by Jinja2
+# 3.1.6, or the reason of NOT_PORTED (tests/jinja2.rs) it is not. A context
+# is ported as `{% set %}` before the template; an `.html` input renders as
+# HTML. tests/jinja2.rs holds the list and the cases to each other; the
+# upstream watch (roadmap M3.88) reads it again at each change upstream.
 #
 # Ported without the lines in a part of the language decision 0030 leaves out:
 # block_assignment_scope.html without its two lines of `{% break %}` and

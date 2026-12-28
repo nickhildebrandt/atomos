@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `reader` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the checked advance, the private position and the methods the adoption
-// left unused removed are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/reader.rs`; the checked advance,
+//! the private position and the methods the adoption left unused removed are
+//! atomos's own.
+//!
 //! The lexer's cursor over a file's bytes (ISO 32000-2 sections 7.2.2 to
 //! 7.2.4).
 //!

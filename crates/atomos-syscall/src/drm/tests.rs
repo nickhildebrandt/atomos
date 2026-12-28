@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The tests of the DRM requests: their layouts against the kernel's
 //! UAPI, their answers read from fakes, and the requests made of a vkms
 //! card where one is loaded.
