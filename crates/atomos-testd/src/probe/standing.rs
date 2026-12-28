@@ -449,7 +449,7 @@ mod tests {
     use std::time::Duration;
 
     use crate::claim::Claim;
-    use crate::settling::tests::Moved;
+    use atomos_monotonic::Moved;
 
     #[test]
     fn the_machine_is_looked_for_only_where_the_network_handed_the_prober_a_lease() {
