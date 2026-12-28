@@ -365,11 +365,15 @@ fn list_in_host() -> (adw::ApplicationWindow, adw::Bin, gtk::ListView) {
 }
 
 /// `menu` opened by the kit without a grab, which Weston grants no menu a
-/// press did not ask for, and shown.
+/// press did not ask for, shown, and laid out: a menu is mapped before the
+/// frame that allocates it, and until then it is 0 pixels high, so its
+/// first frame's `after-paint`, which follows that frame's layout, is
+/// awaited before the menu is read.
 fn opened(menu: &gtk::PopoverMenu) {
     menu.set_autohide(false);
     atomos_desktop_kit::menu::open(menu);
     wait::until("the menu is shown", || menu.is_mapped());
+    wait::next_frame(menu).arrived("the menu's first frame, laid out");
 }
 
 /// A context menu the kit's host holds, opened as soon as it is made, is
