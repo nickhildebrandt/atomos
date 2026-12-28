@@ -3,7 +3,9 @@
 //! An exact number, a quantity's value in its base unit: what a threshold
 //! is written as and what a reading is judged as. Prometheus's base units
 //! (<https://prometheus.io/docs/practices/naming/#base-units>): seconds,
-//! a ratio from 0 to 1, degrees Celsius, and a count.
+//! a ratio from 0 to 1, degrees Celsius, bytes, a moment as seconds since
+//! 1970, and a count -- each also spelt as the Unified Code for Units of
+//! Measure writes it, which OpenTelemetry's metrics carry as their unit.
 //!
 //! Exact, so that a reading at a threshold is judged as at it: a pool
 //! whose allocated blocks are nine tenths of its size is at 0.9, never a
@@ -173,22 +175,41 @@ impl fmt::Display for Exact {
     }
 }
 
-/// The base unit a quantity is in: what its exact number measures.
+/// The base unit a quantity is in: what its exact number measures -- a
+/// threshold's, a reading's and a metric family's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Measure {
     /// A share, from 0 to 1.
     Ratio,
-    /// Seconds.
+    /// Seconds: a duration.
     Seconds,
     /// Degrees Celsius.
     Celsius,
     /// A number of events.
     Count,
+    /// Bytes: an amount of data, of the kind a person reads it by.
+    Bytes(Bytes),
+    /// A moment: the seconds since 1970-01-01 00:00 UTC, as the Unix
+    /// time is, which a dashboard draws as a date where seconds of a
+    /// duration are drawn as a span of time.
+    Moment,
+}
+
+/// What an amount of bytes is of, which says the rule a person reads it
+/// by (D-20261227-1526-23): memory in binary multiples, what is stored or
+/// sent in decimal ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Bytes {
+    /// Memory: a process's, a cache's, the machine's.
+    Memory,
+    /// What is stored on a disk, in a file, or sent over a network.
+    Stored,
 }
 
 impl Measure {
     /// Its name, as Prometheus's naming practice suffixes a metric with it;
-    /// a count has none there and is named so here.
+    /// a count has none there and is named so here, and a moment is
+    /// suffixed `timestamp_seconds`, as the practice names one.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -196,12 +217,36 @@ impl Measure {
             Self::Seconds => "seconds",
             Self::Celsius => "celsius",
             Self::Count => "count",
+            Self::Bytes(_) => "bytes",
+            Self::Moment => "timestamp_seconds",
+        }
+    }
+
+    /// Its spelling in the Unified Code for Units of Measure
+    /// (<https://ucum.org/ucum>), as OpenTelemetry's metric carries its
+    /// unit: `1` for a share, `s` for seconds and for a moment -- UCUM has
+    /// no epoch, and OpenTelemetry's semantic conventions write a moment's
+    /// unit `s` -- `Cel`, `By`, and for a count the annotation `{count}`,
+    /// a dimensionless one, as those conventions write a count, since `1`
+    /// is read as a share by OpenTelemetry's translation into Prometheus's
+    /// names (a gauge of unit `1` is suffixed `_ratio`).
+    #[must_use]
+    pub const fn ucum(self) -> &'static str {
+        match self {
+            Self::Ratio => "1",
+            Self::Seconds | Self::Moment => "s",
+            Self::Celsius => "Cel",
+            Self::Count => "{count}",
+            Self::Bytes(_) => "By",
         }
     }
 
     /// `value` in this measure as a person reads it beside the base unit:
     /// a share also as per cent, seconds also in the largest whole unit of
-    /// days, hours, minutes and milliseconds that they are.
+    /// days, hours, minutes and milliseconds that they are. Bytes and a
+    /// moment are said as their exact figure in the base unit alone: a
+    /// person's size and date are the notations' (atomos-quantity-notation,
+    /// atomos-time-notation), which the runtime pages take them from.
     #[must_use]
     pub fn said(self, value: Exact) -> String {
         match self {
@@ -227,6 +272,8 @@ impl Measure {
             Self::Celsius if value == Exact::whole(1) => "1 degree Celsius".to_owned(),
             Self::Celsius => format!("{value} degrees Celsius"),
             Self::Count => value.to_string(),
+            Self::Bytes(_) => format!("{value} bytes"),
+            Self::Moment => format!("{value} s"),
         }
     }
 }
@@ -235,7 +282,33 @@ impl Measure {
 mod tests {
     use std::cmp::Ordering;
 
-    use super::{Exact, Measure};
+    use super::{Bytes, Exact, Measure};
+
+    /// Every measure, in the order of their declaration: a measure added
+    /// fails the match below until it is listed here too.
+    const ALL: [Measure; 7] = [
+        Measure::Ratio,
+        Measure::Seconds,
+        Measure::Celsius,
+        Measure::Count,
+        Measure::Bytes(Bytes::Memory),
+        Measure::Bytes(Bytes::Stored),
+        Measure::Moment,
+    ];
+
+    /// The place of `measure` in [`ALL`]: exhaustive, so that a measure
+    /// added is not left out of the tests that walk every one.
+    const fn place(measure: Measure) -> usize {
+        match measure {
+            Measure::Ratio => 0,
+            Measure::Seconds => 1,
+            Measure::Celsius => 2,
+            Measure::Count => 3,
+            Measure::Bytes(Bytes::Memory) => 4,
+            Measure::Bytes(Bytes::Stored) => 5,
+            Measure::Moment => 6,
+        }
+    }
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
@@ -381,14 +454,42 @@ mod tests {
             format!("{} s", Exact::fraction(i64::MAX, 3).expect("a fraction"))
         );
         assert_eq!(
+            Measure::Bytes(Bytes::Memory).said(Exact::whole(4_096)),
+            "4096 bytes"
+        );
+        assert_eq!(
+            Measure::Bytes(Bytes::Stored).said(Exact::whole(1_000_000)),
+            "1000000 bytes"
+        );
+        assert_eq!(
+            Measure::Moment.said(Exact::whole(1_766_500_000)),
+            "1766500000 s"
+        );
+        assert_eq!(
+            ALL.map(Measure::word),
             [
-                Measure::Ratio,
-                Measure::Seconds,
-                Measure::Celsius,
-                Measure::Count
+                "ratio",
+                "seconds",
+                "celsius",
+                "count",
+                "bytes",
+                "bytes",
+                "timestamp_seconds"
             ]
-            .map(Measure::word),
-            ["ratio", "seconds", "celsius", "count"]
+        );
+    }
+
+    /// Verifies: REQ-OBSERVE-380. Technique: exhaustive. Oracle: specification
+    /// -- UCUM's table of units (`1`, `s`, `Cel`, `By`) and its annotations
+    /// in braces, OpenTelemetry's semantic conventions for a count.
+    #[test]
+    fn each_measure_is_spelt_as_ucum_writes_its_unit() {
+        for (at, measure) in ALL.into_iter().enumerate() {
+            assert_eq!(place(measure), at, "{measure:?}");
+        }
+        assert_eq!(
+            ALL.map(Measure::ucum),
+            ["1", "s", "Cel", "{count}", "By", "By", "s"]
         );
     }
 }
