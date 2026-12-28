@@ -48,8 +48,8 @@ use atomos_text_editor_model::session::{Language, LanguageId};
 use sourceview5::prelude::*;
 
 use super::{
-    Counted, drained, fresh_settings, half_read, of_type, opened, said, session, text_of, until,
-    window, windows,
+    Counted, drained, fresh_settings, half_read, of_type, said, session, text_of, until, window,
+    windows,
 };
 
 /// The tests of this part.
@@ -233,19 +233,65 @@ fn mapped_window() -> Window {
 }
 
 /// The page of `contents` written to `name` in `scratch`, opened in
-/// `window` as a person opens a file.
+/// `window` as a person opens a file, and read: as the read ends, before
+/// the views' background layout of the text, which no test here waits for
+/// -- for a text of the large size it runs past a drain's bound with three
+/// busy threads a processor (measurement 0476).
 fn opened_large(window: &Window, scratch: &Path, name: &str, contents: &[u8]) -> Page {
-    opened(window, scratch, name, contents).0
+    let path = scratch.join(name);
+    std::fs::write(&path, contents).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let file = gio::File::for_path(&path);
+    windows().open(window, &file, None);
+    let read = || {
+        window.visible_page().filter(|page| {
+            let document = page.document();
+            document.file().is_some_and(|shown| shown.equal(&file))
+                && !document.busy()
+                && document.char_count() > 0
+        })
+    };
+    until_undrained("the document read", || read().is_some());
+    read().unwrap_or_else(|| panic!("the page read is gone"))
 }
 
 /// Ends a test: the window closed and the preferences fresh.
 fn closed_with_fresh_preferences(window: &Window) {
+    closing(window);
+    drained();
+}
+
+/// Closes `window`, its documents unmodified, and makes the preferences
+/// fresh.
+fn closing(window: &Window) {
     for page in window.pages() {
         page.document().set_modified(false);
     }
     window.destroy();
     fresh_settings();
+}
+
+/// Ends a test of a text of the large size, `window` handed over and no
+/// page of it held: GTK disposes a destroyed window at its last reference,
+/// and until then its views go on laying out, and a highlighted document's
+/// context engine analysing, the text -- seconds that the end's drain would
+/// wait for. Neither the window nor a document of it outlives the end.
+fn closed_large(window: Window) {
+    let gone = window.downgrade();
+    let documents: Vec<_> = window
+        .pages()
+        .iter()
+        .map(|page| page.document().downgrade())
+        .collect();
+    closing(&window);
+    drop(window);
     drained();
+    assert!(gone.upgrade().is_none(), "the window outlived its end");
+    assert!(
+        documents
+            .iter()
+            .all(|document| document.upgrade().is_none()),
+        "a document outlived its window"
+    );
 }
 
 /// Requirement: a document below [`LARGE`] characters is highlighted as
@@ -255,13 +301,15 @@ fn below_large() {
     let scratch = large_scratch();
     let window = mapped_window();
     let length = usize::try_from(LARGE - 1).unwrap_or(usize::MAX);
-    let page = opened_large(&window, scratch.path(), "below.c", &c_text(length));
-    assert_eq!(
-        u64::try_from(page.document().char_count()).ok(),
-        Some(LARGE - 1)
-    );
-    ordinary(&page);
-    closed_with_fresh_preferences(&window);
+    {
+        let page = opened_large(&window, scratch.path(), "below.c", &c_text(length));
+        assert_eq!(
+            u64::try_from(page.document().char_count()).ok(),
+            Some(LARGE - 1)
+        );
+        ordinary(&page);
+    }
+    closed_large(window);
 }
 
 /// Requirement: a document of [`LARGE`] characters opens in the large-file
@@ -272,13 +320,15 @@ fn at_large() {
     let scratch = large_scratch();
     let window = mapped_window();
     let length = usize::try_from(LARGE).unwrap_or(usize::MAX);
-    let page = opened_large(&window, scratch.path(), "at.c", &c_text(length));
-    assert_eq!(
-        u64::try_from(page.document().char_count()).ok(),
-        Some(LARGE)
-    );
-    in_mode(&page, LargeFileMode::Large);
-    closed_with_fresh_preferences(&window);
+    {
+        let page = opened_large(&window, scratch.path(), "at.c", &c_text(length));
+        assert_eq!(
+            u64::try_from(page.document().char_count()).ok(),
+            Some(LARGE)
+        );
+        in_mode(&page, LargeFileMode::Large);
+    }
+    closed_large(window);
 }
 
 /// Requirement: a document above [`LARGE`] characters opens in the
@@ -289,9 +339,11 @@ fn above_large() {
     let scratch = large_scratch();
     let window = mapped_window();
     let length = usize::try_from(LARGE + 1).unwrap_or(usize::MAX);
-    let page = opened_large(&window, scratch.path(), "above.c", &c_text(length));
-    in_mode(&page, LargeFileMode::Large);
-    closed_with_fresh_preferences(&window);
+    {
+        let page = opened_large(&window, scratch.path(), "above.c", &c_text(length));
+        in_mode(&page, LargeFileMode::Large);
+    }
+    closed_large(window);
 }
 
 /// Requirement: a document whose longest line has [`LONG_LINE`]
