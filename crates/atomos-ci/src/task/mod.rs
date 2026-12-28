@@ -2245,9 +2245,15 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::Loom => crate::loom::run(&below_candidate(crate::plan::LOOM_BUILD), log),
         // The list judged against the base the run was given, or Git's.
         Work::Obsolete => crate::obsolete::run(root, log, base),
+<<<<<<< HEAD
         // The table and the continuous jobs' tables of the index, judged
         // now; a strict run refuses its skips.
         Work::Outstanding => crate::outstanding::run(root, log, within.strict),
+||||||| parent of 12b4a0f592c2 (feat(ci): stage 2 names each app whose look changed without its picture)
+=======
+        // The apps' looks against the same base.
+        Work::Looks => crate::looks::run(root, log, base),
+>>>>>>> 12b4a0f592c2 (feat(ci): stage 2 names each app whose look changed without its picture)
         // The flakes stage's rounds, in the scope the run started it in.
         Work::Flakes => crate::flakes::run(root, log, within),
         // The tests of the change's crates, or of every crate.

@@ -240,6 +240,11 @@ pub enum Work {
     /// named as a skip with its row and consent, and what the continuous
     /// jobs left open named as a finding ([`crate::outstanding`]).
     Outstanding,
+    /// The apps of the Desktop whose look the change touched while their
+    /// pictures stayed as they were, each told with the test that holds
+    /// its window to its picture, against the change's base
+    /// ([`crate::looks`]).
+    Looks,
     /// The flakes stage's rounds over its scope's test programs, by the
     /// driver's own program ([`crate::flakes`]), started in a delegated
     /// scope of the user's service manager, whose processor controller
@@ -520,7 +525,8 @@ impl Job {
             | Work::Obsolete
             | Work::SanitizerTargets
             | Work::Tests { .. }
-            | Work::Docbuild(docbuild::Job::Changed) => true,
+            | Work::Docbuild(docbuild::Job::Changed)
+            | Work::Looks => true,
             Work::Legacy { .. } => self.stage == Stage::Coverage,
             _ => false,
         }
@@ -629,6 +635,9 @@ impl Job {
                                list's history"
                 .to_owned(),
             Work::Outstanding => OUTSTANDING_DONE.to_owned(),
+            Work::Looks => "the apps whose look the change touched while their pictures stayed \
+                            as they were, against its base, read with git"
+                .to_owned(),
             Work::Budgets => format!(
                 "every absolute budget of {}, one program at a time, the machine quiet and \
                  reserved for it",
@@ -1256,15 +1265,23 @@ fn jobs_of(
             job("loom", Work::Loom, LOOM),
         ],
         // The driver's alone since slice CI-6's piece 6b: the tests of the
-        // crates the change reaches; and, in the tiers that run the stage --
-        // the feature tier and the one after landing, not the stage named
-        // alone -- the loom models of every crate that holds one, in a build
-        // of their own under `--cfg loom` (CONTRIBUTING §7a rule 13): a
-        // model's protocol is used by crates the change may reach without
-        // changing the model's crate, and the models' build and run took
-        // 76 s and 49 s on a build VM on 2026-12-28 (decision 0435).
+        // crates the change reaches; before them, which draw no window of a
+        // booted machine (L1 and L2), the apps whose look the change touched
+        // while their pictures stayed as they were, each told with the QEMU
+        // test that holds its window to its picture: it reads Git alone, in
+        // a second, and its lines come first in the stage's log; and, in the
+        // tiers that run the stage -- the feature tier and the one after
+        // landing, not the stage named alone -- the loom models of every
+        // crate that holds one, in a build of their own under `--cfg loom`
+        // (CONTRIBUTING §7a rule 13): a model's protocol is used by crates the
+        // change may reach without changing the model's crate, and the
+        // models' build and run took 76 s and 49 s on a build VM on
+        // 2026-12-28 (decision 0435).
         Stage::Affected => {
-            let mut jobs = vec![job("tests", Work::Tests { affected: true }, needed)];
+            let mut jobs = vec![
+                job("looks", Work::Looks, OWN),
+                job("tests", Work::Tests { affected: true }, needed),
+            ];
             if tier != Tier::Commit {
                 jobs.push(job("loom", Work::Loom, LOOM));
             }
@@ -2307,6 +2324,38 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-6148. Technique: example -- the affected stage's
+    /// jobs in the feature tier. Oracle: specification -- its first job is
+    /// the driver's own `looks`, which needs little, compares with the
+    /// change's base and says what it does, and the workspace's tests after
+    /// it.
+    #[test]
+    fn the_affected_stage_tells_the_apps_looks_before_its_tests() {
+        let jobs = jobs_of(
+            Stage::Affected,
+            Tier::Feature,
+            &machine(8, 16),
+            Vec::new(),
+            "named",
+        );
+        let [looks, tests] = jobs.as_slice() else {
+            panic!("{jobs:?}");
+        };
+        assert_eq!(
+            (looks.id(), tests.id()),
+            ("affected/looks".to_owned(), "affected/tests".to_owned())
+        );
+        assert_eq!((&looks.work, looks.need), (&Work::Looks, OWN));
+        assert!(looks.work.is_own() && looks.compares(Tier::Feature));
+        assert_eq!(own("affected/looks", &[]), Some(Work::Looks));
+        assert_eq!(
+            looks.does(),
+            "the apps whose look the change touched while their pictures stayed as they were, \
+             against its base, read with git, the driver's own program: cargo xtask __job \
+             affected/looks"
+        );
+    }
+
     /// Verifies: REQ-CI-654. Technique: exhaustive over every stage's
     /// jobs, in the release tier and the commit tier. Oracle: specification
     /// -- the jobs that compare the tree with the change's base are the
@@ -2326,6 +2375,7 @@ mod tests {
         // Every stage's jobs as a tier would make them, the rustdoc
         // stage's among them, which the feature tier alone plans.
         let release = [
+            "affected/looks",
             "affected/tests",
             "clippy/sanitizer-targets",
             "commit/messages",
@@ -2457,6 +2507,7 @@ mod tests {
                         crate::docbuild::Job::Revision | crate::docbuild::Job::ManualStyle
                     )
                     | Work::Outstanding
+                    | Work::Looks
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }
