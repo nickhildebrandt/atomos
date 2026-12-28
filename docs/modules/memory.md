@@ -229,16 +229,23 @@ kernel reports is inside a login's own scope; the next login finds its three
 directories empty, and every claim of the machine holds again.
 `a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory`
 drives the desktop test machine's logins past every bound with the
-compositor and every app of the kit running: an SSH login of the person's
-own that fills its three directories is killed at its fifth, inside its own
-scope, and the session keeps every process; a second account's service
-manager — root's, its login held open from the first readout to the last, so
-that both read the one slice — that runs six pieces of 250 MiB each is
-killed at its account's quarter, every kill inside `user-0.slice`, whose
-`oom_kill` grows; then a program of the session that reads what does not
-compress, without end, goes to compressed swap first — `user.slice`'s swap
-peak grows and the apps have pages in swap — and is killed at the logins'
-bound, alone. After each step the compositor and every app are the processes
+compositor and every app of the kit running: first a program of the session
+that reads what does not compress, without end, goes to compressed swap
+first — `user.slice`'s swap peak, 0 before it, grows and the apps have pages
+in swap — and is killed at the logins' bound, alone; then an SSH login of
+the person's own that fills its three directories is killed at its fifth,
+inside its own scope, and the session keeps every process; then a second
+account's service manager — root's, its login held open from the first
+readout to the last, so that both read the one slice — that runs six pieces
+of 250 MiB each is killed at its account's quarter, every kill inside
+`user-0.slice`, whose `oom_kill` grows. The program's step comes first
+because it alone judges the swap, by its peak rising, and a peak rises only
+while the swap has room: with every app open the session holds 1.3 to
+1.5 GiB at rest, so the two other steps press it into swap too, and run
+before it they left the peak at the swap's bound (chancereds4,
+2026-12-28). The second account's step therefore meets a session partly in
+swap; a second account beside a full session at rest is roadmap M22.717's
+test. After each step the compositor and every app are the processes
 they were, `system.slice` reports no `oom_kill`, and after the program its
 `memory.current` is within 32 MiB of what it held before; then every claim
 of the machine holds again. Everything the kernel says of the memory around

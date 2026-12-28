@@ -72,5 +72,7 @@ Each question alone, 60 times (p50 / most):
   shell's own measurement of a provider's answer belongs to its search
   (M22.52's machine claim checks the answers there, not their time).
 - A question whose numbers grow the heap past the trace's: its time is
-  the engine's under `Limits::search()`, which bound it at 30 ms
-  (`answers::BUDGET`).
+  the engine's under `Limits::search()`, which bound its work at 30 ms
+  of the answering thread's own processor time (`answers::BUDGET`, of the
+  clock until 2026-12-28); its time on the clock is bounded by the
+  provider's wait.

@@ -24,8 +24,6 @@
 //! or longer than twelve integer digits says nothing of what the search
 //! shows, and is left out.
 
-use std::time::Instant;
-
 use atomos_calculator_model::answers::answer::Answer;
 use atomos_calculator_model::answers::answered;
 use atomos_calculator_model::answers::question::Question;
@@ -67,11 +65,11 @@ fn row_kind(word: &str, row: &str) -> Kind {
         .unwrap_or_else(|| panic!("{row}: no kind {word}"))
 }
 
-/// The search's answer to `expression`, an answer's time to spare.
+/// The search's answer to `expression`, an answer's time of work to spare.
 fn searched(expression: &str, row: &str) -> Answer {
     let question = Question::new(expression, '.')
         .unwrap_or_else(|why| panic!("{row}: {}", atomos_error::said(&why)));
-    answered(&question, Instant::now() + Timeout::Answer.duration())
+    answered(&question, Timeout::Answer.duration())
 }
 
 /// The integer digits of the longer part of `fixed`, a value written fixed
