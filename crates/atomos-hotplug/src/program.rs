@@ -14,6 +14,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_arguments::Invocation;
 use atomos_dbus::address::{self, Address};
 use atomos_error::said;
 use atomos_init::peripherals::State;
@@ -24,12 +25,12 @@ use atomos_journal::message::hotplug::{
     KERNEL_RELEASE_UNKNOWN, LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE,
     MODULE_TABLES_UNFORMED, PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE,
     SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_RUNTIME_DIRECTORY_UNUSABLE,
-    USB_SERVICE_WORDS_REFUSED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 
+use crate::command_line;
 use crate::kernel;
 use crate::opening;
 use crate::presence::Latch;
@@ -84,17 +85,18 @@ const MODULES: &str = "usr/lib/modules";
 /// until the machine stops.
 const RUNTIME: &str = "run/atomos-hotplug";
 
-/// The program started with `words` on the machine whose root is `root`
-/// (`/` on a machine): `open`, every gate opened ([`opening::open`]); or
-/// `serve [--seat <seat>]`, the service on the kernel's announcements,
-/// which `listen` opens, systemd told it is up on `notify`, the socket it
-/// named (`NOTIFY_SOCKET`). Its exit status: 2 where the words are none of
-/// these, said with its usage; 1 where the announcements cannot be
+/// The program run as `invocation` asks, its command line read by its tree
+/// ([`command_line`]), on the machine whose root is `root` (`/` on a
+/// machine): `open`, every gate opened ([`opening::open`]); or
+/// `serve [--seat=SEAT]`, the service on the kernel's announcements, which
+/// `listen` opens, systemd told it is up on `notify`, the socket it named
+/// (`NOTIFY_SOCKET`). Its exit status: 1 where the announcements cannot be
 /// listened to or the running kernel's release cannot be read, where the
 /// service returned -- it does only where it cannot go on -- or where a
-/// switch refused to open; 0 where every gate opened.
+/// switch refused to open; 0 where every gate opened; the usage status for
+/// an invocation of neither command, which the tree never gives.
 pub fn started<A: Announcements>(
-    words: &[&str],
+    invocation: &Invocation,
     root: &Path,
     listen: impl FnOnce() -> Result<A, kernel::Error>,
     notify: Option<&str>,
@@ -102,19 +104,18 @@ pub fn started<A: Announcements>(
 ) -> u8 {
     let sys = root.join("sys");
     let runtime = root.join(RUNTIME);
-    let seat = match words {
-        ["open"] => return u8::from(!opening::open(&Bus::under(&sys), &runtime, journal)),
-        ["serve"] => None,
-        ["serve", "--seat", seat] => Some(*seat),
-        _ => {
-            journal.say(
-                Priority::Error,
-                &USB_SERVICE_WORDS_REFUSED,
-                "it is run as `atomos-hotplug serve [--seat <seat>]` or `atomos-hotplug open`",
-            );
-            return 2;
-        }
-    };
+    let command = invocation.command();
+    if std::ptr::eq(command, &raw const command_line::OPEN) {
+        return u8::from(!opening::open(&Bus::under(&sys), &runtime, journal));
+    }
+    if !std::ptr::eq(command, &raw const command_line::SERVE) {
+        return command_line::COMMAND_LINE.usage;
+    }
+    // A seat the tree read as text, or none.
+    let seat = invocation
+        .value::<String>(&command_line::SEAT)
+        .ok()
+        .flatten();
     let announcements = match listen() {
         Ok(announcements) => announcements,
         Err(error) => {
@@ -146,7 +147,13 @@ pub fn started<A: Announcements>(
     };
     // Nobody to tell where systemd did not start it.
     let mut ready = || drop(atomos_journal::notify::notify(notify, "READY=1"));
-    serve(&places, seat, &announcements, &mut ready, journal);
+    serve(
+        &places,
+        seat.as_deref(),
+        &announcements,
+        &mut ready,
+        journal,
+    );
     1
 }
 
