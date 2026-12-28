@@ -11,6 +11,15 @@
 //! Q-205); the two it builds no value of -- an ECDSA signature from its
 //! integers, an RSA key as PKCS #1 writes it -- are written by the crate's
 //! one DER writer (`crate::der`), and read back by OpenSSL.
+//!
+//! A [`VerificationKey`] is such a key whose signatures atomos verifies by
+//! a scheme the policy grants ([`SignatureScheme`]): the key another party
+//! dictates -- an ACME account's, a JSON Web Key's, an authenticator's --
+//! named with its scheme, checked on its curve when it is made, and asked
+//! of a signature in either form the standards write one in: the two
+//! integers one after the other, each as long as the curve's order (IEEE
+//! 1363, as JSON Web Signatures and COSE write it), or DER (X9.62, as X.509
+//! and WebAuthn's packed attestation write it), its one encoding alone.
 
 use atomos_openssl::bn::BigNumContext;
 use atomos_openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
@@ -20,6 +29,7 @@ use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::sign::Verifier;
 
+use crate::policy::SignatureScheme;
 use crate::{Refused, der};
 
 /// An elliptic curve a key inside a TPM is on, by the TCG's and NIST's
@@ -67,8 +77,10 @@ impl Curve {
         }
     }
 
-    /// How long each coordinate of a point on it is, in bytes.
-    fn coordinate_length(self) -> usize {
+    /// How long each coordinate of a point on it is, in bytes, and so each
+    /// integer of a signature on it (RFC 7518 section 3.4).
+    #[must_use]
+    pub fn coordinate_length(self) -> usize {
         self.digest_length()
     }
 
@@ -261,6 +273,115 @@ pub fn rsa_fingerprint(modulus: &[u8], exponent: &[u8]) -> [u8; 32] {
         &der::unsigned(modulus),
         &der::unsigned(exponent),
     ]))
+}
+
+/// A public key another party holds, and the scheme the policy verifies
+/// its signatures by: the key a signature's holder dictates, never one
+/// atomos signs with. A scheme is verified only in the places its row
+/// names ([`crate::policy::SignatureScheme::row`]): P-256 for a key inside
+/// a TPM alone (EX-3), which the caller knows and this type cannot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerificationKey {
+    /// The scheme its signatures are verified by.
+    scheme: SignatureScheme,
+    /// Its point's `x`, as long as the curve's coordinates.
+    x: Vec<u8>,
+    /// Its point's `y`, as long as the curve's coordinates.
+    y: Vec<u8>,
+    /// The key as a `SubjectPublicKeyInfo` in DER: what OpenSSL verifies
+    /// with.
+    info: Vec<u8>,
+}
+
+impl VerificationKey {
+    /// The key of `scheme` whose point is (`x`, `y`), big-endian, each as
+    /// long as the curve's coordinates (RFC 7518 section 6.2.1.2, RFC 9053
+    /// section 7.1.1: both write a coordinate at its full length).
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] for a coordinate of another length, or a point that is
+    /// not on the curve.
+    pub fn from_point(scheme: SignatureScheme, x: &[u8], y: &[u8]) -> Result<Self, Refused> {
+        let length = scheme.curve().coordinate_length();
+        if x.len() != length || y.len() != length {
+            return Err(Refused::policy(
+                "a coordinate is not as long as the curve's",
+            ));
+        }
+        let info = ecc_subject_public_key_info(scheme.curve(), x, y)?;
+        Ok(Self {
+            scheme,
+            x: x.to_vec(),
+            y: y.to_vec(),
+            info,
+        })
+    }
+
+    /// The key of `scheme` that `info`, a `SubjectPublicKeyInfo` in DER,
+    /// holds.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where `info` is no key on the scheme's curve.
+    pub fn from_der(scheme: SignatureScheme, info: &[u8]) -> Result<Self, Refused> {
+        let (x, y) = ecc_point(scheme.curve(), info)?;
+        Self::from_point(scheme, &x, &y)
+    }
+
+    /// The scheme its signatures are verified by.
+    #[must_use]
+    pub const fn scheme(&self) -> SignatureScheme {
+        self.scheme
+    }
+
+    /// Its point's `x`, as long as the curve's coordinates.
+    #[must_use]
+    pub fn x(&self) -> &[u8] {
+        &self.x
+    }
+
+    /// Its point's `y`, as long as the curve's coordinates.
+    #[must_use]
+    pub fn y(&self) -> &[u8] {
+        &self.y
+    }
+
+    /// The key as a `SubjectPublicKeyInfo` in DER (RFC 5480).
+    #[must_use]
+    pub fn der(&self) -> &[u8] {
+        &self.info
+    }
+
+    /// Whether `signature` -- the integers `r` and `s`, each as long as the
+    /// curve's order, one after the other (IEEE 1363; RFC 7518 section
+    /// 3.4, RFC 9053 section 2.1) -- is its signature of `message`. A
+    /// signature of another length is none.
+    #[must_use]
+    pub fn verify_fixed(&self, message: &[u8], signature: &[u8]) -> bool {
+        let length = self.scheme.curve().coordinate_length();
+        if signature.len() != 2 * length {
+            return false;
+        }
+        let (r, s) = signature.split_at(length);
+        ecdsa_signature(r, s).is_ok_and(|signature| self.verified(message, &signature))
+    }
+
+    /// Whether `signature`, an `ECDSA-Sig-Value` in DER, is its signature of
+    /// `message`. Only the one DER encoding of its integers is a signature:
+    /// one in another encoding of BER, or with bytes after it, is none --
+    /// what OpenSSL's reader would take besides, [`ecdsa_integers`]
+    /// refuses.
+    #[must_use]
+    pub fn verify_der(&self, message: &[u8], signature: &[u8]) -> bool {
+        ecdsa_integers(signature).is_ok() && self.verified(message, signature)
+    }
+
+    /// Whether `signature`, in DER, is its signature of `message`, by the
+    /// scheme's digest.
+    fn verified(&self, message: &[u8], signature: &[u8]) -> bool {
+        ecdsa_verified(self.scheme.curve(), &self.info, message, signature).unwrap_or(false)
+    }
 }
 
 #[cfg(test)]

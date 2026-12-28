@@ -114,6 +114,16 @@ pub enum Purpose {
     /// The checksums a protocol fixes over the bytes it carries, compared
     /// with the peer's: S3's.
     ProtocolChecksum,
+    /// Signatures another party makes and atomos verifies, outside the
+    /// composite: a JSON Web Signature by a key of one of the policy's
+    /// [`SignatureScheme`]s, each with the places its row names -- ES384,
+    /// and ES256 for a key inside a TPM alone (EX-3). A scheme a party
+    /// dictates beyond them is a row of its own, identitycrypto2's
+    /// (roadmap M6.7, decision 0280).
+    VerifiedSignatures,
+    /// One-time passwords: HOTP and TOTP, a code from a seed a person's
+    /// authenticator and atomos Identity share (roadmap M6.7, decision 0280).
+    OneTimePasswords,
 }
 
 /// Where the code stands against a row.
@@ -204,6 +214,10 @@ pub enum Profile {
     /// [`crate::digest::Checksum`]'s: the digests a protocol fixes over the
     /// bytes it carries, compared with the peer's.
     Checksum,
+    /// [`crate::public_key::VerificationKey`]'s, and [`crate::jose`]'s.
+    Verification(&'static VerificationProfile),
+    /// [`crate::one_time`]'s.
+    OneTime(&'static OneTimeProfile),
 }
 
 /// The packet protection row's algorithm: what [`Profile::QuicPackets`]
@@ -262,6 +276,22 @@ impl Profile {
                     .map(crate::digest::Checksum::word)
                     .collect();
                 format!("{}, as the protocol names each", words.join(", "))
+            }
+            Self::Verification(verification) => {
+                let words: Vec<&str> = verification
+                    .schemes
+                    .iter()
+                    .map(|scheme| scheme.word())
+                    .collect();
+                words.join("; ")
+            }
+            Self::OneTime(one_time) => {
+                let words: Vec<String> = one_time
+                    .digests
+                    .iter()
+                    .map(|digest| format!("HMAC-{}", digest.word()))
+                    .collect();
+                format!("HOTP and TOTP over {}", words.join(" or "))
             }
         }
     }
@@ -322,6 +352,16 @@ impl Profile {
                 packets.link.word()
             )),
             Self::Checksum => Some(CHECKSUM_PARAMETERS.to_owned()),
+            Self::Verification(verification) => Some(format!(
+                "verification alone, by the scheme the key names, of {} schemes, each a row of \
+                 its own with the places it is verified in",
+                verification.schemes.len()
+            )),
+            Self::OneTime(one_time) => Some(format!(
+                "a seed made as long as its digest, one given at least 128 bits, sealed before it \
+                 is stored; {} to {} digits; a {}-second step; at most {} step either side of the present; a step taken once",
+                one_time.fewest_digits, one_time.most_digits, one_time.step, one_time.window
+            )),
             Self::Digest(_) | Self::Randomness => None,
         }
     }
@@ -691,6 +731,158 @@ pub const QUIC_PACKETS: QuicPacketProfile = QuicPacketProfile {
     link: crate::quic::Suite::Aes256GcmSha384,
 };
 
+/// A signature scheme atomos verifies a signature another party makes with,
+/// outside the composite: each one row of [`SignatureScheme::row`], with
+/// the places it is verified in and the standing exception it is, where one
+/// dictates it. A scheme that has no variant here cannot be named, so no
+/// key, no JSON Web Signature and no caller verifies by it; a scheme is
+/// added as a variant and its row, both by the policy's change
+/// (identitycrypto2 adds those a peer of atomos Identity dictates, evening
+/// item 15.8 Q2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SignatureScheme {
+    /// ECDSA on P-384 over SHA-384 (FIPS 186-5): the policy's one classical
+    /// curve.
+    EcdsaP384Sha384,
+    /// ECDSA on P-256 over SHA-256 (FIPS 186-5): what a key inside a TPM
+    /// signs with (EX-3).
+    EcdsaP256Sha256,
+}
+
+impl SignatureScheme {
+    /// Every scheme, the policy's own curve first.
+    pub const ALL: [Self; 2] = [Self::EcdsaP384Sha384, Self::EcdsaP256Sha256];
+
+    /// Its name, as a row says it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::EcdsaP384Sha384 => "ECDSA P-384 with SHA-384",
+            Self::EcdsaP256Sha256 => "ECDSA P-256 with SHA-256",
+        }
+    }
+
+    /// The curve its key is on.
+    #[must_use]
+    pub const fn curve(self) -> crate::public_key::Curve {
+        match self {
+            Self::EcdsaP384Sha384 => crate::public_key::Curve::P384,
+            Self::EcdsaP256Sha256 => crate::public_key::Curve::P256,
+        }
+    }
+
+    /// The digest the message is signed over.
+    #[must_use]
+    pub const fn digest(self) -> Digest {
+        match self {
+            Self::EcdsaP384Sha384 => Digest::Sha384,
+            Self::EcdsaP256Sha256 => Digest::Sha256,
+        }
+    }
+
+    /// Whether a key of it is verified in a place `under`, the standing
+    /// exception the place has, if any: a scheme of no exception
+    /// everywhere, one of an exception only where that exception holds.
+    #[must_use]
+    pub fn granted(self, under: Option<Exception>) -> bool {
+        self.row()
+            .exception
+            .is_none_or(|exception| under == Some(exception))
+    }
+
+    /// Its row.
+    #[must_use]
+    pub fn row(self) -> &'static SchemeRow {
+        &SIGNATURE_SCHEMES[self as usize]
+    }
+}
+
+/// One signature scheme's row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SchemeRow {
+    /// The scheme.
+    pub scheme: SignatureScheme,
+    /// Where atomos verifies a signature by it.
+    pub places: &'static str,
+    /// The documents it follows.
+    pub sources: &'static [&'static str],
+    /// The standing exception it is, where a constraint outside atomos
+    /// dictates it.
+    pub exception: Option<Exception>,
+}
+
+/// The signature schemes, in [`SignatureScheme::ALL`]'s order.
+const SIGNATURE_SCHEMES: [SchemeRow; 2] = [
+    SchemeRow {
+        scheme: SignatureScheme::EcdsaP384Sha384,
+        places: "a JSON Web Signature of ES384 (RFC 7518 section 3.4): an ACME request of an \
+                 account key on P-384",
+        sources: &["FIPS 186-5", "RFC 7518", "decision 0074"],
+        exception: None,
+    },
+    SchemeRow {
+        scheme: SignatureScheme::EcdsaP256Sha256,
+        places: "a key inside a TPM, which signs with what the TPM offers: a JSON Web Signature \
+                 of ES256 (RFC 7518 section 3.4), an ACME request of a device's account key; and \
+                 an ACME account key of ES256 from any client, which RFC 8555 lets a client make \
+                 and decision 0385 accepts. Another party's P-256 key is no row's until \
+                 identitycrypto2's",
+        sources: &[
+            "FIPS 186-5",
+            "RFC 7518",
+            "TCG PC Client Platform TPM Profile",
+        ],
+        exception: Some(Exception::Ex3),
+    },
+];
+
+/// How atomos verifies a signature another party makes: by a scheme of the
+/// policy's, the one the key names, and no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VerificationProfile {
+    /// The schemes, each its own row.
+    pub schemes: &'static [SignatureScheme],
+}
+
+/// The schemes atomos verifies by: every [`SignatureScheme`].
+pub const VERIFICATION: VerificationProfile = VerificationProfile {
+    schemes: &SignatureScheme::ALL,
+};
+
+/// How atomos computes and checks a one-time password: HOTP (RFC 4226),
+/// and TOTP (RFC 6238) over it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OneTimeProfile {
+    /// The digests HMAC runs over, the first a new seed's.
+    pub digests: &'static [Digest],
+    /// The fewest digits a code has.
+    pub fewest_digits: u32,
+    /// The most digits a code has.
+    pub most_digits: u32,
+    /// A time step, in seconds.
+    pub step: u64,
+    /// How many steps before or after the present a code is still taken
+    /// from, at the most.
+    pub window: u64,
+}
+
+/// One-time passwords (RFC 6238 section 1.2, which names HMAC-SHA-256 and
+/// HMAC-SHA-512 beside HMAC-SHA-1): over HMAC-SHA-256 first, a seed as
+/// long as the digest (RFC 4226 section 4 asks for 128 bits at the least,
+/// and recommends 160); six digits at the fewest (RFC 4226 section 5.3),
+/// eight at the most (RFC 6238's vectors); the 30-second step RFC 6238
+/// section 5.2 recommends, and at most one step either side of it for a
+/// clock's drift and the time a code takes to be typed and sent. HMAC-SHA-1,
+/// which most authenticator apps compute, is no digest here: evening item
+/// 15.8 Q2's (identitycrypto2).
+pub const ONE_TIME: OneTimeProfile = OneTimeProfile {
+    digests: &[Digest::Sha256, Digest::Sha512],
+    fewest_digits: 6,
+    most_digits: 8,
+    step: 30,
+    window: 1,
+};
+
 /// A standing exception: a constraint outside atomos dictates the algorithm
 /// for every machine alike, and the exception ends when the constraint does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -774,7 +966,7 @@ impl Exception {
 
 impl Purpose {
     /// Every purpose, in the standard's order.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 37] = [
         Self::Signature,
         Self::KeyWrapping,
         Self::TlsServerKeyAgreement,
@@ -810,6 +1002,8 @@ impl Purpose {
         Self::LinkKeyAgreement,
         Self::QuicPacketProtection,
         Self::ProtocolChecksum,
+        Self::VerifiedSignatures,
+        Self::OneTimePasswords,
     ];
 
     /// Its row.
@@ -821,7 +1015,7 @@ impl Purpose {
 
 /// The standard, purpose by purpose (section 3.1), in [`Purpose::ALL`]'s
 /// order.
-const PURPOSES: [Row; 35] = [
+const PURPOSES: [Row; 37] = [
     Row {
         purpose: Purpose::Signature,
         primary: "COMPSIG-MLDSA87-ECDSA-P384-SHA512, both components required",
@@ -1281,6 +1475,24 @@ const PURPOSES: [Row; 35] = [
         sources: &["RFC 1321", "RFC 1864", "FIPS 180-4", "S3 API Reference"],
         exception: Some(Exception::Ex5),
         status: Status::Held(Profile::Checksum),
+    },
+    Row {
+        purpose: Purpose::VerifiedSignatures,
+        primary: "ECDSA P-384 with SHA-384; ECDSA P-256 with SHA-256",
+        parameters: "verification alone, by the scheme the key names, of 2 schemes, each a row of \
+                     its own with the places it is verified in",
+        sources: &["FIPS 186-5", "RFC 7515", "RFC 7518", "decision 0280"],
+        exception: None,
+        status: Status::Held(Profile::Verification(&VERIFICATION)),
+    },
+    Row {
+        purpose: Purpose::OneTimePasswords,
+        primary: "HOTP and TOTP over HMAC-SHA-256 or HMAC-SHA-512",
+        parameters: "a seed made as long as its digest, one given at least 128 bits, sealed \
+                     before it is stored; 6 to 8 digits; a 30-second step; at most 1 step either side of the present; a step taken once",
+        sources: &["RFC 4226", "RFC 6238", "DDS-902"],
+        exception: None,
+        status: Status::Held(Profile::OneTime(&ONE_TIME)),
     },
 ];
 
