@@ -34,14 +34,13 @@ use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
     Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
 };
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_DAMAGE_CHECK,
     COMPOSITOR_DAMAGE_DIFFERS, COMPOSITOR_DIAGNOSIS, COMPOSITOR_FRAME_ATTRIBUTION,
-    COMPOSITOR_FRAME_DROPPED, COMPOSITOR_FRAME_RECORDS, COMPOSITOR_KIOSK_FIRST_FRAME,
-    COMPOSITOR_LOGIND_ANSWERED_AGAIN, COMPOSITOR_LOGIND_UNANSWERED, COMPOSITOR_SESSION_AWAY,
-    COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_LEFT_UNSAID, COMPOSITOR_SWITCH_NOT_DONE,
-    COMPOSITOR_SWITCH_NOT_MADE, INPUT_DEVICE_TAKEN,
+    COMPOSITOR_FRAME_DROPPED, COMPOSITOR_KIOSK_FIRST_FRAME, COMPOSITOR_LOGIND_ANSWERED_AGAIN,
+    COMPOSITOR_LOGIND_UNANSWERED, COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
+    COMPOSITOR_SWITCH_LEFT_UNSAID, COMPOSITOR_SWITCH_NOT_DONE, COMPOSITOR_SWITCH_NOT_MADE,
+    INPUT_DEVICE_TAKEN,
 };
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
 use atomos_journal::{Priority, Said};
@@ -840,13 +839,6 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
     );
 }
 
-/// Whether `message` is the one the debug detail's frame records are said
-/// as: the diagnosis of clients' ends and of each frame beside them is
-/// said as messages of its own.
-fn a_record(message: &Message) -> bool {
-    message.name == COMPOSITOR_FRAME_RECORDS.name
-}
-
 /// What the session says as its debug detail is switched on: the
 /// attribution of frames, which comes with it, and the records.
 fn detail_switched_on() -> [Said; 2] {
@@ -881,30 +873,19 @@ fn detail_switched_off() -> [Said; 2] {
     ]
 }
 
-/// The frame records the session said since it was last asked, read by
-/// the fluidity harness's own reader (FL-15): one list a line said.
+/// The frame records the session kept to say at debug since it was last
+/// asked, read by the fluidity harness's own reader (FL-15): one list an
+/// entry's field.
 fn records_said<S: Screen>(
     world: &mut World<S>,
 ) -> Vec<Vec<atomos_compositor_interface::frame_record::Record>> {
     world
         .session
-        .take_said()
-        .into_iter()
-        .filter(|(priority, message, _)| *priority == Priority::Debug && a_record(message))
-        .map(|(_, _, line)| {
-            atomos_compositor_interface::frame_record::read(&line).expect("FL-15's records")
+        .take_frame_records()
+        .iter()
+        .map(|lines| {
+            atomos_compositor_interface::frame_record::read(lines).expect("FL-15's records")
         })
-        .collect()
-}
-
-/// What the session said since it was last asked, but the diagnosis its
-/// debug detail says beside the frame records.
-fn said_but_the_diagnosis<S: Screen>(world: &mut World<S>) -> Vec<Said> {
-    world
-        .session
-        .take_said()
-        .into_iter()
-        .filter(|(priority, message, _)| *priority != Priority::Debug || a_record(message))
         .collect()
 }
 
@@ -1084,6 +1065,9 @@ fn switched_on_each_frame_is_said_as_it_was_aimed_drawn_committed_and_shown() {
     // Off, as the compositor starts: nothing is recorded or said.
     assert!(!world.session.is_debug_detailed());
     assert_eq!(records_said(&mut world), Vec::<Vec<_>>::new());
+    // What it said of those frames at its normal detail -- their flips
+    // overdue on the test's clock -- is not this test's.
+    let _ = world.session.take_said();
     world.session.set_debug_detail(true);
     assert_eq!(world.session.take_said(), detail_switched_on());
     // Two frames, each drawn at once and flipped: the first as it was
@@ -1114,10 +1098,11 @@ fn switched_on_each_frame_is_said_as_it_was_aimed_drawn_committed_and_shown() {
     // one line, before the notice.
     assert_eq!(records_said(&mut world), Vec::<Vec<_>>::new());
     world.session.set_debug_detail(false);
-    let said = said_but_the_diagnosis(&mut world);
-    assert_eq!(said[1..], detail_switched_off(), "{said:?}");
-    let records =
-        atomos_compositor_interface::frame_record::read(&said[0].2).expect("FL-15's records");
+    let said = world.session.take_said();
+    assert_eq!(said, detail_switched_off(), "{said:?}");
+    let [records] = records_said(&mut world)
+        .try_into()
+        .unwrap_or_else(|said| panic!("one entry: {said:?}"));
     let [on_time, late] = records.as_slice() else {
         panic!("{records:?}")
     };

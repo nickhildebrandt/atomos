@@ -270,14 +270,9 @@ fn said_of(outcome: &Outcome, journal: &mut dyn Journal) {
         journal.say(Priority::Error, &SECRET_SERVICE_CHANGE_UNDONE, failed);
     }
     for audit in &outcome.said {
-        let fields: Vec<(FieldName, &str)> = audit
-            .fields
-            .iter()
-            .map(|(name, value)| (name.clone(), value.as_str()))
-            .collect();
         journal.record(
             &Entry::new(Priority::Info, audit.message, &audit.text)
-                .with(&fields)
+                .with(&audit.fields)
                 .audited(),
         );
     }
