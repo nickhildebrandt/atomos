@@ -448,7 +448,8 @@ fn kernel_s_word(path: &str) -> Result<String, String> {
 /// This boot's journal, read whole by the `journalctl` at `journalctl` once
 /// journald has stored every line it was given before.
 fn journal(journalctl: &str) -> Result<String, String> {
-    crate::journal::synced(journalctl, crate::answer::PATIENCE)?;
+    let unsaid = |unread: crate::answer::Answer| unread.detail().to_owned();
+    crate::journal::synced(journalctl, crate::answer::PATIENCE).map_err(unsaid)?;
     crate::journal::printed_whole(
         &[
             journalctl,
@@ -460,6 +461,7 @@ fn journal(journalctl: &str) -> Result<String, String> {
         ],
         crate::answer::PATIENCE,
     )
+    .map_err(unsaid)
 }
 
 /// The unit the process of `refusal` is in, by the one reader of its

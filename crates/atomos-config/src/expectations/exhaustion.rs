@@ -48,8 +48,8 @@ use atomos_journal::room::{FILLED_MOST, FILLED_SHARE};
 
 use super::layers::{ENDING, MEASURED, bash, judged, none_killed, on_every_end};
 use super::{
-    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in,
-    dropped_in_sections, reading,
+    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Outcome, Section, Takes,
+    dropped_in, dropped_in_sections, reading,
 };
 use crate::accounts;
 use crate::layers::{BASE, WORKLOAD};
@@ -309,7 +309,9 @@ fn sized_for(most: u32) -> String {
 /// base, what the attackers wrote that does not compress, and a fork bomb's
 /// every shell, took the machine's memory whole, and the kernel's
 /// out-of-memory killer took the base's services and the test's daemon with
-/// it (the breaking runs of 2026-12-21 and 2026-12-23).
+/// it (the breaking runs of 2026-12-21 and 2026-12-23). The attack's
+/// script meets another answer: it ends, judging the workload's bounds
+/// never met.
 fn placed_in_the_base_held() -> Breaker {
     dropped_in(
         ATTACKERS,
@@ -1142,6 +1144,7 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
         breaker: Breaker::Commands {
             breaks: broken(&journal),
             mends: format!("systemctl restart {}", reserve_unit(name)),
+            outcome: Outcome::Otherwise,
         },
         id: "exhaustion:disk_fill".to_owned(),
         level: Level::Three,

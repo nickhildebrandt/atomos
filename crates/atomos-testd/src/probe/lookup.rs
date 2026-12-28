@@ -186,29 +186,69 @@ pub(super) fn resolved(
     let argv = [
         "ip", "netns", "exec", namespace, "dig", "+time=2", "+tries=2", "+dnssec", &at, name, "A",
     ];
-    let said = match output_within(&argv, PATIENCE) {
-        Ok(ran) => ran.printed,
-        Err(why) => return Answer::Failed(why),
-    };
-    let Some(answer) = dug(&said) else {
-        return Answer::Failed(format!(
-            "the resolver at {resolver} did not answer from {network}: {}",
-            said.lines()
-                .find(|line| line.starts_with(";;"))
-                .unwrap_or("nothing came back")
-        ));
-    };
-    judged(
-        (name, &resolver.to_string(), network),
-        (address, dnssec, should),
-        &answer,
-    )
+    match output_within(&argv, PATIENCE) {
+        Ok(ran) => told(
+            &ran.printed,
+            (name, &resolver.to_string(), network),
+            (address, dnssec, should),
+        ),
+        Err(why) => why.into(),
+    }
+}
+
+/// The answer [`resolved`] gives from what `dig` printed: the resolver's
+/// answer judged ([`judged`]) where it gave one, and otherwise why none
+/// came ([`undug`]).
+fn told(
+    said: &str,
+    (name, resolver, network): (&str, &str, &str),
+    held: (Option<&str>, bool, bool),
+) -> Answer {
+    match dug(said) {
+        Some(answer) => judged((name, resolver, network), held, &answer),
+        None => undug(said, resolver, network),
+    }
+}
+
+/// The answer where `dig` said no resolver answered -- no header, so no
+/// status -- as the last error it reported of the resolver at `resolver`
+/// says: refused where the resolver's host turned the question away (`;;
+/// communications error to ...: connection refused`, or `host unreachable`
+/// or `network unreachable`, an ICMP error), and no answer where its tries
+/// timed out (`timed out`, or `no servers could be reached` with no error
+/// beside). Any other error it said is another answer.
+fn undug(said: &str, resolver: &str, network: &str) -> Answer {
+    let why = format!(
+        "the resolver at {resolver} did not answer from {network}: {}",
+        said.lines()
+            .find(|line| line.starts_with(";;"))
+            .unwrap_or("nothing came back")
+    );
+    let last = said.lines().rev().find_map(|line| {
+        let error = line.strip_prefix(";; communications error to ")?;
+        Some(error.rsplit_once(": ")?.1.trim())
+    });
+    match last {
+        Some("connection refused" | "host unreachable" | "network unreachable") => {
+            Answer::Refused(why)
+        }
+        Some("timed out") => Answer::Silent(why),
+        None if said
+            .lines()
+            .any(|line| line.trim() == ";; no servers could be reached") =>
+        {
+            Answer::Silent(why)
+        }
+        _ => Answer::Failed(why),
+    }
 }
 
 /// The answer to whether `name` is answered at `resolver` from `network`
 /// with an address -- `address` among them, and authenticated where
 /// `dnssec` -- as it `should` or should not, the resolver having answered
-/// `answer`: what was asked for and what came beside why.
+/// `answer`: what was asked for and what came beside why. A resolver that
+/// answered `REFUSED` turned the question away; any other status is an
+/// answer.
 fn judged(
     (name, resolver, network): (&str, &str, &str),
     (address, dnssec, should): (Option<&str>, bool, bool),
@@ -234,6 +274,10 @@ fn judged(
         } else {
             given
         })),
+        // The resolver turned the question away, rather than answering it.
+        (true, false) if answer.status == "REFUSED" => Answer::Refused(format!(
+            "{name} is refused at {resolver} from {network}: the resolver answered {given}"
+        )),
         (true, false) => Answer::compared(
             false,
             format!(
@@ -256,7 +300,7 @@ fn judged(
 mod tests {
     use std::net::Ipv4Addr;
 
-    use super::{Dug, dug, judged};
+    use super::{Dug, dug, judged, told, undug};
     use crate::answer::{Answer, value};
 
     #[test]
@@ -328,6 +372,84 @@ mod tests {
                 "shop.example is answered with 192.0.2.1 at 10.0.0.53 from lan".to_owned(),
                 "no address".to_owned(),
                 "192.0.2.1".to_owned()
+            )
+        );
+        // A resolver that turned the question away refused it; where the
+        // name is not to resolve, that holds.
+        let refused = dug("REFUSED", false, &[]);
+        assert_eq!(
+            judged(at, (Some("192.0.2.1"), false, true), &refused),
+            Answer::Refused(
+                "shop.example is refused at 10.0.0.53 from lan: the resolver answered REFUSED \
+                 and no address"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            judged(at, (None, false, false), &refused),
+            Answer::Ok(value("REFUSED and no address"))
+        );
+    }
+
+    #[test]
+    fn a_resolver_dig_heard_nothing_from_is_silent_and_one_that_turned_it_away_refused() {
+        // Requirement: a question nobody answered is told from one turned
+        // away and from one answered otherwise (M3.226). Technique:
+        // partition of what dig 9.20 prints with no header: its tries timed
+        // out; the resolver's host refused, or an ICMP error came; another
+        // error; nothing at all. Oracle: dig's own words, as it printed them
+        // asked of a closed port and of an address nobody answers at.
+        let timed_out = ";; communications error to 192.168.10.1#53: timed out\n\
+            ;; communications error to 192.168.10.1#53: timed out\n\n\
+            ; <<>> DiG 9.20.30 <<>> +time=2 +tries=2 +dnssec @192.168.10.1 wiki.example.org A\n\
+            ; (1 server found)\n;; global options: +cmd\n;; no servers could be reached\n";
+        assert_eq!(dug(timed_out), None);
+        assert_eq!(
+            told(
+                timed_out,
+                ("wiki.example.org", "192.168.10.1", "lan"),
+                (Some("198.19.0.2"), true, true)
+            ),
+            Answer::Silent(
+                "the resolver at 192.168.10.1 did not answer from lan: ;; communications error \
+                 to 192.168.10.1#53: timed out"
+                    .to_owned()
+            )
+        );
+        let unreached = ";; no servers could be reached\n";
+        assert!(matches!(
+            undug(unreached, "192.168.10.1", "lan"),
+            Answer::Silent(_)
+        ));
+        for complaint in [
+            "connection refused",
+            "host unreachable",
+            "network unreachable",
+        ] {
+            // The last try's error is the one that stands.
+            let said = format!(
+                ";; communications error to 192.168.10.1#53: timed out\n\
+                 ;; communications error to 192.168.10.1#53: {complaint}\n\
+                 ;; no servers could be reached\n"
+            );
+            assert!(
+                matches!(undug(&said, "192.168.10.1", "lan"), Answer::Refused(_)),
+                "{complaint}"
+            );
+        }
+        assert!(matches!(
+            undug(
+                ";; communications error to 192.168.10.1#53: end of file\n",
+                "192.168.10.1",
+                "lan"
+            ),
+            Answer::Failed(_)
+        ));
+        assert_eq!(
+            undug("", "192.168.10.1", "lan"),
+            Answer::Failed(
+                "the resolver at 192.168.10.1 did not answer from lan: nothing came back"
+                    .to_owned()
             )
         );
     }
