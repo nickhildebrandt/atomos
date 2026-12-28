@@ -2296,6 +2296,23 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             },
             log,
         ),
+        // The models built with the jobserver the run handed on, into
+        // their own directory below the root, or below the candidate's
+        // home in a run under a candidate, as the replay's are.
+        Work::Loom => crate::loom::run(
+            &crate::replay::Setting {
+                root: root.to_owned(),
+                build: crate::candidate::builds(
+                    root,
+                    std::env::var_os(crate::candidate::BUILD_BASE).as_deref(),
+                )
+                .join(crate::plan::LOOM_BUILD),
+                environment: Vec::new(),
+                jobserver: None,
+                stop: unset(),
+            },
+            log,
+        ),
         // The list judged against the base the run was given, or Git's.
         Work::Obsolete => crate::obsolete::run(root, log, base),
         // The flakes stage's rounds, in the scope the run started it in.

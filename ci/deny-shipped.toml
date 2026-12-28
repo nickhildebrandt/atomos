@@ -26,8 +26,14 @@ multiple-versions = "allow"
 # build and the tests use it. The wrapper ends with tss-esapi, which atomos's
 # own TPM commands replace (roadmap M3.309); a second crate, a member or
 # a foreign one, that brings regex into a shipped program is refused.
+#
+# loom, the model checker of interleavings, in no shipped program and
+# beneath no crate (decision 0435): a development dependency under
+# `cfg(loom)` of the crates whose tests model a lock-free protocol, built by
+# the loom jobs alone.
 deny = [
     { crate = "regex", wrappers = ["tss-esapi"], reason = "the regex crate is the development tools', never a shipped program's: only tss-esapi brings it in, until M3.309 takes tss-esapi out (decision 0437)" },
+    { crate = "loom", reason = "loom is the loom models' development dependency under cfg(loom) alone, never a shipped program's (decision 0435)" },
 ]
 
 # clap without its colour (decision 0156): atomos-output's NO_COLOR and
