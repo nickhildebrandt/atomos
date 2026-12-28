@@ -2,7 +2,9 @@
 
 //! A link between sites, claimed on each of its ends (round 15, Q-274).
 //!
-//! Asked of the kernel with `wg`, as an access is: the link's tunnel answers
+//! Asked of the kernel by the daemon over WireGuard's generic family, as an
+//! access is -- no product image carries `wg` (the prober's alone, the test
+//! world's device): the link's tunnel answers
 //! on its port, holds a key -- which only the keyring can have given
 //! NetworkManager -- lets the other end in from the other site's networks
 //! and from nowhere else, and routes the other end through the tunnel --
@@ -16,21 +18,9 @@
 //! once for both ends: the port it answers on of its `port`, the other end
 //! let in and routed to of where `between` names it, the rest of its name.
 
-use super::wireguard::{again, wg};
-use super::{Breaker, Check, Expectation, Level, Origin, quoted, unreachable};
+use super::{Breaker, Check, Expectation, Level, Origin, unreachable};
 use crate::project::LinkEnd;
 use crate::schema::Config;
-
-/// What a link's other end lets in: the networks it provides, each a range
-/// `wg` prints among the allowed addresses of the peer `$1`, on the tunnel
-/// `$0`.
-const ALLOWED: &str =
-    "line=$(wg show \"$0\" allowed-ips | awk -v k=\"$1\" '$1 == k { $1 = \"\"; print }')
-shift
-[ -n \"$line\" ] || exit 1
-for range in \"$@\"; do
-  case \" $line \" in *\" $range \"*) ;; *) exit 1 ;; esac
-done";
 
 /// The claims of each link between sites this machine is an end of.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -74,55 +64,41 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             check,
             breaker,
         };
-    let mut allowed = vec![
-        "sh".to_owned(),
-        "-c".to_owned(),
-        ALLOWED.to_owned(),
-        device.to_owned(),
-        key.clone(),
-    ];
-    allowed.extend(link.peer.carries.iter().cloned());
     vec![
         claim(
             "listens",
             &ported,
             Level::Three,
-            Check::CommandOutputContains {
-                argv: wg(device, "listen-port"),
-                needle: format!("{}\n", link.port),
+            // Another port for a moment, and the one it was.
+            Check::WireguardListens {
+                device: device.to_owned(),
+                port: link.port,
+                another: other,
             },
-            Breaker::Commands {
-                breaks: format!("wg set {} listen-port {other}", quoted(device)),
-                mends: format!("wg set {} listen-port {}", quoted(device), link.port),
-            },
+            Breaker::OfItsKind,
         ),
         claim(
             "keyed",
             &origin,
             Level::Three,
-            // A key as `wg` prints one: the vault's, handed over by the
-            // keyring.
-            Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!("wg show '{device}' public-key | grep -qxE '[A-Za-z0-9+/]{{43}}='"),
-                ],
+            // A key: the vault's, handed over by the keyring.
+            Check::WireguardKeyed {
+                device: device.to_owned(),
             },
-            Breaker::Commands {
-                breaks: format!("wg set {} private-key /dev/null", quoted(device)),
-                mends: again(device),
-            },
+            Breaker::OfItsKind,
         ),
         claim(
             "peer",
             &between,
             Level::Two,
-            Check::CommandSucceeds { argv: allowed },
-            Breaker::Commands {
-                breaks: format!("wg set {} peer {} remove", quoted(device), quoted(&key)),
-                mends: again(device),
+            // The other end, from each network the other site provides.
+            Check::WireguardPeer {
+                device: device.to_owned(),
+                key: Some(key),
+                exactly: false,
+                allowed: link.peer.carries.clone(),
             },
+            Breaker::OfItsKind,
         ),
         claim(
             "routed",

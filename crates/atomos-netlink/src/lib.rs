@@ -25,6 +25,9 @@
 //!   [`nl80211`]'s subset -- a radio's interface types, combinations and
 //!   protections, its interfaces and the regulatory domain.
 //! - [`nftables`]: the tables `nf_tables` holds, read only.
+//! - [`wireguard`]: a WireGuard device's keys, port and peers, its dump
+//!   made whole of its parts, and the settings that change it, split
+//!   into requests within netlink's bounds.
 //! - [`attributes`]: netlink's attributes, read and written for the
 //!   families whose messages are atomos's own.
 //!
@@ -86,6 +89,7 @@ pub mod generic;
 pub mod nftables;
 pub mod nl80211;
 pub mod route;
+pub mod wireguard;
 
 use std::{fmt, io};
 
@@ -101,8 +105,9 @@ pub use netlink_packet_core::{NetlinkDeserializable, NetlinkSerializable};
 // The flag a request for every object of a kind is framed with, so that a
 // caller asks a dump of this crate and of no other reader of netlink's
 // (C-FORMATS-1).
-// The flag a request for every object of a kind carries, a dump's.
-pub use netlink_packet_core::NLM_F_DUMP;
+// The flag a request for every object of a kind carries, a dump's; and the
+// flag a request carries that is to be acknowledged, a setting's.
+pub use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
 // The route family's messages, which `route` reads into its objects and a
 // caller asks the kernel in, are `netlink-packet-route`'s (decision 0121).
 pub use netlink_packet_route::RouteNetlinkMessage;
@@ -321,10 +326,29 @@ impl Requests {
 }
 
 /// A request, framed: what is sent, and the number its answer carries.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Its bytes are wiped when it goes, and its `Debug` says their length
+/// alone, as a request may carry a secret (a WireGuard key; decision
+/// 0156).
+#[derive(Clone, PartialEq, Eq)]
 pub struct Request {
     sequence: u32,
     bytes: Vec<u8>,
+}
+
+impl Drop for Request {
+    fn drop(&mut self) {
+        atomos_secret::Zeroize::zeroize(&mut self.bytes);
+    }
+}
+
+impl fmt::Debug for Request {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Request")
+            .field("sequence", &self.sequence)
+            .field("bytes", &self.bytes.len())
+            .finish()
+    }
 }
 
 impl Request {

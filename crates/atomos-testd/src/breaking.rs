@@ -78,6 +78,9 @@ enum Declared {
 enum Module {
     /// A script that breaks it, and one that mends it.
     Commands { breaks: String, mends: String },
+    /// The peer of `key` taken away from the `WireGuard` device `device`, and
+    /// put back as the kernel held it.
+    WireguardPeer { device: String, key: String },
     /// Units stopped and held so, the module's script run once they are
     /// stopped and its script run before they are started again, where it
     /// has one.
@@ -89,6 +92,7 @@ enum Module {
 }
 
 /// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>`,
+/// `<id>\twireguard-peer-removed\t<device>\t<key>`,
 /// `<id>\tstopped\t<units>\t<breaks>\t<mends>` -- `stopped-alone` where
 /// the units that require them are left running, `stopped-by-script`
 /// where the script that breaks stops them; the units a space apart, at
@@ -105,7 +109,16 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
                     Some((id.clone(), Declared::Unbreakable(why.clone())))
                 }
                 [id, kind, fields @ ..] => {
-                    let (module, takes) = if kind == "commands" {
+                    let (module, takes) = if kind == "wireguard-peer-removed" {
+                        let [device, key, takes @ ..] = fields else {
+                            return None;
+                        };
+                        let module = Module::WireguardPeer {
+                            device: device.clone(),
+                            key: key.clone(),
+                        };
+                        (module, takes)
+                    } else if kind == "commands" {
                         let [breaks, mends, takes @ ..] = fields else {
                             return None;
                         };
@@ -189,6 +202,8 @@ enum Undo {
     /// Units held stopped, released and started again -- after the script
     /// that mends the rest, where there is one.
     Release { held: Held, mends: Option<String> },
+    /// What a `WireGuard` device was taken, put back as the kernel held it.
+    Wireguard(crate::wireguard::Taken),
 }
 
 impl Undo {
@@ -258,6 +273,7 @@ impl Undo {
                 )
             }),
             Self::Run(script) => run(&script),
+            Self::Wireguard(taken) => taken.put_back(),
             Self::Release { held, mends } => {
                 let mended = mends.as_deref().map_or(Ok(()), run);
                 let released = held.released(units);
@@ -374,6 +390,9 @@ enum ByItsKind {
     /// another: the prober's kinds, which a firewall and the kernel's tables
     /// decide.
     Scripted { breaks: String, mends: String },
+    /// A `WireGuard` device's port moved, its key or a peer taken away
+    /// ([`crate::wireguard::broken`]).
+    Wireguard { kind: String, fields: Vec<String> },
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
@@ -415,6 +434,12 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             )
         }
         ("keymap", [_]) => ByItsKind::Keymap,
+        (kind @ ("wireguard-listens" | "wireguard-keyed" | "wireguard-peer"), _) => {
+            ByItsKind::Wireguard {
+                kind: kind.to_owned(),
+                fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+            }
+        }
         ("machine-id-kept", []) => ByItsKind::Replaced(
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
@@ -511,6 +536,12 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
         ByItsKind::Keymap => keymap_broken(Path::new(answer::CONSOLE_SETUP), KEYMAP_BROKEN),
         ByItsKind::Scripted { breaks, mends } => scripted(&breaks, mends),
+        ByItsKind::Wireguard { kind, fields } => {
+            let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
+            crate::wireguard::broken(&kind, &fields)
+                .unwrap_or_else(|| Err(format!("no breaker for a {kind} claim")))
+                .map(Undo::Wireguard)
+        }
     }
 }
 
@@ -885,6 +916,9 @@ impl<'a> OneByOne<'a> {
 fn by_its_module(module: &Module, units: held::Units<'_>) -> Result<Undo, String> {
     match module {
         Module::Commands { breaks, mends } => scripted(breaks, mends.clone()),
+        Module::WireguardPeer { device, key } => {
+            crate::wireguard::peer_removed(device, key).map(Undo::Wireguard)
+        }
         Module::Stopped {
             stopped,
             breaks,
@@ -1095,8 +1129,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        BROKEN, Broken, ByItsKind, Declared, Module, OneByOne, Patience, Undo, broken, by_its_kind,
-        declared, keymap_broken, run_over,
+        BROKEN, Broken, ByItsKind, Declared, Module, OneByOne, Patience, Undo, applied, broken,
+        by_its_kind, declared, keymap_broken, mend, run_over,
     };
     use crate::answer::{self, Answer};
     use crate::claim::Claim;
@@ -1373,8 +1407,21 @@ mod tests {
              a:c\tstopped\t \tx\t\n\
              a:d\tcommands\tonly a break\n\
              a:e\tstopped\ta.service\tx\n\
+             wireguard:joined/vpn/camera\twireguard-peer-removed\tvpn\tAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\
+             wireguard:joined/vpn/phone\twireguard-peer-removed\tvpn\n\
              not a line the build writes\n",
         );
+        // A device's joining is broken by its peer taken away: the device
+        // first, the peer's key after it; a line without the key is none
+        // the build writes.
+        assert_eq!(
+            read["wireguard:joined/vpn/camera"],
+            module(Module::WireguardPeer {
+                device: "vpn".to_owned(),
+                key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned(),
+            })
+        );
+        assert!(!read.contains_key("wireguard:joined/vpn/phone"), "{read:?}");
         // Its breaking takes this server's voter.
         assert_eq!(
             read["k3s:running"],
@@ -1441,7 +1488,7 @@ mod tests {
             "{read:?}"
         );
         assert!(!read.contains_key("k3s:ready"), "{read:?}");
-        assert_eq!(read.len(), 6);
+        assert_eq!(read.len(), 7);
     }
 
     #[test]
@@ -1712,6 +1759,48 @@ mod tests {
             .broke(std::slice::from_ref(&held), &held.id)
             .expect_err("refused");
         assert!(why.starts_with("it could not be broken: "), "{why}");
+    }
+
+    /// Verifies: REQ-TEST-875. Technique: partition. Oracle: specification.
+    /// A kind of WireGuard's, and a module's peer taken away, are broken by
+    /// the daemon's own reader of the kernel, and what it took is put back
+    /// by it: a claim whose fields say no device, a peer of no key, and a
+    /// device the kernel has not, each said as that reader says it; a kind
+    /// none of WireGuard's is none of its breakers'.
+    #[test]
+    fn a_wireguard_claim_and_a_module_s_peer_are_broken_by_the_daemon_s_own_reader() {
+        let manager = Manager::forgetting();
+        let keyed = claim("wireguard-keyed", &[]);
+        let mut one_by_one = OneByOne::new("", manager.machine());
+        assert_eq!(
+            one_by_one.broke(std::slice::from_ref(&keyed), &keyed.id),
+            Err("it could not be broken: a WireGuard key claim names its device alone".to_owned())
+        );
+        let joined = claim("command-succeeds", &["true"]);
+        let mut one_by_one = OneByOne::new(
+            "a:b\twireguard-peer-removed\tvpn\tAAAA\n",
+            manager.machine(),
+        );
+        assert_eq!(
+            one_by_one.broke(std::slice::from_ref(&joined), &joined.id),
+            Err("it could not be broken: \"AAAA\" is no WireGuard public key".to_owned())
+        );
+        // A device no namespace of the test's has: refused, by the kernel
+        // or for want of the family, and said.
+        let taken = crate::wireguard::Taken::Port {
+            device: "atomos-none".to_owned(),
+            port: 51_820,
+        };
+        assert!(mend(Undo::Wireguard(taken), manager.machine()).is_err());
+        // A kind none of WireGuard's is broken by none of its breakers.
+        let other = ByItsKind::Wireguard {
+            kind: "file-equals".to_owned(),
+            fields: Vec::new(),
+        };
+        assert_eq!(
+            applied(other).map(|_| ()),
+            Err("no breaker for a file-equals claim".to_owned())
+        );
     }
 
     #[test]

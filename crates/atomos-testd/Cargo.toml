@@ -104,6 +104,10 @@ atomos-mounts = { workspace = true }
 # Its port and the firmware's files, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# A WireGuard device read and set over its generic family by the one codec,
+# on a socket of the daemon's own (`wireguard-listens`, `wireguard-keyed`,
+# `wireguard-peer` and their breakers; roadmap M21.10), no `wg` in any image.
+atomos-netlink = { workspace = true }
 # NTS's key exchange records and NTP's packets, which the daemon's own
 # client composes to ask a clock of the machine's as a device does
 # (`nts-time`), apart from the time service's synchroniser: adopted from

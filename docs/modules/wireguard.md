@@ -88,11 +88,14 @@ Three parts of the build make an access, and this module is the smallest:
   it from the vault, as it answers for a PPPoE password, and no file on the
   machine holds it ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)).
 - **The port** is opened by [`firewall`](firewall.md) on the exposed network.
-- **This module** adds what the access needs of the machine itself: `wg`, from
-  `wireguard-tools`, which shows what the kernel holds and which the claims ask
-  with; and proxy ARP on each wire a tunnel is beside, in
-  `/etc/sysctl.d/70-atomos-wireguard.conf`. A tunnel's reverse path is the
-  firewall's to filter, loosely.
+- **This module** adds what the access needs of the machine itself: proxy ARP
+  on each wire a tunnel is beside, in `/etc/sysctl.d/70-atomos-wireguard.conf`.
+  A tunnel's reverse path is the firewall's to filter, loosely. No product
+  image holds `wg`: what the kernel holds of a tunnel is read over its
+  `wireguard` generic-netlink family by atomos's own codec (`atomos-netlink`'s
+  `wireguard`), which the claims ask with. `wg` stays in the test world: the
+  oracle that codec is held to, and the device the prober's image -- the one
+  image that installs `wireguard-tools` -- joins a network with.
 
 ## Parameters
 
@@ -194,7 +197,8 @@ Decided here and not offered:
 ## Prerequisites
 
 - **Declares** [`system-file`](system-file.md) and [`apt`](apt.md): the sysctl
-  file goes through the first, `wireguard-tools` through the second.
+  file goes through the first, `iputils-ping` for an end of a link through the
+  second.
 - **Needs** a `internet: exposed` network to be reached over and a `vault:` holding
   the server's key; the check refuses an access without them. A peer is a
   device or a site — a sensor, a camera, a branch office's router — and never a
@@ -278,8 +282,8 @@ the `wireguard` setting in `nm-settings-nmcli(5)` as Debian 13 ships it
 
 | Assertion | Why it is there |
 | --- | --- |
-| An access asks for `wireguard-tools`; the sysctl file filters loosely on each tunnel — a network's own and one beside a wire — answers on the wire beside one, and names no other interface | What the machine needs of itself, and only where it is needed |
-| A machine with no access has neither | Nothing without the block |
+| An access asks for no `wireguard-tools`; the sysctl file filters loosely on each tunnel — a network's own and one beside a wire — answers on the wire beside one, and names no other interface | What the machine needs of itself, and only where it is needed: `wg` is the test world's |
+| A machine with no access has no sysctl file | Nothing without the block |
 | A step without its `tunnels` or `proxied` input is refused | "Not even none of them" is not what the planner produces |
 
 The profiles are tested where they are made (`crates/atomos-settings/tests/profiles.rs`),
@@ -288,16 +292,19 @@ and the rules beside a wire in `crates/atomos-modules/tests/firewall.rs`, whose
 rulesets `nft --check` accepts; the resolver on the tunnel in
 `crates/atomos-modules/tests/networks.rs`, held to `unbound-checkconf`.
 
-**Derived claims**, asked of the kernel with `wg` and `ip`, on the tunnel's
-interface — the network's, or `<network>-wg` beside a wire:
+**Derived claims**, asked of the kernel on the tunnel's interface — the
+network's, or `<network>-wg` beside a wire. What the tunnel holds the test
+daemon reads over the `wireguard` family itself, the kinds
+[`wireguard-listens`, `wireguard-keyed` and `wireguard-peer`](../boot/testd.md#the-file-it-reads),
+each broken by the daemon as its kind is; a route is asked with `ip`:
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `wireguard:listens/<network>` | L3 | `wg show <tunnel> listen-port` is the access's port |
-| `wireguard:keyed/<network>` | L3 | The interface holds a key — which only the keyring can have handed NetworkManager |
-| `wireguard:peer/<network>/<name>` | L2 | `wg show <tunnel> allowed-ips` lets the peer's key in from exactly its address, as one whole line |
+| `wireguard:listens/<network>` | L3 | The tunnel listens on the access's port. Broken by another port set on it |
+| `wireguard:keyed/<network>` | L3 | The interface holds a private key — which only the keyring can have handed NetworkManager. Broken by the key taken away |
+| `wireguard:peer/<network>/<name>` | L2 | The tunnel lets the peer's key in from exactly its address, and from nothing else. Broken by the peer taken off the tunnel |
 | `wireguard:routed/<network>/<name>` | L2 | `ip route get <address>` leaves through the tunnel |
-| `wireguard:test_peer/<network>` | L2 | A network of its own with room for a device of the test's own (Q-251): `wg show <tunnel> allowed-ips` lets a peer in from the address set aside for it. Broken by taking the profile down; mended by starting it again, which sets the tunnel's peers from the profile, so that it holds again only where the profile itself names the device |
+| `wireguard:test_peer/<network>` | L2 | A network of its own with room for a device of the test's own (Q-251): a peer of the tunnel may send from exactly the address set aside for it. Broken by taking the profile down; mended by starting it again, which sets the tunnel's peers from the profile, so that it holds again only where the profile itself names the device |
 | `networks:up/<network>` | L3 | A network of its own: the tunnel came up, as every network's profile is asked |
 | `wireguard:up/<network>` | L3 | Beside a wire: the tunnel has a carrier and the machine's address on the network as a `/32` |
 | `wireguard:proxied/<network>` | L2 | Beside a wire: `/proc/sys/net/ipv4/conf/<network>/proxy_arp` is 1 |
@@ -312,13 +319,16 @@ declare it (Q-274) -- `links:listens` of its `port`, `links:peer` and
 `name` -- asked of two tunnels set up as the ends' profiles set
 them, each in a network namespace of its own with the internet between
 them, broken and mended, by
-`a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken`:
+`a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken`
+-- the route and the echo; the three the test daemon reads of the kernel are
+held, broken and mended in network namespaces by its own tests
+(`crates/atomos-testd/src/wireguard/tests.rs`):
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `links:listens/<link>` | L3 | `wg show <link> listen-port` is the link's port |
-| `links:keyed/<link>` | L3 | The tunnel holds a key -- which only the keyring can have handed NetworkManager |
-| `links:peer/<link>` | L2 | `wg show <link> allowed-ips` lets the other end's key in from each network it provides |
+| `links:listens/<link>` | L3 | The tunnel listens on the link's port. Broken by another port set on it |
+| `links:keyed/<link>` | L3 | The tunnel holds a private key -- which only the keyring can have handed NetworkManager. Broken by the key taken away |
+| `links:peer/<link>` | L2 | The tunnel lets the other end's key in from each network it provides. Broken by the peer taken off the tunnel |
 | `links:routed/<link>` | L2 | `ip route get` the other end's address leaves through the tunnel |
 | `links:carries/<link>` | L4 | The other end answers an echo through the tunnel, from this end's address there to its own: the tunnel carries both ways. Broken by dropping what leaves through the tunnel |
 

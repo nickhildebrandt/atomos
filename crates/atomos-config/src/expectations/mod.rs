@@ -1014,6 +1014,43 @@ pub enum Check {
         /// Whether this machine is to answer for it.
         answered: bool,
     },
+    /// A `WireGuard` device answers on `port`, as the kernel holds it --
+    /// read by the daemon over WireGuard's generic family (roadmap M21.10),
+    /// never by `wg`, which no product image carries (the prober's alone,
+    /// the test world's device). Broken by its kind: the device
+    /// moved to `another` port, one no tunnel of the machine answers on, and
+    /// back.
+    WireguardListens {
+        /// The device.
+        device: String,
+        /// The port it answers on.
+        port: u16,
+        /// The port its breaking moves it to.
+        another: u16,
+    },
+    /// A `WireGuard` device holds a private key, as the kernel says by the
+    /// public key beside it. Broken by its kind: the key taken away, and put
+    /// back as the kernel held it -- in the daemon's memory alone, never
+    /// written anywhere.
+    WireguardKeyed {
+        /// The device.
+        device: String,
+    },
+    /// A `WireGuard` device lets a peer in from `allowed`: the peer of `key`
+    /// (base64, as `wg` prints it), or any peer where none; `exactly` where
+    /// it may send from those prefixes and no other, else from each of them
+    /// among its own. Broken by its kind: the peer taken away, and put back
+    /// as the kernel held it.
+    WireguardPeer {
+        /// The device.
+        device: String,
+        /// The peer's public key; none for any peer.
+        key: Option<String>,
+        /// Whether its prefixes are these and no other.
+        exactly: bool,
+        /// The prefixes, each `<address>/<length>`.
+        allowed: Vec<String>,
+    },
     /// A client of a network whose clients are kept apart reaches this
     /// machine's TCP port there and has what it sends acknowledged -- asked
     /// as a client that takes the latest answer to its question for a
@@ -1518,6 +1555,16 @@ pub enum Breaker {
         breaks: String,
         /// What makes it true again.
         mends: String,
+    },
+    /// The peer of `key` taken away from the `WireGuard` device `device`
+    /// by the daemon, over WireGuard's generic family, and put back as the
+    /// kernel held it: what a device's joining is broken by, with no `wg` in
+    /// the image.
+    WireguardPeerRemoved {
+        /// The device.
+        device: String,
+        /// The peer's public key, base64.
+        key: String,
     },
     /// The module's, for a claim untrue while units are stopped: the daemon
     /// stops them and holds them stopped while the claim is asked, and

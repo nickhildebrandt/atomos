@@ -318,14 +318,20 @@ fn lent(
             said()
         )
     })?;
-    // What the machine's tunnel holds for the device, as its claim asks
-    // `wg show <tunnel> allowed-ips`: the device's key, a tab, its address.
+    // What the machine's tunnel holds for the device, as its claim asks it
+    // of the kernel: its level, its origin, the kind `wireguard-peer`, the
+    // tunnel, the device's key, `exactly` and its address.
     let claimed = format!("wireguard:peer/{network}/{name}\t");
     let declared = claims
         .lines()
         .find_map(|line| line.strip_prefix(&claimed))
-        .and_then(|rest| rest.split('\t').nth(3))
-        .and_then(|needle| needle.split_once("\\t"))
+        .and_then(|rest| {
+            let fields: Vec<&str> = rest.split('\t').collect();
+            match fields.as_slice() {
+                [_, _, "wireguard-peer", _, key, "exactly", address] => Some((*key, *address)),
+                _ => None,
+            }
+        })
         .ok_or_else(|| {
             anyhow!(
                 "{}: the image lets in no device {name:?} on {network:?}",
@@ -341,12 +347,12 @@ fn lent(
             declared.0
         );
     }
-    if !declared.1.starts_with(&format!("{}/32", joining.address)) {
+    if declared.1 != format!("{}/32", joining.address) {
         bail!(
             "{}: its address is {}, and the image lets {name} in at {}",
             said(),
             joining.address,
-            declared.1.split("\\n").next().unwrap_or_default()
+            declared.1
         );
     }
     Ok((
@@ -1012,6 +1018,52 @@ mod tests {
         ] {
             assert!(written.parse::<Borrowed>().is_err(), "{written}");
         }
+    }
+
+    #[test]
+    fn a_device_whose_claim_has_another_shape_is_let_in_by_none() {
+        // The camera's claim in another shape than the build writes -- its
+        // address among the peer's rather than exactly -- lets it in no more
+        // than no claim does; the claims the build writes let it in.
+        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let (config, claims) = a_lab(camera.public());
+        let world = atomos_config::expectations::wire::world_read(
+            &atomos_config::expectations::wire::world(&config),
+        )
+        .expect("the world");
+        let access = &config.wireguard[0];
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-borrowed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = temporary.path().join("camera.conf");
+        let text = atomos_engine::peers::file(
+            &config,
+            access,
+            &access.peers.value[0],
+            camera.private(),
+            "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
+        )
+        .expect("a file");
+        std::fs::write(&file, text).expect("written");
+        let lent = |claims: &str| {
+            devices(
+                (None, None),
+                (&world.tunnels, claims),
+                &[format!("lab/camera={}", file.display())
+                    .parse::<Borrowed>()
+                    .expect("a device's file")],
+            )
+        };
+        let among = claims.replace("\texactly\t", "\tamong\t");
+        assert_ne!(among, claims);
+        let refused = lent(&among).expect_err("refused");
+        assert!(
+            atomos_error::said(refused.as_ref()).contains("lets in no device"),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+        assert!(lent(&claims).expect("lent").is_some());
     }
 
     #[test]

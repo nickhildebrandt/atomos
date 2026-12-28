@@ -49,6 +49,10 @@ pub enum Switch {
     /// refused (`EINVAL`) rather than passed over -- and filtered by the
     /// kernel where its family filters dumps.
     StrictCheck,
+    /// `NETLINK_CAP_ACK`: a refusal echoes the refused request's header
+    /// alone, never its payload -- which may carry a secret, a WireGuard
+    /// device's private key among it.
+    CappedAcknowledgement,
 }
 
 impl Switch {
@@ -57,6 +61,7 @@ impl Switch {
         match self {
             Self::ExtendedAcknowledgement => libc::NETLINK_EXT_ACK,
             Self::StrictCheck => libc::NETLINK_GET_STRICT_CHK,
+            Self::CappedAcknowledgement => libc::NETLINK_CAP_ACK,
         }
     }
 }
@@ -337,6 +342,7 @@ pub(crate) mod tests {
             kernel::NETLINK_EXT_ACK
         );
         assert_eq!(raw(Switch::StrictCheck), kernel::NETLINK_GET_STRICT_CHK);
+        assert_eq!(raw(Switch::CappedAcknowledgement), kernel::NETLINK_CAP_ACK);
         assert_eq!(
             u32::try_from(libc::NETLINK_ADD_MEMBERSHIP).expect("a name"),
             kernel::NETLINK_ADD_MEMBERSHIP
@@ -350,7 +356,11 @@ pub(crate) mod tests {
     #[test]
     fn each_switch_is_set_and_cleared_as_the_kernel_says_back() {
         let socket = super::socket(ROUTE, Waiting::Blocks).expect("a route socket");
-        for switch in [Switch::ExtendedAcknowledgement, Switch::StrictCheck] {
+        for switch in [
+            Switch::ExtendedAcknowledgement,
+            Switch::StrictCheck,
+            Switch::CappedAcknowledgement,
+        ] {
             assert_eq!(super::switch(&socket, switch), Ok(false), "{switch:?}");
             super::set_switch(&socket, switch, true).expect("set");
             assert_eq!(super::switch(&socket, switch), Ok(true), "{switch:?}");

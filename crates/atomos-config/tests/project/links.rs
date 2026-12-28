@@ -200,10 +200,18 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
         .iter()
         .find(|claim| claim.id == "links:listens/ber-ham")
         .expect("the claim");
-    let atomos_config::expectations::Breaker::Commands { breaks, .. } = &listens.breaker else {
-        panic!("{listens:?}");
-    };
-    assert_eq!(breaks, "wg set 'ber-ham' listen-port 51822");
+    assert_eq!(
+        listens.check,
+        atomos_config::expectations::Check::WireguardListens {
+            device: "ber-ham".to_owned(),
+            port: 51820,
+            another: 51822,
+        }
+    );
+    assert_eq!(
+        listens.breaker,
+        atomos_config::expectations::Breaker::OfItsKind
+    );
 }
 
 #[test]

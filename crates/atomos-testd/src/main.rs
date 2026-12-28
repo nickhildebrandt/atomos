@@ -91,6 +91,7 @@ mod tls;
 mod tracked;
 mod unsynchronised;
 mod way;
+mod wireguard;
 
 use std::process::ExitCode;
 

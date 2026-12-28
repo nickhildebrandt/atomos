@@ -1589,6 +1589,7 @@ name = "atomos-netlink"
 version = "0.1.0"
 dependencies = [
  "atomos-network-plan",
+ "atomos-secret",
  "netlink-packet-core",
  "netlink-packet-route",
  "thiserror",
@@ -2548,6 +2549,7 @@ dependencies = [
  "atomos-mdns",
  "atomos-mounts",
  "atomos-namespace",
+ "atomos-netlink",
  "atomos-ntp",
  "atomos-pdf-font",
  "atomos-peer",

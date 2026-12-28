@@ -402,6 +402,11 @@ pub fn breakers(expectations: &[Expectation]) -> String {
             Breaker::OfItsKind => continue,
             Breaker::Commands { breaks, mends } => commands(id, breaks, mends),
             Breaker::Stopped(stopped) => units_stopped(id, stopped),
+            Breaker::WireguardPeerRemoved { device, key } => {
+                [id, "wireguard-peer-removed", device.as_str(), key.as_str()]
+                    .map(str::to_owned)
+                    .to_vec()
+            }
             Breaker::TakesAVoter(guarded) => {
                 let mut fields = match guarded {
                     Guarded::Commands { breaks, mends } => commands(id, breaks, mends),
@@ -1142,6 +1147,26 @@ fn check(check: &Check) -> Vec<String> {
             network,
             address,
         ),
+        Check::WireguardListens {
+            device,
+            port,
+            another,
+        } => two("wireguard-listens", device, &port.to_string())
+            .into_iter()
+            .chain([another.to_string()])
+            .collect(),
+        Check::WireguardKeyed { device } => vec!["wireguard-keyed".to_owned(), device.clone()],
+        Check::WireguardPeer {
+            device,
+            key,
+            exactly,
+            allowed,
+        } => {
+            let mut fields = two("wireguard-peer", device, key.as_deref().unwrap_or("-"));
+            fields.push(either(*exactly, "exactly", "among"));
+            fields.extend(allowed.iter().cloned());
+            fields
+        }
         Check::FileMatchesSource { path, source } => two("file-matches-source", path, source),
         Check::FileModeFromSource { path, source } => two("mode-from-source", path, source),
         Check::TreeMatchesSource {

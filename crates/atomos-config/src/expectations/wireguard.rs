@@ -2,8 +2,10 @@
 
 //! `WireGuard`, claimed on the running machine (Q-132).
 //!
-//! Asked of the kernel with `wg`, which the module installs beside the
-//! access: the interface answers on its port; it holds a key — which only the
+//! Asked of the kernel by the daemon over WireGuard's generic family
+//! (`atomos_netlink::wireguard`, roadmap M21.10) -- no product image
+//! carries `wg` (the prober's alone, the test world's device):
+//! the interface answers on its port; it holds a key -- which only the
 //! keyring can have given NetworkManager, since no file holds it; each
 //! peer is let in with its key and from its own address alone, and is routed
 //! to through the tunnel. What arrives on it the firewall filters loosely,
@@ -80,10 +82,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
     let mut out = Vec::new();
     out.push(Expectation {
         // Another port for a moment, and the one it was.
-        breaker: Breaker::Commands {
-            breaks: format!("wg set {} listen-port {other}", quoted(device)),
-            mends: format!("wg set {} listen-port {port}", quoted(device)),
-        },
+        breaker: Breaker::OfItsKind,
         id: format!("wireguard:listens/{network}"),
         level: Level::Three,
         origin: written(
@@ -91,48 +90,37 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
             PORT,
             access.port.as_ref().map(|port| port.defined.line()),
         ),
-        check: Check::CommandOutputContains {
-            argv: wg(device, "listen-port"),
-            needle: format!("{port}\n"),
+        check: Check::WireguardListens {
+            device: device.to_owned(),
+            port,
+            another: other,
         },
     });
     out.push(Expectation {
-        // No key; and the profile up again, which hands it over as at boot.
-        breaker: Breaker::Commands {
-            breaks: format!("wg set {} private-key /dev/null", quoted(device)),
-            mends: again(device),
-        },
+        // No key for a moment, and the one it held.
+        breaker: Breaker::OfItsKind,
         id: format!("wireguard:keyed/{network}"),
         level: Level::Three,
         origin: joined.clone(),
-        // A key as `wg` prints one: the vault's, handed over by the keyring.
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!("wg show '{device}' public-key | grep -qxE '[A-Za-z0-9+/]{{43}}='"),
-            ],
+        // A key: the vault's, handed over by the keyring.
+        check: Check::WireguardKeyed {
+            device: device.to_owned(),
         },
     });
     for peer in &access.peers.value {
         let address = &peer.address.value;
         out.push(Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!(
-                    "wg set {} peer {} remove",
-                    quoted(device),
-                    quoted(peer.public_key())
-                ),
-                mends: again(device),
-            },
+            breaker: Breaker::OfItsKind,
             id: format!("wireguard:peer/{network}/{}", peer.name.value),
             level: Level::Two,
             origin: written(config, KEY, Some(peer.key.defined.line())),
-            // The key, and the one address it may send from: the whole
-            // line, so that 10.99.0.2/3 cannot pass on 10.99.0.2/32.
-            check: Check::CommandOutputContains {
-                argv: wg(device, "allowed-ips"),
-                needle: format!("{}\t{address}/32\n", peer.public_key()),
+            // The key, and the one address it may send from and no other,
+            // so that 10.99.0.2/3 cannot pass on 10.99.0.2/32.
+            check: Check::WireguardPeer {
+                device: device.to_owned(),
+                key: Some(peer.public_key().to_owned()),
+                exactly: true,
+                allowed: vec![format!("{address}/32")],
             },
         });
         out.push(Expectation {
@@ -179,13 +167,9 @@ fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation>
     let network = &access.network.value;
     let mut out = Vec::new();
     for peer in access.peers.value.iter().filter(|peer| peer.generated()) {
-        let breaker = Breaker::Commands {
-            breaks: format!(
-                "wg set {} peer {} remove",
-                quoted(device),
-                quoted(peer.public_key())
-            ),
-            mends: again(device),
+        let breaker = Breaker::WireguardPeerRemoved {
+            device: device.to_owned(),
+            key: peer.public_key().to_owned(),
         };
         out.push(Expectation {
             breaker: breaker.clone(),
@@ -234,9 +218,11 @@ fn the_tests_own(config: &Config, access: &WireGuard, device: &str) -> Option<Ex
         id: format!("wireguard:test_peer/{}", access.network.value),
         level: Level::Two,
         origin: written(config, NETWORK, Some(access.network.defined.line())),
-        check: Check::CommandOutputContains {
-            argv: wg(device, "allowed-ips"),
-            needle: format!("\t{aside}/32\n"),
+        check: Check::WireguardPeer {
+            device: device.to_owned(),
+            key: None,
+            exactly: true,
+            allowed: vec![format!("{aside}/32")],
         },
     })
 }
@@ -427,11 +413,6 @@ impl Room {
                 .pool
                 .is_some_and(|(first, last)| (first..=last).contains(&candidate))
     }
-}
-
-/// `wg show <device> <what>`.
-pub(super) fn wg(device: &str, what: &str) -> Vec<String> {
-    ["wg", "show", device, what].map(str::to_owned).to_vec()
 }
 
 /// The tunnel's profile up again, as at boot: its key handed over by the

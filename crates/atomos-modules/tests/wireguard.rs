@@ -33,11 +33,13 @@ const GATEWAY: &str = "networks:\n  - network: uplink\n  - network: vpn\n    rol
 const SYSCTL: &str = "/etc/sysctl.d/70-atomos-wireguard.conf";
 
 #[test]
-fn an_access_brings_wg_and_an_answer_beside_a_wire_and_leaves_reverse_paths_to_the_firewall() {
+fn an_access_brings_an_answer_beside_a_wire_and_no_wg_and_leaves_reverse_paths_to_the_firewall() {
     let sandbox = Recording::default();
     let image = build_on(PROJECT, GATEWAY, &sandbox);
+    // What the kernel holds the test daemon asks over netlink: `wg` is the
+    // test world's alone.
     let asked = sandbox.installed();
-    assert!(asked.contains(&"wireguard-tools".to_owned()), "{asked:?}");
+    assert!(!asked.contains(&"wireguard-tools".to_owned()), "{asked:?}");
     let sysctl = String::from_utf8(image.read(SYSCTL).expect("written").to_vec()).expect("text");
     // The wire the office's tunnel is beside answers for its peers.
     assert!(
@@ -75,8 +77,6 @@ fn a_machine_with_no_access_has_none_of_it() {
         &sandbox,
     );
     assert!(!image.exists(SYSCTL));
-    let asked = sandbox.installed();
-    assert!(!asked.contains(&"wireguard-tools".to_owned()), "{asked:?}");
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn pair() -> (String, String) {
 fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
     use std::fmt::Write as _;
 
-    use atomos_config::expectations::derive;
+    use atomos_config::expectations::{Breaker, Check, derive};
 
     // Q-274: Berlin's end and Hamburg's, each a namespace of its own, the
     // internet a pair of cables between them; each end's tunnel set up as
@@ -157,6 +157,25 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
         .filter(|claim| claim.id.starts_with("links:"))
         .collect();
     assert_eq!(claims.len(), 5, "{claims:?}");
+    // What the tunnel holds the test daemon asks of the kernel itself, over
+    // the `wireguard` family, and its own tests break it
+    // (`atomos-testd`'s `wireguard`); the route and the reverse path are
+    // asked here.
+    let (kernel, claims): (Vec<_>, Vec<_>) = claims.into_iter().partition(|claim| {
+        matches!(
+            claim.check,
+            Check::WireguardListens { .. }
+                | Check::WireguardKeyed { .. }
+                | Check::WireguardPeer { .. }
+        )
+    });
+    assert_eq!(kernel.len(), 3, "{kernel:?}");
+    assert!(
+        kernel
+            .iter()
+            .all(|claim| claim.breaker == Breaker::OfItsKind),
+        "{kernel:?}"
+    );
     let berlin_up = end(
         "192.168.10",
         "192.168.20",
@@ -215,7 +234,7 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
         .filter(|line| line.ends_with("=held") == line.contains(" broken="))
         .collect();
     assert!(
-        wrong.is_empty() && said.lines().count() == 15,
+        wrong.is_empty() && said.lines().count() == 6,
         "{said}{}",
         String::from_utf8_lossy(&out.stderr)
     );

@@ -25,6 +25,7 @@
 
 pub mod controller;
 
+use atomos_secret::Zeroize;
 use netlink_packet_core::{NetlinkDeserializable, NetlinkHeader, NetlinkSerializable};
 
 use crate::attributes::{Malformed, Overlong, Writer};
@@ -65,12 +66,31 @@ pub trait Family: Sized {
 pub type Reader<F> = fn(&[u8]) -> Result<F, Malformed>;
 
 /// A request of a family, its number not yet known: the command, and its
-/// attributes written.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// attributes written. Its attributes are wiped when it goes, and its
+/// `Debug` says their length alone, as they may hold a secret (a
+/// WireGuard key; [`Writer`]).
+#[derive(Clone, PartialEq, Eq)]
 pub struct Command {
     code: u8,
     version: u8,
     attributes: Vec<u8>,
+}
+
+impl Drop for Command {
+    fn drop(&mut self) {
+        self.attributes.zeroize();
+    }
+}
+
+impl std::fmt::Debug for Command {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Command")
+            .field("code", &self.code)
+            .field("version", &self.version)
+            .field("attributes", &self.attributes.len())
+            .finish()
+    }
 }
 
 impl Command {
@@ -211,6 +231,44 @@ mod tests {
                 writer.put(1, &vec![0; 70_000]);
             }),
             Err(Overlong)
+        );
+    }
+
+    /// Verifies: REQ-NETLINK-30. Technique: partition. Oracle: specification.
+    /// A command, its framed request and the writer of its attributes say
+    /// how much they hold and never what, as their bytes may be a secret:
+    /// here a key of the byte 0xab.
+    #[test]
+    fn a_request_s_bytes_are_never_said() {
+        let mut writer = Writer::new();
+        writer.put(1, &[0xab; 32]);
+        assert_eq!(
+            format!("{writer:?}"),
+            "Writer { length: 36, overlong: false }"
+        );
+        let command = Command::of::<Counted>(1, |writer| {
+            writer.put(1, &[0xab; 32]);
+        })
+        .expect("written");
+        assert_eq!(
+            format!("{command:?}"),
+            "Command { code: 1, version: 2, attributes: 36 }"
+        );
+        let request = Requests::default().framed(command.to(0x1d), 0);
+        assert_eq!(format!("{request:?}"), "Request { sequence: 1, bytes: 56 }");
+        // Grown far past its first room, a writer still holds what it was
+        // given, in order.
+        let mut grown = Writer::new();
+        for byte in 0..=u8::MAX {
+            grown.put(1, &[byte; 60]);
+        }
+        let bytes = grown.bytes().expect("written");
+        assert_eq!(bytes.len(), 256 * 64);
+        assert!(
+            bytes
+                .chunks(64)
+                .enumerate()
+                .all(|(byte, chunk)| chunk[4..].iter().all(|said| usize::from(*said) == byte))
         );
     }
 

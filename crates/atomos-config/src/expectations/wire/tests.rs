@@ -180,6 +180,63 @@ fn a_claim_about_a_link_s_neighbour_is_written_with_the_link_and_the_network() {
     }
 }
 
+/// Verifies: REQ-TEST-875. Technique: partition. Oracle: specification.
+/// The port and another, a key held, a peer by its key exactly and any
+/// peer among its own: each written as docs/boot/testd.md's kinds say and
+/// the daemon reads them.
+#[test]
+fn a_claim_about_a_wireguard_device_is_written_with_its_fields() {
+    for (check, line) in [
+        (
+            Check::WireguardListens {
+                device: "vpn".to_owned(),
+                port: 51820,
+                another: 51822,
+            },
+            "\twireguard-listens\tvpn\t51820\t51822\n",
+        ),
+        (
+            Check::WireguardKeyed {
+                device: "vpn".to_owned(),
+            },
+            "\twireguard-keyed\tvpn\n",
+        ),
+        (
+            Check::WireguardPeer {
+                device: "vpn".to_owned(),
+                key: Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned()),
+                exactly: true,
+                allowed: vec!["10.99.0.2/32".to_owned()],
+            },
+            "\twireguard-peer\tvpn\tAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\texactly\t10.99.0.2/32\n",
+        ),
+        (
+            Check::WireguardPeer {
+                device: "ber-ham".to_owned(),
+                key: None,
+                exactly: false,
+                allowed: vec!["192.168.20.0/24".to_owned(), "192.168.30.0/24".to_owned()],
+            },
+            "\twireguard-peer\tber-ham\t-\tamong\t192.168.20.0/24\t192.168.30.0/24\n",
+        ),
+    ] {
+        let written = write(&[claim(check)]);
+        assert!(written.ends_with(line), "{written}");
+    }
+    // A device's joining is broken by its peer taken away, on the breakers
+    // file's line of its own.
+    assert_eq!(
+        super::breakers(&[Expectation {
+            breaker: Breaker::WireguardPeerRemoved {
+                device: "vpn".to_owned(),
+                key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned(),
+            },
+            ..claim(Check::ArcLimits { share: 50 })
+        }]),
+        "area:facet\twireguard-peer-removed\tvpn\tAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+    );
+}
+
 #[test]
 fn a_claim_about_the_arc_is_written_with_its_share() {
     // Oracle: docs/boot/testd.md's kinds, as the daemon reads them.

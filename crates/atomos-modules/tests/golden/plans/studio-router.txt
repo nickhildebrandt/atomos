@@ -22,7 +22,6 @@ networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
 networks	Configure DHCP (Kea) on: staff, guests
 ssh	Install OpenSSH server
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
-wireguard	Configure WireGuard: remote on port 51820
 hostname	Set hostname: router
 ingress	Compile the XDP ingress program and attach it: 1:staff/10=early,dhcp,storm@192.168.10.0 2:servers/20=early,storm 3:guests/30=early,dhcp,storm@192.168.30.0
 journal	Configure the journal: on the pool state, 90 days
@@ -42,3 +41,4 @@ users	Authorize SSH keys for lena: 1 key
 layers	Place the base and the workload in slices of their own
 sleep	Never sleep: lid, keys and idling ignored
 keyring	Write the units that run atomos-keyring
+wireguard	Configure WireGuard: remote on port 51820
