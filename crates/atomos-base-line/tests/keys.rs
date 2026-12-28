@@ -116,7 +116,8 @@ fn the_page_s_example_of_inputs_names_recipes_of_the_line() {
 /// Verifies: REQ-BUILD-704. Technique: partition -- each way an input is
 /// written, and each way it is not. Oracle: the format's specification:
 /// an input is `link` or `run`, exactly one, cited, named once, and never
-/// the recipe itself.
+/// the recipe itself; and the line's `run` inputs are those its releases'
+/// builds load.
 #[test]
 fn an_input_is_linked_or_run_once_and_cited() {
     let recipe = xz_with(INPUTS).expect("a recipe with inputs");
@@ -135,6 +136,18 @@ fn an_input_is_linked_or_run_once_and_cited() {
     assert_eq!((Use::Link.word(), Use::Run.word()), ("link", "run"));
     assert!(recipe.inputs.of("expat").is_some() && recipe.inputs.of("pcre2").is_none());
     assert!(!text_of("xz").contains("inputs:"), "the line's xz has none");
+    // The line's inputs a build loads: MPFR's configure runs a program
+    // printing libgmp's version, and its make check loads libgmp (the
+    // review of 02-giacfamily, finding 1).
+    let line = atomos_base_line::recipes().expect("the line");
+    let loaded: Vec<(&str, &str)> = (line.iter())
+        .flat_map(|each| {
+            (each.inputs.iter())
+                .filter(|input| input.used == Use::Run)
+                .map(|input| (each.name.as_str(), input.recipe.as_str()))
+        })
+        .collect();
+    assert_eq!(loaded, [("mpfr", "gmp")]);
     let refused = |more: &str| atomos_error::said(&xz_with(more).expect_err("refused"));
     let both = "inputs:\n  - link: zlib-rs\n    run: zlib-rs\n    verified_in: [a:1]\n";
     let neither = "inputs:\n  - verified_in: [a:1]\n";
@@ -553,8 +566,34 @@ fn each_input_is_found_at_its_own_place() {
             .iter()
             .all(|(name, _)| name != "PKG_CONFIG_PATH")
     );
+    // A recipe of the line with inputs searches its inputs' directories
+    // alone, in the order it names them.
+    let line = atomos_base_line::recipes().expect("the line's recipes");
+    let (with_inputs, without_inputs): (Vec<_>, Vec<_>) = line
+        .into_iter()
+        .partition(|recipe| recipe.inputs.iter().next().is_some());
+    assert!(
+        !with_inputs.is_empty(),
+        "a recipe of the line builds from inputs"
+    );
+    for recipe in &with_inputs {
+        let searched: Vec<String> = recipe
+            .inputs
+            .iter()
+            .flat_map(|input| {
+                ["lib", "share"]
+                    .map(|under| format!("/inputs/{}/usr/{under}/pkgconfig", input.recipe))
+            })
+            .collect();
+        assert_eq!(
+            searched_by(recipe),
+            [("PKG_CONFIG_LIBDIR".to_owned(), searched.join(":"))],
+            "{}",
+            recipe.name
+        );
+    }
     // Without inputs: no directory at all, the environment's none.
-    for recipe in atomos_base_line::recipes().expect("the line's recipes") {
+    for recipe in without_inputs {
         let alone = plan(&recipe, &BASE);
         let searched: Vec<&str> = (alone.environment.iter())
             .filter(|(name, _)| name.starts_with("PKG_CONFIG"))

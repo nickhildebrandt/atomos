@@ -25,7 +25,7 @@
 //! use std::collections::BTreeMap;
 //!
 //! use atomos_base_line::BASE;
-//! use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
+//! use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 //! use atomos_recipe::plan::plan;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,14 +34,20 @@
 //! // A kernel trusts the certificate its modules are signed for: the
 //! // release's, issued by its signer; here a test's.
 //! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
-//! let given = Given {
-//!     protocol: &[0; 32],
-//!     environment: &environment,
-//!     compilers: &compilers,
-//!     inputs: &BTreeMap::new(),
-//!     module_certificate: Some(&certificate),
-//! };
 //! for recipe in atomos_base_line::recipes()? {
+//!     // What it is built from, each input's artefact as built: here a
+//!     // test's digests.
+//!     let digests = Digests { output: [7; 32], interface: [8; 32] };
+//!     let inputs: BTreeMap<String, Digests> = (recipe.inputs.iter())
+//!         .map(|input| (input.recipe.to_string(), digests))
+//!         .collect();
+//!     let given = Given {
+//!         protocol: &[0; 32],
+//!         environment: &environment,
+//!         compilers: &compilers,
+//!         inputs: &inputs,
+//!         module_certificate: Some(&certificate),
+//!     };
 //!     // Every command and variable of its build, before anything runs.
 //!     let planned = plan(&recipe, &BASE);
 //!     // The key its result is kept under, of what its build reads.
@@ -94,11 +100,13 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 26] = [
+const RECIPES: [(&str, &str); 29] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
+    ("giac", include_str!("../data/recipes/giac.yaml")),
     ("gmp", include_str!("../data/recipes/gmp.yaml")),
+    ("gsl", include_str!("../data/recipes/gsl.yaml")),
     ("jemalloc", include_str!("../data/recipes/jemalloc.yaml")),
     ("kbd", include_str!("../data/recipes/kbd.yaml")),
     ("libbz2-rs", include_str!("../data/recipes/libbz2-rs.yaml")),
@@ -115,6 +123,7 @@ const RECIPES: [(&str, &str); 26] = [
     ("libxcrypt", include_str!("../data/recipes/libxcrypt.yaml")),
     ("linux", include_str!("../data/recipes/linux.yaml")),
     ("lz4", include_str!("../data/recipes/lz4.yaml")),
+    ("mpfi", include_str!("../data/recipes/mpfi.yaml")),
     ("mpfr", include_str!("../data/recipes/mpfr.yaml")),
     ("ncurses", include_str!("../data/recipes/ncurses.yaml")),
     ("openssl", include_str!("../data/recipes/openssl.yaml")),
@@ -169,7 +178,7 @@ const LIST: &str = include_str!("../data/list.yaml");
 pub const UNBUILT: usize = 24;
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 22] = [
+const KEYS: [(&str, &[u8]); 23] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
@@ -179,6 +188,7 @@ const KEYS: [(&str, &[u8]); 22] = [
         "gnupg-dist-2020.asc",
         include_bytes!("../data/keys/gnupg-dist-2020.asc"),
     ),
+    ("gsl.asc", include_bytes!("../data/keys/gsl.asc")),
     ("kbd.asc", include_bytes!("../data/keys/kbd.asc")),
     ("libcap.asc", include_bytes!("../data/keys/libcap.asc")),
     ("libpsl.asc", include_bytes!("../data/keys/libpsl.asc")),
