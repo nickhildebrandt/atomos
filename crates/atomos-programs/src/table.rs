@@ -300,9 +300,13 @@ pub const CRASH_HANDLER: Program = Program {
     identifier: None,
     data: &[],
     desktop: false,
+    set: None,
     needs: &[],
+    packages: &[],
+    opens: &[],
     carried: true,
     tested_on_machines: false,
+    plane: false,
     profile: "release",
 };
 
@@ -1500,6 +1504,8 @@ pub const LINKAGE: &[Linkage] = &[
     Linkage {
         program: "atomos-console-host",
         libraries: &["libc.so.6", "libgcc_s.so.1"],
+    },
+    Linkage {
         program: "atomos-crash-handler",
         libraries: &["libc.so.6", "libgcc_s.so.1"],
     },
