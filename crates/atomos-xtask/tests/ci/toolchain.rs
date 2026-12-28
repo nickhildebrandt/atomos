@@ -23,6 +23,15 @@ fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
     let snapshot = fixture.rustup().join("atomos-toolchain-snapshot");
     std::fs::create_dir_all(&snapshot).expect("made");
     std::fs::write(snapshot.join(atomos_ci::snapshot::STAMP), &said.stdout).expect("stamped");
+    std::fs::write(
+        snapshot.join(atomos_ci::snapshot::FORM),
+        format!(
+            "{} {}",
+            atomos_ci::snapshot::TOOLCHAIN_FORM,
+            String::from_utf8_lossy(&said.stdout)
+        ),
+    )
+    .expect("its form said");
     let run = fixture.directory.path().join("run");
     let job = |stable: &str| {
         std::fs::write(snapshot.join(atomos_ci::snapshot::STABLE), stable).expect("written");
@@ -74,6 +83,15 @@ fn the_candidate_job_skips_naming_why_it_takes_no_candidate() {
     let snapshot = fixture.rustup().join("atomos-toolchain-snapshot");
     std::fs::create_dir_all(&snapshot).expect("made");
     std::fs::write(snapshot.join(atomos_ci::snapshot::STAMP), &said.stdout).expect("stamped");
+    std::fs::write(
+        snapshot.join(atomos_ci::snapshot::FORM),
+        format!(
+            "{} {}",
+            atomos_ci::snapshot::TOOLCHAIN_FORM,
+            String::from_utf8_lossy(&said.stdout)
+        ),
+    )
+    .expect("its form said");
     std::fs::write(
         snapshot.join(atomos_ci::snapshot::STABLE),
         format!("{PINNED} 2026-12-11\n"),
