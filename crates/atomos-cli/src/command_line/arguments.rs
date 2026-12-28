@@ -1324,11 +1324,11 @@ pub enum Keys {
     /// paper and typed back from it, then vouched for by you, and the vault
     /// encrypted to it as well. A machine's PCR policy key: for a machine
     /// never installed, or one whose sealed secrets are to be opened by its
-    /// recovery path once and sealed again. A machine's Secure Boot db key
-    /// and its certificate, which its images are signed with: for a project
-    /// that has none, as `atomos init` makes them for its first machine;
-    /// every other machine takes a copy of them. Never over one that is
-    /// there.
+    /// recovery path once and sealed again. The project's Secure Boot db
+    /// key and its certificate, which the images of all its machines are
+    /// signed with: for a project that has none, in its keys directory
+    /// `atomos.project.keys/`, as `atomos init` makes them. Never over one
+    /// that is there.
     Create {
         /// The key, by its kind.
         #[arg(value_name = "KEY")]
@@ -1336,13 +1336,11 @@ pub enum Keys {
         /// The project.
         #[command(flatten)]
         project: Project,
-        /// The machine whose key it is, by its name: for `pcr-policy` and
-        /// `secure-boot-db`.
+        /// The machine whose key it is, by its name: for `pcr-policy`.
         #[arg(short, long = "machine", value_name = "NAME")]
         machine: Option<String>,
         /// The machine's keys directory, where it is not the project's
-        /// `atomos.project.keys/<machine>/`: for `pcr-policy` and
-        /// `secure-boot-db`.
+        /// `atomos.project.keys/<machine>/`: for `pcr-policy`.
         #[arg(long)]
         keys: Option<PathBuf>,
         /// The recovery key's words and where they go.
@@ -1424,8 +1422,7 @@ pub enum Created {
     Recovery,
     /// A machine's PCR policy key, named with `--machine`.
     PcrPolicy,
-    /// A machine's Secure Boot db key and its certificate, named with
-    /// `--machine`.
+    /// The project's Secure Boot db key and its certificate.
     SecureBootDb,
 }
 
@@ -1496,8 +1493,9 @@ pub struct PublishArguments {
     pub cache: Option<PathBuf>,
 
     /// The machine's keys directory, where it is not the project's
-    /// `atomos.project.keys/<machine>/`: the db certificate, and the
-    /// versions published.
+    /// `atomos.project.keys/<machine>/`: the versions published. The db
+    /// certificate a version is held to is the project's, in
+    /// `atomos.project.keys/`.
     #[arg(long)]
     pub keys: Option<PathBuf>,
 
@@ -1733,7 +1731,8 @@ pub struct TestArguments {
     /// The keys directory: for a machine of a project, where its
     /// cryptographic material is kept, as for `atomos build`,
     /// `atomos.project.keys/<machine>/` by default; for an image, the one it
-    /// was built with. Its
+    /// was built with, whose parent, the project's keys directory, holds the
+    /// db certificate the test enrols, `secure-boot-db.crt`. Its
     /// `ca-root.crt` is what the sites of the internal CA's are asked by.
     #[arg(long)]
     pub keys: Option<PathBuf>,
@@ -1884,12 +1883,6 @@ pub enum Medium {
         /// them.
         #[arg(long, value_name = "DIRECTORY")]
         images: Option<PathBuf>,
-
-        /// Where the machines' cryptographic material is kept, as `atomos
-        /// build` keeps it: where the project's db certificate is found.
-        /// Defaults to each machine's, `atomos.project.keys/<machine>/`.
-        #[arg(long)]
-        keys: Option<PathBuf>,
 
         /// A machine's settings, `<machine>=<file>`: its name, its wiring and
         /// which disk is each pool's, by its serial -- what atomos Setup,

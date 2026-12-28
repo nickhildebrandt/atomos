@@ -74,22 +74,28 @@ impl std::ops::Deref for Workspace {
     }
 }
 
-/// The two keys a build signs with, of the test's own, in `keys`, as `atomos
-/// init` makes a project's first machine's: a db key and its certificate
-/// (Q-405), and a PCR policy key (decision 0065) -- each unless one is there
-/// already: every build signs with them, and none builds without them. The
-/// directory and the keys the builder's alone.
+/// The two keys a build of the machine whose keys directory is `keys`
+/// signs with, of the test's own, as `atomos init` makes a project's first
+/// machine's: the project's db key and its certificate (Q-405) in the
+/// project's keys directory, the one `keys` lies in --
+/// `atomos.project.keys/` of `atomos.project.keys/<machine>/` -- and the
+/// machine's PCR policy key (decision 0065) in `keys`; each unless one is
+/// there already: every build signs with them, and none builds without
+/// them. The directories and the keys the builder's alone.
 pub(crate) fn signing_keys(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
-    let policy = keys.join("pcr-policy.key");
-    let key = keys.join("secure-boot-db.key");
-    if !policy.exists() {
+    let directory = |path: &Path| {
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
-            .create(keys)
+            .create(path)
             .expect("a keys directory");
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).expect("its own");
+    };
+    let policy = keys.join("pcr-policy.key");
+    if !policy.exists() {
+        directory(keys);
         let made =
             atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
         std::fs::write(
@@ -102,20 +108,64 @@ pub(crate) fn signing_keys(keys: &Path) {
         .expect("the policy key");
         std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
     }
-    if key.exists() {
+    let project = keys
+        .parent()
+        .expect("a machine's keys lie in its project's");
+    if project.join("secure-boot-db.key").exists() {
         return;
     }
     let (private, certificate) =
         atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
+    db_pair_laid(project, (private.expose_secret(), &certificate));
+}
+
+/// The db key `key` and its certificate `certificate` laid in the keys
+/// directory `keys` -- a project's, or a test's own -- where no pair is
+/// there: the one way a test lays a db key pair, as `atomos init` does
+/// (`crate::material::secure_boot_made`): under the lock every command
+/// that makes the pair holds, `secure-boot-db.lock`, each half a file made
+/// new and never over one, so that builds at once of one project's
+/// machines lay one pair and each reads that one. The pair that lies there
+/// after, the key and its certificate: the one laid, or the one found.
+/// Half a pair there is a test's fault, and stops it.
+pub(crate) fn db_pair_laid(keys: &Path, (key, certificate): (&str, &str)) -> (String, String) {
+    use std::io::Write as _;
+    use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
-    std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
-    std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
-    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
-    std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(keys.join("secure-boot-db.lock"))
+        .expect("the pair's lock");
+    let _held = atomos_syscall_process::locked::Locked::exclusive(lock).expect("the pair's lock");
+    let halves = [
+        ("secure-boot-db.key", key, 0o600),
+        ("secure-boot-db.crt", certificate, 0o644),
+    ];
+    let there = halves.map(|(name, _, _)| keys.join(name).exists());
+    match there {
+        [true, true] => {}
+        [false, false] => {
+            for (name, contents, mode) in halves {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(mode)
+                    .open(keys.join(name))
+                    .and_then(|mut file| file.write_all(contents.as_bytes()))
+                    .unwrap_or_else(|why| panic!("{name} laid in {}: {why}", keys.display()));
+            }
+        }
+        _ => panic!("half a db key pair in {}: {there:?}", keys.display()),
+    }
+    let read = |name: &str| std::fs::read_to_string(keys.join(name)).expect("the pair laid");
+    (read("secure-boot-db.key"), read("secure-boot-db.crt"))
 }
 
 /// The state directory every `atomos` the tests start keeps its state in

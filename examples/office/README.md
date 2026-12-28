@@ -62,16 +62,15 @@ acknowledge:
     because: the operator pushes the machine no version
 ```
 
-Then each machine is given its keys, which a checkout does not hold: its
-PCR policy key, and the project's one Secure Boot db key, made for the
-first machine and copied for the other. Then the project is checked and
+Then the project is given its keys, which a checkout does not hold: its
+one Secure Boot db key, in its keys, which every machine's build signs
+with, and each machine's PCR policy key. Then the project is checked and
 built; the build asks the passphrase of your administrator key.
 
 ```console
+$ atomos key create secure-boot-db
 $ atomos key create pcr-policy --machine gw01
-$ atomos key create secure-boot-db --machine gw01
 $ atomos key create pcr-policy --machine files
-$ cp atomos.project.keys/gw01/secure-boot-db.key atomos.project.keys/gw01/secure-boot-db.crt atomos.project.keys/files/
 $ atomos validate
 $ atomos build
 ```

@@ -131,6 +131,13 @@ pub(crate) struct Asked<'a> {
     /// configuration -- for a machine of a project, the project's, above the
     /// machine's own.
     pub(crate) root: Option<&'a Path>,
+    /// The project's keys directory, its db certificate's one place, which
+    /// the firmware of the machine under test enrols: a machine's project's
+    /// own (`crate::reading::Place::shared_keys`); for an image, the one
+    /// above the machine's keys directory `--keys` names, as a project lays
+    /// them out -- `atomos.project.keys/` of `atomos.project.keys/<machine>/`
+    /// ([`image_s_project_keys`]). None where no keys directory is named.
+    pub(crate) project_keys: Option<&'a Path>,
     /// What a build here is given -- the prober's, and the image's for a
     /// configuration: the cache, where the prober and the runs' files are
     /// kept too, the init, and for a configuration's image the keyring, the
@@ -595,6 +602,30 @@ pub(crate) fn test(
     )
 }
 
+/// The project's keys directory of an image whose machine's keys directory
+/// is `keys`: the one it lies in, as a project lays them out -- its db key
+/// in `atomos.project.keys/`, above every machine's own,
+/// `atomos.project.keys/<machine>/` (Q-405). An image does not say which
+/// project it came from; its keys directory does. The directory above is
+/// read from the path as named, without the file system: a name's parent,
+/// the working directory for a name alone, and `..` after a path that ends
+/// in `.` or `..` -- `--keys .` from within a machine's directory names the
+/// project's keys `./..`. None where none is named, or the root.
+pub(crate) fn image_s_project_keys(keys: Option<&PathBuf>) -> Option<PathBuf> {
+    let keys = keys?;
+    match keys.components().next_back()? {
+        std::path::Component::Normal(_) => keys.parent().map(|above| {
+            if above.as_os_str().is_empty() {
+                PathBuf::from(".")
+            } else {
+                above.to_path_buf()
+            }
+        }),
+        std::path::Component::CurDir | std::path::Component::ParentDir => Some(keys.join("..")),
+        std::path::Component::RootDir | std::path::Component::Prefix(_) => None,
+    }
+}
+
 /// Whether a file that starts with `start` is a configuration rather than an
 /// image: text, which no image is -- each format has a zero in its first
 /// bytes, a UKI's header and a disk's empty boot sector alike. What it is,
@@ -623,6 +654,8 @@ struct Built {
     vault: PathBuf,
     keys: PathBuf,
     root: PathBuf,
+    /// The project's keys, where its db certificate is.
+    project_keys: PathBuf,
 }
 
 /// `atomos test <configuration>`'s build (Q-185): the image it describes
@@ -672,6 +705,7 @@ fn built_for_a_test(
         vault,
         keys,
         root,
+        project_keys: place.shared_keys(),
     })
 }
 
@@ -694,6 +728,7 @@ impl Built {
             vault: Some(vault),
             opened,
             root: Some(&self.root),
+            project_keys: Some(&self.project_keys),
             building: Where {
                 keys: Some(&self.keys),
                 ..asked.building
@@ -777,7 +812,7 @@ impl Built {
             path: uki.clone(),
             vault: handing::copy_of(self.made.vault.as_ref())?,
             another: false,
-            enrolled: enrolling::enrolled(Some(&self.keys), &file)?,
+            enrolled: enrolling::enrolled(Some(&self.project_keys), &file)?,
         })
     }
 }
@@ -1305,6 +1340,40 @@ mod tests {
     }
 
     #[test]
+    fn an_image_s_project_keys_are_the_directory_its_machine_s_keys_lie_in() {
+        let of = |keys: Option<&str>| {
+            let keys = keys.map(std::path::PathBuf::from);
+            super::image_s_project_keys(keys.as_ref())
+        };
+        let project = Some(Path::new("atomos.project.keys").to_path_buf());
+        // As a project lays them out, relative or not, with a slash after.
+        assert_eq!(of(Some("atomos.project.keys/gw")), project);
+        assert_eq!(of(Some("atomos.project.keys/gw/")), project);
+        assert_eq!(
+            of(Some("/srv/office/atomos.project.keys/gw")),
+            Some(Path::new("/srv/office/atomos.project.keys").to_path_buf())
+        );
+        // A directory named alone lies in the working directory.
+        assert_eq!(of(Some("gw")), Some(Path::new(".").to_path_buf()));
+        assert_eq!(of(Some("gw/.")), Some(Path::new(".").to_path_buf()));
+        // The working directory, or one above it, lies in the one above
+        // that (the review of projectdbkey, finding 3): `--keys .` from
+        // within `atomos.project.keys/gw` names `atomos.project.keys`.
+        assert_eq!(of(Some(".")), Some(Path::new("./..").to_path_buf()));
+        assert_eq!(of(Some("./")), Some(Path::new("./..").to_path_buf()));
+        assert_eq!(of(Some("..")), Some(Path::new("..").join("..")));
+        assert_eq!(
+            of(Some("atomos.project.keys/gw/..")),
+            Some(Path::new("atomos.project.keys/gw/../..").to_path_buf())
+        );
+        // Nothing in the name: none.
+        assert_eq!(of(Some("")), None);
+        // The root lies in none, and nothing named names none.
+        assert_eq!(of(Some("/")), None);
+        assert_eq!(of(None), None);
+    }
+
+    #[test]
     fn every_machine_of_a_test_is_given_its_own_disks_for_its_mounts_and_pools() {
         // PF-1: a neighbour with a pool waited a minute at boot for the
         // members its ESP listed and no disk held. The image and each
@@ -1382,7 +1451,7 @@ mod tests {
 
     /// The machine `name` of a project as one booted beside the machine
     /// under test has it ([`super::Built::beside`]), of its build in
-    /// `directory` with the db key in `keys`: an image that carries no
+    /// `directory` with its project's db key in `keys`: an image that carries no
     /// claim, and the passphrase its build had for its vault.
     pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> super::Neighbour {
         let (uki_of, _) = an_image_carrying(directory, "");
@@ -1408,6 +1477,7 @@ mod tests {
             vault: directory.join("vault"),
             keys: keys.to_owned(),
             root: directory.join("root"),
+            project_keys: keys.to_owned(),
         };
         built.beside(name).expect("booted beside it")
     }
@@ -2075,6 +2145,7 @@ mod tests {
             vault: directory.path().join("vault"),
             keys: directory.path().join("keys"),
             root: directory.path().join("root"),
+            project_keys: directory.path().join("keys"),
         };
         let output = atomos_output::Output::new(false);
         let sampled = built(Some("sensor"))
@@ -2099,6 +2170,7 @@ mod tests {
             unbroken: &[],
             borrowed: &[],
             root: None,
+            project_keys: None,
             building: crate::program::Where::default(),
             neighbours: &[],
             found: super::Found::default(),
@@ -2226,6 +2298,7 @@ mod tests {
             vault: directory.path().join("vault"),
             keys: directory.path().join("keys"),
             root: directory.path().join("root"),
+            project_keys: directory.path().join("keys"),
         };
         let refused = built.beside("neighbour").map(drop).expect_err("refused");
         let told = atomos_error::said(refused.as_ref());

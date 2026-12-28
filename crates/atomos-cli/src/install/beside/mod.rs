@@ -245,7 +245,7 @@ pub(super) fn prepared(
         let partition = esp_direct(esp.as_ref());
         Ours::found(esp_medium(&disk, partition.as_ref(), &plan), &plan)?
     };
-    let certificate = super::finished::db_certificate(place, asked.keys);
+    let certificate = super::finished::db_certificate(place);
     let starting = starting::of(
         (&plan, &ours),
         (at, device, numbers),

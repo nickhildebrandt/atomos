@@ -2813,6 +2813,30 @@ fn a_part_of_sshd_s_configuration_atomos_did_not_write_is_refused() {
     );
 }
 
+/// Verifies: REQ-SEC-142.
+#[test]
+fn the_project_s_db_key_never_ships_in_an_image_and_its_certificate_does() {
+    // Class S, REQ-SEC-142 for the one key whose holder signs what every
+    // machine of the project starts (decision 0063): no machine carries the
+    // project's Secure Boot db key -- it lies in the project's keys alone
+    // (REQ-SIGN-62), and the build hands the image its signatures, never the
+    // key. The tests above write the audit's patterns by hand; this is the
+    // key in the form `atomos init` writes it, so that a change of that form
+    // the audit does not know is caught. Technique: partition, the key and
+    // its certificate. Oracle: the audit's refusal, by the path.
+    let (key, certificate) =
+        atomos_engine::secure_boot::made_for_a_project("office").expect("a db key");
+    let image = holding("etc/secure-boot-db.key", key.expose_secret());
+    let Err(audit::Carries::Secret { path }) = audit::fit_to_ship(&image) else {
+        panic!("the project's db key is a private key");
+    };
+    assert_eq!(path, "/etc/secure-boot-db.key");
+    assert!(
+        audit::fit_to_ship(&holding("etc/secure-boot-db.crt", &certificate)).is_ok(),
+        "its certificate is public, as every medium carries it"
+    );
+}
+
 /// The consoles (D-20261226-1715): every unit that holds a terminal is a
 /// declared console, and no text login.
 #[path = "audit/consoles.rs"]

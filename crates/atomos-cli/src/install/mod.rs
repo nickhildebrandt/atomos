@@ -89,7 +89,7 @@ pub(crate) fn command(
     };
     let given = given
         .as_deref()
-        .map(|uki| finished::verified(place, uki, keys.as_ref(), output))
+        .map(|uki| finished::verified(place, uki, output))
         .transpose()?;
     let installed = match beside {
         Some(disk) => {
