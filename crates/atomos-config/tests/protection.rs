@@ -1115,8 +1115,9 @@ const LAYERS_SAID: [(Layer, &str); 9] = [
     ),
     (
         Layer::Ids,
-        "Suricata, one tenant per network, inspecting each flow once, on the side of the one \
-         who answers (roadmap M5.58 and M5.70, not built yet).",
+        "An engine of atomos's own, one program serving every network with each network's own \
+         `HOME_NET`, inspecting each flow once, on the side of the one who answers (roadmap \
+         M5.58 and M5.252, not built yet).",
     ),
     (
         Layer::Decoys,
