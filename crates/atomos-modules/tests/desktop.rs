@@ -1539,6 +1539,7 @@ Description=Feed a person's search service the changes of their home\n\
 [Service]\n\
 Type=simple\n\
 Slice=workload.slice\n\
+OOMScoreAdjust=500\n\
 StandardInput=socket\n\
 StandardOutput=journal\n\
 StandardError=journal\n\
