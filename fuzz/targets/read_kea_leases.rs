@@ -15,7 +15,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_ingress_definition::leases::{self, Hardware};
+use atomos_hardware_address::HardwareAddress;
+use atomos_ingress_definition::leases;
 
 /// One run: the bytes as what is read.
 fn exercise(data: &[u8]) {
@@ -50,7 +51,7 @@ fn exercise(data: &[u8]) {
     }
     // Who holds a lease is read off the same leases: those with a hardware
     // address, each under its subnet.
-    let mut expected: BTreeMap<u32, BTreeSet<Hardware>> = BTreeMap::new();
+    let mut expected: BTreeMap<u32, BTreeSet<HardwareAddress>> = BTreeMap::new();
     for lease in held.values() {
         if let Some(hardware) = lease.hardware {
             expected.entry(lease.subnet).or_default().insert(hardware);
