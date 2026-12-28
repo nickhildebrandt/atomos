@@ -226,6 +226,18 @@ impl Integer {
         power
     }
 
+    /// `self * 2^bits`, exact; none where it would take more than
+    /// [`Integer::MOST_BITS`].
+    #[must_use]
+    pub fn shifted_left(&self, bits: u32) -> Option<Self> {
+        if self.significant_bits().saturating_add(u64::from(bits)) > Self::MOST_BITS {
+            return None;
+        }
+        let mut shifted = Self::zero();
+        raw::integer_shift_left(&mut shifted, self, bits);
+        Some(shifted)
+    }
+
     /// The greatest common divisor, never negative; that of zero and zero
     /// is zero.
     #[must_use]
