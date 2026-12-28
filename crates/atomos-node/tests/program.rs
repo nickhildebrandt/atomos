@@ -2,9 +2,9 @@
 
 //! What `atomos-node` answers as a program: its command line, as its tree
 //! says; `ship-journal` and `ship-metrics` where their unit gave them
-//! nothing, and `observe-isolation` and `observe-overlap` without their
-//! settings, none of which starts; and the cluster's commands outside a
-//! member.
+//! nothing, `observe-isolation` and `observe-overlap` without their
+//! settings, and `serve-status` where systemd handed it no socket, none of
+//! which starts; and the cluster's commands outside a member.
 
 use atomos_testkit::run::Run;
 
@@ -40,6 +40,24 @@ fn a_shipper_its_unit_gave_nothing_does_not_start_and_says_why() {
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(said.starts_with("<3>atomos-node: "), "{said}");
     }
+}
+
+/// Verifies: REQ-STATUS-18. Technique: partition. Oracle: specification
+/// (systemd hands the socket as the standard input; anything else is no
+/// socket to serve).
+#[test]
+fn the_status_service_handed_no_socket_does_not_start_and_says_why() {
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-node"))
+        .args(["serve-status"])
+        .stdin("")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("atomos-node: systemd's socket was not handed as the standard input"),
+        "{said}"
+    );
 }
 
 #[test]

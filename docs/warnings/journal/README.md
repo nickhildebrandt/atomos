@@ -626,6 +626,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`tunnel-overlap-cleared`](#tunnel-overlap-cleared) | `atomos-node` | A way out's network no longer overlaps what a tunnel carries |
 | [`pod-tasks-bounded`](#pod-tasks-bounded) | `atomos-node` | A pod reached its bound of tasks |
 | [`pod-tasks-unwatched`](#pod-tasks-unwatched) | `atomos-node` | The pods' tasks are watched no more |
+| [`finding-cleared`](#finding-cleared) | `atomos-node` | A finding of the machine's own checks cleared |
+| [`finding-raised`](#finding-raised) | `atomos-node` | A finding of the machine's own checks raised |
 | [`memory-error-counts-read-again`](#memory-error-counts-read-again) | `atomos-node-health` | A memory controller's error counts can be read again |
 | [`memory-error-counts-reset`](#memory-error-counts-reset) | `atomos-node-health` | A memory controller's error counts were reset |
 | [`memory-error-counts-unread`](#memory-error-counts-unread) | `atomos-node-health` | A memory controller's error counts cannot be read |
@@ -8596,6 +8598,30 @@ atomos-node cluster-tasks could not go on watching the pods' groups of this memb
 ### What to do
 
 Read why in the entry: a group or a directory that cannot be read is the kubelet's or the kernel's, and a watch that ends again at once points at the machine's control groups. systemctl status atomos-pod-tasks.service says whether it runs again.
+
+## finding-cleared
+
+**A finding of the machine's own checks cleared.** · Said by `atomos-node` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=a1c79f357e22c597b965a4369f66277f`
+
+### What it says
+
+atomos-node, which judges the machine's status by the runtime checks of atomos's catalogue, found a problem it had raised mended: its check judged the item fine or a notice again, or the item is no longer there. ATOMOS_FINDING names the check's entry, ATOMOS_ITEM the item of atomos's `status` it is about, ATOMOS_STATUS_VERDICT the verdict it was open at last and ATOMOS_RAISED when it was raised, in RFC 3339.
+
+### What to do
+
+Nothing: the problem is no longer there. Where it comes and goes, the entries of the same finding say how often, and its entry's page among atomos's warnings what it means.
+
+## finding-raised
+
+**A finding of the machine's own checks raised.** · Said by `atomos-node` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=413b2afa42eafee01121950b0215a7f2`
+
+### What it says
+
+atomos-node, which judges the machine's status by the runtime checks of atomos's catalogue, found a problem: a check judged its item a warning or a fault, for the first time or at another verdict than before. ATOMOS_FINDING names the check's entry, ATOMOS_ITEM the item of atomos's `status` it is about, ATOMOS_STATUS_VERDICT the verdict and ATOMOS_RAISED when it was first raised, in RFC 3339. It stays open until an entry of finding-cleared names it.
+
+### What to do
+
+Do what atomos's `status` says to do of the item, run as root for every value: the check's own text, by its verdict.
 
 ## memory-error-counts-read-again
 

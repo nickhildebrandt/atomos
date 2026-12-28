@@ -438,11 +438,12 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
         "vault:\n  unlock: passphrase\n{}",
         pooled.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
     );
+    // The status agent every machine runs is enforced (decision 0302).
     for (source, count) in [
-        ("sleep: never\n", 0),
-        ("", 1),
-        (pooled, 3),
-        (kept.as_str(), 6),
+        ("sleep: never\n", 1),
+        ("", 2),
+        (pooled, 4),
+        (kept.as_str(), 7),
     ] {
         let config = crate::recommended::alone("gw.atomos.yaml", "gw", source)
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
@@ -466,7 +467,13 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
         entries: atomos_brake::kept::Kept::default(),
     });
     let enforced = enforced_on(&signed);
-    assert_eq!(enforced, [crate::schema::update::RESTARTER]);
+    assert_eq!(
+        enforced,
+        [
+            crate::schema::telemetry::STATUS_UNIT,
+            crate::schema::update::RESTARTER
+        ]
+    );
     assert_eq!(enforced, enforced_among(&confined_daemons(&signed)));
 }
 

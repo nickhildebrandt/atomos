@@ -41,7 +41,10 @@
 //!
 //! let now = Timestamp::from_second(1_798_293_720).expect("a moment");
 //! let read = Reading::Read {
-//!     value: vec![Fact { term: "version", value: Value::Name("20261223t0130z".to_owned()) }],
+//!     value: vec![Fact {
+//!         term: "version".into(),
+//!         value: Value::Name("20261223t0130z".to_owned()),
+//!     }],
 //!     at: now,
 //!     as_of: None,
 //! };
@@ -72,6 +75,7 @@ mod status;
 pub mod table;
 mod text;
 mod value;
+pub mod wire;
 
 pub use deviation::{Deviation, Origin, Subject, SubjectKind};
 pub use item::{Dependents, Item, Tier};

@@ -9,6 +9,8 @@
 //! - `ship-journal`, `ship-security`, `ship-metrics`: the journal, the
 //!   security events and the metrics shipped, each as its unit runs it
 //!   ([`crate::program`], [`crate::sampling`]);
+//! - `serve-status`: the machine's status served on the socket systemd
+//!   hands it ([`crate::status`]);
 //! - `observe-isolation`: the networks kept apart watched for a device
 //!   that reaches the machine directly ([`crate::isolation::program`]);
 //! - `observe-overlap`: the ways out whose address a lease hands them
@@ -67,6 +69,7 @@ static ROOT: Command = Command {
         &SHIP_JOURNAL,
         &SHIP_SECURITY,
         &SHIP_METRICS,
+        &SERVE_STATUS,
         &OBSERVE_ISOLATION,
         &OBSERVE_OVERLAP,
         &CLUSTER_AUTHORITIES,
@@ -103,6 +106,15 @@ pub static SHIP_METRICS: Command = Command {
                   ships them, or keeps them until the receiver takes them.",
     exits: &EXITS,
     ..Command::named("ship-metrics", "Ship the metrics of atomos's own programs")
+};
+
+/// `serve-status`.
+pub static SERVE_STATUS: Command = Command {
+    description: "Serves the machine's status, judged on the machine, on the socket systemd \
+                  hands it as its standard input (atomos-node-status.socket), for as long as \
+                  the socket's unit runs it.",
+    exits: &EXITS,
+    ..Command::named("serve-status", "Serve the machine's status")
 };
 
 /// `observe-isolation`.
@@ -351,6 +363,8 @@ pub enum Role {
     Ship(Selection),
     /// `ship-metrics`.
     ShipMetrics,
+    /// `serve-status`.
+    ServeStatus,
     /// `observe-isolation`.
     ObserveIsolation,
     /// `observe-overlap`.
@@ -385,6 +399,8 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
         Some(Role::Ship(Selection::Security))
     } else if std::ptr::eq(command, &raw const SHIP_METRICS) {
         Some(Role::ShipMetrics)
+    } else if std::ptr::eq(command, &raw const SERVE_STATUS) {
+        Some(Role::ServeStatus)
     } else if std::ptr::eq(command, &raw const OBSERVE_ISOLATION) {
         Some(Role::ObserveIsolation)
     } else if std::ptr::eq(command, &raw const OBSERVE_OVERLAP) {
@@ -476,10 +492,11 @@ mod tests {
     fn every_command_is_reached_with_its_operands() {
         let others = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
         let range = |text| Network::read(text).unwrap_or_else(|| panic!("{text}"));
-        let cases: [(&[&str], Role); 17] = [
+        let cases: [(&[&str], Role); 18] = [
             (&["ship-journal"], Role::Ship(Selection::Journal)),
             (&["ship-security"], Role::Ship(Selection::Security)),
             (&["ship-metrics"], Role::ShipMetrics),
+            (&["serve-status"], Role::ServeStatus),
             (&["observe-isolation"], Role::ObserveIsolation),
             (&["observe-overlap"], Role::ObserveOverlap),
             (&["cluster-authorities"], Role::ClusterAuthorities),
