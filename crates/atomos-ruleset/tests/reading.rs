@@ -347,6 +347,7 @@ fn every_verdict_and_statement_reads_to_its_term() {
     let cases: Vec<(&str, Vec<Term>)> = vec![
         ("accept", vec![ACCEPT]),
         ("drop", vec![DROP]),
+        ("reject with tcp reset", vec![Term::Verdict(Verdict::Reset)]),
         (
             "synproxy mss 1460 wscale 7 timestamp sack-perm",
             vec![Term::Verdict(Verdict::Synproxy)],
@@ -1143,6 +1144,10 @@ fn a_departure_in_a_rule_s_terms_is_refused_at_its_line() {
         (
             "ip6 flowlabel 1",
             "line 3: `ip6 flowlabel`, which the proof does not model",
+        ),
+        (
+            "reject with icmpx port-unreachable",
+            "line 3: `icmpx` where `tcp` belongs",
         ),
     ];
     for (rule, expected) in cases {

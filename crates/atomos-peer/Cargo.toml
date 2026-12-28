@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged, and admitted by one typed rule each service gives as data -- the one way every service names and judges who connected -- and the users a process runs as, read from its status; and what the unit a program runs in held at most, which it says as it ends"
+description = "A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged, and admitted by one typed rule each service gives as data -- the one way every service names and judges who connected -- and the users a process runs as, read from its status; the account that holds the other end of a TCP connection of this machine's, by the kernel's sockets' diagnostics; and what the unit a program runs in held at most, which it says as it ends"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -21,6 +21,10 @@ atomos-accounts = { workspace = true }
 # An app's ID and its unit's names by systemd's convention, which a unit a
 # process runs in is read as an app's by (decision 0239).
 atomos-app-id = { workspace = true }
+# The kernel's sockets' diagnostics framed and read by the one netlink
+# layer (decisions 0121, 0312): who holds the other end of a TCP
+# connection of this machine's (coretech-r66 E-2).
+atomos-netlink = { workspace = true }
 # The kernel: a socket's peer as a pidfd, and whether its process is still
 # there (decision 0125).
 atomos-syscall = { workspace = true }

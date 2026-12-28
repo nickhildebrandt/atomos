@@ -16,9 +16,8 @@ use super::{GATEWAY, PROJECT, RESOLVER};
 enum Asks {
     /// Its own resolver, on the loopback.
     Itself,
-    /// What its networks name: a server's, a session's or -- the resolver its
-    /// profile is told -- its network's provider's.
-    Told(Option<&'static str>),
+    /// What its networks name: a server's or a session's.
+    Told,
     /// Nobody: nothing names it a resolver.
     Nobody,
 }
@@ -82,8 +81,6 @@ struct Said {
     unbound: Option<String>,
     /// NetworkManager's own settings.
     backend: String,
-    /// The resolver each network's profile names.
-    profiles: Vec<String>,
     /// The decision `atomos validate` prints about the resolver.
     resolver: String,
     /// The claims the image carries, by their ids.
@@ -107,12 +104,6 @@ impl Said {
             ),
             unbound: read(RESOLVER),
             backend: text(image, "/etc/NetworkManager/conf.d/90-atomos.conf"),
-            profiles: config
-                .networks
-                .iter()
-                .filter_map(|network| config.profile_resolver(network))
-                .map(str::to_owned)
-                .collect(),
             resolver: atomos_config::decisions::derive(config)
                 .into_iter()
                 .find(|decision| decision.about == "resolver")
@@ -133,9 +124,10 @@ impl Said {
 /// The kinds of machine Q-053 tells apart, as the owner's answer of
 /// 2026-12-22 (item 11.8) amends it, each with where it asks: one that
 /// provides a network, a tunnel's end among them; one with resolvers of its
-/// own, at a fixed address and at one handed out; and one that only joins,
-/// by DHCP, by a session, at a fixed address its project's router answers,
-/// and at one with none.
+/// own, at a fixed address and at one handed out; one at a fixed address on
+/// a network its project's router runs, which asks it over TLS through its
+/// own (Q-634); and one that only joins, by DHCP, by a session, and at a
+/// fixed address with none.
 fn kinds_of_machine() -> [(&'static str, Case, Asks); 8] {
     [
         (
@@ -169,15 +161,15 @@ fn kinds_of_machine() -> [(&'static str, Case, Asks); 8] {
                     "networks:\n  - network: office\n",
                 )
             },
-            Asks::Told(None),
+            Asks::Told,
         ),
-        ("pppoe", dials_its_uplink, Asks::Told(None)),
+        ("pppoe", dials_its_uplink, Asks::Told),
         // The studio's file server holds the address derived from its name
         // on the servers' network, which the router runs.
         (
             "a fixed address on a network the project runs",
             || common::example("studio/files.atomos.yaml"),
-            Asks::Told(Some("192.168.20.1")),
+            Asks::Itself,
         ),
         (
             "a fixed address alone",
@@ -206,7 +198,6 @@ fn says_it_asks_itself(case: &str, said: &Said, image: &Rootfs) {
         "{case}: {}",
         said.backend
     );
-    assert_eq!(said.profiles, Vec::<String>::new(), "{case}");
     assert_eq!(said.resolver, "this machine, on the loopback", "{case}");
     for id in [
         "dns:the_machine_asks_itself",
@@ -250,13 +241,8 @@ fn every_place_that_decides_where_a_machine_asks_gives_its_one_answer() {
         let said = Said::of(&config, &image);
         match asks {
             Asks::Itself => says_it_asks_itself(case, &said, &image),
-            Asks::Told(told) => {
+            Asks::Told => {
                 says_it_runs_none(case, &said, &image);
-                assert_eq!(
-                    said.profiles,
-                    Vec::from_iter(told.map(str::to_owned)),
-                    "{case}"
-                );
                 assert_eq!(said.resolver, "whatever the network hands out", "{case}");
                 assert!(
                     said.claims("dns:the_machine_is_told_where_to_ask"),
@@ -265,7 +251,6 @@ fn every_place_that_decides_where_a_machine_asks_gives_its_one_answer() {
             }
             Asks::Nobody => {
                 says_it_runs_none(case, &said, &image);
-                assert_eq!(said.profiles, Vec::<String>::new(), "{case}");
                 assert!(
                     said.resolver.starts_with("none"),
                     "{case}: {}",
