@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
 
-use atomos_desktop_testkit::activation::App;
+use atomos_desktop_testkit::activation::{App, REFUSAL};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::until_undrained as until;
 use atomos_shell_interface::file_actions::{self, Catalogue, Error};
@@ -566,8 +566,8 @@ fn handed_as_granted() {
         Err(Error::Unwritable { uri }) if uri == readable.uri().as_str()
     ));
     assert!(matches!(
-        run(&reader, &[missing]),
-        Err(Error::Unknown { .. })
+        run(&reader, std::slice::from_ref(&missing)),
+        Err(Error::Unknown { uri, .. }) if uri == missing.uri().as_str()
     ));
     assert_eq!(
         reading.action_parameters().len(),
@@ -584,7 +584,8 @@ fn handed_as_granted() {
     writing.refuse(true);
     assert!(matches!(
         run(&writer, std::slice::from_ref(&writable)),
-        Err(Error::Run { .. })
+        Err(Error::Run { source, .. })
+            if gio::DBusError::remote_error(&source).is_some_and(|name| name.as_str() == REFUSAL)
     ));
     let nameless = Declared {
         app: "nameless".to_owned(),

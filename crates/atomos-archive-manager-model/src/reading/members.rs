@@ -213,11 +213,8 @@ fn single(
     let name = path
         .file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned());
-    let entry_path = EntryPath::read(format::stem(&name).as_bytes(), limits).map_err(|_| {
-        Validation::Error(Error::Unsupported {
-            path: path.to_owned(),
-        })
-    })?;
+    let entry_path = EntryPath::read(format::stem(&name).as_bytes(), limits)
+        .map_err(|_| Validation::Error(Error::Unsupported))?;
     Ok((
         vec![Entry {
             path: entry_path,
@@ -549,7 +546,7 @@ mod tests {
         let unnamed = validated(Path::new("/"), single, vec![file], None, &Limits::default());
         assert!(matches!(
             unnamed,
-            Err(Validation::Error(crate::error::Error::Unsupported { .. }))
+            Err(Validation::Error(crate::error::Error::Unsupported))
         ));
     }
 }

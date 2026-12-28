@@ -3,6 +3,13 @@
 //! Why an operation failed. Each variant is one thing a person can be told
 //! and do something about; the program words it in their language, and the
 //! journal reads it whole with every cause under it (§5d rule 39).
+//!
+//! **No text names a person's file** (CONTRIBUTING §12d, "No entry holds a
+//! person's content"; REQ-SEC-250). An error's text says what failed by its
+//! kind -- a file could not be opened, an entry is encrypted, a name is
+//! taken -- and never which: the archive's path, an entry's name and a name
+//! the person typed are fields for the program, which shows the person their
+//! own, and no text formats them.
 
 use std::io;
 use std::path::PathBuf;
@@ -17,7 +24,7 @@ pub enum Error {
     #[error("the operation was stopped")]
     Cancelled,
     /// A file could not be opened.
-    #[error("{} could not be opened", path.display())]
+    #[error("a file could not be opened")]
     Open {
         /// The file.
         path: PathBuf,
@@ -26,14 +33,11 @@ pub enum Error {
         source: io::Error,
     },
     /// The file is no archive of a type the engine reads.
-    #[error("{} is no archive of a type that can be read", path.display())]
-    Unsupported {
-        /// The file.
-        path: PathBuf,
-    },
+    #[error("the file is no archive of a type that can be read")]
+    Unsupported,
     /// The archive could not be read through: damaged, cut short, or a
     /// method of compression the engine does not have.
-    #[error("{} could not be read", path.display())]
+    #[error("the archive could not be read")]
     Damaged {
         /// The archive.
         path: PathBuf,
@@ -44,16 +48,14 @@ pub enum Error {
     /// The archive's reader failed: it could not be started, said nothing
     /// for its deadline, ended before its answer -- its limits or its
     /// filter ended it -- or answered out of turn. It was ended.
-    #[error("{} could not be read by its reader", path.display())]
+    #[error("the archive could not be read by its reader")]
     Reader {
-        /// The archive.
-        path: PathBuf,
         /// How the reader failed.
         #[source]
         source: crate::reading::Failure,
     },
     /// An entry is encrypted, which this release does not read.
-    #[error("{entry} is encrypted")]
+    #[error("an entry is encrypted")]
     Encrypted {
         /// The entry's name.
         entry: String,
@@ -72,7 +74,7 @@ pub enum Error {
         limit: usize,
     },
     /// A file could not be written.
-    #[error("{} could not be written", path.display())]
+    #[error("a file could not be written")]
     Write {
         /// The file.
         path: PathBuf,
@@ -81,7 +83,7 @@ pub enum Error {
         source: io::Error,
     },
     /// A file or folder to add could not be read.
-    #[error("{} could not be read", path.display())]
+    #[error("a file or folder to add could not be read")]
     Source {
         /// The file.
         path: PathBuf,
@@ -92,7 +94,7 @@ pub enum Error {
     /// A file or folder to add changed after it was chosen: its size while
     /// it was read, the file in its place, or a folder above it replaced by
     /// a symbolic link.
-    #[error("{} changed while it was read", path.display())]
+    #[error("a file or folder to add changed while it was read")]
     Changed {
         /// The file.
         path: PathBuf,
@@ -122,7 +124,7 @@ pub enum Error {
     #[error("an archive cannot be added to itself")]
     AddedToItself,
     /// A name given for an entry is not one.
-    #[error("{name:?} is no name for an entry")]
+    #[error("a name given is no name for an entry: {refusal}")]
     InvalidName {
         /// The name.
         name: String,
@@ -137,9 +139,99 @@ pub enum Error {
         count: usize,
     },
     /// An entry of that name is already there.
-    #[error("{path} is already in the archive")]
+    #[error("the name is already in the archive")]
     NameTaken {
         /// The name.
         path: EntryPath,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+    use std::path::PathBuf;
+
+    use super::Error;
+    use crate::control::Limits;
+    use crate::path::{EntryPath, Refusal};
+    use crate::reading::Failure;
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- every variant that
+    /// holds a path, an entry's name or a name typed, each with one that
+    /// names a person's file. Oracle: the journal's content rule
+    /// (CONTRIBUTING §12d): each text says what failed by its kind, and is
+    /// exactly that text, whatever the file.
+    #[test]
+    fn no_text_names_the_file_the_name_or_the_entry_it_failed_on() {
+        let path = || PathBuf::from("/home/ada/letters to Lovelace.zip");
+        let system = || io::Error::from(io::ErrorKind::PermissionDenied);
+        let taken = EntryPath::read(b"letters/to Lovelace.txt", &Limits::default())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        let said = [
+            (
+                Error::Open {
+                    path: path(),
+                    source: system(),
+                },
+                "a file could not be opened",
+            ),
+            (
+                Error::Unsupported,
+                "the file is no archive of a type that can be read",
+            ),
+            (
+                Error::Damaged {
+                    path: path(),
+                    source: system(),
+                },
+                "the archive could not be read",
+            ),
+            (
+                Error::Reader {
+                    source: Failure::OutOfTurn {
+                        said: "no format first",
+                    },
+                },
+                "the archive could not be read by its reader",
+            ),
+            (
+                Error::Encrypted {
+                    entry: "letters/to Lovelace.txt".to_owned(),
+                },
+                "an entry is encrypted",
+            ),
+            (
+                Error::Write {
+                    path: path(),
+                    source: system(),
+                },
+                "a file could not be written",
+            ),
+            (
+                Error::Source {
+                    path: path(),
+                    source: system(),
+                },
+                "a file or folder to add could not be read",
+            ),
+            (
+                Error::Changed { path: path() },
+                "a file or folder to add changed while it was read",
+            ),
+            (
+                Error::InvalidName {
+                    name: "to Lovelace/again".to_owned(),
+                    refusal: Refusal::Separator,
+                },
+                "a name given is no name for an entry: it holds a /",
+            ),
+            (
+                Error::NameTaken { path: taken },
+                "the name is already in the archive",
+            ),
+        ];
+        for (error, text) in said {
+            assert_eq!(error.to_string(), text, "{}", atomos_error::said(&error));
+        }
+    }
 }

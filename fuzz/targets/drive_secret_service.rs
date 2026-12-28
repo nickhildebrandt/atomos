@@ -89,7 +89,6 @@ fn exercise(data: &[u8]) {
             if failing.get() {
                 return Err(store::Error::File {
                     doing: "written",
-                    path: "secrets.new".into(),
                     source: std::io::Error::other("the disk is full"),
                 });
             }
