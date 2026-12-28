@@ -41,11 +41,16 @@
 //! traced of programs that are not atomos's, so every call runs but the
 //! ones that reach past the sandbox, which are answered as calls the kernel
 //! does not have.
+//!
+//! A seccomp filter's listener answers a call one way, [`notify`]: a trace
+//! notes each call and lets it run; the build sandbox answers the calls
+//! that name the machine in the kernel's place (roadmap M24.72).
 
 #![forbid(unsafe_code)]
 
 pub mod launch;
 pub mod layers;
+pub mod notify;
 pub mod program;
 pub mod system_calls;
 pub mod trace;

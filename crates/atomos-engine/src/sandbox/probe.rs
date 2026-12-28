@@ -402,11 +402,11 @@ impl Machine {
     #[must_use]
     pub(super) fn read(work: &Path) -> Self {
         let read = |path: &str| std::fs::read_to_string(path).ok();
-        let version = |text: Option<String>| {
-            let text = text?;
-            let mut parts = text.trim().split(['.', '-']);
-            Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
-        };
+        // Its first two numbers, as the floor is held to them
+        // (`atomos_syscall::seccomp::release_of`): a kernel's release, and
+        // OpenZFS's version, which is written alike.
+        let version =
+            |text: Option<String>| atomos_syscall::seccomp::release_of(text?.trim().as_bytes());
         Self {
             switch: SWITCHES.iter().find_map(|(path, _)| {
                 read(path)
@@ -615,7 +615,7 @@ pub(super) fn causes(step: Step, errno: Option<i32>, machine: &Machine) -> Vec<C
         Step::Attributes | Step::Overlay => layered(step, errno, machine),
         Step::MemoryAttributes => machine
             .kernel
-            .filter(|kernel| *kernel < super::room::LINUX)
+            .filter(|kernel| *kernel < atomos_syscall::seccomp::FLOOR)
             .map(|kernel| Cause::TmpfsAttributes { kernel })
             .into_iter()
             .collect(),
@@ -693,7 +693,7 @@ fn layered(step: Step, errno: Option<i32>, machine: &Machine) -> Vec<Cause> {
     match machine.filesystem {
         Some(magic::TMPFS) => machine
             .kernel
-            .filter(|kernel| *kernel < super::room::LINUX)
+            .filter(|kernel| *kernel < atomos_syscall::seccomp::FLOOR)
             .map(|kernel| Cause::TmpfsAttributes { kernel })
             .into_iter()
             .collect(),

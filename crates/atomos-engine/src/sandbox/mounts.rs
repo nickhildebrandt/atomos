@@ -152,19 +152,27 @@ pub(super) fn lay_the_overlay(root: &Path, given: super::room::Given) -> Result<
         c"lowerdir=base,upperdir=layer/upper,workdir=layer/overlay,userxattr,volatile,\
            index=off,redirect_dir=nofollow,metacopy=off",
     )
-    .map_err(|error| Error::SetUp {
+    .map_err(not_overlaid)?;
+    Ok(root.join(MERGED))
+}
+
+/// The overlay refused, `error`, said with what a kernel needs to mount
+/// one in a user namespace: Linux 5.11, and a tmpfs that keeps `user.`
+/// extended attributes, which the floor's does
+/// (`atomos_syscall::seccomp::FLOOR`).
+fn not_overlaid(error: atomos_syscall_process::Errno) -> Error {
+    let (major, minor) = atomos_syscall::seccomp::FLOOR;
+    Error::SetUp {
         step: Step::Overlay,
         errno: Some(error.raw_os_error()),
         why: format!(
             "the tree could not be laid under the programs as an overlay: {}. A user \
              namespace mounts one from Linux 5.11 on, over a tmpfs that keeps extended \
-             attributes in the `user.` namespace, which Linux's does from {}.{} on (Q-308)",
+             attributes in the `user.` namespace, which Linux's does from {major}.{minor} on \
+             (Q-308)",
             said(&error),
-            super::room::LINUX.0,
-            super::room::LINUX.1
         ),
-    })?;
-    Ok(root.join(MERGED))
+    }
 }
 
 /// A `/dev` of the sandbox's own: an empty filesystem with [`DEVICES`] bound
@@ -295,4 +303,37 @@ pub(super) fn place_making(
         }
     }
     Ok(at)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_syscall_process::Errno;
+
+    use super::super::Error;
+    use super::super::probe::Step;
+
+    /// Verifies: REQ-BUILD-720. Technique: error guessing -- the overlay
+    /// refused by a kernel. Oracle: Q-308: a tmpfs keeps `user.` extended
+    /// attributes from Linux 6.6 on, the floor, which the refusal names with
+    /// the kernel's own error.
+    #[test]
+    fn a_refused_overlay_names_the_floor_its_tmpfs_needs() {
+        let refused = super::not_overlaid(Errno::INVAL);
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(
+                refused,
+                Error::SetUp {
+                    step: Step::Overlay,
+                    errno: Some(22),
+                    ..
+                }
+            ),
+            "{said}"
+        );
+        assert!(
+            said.contains("which Linux's does from 6.6 on (Q-308)"),
+            "{said}"
+        );
+    }
 }

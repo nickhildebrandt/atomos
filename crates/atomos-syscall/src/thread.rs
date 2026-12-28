@@ -34,6 +34,8 @@ bitflags! {
         const SYS_MODULE = 1 << 16;
         /// `CAP_SYS_RAWIO`.
         const SYS_RAWIO = 1 << 17;
+        /// `CAP_SYS_PTRACE`.
+        const SYS_PTRACE = 1 << 19;
         /// `CAP_SYS_ADMIN`.
         const SYS_ADMIN = 1 << 21;
         /// `CAP_SYS_BOOT`.
@@ -337,6 +339,7 @@ mod tests {
             (CapabilitySet::NET_RAW, kernel::CAP_NET_RAW),
             (CapabilitySet::SYS_MODULE, kernel::CAP_SYS_MODULE),
             (CapabilitySet::SYS_RAWIO, kernel::CAP_SYS_RAWIO),
+            (CapabilitySet::SYS_PTRACE, kernel::CAP_SYS_PTRACE),
             (CapabilitySet::SYS_ADMIN, kernel::CAP_SYS_ADMIN),
             (CapabilitySet::SYS_BOOT, kernel::CAP_SYS_BOOT),
             (CapabilitySet::SYS_RESOURCE, kernel::CAP_SYS_RESOURCE),

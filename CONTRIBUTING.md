@@ -13549,8 +13549,11 @@ amended 2026-12-23): the build facility builds a recipe in a namespace that
 maps the person building, as root, and no other id, written by the build
 itself for a namespace it owns -- no helper, so under `no_new_privs` too.
 Its root, the toolchain, is bound read-only without set-ID files or
-devices; its sources are in `/build`; `/out` is the one directory that comes
-back, every path root's but what the recipe declares
+devices; its sources are in `/source`, and it builds in `/build` and
+`/tmp` -- each a directory of one file system in memory, held to the
+step's room -- and `/destination` is the one directory that comes back
+(`make install DESTDIR=/destination`), every path root's but what the
+recipe declares
 (`atomos_modulekit::facility::Declared`), and an undeclared set-ID bit or a
 file capability refuses the build. The range of subordinate ids above is
 the package path's alone, and leaves with it (M24.29).
@@ -13954,9 +13957,9 @@ and the fifth narrowed to dpkg when apt left:
       not. The type stops a mistake, not a swap: `Environment::tree_mut`
       hands out the tree, so a granted file could exchange it for the
       image's (`std::mem::swap`) -- held by review of the granted files.
-    - **What leaves it** is its output directory, `/out`, every path root's
-      but what the recipe declares; the build directory and `/tmp` are
-      taken away with the rest.
+    - **What leaves it** is its destination directory, `/destination`,
+      every path root's but what the recipe declares; `/source`, `/build`
+      and `/tmp` are taken away with the rest.
     - **No private key enters it**: what is signed is signed outside, by
       the engine, with the machine's db key.
     - **The result is kept** under a key of the recipe's code, its source,

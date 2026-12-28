@@ -36,9 +36,9 @@
 //! 4. **The build**, in the facility's recipe sandbox (roadmap M24.6),
 //!    through its door and under its grant: fixed commands, no shell, over
 //!    the environment read-only, in a namespace of the builder's own id:
-//!    unpack the release in the build directory, `configure` -- its
+//!    unpack the release in the source directory, `configure` -- its
 //!    run-state directory `zed`'s runtime directory ([`ZED_RUNTIME`]) --
-//!    `make`, `make install-strip` into the output directory for the
+//!    `make`, `make install-strip` into the destination directory for the
 //!    programs, then `strip --strip-debug` of `zfs.ko` and `spl.ko`, taken
 //!    from the build tree -- never through `modules_install`, whose signing
 //!    with a key that is not there fails and goes on. Only the output
@@ -557,9 +557,9 @@ fn header_trees(environment: &Rootfs, kernel: &str) -> Result<(String, String), 
 
 /// OpenZFS's recipe ([`atomos_modulekit::recipes::OpenZfs`]), as this
 /// module gives it: the release, `tarball`, unpacked to `unpacked` in the
-/// build directory, built against the kernel's header trees `headers` --
+/// source directory, built against the kernel's header trees `headers` --
 /// the common sources and the architecture's build objects -- its programs
-/// installed into the output directory and its kernel modules put under
+/// installed into the destination directory and its kernel modules put under
 /// [`MODULES`] there, its event daemon's state below [`ZED_RUNTIME`], dated
 /// by the release.
 fn recipe<'a>((tarball, unpacked): (&'a str, &'a str), headers: (&'a str, &'a str)) -> OpenZfs<'a> {
@@ -1991,11 +1991,11 @@ mod tests {
         let run = recipe.commands().expect("OpenZFS's commands");
         let words: Vec<&str> = run.iter().map(|command| command[0].as_str()).collect();
         assert_eq!(words, ["tar", "env", "make", "make", "strip", "install"]);
-        // Unpacked in the build directory, installed into the output
+        // Unpacked in the source directory, installed into the destination
         // directory: the recipe sandbox's two (roadmap M24.6).
-        assert_eq!(run[0][run[0].len() - 2..], ["-C", "/build"]);
-        assert!(run[3].contains(&"DESTDIR=/out".to_owned()));
-        assert!(run[5].contains(&"/out/modules".to_owned()));
+        assert_eq!(run[0][run[0].len() - 2..], ["-C", "/source"]);
+        assert!(run[3].contains(&"DESTDIR=/destination".to_owned()));
+        assert!(run[5].contains(&"/destination/modules".to_owned()));
         assert!(run[1].contains(&"--with-linux=/common".to_owned()));
         assert!(run[1].contains(&"--with-linux-obj=/object".to_owned()));
         assert!(run[1].contains(&"--disable-pyzfs".to_owned()));
@@ -2013,9 +2013,9 @@ mod tests {
             recipe.variables().get("SOURCE_DATE_EPOCH"),
             Some(&RELEASED.to_string())
         );
-        // The release, where the build directory holds it among the
+        // The release, where the source directory holds it among the
         // recipe's sources.
-        assert_eq!(run[0][3], format!("/build/zfs-{VERSION}.tar.gz"));
+        assert_eq!(run[0][3], format!("/source/zfs-{VERSION}.tar.gz"));
     }
 
     proptest! {

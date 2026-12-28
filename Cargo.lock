@@ -1552,6 +1552,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-mounts",
  "atomos-namespace",
  "atomos-objects",
  "atomos-oci",

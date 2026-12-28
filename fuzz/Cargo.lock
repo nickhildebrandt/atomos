@@ -804,6 +804,7 @@ dependencies = [
  "atomos-json",
  "atomos-kernel-modules",
  "atomos-modulekit",
+ "atomos-mounts",
  "atomos-objects",
  "atomos-oci",
  "atomos-peer",
