@@ -7,7 +7,9 @@
 //! marked good on every disk layout, or fallen back from; and two checks of
 //! the boot's assessment each judged on its first start (decision 0078,
 //! amended 2026-12-23): one that waits for the TPM's device that comes
-//! late, and one whose ruleset does not load.
+//! late, and one whose ruleset does not load -- once again started in
+//! debug after a failure, its first failure starting the fallback all the
+//! same.
 
 use atomos_image::fat::State;
 use atomos_qemu::machine;
@@ -15,7 +17,8 @@ use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::boot_checks::{
-    with_its_ruleset_unloadable_fell_back, with_its_tpm_late_marked_good,
+    with_its_check_restarted_in_debug_fell_back, with_its_ruleset_unloadable_fell_back,
+    with_its_tpm_late_marked_good,
 };
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, hashed_by, it_handed_over, tail, the_best_sha256_of,
@@ -353,4 +356,15 @@ fn a_version_on_trial_whose_ruleset_does_not_load_falls_back_at_the_check_s_firs
     // version whose ruleset does not load fails it once and starts the
     // machine again at once; the version before then starts, kept.
     with_its_ruleset_unloadable_fell_back(&workspace());
+}
+
+#[test]
+fn a_version_on_trial_whose_check_restarts_in_debug_falls_back_at_its_first_failure() {
+    // D-20261224-1434-20 and the claim `updates:checks_fall_back`: a check
+    // started again after a failure, its run after one in debug
+    // (`RestartMode=debug`), passes through the failed state as one in
+    // `normal` does, so that its first failure starts the fallback before
+    // any start of it again -- `direct` would start none -- and the
+    // version before then starts, kept.
+    with_its_check_restarted_in_debug_fell_back(&workspace());
 }

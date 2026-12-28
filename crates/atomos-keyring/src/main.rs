@@ -76,7 +76,7 @@ use atomos_journal::message::keyring::{
     KEYRING_NOT_HANDED_OVER, KEYRING_PASSPHRASE_REFUSED, KEYRING_SEAL_LACKING, KEYRING_STOPPED,
     KEYRING_VAULT_NOT_OPENED, KEYRING_VAULT_OPENED_BY_TPM,
 };
-use atomos_journal::notify::{Supervisor, Systemd};
+use atomos_journal::notify::{Heartbeat, Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
 use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::credentials;
@@ -173,6 +173,9 @@ enum Failure {
     /// Nor held while it is given.
     #[error("the early key could not be given")]
     Giving(#[source] std::io::Error),
+    /// Nor told alive to systemd's watchdog.
+    #[error("the keyring's sign of life to systemd's watchdog cannot be timed")]
+    Beat(#[source] atomos_syscall_process::Errno),
 }
 
 impl Failure {
@@ -235,7 +238,8 @@ impl Failure {
             | Self::Credentials(_)
             | Self::Socket(..)
             | Self::Mark(..)
-            | Self::Giving(_) => return None,
+            | Self::Giving(_)
+            | Self::Beat(_) => return None,
         })
     }
 }
@@ -292,13 +296,13 @@ fn main() -> ExitCode {
         .and_then(|opening| match opening {
             Opening::Opened(vault, entries) => {
                 answer(vault, entries, periods, kept_in.as_deref(), journal).and_then(
-                    |(vault, status)| {
+                    |(vault, status, sockets)| {
                         hold(
                             &Secrets::Open(vault),
                             &status,
                             answering,
+                            Some(&sockets),
                             &mut systemd,
-                            journal,
                         )
                     },
                 )
@@ -307,14 +311,15 @@ fn main() -> ExitCode {
                 &cause,
                 (Path::new(keep::SOCKET), Path::new(state::MEASURED)),
                 journal,
+                &systemd,
             )
             .and_then(|status| {
                 hold(
                     &Secrets::Shut(cause),
                     &status,
                     answering,
+                    None,
                     &mut systemd,
-                    journal,
                 )
             }),
         })
@@ -496,12 +501,16 @@ fn outcome(opened: Result<(Vault, usize), Failure>) -> Result<Opening, Failure> 
 /// answered so as it is held -- and
 /// giving nothing: no socket gives a credential, so that a unit that starts
 /// without one is given its default, and one that needs it is not started.
+/// The thread that answers tells `systemd` the keyring is alive from its
+/// own turns ([`keep::refuse`]): one held by a refusal stops the beat, and
+/// systemd takes the keyring for hung while its callers wait.
 /// What its status says now, which [`hold`] says ready with; what it
 /// says, in `journal`.
 fn degraded(
     cause: &Cause,
     (keeping, measured): (&Path, &Path),
     journal: &mut dyn Journal,
+    systemd: &Systemd,
 ) -> Result<String, Failure> {
     journal.say(
         Priority::Critical,
@@ -516,8 +525,10 @@ fn degraded(
     let status = format!(
         "The vault did not open at this start: {cause}; the machine runs without its secrets"
     );
-    let why = cause.to_string();
-    std::thread::spawn(move || keep::refuse(keeping, why, &mut atomos_journal::Process));
+    let (why, mut told) = (cause.to_string(), systemd.clone());
+    std::thread::spawn(move || {
+        keep::refuse(keeping, why, &mut atomos_journal::Process, &mut told);
+    });
     Ok(status)
 }
 
@@ -914,7 +925,7 @@ fn early_given(
     let listener =
         UnixListener::bind(socket).map_err(|error| Failure::Socket(socket.to_owned(), error))?;
     systemd.tell("READY=1\nSTATUS=The early key is open, and given to the unit that loads it");
-    early::serve(&listener, giving, until, journal).map_err(Failure::Giving)
+    early::serve(&listener, giving, until, journal, systemd).map_err(Failure::Giving)
 }
 
 /// Opens the device vault in `kept_in` -- or in memory, where
@@ -929,7 +940,7 @@ fn answer(
     periods: Periods,
     kept_in: Option<&Path>,
     journal: &mut dyn Journal,
-) -> Result<(Arc<Vault>, String), Failure> {
+) -> Result<(Arc<Vault>, String, Answering), Failure> {
     let place = place(kept_in, on_a_pool, journal);
     let (mut kept, opened) = Kept::open(
         place,
@@ -966,6 +977,10 @@ fn answer(
     let keeping = UnixListener::bind(keep::SOCKET)
         .map_err(|error| Failure::Socket(PathBuf::from(keep::SOCKET), error))?;
     let issued = Arc::new(RwLock::new(issued));
+    let answering = Answering {
+        kept: Arc::clone(&kept),
+        issued: Arc::clone(&issued),
+    };
     let giver = give::Giver {
         table: table.clone(),
         vault: Arc::clone(&vault),
@@ -988,7 +1003,68 @@ fn answer(
     };
     std::thread::spawn(move || give::serve(&giving, &giver, &mut atomos_journal::Process));
     std::thread::spawn(move || keep::serve(&keeping, &keeper, &mut atomos_journal::Process));
-    Ok((vault, open))
+    Ok((vault, open, answering))
+}
+
+/// What the threads that answer on the keyring's sockets answer from, each
+/// taken while one answers: what is kept on this machine, and what was
+/// issued.
+struct Answering {
+    kept: Arc<Mutex<Kept>>,
+    issued: Arc<RwLock<atomos_keyring::issue::Issued>>,
+}
+
+/// Tells `supervisor` the keyring is alive at every beat of its watchdog
+/// ([`Heartbeat`], D-20261224-1434-20) -- for ever, or for a test's
+/// `beats` -- each once what its sockets answer from could be taken
+/// ([`Answering`]), where they answer from anything: a thread that hangs
+/// while it holds it, in the middle of an answer, stops the beat, and
+/// systemd takes the keyring for hung, as its failure is declared. A
+/// keyring whose vault did not open answers from nothing that is shared,
+/// and beats from the loop that refuses ([`degraded`]). Each beat is a
+/// timer's expiry of the clock `Instant` reads, waited for as any event.
+/// Where nothing watches, it tells nothing and returns at once.
+///
+/// # Errors
+///
+/// [`Failure::Beat`], where the kernel makes no timer or it cannot be read.
+fn beating(
+    answering: &Answering,
+    supervisor: &mut dyn Supervisor,
+    beats: Option<usize>,
+) -> Result<(), Failure> {
+    let Some(every) = Heartbeat::of(supervisor, std::time::Instant::now()).every() else {
+        return Ok(());
+    };
+    let timer = atomos_syscall::time::timerfd_create(
+        atomos_syscall::time::TimerfdClockId::Monotonic,
+        // Close-on-exec as every descriptor atomos-syscall makes.
+        atomos_syscall::time::TimerfdFlags::empty(),
+    )
+    .map_err(Failure::Beat)?;
+    let every = atomos_syscall::time::Timespec::from(every);
+    atomos_syscall::time::timerfd_settime(
+        &timer,
+        atomos_syscall::time::TimerfdTimerFlags::empty(),
+        &atomos_syscall::time::Itimerspec {
+            it_interval: every,
+            it_value: every,
+        },
+    )
+    .map_err(Failure::Beat)?;
+    let mut expired = [0_u8; 8];
+    let mut told = 0;
+    while beats.is_none_or(|beats| told < beats) {
+        atomos_syscall::io::retry_on_intr(|| atomos_syscall::io::read(&timer, &mut expired))
+            .map_err(Failure::Beat)?;
+        // A thread that ended in the middle of an answer left it poisoned,
+        // which is no hang: taken all the same.
+        drop(answering.kept.lock());
+        drop(answering.issued.read());
+        supervisor.tell("WATCHDOG=1");
+        told += 1;
+    }
+    Ok(())
 }
 
 /// Where the device vault is kept: in `kept_in`, where that is on a pool
@@ -1053,14 +1129,18 @@ fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
 /// is ready before `sysinit.target`, and the system bus comes after it
 /// (decision 0032 as amended 2026-12-28). An agent that ended is warned of
 /// once, with what answers NetworkManager again: the machine started anew,
-/// whose keyring opens the vault as at every boot. What gives and keeps
-/// answers on.
+/// whose keyring opens the vault as at every boot. The agent waits on a
+/// thread of its own, which tells systemd its status: its wait on the bus
+/// is no beat's. What gives and keeps answers on, and systemd is told the
+/// keyring is alive at every beat of its watchdog ([`beating`]), each once
+/// what `answering` holds could be taken -- where there is none, the vault
+/// shut, by the thread that refuses ([`degraded`]).
 fn hold(
     secrets: &Secrets,
     open: &str,
     (table, bus): (&Path, &str),
-    systemd: &mut dyn Supervisor,
-    journal: &mut dyn Journal,
+    answering: Option<&Answering>,
+    systemd: &mut Systemd,
 ) -> Result<Infallible, Failure> {
     systemd.tell(&format!("READY=1\nSTATUS={open}"));
     let table = match std::fs::read_to_string(table) {
@@ -1076,8 +1156,32 @@ fn hold(
         return Err(Failure::NotHeld(missing.entry.clone()));
     }
     if !table.is_empty() {
-        networkmanager::agent(Some(bus), secrets.clone(), table, open, systemd, journal);
+        // On a thread of its own, which tells systemd its status: its wait
+        // on the bus is no beat's; it says what it does in the process's
+        // journal, as the keyring's other threads do.
+        let (secrets, open, bus, mut told) = (
+            secrets.clone(),
+            open.to_owned(),
+            bus.to_owned(),
+            systemd.clone(),
+        );
+        std::thread::spawn(move || {
+            networkmanager::agent(
+                Some(&bus),
+                secrets,
+                table,
+                &open,
+                &mut told,
+                &mut atomos_journal::Process,
+            );
+        });
     }
+    // The shut keyring's beat is its refusing thread's ([`degraded`]).
+    if let Some(answering) = answering {
+        beating(answering, systemd, None)?;
+    }
+    // Nothing watches it, or the beat is another thread's: held for as
+    // long as it runs.
     loop {
         std::thread::park();
     }
@@ -1109,10 +1213,50 @@ mod tests {
     use atomos_vault::{EarlyKey, UnlockKey, Vault};
 
     use super::{
-        ASKED, Configuration, Failure, Opening, Periods, Systemd, Ways, asked, by_passphrase,
-        by_the_handed, configured, degraded, early_at_boot, early_given, early_giving,
-        early_unlocked, hand_over, hold, open, opened, opened_by, outcome, place, tables,
+        ASKED, Answering, Configuration, Failure, Opening, Periods, Systemd, Ways, asked, beating,
+        by_passphrase, by_the_handed, configured, degraded, early_at_boot, early_given,
+        early_giving, early_unlocked, hand_over, hold, open, opened, opened_by, outcome, place,
+        tables,
     };
+
+    /// Requirement: D-20261224-1434-20 item 1, the coordinator's ruling 3
+    /// on servicehangs' review -- the keyring, watched as every service of
+    /// atomos's own, tells systemd it is alive at every beat, each once what
+    /// its sockets answer from could be taken: an answer that hangs while it
+    /// holds it stops the beat. Technique: a watchdog of two shortest beats,
+    /// three beats. Oracle: `sd_watchdog_enabled(3)` -- told every half of
+    /// the watchdog's time, no sooner.
+    #[test]
+    fn the_keyring_is_alive_at_every_beat_once_what_it_answers_from_is_free() {
+        use atomos_journal::notify::{SHORTEST_BEAT, Told};
+        let vault = Vault::create(&SecretBox::new("right".into()), Cost::FLOOR).expect("a vault");
+        let (kept, _) = atomos_keyring::device_vault::Kept::open(
+            Place::Memory,
+            vault.device_vault_key().expect("a key"),
+            &vault,
+            None,
+        )
+        .expect("a device vault");
+        let answering = Answering {
+            kept: std::sync::Arc::new(Mutex::new(kept)),
+            issued: std::sync::Arc::default(),
+        };
+        let mut told = Told::watched(SHORTEST_BEAT * 2);
+        let started = std::time::Instant::now();
+        beating(&answering, &mut told, Some(3)).expect("beats");
+        // The loop ends at its third beat: told no sooner than three beats in.
+        assert!(started.elapsed() >= SHORTEST_BEAT * 3);
+        assert_eq!(told.states(), ["WATCHDOG=1"; 3]);
+        // Unwatched: nothing told, and nothing waited for.
+        let mut unwatched = Told::default();
+        beating(&answering, &mut unwatched, None).expect("nothing to beat");
+        assert_eq!(unwatched.states(), Vec::<String>::new());
+        // A timer the kernel would not make, said as what ends the keyring.
+        assert_eq!(
+            Failure::Beat(atomos_syscall_process::Errno::MFILE).to_string(),
+            "the keyring's sign of life to systemd's watchdog cannot be timed"
+        );
+    }
 
     /// A directory of the test's own, shallow (§5d rule 31): the program's
     /// sockets are reached by their paths in it.
@@ -2650,7 +2794,13 @@ mod tests {
         let at = directory();
         let (keeping, measured) = (at.path().join("keep"), at.path().join("measured"));
         let mut said = Recording::default();
-        let status = degraded(&Cause::NoCredential, (&keeping, &measured), &mut said).expect("up");
+        let status = degraded(
+            &Cause::NoCredential,
+            (&keeping, &measured),
+            &mut said,
+            &Systemd::default(),
+        )
+        .expect("up");
         assert_eq!(said.said(), [KEYRING_VAULT_NOT_OPENED.name], "{said:?}");
         assert_eq!(said.entries[0].priority, Priority::Critical);
         assert!(
@@ -2668,13 +2818,20 @@ mod tests {
         );
         let changed = Cause::MeasuredStateChanged("PCR 7".to_owned());
         let again = at.path().join("keep-again");
-        degraded(&changed, (&again, &measured), &mut Recording::default()).expect("up");
+        degraded(
+            &changed,
+            (&again, &measured),
+            &mut Recording::default(),
+            &Systemd::default(),
+        )
+        .expect("up");
         assert!(measured.is_file(), "the mark of the measured state");
         assert!(matches!(
             degraded(
                 &Cause::NoCredential,
                 (&at.path().join("absent/keep"), &measured),
                 &mut Recording::default(),
+                &Systemd::default(),
             ),
             Err(Failure::Socket(..))
         ));
@@ -2686,6 +2843,7 @@ mod tests {
                     &at.path().join("absent/measured")
                 ),
                 &mut Recording::default(),
+                &Systemd::default(),
             ),
             Err(Failure::Mark(..))
         ));
@@ -2732,8 +2890,8 @@ mod tests {
                     &Secrets::Shut(Cause::NoCredential),
                     "The vault did not open",
                     (&table, &address),
+                    None,
                     &mut systemd,
-                    &mut Recording::default(),
                 )
             });
         }

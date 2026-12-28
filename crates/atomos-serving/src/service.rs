@@ -6,10 +6,10 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_event_loop::{EventLoop, LoopHandle, Signals, Stop, TimeoutAction, Timer};
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_syscall_process::process::Signal;
 
 /// Why a service's loop could not be made, or ended in a failure.
@@ -91,11 +91,12 @@ impl<Data: 'static> Service<Data> {
 
     /// Serves until a stop signal comes or the service stops itself: the
     /// supervisor told `READY=1` first -- every source the service serves
-    /// is in the loop by then --, `WATCHDOG=1` at half its watchdog's time
-    /// for as long as the loop turns, where it watches, and `STOPPING=1` at the end, however the run ended. `turn`
-    /// is the service's work between two waits, as [`EventLoop::run`]
-    /// hands it. The signals are read only by the run's dispatches, so
-    /// none is heard before it.
+    /// is in the loop by then --, `WATCHDOG=1` at half its watchdog's time,
+    /// a millisecond at the least ([`Heartbeat`]), for as long as the loop
+    /// turns, where it watches, and `STOPPING=1` at the end, however the run
+    /// ended. `turn` is the service's work between two waits, as
+    /// [`EventLoop::run`] hands it. The signals are read only by the run's
+    /// dispatches, so none is heard before it.
     ///
     /// # Errors
     ///
@@ -110,20 +111,14 @@ impl<Data: 'static> Service<Data> {
         F: FnMut(&mut Data) -> Option<Duration>,
     {
         let alive = Rc::new(Cell::new(false));
-        // A watchdog of no time is none: its timer would turn the loop
-        // without a wait.
         let handle = self.event_loop.handle();
-        let watching = supervisor
-            .watchdog()
-            .filter(|watchdog| !watchdog.is_zero())
-            .map(|watchdog| {
-                let every = watchdog_every(watchdog);
-                let due = Rc::clone(&alive);
-                handle.insert_source(Timer::from_duration(every), move |_, _: &mut Data| {
-                    due.set(true);
-                    TimeoutAction::ToDuration(every)
-                })
-            });
+        let watching = watchdog_every(supervisor).map(|every| {
+            let due = Rc::clone(&alive);
+            handle.insert_source(Timer::from_duration(every), move |_, _: &mut Data| {
+                due.set(true);
+                TimeoutAction::ToDuration(every)
+            })
+        });
         let watching = watching.transpose()?;
         supervisor.tell("READY=1");
         let ran = self.event_loop.run(data, |data| {
@@ -145,32 +140,50 @@ impl<Data: 'static> Service<Data> {
     }
 }
 
-/// How often a service tells the manager it is alive, of the `watchdog`
-/// time it was given: half of it, as `sd_watchdog_enabled(3)` recommends --
-/// one late turn is then no missed watchdog.
-fn watchdog_every(watchdog: Duration) -> Duration {
-    watchdog / 2
+/// How often a service tells the manager it is alive, of the watchdog's
+/// time `supervisor` was given: the tree's one beat ([`Heartbeat`]) --
+/// half of it, as `sd_watchdog_enabled(3)` recommends, so that one late
+/// turn is no missed watchdog, and `SHORTEST_BEAT` at the least, so that no
+/// watchdog makes a loop that never waits. None where nothing watches, or
+/// the watchdog is of no time: its timer would turn the loop without a
+/// wait.
+fn watchdog_every(supervisor: &dyn Supervisor) -> Option<Duration> {
+    supervisor
+        .watchdog()
+        .filter(|watchdog| !watchdog.is_zero())?;
+    Heartbeat::of(supervisor, Instant::now()).every()
 }
 
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
+    use atomos_journal::notify::{SHORTEST_BEAT, Told};
+
     use super::watchdog_every;
 
     /// Verifies: REQ-SERVING-7. Technique: boundary. Oracle: specification.
     ///
     /// `sd_watchdog_enabled(3)`: a keep-alive "every half of the time
-    /// returned here".
+    /// returned here"; the tree's one beat, never sooner than its shortest
+    /// (D-20261224-1434-20, the coordinator's ruling 5 on servicehangs'
+    /// review), and none where nothing watches or the watchdog is of no
+    /// time.
     #[test]
     fn the_manager_is_told_alive_at_half_its_watchdog_time() {
         assert_eq!(
-            watchdog_every(Duration::from_secs(20)),
-            Duration::from_secs(10)
+            watchdog_every(&Told::watched(Duration::from_secs(20))),
+            Some(Duration::from_secs(10))
         );
         assert_eq!(
-            watchdog_every(Duration::from_micros(1)),
-            Duration::from_nanos(500)
+            watchdog_every(&Told::watched(SHORTEST_BEAT * 2)),
+            Some(SHORTEST_BEAT)
         );
+        assert_eq!(
+            watchdog_every(&Told::watched(Duration::from_micros(1))),
+            Some(SHORTEST_BEAT)
+        );
+        assert_eq!(watchdog_every(&Told::watched(Duration::ZERO)), None);
+        assert_eq!(watchdog_every(&Told::default()), None);
     }
 }

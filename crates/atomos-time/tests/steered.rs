@@ -11,6 +11,7 @@ use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 
 use atomos_journal::message::time::CLOCK_RAISED;
+use atomos_journal::notify::Systemd;
 use atomos_journal::{Priority, Recording};
 use atomos_ntp::algorithm::ClockAction;
 use atomos_ntp::packet::NtpLeapIndicator;
@@ -92,8 +93,14 @@ fn a_request_is_answered_with_the_moment_after_it_or_its_refusal() {
         Bounds::of_the_image(1_796_083_200),
     );
     std::thread::scope(|scope| {
-        let steering =
-            scope.spawn(|| program::steer(&listener, owner, &mut model, &mut Recording::default()));
+        let steering = scope.spawn(|| {
+            program::steer(
+                &listener,
+                owner,
+                &mut model,
+                (&mut Recording::default(), &mut Systemd::default()),
+            )
+        });
         let mut steered = Steered::connect(&path).expect("connected");
         // A step to before the image's date is refused; then one step, the
         // clock not yet set.
@@ -152,7 +159,14 @@ fn a_raise_to_the_time_saved_is_answered_once_and_leaves_the_boot_s_step() {
     };
     let mut journal = Recording::default();
     std::thread::scope(|scope| {
-        let steering = scope.spawn(|| program::steer(&listener, owner, &mut model, &mut journal));
+        let steering = scope.spawn(|| {
+            program::steer(
+                &listener,
+                owner,
+                &mut model,
+                (&mut journal, &mut Systemd::default()),
+            )
+        });
         let mut steered = Steered::connect(&path).expect("connected");
         assert_eq!(
             steered.ask(Request::Raise { to: saved }).expect("raised"),

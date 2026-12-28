@@ -370,6 +370,7 @@ const ROWS: &[Row] = &[
             "a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is_read",
             "a_version_on_trial_whose_tpm_device_comes_late_waits_for_it_and_is_marked_good",
             "a_version_on_trial_whose_ruleset_does_not_load_falls_back_at_the_check_s_first_failure",
+            "a_version_on_trial_whose_check_restarts_in_debug_falls_back_at_its_first_failure",
         ]),
     },
     Row {

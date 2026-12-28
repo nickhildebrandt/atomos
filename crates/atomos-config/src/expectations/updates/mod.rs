@@ -729,9 +729,13 @@ const CHECKS_ORDERED: &str = "after=\" $(systemctl show -P After boot-complete.t
 /// The command that holds where every service `boot-complete.target`
 /// requires -- each a check of the boot's assessment -- starts [`FALLBACK`]
 /// at its first failure: `OnFailure=` names it, and every failure passes
-/// through the failed state (`RestartMode=normal`), whatever the unit's own
-/// `Restart=` -- so that its first verdict stands. Says the first that does
-/// not, under a timeout.
+/// through the failed state (`RestartMode=normal`, or `debug`, which
+/// systemd.service(5) makes otherwise equivalent to it: the run after a
+/// failure logged at the debug level alone), whatever the unit's own
+/// `Restart=` -- so that its first verdict stands. `direct`, the one mode
+/// left out, passes through no failed state: the unit goes from its
+/// failure straight to its restart, and `OnFailure=` -- the fallback -- is
+/// not started. Says the first that does not, under a timeout.
 fn checks_fall_back_asked() -> String {
     format!(
         "required=$(systemctl show -P Requires boot-complete.target); \
@@ -742,9 +746,9 @@ fn checks_fall_back_asked() -> String {
          it fails: a version on trial whose check failed waits out the trial window\"; \
          exit 1;; esac; \
          mode=$(systemctl show -P RestartMode \"$unit\"); \
-         [ \"$mode\" = normal ] || {{ echo \"$unit, a check of the boot's assessment, \
-         restarts past the failed state ($mode): its first failure starts no fallback\"; \
-         exit 1; }}; done"
+         case \"$mode\" in normal|debug) ;; *) echo \"$unit, a check of the boot's \
+         assessment, restarts past the failed state ($mode, which passes through none, as \
+         normal and debug do): its first failure starts no fallback\"; exit 1;; esac; done"
     )
 }
 
@@ -1923,6 +1927,12 @@ esac
                 "{said}"
             );
         }
+        // One whose run after a failure is in debug passes through the
+        // failed state as one in normal does: it holds.
+        assert_eq!(
+            fall_back_asked("ssh.service", &[("ssh.service", fallback, "debug")]),
+            (true, String::new())
+        );
         // One that restarts past the failed state, its first failure
         // hidden from its fallback.
         let (held, said) = fall_back_asked("ssh.service", &[("ssh.service", fallback, "direct")]);
@@ -1930,7 +1940,8 @@ esac
         assert!(
             said.contains(
                 "ssh.service, a check of the boot's assessment, restarts past the failed state \
-                 (direct): its first failure starts no fallback"
+                 (direct, which passes through none, as normal and debug do): its first failure \
+                 starts no fallback"
             ),
             "{said}"
         );
