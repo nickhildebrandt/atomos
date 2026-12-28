@@ -72,6 +72,11 @@ fn main() -> ExitCode {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let tests = vec![
         Test::ignored(
+            "write_the_fixed_corpus",
+            "writes the corpus once: a step of its making",
+            corpus::write_fixed,
+        ),
+        Test::ignored(
             "the_interface_s_font_and_faces_are_the_desktop_s",
             "an oracle: needs pinned fc-match fc-list unshare, and the mechanism stage runs it",
             interface_font,
