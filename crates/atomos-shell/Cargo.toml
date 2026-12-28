@@ -49,6 +49,13 @@ version = "44.1"
 harness = false
 name = "window"
 
+# What a component keeps of a person's repeated work, under memcheck on the
+# test kit's world: a target of its own, each test a minute or more
+# (CONTRIBUTING §7).
+[[test]]
+harness = false
+name = "retained"
+
 [dependencies]
 adw = { workspace = true }
 # The desktop's one launcher: whether an entry is D-Bus activatable, and
