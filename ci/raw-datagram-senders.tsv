@@ -14,6 +14,7 @@ crates/atomos-compositor/src/kms/udev.rs	its tests play udev's monitor, a kernel
 crates/atomos-dyndns/src/address.rs	asks the kernel's route family for the machine's addresses, a netlink request
 crates/atomos-feeds/src/conntrack.rs	tells the kernel's conntrack family over netlink which tracked connections to forget
 crates/atomos-firewall/src/owner.rs	the firewall's owner of its table sends its transactions and its dumps to the kernel over netlink, a netlink request
+crates/atomos-firewall/tests/owner.rs	its test asks the kernel's packet filter over netlink, the owner's own family
 crates/atomos-intrusion-detection/tests/capture.rs	its test sends a frame on a packet socket by sendto beside sendmsg, the forms the capture's confinement is judged by
 crates/atomos-mdns/src/browse.rs	asks the kernel's route family for the links to browse on, a netlink request
 crates/atomos-modules/tests/ipv6.rs	its test sends frames on a packet socket to the machine's end of a wire, the IPv6 the firewall judges
