@@ -949,7 +949,7 @@ keys:
     not: [lon, lng]
 
   - word: lookup
-    sense: The service a desktop asks for its position from the access points around it and its public address, `beacondb` or `google`, or `none` to ask nobody.
+    sense: The service a desktop asks for its position from the access points around it and its public address, `beacondb` or `google`.
     form: singular
     shape: value
     source: english
@@ -2261,9 +2261,9 @@ values:
     not: [disabled, "no"]
 
   - value: none
-    sense: Nothing of what the field names -- no internet on a network, nothing kept apart, no position looked up, and in `tls_name` no name, so plain DNS.
+    sense: Nothing of what the field names -- no internet on a network, nothing kept apart, and in `tls_name` no name, so plain DNS.
     form: determiner
-    keys: [internet, isolation, lookup, tls_name]
+    keys: [internet, isolation, tls_name]
     source: english
     not: ["False", disabled]
     departure: "In `tls_name` the word switches encryption off, which S-SHAPE-8 admits for no reserved word; M3.178 makes it `tls: false`."

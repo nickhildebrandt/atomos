@@ -37,7 +37,7 @@ use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY};
 use super::pooled::as_root;
 use super::vaulted::{PASSPHRASE, admitted};
-use super::vm::{changed_in_its_project, looked_up_by_nobody};
+use super::vm::{changed_in_its_project, looked_up_as_recommended};
 use crate::common::fixtures::edited;
 
 /// What the bounded fixture is given beside its desktop: a pool whose one
@@ -102,7 +102,7 @@ pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, Pat
             )
         )
     });
-    looked_up_by_nobody(at);
+    looked_up_as_recommended(at);
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
     built_answering(

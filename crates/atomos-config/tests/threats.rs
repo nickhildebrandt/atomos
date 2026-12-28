@@ -1212,11 +1212,6 @@ fn the_lookup_the_project_chose_is_never_refused_and_no_other() {
         )),
         [("www.googleapis.com".to_owned(), why.clone())]
     );
-    // Nobody asked: neither is passed.
-    assert_eq!(
-        looked_up(&gw_of("location:\n  lookup: none\n")),
-        Vec::<(String, String)>::new()
-    );
     // No block, written as recommended: beaconDB's.
     assert_eq!(
         looked_up(&gw_of("")),

@@ -548,14 +548,13 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
             ));
         }
     }
-    // The service the project's desktops look their position up with, where
-    // it chose one (decision 0201): its host alone, and nobody else's.
+    // The service the project's desktops look their position up with
+    // (decision 0201): its host alone, and nobody else's.
     if let Some(host) = config
         .location
         .as_ref()
         .and_then(|location| location.value.lookup.as_ref())
-        .and_then(|lookup| lookup.value.url())
-        .and_then(crate::schema::url_host)
+        .and_then(|lookup| crate::schema::url_host(lookup.value.url()))
     {
         wanted.push((
             host.to_owned(),

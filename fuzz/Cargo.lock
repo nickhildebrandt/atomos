@@ -2132,6 +2132,8 @@ dependencies = [
 name = "atomos-permissions"
 version = "0.1.0"
 dependencies = [
+ "atomos-access",
+ "atomos-error",
  "atomos-peer",
  "atomos-systemd-client",
  "hex",

@@ -57,8 +57,8 @@ pub enum Resource {
     /// A file of the person's outside the app's own, named by the
     /// document, through the document portal (rulebook R22.14).
     Files,
-    /// Another's secrets -- an app's, a unit's or a program's of the
-    /// person's --, named by their owner, through the person's Secret
+    /// Another's secrets -- an app's or a unit's of the person's --, named
+    /// by their owner, through the person's Secret
     /// Service (the owner, 2026-12-22, option c).
     Secrets,
     /// Keys pressed while another window has the keyboard, through the
@@ -158,6 +158,23 @@ impl Resource {
         } else {
             Access::Whole
         }
+    }
+}
+
+impl Access {
+    /// The word a verdict's reason says it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Approximate => "approximate",
+            Self::Whole => "whole",
+        }
+    }
+}
+
+impl fmt::Display for Access {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.word())
     }
 }
 
@@ -263,6 +280,8 @@ mod tests {
 
     #[test]
     fn approximate_is_less_than_whole() {
+        assert_eq!(Access::Approximate.to_string(), "approximate");
+        assert_eq!(Access::Whole.to_string(), "whole");
         assert!(Access::Approximate < Access::Whole);
         assert_eq!(Access::Approximate.min(Access::Whole), Access::Approximate);
     }
