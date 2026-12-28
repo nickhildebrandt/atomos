@@ -2343,20 +2343,61 @@ fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
     }
 }
 
-/// The most `systemd-analyze security` -- the image's, Debian's, pinned and
-/// laid over the machine's own (decision 0077) -- may score the unit that
-/// makes the key at, in tenths, under the drop-ins this build lays over it.
-/// Debian's unit alone scores 9.4; with them it scores 1.6: root without a
-/// capability, reaching /etc/ssh and a local socket and nothing else. 2.0
-/// leaves the room a systemd update moving a weight needs without letting a
-/// lost directive through.
-const KEYGEN_EXPOSURE: u32 = 20;
+/// Whether `systemd-analyze security --offline` -- the image's, Debian's,
+/// pinned and laid over the machine's own (decision 0077) -- scores `unit`
+/// in the tree at `root` at `threshold` tenths or under, and the line that
+/// says its score.
+fn scored_under(root: &std::path::Path, unit: &str, threshold: u32) -> (bool, String) {
+    let out = atomos_testkit::run::pinned("systemd-analyze")
+        .arg("security")
+        .arg("--offline=true")
+        .arg(format!("--root={}", root.display()))
+        .arg(format!("--threshold={threshold}"))
+        .arg(unit)
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let score = said
+        .lines()
+        .find(|line| line.contains("Overall exposure level"))
+        .unwrap_or_default()
+        .to_owned();
+    (out.status.success(), score)
+}
 
+/// Verifies: REQ-SEC-152, STD-SEC-32. Requirement: the unit that makes the
+/// host key -- Debian's, root without a capability, reaching `/etc/ssh` and
+/// a local socket and nothing else under the drop-ins this build lays over
+/// it -- is scored at the ceiling its hardening drop-in derives, and not a
+/// tenth under it, while Debian's unit alone is over it. Technique:
+/// boundary values at the derived ceiling. Oracle: `systemd-analyze
+/// security --offline` of Debian's unit and the drop-ins, held to the
+/// derivation's offline reading (`systemd::exposure`), as the hardened
+/// daemons' oracle holds theirs.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
+fn systemd_analyze_scores_the_unit_that_makes_the_key_at_the_ceiling_it_derives() {
+    use atomos_modules::systemd::exposure::{Reading, exposure_read};
     let image = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
-    let analysed = |drop_ins: bool| {
+    let debian = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/units/sshd-keygen.service"),
+    )
+    .expect("Debian's unit");
+    let directory = "/etc/systemd/system/sshd-keygen.service.d";
+    let names = [
+        "10-atomos.conf",
+        "20-atomos-ed25519.conf",
+        "90-atomos-hardening.conf",
+    ];
+    let drop_ins: Vec<String> = names
+        .iter()
+        .map(|name| text(&image, &format!("{directory}/{name}")))
+        .collect();
+    let mut read = vec![debian.as_str()];
+    read.extend(drop_ins.iter().map(String::as_str));
+    let ceiling = exposure_read(&read, Reading::Offline).0;
+    let laid = |with_drop_ins: bool| {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-sshd-keygen-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -2364,132 +2405,102 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
         let root = temporary.path();
         let units = root.join("usr/lib/systemd/system");
         std::fs::create_dir_all(&units).expect("made");
-        std::fs::copy(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/fixtures/units/sshd-keygen.service"),
-            units.join("sshd-keygen.service"),
-        )
-        .expect("Debian's unit");
-        if drop_ins {
-            let directory = "/etc/systemd/system/sshd-keygen.service.d";
+        std::fs::write(units.join("sshd-keygen.service"), &debian).expect("Debian's unit");
+        if with_drop_ins {
             std::fs::create_dir_all(root.join(&directory[1..])).expect("made");
-            for name in [
-                "10-atomos.conf",
-                "20-atomos-ed25519.conf",
-                "90-atomos-hardening.conf",
-            ] {
-                let path = format!("{directory}/{name}");
-                std::fs::write(root.join(&path[1..]), text(&image, &path)).expect("written");
+            for (name, drop_in) in names.iter().zip(&drop_ins) {
+                std::fs::write(root.join(&directory[1..]).join(name), drop_in).expect("written");
             }
         }
-        let out = atomos_testkit::run::pinned("systemd-analyze")
-            .arg("security")
-            .arg("--offline=true")
-            .arg(format!("--root={}", root.display()))
-            .arg(format!("--threshold={KEYGEN_EXPOSURE}"))
-            .arg("sshd-keygen.service")
-            .output()
-            .expect("unshare runs");
-        let said = String::from_utf8_lossy(&out.stdout).into_owned();
-        let score = said
-            .lines()
-            .find(|line| line.contains("Overall exposure level"))
-            .unwrap_or_default()
-            .to_owned();
-        (out.status.success(), score)
+        temporary
     };
-    let (bare, bare_score) = analysed(false);
-    let (confined, score) = analysed(true);
+    let (bare, hardened) = (laid(false), laid(true));
+    let (bare_passes, bare_score) = scored_under(bare.path(), "sshd-keygen.service", ceiling);
+    let (passes, score) = scored_under(hardened.path(), "sshd-keygen.service", ceiling);
     assert!(
-        !bare,
-        "Debian's unit alone is under {KEYGEN_EXPOSURE}, or the ceiling proves nothing: \
-         {bare_score}"
+        !bare_passes,
+        "Debian's unit alone is under {ceiling}, or the ceiling proves nothing: {bare_score}"
     );
-    assert!(confined, "over {KEYGEN_EXPOSURE}: {score}");
+    assert!(passes, "over the ceiling it derives, {ceiling}: {score}");
+    let (just_under, _) = scored_under(
+        hardened.path(),
+        "sshd-keygen.service",
+        ceiling.saturating_sub(1),
+    );
+    assert!(
+        ceiling == 0 || !just_under,
+        "under the ceiling it derives, {ceiling}: {score}"
+    );
     eprintln!("sshd-keygen.service: {bare_score} / {score}");
 }
 
-/// The most `systemd-analyze security` may score the host key agent's unit
-/// at, in tenths. It scores 0.8 (systemd 257): a user of the moment with no
-/// network, no capability and no device, a local socket its one way out --
-/// what is left is the baseline's own, the same for every unit of atomos's.
-/// 1.2 leaves the room a systemd update moving a weight needs without letting
-/// a lost directive through.
-const AGENT_EXPOSURE: u32 = 12;
+/// The ceiling `file` of `image` says, in tenths, and the tree of its own it
+/// is laid out in for `systemd-analyze`.
+fn laid_with_its_ceiling(image: &Rootfs, file: &str, prefix: &str) -> (u32, tempfile::TempDir) {
+    let own = text(image, file);
+    let ceiling = atomos_modules::systemd::exposure::said(&own)
+        .unwrap_or_else(|| panic!("{file} says no ceiling"))
+        .0;
+    let temporary = tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let root = temporary.path();
+    std::fs::create_dir_all(root.join(&file[1..]).parent().expect("a directory")).expect("made");
+    std::fs::write(root.join(&file[1..]), own).expect("written");
+    (ceiling, temporary)
+}
 
+/// Verifies: REQ-SEC-152, STD-SEC-32. Requirement: the host key agent's
+/// unit -- a user of the moment with no network, no capability and no
+/// device, a local socket its one way out -- is scored at the ceiling it
+/// says, and not a tenth under it, with the key kept and without.
+/// Technique: boundary values at the ceiling each build writes. Oracle:
+/// `systemd-analyze security --offline`, systemd 257's own assessment.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_host_key_agent_under_its_ceiling() {
+fn systemd_analyze_scores_the_host_key_agent_at_the_ceiling_it_says() {
     for source in [GRANTED.to_owned(), keeping()] {
         let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-ssh-agent-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the call's own");
-        let root = temporary.path();
-        std::fs::create_dir_all(root.join(&AGENT[1..]).parent().expect("a directory"))
-            .expect("made");
-        std::fs::write(root.join(&AGENT[1..]), text(&image, AGENT)).expect("written");
-        let out = atomos_testkit::run::pinned("systemd-analyze")
-            .arg("security")
-            .arg("--offline=true")
-            .arg(format!("--root={}", root.display()))
-            .arg(format!("--threshold={AGENT_EXPOSURE}"))
-            .arg("atomos-ssh-host-key-agent.service")
-            .output()
-            .expect("unshare runs");
-        let said = String::from_utf8_lossy(&out.stdout).into_owned();
-        let score = said
-            .lines()
-            .find(|line| line.contains("Overall exposure level"))
-            .unwrap_or_default();
-        assert!(out.status.success(), "over {AGENT_EXPOSURE}: {score}");
+        let (ceiling, tree) = laid_with_its_ceiling(&image, AGENT, "atomos-ssh-agent-");
+        let unit = "atomos-ssh-host-key-agent.service";
+        let (passes, score) = scored_under(tree.path(), unit, ceiling);
+        assert!(passes, "over the ceiling it says, {ceiling}: {score}");
+        let (just_under, _) = scored_under(tree.path(), unit, ceiling.saturating_sub(1));
+        assert!(
+            ceiling == 0 || !just_under,
+            "under the ceiling it says, {ceiling}: {score}"
+        );
         eprintln!("{score}");
     }
 }
 
-/// The most `systemd-analyze security` may score each unit of the sealed
-/// host key at, in tenths: root, with the TPM alone of the devices or none,
-/// no socket, no capability and nothing written but `/etc/ssh`, the sealed
-/// key's directory, or the ESP's directory of atomos's to make it. Each
-/// scores 1.3 (systemd 257): what is left is root
-/// itself, the TPM and the baseline's own. 1.7 leaves the room a systemd
-/// update moving a weight needs without letting a lost directive through.
-const SEALING_EXPOSURE: u32 = 17;
-
+/// Verifies: REQ-SEC-152, STD-SEC-32. Requirement: each unit of the sealed
+/// host key -- root, with the TPM alone of the devices or none, no socket,
+/// no capability and nothing written but `/etc/ssh`, the sealed key's
+/// directory, or the ESP's directory of atomos's to make it -- is scored at
+/// the ceiling it says, and not a tenth under it. Technique: boundary
+/// values at the ceiling each unit says. Oracle: `systemd-analyze security
+/// --offline`, systemd 257's own assessment.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_units_of_the_sealed_host_key_under_their_ceiling() {
+fn systemd_analyze_scores_the_units_of_the_sealed_host_key_at_the_ceilings_they_say() {
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     for (unit, file) in [
         (OPEN_UNIT, OPEN),
         (SEAL_UNIT, SEAL),
         ("atomos-ssh-host-key-directory.service", DIRECTORY),
     ] {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-ssh-sealed-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the call's own");
-        let root = temporary.path();
-        std::fs::create_dir_all(root.join(&file[1..]).parent().expect("a directory"))
-            .expect("made");
-        std::fs::write(root.join(&file[1..]), text(&image, file)).expect("written");
-        let out = atomos_testkit::run::pinned("systemd-analyze")
-            .arg("security")
-            .arg("--offline=true")
-            .arg(format!("--root={}", root.display()))
-            .arg(format!("--threshold={SEALING_EXPOSURE}"))
-            .arg(unit)
-            .output()
-            .expect("unshare runs");
-        let said = String::from_utf8_lossy(&out.stdout).into_owned();
-        let score = said
-            .lines()
-            .find(|line| line.contains("Overall exposure level"))
-            .unwrap_or_default();
+        let (ceiling, tree) = laid_with_its_ceiling(&image, file, "atomos-ssh-sealed-");
+        let (passes, score) = scored_under(tree.path(), unit, ceiling);
         assert!(
-            out.status.success(),
-            "{unit}: over {SEALING_EXPOSURE}: {score}\n{said}"
+            passes,
+            "{unit}: over the ceiling it says, {ceiling}: {score}"
+        );
+        let (just_under, _) = scored_under(tree.path(), unit, ceiling.saturating_sub(1));
+        assert!(
+            ceiling == 0 || !just_under,
+            "{unit}: under the ceiling it says, {ceiling}: {score}"
         );
         eprintln!("{unit}: {score}");
     }

@@ -133,7 +133,7 @@ use atomos_program_manifest::{
 };
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Changed, Conditions, Daemon, Service, Stage};
+use crate::systemd::{self, Changed, Conditions, Daemon, DaemonUser, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -748,6 +748,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             ],
             families: &[AddressFamily::Unix],
             capabilities: &[],
+            user: DaemonUser::Root(Root::HostKeyMaking),
             writes: &["/etc/ssh"],
             runtime: None,
             state: None,

@@ -464,57 +464,6 @@ fn systemd_verifies_the_unit_a_service_is_written_as() {
     );
 }
 
-#[test]
-#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_every_service_under_its_ceiling() {
-    // The ceiling the booted machine is held to (`services:confined/<name>`),
-    // asked of the unit the build writes, offline, with a stand-in for its
-    // program: granted the capability that binds port 80, and not.
-    use atomos_config::expectations::SERVICE_EXPOSURE;
-    for (source, name, program) in [
-        (common::RELEASE_PAGE, "releases", "usr/sbin/nginx"),
-        (UNPRIVILEGED, "echo", "usr/bin/socat"),
-        // Granted four devices: the machine's /dev under the closed policy.
-        (SENSORS, "sensors", "usr/bin/socat"),
-    ] {
-        let built = common::built_case(source);
-        let temporary = tempfile::Builder::new()
-            .prefix(&format!("atomos-services-root-{name}-"))
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
-        let root = temporary.path();
-        let at = root.join(program);
-        std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
-        std::fs::write(at, b"").expect("the program");
-        let units = root.join("etc/systemd/system");
-        std::fs::create_dir_all(&units).expect("made");
-        let unit = format!("{name}.service");
-        std::fs::write(
-            units.join(&unit),
-            built.text(&format!("/etc/systemd/system/{unit}")),
-        )
-        .expect("the unit");
-        let out = atomos_testkit::run::pinned("systemd-analyze")
-            .arg("security")
-            .arg("--offline=true")
-            .arg(format!("--root={}", root.display()))
-            .arg(format!("--threshold={SERVICE_EXPOSURE}"))
-            .arg(&unit)
-            .env("LANG", "C")
-            .output()
-            .expect("unshare runs");
-        let said = String::from_utf8_lossy(&out.stdout);
-        let score = said
-            .lines()
-            .find(|line| line.contains("Overall exposure level"))
-            .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-        assert!(
-            out.status.success(),
-            "{name} over {SERVICE_EXPOSURE}: {score}\n{said}"
-        );
-    }
-}
-
 /// Requirement Q-193: a service is granted its words' rows of the one
 /// vocabulary -- the classes and files its device policy admits, the
 /// groups it joins -- and the machine's `/dev` under the closed policy.

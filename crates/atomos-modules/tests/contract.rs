@@ -112,7 +112,7 @@ const ROWS: &[Row] = &[
             "a_client_s_lease_is_named_as_kea_hands_it_out",
             "unbound_asks_over_tls_as_the_build_says_or_not_at_all",
             "a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks",
-            "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
+            "systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive",
             "a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_reloads_it",
             "systemd_verifies_the_resolver_s_unit",
         ]),
@@ -132,8 +132,8 @@ const ROWS: &[Row] = &[
             "the_failover_lives_within_the_firewall_s_ceiling_on_its_port",
             "a_client_s_lease_is_named_as_kea_hands_it_out",
             "the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named",
-            "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
-            "systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling",
+            "systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive",
+            "systemd_scores_every_unit_of_every_example_as_the_derivation_does",
         ]),
         scenario: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
         faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
@@ -144,10 +144,10 @@ const ROWS: &[Row] = &[
         // The object the compiler of atomos-ingress-definition's record makes as the
         // facility makes it, twice alike; its maps and its program as the
         // loader asks for them are atomos-ingress's oracle; and the units
-        // scored under their ceilings.
+        // scored as the ceilings they say derive.
         oracle: Tests(&[
             "clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice",
-            "systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings",
+            "systemd_scores_every_unit_of_every_example_as_the_derivation_does",
         ]),
         // The gateway's verdicts and attachments asked on it, and its DHCP
         // flooded by the prober from the private network's wire.
@@ -158,10 +158,10 @@ const ROWS: &[Row] = &[
         id: "reflect",
         claims: Claimed::Ids(&["reflect:"]),
         // The reflector's own reader of the table the module writes, and
-        // its two units scored under their ceilings.
+        // its two units scored as the ceilings they say derive.
         oracle: Tests(&[
             "what_the_build_writes_is_the_table_the_reflector_reads",
-            "systemd_analyze_scores_the_reflector_s_units_under_their_ceilings",
+            "systemd_scores_every_unit_of_every_example_as_the_derivation_does",
         ]),
         // The gateway's networks asked by the prober from their wires: what
         // is reflected from one into another, and what is not.
@@ -173,7 +173,7 @@ const ROWS: &[Row] = &[
         claims: Claimed::Ids(&["dns:threats/"]),
         oracle: Tests(&[
             "unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed",
-            "systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings",
+            "systemd_scores_every_unit_of_every_example_as_the_derivation_does",
         ]),
         scenario: Tests(&["a_router_refuses_what_its_threat_feed_lists"]),
         // The feed's host unreachable for a fetch, and the version before
@@ -193,7 +193,7 @@ const ROWS: &[Row] = &[
         oracle: Tests(&[
             "every_package_a_category_names_is_a_package_debian_has",
             "every_x11_member_of_an_image_is_needed_by_a_library_of_it",
-            "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
+            "systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive",
         ]),
         scenario: Tests(&["a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for"]),
         // Its access point off the air a minute, and the machine joined
@@ -261,7 +261,7 @@ const ROWS: &[Row] = &[
         claims: Claimed::Ids(&["hardening:"]),
         oracle: Tests(&[
             "debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted",
-            "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
+            "systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive",
         ]),
         scenario: Tests(EVERY_IMAGE),
         faults: Tests(BROKEN),
@@ -383,7 +383,7 @@ const ROWS: &[Row] = &[
         // the running machine.
         oracle: Tests(&[
             "systemd_verifies_the_power_service_s_units",
-            "systemd_analyze_scores_the_power_service_s_unit_under_its_ceiling",
+            "systemd_scores_every_unit_of_every_example_as_the_derivation_does",
         ]),
         // Every image; and a kiosk and a desktop session's machine, each
         // asked on the power service's socket.
@@ -477,7 +477,7 @@ const ROWS: &[Row] = &[
         // systemd's own reading of the units.
         oracle: Tests(&[
             "the_time_service_s_file_is_written_with_the_writer_its_program_reads",
-            "systemd_analyze_scores_the_time_service_s_units_under_their_ceilings",
+            "systemd_scores_every_unit_of_every_example_as_the_derivation_does",
         ]),
         scenario: Tests(&[
             "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
@@ -635,7 +635,9 @@ const ROWS: &[Row] = &[
         // What smartd runs under, scored by systemd against Debian's unit;
         // the configuration is read by smartd itself on the machine, which
         // says each disk it took from it.
-        oracle: Tests(&["systemd_analyze_scores_every_hardened_daemon_under_its_ceiling"]),
+        oracle: Tests(&[
+            "systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive",
+        ]),
         scenario: Tests(&["a_virtual_machine_boots_from_the_disk_the_installer_wrote"]),
         // smartd stopped in the breaking run of a machine with a SATA and an
         // NVMe disk, and asked again whether it watches them.
@@ -666,7 +668,7 @@ const ROWS: &[Row] = &[
         // score of the unit it runs under.
         oracle: Tests(&[
             "what_the_build_writes_is_what_the_program_reads",
-            "systemd_analyze_scores_the_unit_under_its_ceiling",
+            "systemd_scores_every_unit_of_every_example_as_the_derivation_does",
         ]),
         // The machine booted with a receiver of the test's own, which first
         // admits another project's clients alone, then the project's, and
@@ -715,7 +717,7 @@ const ROWS: &[Row] = &[
         ]),
         oracle: Tests(&[
             "systemd_verifies_the_unit_a_service_is_written_as",
-            "systemd_analyze_scores_every_service_under_its_ceiling",
+            "systemd_scores_every_unit_of_every_example_as_the_derivation_does",
         ]),
         // M3.22's first slice: what a service is, written and claimed --
         // booted by the threat protection's gateway, whose page is narrowed

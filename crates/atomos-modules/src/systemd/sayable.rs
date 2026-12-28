@@ -642,6 +642,15 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // and starts what it asks for outside every confinement; a socket
         // of any family is a way there -- taken by the cases that answer or
         // ask over a local one, and only those.
+        // A case of a package's daemon's is laid over its package's unit by
+        // a drop-in (`harden`), and is never one a unit of atomos's runs as.
+        User::Root(case) if case.packaged() => {
+            return Some(format!(
+                "it runs as root for {case:?}, the case of a daemon a package ships, which a \
+                 drop-in over its package's unit runs as root and no unit atomos writes does \
+                 (§12b)"
+            ));
+        }
         // The container host is root, keeps running and reaches the network
         // by its case, and its case alone (Q-550); and no other case is
         // the container host's.

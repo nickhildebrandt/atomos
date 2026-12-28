@@ -480,9 +480,11 @@ offline.
 
 `systemd-analyze security` scores it **0.9** ("SAFE"), as the unit builder
 writes it (2026-12-22) as the build wrote it before: 1.1 before the two
-additions. The ceiling is **1.2**, `KEYRING_EXPOSURE`, the room a systemd update
-moving a weight needs, as the other daemons' ceilings have. An oracle scores
-the unit as each way of opening writes it, offline, in the mechanism stage.
+additions. Its ceiling is that score, derived by the unit builder from the
+unit's directives and written into it (`X-AtomosExposure=`), as every unit
+of atomos's own says its own; the oracle that scores every example's units
+holds the derivation to `systemd-analyze security`, offline, in the
+mechanism stage.
 
 ## Claims
 
@@ -499,7 +501,7 @@ the unit as each way of opening writes it, offline, in the mechanism stage.
 | `vault:sealed_moment_closed` | L3 | Where the TPM opens the vault and no sealed SSH host key claims it already: decision 0065's barrier taken by systemd's manager as written |
 | `vault:holds/<entry>` | L1 | The vault the image carries, `/usr/lib/atomos/vault`, holds each entry the configuration refers to: `grep -qP '^<entry>\t'`, the names being in the clear. From the field that refers to it. Broken by taking the entry's line out of the file for a moment |
 | `vault:holds_only` | L1 | For a machine of a project, whose vault is its own: the entries it holds are those it refers to and no other -- no other machine's secret is in it. Broken by adding one |
-| `hardening:confined/atomos-keyring.service` | L3 | `systemd-analyze security --threshold=12 atomos-keyring.service` passes on the running machine |
+| `hardening:confined/atomos-keyring.service` | L3 | `systemd-analyze security --threshold=` the ceiling the unit says -- the last `X-AtomosExposure=` `systemctl cat atomos-keyring.service` shows, which the unit builder derives from its walls -- passes for `atomos-keyring.service` on the running machine |
 | `hardening:running/atomos-keyring.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
 
 ## A secret reaches only its consumer

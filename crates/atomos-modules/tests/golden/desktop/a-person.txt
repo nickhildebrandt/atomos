@@ -135,6 +135,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-consoles.service  file, 0644, 0:0
 # Written by atomos: the atomos-consoles service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -188,6 +189,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 == /etc/systemd/system/atomos-desktop-console.service  file, 0644, 0:0
 # Written by atomos: the atomos-desktop-console service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -247,6 +249,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.9
 == /etc/systemd/system/atomos-desktop.service  file, 0644, 0:0
 # Written by atomos: the atomos-desktop service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -324,6 +327,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 
 [Install]
 WantedBy=multi-user.target
@@ -381,6 +385,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.3
 == /etc/systemd/system/atomos-greeter-session-console.service  file, 0644, 0:0
 # Written by atomos: the atomos-greeter-session-console service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -440,6 +445,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.9
 == /etc/systemd/system/atomos-greeter-session.service  file, 0644, 0:0
 # Written by atomos: the atomos-greeter-session service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -509,6 +515,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 == /etc/systemd/system/atomos-greeter.service  file, 0644, 0:0
 # Written by atomos: the atomos-greeter service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -567,6 +574,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-realtime.service  file, 0644, 0:0
 # Written by atomos: the atomos-realtime service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -617,6 +625,7 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit grants realtime scheduling to a thread of the compositor's or the sound server's of the person at the screen (decision 0253), and therefore has RestrictRealtime lifted, because setting another user's thread's realtime policy is what it does; and ProtectProc lifted, because it reads the caller's /proc/<pid>/limits and /proc/<pid>/task, which another user's process hides; ProcSubset=pid stays.
+X-AtomosExposure=1.2
 == /etc/systemd/system/atomos-search-feed.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-search-feed service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -687,6 +696,7 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit feeds a person's search service the changes of their home's file system (decision 0205), and therefore makes the fanotify_init and fanotify_mark system calls, which @system-service leaves out; has ProtectHome narrowed to read-only, as it opens each home's mount point where the mount table names it, and writes none of it.
+X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-session-manager.service  file, 0644, 0:0
 # Written by atomos: the atomos-session-manager service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -739,6 +749,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 
 [Install]
 WantedBy=atomos-desktop.service
@@ -806,6 +817,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-shell-overview.service  file, 0644, 0:0
 # Written by atomos: the atomos-shell-overview service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -869,6 +881,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-shell-panel.service  file, 0644, 0:0
 # Written by atomos: the atomos-shell-panel service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -932,6 +945,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-shell-switcher.service  file, 0644, 0:0
 # Written by atomos: the atomos-shell-switcher service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -995,6 +1009,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-wake.service  file, 0644, 0:0
 # Written by atomos: the atomos-wake service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1046,6 +1061,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.9
 == /etc/systemd/system/atomos-wake.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-wake service.
 # Changes here are replaced on the next build; change the configuration instead.

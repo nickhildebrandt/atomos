@@ -737,8 +737,11 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
 
     let confined = claim(&claims, "services:confined/releases");
     assert_eq!(confined.level, Level::Three);
-    assert!(matches!(&confined.check, Check::CommandSucceeds { argv }
-        if argv == &["systemd-analyze", "security", "--threshold=20", "releases.service"]));
+    // Under the ceiling its unit says, which the unit builder derived.
+    assert_eq!(
+        confined.check,
+        atomos_config::expectations::under_its_ceiling("releases.service")
+    );
     assert!(matches!(&confined.breaker, Breaker::Commands { breaks, .. }
         if breaks.contains("ProtectSystem=no")));
 }
