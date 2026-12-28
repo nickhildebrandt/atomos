@@ -365,6 +365,34 @@ fn the_session_coming_to_the_front_and_leaving_it_is_read() {
     assert!(logind.is_active());
 }
 
+/// A call made of the compositor's connection is no signal, and nothing
+/// the session's changes are read from: taken off the connection and let
+/// go, the signal behind it read as ever. Made while no call of the
+/// compositor's waits, so that it is read where every message is taken --
+/// not only where it came while an answer was waited for and was kept.
+#[test]
+fn a_call_made_of_the_compositor_is_let_go_and_what_follows_is_read() {
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    stand_in.say(Say::Call);
+    // Behind it on the same connection, so read after it: once this is
+    // read, the call was taken.
+    stand_in.say(Say::Pause("gone"));
+    let read = changes(&mut logind, 1);
+    assert!(
+        matches!(
+            &read[..],
+            [Change::Paused {
+                kind: Pausing::Gone,
+                ..
+            }]
+        ),
+        "{read:?}"
+    );
+    assert!(logind.changes().expect("nothing more").is_empty());
+}
+
 /// The bus's own method `member`, called by `connection`.
 fn of_the_bus(connection: &mut Connection, member: &str) -> Message {
     let call = Message::method_call(BUS_PATH, member)
