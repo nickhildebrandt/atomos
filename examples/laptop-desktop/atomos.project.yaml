@@ -45,7 +45,7 @@ time:
 # the laptop leave it only for an application a person granted its precise
 # position, while that application asks.
 location:
-  lookup: beacondb  # beacondb free, no key; google with the project's key; none asks nobody
+  lookup: beacondb  # beacondb free, no key; google with the project's key
 
 # The organisation the project is of, its title and its language: what
 # the release document of every version says first.

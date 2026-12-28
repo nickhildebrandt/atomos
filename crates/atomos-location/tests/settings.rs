@@ -3,8 +3,9 @@
 //! The file the build writes: what is written reads back as itself, and
 //! the writer refuses what the service would refuse; any
 //! text is read or refused, never a panic, and what is read is written back
-//! as itself; and a line that would place the machine where the project
-//! says it stands -- its site's position or its timezone's -- is refused.
+//! as itself; a line that would place the machine where the project
+//! says it stands -- its site's position or its timezone's -- is refused,
+//! and so is a file that names no lookup service.
 
 use atomos_location::settings::{Caller, Lookup, Method, Service, Settings};
 use proptest::prelude::{prop_assert, prop_assert_eq, prop_assert_ne, proptest};
@@ -16,14 +17,14 @@ proptest! {
     /// back as themselves.
     #[test]
     fn written_settings_read_back_as_themselves(
-        lookup in proptest::option::of(proptest::bool::ANY),
+        google in proptest::bool::ANY,
         callers in proptest::collection::btree_map("[a-z][-a-z0-9_.@:]{0,20}", 1_u8..=3, 0..4),
     ) {
         let settings = Settings {
-            lookup: lookup.map(|google| Lookup {
+            lookup: Lookup {
                 service: if google { Service::Google } else { Service::BeaconDb },
                 url: "https://geolocation.example.org/v1/geolocate".to_owned(),
-            }),
+            },
             callers: callers
                 .into_iter()
                 .map(|(unit, methods)| Caller {
@@ -54,6 +55,7 @@ proptest! {
             .any(|line| matches!(line.split(' ').next(), Some("site" | "zone")));
         if let Ok(settings) = Settings::read(text.as_bytes()) {
             prop_assert!(!places, "{text:?}");
+            prop_assert!(text.lines().any(|line| line.starts_with("service ")), "{text:?}");
             let written = settings.written().expect("written");
             prop_assert_eq!(Settings::read(written.as_bytes()), Ok(settings));
         }
@@ -68,7 +70,7 @@ proptest! {
     /// settings, where the values are laid out by hand as the form says.
     #[test]
     fn the_writer_writes_exactly_what_the_service_reads_back(
-        lookup in proptest::option::of((proptest::bool::ANY, "(https?://)?[a-z.?# \\r\\u{e9}]{0,6}")),
+        lookup in (proptest::bool::ANY, "(https?://)?[a-z.?# \\r\\u{e9}]{0,6}"),
         callers in proptest::collection::vec(
             (
                 "[a-z/ \\n]{0,3}(\\.service)?",
@@ -78,10 +80,10 @@ proptest! {
         ),
     ) {
         let settings = Settings {
-            lookup: lookup.map(|(google, url)| Lookup {
-                service: if google { Service::Google } else { Service::BeaconDb },
-                url,
-            }),
+            lookup: Lookup {
+                service: if lookup.0 { Service::Google } else { Service::BeaconDb },
+                url: lookup.1,
+            },
             callers: callers
                 .into_iter()
                 .map(|(unit, methods)| Caller {
@@ -93,11 +95,11 @@ proptest! {
                 })
                 .collect(),
         };
-        let mut by_hand: Vec<String> = settings
-            .lookup
-            .iter()
-            .map(|lookup| format!("service {}\nurl {}\n", lookup.service.word(), lookup.url))
-            .collect();
+        let mut by_hand = vec![format!(
+            "service {}\nurl {}\n",
+            settings.lookup.service.word(),
+            settings.lookup.url
+        )];
         by_hand.extend(settings.callers.iter().map(|caller| {
             let methods: Vec<&str> = caller.methods.iter().map(|method| method.word()).collect();
             format!("caller {} {}\n", caller.unit, methods.join(" "))
