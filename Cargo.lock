@@ -1095,6 +1095,7 @@ dependencies = [
  "atomos-cargo-workspace",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-roadmap",
  "atomos-testkit",
  "atomos-tsv",

@@ -9,7 +9,6 @@ Window AtomosCameraWindow [named]
                 Group AdwViewStack
                   TabPanel AdwViewStackPage
                   TabPanel AdwViewStackPage
-                  TabPanel AdwViewStackPage
                     Group AdwStatusPage [named] [described]
                       Generic GtkScrolledWindow
                         Generic GtkViewport

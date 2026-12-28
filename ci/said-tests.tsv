@@ -14,7 +14,6 @@
 # columns:	crate	target	test	why
 atomos-archive-manager	window	entries_with_refused_names_are_left_out_and_said	until: 2027-03-25	row: M0.417	said in the window's alert, which the test reads; the entries left out are the person's archive's, and the app journals no failure for them
 atomos-calculator	window	typing_solves_and_a_failure_is_said	until: 2027-03-25	row: M0.417	said in the status line: a division by zero is the person's input refused, which the app shows and does not journal
-atomos-camera	window	the_portal_already_on_the_bus_is_told_at_once_and_a_dropped_watch_tells_nobody	until: 2027-03-25	row: M0.417	told to the watch the camera's portal answers, which the test counts
 atomos-clocks	window	a_new_zone_is_said_and_ticked	until: 2027-03-25	row: M0.417	said to the clock's listeners as a change of zone, which the test counts
 atomos-clocks	window	an_unanswered_alarm_is_missed_and_said_so	until: 2027-03-25	row: M0.417	said in the alarm's title, which the test reads; a missed alarm is no failure and goes to no journal
 atomos-clocks-alarms	service	an_alarm_ringing_as_the_service_ended_is_said_and_rung_again	until: 2027-03-25	row: M0.417	said to the service's clients on the bus, a ringing alarm's notification, which the test asserts by what its clients were sent

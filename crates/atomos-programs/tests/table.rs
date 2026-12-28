@@ -113,11 +113,11 @@ struct Derived {
 const RELEASE: &str = "release";
 
 /// The facts a program's crate may declare. `serves` and `waits` -- the
-/// names in atomos's namespace it serves beside its identifier, and the
-/// programs no image carries yet that it does without, each with the
-/// roadmap row that lays it -- are the rule of
-/// §5's "Shipping"'s (`atomos-conformance`'s provision), which reads them
-/// with the code; the table carries neither.
+/// names within atomos's namespace or a standard's it serves beside its
+/// identifier, each written whole, and the programs no image carries yet
+/// that it does without, each with the roadmap row that lays it -- are the
+/// rule of §5's "Shipping"'s (`atomos-conformance`'s provision), which
+/// reads them with the code; the table carries neither.
 const FACTS: [&str; 16] = [
     "role",
     "host",

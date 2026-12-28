@@ -15,7 +15,13 @@ description = "The atomos Desktop's notification daemon: both notification inter
 carried = false
 domain = "desktop/session/notifications"
 role = "service"
-serves = ["Notifications1"]
+# Its own interface, and the two of the notifications every program of the
+# session sends: freedesktop.org's and GLib's.
+serves = [
+    "de.ts13.atomos.Notifications1",
+    "org.freedesktop.Notifications",
+    "org.gtk.Notifications",
+]
 
 [package.metadata.atomos.origin]
 kind = "ported"

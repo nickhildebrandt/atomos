@@ -6,6 +6,10 @@ offscreen: [How the picture reaches the screen, Keys, What is not there yet]
 
 # Camera
 
+**Camera is not in the images yet:** it reaches every camera through the
+system's camera portal, and it comes into the images together with that
+portal, which no image has yet.
+
 Camera takes pictures and videos with the cameras of your computer: a
 camera built into the screen, one on the back of a convertible device, or
 one plugged in by USB. It is a Rust port of GNOME Camera.
@@ -240,17 +244,12 @@ camera. That includes a camera that stops sending pictures without an
 error: once it has sent none for five seconds, or for the time of 25 of its
 pictures where that is longer, the window says so rather than showing a
 picture that stands still, and a video being recorded is finished and saved
-with the pictures it took. Where the system has no camera portal at all,
-the window says **No Camera Portal**: no program can use a camera there,
-and the window shows the camera as soon as the system starts one. Where
-the portal is there and fails, the window says
-**The camera portal failed**; where the Camera runs outside a desktop
-session, with no session bus to reach a portal on, it says
+with the pictures it took. Where the system's camera portal fails, the
+window says **The camera portal failed**; where the Camera runs outside a
+desktop session, with no session bus to reach a portal on, it says
 **The camera portal could not be reached: there is no session bus**.
 
 {{#picture camera-failed}}
-
-{{#picture camera-unserved}}
 
 ## Keys
 

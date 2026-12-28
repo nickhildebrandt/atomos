@@ -37,8 +37,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`calculator-search-not-answered`](#calculator-search-not-answered) | `atomos-calculator` | A search's calculation was not answered |
 | [`calculator-randomness-not-drawn`](#calculator-randomness-not-drawn) | `atomos-calculator` | The Calculator could not draw a calculation's random numbers |
 | [`camera-window-state`](#camera-window-state) | `atomos-camera` | The Camera's window came to another state |
-| [`camera-portal-absent`](#camera-portal-absent) | `atomos-camera` | The session has no Camera portal, so the Camera shows no camera |
-| [`camera-portal-appeared`](#camera-portal-appeared) | `atomos-camera` | A Camera portal came on the session bus |
 | [`camera-portal-not-asked`](#camera-portal-not-asked) | `atomos-camera` | The Camera portal could not be asked for the camera |
 | [`camera-cameras-not-listed`](#camera-cameras-not-listed) | `atomos-camera` | The Camera could not list the cameras |
 | [`camera-failed`](#camera-failed) | `atomos-camera` | A camera could not be shown, or its stream failed |
@@ -1232,31 +1230,7 @@ Calculate again. Where it stays, the kernel gives the session no randomness: rep
 
 ### What it says
 
-The Camera's window is in one state at a time -- asking, unserved, refused, absent, opening, viewing, counting, photographing, recording, finishing or failed -- and the page it shows follows from the state alone. The entry names the state the window came to, so that a reader of the journal knows what the window shows without looking at it.
-
-### What to do
-
-Nothing.
-
-## camera-portal-absent
-
-**The session has no Camera portal, so the Camera shows no camera.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=76cf1b6052af4aaeb707c749f25d3aa1`
-
-### What it says
-
-The Camera reaches the cameras only through the Camera portal (org.freedesktop.portal.Camera on the session bus), which asks the person and hands over the camera's stream. No connection owns the portal's name, and the bus can start none: the window says that the system has no camera portal, and asks the portal as soon as one comes on the bus. The entry says what the bus answered.
-
-### What to do
-
-An image that is to use cameras carries the desktop's portal: where it does not yet, nothing can be done in the session. Where it does, see why xdg-desktop-portal did not start in the person's service manager.
-
-## camera-portal-appeared
-
-**A Camera portal came on the session bus.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f5d51ce419c24ebeba2046ca77ff8007`
-
-### What it says
-
-The Camera had found no Camera portal on the session bus (camera-portal-absent) and waited for one. A connection now owns the portal's name, and the Camera asks it for the camera: what the earlier entry said no longer holds.
+The Camera's window is in one state at a time -- asking, refused, absent, opening, viewing, counting, photographing, recording, finishing or failed -- and the page it shows follows from the state alone. The entry names the state the window came to, so that a reader of the journal knows what the window shows without looking at it.
 
 ### What to do
 

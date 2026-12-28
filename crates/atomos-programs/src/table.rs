@@ -133,7 +133,7 @@ pub const CAMERA: Program = Program {
     needs: &[],
     packages: &["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"],
     opens: &[],
-    reach: Reach::Carried,
+    reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
     opens_beneath: false,

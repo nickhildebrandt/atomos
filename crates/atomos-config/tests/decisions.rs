@@ -897,8 +897,8 @@ fn a_desktop_says_the_applications_it_takes_what_came_with_them_and_what_nothing
     let taken = about(&every, "applications");
     assert_eq!(
         taken.decided,
-        "archive_manager, calculator, camera, clocks, console, files, sound_recorder, \
-         system_monitor, text_editor, and with them what they need: archive_manager: \
+        "archive_manager, calculator, clocks, console, files, sound_recorder, system_monitor, \
+         text_editor, and with them what they need: archive_manager: \
          atomos-archive-reader; calculator: atomos-calculator-answers; clocks: \
          atomos-clocks-alarms and atomos-wake; console: atomos-console-host; files: \
          atomos-files-thumbnailer"
@@ -934,8 +934,8 @@ fn a_desktop_says_the_applications_it_takes_what_came_with_them_and_what_nothing
     );
 
     // An application that needs no program beside it is named alone.
-    let camera = decided(&a_desktop_choosing("  applications: [camera]\n"));
-    assert_eq!(about(&camera, "applications").decided, "camera");
+    let editor = decided(&a_desktop_choosing("  applications: [text_editor]\n"));
+    assert_eq!(about(&editor, "applications").decided, "text_editor");
 
     let alone = decided(&a_desktop_choosing("  applications: []\n"));
     assert_eq!(

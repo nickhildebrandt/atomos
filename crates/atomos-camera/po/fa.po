@@ -74,14 +74,6 @@ msgstr "شمارشگر معکوس"
 msgid "Main Menu"
 msgstr "فهرست اصلی"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "بدون درگاه دوربین"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "این سامانه خدمتی ندارد که به برنامه‌ها دسترسی به دوربین‌ها بدهد"
-
 msgid "Missing Camera Permission"
 msgstr "عدم اجازهٔ دسترسی به دوربین"
 

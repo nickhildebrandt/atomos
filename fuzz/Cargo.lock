@@ -579,6 +579,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-error",
+ "atomos-namespace",
  "atomos-roadmap",
  "atomos-tsv",
  "atomos-unit-file",
