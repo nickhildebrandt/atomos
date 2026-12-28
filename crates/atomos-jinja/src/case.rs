@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Titlecase, which Python's `str.capitalize` gives a text's first character
 //! and Rust has no mapping for: for all but a few characters it is the
 //! uppercase, and for those few -- the digraphs such as D with small Z

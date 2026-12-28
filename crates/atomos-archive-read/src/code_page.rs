@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! IBM code page 437, the code page of MS-DOS, as APPNOTE's appendix D has
 //! it: the text of a name an archive stores in no encoding it records -- a
 //! ZIP entry's name without its UTF-8 flag, a RAR 4 entry's name without

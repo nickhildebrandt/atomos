@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `process::rlimit` by Dan Gohman and
-// the rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/process/types.rs`,
+//! `src/process/rlimit.rs`; one `prlimit64` call beneath all three, a read
+//! that answers its failure and the resources named for what they limit are
+//! atomos's own.
+//!
 //! A process's limits of the resources it uses (`getrlimit(2)`): read and
 //! set, its own and another's -- beneath atomos-syscall, so that the CI's
 //! driver sets the limit of open descriptors every job starts with

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A file's content replaced whole, and a name moved: the one way atomos
 //! gives a name new content or another place (CONTRIBUTING §5d rule 52).
 //! It is here, beneath atomos-syscall, so that every program of atomos --

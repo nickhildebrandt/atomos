@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/lib.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Adopted
-// and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/lib.rs`; unsafe code forbidden, the modules and
+//! their exports trimmed to what atomos calls.
+//!
 //! QUIC's transport (RFC 9000, RFC 9002) without input or output: quinn-proto
 //! adopted (D-20261224-1338), its cryptography the QUIC provider of
 //! `atomos-cryptography` over OpenSSL alone (RFC 9001; D-20261224-1337).

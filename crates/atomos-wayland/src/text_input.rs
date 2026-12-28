@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `zwp_text_input_manager_v3` and `zwp_text_input_v3`: a client's text
 //! field as the input method sees it, and the text the input method sends
 //! back (decision 0222).

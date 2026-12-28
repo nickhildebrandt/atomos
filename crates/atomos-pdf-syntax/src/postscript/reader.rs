@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript's `reader` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the cursor that cannot step past its end, and the slices that cannot
-// panic, are atomos's own.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/reader.rs`; the cursor
+//! that cannot step past its end, and the slices that cannot panic, are
+//! atomos's own.
+//!
 //! A cursor over the bytes of a PostScript program, and the classes of
 //! its characters.
 //!

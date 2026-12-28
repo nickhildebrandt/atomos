@@ -729,8 +729,13 @@ pub fn header(binding: &Binding, headers: &Headers, made: &Made) -> String {
     let clang = super::generator::arguments(binding, super::generator::SYSROOT);
     lines.extend(command(binding, &clang));
     lines.extend(steps(binding, !clang.is_empty()));
+    // The origin CONTRIBUTING section 5d rule 47 asks each file of an
+    // adopted crate to state first: declarations generated from a C
+    // library's headers are atomos's own.
     lines.extend([
         String::new(),
+        "//! atomos's own.".to_owned(),
+        "//!".to_owned(),
         format!(
             "//! {}'s C interface as the safe layer calls it: the declarations of",
             binding.library
@@ -1632,7 +1637,7 @@ mod tests {
         assert!(!pam.contains("--opaque-type"), "{pam}");
         assert!(
             pam.ends_with(
-                "\n//! Linux-PAM's C interface as the safe layer calls it: the declarations of\n\
+                "\n//! atomos's own.\n//!\n//! Linux-PAM's C interface as the safe layer calls it: the declarations of\n\
                  //! exactly the symbols of `bindings.list`, generated (see the header).\n\n"
             ),
             "{pam}"

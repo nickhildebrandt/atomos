@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A payload's frames counted, and a refusal said with its error.
 
 use crate::payload::read;

@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/range_set/ (tests.rs and
-// btree_range_set.rs), under the MIT licence or the Apache License 2.0; its
-// notice is in this crate's ATTRIBUTION.md. Changed for atomos as decision
-// 0382 records: the tests both forms share are functions over a trait
-// rather than a macro, every test names what it verifies, and the B-tree
-// form's tests of removal and replacement went with what atomos never
-// called.
 
+//! Follows `quinn-proto`: `src/range_set/tests.rs`,
+//! `src/range_set/btree_range_set.rs`; the tests both sets share as functions
+//! over a trait in place of a macro, each renamed for what it verifies, the
+//! B-tree set's tests of `replace` and of removal gone.
+//!
 //! The tests of the range sets: both forms held to one behaviour of
 //! insertion -- ranges merged where they touch, and every insertion over a
 //! small domain held to a set of single values -- and the array form's

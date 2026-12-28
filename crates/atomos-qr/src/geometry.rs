@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rqrr 0.11.0's `geometry` by WanzenBug, under the MIT licence, and
-// quirc's `identify.c` by Daniel Beer, under the ISC licence, whose notices
-// are in this crate's ATTRIBUTION.md: the transform's formulas are
-// theirs; a point that maps to no place in 32 bits refused rather than
-// asserted, and the products widened to 64 bits, are atomos's own.
 
+//! Follows `quirc`: `lib/identify.c`; `rqrr`: `src/geometry.rs`,
+//! `src/identify/mod.rs`; a point that maps to no place in 32 bits refused
+//! rather than asserted, and the products widened to 64 bits, are atomos's own.
+//!
 //! The plane geometry of finding a symbol: points, the projective
 //! transform a square of modules is seen through, the meeting of two lines
 //! and the pixels along a line.

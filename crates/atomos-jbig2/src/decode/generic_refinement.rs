@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `decode/generic_refinement.rs` at upstream commit
-// abc33a272 by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR
-// MIT (ATTRIBUTION.md); the contexts held to the budget, the fuel of every
-// row, the coordinates in `i64` and the code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/decode/generic_refinement.rs`; the
+//! contexts held to the budget, the fuel of every row, the coordinates in `i64`
+//! and the code base's names are atomos's own.
+//!
 //! Generic refinement region decoding (T.88 section 6.3) and the
 //! generic refinement region segment (section 7.4.7).
 //!

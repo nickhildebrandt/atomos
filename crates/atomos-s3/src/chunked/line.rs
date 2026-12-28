@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s-chunked`: `crates/s3s-chunked/src/meta.rs`; a size of up to
+//! sixteen digits and a signature in lower-case hexadecimal only.
+//!
 //! A chunk's size line: its size in hexadecimal, and in a signed body its
-//! `chunk-signature` extension, ended by CRLF. Follows s3s 0.17.0's
-//! `src/stream/aws_chunked_stream.rs` (its size line), rewritten after main
-//! 81dccd0's `s3s-chunked/src/meta.rs`: at most sixteen digits, so that a
-//! size is read without overflow and the whole line has a longest length
-//! ([`LONGEST`]) the decoder holds in a fixed array; no extension but the
-//! signature, given at most once; a signature in lower-case hexadecimal
-//! only, as a signer writes one.
+//! `chunk-signature` extension, ended by CRLF: at most sixteen digits, so
+//! that a size is read without overflow and the whole line has a longest
+//! length ([`LONGEST`]) the decoder holds in a fixed array; no extension
+//! but the signature, given at most once; a signature in lower-case
+//! hexadecimal only, as a signer writes one.
 
 use crate::chunked::Error;
 use crate::signature::Signature;
