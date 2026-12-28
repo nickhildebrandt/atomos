@@ -1,6 +1,6 @@
 # 0443 -- HTTP/1.1's messages: atomos-http against ureq-proto and hyper
 
-**Date:** 2026-12-26
+**Date:** 2026-12-26; run H 2026-12-28
 **Question:** Is the adopted code of `atomos-http` (decision 0395) at
 least as fast as the original it was adopted from, ureq-proto 0.7.2, on
 every measured case, as the owner's D-20261226-1648 asks -- and where does
@@ -1838,6 +1838,153 @@ ROW | -          | Authority::read            | atomos-http |      48.2 ns |    
 ROW | -          | minimal request sent (Length) | atomos-http |     138.6 ns |    4.00 allocs |      103 B alloc | out     0 B | spread 134.3..189.3 | n=446409
 ```
 
+Run H (2026-12-28, block http2, after HTTP/2 made `Field` one shared
+allocation a message read from HTTP/2 and its own `Arc` for every other;
+decision 0436), the same program on the tree that changed it:
+
+```text
+MACHINE | host atomos-build18 | cpu AMD EPYC 9V45 96-Core Processor | 64 cpus | loadavg 142.11 129.09 115.38 10/11134 4164421
+CASE | a.get-len | request wire 484 B | response wire 1186 B
+CASE | b.post-len | request wire 4249 B | response wire 81 B
+CASE | c.post-chk | request wire 4288 B | response wire 141 B
+CASE | d.get-chk | request wire 484 B | response wire 4297 B
+VERIFIED | a.get-len | out bytes: atomos server 1186 ureq server 1186 hyper server 1186 | atomos client 460 ureq client 460 hyper client 460
+VERIFIED | b.post-len | out bytes: atomos server 81 ureq server 81 hyper server 81 | atomos client 4249 ureq client 4249 hyper client 4249
+VERIFIED | c.post-chk | out bytes: atomos server 141 ureq server 141 hyper server 141 | atomos client 4288 ureq client 4288 hyper client 4288
+VERIFIED | d.get-chk | out bytes: atomos server 4297 ureq server 4297 hyper server 4297 | atomos client 460 ureq client 460 hyper client 460
+== whole exchange per message (keep-alive) ==
+ROW | a.get-len  | server                     | atomos-http |    1356.7 ns |   20.00 allocs |     1645 B alloc | out  1186 B | spread 1310.4..1435.2 | n=43649
+ROW | a.get-len  | server                     | ureq-proto  |    2029.4 ns |   29.00 allocs |     3032 B alloc | out  1186 B | spread 2022.0..2149.5 | n=29594
+ROW | a.get-len  | server                     | hyper+tokio |    1378.7 ns |   14.00 allocs |     2181 B alloc | out  1186 B | spread 1367.8..1449.5 | n=42878
+ROW | a.get-len  | client                     | atomos-http |    1346.2 ns |   22.00 allocs |     2605 B alloc | out   460 B | spread 1310.3..1516.2 | n=45291
+ROW | a.get-len  | client                     | ureq-proto  |    2165.3 ns |   30.00 allocs |     3357 B alloc | out   460 B | spread 2150.9..2331.7 | n=27879
+ROW | a.get-len  | client                     | hyper+tokio |    2518.8 ns |   25.00 allocs |    10848 B alloc | out   460 B | spread 2499.3..2760.8 | n=24204
+ROW | b.post-len | server                     | atomos-http |     721.2 ns |   11.00 allocs |     1123 B alloc | out    81 B | spread 708.4..733.5 | n=82563
+ROW | b.post-len | server                     | ureq-proto  |     939.5 ns |   12.00 allocs |     1417 B alloc | out    81 B | spread 927.8..950.7 | n=62835
+ROW | b.post-len | server                     | hyper+tokio |    1083.1 ns |    6.00 allocs |      928 B alloc | out    81 B | spread 1074.4..1091.1 | n=54735
+ROW | b.post-len | client                     | atomos-http |     571.1 ns |   10.00 allocs |     1083 B alloc | out  4249 B | spread 567.7..1032.9 | n=104936
+ROW | b.post-len | client                     | ureq-proto  |    1210.1 ns |   14.00 allocs |     1752 B alloc | out  4249 B | spread 1205.7..2010.7 | n=51156
+ROW | b.post-len | client                     | hyper+tokio |    1516.8 ns |   11.00 allocs |     9104 B alloc | out  4249 B | spread 1509.1..2418.4 | n=39867
+ROW | c.post-chk | server                     | atomos-http |     878.4 ns |   12.00 allocs |     1171 B alloc | out   141 B | spread 857.0..884.9 | n=65522
+ROW | c.post-chk | server                     | ureq-proto  |    1385.7 ns |   14.00 allocs |     1438 B alloc | out   141 B | spread 1376.3..1399.2 | n=42058
+ROW | c.post-chk | server                     | hyper+tokio |    2184.8 ns |    7.00 allocs |      957 B alloc | out   141 B | spread 2181.9..2199.5 | n=26789
+ROW | c.post-chk | client                     | atomos-http |     801.3 ns |   12.00 allocs |     1163 B alloc | out  4288 B | spread 796.9..810.2 | n=74505
+ROW | c.post-chk | client                     | ureq-proto  |    1415.1 ns |   15.00 allocs |     1766 B alloc | out  4288 B | spread 1409.2..1461.7 | n=43160
+ROW | c.post-chk | client                     | hyper+tokio |    2054.0 ns |   11.00 allocs |     9277 B alloc | out  4288 B | spread 2050.6..2472.1 | n=29080
+ROW | d.get-chk  | server                     | atomos-http |    1411.1 ns |   20.00 allocs |     1645 B alloc | out  4297 B | spread 1399.8..1550.0 | n=42965
+ROW | d.get-chk  | server                     | ureq-proto  |    2087.5 ns |   29.00 allocs |     3316 B alloc | out  4297 B | spread 2068.9..2095.8 | n=28646
+ROW | d.get-chk  | server                     | hyper+tokio |    1619.2 ns |   14.00 allocs |     2187 B alloc | out  4297 B | spread 1605.9..1672.5 | n=36392
+ROW | d.get-chk  | client                     | atomos-http |    1413.7 ns |   22.00 allocs |     2605 B alloc | out   460 B | spread 1402.6..1463.0 | n=41975
+ROW | d.get-chk  | client                     | ureq-proto  |    2410.1 ns |   30.00 allocs |     3360 B alloc | out   460 B | spread 2389.3..2488.2 | n=25148
+ROW | d.get-chk  | client                     | hyper+tokio |    3920.9 ns |   23.00 allocs |     2619 B alloc | out   460 B | spread 3898.1..3994.0 | n=15269
+== phases, cumulative (fresh machine per message below phase 5) ==
+ROW | a.get-len  | server p1 head read        | atomos-http |     956.3 ns |   15.00 allocs |     1301 B alloc | out     0 B | spread 953.4..989.3 | n=63368
+ROW | a.get-len  | server p1 head read        | ureq-proto  |    1330.0 ns |   22.00 allocs |     2302 B alloc | out     0 B | spread 1324.3..1350.7 | n=45468
+ROW | a.get-len  | server p2 +content read    | atomos-http |    1081.1 ns |   15.00 allocs |     1301 B alloc | out     0 B | spread 958.8..1678.5 | n=62760
+ROW | a.get-len  | server p2 +content read    | ureq-proto  |    1543.9 ns |   22.00 allocs |     2302 B alloc | out     0 B | spread 1345.1..2048.3 | n=45105
+ROW | a.get-len  | server p3 +response built  | atomos-http |    1306.2 ns |   20.00 allocs |     1645 B alloc | out     0 B | spread 1232.3..1461.0 | n=32439
+ROW | a.get-len  | server p3 +response built  | ureq-proto  |    1835.8 ns |   29.00 allocs |     3032 B alloc | out     0 B | spread 1684.0..2231.4 | n=29523
+ROW | a.get-len  | server p4 +response head   | atomos-http |    2138.2 ns |   20.00 allocs |     1645 B alloc | out     0 B | spread 1483.8..2232.9 | n=40981
+ROW | a.get-len  | server p4 +response head   | ureq-proto  |    2940.5 ns |   29.00 allocs |     3032 B alloc | out     0 B | spread 2220.0..3082.3 | n=28199
+ROW | a.get-len  | client p1 request built    | atomos-http |     932.3 ns |   15.00 allocs |     1725 B alloc | out     0 B | spread 723.8..1028.8 | n=69558
+ROW | a.get-len  | client p1 request built    | ureq-proto  |    1334.8 ns |   21.00 allocs |     2323 B alloc | out     0 B | spread 1076.1..1427.1 | n=43509
+ROW | a.get-len  | client p2 +head written    | atomos-http |    1003.6 ns |   16.00 allocs |     1741 B alloc | out     0 B | spread 930.4..1456.2 | n=41099
+ROW | a.get-len  | client p2 +head written    | ureq-proto  |    1664.9 ns |   23.00 allocs |     2627 B alloc | out     0 B | spread 1554.6..2401.6 | n=25634
+ROW | a.get-len  | client p3 +content written | atomos-http |     943.5 ns |   16.00 allocs |     1741 B alloc | out     0 B | spread 884.2..1411.8 | n=64718
+ROW | a.get-len  | client p3 +content written | ureq-proto  |    1622.5 ns |   23.00 allocs |     2627 B alloc | out     0 B | spread 1508.0..2171.4 | n=36072
+ROW | a.get-len  | client p4 +response head   | atomos-http |    1316.4 ns |   22.00 allocs |     2605 B alloc | out     0 B | spread 1289.1..1701.2 | n=45667
+ROW | a.get-len  | client p4 +response head   | ureq-proto  |    2070.2 ns |   30.00 allocs |     3357 B alloc | out     0 B | spread 2056.0..2200.0 | n=29074
+ROW | b.post-len | server p1 head read        | atomos-http |     499.2 ns |    8.00 allocs |      875 B alloc | out     0 B | spread 490.6..527.6 | n=116067
+ROW | b.post-len | server p1 head read        | ureq-proto  |     564.8 ns |    8.00 allocs |      725 B alloc | out     0 B | spread 562.8..594.1 | n=104039
+ROW | b.post-len | server p2 +content read    | atomos-http |     533.3 ns |    8.00 allocs |      875 B alloc | out     0 B | spread 532.0..539.1 | n=109457
+ROW | b.post-len | server p2 +content read    | ureq-proto  |     614.3 ns |    8.00 allocs |      725 B alloc | out     0 B | spread 612.8..633.3 | n=93642
+ROW | b.post-len | server p3 +response built  | atomos-http |     673.6 ns |   11.00 allocs |     1123 B alloc | out     0 B | spread 658.0..694.0 | n=90643
+ROW | b.post-len | server p3 +response built  | ureq-proto  |     767.6 ns |   12.00 allocs |     1417 B alloc | out     0 B | spread 766.2..789.7 | n=76231
+ROW | b.post-len | server p4 +response head   | atomos-http |     711.6 ns |   11.00 allocs |     1123 B alloc | out     0 B | spread 695.7..735.4 | n=84523
+ROW | b.post-len | server p4 +response head   | ureq-proto  |     935.0 ns |   12.00 allocs |     1417 B alloc | out     0 B | spread 923.8..974.4 | n=63981
+ROW | b.post-len | client p1 request built    | atomos-http |     229.9 ns |    6.00 allocs |      339 B alloc | out     0 B | spread 227.9..243.1 | n=265443
+ROW | b.post-len | client p1 request built    | ureq-proto  |     388.6 ns |    8.00 allocs |      756 B alloc | out     0 B | spread 386.7..413.2 | n=155749
+ROW | b.post-len | client p2 +head written    | atomos-http |     587.0 ns |    7.00 allocs |      355 B alloc | out     0 B | spread 376.5..606.4 | n=168343
+ROW | b.post-len | client p2 +head written    | ureq-proto  |    1172.9 ns |   10.00 allocs |     1060 B alloc | out     0 B | spread 771.5..1194.8 | n=56397
+ROW | b.post-len | client p3 +content written | atomos-http |     391.9 ns |    7.00 allocs |      355 B alloc | out     0 B | spread 389.8..405.1 | n=149650
+ROW | b.post-len | client p3 +content written | ureq-proto  |     813.5 ns |   10.00 allocs |     1060 B alloc | out     0 B | spread 809.8..843.3 | n=73385
+ROW | b.post-len | client p4 +response head   | atomos-http |     576.9 ns |   10.00 allocs |     1083 B alloc | out     0 B | spread 573.8..604.3 | n=104712
+ROW | b.post-len | client p4 +response head   | ureq-proto  |    1185.1 ns |   14.00 allocs |     1752 B alloc | out     0 B | spread 1179.6..1247.9 | n=51752
+ROW | c.post-chk | server p1 head read        | atomos-http |     487.9 ns |    8.00 allocs |      875 B alloc | out     0 B | spread 467.7..495.6 | n=123327
+ROW | c.post-chk | server p1 head read        | ureq-proto  |     599.9 ns |    8.00 allocs |      728 B alloc | out     0 B | spread 577.0..624.7 | n=95976
+ROW | c.post-chk | server p2 +content read    | atomos-http |     710.3 ns |    8.00 allocs |      875 B alloc | out     0 B | spread 601.6..1075.0 | n=99370
+ROW | c.post-chk | server p2 +content read    | ureq-proto  |    1021.0 ns |    8.00 allocs |      728 B alloc | out     0 B | spread 838.3..1356.4 | n=69818
+ROW | c.post-chk | server p3 +response built  | atomos-http |     782.4 ns |   12.00 allocs |     1171 B alloc | out     0 B | spread 778.8..838.1 | n=42934
+ROW | c.post-chk | server p3 +response built  | ureq-proto  |    1121.2 ns |   14.00 allocs |     1438 B alloc | out     0 B | spread 1108.5..1259.5 | n=37731
+ROW | c.post-chk | server p4 +response head   | atomos-http |     849.0 ns |   12.00 allocs |     1171 B alloc | out     0 B | spread 838.8..1000.6 | n=64796
+ROW | c.post-chk | server p4 +response head   | ureq-proto  |    1358.8 ns |   14.00 allocs |     1438 B alloc | out     0 B | spread 1355.0..1377.3 | n=41032
+ROW | c.post-chk | client p1 request built    | atomos-http |     227.9 ns |    6.00 allocs |      339 B alloc | out     0 B | spread 227.8..244.0 | n=265270
+ROW | c.post-chk | client p1 request built    | ureq-proto  |     336.9 ns |    7.00 allocs |      752 B alloc | out     0 B | spread 336.6..364.0 | n=178134
+ROW | c.post-chk | client p2 +head written    | atomos-http |     359.8 ns |    7.00 allocs |      355 B alloc | out     0 B | spread 355.6..443.2 | n=159923
+ROW | c.post-chk | client p2 +head written    | ureq-proto  |     667.7 ns |    9.00 allocs |     1056 B alloc | out     0 B | spread 661.6..772.5 | n=83945
+ROW | c.post-chk | client p3 +content written | atomos-http |     433.7 ns |    7.00 allocs |      355 B alloc | out     0 B | spread 430.0..455.8 | n=122732
+ROW | c.post-chk | client p3 +content written | ureq-proto  |     840.9 ns |    9.00 allocs |     1056 B alloc | out     0 B | spread 837.8..1047.8 | n=71040
+ROW | c.post-chk | client p4 +response head   | atomos-http |     768.2 ns |   12.00 allocs |     1163 B alloc | out     0 B | spread 758.9..777.4 | n=78079
+ROW | c.post-chk | client p4 +response head   | ureq-proto  |    1333.5 ns |   15.00 allocs |     1766 B alloc | out     0 B | spread 1330.5..1340.7 | n=45404
+ROW | d.get-chk  | server p1 head read        | atomos-http |     962.3 ns |   15.00 allocs |     1301 B alloc | out     0 B | spread 953.4..1381.0 | n=63414
+ROW | d.get-chk  | server p1 head read        | ureq-proto  |    1374.3 ns |   22.00 allocs |     2302 B alloc | out     0 B | spread 1361.2..1851.5 | n=43699
+ROW | d.get-chk  | server p2 +content read    | atomos-http |     964.2 ns |   15.00 allocs |     1301 B alloc | out     0 B | spread 960.0..972.9 | n=62886
+ROW | d.get-chk  | server p2 +content read    | ureq-proto  |    1371.6 ns |   22.00 allocs |     2302 B alloc | out     0 B | spread 1367.2..1380.5 | n=43928
+ROW | d.get-chk  | server p3 +response built  | atomos-http |    1216.1 ns |   20.00 allocs |     1645 B alloc | out     0 B | spread 1198.8..1223.0 | n=49820
+ROW | d.get-chk  | server p3 +response built  | ureq-proto  |    1655.8 ns |   28.00 allocs |     3028 B alloc | out     0 B | spread 1647.9..1676.0 | n=36607
+ROW | d.get-chk  | server p4 +response head   | atomos-http |    1321.3 ns |   20.00 allocs |     1645 B alloc | out     0 B | spread 1287.9..1724.5 | n=45644
+ROW | d.get-chk  | server p4 +response head   | ureq-proto  |    1936.1 ns |   29.00 allocs |     3316 B alloc | out     0 B | spread 1931.5..1954.2 | n=31077
+ROW | d.get-chk  | client p1 request built    | atomos-http |     646.2 ns |   15.00 allocs |     1725 B alloc | out     0 B | spread 644.3..652.9 | n=94006
+ROW | d.get-chk  | client p1 request built    | ureq-proto  |     958.3 ns |   21.00 allocs |     2323 B alloc | out     0 B | spread 954.8..962.5 | n=61720
+ROW | d.get-chk  | client p2 +head written    | atomos-http |     884.5 ns |   16.00 allocs |     1741 B alloc | out     0 B | spread 871.6..906.9 | n=68742
+ROW | d.get-chk  | client p2 +head written    | ureq-proto  |    1477.7 ns |   23.00 allocs |     2627 B alloc | out     0 B | spread 1471.7..1525.4 | n=39842
+ROW | d.get-chk  | client p3 +content written | atomos-http |     880.8 ns |   16.00 allocs |     1741 B alloc | out     0 B | spread 876.7..890.7 | n=68871
+ROW | d.get-chk  | client p3 +content written | ureq-proto  |    1515.2 ns |   23.00 allocs |     2627 B alloc | out     0 B | spread 1512.8..1520.5 | n=38663
+ROW | d.get-chk  | client p4 +response head   | atomos-http |    1254.5 ns |   22.00 allocs |     2605 B alloc | out     0 B | spread 1239.7..1270.3 | n=47205
+ROW | d.get-chk  | client p4 +response head   | ureq-proto  |    2079.6 ns |   30.00 allocs |     3360 B alloc | out     0 B | spread 2073.0..2094.7 | n=28909
+== heads alone ==
+ROW | a.get-len  | request head               | atomos-http |     768.1 ns |   14.00 allocs |     1285 B alloc | out     0 B | spread 760.0..1404.4 | n=78125
+ROW | a.get-len  | request head               | ureq-proto  |    1226.5 ns |   22.00 allocs |     2302 B alloc | out     0 B | spread 1209.4..1958.1 | n=49082
+ROW | a.get-len  | request head               | httparse    |     127.9 ns |    0.00 allocs |        0 B alloc | out     0 B | spread 127.6..220.2 | n=482013
+ROW | a.get-len  | response head              | atomos-http |     346.8 ns |    6.00 allocs |      864 B alloc | out     0 B | spread 330.5..493.0 | n=113108
+ROW | a.get-len  | response head              | ureq-proto  |     436.4 ns |    7.00 allocs |      730 B alloc | out     0 B | spread 411.7..495.9 | n=110394
+ROW | a.get-len  | response head              | httparse    |      69.0 ns |    0.00 allocs |        0 B alloc | out     0 B | spread 62.4..97.2 | n=625674
+ROW | b.post-len | request head               | atomos-http |     499.2 ns |    7.00 allocs |      859 B alloc | out     0 B | spread 412.1..549.7 | n=156388
+ROW | b.post-len | request head               | ureq-proto  |     667.9 ns |    8.00 allocs |      725 B alloc | out     0 B | spread 567.6..692.3 | n=106879
+ROW | b.post-len | request head               | httparse    |     105.6 ns |    0.00 allocs |        0 B alloc | out     0 B | spread 75.6..107.5 | n=598997
+ROW | b.post-len | response head              | atomos-http |     237.3 ns |    3.00 allocs |      728 B alloc | out     0 B | spread 193.5..245.4 | n=257864
+ROW | b.post-len | response head              | ureq-proto  |     300.9 ns |    4.00 allocs |      692 B alloc | out     0 B | spread 279.5..312.0 | n=237152
+ROW | b.post-len | response head              | httparse    |      77.5 ns |    0.00 allocs |        0 B alloc | out     0 B | spread 64.8..81.8 | n=1273942
+ROW | c.post-chk | request head               | atomos-http |     499.6 ns |    7.00 allocs |      859 B alloc | out     0 B | spread 430.7..596.4 | n=115396
+ROW | c.post-chk | request head               | ureq-proto  |     656.0 ns |    8.00 allocs |      728 B alloc | out     0 B | spread 605.6..728.3 | n=91336
+ROW | c.post-chk | request head               | httparse    |      99.9 ns |    0.00 allocs |        0 B alloc | out     0 B | spread 68.0..113.2 | n=635423
+ROW | c.post-chk | response head              | atomos-http |     396.4 ns |    5.00 allocs |      808 B alloc | out     0 B | spread 368.3..409.1 | n=189737
+ROW | c.post-chk | response head              | ureq-proto  |     449.4 ns |    6.00 allocs |      710 B alloc | out     0 B | spread 414.8..462.1 | n=149500
+ROW | c.post-chk | response head              | httparse    |      86.8 ns |    0.00 allocs |        0 B alloc | out     0 B | spread 66.3..90.7 | n=826693
+ROW | d.get-chk  | request head               | atomos-http |    1236.5 ns |   14.00 allocs |     1285 B alloc | out     0 B | spread 946.1..1315.9 | n=46876
+ROW | d.get-chk  | request head               | ureq-proto  |    1806.0 ns |   22.00 allocs |     2302 B alloc | out     0 B | spread 1646.7..1930.8 | n=32309
+ROW | d.get-chk  | request head               | httparse    |     201.9 ns |    0.00 allocs |        0 B alloc | out     0 B | spread 155.6..216.4 | n=287917
+ROW | d.get-chk  | response head              | atomos-http |     488.7 ns |    6.00 allocs |      864 B alloc | out     0 B | spread 435.9..502.7 | n=117436
+ROW | d.get-chk  | response head              | ureq-proto  |     526.6 ns |    7.00 allocs |      733 B alloc | out     0 B | spread 483.6..571.4 | n=113834
+ROW | d.get-chk  | response head              | httparse    |      94.3 ns |    0.00 allocs |        0 B alloc | out     0 B | spread 81.1..106.3 | n=570733
+== allocation alone ==
+ROW | -          | alloc+free 24 B            | std System  |      15.9 ns |    1.00 allocs |       24 B alloc | out     0 B | spread 14.8..16.9 | n=3760407
+== pieces alone ==
+ROW | -          | StatusLine::new(200)       | atomos-http |       7.9 ns |    0.00 allocs |        0 B alloc | out     0 B | spread 7.7..8.0 | n=4000000
+ROW | -          | Field::new                 | atomos-http |      55.5 ns |    1.00 allocs |       40 B alloc | out     0 B | spread 51.3..56.7 | n=1222694
+ROW | -          | Authority::read            | atomos-http |      91.8 ns |    1.00 allocs |       16 B alloc | out     0 B | spread 68.2..98.9 | n=734965
+ROW | -          | minimal request sent (Length) | atomos-http |     211.7 ns |    4.00 allocs |      186 B alloc | out     0 B | spread 180.8..232.7 | n=266030
+DONE
+```
+
+A first run on that tree (atomos-build8, load 38 to 101) found the change
+had cost the head reader: `b.post-len`'s server took 717 ns to read its
+head against ureq-proto's 701 (run F: 411 against 600), and 941 against
+889 with its content -- a field's bytes were collected into its `Arc` one
+by one through an iterator. Copied as two slices into an allocation made
+at its length, run H's reader is ahead again: 499 against 565 ns, 533
+against 614.
+
 ## The conclusion
 
 The owner's condition holds on every measured case: the adopted code is
@@ -1847,3 +1994,11 @@ of the adopted code was slower than ureq-proto on one case (`b.post-len`'s
 server, by 3 %) and allocated more on all eight, two allocations a field;
 what made it faster is in decision 0395. The head reader is the next place
 to win time back: five times `httparse`'s on a browser's request.
+
+Run H holds the condition after HTTP/2's change of `Field` (decision
+0436): faster than ureq-proto on all eight cases, by 1.3 to 2.1 times,
+with fewer allocations and fewer bytes allocated on all eight. A field
+now takes 40 bytes in its list and its allocation a reference count's 16
+more, so reading a head allocates more bytes than before (875 against
+515 on `b.post-len`'s server, ureq-proto's 725), the count of allocations
+unchanged.
