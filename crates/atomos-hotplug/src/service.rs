@@ -71,8 +71,9 @@ const REFUSED_BEFORE: &str = "it ended the service before";
 /// kept, the directory there while the lock lasts: a directory per device,
 /// named by its mark, holding its port ([`PORT`]), what it says it is
 /// ([`IDENTITY`]) and the numbers of its interfaces admitted then
-/// ([`INTERFACES`]), each as it is -- the mark names the place, and the
-/// device is matched by all it is, never by the mark.
+/// ([`INTERFACES`]), each as [`Kept`] writes and reads it -- the mark names
+/// the place, a place named otherwise is no device kept, and the device is
+/// matched by all it is, never by the mark.
 const AT_THE_LOCK: &str = "at-the-lock";
 
 /// A kept device's port.
@@ -89,6 +90,94 @@ const DECIDING: &str = ".deciding";
 
 /// A device as the service tells it apart: its port and what it says it is.
 type Key = (String, Vec<u8>);
+
+/// A device kept in what was admitted when the lock began, as its place in
+/// the runtime directory's `at-the-lock` holds it: a directory named by its
+/// [`Kept::mark`], holding three files -- `port`, its port as UTF-8 text;
+/// `identity`, what it says it is, as it is; and `interfaces`, the number
+/// of each of its interfaces admitted then, a byte each, in order and each
+/// once. The service alone writes it, as the lock begins, and reads it as
+/// it starts while the lock lasts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    /// Its port.
+    pub port: String,
+    /// What it says it is.
+    pub identity: Vec<u8>,
+    /// The numbers of its interfaces admitted when the lock began.
+    pub interfaces: BTreeSet<u8>,
+}
+
+/// Why a place in `at-the-lock` holds no device kept.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unkept {
+    /// Its port is no UTF-8 text.
+    #[error("the port of a device kept is no UTF-8 text")]
+    Port,
+    /// The numbers of its interfaces are not each written once and in
+    /// order, as the service writes them.
+    #[error("the numbers of a kept device's interfaces are not each written once, in order")]
+    Interfaces,
+}
+
+impl Kept {
+    /// The device kept in a place whose files hold `port`, `identity` and
+    /// `interfaces`, each as [`Kept::written`] writes it, so that what reads
+    /// is written again as the very bytes. It is matched by all it is, never
+    /// by the name of its place (decision 0310). The interfaces' file is
+    /// written last: a place the service ended in before its port or what
+    /// its device says was whole has none, and is not read; its interfaces'
+    /// file cut short reads as fewer interfaces admitted at the lock, never
+    /// as more -- each it lost is held rather than admitted.
+    ///
+    /// # Errors
+    ///
+    /// [`Unkept::Port`] for a port that is no text, and
+    /// [`Unkept::Interfaces`] for interfaces' numbers repeated or out of
+    /// order.
+    pub fn read(port: &[u8], identity: &[u8], interfaces: &[u8]) -> Result<Self, Unkept> {
+        let port = std::str::from_utf8(port).map_err(|_| Unkept::Port)?;
+        if !interfaces.is_sorted_by(|earlier, later| earlier < later) {
+            return Err(Unkept::Interfaces);
+        }
+        Ok(Self {
+            port: port.to_owned(),
+            identity: identity.to_vec(),
+            interfaces: interfaces.iter().copied().collect(),
+        })
+    }
+
+    /// The name of its place, its mark: FNV-1a over its port, a NUL and
+    /// what it says it is, in hexadecimal.
+    #[must_use]
+    pub fn mark(&self) -> String {
+        mark(&self.port, &self.identity)
+    }
+
+    /// Its files as its place holds them, each by its name: its port, what
+    /// it says it is, and the numbers of its interfaces, in order.
+    #[must_use]
+    pub fn written(&self) -> [(&'static str, Vec<u8>); 3] {
+        [
+            (PORT, self.port.as_bytes().to_vec()),
+            (IDENTITY, self.identity.clone()),
+            (INTERFACES, self.interfaces.iter().copied().collect()),
+        ]
+    }
+}
+
+/// The mark of the device at `port` that says it is `identity`, the name of
+/// its places in what the service keeps: FNV-1a over its port, a NUL and
+/// what it says it is, in hexadecimal, by the workspace's one FNV-1a
+/// (atomos-checksum's).
+#[must_use]
+fn mark(port: &str, identity: &[u8]) -> String {
+    let hash = fnv::hash(
+        identity,
+        fnv::hash(&[0], fnv::hash(port.as_bytes(), fnv::START)),
+    );
+    format!("{hash:016x}")
+}
 
 /// The service's memory and the bus it acts on.
 #[derive(Debug)]
@@ -186,16 +275,19 @@ impl Service {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error),
         };
-        let mut kept = BTreeMap::new();
+        let mut devices = BTreeMap::new();
         for entry in entries {
-            let device = entry?.path();
-            let port = String::from_utf8(std::fs::read(device.join(PORT))?)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-            let identity = std::fs::read(device.join(IDENTITY))?;
-            let numbers = std::fs::read(device.join(INTERFACES))?;
-            kept.insert((port, identity), numbers.into_iter().collect());
+            let entry = entry?;
+            let device = entry.path();
+            let kept = Kept::read(
+                &std::fs::read(device.join(PORT))?,
+                &std::fs::read(device.join(IDENTITY))?,
+                &std::fs::read(device.join(INTERFACES))?,
+            )
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+            devices.insert((kept.port, kept.identity), kept.interfaces);
         }
-        Ok(Some(kept))
+        Ok(Some(devices))
     }
 
     /// What was admitted when the lock began, kept; what cannot be kept is
@@ -204,13 +296,17 @@ impl Service {
         let kept = || -> Result<(), io::Error> {
             Self::forget_lock(&self.kept_lock)?;
             std::fs::create_dir(&self.kept_lock)?;
-            for (key, numbers) in &self.at_the_lock {
-                let device = self.kept_lock.join(Self::mark(key));
+            for ((port, identity), numbers) in &self.at_the_lock {
+                let kept = Kept {
+                    port: port.clone(),
+                    identity: identity.clone(),
+                    interfaces: numbers.clone(),
+                };
+                let device = self.kept_lock.join(kept.mark());
                 std::fs::create_dir(&device)?;
-                std::fs::write(device.join(PORT), &key.0)?;
-                std::fs::write(device.join(IDENTITY), &key.1)?;
-                let numbers: Vec<u8> = numbers.iter().copied().collect();
-                std::fs::write(device.join(INTERFACES), numbers)?;
+                for (name, content) in kept.written() {
+                    std::fs::write(device.join(name), content)?;
+                }
             }
             Ok(())
         };
@@ -586,15 +682,9 @@ impl Service {
         );
     }
 
-    /// The name of the mark of the device `key`: FNV-1a over its port, a
-    /// NUL and what it says it is, in hexadecimal, by the workspace's one
-    /// FNV-1a (atomos-checksum's).
+    /// The name of the mark of the device `key` ([`mark`]).
     fn mark((port, identity): &Key) -> String {
-        let hash = fnv::hash(
-            identity,
-            fnv::hash(&[0], fnv::hash(port.as_bytes(), fnv::START)),
-        );
-        format!("{hash:016x}")
+        mark(port, identity)
     }
 }
 
@@ -633,7 +723,43 @@ fn reason(state: State, origin: Origin, facts: Facts, verdict: Verdict) -> &'sta
 
 #[cfg(test)]
 mod tests {
-    use super::Service;
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    use atomos_testkit::golden;
+    use proptest::prelude::*;
+
+    use super::{Kept, Service, Unkept, mark};
+
+    /// What a keyboard says it is, its serial number `serial`: its device's
+    /// descriptor, its configuration's with its one interface, the
+    /// interface's HID descriptor and its endpoint, a NUL, and the serial.
+    fn keyboard_identity(serial: &[u8]) -> Vec<u8> {
+        let mut identity = vec![
+            0x12, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x08, 0x6d, 0x04, 0x1c, 0xc3, 0x00, 0x49,
+            0x01, 0x02, 0x00, 0x01, 0x09, 0x02, 0x22, 0x00, 0x01, 0x01, 0x00, 0xa0, 0x32, 0x09,
+            0x04, 0x00, 0x00, 0x01, 0x03, 0x01, 0x01, 0x00, 0x09, 0x21, 0x11, 0x01, 0x00, 0x01,
+            0x22, 0x41, 0x00, 0x07, 0x05, 0x81, 0x03, 0x08, 0x00, 0x0a,
+        ];
+        identity.push(0);
+        identity.extend_from_slice(serial);
+        identity
+    }
+
+    /// A device behind a hub, with a serial number and three interfaces
+    /// admitted at the lock.
+    fn composite() -> Kept {
+        Kept {
+            port: "pci0000:00/0000:00:14.0/usb1/1-2/1-2.4".to_owned(),
+            identity: keyboard_identity(b"0123ABCD"),
+            interfaces: BTreeSet::from([0, 1, 3]),
+        }
+    }
+
+    /// The contents of `kept`'s files, in the order it writes them.
+    fn contents(kept: &Kept) -> [Vec<u8>; 3] {
+        kept.written().map(|(_, content)| content)
+    }
 
     /// A device's mark is FNV-1a 64 of its port, a NUL and what it says
     /// it is, in sixteen hexadecimal digits.
@@ -649,5 +775,153 @@ mod tests {
             Service::mark(&("1-2".to_owned(), vec![1, 2, 3])),
             "62df685a7b626987"
         );
+        assert_eq!(mark("1-2", &[1, 2, 3]), "62df685a7b626987");
+    }
+
+    /// Verifies: REQ-PERIPHERAL-18. Technique: partition. Oracle: specification.
+    /// A device kept read from its place as the service writes it -- its
+    /// files by their names, none of its interfaces among them too -- and
+    /// each place refused: a port that is no text, and interfaces' numbers
+    /// out of order or twice.
+    #[test]
+    fn a_kept_device_reads_as_written_and_each_other_place_is_refused() {
+        let kept = composite();
+        let [
+            (port_name, port),
+            (identity_name, identity),
+            (interfaces_name, interfaces),
+        ] = kept.written();
+        assert_eq!(
+            [port_name, identity_name, interfaces_name],
+            ["port", "identity", "interfaces"]
+        );
+        assert_eq!(interfaces, [0, 1, 3]);
+        assert_eq!(Kept::read(&port, &identity, &interfaces), Ok(kept.clone()));
+        let none = Kept {
+            interfaces: BTreeSet::new(),
+            ..kept.clone()
+        };
+        assert_eq!(Kept::read(&port, &identity, &[]), Ok(none), "no interface");
+        assert_eq!(
+            Kept::read(&[0xFF, 0xFE], &identity, &interfaces),
+            Err(Unkept::Port)
+        );
+        for numbers in [&[3, 1][..], &[0, 0][..], &[0, 1, 1, 3][..]] {
+            assert_eq!(
+                Kept::read(&port, &identity, numbers),
+                Err(Unkept::Interfaces),
+                "{numbers:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-PERIPHERAL-18. Technique: golden file. Oracle: the service's own writer.
+    /// The seeds of the fuzz target `read_hotplug_lock`
+    /// (`fuzz/corpus/read_hotplug_lock`), each a place's files as the
+    /// service writes them, framed as the target reads its input, and held
+    /// byte for byte to what it writes now -- `ATOMOS_BLESS=1 cargo test -p
+    /// atomos-hotplug --lib service` writes them again: a keyboard, a
+    /// device behind a hub, one of every interface whose identity is longer
+    /// than a byte counts, and the device behind the hub with its
+    /// interfaces' file cut short, which reads as fewer interfaces.
+    #[test]
+    fn the_fuzz_target_s_seeds_are_written_by_the_service_s_writer() {
+        let corpus =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/read_hotplug_lock");
+        let keyboard = Kept {
+            port: "pci0000:00/0000:00:14.0/usb1/1-1".to_owned(),
+            identity: keyboard_identity(b""),
+            interfaces: BTreeSet::from([0]),
+        };
+        let composite = composite();
+        let every = Kept {
+            port: "pci0000:00/0000:00:14.0/usb2/2-1".to_owned(),
+            identity: (0..=u8::MAX).cycle().take(300).collect(),
+            interfaces: (0..=u8::MAX).collect(),
+        };
+        let mut cut = contents(&composite);
+        cut[2].truncate(2);
+        for (file, files) in [
+            ("keyboard", contents(&keyboard)),
+            ("composite", contents(&composite)),
+            ("every-interface", contents(&every)),
+            ("cut-interfaces", cut.clone()),
+        ] {
+            golden::held(corpus.join(file), framed_place(&files));
+        }
+        for kept in [&keyboard, &composite, &every] {
+            let [port, identity, interfaces] = contents(kept);
+            assert_eq!(Kept::read(&port, &identity, &interfaces).as_ref(), Ok(kept));
+        }
+        let [port, identity, interfaces] = &cut;
+        assert_eq!(
+            Kept::read(port, identity, interfaces),
+            Ok(Kept {
+                interfaces: BTreeSet::from([0, 1]),
+                ..composite
+            })
+        );
+    }
+
+    /// A place's files framed as the fuzz target `read_hotplug_lock` reads
+    /// its input: the port's length, and the length of what the device
+    /// says it is in two bytes, high first; then the port and that; then
+    /// the interfaces' file.
+    fn framed_place([port, identity, interfaces]: &[Vec<u8>; 3]) -> Vec<u8> {
+        let mut framed = vec![u8::try_from(port.len()).expect("a port of a byte's length")];
+        framed.extend(
+            u16::try_from(identity.len())
+                .expect("an identity of two bytes' length")
+                .to_be_bytes(),
+        );
+        for part in [port, identity, interfaces] {
+            framed.extend_from_slice(part);
+        }
+        framed
+    }
+
+    /// Any device the service may keep.
+    fn kept() -> impl Strategy<Value = Kept> {
+        (
+            any::<String>(),
+            proptest::collection::vec(any::<u8>(), 0..48),
+            proptest::collection::btree_set(any::<u8>(), 0..8),
+        )
+            .prop_map(|(port, identity, interfaces)| Kept {
+                port,
+                identity,
+                interfaces,
+            })
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-PERIPHERAL-18. Technique: property. Oracle: invariant.
+        /// Any device kept reads back from its place as itself.
+        #[test]
+        fn any_kept_device_reads_back_as_itself(kept in kept()) {
+            let [port, identity, interfaces] = contents(&kept);
+            prop_assert_eq!(Kept::read(&port, &identity, &interfaces), Ok(kept.clone()));
+        }
+
+        /// Verifies: REQ-PERIPHERAL-18. Technique: property, boundary. Oracle: invariant.
+        /// The interfaces' file of a device kept, cut at every length short
+        /// of whole -- the service ended while it wrote it, the last of the
+        /// place's files -- reads as the same device with the interfaces
+        /// before the cut alone: never one admitted that was not.
+        #[test]
+        fn a_kept_interfaces_file_cut_short_reads_as_fewer_interfaces(kept in kept()) {
+            let [port, identity, interfaces] = contents(&kept);
+            for length in 0..interfaces.len() {
+                let read = Kept::read(&port, &identity, &interfaces[..length]);
+                prop_assert_eq!(
+                    read,
+                    Ok(Kept {
+                        interfaces: kept.interfaces.iter().copied().take(length).collect(),
+                        ..kept.clone()
+                    })
+                );
+            }
+        }
     }
 }

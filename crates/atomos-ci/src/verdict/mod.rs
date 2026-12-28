@@ -48,7 +48,7 @@ use atomos_conformance::quarantine::{self, Admitted, Entry, Standing};
 
 use self::log::{Came, Read};
 use crate::process::Program;
-use crate::programs::recorded::Recorded;
+use crate::programs::recorded::{Recorded, Recording};
 use crate::run::Outcome;
 
 /// How many times a failed test runs in a gate, its own run in the stage
@@ -165,7 +165,8 @@ const VALUED: &[&str] = &[
 ];
 
 /// Every program start kept in the run's directory `run`, by its file;
-/// a line that does not read is passed over.
+/// a line that does not read -- by the recording's one reader,
+/// [`Recording::read_lines`] -- is passed over.
 #[must_use]
 pub fn starts(run: &Path) -> BTreeMap<String, Recorded> {
     let mut starts = BTreeMap::new();
@@ -178,8 +179,8 @@ pub fn starts(run: &Path) -> BTreeMap<String, Recorded> {
         let Ok(text) = std::fs::read_to_string(&file) else {
             continue;
         };
-        for line in text.lines() {
-            if let Ok(start) = atomos_json::from_str::<Recorded>(line) {
+        for (_, start) in Recording::read_lines(&text) {
+            if let Ok(start) = start {
                 starts.insert(start.program.clone(), start);
             }
         }
