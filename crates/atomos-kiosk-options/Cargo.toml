@@ -17,6 +17,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The chord read where the compositor's command line gives it, as every
+# argument of atomos is read (D-20261223-0659-4): by the one grammar here.
+atomos-arguments = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

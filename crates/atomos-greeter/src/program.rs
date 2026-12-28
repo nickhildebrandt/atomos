@@ -10,12 +10,13 @@
 //! `SIGTERM` or `SIGINT`. [`serve`] is the same program with what it
 //! reaches named, which the tests run on their own.
 //!
-//! Exit codes: 0 after an end asked for -- the person's session started,
-//! the greeter's unit is stopped; 69 (`EX_UNAVAILABLE`) where the greeter
-//! has no connection to the daemon, or lost it: its unit starts it again
-//! with a new one, and after three failures in a minute starts the
-//! recovery console instead (DQ-18, `docs/desktop/login.md`); 70
-//! (`EX_SOFTWARE`) where GTK cannot start.
+//! It takes no word ([`crate::command_line`]), and answers `--help` and
+//! `--version`. Exit codes: 0 after an end asked for -- the person's
+//! session started, the greeter's unit is stopped; 2 for a word given it;
+//! 69 (`EX_UNAVAILABLE`) where the greeter has no connection to the
+//! daemon, or lost it: its unit starts it again with a new one, and after
+//! three failures in a minute starts the recovery console instead (DQ-18,
+//! `docs/desktop/login.md`); 70 (`EX_SOFTWARE`) where GTK cannot start.
 
 use std::cell::Cell;
 use std::future::Future;
@@ -36,16 +37,18 @@ use atomos_login_client::connection::{self, REPLY_WITHIN};
 use atomos_syscall_process::process::Signal;
 
 use crate::clock::{self, Now};
+use crate::command_line;
 use crate::greeter::Greeter;
 use crate::messages::DOMAIN;
 use crate::window::{Journal, Window};
 
 /// The exit code of a greeter with no connection to the daemon, or one
-/// lost: `EX_UNAVAILABLE`.
-pub const UNAVAILABLE: u8 = 69;
+/// lost: `EX_UNAVAILABLE`, as its tree's table says it.
+pub const UNAVAILABLE: u8 = command_line::UNAVAILABLE.status;
 
-/// The exit code of a greeter whose toolkit could not start: `EX_SOFTWARE`.
-pub const SOFTWARE: u8 = 70;
+/// The exit code of a greeter whose toolkit could not start: `EX_SOFTWARE`,
+/// as its tree's table says it.
+pub const SOFTWARE: u8 = command_line::SOFTWARE.status;
 
 /// The greeter's stylesheet: gnome-shell's login screen, ported.
 pub const STYLESHEET: &str = include_str!("../data/style.css");
@@ -89,12 +92,9 @@ pub fn machine() -> Settings {
     }
 }
 
-/// Runs the greeter on the machine.
+/// Runs the greeter on the machine, its command line read before
+/// (`src/main.rs`, [`crate::command_line`]).
 pub fn run() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, "atomos-greeter") {
-        return ExitCode::from(status);
-    }
     // The compositor's connection is taken before GTK opens anything, so
     // that its number is still the compositor's.
     let socket = std::env::var(connection::VARIABLE)

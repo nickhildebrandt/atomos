@@ -1068,7 +1068,8 @@ fn a_refusal_of_apparmor_in_this_boot_fails_the_claim_on_every_image() {
         vec![(
             "atomos-testd",
             format!(
-                "#!/bin/sh\n[ \"$*\" = 'read-journal --boot --output=cat --no-pager' ] || exit 9\n\
+                "#!/bin/sh\n[ \"$*\" = 'read-journal -- --boot --output=cat --no-pager' ] \
+                 || exit 9\n\
                  printf '%s\\n' '{said}'\nexit {status}\n"
             ),
         )]

@@ -81,6 +81,11 @@ pub const MAXIMUM_SIZE: u32 = 1024;
 /// refused, unread beyond them.
 pub const MAXIMUM_IMAGE_BYTES: u64 = 64 << 20;
 
+/// The words [`make`] starts the thumbnailer with after its name: none --
+/// the thumbnailer takes no word of its own, what it reads comes on its
+/// descriptors (`atomos_files_thumbnailer::command_line`).
+pub const ARGUMENTS: &[&OsStr] = &[];
+
 /// The pixels of an image the thumbnailer decodes at most, as the image
 /// declares them: an image of more is refused before its pixels are
 /// allocated. 2^27 is a camera's 134 megapixels -- 16384 by 8192 -- and at
@@ -529,7 +534,7 @@ pub fn make(helper: &Path, image: &Path, size: u32, within: Duration) -> Result<
     let standard_error = io::stderr();
     let mut started = Helper::start(&Program {
         path: helper,
-        arguments: &[],
+        arguments: ARGUMENTS,
         descriptors: &[
             (file.as_fd(), 0),
             (theirs.as_fd(), 1),

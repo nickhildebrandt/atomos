@@ -24,8 +24,9 @@
 //! falling back needs no person, and a shell would wait for one.
 //!
 //! **As a program of the started system** -- any process but the
-//! machine's first ([`atomos_init::boot::as_a_program`]) -- it does one
-//! thing, asked by its one word
+//! machine's first ([`atomos_init::boot::as_a_program`]) -- it reads its
+//! words by its tree ([`atomos_init::command_line`]) and does one thing,
+//! asked by its one command
 //! ([`atomos_init::boot::CONSOLES_ONTO_THE_SCREEN`]): put every console
 //! back on the screen of a machine whose kernel line keeps them off it
 //! (decision 0269), for the unit a failure starts. A machine with a screen
@@ -43,8 +44,10 @@ mod sys;
 
 use std::fmt::Display;
 use std::io::Write as _;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
+use atomos_arguments::{FAILURE, SUCCESS};
 use atomos_image_names::{COMMAND_LINE, TEST_LAYER};
 use atomos_init::boot;
 use atomos_init::slot::Error as Untold;
@@ -70,7 +73,7 @@ const MERGED: &str = "/mnt/merged";
 fn main() {
     let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if boot::as_a_program(std::process::id() == 1, &arguments) {
-        std::process::exit(answered(arguments.into_iter(), &mut std::io::stderr()));
+        std::process::exit(i32::from(as_a_program(&mut std::io::stderr())));
     }
     // `/proc` first and on its own, because the kernel command line is in it
     // and the failure path has to know what the command line said. Reading it
@@ -118,47 +121,51 @@ fn main() {
     }
 }
 
-/// [`as_a_program`] asked by `arguments`, of the first framebuffer, what it
-/// says written to `said_to` -- the standard error, which the unit that
-/// asked keeps in its journal and on the console it put on the screen --
-/// and its exit status answered. A line that cannot be written leaves the
-/// status as it is: nothing else is left to say it.
-fn answered(
-    arguments: impl Iterator<Item = std::ffi::OsString>,
-    said_to: &mut impl std::io::Write,
-) -> i32 {
-    let arguments: Vec<std::ffi::OsString> = arguments.collect();
-    let (status, said) = as_a_program(&arguments, Path::new(sys::FRAMEBUFFER));
+/// What `atomos-init` does as a program of the started system: its words
+/// read by its tree ([`atomos_init::command_line::COMMAND_LINE`]) before
+/// anything else -- `--help` and `--version` answered, any line it does
+/// not take refused in GNU's words with the usage status, 2 -- and its one
+/// command run on the first framebuffer, what it says written to
+/// `said_to`; its exit status.
+fn as_a_program(said_to: &mut impl std::io::Write) -> u8 {
+    let line = &atomos_init::command_line::COMMAND_LINE;
+    let version = atomos_version::Identity::of(line.root.name);
+    match atomos_arguments::invoked(line, &version) {
+        ControlFlow::Break(status) => status,
+        // The tree has one command beneath its root, and a root with a
+        // command beneath it runs nothing itself: every invocation is that
+        // command's.
+        ControlFlow::Continue(_consoles_onto_the_screen) => {
+            answered(Path::new(sys::FRAMEBUFFER), said_to)
+        }
+    }
+}
+
+/// [`consoles_onto_the_screen`] of the framebuffer device at
+/// `framebuffer`, what it says written to `said_to` -- the standard
+/// error, which the unit that asked keeps in its journal and on the
+/// console it put on the screen -- and its exit status answered. A line
+/// that cannot be written leaves the status as it is: nothing else is
+/// left to say it.
+fn answered(framebuffer: &Path, said_to: &mut impl std::io::Write) -> u8 {
+    let (status, said) = consoles_onto_the_screen(framebuffer);
     said_to.write_all(said.as_bytes()).ok();
     status
 }
 
-/// What `atomos-init` does as a program of the started system, asked by
-/// `arguments`, the consoles put on the framebuffer device at
-/// `framebuffer`: its exit status, and what it says. Its one word puts
-/// every console on the screen (0), said why where that failed (1); any
-/// other line is no line of it (2, the status of a wrong command line).
-fn as_a_program(arguments: &[std::ffi::OsString], framebuffer: &Path) -> (i32, String) {
-    match arguments {
-        [word] if *word == boot::CONSOLES_ONTO_THE_SCREEN => {
-            let failed = sys::consoles_onto(framebuffer);
-            if failed.is_empty() {
-                (
-                    0,
-                    "atomos-init: every console is on the screen\n".to_owned(),
-                )
-            } else {
-                (1, failed)
-            }
-        }
-        _ => (
-            2,
-            format!(
-                "atomos-init: as a program of the started system, it is asked one thing: \
-                 atomos-init {}\n",
-                boot::CONSOLES_ONTO_THE_SCREEN
-            ),
-        ),
+/// `atomos-init consoles-onto-the-screen`, the consoles put on the
+/// framebuffer device at `framebuffer`: its exit status, and what it
+/// says. Every console on the screen, or no framebuffer to put one on,
+/// is 0; a mapping the kernel refused is 1, said why.
+fn consoles_onto_the_screen(framebuffer: &Path) -> (u8, String) {
+    let failed = sys::consoles_onto(framebuffer);
+    if failed.is_empty() {
+        (
+            SUCCESS.status,
+            "atomos-init: every console is on the screen\n".to_owned(),
+        )
+    } else {
+        (FAILURE.status, failed)
     }
 }
 
@@ -1039,64 +1046,54 @@ fn hand_over() -> Result<(), Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::{answered, as_a_program, identity, lay};
+    use std::path::Path;
 
+    use super::{answered, consoles_onto_the_screen, identity, lay};
+
+    /// Verifies: REQ-BOOT-61. Technique: fault-injection -- a stream that
+    /// takes what is said, and one that refuses it. Oracle: specification
+    /// (what the command says, and its status, which a refused write
+    /// leaves as it is).
     #[test]
     fn what_it_says_as_a_program_is_written_and_its_status_answered() {
-        // A wrong line touches no device: what is said, and 2.
         let mut said = Vec::new();
-        assert_eq!(answered(std::iter::empty(), &mut said), 2);
+        assert_eq!(answered(Path::new("/dev/null"), &mut said), 1);
         assert!(
-            String::from_utf8_lossy(&said).ends_with("atomos-init consoles-onto-the-screen\n"),
+            String::from_utf8_lossy(&said)
+                .starts_with("atomos-init: the consoles could not be put on the screen: "),
             "{said:?}"
         );
         // Where nothing can be written -- a file open for reading alone --
         // the status stands.
         let mut refusing = std::fs::File::open("/dev/null").expect("opened");
         assert!(std::io::Write::write(&mut refusing, b"x").is_err());
-        assert_eq!(answered(std::iter::empty(), &mut refusing), 2);
+        assert_eq!(answered(Path::new("/dev/null"), &mut refusing), 1);
+        assert_eq!(answered(Path::new("/nonexistent/fb0"), &mut refusing), 0);
     }
 
+    /// Verifies: REQ-BOOT-61. Technique: partition -- no framebuffer, and
+    /// a device that is none. Oracle: specification (no framebuffer is a
+    /// serial line's consoles and no failure; a mapping the kernel refuses
+    /// is said with its answer, ENOTTY).
     #[test]
-    fn as_a_program_it_puts_the_consoles_on_the_screen_and_nothing_else() {
-        use std::ffi::OsString;
-        use std::path::Path;
-        let word = || OsString::from(atomos_init::boot::CONSOLES_ONTO_THE_SCREEN);
+    fn as_a_program_it_puts_the_consoles_on_the_screen() {
         // No framebuffer: the consoles are a serial line's, and nothing
         // failed.
         assert_eq!(
-            as_a_program(&[word()], Path::new("/nonexistent/fb0")),
+            consoles_onto_the_screen(Path::new("/nonexistent/fb0")),
             (
                 0,
                 "atomos-init: every console is on the screen\n".to_owned()
             )
         );
         // A device that is none: said, with the kernel's answer.
-        let (status, said) = as_a_program(&[word()], Path::new("/dev/null"));
+        let (status, said) = consoles_onto_the_screen(Path::new("/dev/null"));
         assert_eq!(status, 1, "{said}");
         assert!(
             said.starts_with("atomos-init: the consoles could not be put on the screen: ")
                 && said.ends_with("(os error 25)\n"),
             "{said}"
         );
-        // Any other line, none at all or a word more, is refused, saying
-        // the one it takes; nothing is touched.
-        for line in [
-            Vec::new(),
-            vec![OsString::from("consoles")],
-            vec![word(), OsString::from("again")],
-        ] {
-            assert_eq!(
-                as_a_program(&line, Path::new("/dev/null")),
-                (
-                    2,
-                    "atomos-init: as a program of the started system, it is asked one thing: \
-                     atomos-init consoles-onto-the-screen\n"
-                        .to_owned()
-                ),
-                "{line:?}"
-            );
-        }
     }
 
     #[test]

@@ -25,6 +25,9 @@
 //!   long without input it does ([`Kiosk::blank_after_us`]); the input that
 //!   wakes it reaches nobody.
 
+use std::ffi::OsStr;
+
+use atomos_arguments::{FromArgument, Unreadable};
 use atomos_kiosk_options::{Chord, LONGEST_BLANK_AFTER_S};
 use xkbcommon::xkb::{self, Keysym};
 
@@ -67,24 +70,39 @@ pub fn pressed(chord: Chord, symbol: Keysym, held: Held) -> bool {
         && [held.control, held.alt, held.shift, held.logo] == chord.held()
 }
 
-/// Why a time before the screen blanks was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no number of seconds from 1 to {LONGEST_BLANK_AFTER_S}")]
-pub struct NoSeconds(pub String);
+/// How long a kiosk's screen stays lit without input before it blanks,
+/// as its command line's `--blank-after SECONDS` gives it: whole seconds,
+/// 1 to a day ([`LONGEST_BLANK_AFTER_S`]), the bound its configuration's
+/// `blank_after` is held to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BlankAfter {
+    /// The seconds, 1 to [`LONGEST_BLANK_AFTER_S`].
+    seconds: u64,
+}
 
-/// The time `written` -- whole seconds, 1 to a day -- in microseconds.
-///
-/// # Errors
-///
-/// [`NoSeconds`] for anything else.
-pub fn blank_after_us(written: &str) -> Result<i64, NoSeconds> {
-    written
-        .parse::<u64>()
-        .ok()
-        .filter(|_| written.bytes().all(|byte| byte.is_ascii_digit()))
-        .filter(|seconds| (1..=LONGEST_BLANK_AFTER_S).contains(seconds))
-        .and_then(|seconds| i64::try_from(seconds * 1_000_000).ok())
-        .ok_or_else(|| NoSeconds(written.to_owned()))
+impl BlankAfter {
+    /// The time in microseconds, as [`Kiosk::blank_after_us`] counts it.
+    #[must_use]
+    pub const fn microseconds(self) -> i64 {
+        // At most a day: 86,400,000,000 microseconds, far within an i64.
+        self.seconds.cast_signed() * 1_000_000
+    }
+}
+
+/// `--blank-after SECONDS`: decimal digits alone, 1 to a day; anything
+/// else refused with the bound.
+impl FromArgument for BlankAfter {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        u64::from_argument(word)
+            .ok()
+            .filter(|seconds| (1..=LONGEST_BLANK_AFTER_S).contains(seconds))
+            .map(|seconds| Self { seconds })
+            .ok_or_else(|| {
+                Unreadable::because(format!(
+                    "not a number of seconds from 1 to {LONGEST_BLANK_AFTER_S}"
+                ))
+            })
+    }
 }
 
 /// The screen's blanking: when it blanks for want of input, and what the
@@ -219,11 +237,14 @@ impl Blanking {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
+
+    use atomos_arguments::{FromArgument as _, Unreadable};
     use atomos_kiosk_options::Chord;
     use proptest::prelude::{any, prop, proptest};
     use xkbcommon::xkb::{self, Keysym};
 
-    use super::{Blanking, Heard, NoSeconds, blank_after_us, pressed};
+    use super::{BlankAfter, Blanking, Heard, pressed};
     use crate::input::Event;
     use crate::input::keyboard::Held;
 
@@ -269,11 +290,17 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-ARG-6. Technique: boundary -- 0, 1, a day and a
+    /// second past it --, partition -- a sign, a fraction, nothing, a
+    /// word, a number past `u64`. Oracle: specification (whole seconds, 1
+    /// to `LONGEST_BLANK_AFTER_S`, in microseconds).
     #[test]
     fn the_time_before_the_screen_blanks_is_whole_seconds_up_to_a_day() {
-        assert_eq!(blank_after_us("1"), Ok(1_000_000));
-        assert_eq!(blank_after_us("600"), Ok(600_000_000));
-        assert_eq!(blank_after_us("86400"), Ok(86_400_000_000));
+        let read = |word: &str| BlankAfter::from_argument(OsStr::new(word));
+        let microseconds = |word: &str| read(word).map(BlankAfter::microseconds);
+        assert_eq!(microseconds("1"), Ok(1_000_000));
+        assert_eq!(microseconds("600"), Ok(600_000_000));
+        assert_eq!(microseconds("86400"), Ok(86_400_000_000));
         for refused in [
             "0",
             "86401",
@@ -285,15 +312,13 @@ mod tests {
             "18446744073709551616",
         ] {
             assert_eq!(
-                blank_after_us(refused),
-                Err(NoSeconds(refused.to_owned())),
+                read(refused),
+                Err(Unreadable::because(
+                    "not a number of seconds from 1 to 86400"
+                )),
                 "{refused}"
             );
         }
-        assert_eq!(
-            NoSeconds("0".to_owned()).to_string(),
-            "\"0\" is no number of seconds from 1 to 86400"
-        );
     }
 
     fn key(code: u32, pressed: bool) -> Event {

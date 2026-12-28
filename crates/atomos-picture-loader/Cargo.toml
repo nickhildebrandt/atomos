@@ -36,6 +36,9 @@ harness = false
 name = "confined"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The picture's ICC profile or code points read, and its pixels converted,
 # by the one reader of profiles (decision 0247 §7, ci/formats.tsv).
 atomos-colour = { workspace = true }

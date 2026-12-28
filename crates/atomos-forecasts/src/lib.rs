@@ -22,6 +22,8 @@
 //! - [`journal`]: the lines the service says.
 //! - [`program`]: the socket, a thread for each connection, and the end once
 //!   idle.
+//! - [`command_line`]: its command line's tree, by which the program reads
+//!   its words.
 
 #![forbid(unsafe_code)]
 
@@ -29,6 +31,7 @@ pub mod accounts;
 pub mod answer;
 pub mod cache;
 pub mod cell;
+pub mod command_line;
 pub mod fetch;
 pub mod forecast;
 pub mod interface;

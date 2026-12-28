@@ -78,7 +78,9 @@ thiserror = { workspace = true }
 atomos-desktop-testkit = { workspace = true }
 # The thumbnailer's work, which the window tests' own program does when
 # it is started under the thumbnailer's name, confined as the thumbnailer
-# confines itself: the thumbnails the windows draw are the helper's.
+# confines itself: the thumbnails the windows draw are the helper's; and
+# its command line's tree, which the model's start of it is read by
+# (tests/shipped.rs).
 atomos-files-thumbnailer = { workspace = true }
 # The person's search service's names of Files -- its identifier and the
 # actions it asks Files for -- held to Files's own (decision 0205 point 8):

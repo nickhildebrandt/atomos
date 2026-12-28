@@ -34,6 +34,9 @@ atomos-archive = { workspace = true }
 # A screen's reference picture and a feed's fixture, gzip-compressed, read
 # by the one bounded decoder (roadmap M4.80).
 atomos-archive-decoder = { workspace = true }
+# A program's start lines read by its command line's tree, and its answers
+# to `--help` and `--version` held to it (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The D-Bus bus of a test's own: atomos's own broker, the one the images
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).
@@ -101,6 +104,9 @@ atomos-secret-patterns = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# A unit's start lines read as the words its program receives, by the one
+# reader of systemd's unit syntax (REQ-ARG-17).
+atomos-unit-syntax = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }
@@ -180,6 +186,9 @@ atomos-kernel-modules = { workspace = true }
 atomos-modules = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The test daemon's command line's tree, which the guest's start of it is
+# read by (D-20261223-0659-4).
+atomos-testd = { workspace = true }
 # A kernel module unpacked as Debian compresses it, by Debian's liblzma, so
 # that what it depends on, loads around itself and the devices it is for
 # are read out of its own `.modinfo`, as depmod reads them.

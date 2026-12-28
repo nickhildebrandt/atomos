@@ -27,6 +27,9 @@ path = "src/main.rs"
 # A capture's archive, a tar written by atomos's own writer (decision
 # 0135).
 atomos-archive = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # Argon2id timed where it runs, by the one password derivation atomos
 # has (decision 0001, M19.28's `capture kdf`): the harness links OpenSSL's
 # libcrypto and libssl for it (decision 0263, amended 2026-12-23).

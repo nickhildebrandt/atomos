@@ -48,7 +48,7 @@ pub use grammar::{
     Relation, Repeat, Scope, Value, faults,
 };
 pub use help::help;
-pub use invocation::{FAILURE, SUCCESS, USAGE, invocation, invoked};
+pub use invocation::{FAILURE, SUCCESS, USAGE, invocation, invoked, invoked_with};
 pub use reader::{
     Asked, Environment, Error, Given, HELP, Invocation, Refusal, Source, VERSION, Why, quoted, read,
 };

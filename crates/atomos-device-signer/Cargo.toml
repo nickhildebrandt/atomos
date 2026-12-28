@@ -27,6 +27,9 @@ tested_on_machines = true
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The socket each read and write of which is bounded (§5d rule 38), and a
 # key's curve as the TPM's keys are on it.
 atomos-cryptography = { features = ["tpm"], workspace = true }

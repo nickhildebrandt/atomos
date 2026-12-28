@@ -27,10 +27,13 @@
 //! - [`follower`]: the index kept current and kept, on a thread of its
 //!   own.
 //! - [`serving`]: the provider served on the session bus.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 
 #![forbid(unsafe_code)]
 
 pub mod changes;
+pub mod command_line;
 pub mod exclusion;
 pub mod follower;
 pub mod home;

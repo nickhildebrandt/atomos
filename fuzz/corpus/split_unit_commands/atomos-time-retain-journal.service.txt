@@ -1,0 +1,48 @@
+# Written by atomos: the atomos-time-retain-journal service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep the journal for the security evidence's period by the clock the time service set
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-time retain-journal --optional=/run/log/journal 90 steered /var/log/journal
+Restart=no
+# As root (§12b): this unit removes the journal's files once the security evidence's period has passed, from journald's directories, which are root's: never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=-/var/log/journal -/run/log/journal
+TimeoutStartSec=10min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed

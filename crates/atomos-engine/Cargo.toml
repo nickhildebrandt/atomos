@@ -134,6 +134,9 @@ atomos-terminal-text = { workspace = true }
 # toolchain is fetched as, read by the one reader of the pin, which the CI's
 # deps stage holds the index's to.
 atomos-toolchain-file = { workspace = true }
+# A unit's lines and its command lines, read by the one reader of systemd's
+# unit syntax, for the edges a unit's programs draw (REQ-IMAGE-7).
+atomos-unit-syntax = { workspace = true }
 # Where a value of the configuration was written, which a refusal names
 # (decision 0126).
 atomos-yaml = { workspace = true }

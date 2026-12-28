@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The program's parts, and which of them runs: its first argument says
-//! (decision 0067). What each says goes to the journal, a line with its
+//! The program's parts, and which of them runs: its command says
+//! (decision 0067), read by its tree ([`crate::command_line`]). What each says goes to the journal, a line with its
 //! priority on standard error (§5d rule 27); what a part says for its
 //! caller -- the report, the brake, a device's link for udev -- goes to its
 //! standard output.
@@ -21,16 +21,17 @@
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0, 1 where the connection carried what is no call |
 //! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- reset the record beside it, define and count it once, and write its count into the record ([`atomos_image::floor::first`]) -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
 
-use std::ffi::OsString;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_arguments::Invocation;
 use atomos_journal::Priority;
 use atomos_ledger::anchor::{self, Anchor as _};
 use atomos_vault::administrator::Day;
 
 use crate::braked::Clocks;
+use crate::command_line::{self, Mode};
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
 use crate::machine::{Machine, Restart, Sensing, SlotName};
 use crate::push::{Pushed, Verdict};
@@ -75,13 +76,14 @@ pub struct Context {
 /// `atomos_config::schema::update::RECEIVER_KEY`.
 pub const RECEIVER_KEY: &str = "receiver.key";
 
-/// The program's run with `arguments`, its first the name it was started
-/// under, on the machine whose root is `root`: its exit status.
+/// The program's run of what `invocation` asks, on the machine whose
+/// root is `root`: its exit status.
 #[expect(
     clippy::disallowed_methods,
     reason = "the updater inside an image answers the unit that runs it on its standard output (CONTRIBUTING.md §6b)"
 )]
-pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
+#[must_use]
+pub fn run(invocation: &Invocation, root: &Path) -> u8 {
     let context = Context {
         root: root.to_path_buf(),
         today: Day::of(std::time::SystemTime::now()),
@@ -90,187 +92,46 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         clocks: Clocks::read,
     };
     run_with(
-        arguments,
+        invocation,
         &context,
         &mut std::io::stdin().lock(),
         &mut std::io::stdout().lock(),
     )
 }
 
-/// Who starts the program in a mode ([`MODES`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Starter {
-    /// A unit the updates module writes.
-    Unit,
-    /// The udev rule the updates module writes.
-    Udev,
-    /// A person or a test, on the machine.
-    Person,
-}
-
-/// A mode the program runs in: the words that start it in it -- one in
-/// angle brackets a word its starter gives -- who starts it, and what it
-/// runs, handed the words given.
-#[derive(Debug, Clone, Copy)]
-pub struct Mode {
-    /// The words, as the module's table says them: `take <slot>`.
-    words: &'static [&'static str],
-    /// Who starts it.
-    starter: Starter,
-    /// What it runs, on the machine, in its context, with the words given,
-    /// its standard input and its standard output.
-    run: fn(&Machine, &Context, &[&str], &mut dyn BufRead, &mut dyn Write) -> u8,
-}
-
-impl Mode {
-    /// The words that start the program in it, as the module's table says
-    /// them: `take <slot>`.
-    #[must_use]
-    pub const fn words(&self) -> &'static [&'static str] {
-        self.words
-    }
-
-    /// Who starts it.
-    #[must_use]
-    pub const fn starter(&self) -> Starter {
-        self.starter
-    }
-
-    /// The words `arguments` give where they start the program in this
-    /// mode: none where they do not.
-    fn given<'a>(&self, arguments: &[&'a str]) -> Option<Vec<&'a str>> {
-        if arguments.len() != self.words.len() {
-            return None;
-        }
-        let mut given = Vec::new();
-        for (word, argument) in self.words.iter().zip(arguments) {
-            if word.starts_with('<') {
-                given.push(*argument);
-            } else if word != argument {
-                return None;
-            }
-        }
-        Some(given)
-    }
-}
-
-/// Every mode the program runs in, and the one list it is started by: a
-/// mode is one only where it is here (the module's table says what each
-/// does).
-pub const MODES: &[Mode] = &[
-    Mode {
-        words: &["take", "<slot>"],
-        starter: Starter::Unit,
-        run: |machine, context, given, _, _| {
-            connection().map_or_else(unconnected, |stream| {
-                take(machine, context, given[0], stream)
-            })
-        },
-    },
-    Mode {
-        words: &["report"],
-        starter: Starter::Unit,
-        run: |machine, _, _, _, output| report(machine, output),
-    },
-    Mode {
-        words: &["receive"],
-        starter: Starter::Unit,
-        run: |machine, context, _, _, _| receive(machine, context),
-    },
-    Mode {
-        words: &["floor", "held"],
-        starter: Starter::Unit,
-        run: |machine, context, _, _, _| floor_held(machine, context),
-    },
-    Mode {
-        words: &["floor", "record"],
-        starter: Starter::Unit,
-        run: |machine, context, _, _, _| floor_record(machine, context.today),
-    },
-    Mode {
-        words: &["floor", "raise"],
-        starter: Starter::Unit,
-        run: |machine, context, _, _, output| floor_raise(machine, context.today, output),
-    },
-    Mode {
-        words: &["hardware"],
-        starter: Starter::Unit,
-        run: |machine, _, _, _, _| hardware(machine),
-    },
-    Mode {
-        words: &["trial"],
-        starter: Starter::Unit,
-        run: |machine, _, _, _, _| trial(machine),
-    },
-    Mode {
-        words: &["marked-good"],
-        starter: Starter::Unit,
-        run: |machine, _, _, _, _| marked_good(machine),
-    },
-    Mode {
-        words: &["brake", "anchor"],
-        starter: Starter::Unit,
-        run: |machine, context, _, _, output| brake(machine, context, Shown::Anchor, output),
-    },
-    Mode {
-        words: &["brake", "metrics"],
-        starter: Starter::Unit,
-        run: |machine, context, _, input, output| provided(machine, context, input, output),
-    },
-    Mode {
-        words: &["slot-of", "<device>"],
-        starter: Starter::Udev,
-        run: |machine, _, given, _, output| slot_of(machine, given[0], output),
-    },
-    Mode {
-        words: &["brake"],
-        starter: Starter::Person,
-        run: |machine, context, _, _, output| brake(machine, context, Shown::Plainly, output),
-    },
-];
-
 /// [`run`], given its context, its standard input and its standard
-/// output: the mode of [`MODES`] its arguments start it in run, and 2 where
-/// they start it in none, said with the modes it has.
+/// output: the part of the mode `invocation` names run
+/// ([`command_line::mode`]), and the usage status for one that names none
+/// or names no slot or device, which the tree's reading never gives.
 pub fn run_with(
-    arguments: impl IntoIterator<Item = OsString>,
+    invocation: &Invocation,
     context: &Context,
     input: &mut dyn BufRead,
     output: &mut dyn Write,
 ) -> u8 {
-    let rest: Vec<OsString> = arguments.into_iter().skip(1).collect();
     let machine = Machine::under(&context.root);
-    let words: Option<Vec<&str>> = rest.iter().map(|argument| argument.to_str()).collect();
-    let started = words.as_deref().and_then(|words| {
-        MODES
-            .iter()
-            .find_map(|mode| mode.given(words).map(|given| (mode, given)))
-    });
-    if let Some((mode, given)) = started {
-        return (mode.run)(&machine, context, &given, input, output);
+    let usage = command_line::COMMAND_LINE.usage;
+    let Some(mode) = command_line::mode(invocation) else {
+        return usage;
+    };
+    match mode {
+        Mode::Take => command_line::slot(invocation).map_or(usage, |slot| {
+            connection().map_or_else(unconnected, |stream| take(&machine, context, slot, stream))
+        }),
+        Mode::Report => report(&machine, output),
+        Mode::Receive => receive(&machine, context),
+        Mode::FloorHeld => floor_held(&machine, context),
+        Mode::FloorRecord => floor_record(&machine, context.today),
+        Mode::FloorRaise => floor_raise(&machine, context.today, output),
+        Mode::Hardware => hardware(&machine),
+        Mode::Trial => trial(&machine),
+        Mode::MarkedGood => marked_good(&machine),
+        Mode::Brake => brake(&machine, context, Shown::Plainly, output),
+        Mode::BrakeAnchor => brake(&machine, context, Shown::Anchor, output),
+        Mode::BrakeMetrics => provided(&machine, context, input, output),
+        Mode::SlotOf => command_line::device(invocation)
+            .map_or(usage, |device| slot_of(&machine, &device, output)),
     }
-    say(
-        Priority::Error,
-        format_args!(
-            "asked {rest:?}: atomos-update is started as {} by its units, as {} by udev, and \
-             as {} by a person",
-            started_by(Starter::Unit),
-            started_by(Starter::Udev),
-            started_by(Starter::Person)
-        ),
-    );
-    2
-}
-
-/// The modes `starter` starts the program in, said: `` `take <slot>`,
-/// `report` ``.
-fn started_by(starter: Starter) -> String {
-    MODES
-        .iter()
-        .filter(|mode| mode.starter == starter)
-        .map(|mode| format!("`{}`", mode.words.join(" ")))
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 /// Says `text` to the journal at `priority`, through the process's
@@ -1125,7 +986,7 @@ fn unconnected(error: std::io::Error) -> u8 {
 pub fn take(
     machine: &Machine,
     context: &Context,
-    slot: &str,
+    slot: SlotName,
     stream: std::os::unix::net::UnixStream,
 ) -> u8 {
     let pushed = Pushed::over(stream, context.idle);
@@ -1159,25 +1020,19 @@ fn uncleared(error: &crate::machine::Error) -> String {
 
 /// `take <slot>`'s verdict and status, the reasons earlier runs left taken
 /// away ([`take`]).
-fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (Verdict, u8) {
+fn taken(machine: &Machine, context: &Context, slot: SlotName, pushed: &Pushed) -> (Verdict, u8) {
     // Read as the push arrives: today's word on the clock, however long
     // after the boot.
     let clocks = (context.clocks)();
-    match SlotName::read(slot) {
-        None => (
-            Verdict::Failed {
-                said: format!("asked to write into {slot:?}, which is no slot"),
-            },
-            1,
-        ),
+    match clocks {
         // Nothing judged by a clock nobody set: the manifest's thirty days
         // and the administrator's key's are days of the clock.
-        Some(_) if clocks.as_ref().is_ok_and(|clocks| !clocks.synchronised) => {
+        Ok(ref clocks) if !clocks.synchronised => {
             let said = UNSET_CLOCK.to_owned();
             say(Priority::Notice, &said);
             (Verdict::Refused { said }, REFUSED)
         }
-        Some(slot) => {
+        clocks => {
             let written = clocks.map_err(written::Error::from).and_then(|now| {
                 let pass = written::Pass {
                     today: context.today,
@@ -1334,10 +1189,7 @@ mod tests {
     use atomos_brake::limits::{Scope, Window};
     use atomos_journal::Priority;
 
-    use super::{
-        MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, passed_said, started_by,
-        unconnected,
-    };
+    use super::{Unbraked, blocked_said, marked_good_judged, passed_said, unconnected};
     use crate::braked::{Blocked, Kept, Passed};
 
     #[test]
@@ -1494,45 +1346,41 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0067 -- the program is started in a mode by
-    /// its words alone, each mode by words no other takes, each word its
-    /// starter gives handed to it. Technique: each mode's words, those it
-    /// names given as a starter gives them, and each one short. Oracle: the
-    /// list itself, which no two modes may share an argument list of.
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of the
+    /// root, of `take` and of `slot-of` with no operand, which only a
+    /// hand-made invocation is. Oracle: specification (the tree's usage
+    /// status; nothing read of the machine before it).
     #[test]
-    fn each_mode_is_started_by_its_own_words_and_hands_on_what_is_given() {
-        for mode in MODES {
-            let arguments: Vec<&str> = mode
-                .words()
-                .iter()
-                .map(|word| if word.starts_with('<') { "given" } else { word })
-                .collect();
-            let taking: Vec<&[&str]> = MODES
-                .iter()
-                .filter(|other| other.given(&arguments).is_some())
-                .map(Mode::words)
-                .collect();
-            assert_eq!(taking, [mode.words()], "{arguments:?}");
-            let named = mode
-                .words()
-                .iter()
-                .filter(|word| word.starts_with('<'))
-                .count();
+    fn an_invocation_of_no_mode_slot_or_device_ends_with_the_usage_status() {
+        let context = super::Context {
+            root: std::path::PathBuf::from("/nonexistent"),
+            today: atomos_vault::administrator::Day::of(std::time::SystemTime::UNIX_EPOCH),
+            idle: std::time::Duration::ZERO,
+            credentials: None,
+            clocks: crate::braked::Clocks::read,
+        };
+        let mut path = vec![crate::command_line::COMMAND_LINE.root];
+        for beneath in [
+            None,
+            Some(&crate::command_line::TAKE),
+            Some(&crate::command_line::SLOT_OF),
+        ] {
+            path.truncate(1);
+            path.extend(beneath);
+            let invocation = atomos_arguments::Invocation {
+                path: path.clone(),
+                given: Vec::new(),
+                operands: Vec::new(),
+                assigned: Vec::new(),
+            };
+            let mut output = Vec::new();
             assert_eq!(
-                mode.given(&arguments),
-                Some(vec!["given"; named]),
-                "{arguments:?}"
+                super::run_with(&invocation, &context, &mut &b""[..], &mut output),
+                2,
+                "{beneath:?}"
             );
-            assert_eq!(mode.given(&arguments[1..]), None, "{arguments:?}");
+            assert_eq!(output, b"", "{beneath:?}");
         }
-        let udev: Vec<&[&str]> = MODES
-            .iter()
-            .filter(|mode| mode.starter() == Starter::Udev)
-            .map(Mode::words)
-            .collect();
-        assert_eq!(udev, [["slot-of", "<device>"]]);
-        assert_eq!(started_by(Starter::Udev), "`slot-of <device>`");
-        assert_eq!(started_by(Starter::Person), "`brake`");
     }
 
     /// Requirement: decision 0078 -- where whether the version that runs

@@ -106,14 +106,14 @@ impl Service {
 /// What the daemon prints for `asked` where its answer is one call that
 /// What the daemon prints for `asked` where its answer is one call that
 /// needs nothing of the round -- what the machine holds, read out from
-/// `from` (its connection table and its parts, as `crate::read_out` reads
+/// `from` (its connection table and its parts, as `crate::program::read_out` reads
 /// them), a service's code coverage -- each line ended. Nothing for every
 /// command the daemon answers itself -- a round, a claim broken, mended or
 /// asked, the machine rebooted, filled or taken off the air, a way out
 /// asked -- or the prober's alone.
 pub(crate) fn answered(asked: &Command, from: (&str, &crate::memory::Machine<'_>)) -> String {
     match asked {
-        Command::ReadOut(readout) => format!("{}\n", crate::read_out(*readout, from)),
+        Command::ReadOut(readout) => format!("{}\n", crate::program::read_out(*readout, from)),
         // At the end of a coverage run: the service stopped, and what its
         // runtime wrote answered (decision 0277 §9), a line of the answer
         // each.

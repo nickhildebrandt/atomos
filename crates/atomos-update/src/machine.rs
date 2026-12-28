@@ -272,7 +272,7 @@ impl SlotName {
     /// The word it is named by: an instance of the writer's unit, and its
     /// system partition's link under [`LINKS`].
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::A => "a",
             Self::B => "b",
@@ -284,12 +284,6 @@ impl SlotName {
     #[must_use]
     pub fn links(self) -> [String; 2] {
         [self.word().to_owned(), format!("{}-verity", self.word())]
-    }
-
-    /// The slot `word` names.
-    #[must_use]
-    pub fn read(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|slot| slot.word() == word)
     }
 }
 

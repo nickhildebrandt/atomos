@@ -1,0 +1,6 @@
+[Service]
+# a comment
+ExecStart=-@/usr/bin/a name "two words" x\;y \
+  --i=%i ; :/usr/bin/b $$HOME
+ExecStartPre=+/usr/bin/c '\x41' \t %%
+ExecStop=/usr/bin/d %Z "open

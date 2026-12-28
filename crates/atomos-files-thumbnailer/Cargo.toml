@@ -34,6 +34,9 @@ harness = false
 name = "confined"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The layers the helper lays before it reads a byte of the image, and its
 # list of system calls (decision 0139).
 atomos-confinement = { workspace = true }

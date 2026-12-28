@@ -67,6 +67,29 @@ fn anything_else_is_refused_and_said_with_what_a_chord_is() {
     }
 }
 
+/// Verifies: REQ-ARG-6. Technique: partition -- a chord, a word that is
+/// none, bytes that are no UTF-8. Oracle: specification (the chord's
+/// grammar, [`Chord::read`]; a refusal says what a chord is).
+#[test]
+fn a_command_line_s_word_is_read_by_the_chord_s_grammar() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    use atomos_arguments::{FromArgument as _, Unreadable};
+
+    assert_eq!(
+        Chord::from_argument(std::ffi::OsStr::new("Ctrl+Alt+F12")),
+        Ok(Chord::read("Ctrl+Alt+F12").expect("a chord"))
+    );
+    let refused = Unreadable::because(format!("not {}", Chord::EXPECTED));
+    for word in [
+        std::ffi::OsStr::new("Ctrl+F2"),
+        std::ffi::OsStr::new(""),
+        std::ffi::OsStr::from_bytes(b"Ctrl+Alt+F1\xff"),
+    ] {
+        assert_eq!(Chord::from_argument(word), Err(refused.clone()), "{word:?}");
+    }
+}
+
 #[test]
 fn a_chord_is_made_of_two_modifiers_or_more_and_a_key_from_f1_to_f12() {
     assert!(Chord::new([true, false, false, false], 1).is_none());

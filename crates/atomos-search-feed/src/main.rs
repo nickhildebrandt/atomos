@@ -8,19 +8,20 @@
 //! events of a fanotify group marking it and its child datasets beneath it
 //! whole ([`atomos_search_feed::service`]) for as long as the connection
 //! lasts; what it refused it says to the journal and to the peer.
+//!
+//! It takes no word of its own ([`atomos_search_feed::command_line`]) and
+//! answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
+use atomos_search_feed::command_line::COMMAND_LINE;
 use atomos_search_feed::service::{self, Scope};
-
-/// What the program is asked, where it is asked anything else.
-const USAGE: &str =
-    "usage: atomos-search-feed (its socket unit runs it, a connection on standard input)";
 
 /// Says `text` to the journal at `priority`, through the process's
 /// journal (decision 0256), from the line that calls it: the one place the
@@ -31,18 +32,18 @@ fn say(priority: Priority, text: impl std::fmt::Display) {
 }
 
 fn main() -> ExitCode {
-    // It ends when its work is done, often right after its last line:
-    // journald learns a datagram's unit from its sender's /proc, which an
-    // ended process no longer has, and a stream's as it is opened (decision
-    // 0256).
+    // It ends when its work is done, often right after its last line -- a
+    // refused command line's too: journald learns a datagram's unit from
+    // its sender's /proc, which an ended process no longer has, and a
+    // stream's as it is opened (decision 0256).
     let _ = atomos_journal::keep_the_stream();
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_arguments::invoked_with(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::Lines::new(&mut atomos_journal::Process, Priority::Error),
+    ) {
         return ExitCode::from(status);
-    }
-    if !arguments.is_empty() {
-        say(Priority::Error, USAGE);
-        return ExitCode::from(2);
     }
     match served() {
         Ok(()) => ExitCode::SUCCESS,

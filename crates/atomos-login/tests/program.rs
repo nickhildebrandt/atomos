@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The program: its command line, the socket it binds and opens to every
-//! account, a connection of a process that is neither the greeter nor a
-//! lock screen closed unanswered, and its end on SIGTERM.
+//! The daemon, `serve`: the socket it binds and opens to every account, a
+//! connection of a process that is neither the greeter nor a lock screen
+//! closed unanswered, and its end on SIGTERM.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
@@ -59,6 +59,7 @@ fn served(failures: Failures) {
     // systemd's side of the readiness protocol, the test's.
     let notified = UnixDatagram::bind(directory.path().join("notify")).expect("bound");
     let mut child = atomos_testkit::run::command(PROGRAM)
+        .arg("serve")
         .arg("--socket")
         .arg(&socket)
         .arg("--attempts")
@@ -151,28 +152,6 @@ fn served(failures: Failures) {
 }
 
 #[test]
-fn a_command_line_not_as_it_is_to_be_is_refused() {
-    for arguments in [
-        &[][..],
-        &["--socket", "/a"][..],
-        &["--attempts", "/a", "--socket", "/b"][..],
-        &["verify"][..],
-        &["verify", "--attempts", "/a"][..],
-    ] {
-        let out = Run::new(PROGRAM)
-            .args(arguments)
-            .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(out.status.code(), Some(1), "{arguments:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stderr),
-            "<3>atomos-login: usage: atomos-login --socket PATH --attempts PATH | atomos-login \
-             verify --socket PATH\n"
-        );
-    }
-}
-
-#[test]
 fn a_socket_that_cannot_be_bound_is_said() {
     let directory = tempfile::tempdir().expect("a directory");
     // A directory with something in it where the socket belongs, and a
@@ -185,6 +164,7 @@ fn a_socket_that_cannot_be_bound_is_said() {
     ] {
         let out = Run::new(PROGRAM)
             .args([
+                "serve".as_ref(),
                 "--socket".as_ref(),
                 socket.as_os_str(),
                 "--attempts".as_ref(),

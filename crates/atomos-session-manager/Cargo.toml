@@ -20,6 +20,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # D-Bus without GLib: the person's session bus it serves on, logind on the
 # system bus (decision 0150).
 atomos-dbus = { workspace = true }

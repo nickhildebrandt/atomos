@@ -4,10 +4,11 @@
 //! was built from, said one way by every program
 //! ([decision 0068](../../../docs/decisions/0068-every-program-names-its-commit.md)).
 //!
-//! `atomos --version` and each program beside it -- `atomos-testd`,
-//! `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-update`, and
-//! `atomos-init` in the first line it writes to the journal -- say the same
-//! line, through [`Identity`]:
+//! `atomos --version`, each system program beside it -- answering
+//! `--version` as its command line's tree in `atomos-arguments`' model
+//! reads it (`atomos_arguments::invoked`, D-20261223-0659-4) -- the
+//! Desktop's apps and `atomos-init` in the first line it writes to the
+//! journal say the same line, through [`Identity`]:
 //!
 //! ```text
 //! atomos 0.1.0 (7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf 2026-12-13)
@@ -57,35 +58,6 @@ pub const DAY: Option<&str> = {
     if day.is_empty() { None } else { Some(day) }
 };
 
-/// Whether a program was asked for its version: `--version`, its one
-/// argument after its name. A program inside an image takes nothing else
-/// that begins with two dashes, so the word asks nothing else of it.
-fn asked(arguments: &[String]) -> bool {
-    matches!(arguments, [only] if only == "--version")
-}
-
-/// The answer of the program installed as `program` to `--version`, the
-/// one place any program of atomos's says it: where `arguments`, those
-/// after its name, are `--version` alone, its one line
-/// ([`Identity`]) said on standard output, and the status it exits with
-/// then -- 0, or 1 where standard output did not take the line. Nothing
-/// where they do not ask for it: the program goes on.
-#[must_use]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a program inside an image answers `--version` on its own standard output, the stream the unit or the person that asked reads it from, never through atomos-output (CONTRIBUTING.md §6b)"
-)]
-pub fn answered(arguments: &[String], program: &'static str) -> Option<u8> {
-    asked(arguments).then(|| said(&mut std::io::stdout().lock(), program))
-}
-
-/// The line `program` says to `--version`, written to `out`: the status
-/// [`answered`] gives.
-fn said(out: &mut impl std::io::Write, program: &'static str) -> u8 {
-    let written = writeln!(out, "{}", Identity::of(program)).and_then(|()| out.flush());
-    u8::from(written.is_err())
-}
-
 /// The one line a program says to `--version`: its name, then [`STATED`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Identity {
@@ -111,7 +83,7 @@ impl std::fmt::Display for Identity {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMIT, DAY, Identity, STATED, VERSION, answered, asked, said};
+    use super::{COMMIT, DAY, Identity, STATED, VERSION};
 
     /// Whether `commit` is one as a program says it: forty hexadecimal
     /// digits in lower case, and `-dirty` after them or nothing.
@@ -158,68 +130,10 @@ mod tests {
     }
 
     #[test]
-    fn only_the_one_argument_asks_for_the_version() {
-        let words = |words: &[&str]| {
-            words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>()
-        };
-        assert!(asked(&words(&["--version"])));
-        assert!(!asked(&words(&[])));
-        assert!(!asked(&words(&["-V"])));
-        assert!(!asked(&words(&["--version", "more"])));
-        assert!(!asked(&words(&["early", "--version"])));
-    }
-
-    #[test]
     fn a_program_says_its_name_and_then_what_is_stated() {
         assert_eq!(
             Identity::of("atomos-testd").to_string(),
             format!("atomos-testd {STATED}")
         );
-    }
-
-    /// Standard output that takes nothing.
-    struct Closed;
-
-    impl std::io::Write for Closed {
-        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::ErrorKind::BrokenPipe.into())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Err(std::io::ErrorKind::BrokenPipe.into())
-        }
-    }
-
-    #[test]
-    fn the_answer_is_the_one_line_and_its_status_whether_it_was_taken() {
-        // Requirement: a program asked for its version says its one line
-        // and exits 0, and 1 where standard output did not take it.
-        // Technique: the line written to a buffer, and to output that
-        // refuses every byte. Oracle: the identity's own line.
-        let mut taken = Vec::new();
-        assert_eq!(said(&mut taken, "atomos-wake"), 0);
-        assert_eq!(
-            String::from_utf8(taken).expect("UTF-8"),
-            format!("{}\n", Identity::of("atomos-wake"))
-        );
-        assert_eq!(said(&mut Closed, "atomos-wake"), 1);
-    }
-
-    #[test]
-    fn a_program_not_asked_for_its_version_goes_on() {
-        // Requirement: anything but `--version` alone is no question of
-        // the version, and the program goes on saying nothing. Technique:
-        // equivalence classes -- nothing, another word, the word with
-        // another after it. Oracle: no answer.
-        for words in [
-            &[][..],
-            &["--help".to_owned()],
-            &["--version".to_owned(), "x".to_owned()],
-        ] {
-            assert_eq!(answered(words, "atomos-wake"), None, "{words:?}");
-        }
     }
 }

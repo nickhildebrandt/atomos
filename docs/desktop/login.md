@@ -38,7 +38,10 @@ What is built and what still waits is said at the end, plainly.
   account, holds every answer to the project's password policy (decision
   0270), counts every failed attempt against its account's run, and
   asks systemd to start the session of the person it authenticated. It
-  starts no process of its own as anybody.
+  starts no process of its own as anybody. Its unit starts it as
+  `atomos-login serve --socket=PATH --attempts=PATH`, and PAM runs
+  `atomos-login verify --socket=PATH` (below); it answers `--help` and
+  `--version` as every program does.
 - **The greeter**: GNOME's login screen in look and behaviour, a GTK 4
   program that the compositor in greeter mode starts on a pre-connected
   socket, as the one client of that compositor -- in greeter mode there is
@@ -242,7 +245,7 @@ nothing set-user-ID on an atomos machine, as elevation is `run0` and polkit
 (Q-364) -- has its `auth` handed to it by one line of its PAM stack:
 
 ```text
-auth  required  pam_exec.so  expose_authtok seteuid stdout quiet /usr/libexec/atomos-login verify --socket /run/atomos-login/de.ts13.atomos.Login
+auth  required  pam_exec.so  expose_authtok seteuid stdout quiet /usr/lib/atomos/atomos-login verify --socket /run/atomos-login/de.ts13.atomos.Login
 ```
 
 `pam_exec` asks the password through the program's own conversation and
@@ -251,9 +254,12 @@ program that loaded the stack, which is root for both -- followed by a NUL,
 to `atomos-login verify`'s standard input;
 `PAM_USER` names the account. `verify` takes the NUL off, begins for that
 account as root, answers the daemon's one password prompt with it, and
-exits with what the daemon said: 0 authenticated, 1 refused, 2 waits (the
-seconds on standard output, which `stdout` shows the person), 3 the daemon
-could not be reached or failed closed. Every exit but 0 fails the stack:
+exits with what the daemon said, in the meanings of the command-line
+standard's exit codes (CLI-050): 0 authenticated; 4 refused -- done, and
+the password does not hold; 1 waits -- the daemon could not judge it now
+(the seconds on standard output, which `stdout` shows the person); 3 the
+daemon could not be reached or failed closed, no verdict; 2 is a command
+line its tree refused, as for every program. Every exit but 0 fails the stack:
 nothing in it may fall through to `pam_unix`, or a console would be the
 weaker door. A second prompt, or a visible one, is never answered from one
 typed password: `verify` cancels and refuses.
@@ -415,7 +421,8 @@ Waiting, each its own block:
 3. **The compositor's greeter mode** -- built (2026-12-23, block
    greetermode; [the compositor's map](ports/compositor.md)), in part as an
    interim form: `--greeter` binds no Wayland socket at all, starts the
-   greeter as its one client on a socket it connected itself, in the role
+   greeter -- with no word, as its tree takes none -- as its one client on
+   a socket it connected itself, in the role
    `Greeter`, hands it the connection to the daemon it made as its
    session's leader -- every connection to the daemon made by one function,
    `login_daemon::connected` --, and ends when the greeter ends, with the

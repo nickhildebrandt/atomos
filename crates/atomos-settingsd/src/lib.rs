@@ -20,11 +20,14 @@
 //! - [`idling`]: the compositor's count of the person's absence.
 //! - [`bluetooth`]: Bluetooth, hosted for Settings and the shell.
 //! - [`program`]: its connections and its loop.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 
 #![forbid(unsafe_code)]
 
 pub mod backlight;
 pub mod bluetooth;
+pub mod command_line;
 pub mod idle;
 pub mod idling;
 pub mod interface;

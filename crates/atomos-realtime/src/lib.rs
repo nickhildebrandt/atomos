@@ -27,12 +27,14 @@
 //!
 //! A library for what else links it: the program's own `main`, the tests
 //! in `tests/`, the fuzz target `read_realtime_files`, and the module that
-//! writes its unit.
+//! writes its unit. Its command line's tree, by which `main` reads its
+//! words, is [`command_line`].
 
 #![forbid(unsafe_code)]
 
 pub mod caller;
 pub mod canary;
+pub mod command_line;
 pub mod grant;
 pub mod held;
 pub mod limits;

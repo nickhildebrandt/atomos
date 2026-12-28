@@ -38,15 +38,16 @@
 //! its pidfd alone (`PIDFD_GET_INFO`, Linux 6.13) ends the need (roadmap
 //! M22.309).
 
+pub mod command_line;
 pub mod listening;
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
-use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::Invocation;
 use atomos_confinement::launch::{Helper, Program};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Error as ConnectionError;
@@ -75,9 +76,11 @@ pub const MACHINE_ID: &str = "/etc/machine-id";
 /// of sysexits(3), for its unit to start the bus again.
 pub const BROKER_ENDED: u8 = 70;
 
-/// The status the launcher ends with where it was started wrongly -- an
-/// argument it does not know, no socket from systemd: `EX_USAGE`.
-pub const USAGE: u8 = 64;
+/// The status the launcher ends with where systemd handed it no socket --
+/// started otherwise than by its socket's unit: `EX_USAGE` of sysexits(3).
+/// A command line its tree refuses ends it with the usage status, 2
+/// ([`command_line::COMMAND_LINE`]).
+pub const UNHANDED: u8 = 64;
 
 /// The status the launcher ends with where the broker could not be
 /// started or told the bus: `EX_UNAVAILABLE`.
@@ -101,9 +104,6 @@ pub const MACHINE_PROCESSES: &str = "it reads the unit of every connection's pro
 /// Why the launcher could not serve its bus.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It was started with arguments it does not know.
-    #[error("usage: atomos-bus-launch system|session [--monitored]")]
-    Usage,
     /// systemd handed no socket as its protocol says.
     #[error("the socket systemd handed could not be read")]
     Listening(#[source] listening::Error),
@@ -149,23 +149,19 @@ pub struct Launch {
 }
 
 impl Launch {
-    /// The launch `arguments` -- after the program's name -- say:
-    /// `system` or `session`, then `--monitored` where it is a test
-    /// image's bus.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Usage`] for any other.
-    pub fn read(arguments: &[OsString]) -> Result<Self, Error> {
-        let words: Vec<Option<&str>> = arguments.iter().map(|argument| argument.to_str()).collect();
-        let (scope, monitored) = match words.as_slice() {
-            [Some(scope)] => (Scope::of(scope), false),
-            [Some(scope), Some("--monitored")] => (Scope::of(scope), true),
-            _ => (None, false),
-        };
-        scope
-            .map(|scope| Self { scope, monitored })
-            .ok_or(Error::Usage)
+    /// The launch `invocation`, the tree's reading of the launcher's
+    /// command line, asks: its scope, and whether `--monitored` was given;
+    /// none for an invocation of no scope, which the tree never gives.
+    #[must_use]
+    pub fn of(invocation: &Invocation) -> Option<Self> {
+        invocation
+            .operand::<Scope>(command_line::SCOPE)
+            .ok()
+            .and_then(|scopes| scopes.first().copied())
+            .map(|scope| Self {
+                scope,
+                monitored: invocation.flag(&command_line::MONITORED),
+            })
     }
 
     /// The bus's options for `instance`, compiled.
@@ -193,23 +189,20 @@ pub fn machine_id(text: &str) -> Option<String> {
     .then(|| id.to_owned())
 }
 
-/// The launcher's program: its arguments and the socket systemd handed it
-/// read from the process, the broker at `broker` started and supervised,
-/// its journal on standard error. The status it ends with.
+/// The launcher's program run as `invocation`, its command line as its
+/// tree read it, asks: the socket systemd handed it read from the process,
+/// the broker at `broker` started and supervised, its journal on standard
+/// error. The status it ends with: the usage status for an invocation of
+/// no scope, which the tree never gives, before anything is read.
 #[expect(
     clippy::disallowed_methods,
     reason = "its journal lines go to standard error, which the unit that runs it reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
 )]
-pub fn main(broker: &Path) -> ExitCode {
-    let mut journal = std::io::stderr();
-    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let launch = match Launch::read(&arguments) {
-        Ok(launch) => launch,
-        Err(usage) => {
-            say(&mut journal, Priority::Error, &usage.to_string());
-            return ExitCode::from(USAGE);
-        }
+pub fn main(invocation: &Invocation, broker: &Path) -> u8 {
+    let Some(launch) = Launch::of(invocation) else {
+        return command_line::COMMAND_LINE.usage;
     };
+    let mut journal = std::io::stderr();
     let variable = |name: &str| std::env::var(name).ok();
     let handed = listening::read(
         variable("LISTEN_PID").as_deref(),
@@ -226,16 +219,10 @@ pub fn main(broker: &Path) -> ExitCode {
             .ok_or(Error::Listening(listening::Error::Unhanded))
     });
     match handed {
-        Ok(listener) => ExitCode::from(run(
-            launch,
-            listener,
-            broker,
-            Path::new(PROCESSES),
-            &mut journal,
-        )),
+        Ok(listener) => run(launch, listener, broker, Path::new(PROCESSES), &mut journal),
         Err(why) => {
             say(&mut journal, Priority::Error, &atomos_error::said(&why));
-            ExitCode::from(USAGE)
+            UNHANDED
         }
     }
 }
@@ -366,7 +353,7 @@ fn started(broker: &Path, guid: Guid) -> Result<(Helper, PeerConnection), Error>
         [(theirs.as_fd(), CONTROLLER), (standard_error.as_fd(), 2)];
     let helper = Helper::start(&Program {
         path: broker,
-        arguments: &[],
+        arguments: crate::command_line::WORDS,
         descriptors: &descriptors,
         environment: &environment,
     })
@@ -543,7 +530,6 @@ impl Supervised<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::ffi::OsString;
     use std::io::Write as _;
     use std::os::fd::{AsFd as _, OwnedFd};
     use std::os::unix::net::UnixStream;
@@ -642,43 +628,22 @@ mod tests {
         }
     }
 
-    fn words(words: &[&str]) -> Vec<OsString> {
-        words.iter().map(OsString::from).collect()
-    }
-
-    /// Requirement: the launcher is told its bus, and whether it is a test
-    /// image's, by its arguments alone (roadmap M22.37, P2). Technique:
-    /// partition, every valid form and the invalid classes. Oracle: the
-    /// usage.
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of no
+    /// scope, which only a hand-made invocation is. Oracle: specification
+    /// (the tree's usage status; no socket read, no broker started).
     #[test]
-    fn the_launcher_is_told_its_bus_and_whether_it_is_a_test_image_s() {
+    fn an_invocation_of_no_scope_ends_with_the_usage_status() {
+        let invocation = atomos_arguments::Invocation {
+            path: vec![super::command_line::COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        assert_eq!(Launch::of(&invocation), None);
         assert_eq!(
-            Launch::read(&words(&["system"])).ok(),
-            Some(Launch {
-                scope: Scope::System,
-                monitored: false
-            })
+            super::main(&invocation, std::path::Path::new("/nonexistent/atomos-bus")),
+            2
         );
-        assert_eq!(
-            Launch::read(&words(&["session", "--monitored"])).ok(),
-            Some(Launch {
-                scope: Scope::Session,
-                monitored: true
-            })
-        );
-        for refused in [
-            &[][..],
-            &["user"][..],
-            &["--monitored", "system"][..],
-            &["system", "--monitored", "x"][..],
-            &["system", "-m"][..],
-        ] {
-            assert_eq!(
-                Launch::read(&words(refused)).map_err(|error| error.to_string()),
-                Err("usage: atomos-bus-launch system|session [--monitored]".to_owned()),
-                "{refused:?}"
-            );
-        }
     }
 
     /// Requirement: a release's buses are monitored as P2 says, a test

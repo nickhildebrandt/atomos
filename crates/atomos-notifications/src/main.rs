@@ -24,13 +24,15 @@
 //! crash or `SIGKILL`, which lose a second at the most, or by a disk that
 //! refuses the record to the end, which is said. Another owner of one of
 //! its names ends it: two daemons would split the list. Its entries go to
-//! the journal through atomos-journal (decision 0256). `--version` says its
-//! version.
+//! the journal through atomos-journal (decision 0256). It takes no word of
+//! its own ([`atomos_notifications::command_line`]) and answers `--help`
+//! and `--version`.
 
 #![forbid(unsafe_code)]
 
 use std::convert::Infallible;
 use std::io;
+use std::ops::ControlFlow;
 use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -40,6 +42,7 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Kind, Message};
 use atomos_event_loop::{EventLoop, Generic, PostAction, Signals};
 use atomos_journal::Priority;
+use atomos_notifications::command_line::COMMAND_LINE;
 use atomos_notifications::pacing::{self, Pacer};
 use atomos_notifications::record;
 use atomos_notifications::service::{self, NAMES, SHELL};
@@ -82,8 +85,8 @@ enum Error {
 }
 
 fn main() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_arguments::invoked(&COMMAND_LINE, &identity) {
         return ExitCode::from(status);
     }
     let Err(error) = run();

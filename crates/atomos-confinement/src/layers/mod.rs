@@ -46,6 +46,7 @@
 
 use std::io::{self, Write as _};
 
+use atomos_arguments::Exit;
 use atomos_journal::Priority;
 use atomos_syscall::landlock::{self, AccessFs, AccessNet, Handled, Scope};
 use atomos_syscall::process::{self, Resource, Rlimit};
@@ -57,8 +58,13 @@ use atomos_syscall_process::process::{Signal, set_parent_process_death_signal};
 use crate::system_calls::AllowList;
 
 /// The status a helper that could not confine itself ends with:
-/// `EX_OSERR` of sysexits(3), the kernel having refused a layer.
-pub const UNCONFINED: i32 = 71;
+/// `EX_OSERR` of sysexits(3), the kernel having refused a layer -- one
+/// definition, which every confined helper's command line lists among its
+/// exit statuses as its `--help` says them (D-20261223-0659-4).
+pub static UNCONFINED: Exit = Exit {
+    status: 71,
+    meaning: "unconfined: a layer of its confinement could not be laid; nothing was read",
+};
 
 /// The Landlock ABI a helper needs: Linux 6.12's, the first that scopes
 /// abstract Unix sockets and signals.
@@ -360,7 +366,7 @@ pub fn restrict_system_calls(list: &AllowList) -> Result<(), Error> {
 pub fn confine(confinement: &Confinement<'_>) {
     if let Err(error) = laid(confinement) {
         say(Priority::Critical, &atomos_error::said(&error));
-        std::process::exit(UNCONFINED);
+        std::process::exit(i32::from(UNCONFINED.status));
     }
 }
 

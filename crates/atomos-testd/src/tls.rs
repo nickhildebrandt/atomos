@@ -37,7 +37,7 @@
 //! days -- SSL 3 and 2, which Debian's OpenSSL cannot offer, and the keys of
 //! the CA's own chain, which are the CA's choice.
 
-use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
+use std::net::{SocketAddrV4, TcpStream};
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -48,6 +48,7 @@ use atomos_cryptography::tls::audit::{
 };
 use atomos_error::said;
 use atomos_http::{Head as _, Limits, Response};
+use atomos_testd::values::Served;
 
 /// How long one connection, and each read or write on it, may take.
 pub(crate) const WITHIN: Duration = Duration::from_secs(10);
@@ -92,71 +93,33 @@ const FALLBACK: &str = "x25519";
 /// hybrid's share, rather than agreeing the classical key it was sent.
 const LISTED_NOT_SHARED: &str = "X25519MLKEM768:*X25519";
 
-/// The usage `audit-tls` says when it is called otherwise.
-const USAGE: &str = "audit-tls: <address> <port> <name> <root|-> <page|bare|nts>";
-
 /// What NTS's key exchange is asked for by ALPN, as ALPN's list writes it:
 /// `ntske/1` after the byte of its length (RFC 8915 section 4).
 const NTS_KE: &[u8] = b"\x07ntske/1";
 
-/// What a server speaks once its handshake is made, as `audit-tls` is told
-/// it by the claim that knows which server it audits: how it is met. Every
-/// one is held to the hybrid (decision 0066).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Served {
-    /// A site: its page's headers asked too.
-    Page,
-    /// Something met by its handshake alone.
-    Bare,
-    /// NTS's key exchange (RFC 8915 section 4), `atomos-time serve`'s: met as
-    /// its clients meet it, `ntske/1` offered by ALPN, and held to agreeing
-    /// it.
-    Nts,
-}
-
-impl Served {
-    /// What `audit-tls` is told, read: `page`, `bare`, `nts`.
-    fn written(what: &str) -> Option<Self> {
-        match what {
-            "page" => Some(Self::Page),
-            "bare" => Some(Self::Bare),
-            "nts" => Some(Self::Nts),
-            _ => None,
-        }
-    }
-
-    /// What its clients ask for by ALPN, where they ask for anything.
-    fn protocols(self) -> Option<&'static [u8]> {
-        match self {
-            Self::Nts => Some(NTS_KE),
-            Self::Page | Self::Bare => None,
-        }
+/// What the clients of a server met as `served` ask for by ALPN, where they
+/// ask for anything.
+fn asked_by_alpn(served: Served) -> Option<&'static [u8]> {
+    match served {
+        Served::Nts => Some(NTS_KE),
+        Served::Page | Served::Bare => None,
     }
 }
 
-/// `audit-tls <address> <port> <name> <root|-> <page|bare|nts>`:
-/// what the server at the address shows a client for the name, said finding
-/// by finding.
+/// `audit-tls ADDRESS PORT NAME ROOT SERVED`: what the server at `address`
+/// shows a client for `name`, trusting `root` where one is named and met as
+/// `served` says, said finding by finding.
 #[expect(
-    clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn audit(arguments: &[String]) -> ExitCode {
-    let [address, port, name, root, what] = arguments else {
-        eprintln!("{USAGE}");
-        return ExitCode::FAILURE;
-    };
-    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
-        eprintln!("audit-tls: {address}:{port} is no address and port");
-        return ExitCode::FAILURE;
-    };
-    let Some(served) = Served::written(what) else {
-        eprintln!("{USAGE}");
-        return ExitCode::FAILURE;
-    };
-    let root = (root != "-").then(|| Path::new(root.as_str()));
-    let found = findings(SocketAddrV4::new(address, port), name, root, served);
+pub(crate) fn audit(
+    address: SocketAddrV4,
+    name: &str,
+    root: Option<&Path>,
+    served: Served,
+) -> ExitCode {
+    let found = findings(address, name, root, served);
     for finding in &found {
         println!("{finding}");
     }
@@ -176,7 +139,7 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
     };
     // Every offer asks by ALPN what the server's clients ask for.
     let asked = Offer {
-        protocols: served.protocols(),
+        protocols: asked_by_alpn(served),
         ..Offer::tls13()
     };
     let mut found = Vec::new();
@@ -583,37 +546,37 @@ mod tests {
                 (now + 2 * day - 120..=now + 2 * day + 120).contains(&ends),
                 "{version}: ends {ends}, two days from {now}"
             );
-            // And as the verb is called, by its words: its end where it
-            // holds, failing where it does not -- from now, or from an
-            // instant: the last at which it lasts, and a second past it.
-            let words = |seconds: i64| -> Vec<String> {
-                let address = server.at();
-                [
-                    address.ip().to_string(),
-                    address.port().to_string(),
-                    "site.test".to_owned(),
-                    root.display().to_string(),
-                    seconds.to_string(),
-                ]
-                .to_vec()
+            // And as the verb is called: its end where it holds, failing
+            // where it does not -- from now, or from an instant: the last at
+            // which it lasts, and a second past it.
+            let host = server.at().ip().to_string();
+            let port = server.at().port();
+            let seconds = |seconds: i64| {
+                std::num::NonZeroU64::new(seconds.unsigned_abs()).expect("not nought")
             };
-            let at = |seconds: i64, instant: i64| -> Vec<String> {
-                let mut words = words(seconds);
-                words.extend(["--at".to_owned(), instant.to_string()]);
-                words
+            let asked = |valid_for: i64, at: Option<i64>| {
+                crate::horizon::asked((&host, port), ("site.test", &root), seconds(valid_for), at)
             };
-            assert_eq!(crate::horizon::asked(&words(day)), Ok(ends), "{version}");
-            assert_eq!(crate::horizon::asked(&at(day, ends - day)), Ok(ends));
+            assert_eq!(asked(day, None), Ok(ends), "{version}");
+            assert_eq!(asked(day, Some(ends - day)), Ok(ends));
             assert_eq!(
-                crate::horizon::asked(&at(day, ends - day + 1)),
+                asked(day, Some(ends - day + 1)),
                 Err("the certificate ends in 23h 59min 59s, within its horizon of 1d".to_owned())
             );
+            let verb = |valid_for: i64| {
+                format!(
+                    "{:?}",
+                    crate::horizon::verb(
+                        (&host, port),
+                        ("site.test", &root),
+                        seconds(valid_for),
+                        None
+                    )
+                )
+            };
+            assert_eq!(verb(day), format!("{:?}", std::process::ExitCode::SUCCESS));
             assert_eq!(
-                format!("{:?}", crate::horizon::verb(&words(day))),
-                format!("{:?}", std::process::ExitCode::SUCCESS)
-            );
-            assert_eq!(
-                format!("{:?}", crate::horizon::verb(&words(3 * day))),
+                verb(3 * day),
                 format!("{:?}", std::process::ExitCode::FAILURE)
             );
             let why = held(3 * day, &root).expect_err("two days are no three");
@@ -854,23 +817,24 @@ mod tests {
         );
     }
 
+    /// Verifies: Q-249, REQ-ARG-17. Technique: partition -- each server
+    /// kind. Oracle: specification (the protocols each is offered).
     #[test]
     fn each_server_is_met_as_its_claim_writes_it() {
+        use atomos_arguments::FromArgument;
+
         for (written, served, protocols) in [
             ("page", Served::Page, None),
             ("bare", Served::Bare, None),
             ("nts", Served::Nts, Some(&b"\x07ntske/1"[..])),
         ] {
-            assert_eq!(Served::written(written), Some(served));
-            assert_eq!(served.protocols(), protocols);
+            assert_eq!(
+                Served::from_argument(std::ffi::OsStr::new(written)),
+                Ok(served)
+            );
+            assert_eq!(super::asked_by_alpn(served), protocols);
         }
-        assert_eq!(Served::written("ntp"), None);
-        // Told a way to meet it that is none, the checker says how it is
-        // called and asks nothing.
-        let told = |what: &str| {
-            super::audit(&["127.0.0.1", "4460", "site.test", "-", what].map(str::to_owned))
-        };
-        assert_eq!(told("ntp"), std::process::ExitCode::FAILURE);
+        assert!(Served::from_argument(std::ffi::OsStr::new("ntp")).is_err());
     }
 
     #[test]

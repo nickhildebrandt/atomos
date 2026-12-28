@@ -69,7 +69,10 @@ app's Help opens, and **the browser** it opens in, offline.
   unit starts `/usr/lib/atomos/atomos-compositor --bus
   unix:path=/run/atomos-desktop/bus` itself, no wrapper in front of it: the
   bus's address is an argument the module writes, from the one path the
-  socket is bound at. Its runtime directory is the unit's own,
+  socket is bound at. The compositor reads its words by its tree
+  (`atomos_compositor::command_line`): GNU's options, in any order, each
+  a separate word as the module writes them, and `--help` and `--version`
+  answered as every program of atomos answers them. Its runtime directory is the unit's own,
   `/run/atomos-desktop` (`RuntimeDirectory=`, mode 0700, the person's),
   which systemd names to it in `$RUNTIME_DIRECTORY`; it binds its Wayland
   socket there. PAM sets the session's `XDG_RUNTIME_DIR` and
@@ -386,7 +389,8 @@ app's Help opens, and **the browser** it opens in, offline.
   until it is acknowledged ([`state-in-memory`](../warnings/state-in-memory.md)).
   With it comes OpenSSL, which it links.
 - **The person's search of their files' names** ([decision 0205](../decisions/0205-the-central-search-s-names-index.md), roadmap M22.48):
-  - *The search service*, `atomos-search serve`: a user unit,
+  - *The search service*, `atomos-search serve` (its one command; it
+    answers `--help` and `--version` as every program does): a user unit,
     `/usr/lib/systemd/user/atomos-search.service`, of the session's
     infrastructure, owning `de.ts13.atomos.Search` on the person's session
     bus, started with the graphical session and by that name, opening local
@@ -571,7 +575,8 @@ is untouched.
 
 **What the machine draws with is found before each start of the session,
 by `atomos-drawing.service`** (the coordinator's ruling of 2026-12-24). It
-runs the compositor's own program, `atomos-compositor --drawing`, as an
+runs the compositor's own program, `atomos-compositor --drawing PATH` --
+an option that takes no other beside it --, as an
 account of its own in the render group, which decides as the compositor
 decides as it opens its screen: the card's driver and render node, read
 from `/sys/class/drm`, and a renderer made on the render node, Mesa's own

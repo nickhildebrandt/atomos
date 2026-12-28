@@ -51,7 +51,7 @@ use crate::protocol::{self, Answer, Mode as ReadMode, Record, Request};
 use members::{Validation, Validator};
 use session::{Interrupted, Session};
 
-pub use session::{Failure, QUIET, Reader};
+pub use session::{ARGUMENTS, Failure, QUIET, Reader};
 
 /// An archive, opened and listed, and the reader that reads it.
 #[derive(Debug)]

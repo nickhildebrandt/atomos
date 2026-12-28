@@ -75,28 +75,6 @@ fn refused(arguments: &[&str]) -> (Option<i32>, String) {
 }
 
 #[test]
-fn an_unknown_argument_is_refused_with_the_known_ones() {
-    let (code, said) = refused(&["--fullscreen"]);
-    assert_eq!(code, Some(1));
-    assert_eq!(
-        said,
-        "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-         --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH\n"
-    );
-}
-
-#[test]
-fn a_device_needs_its_path_and_one_argument_only() {
-    let (code, said) = refused(&["--device"]);
-    assert_eq!(code, Some(1));
-    assert_eq!(said, "<3>--device needs the path of a DRM device\n");
-    let (code, said) = refused(&["--headless", "--device"]);
-    assert_eq!(code, Some(1));
-    assert_eq!(said, "<3>unexpected argument \"--device\"\n");
-}
-
-#[test]
 fn a_device_without_a_system_bus_is_said() {
     let (code, said) = refused(&["--device", "/dev/dri/card0"]);
     assert_eq!(code, Some(1));

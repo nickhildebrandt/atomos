@@ -29,6 +29,13 @@ use atomos_update::manifest::{Declared, Held, Manifest};
 use atomos_update::source::{Handed, Handing as Pieces, Request, Source};
 use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
+/// What `arguments` ask of the program, read by its tree as its units'
+/// and a person's words are.
+pub(crate) fn invoked(arguments: &[&str]) -> atomos_arguments::Invocation {
+    atomos_testkit::command_line::started(&atomos_update::command_line::COMMAND_LINE, arguments)
+        .unwrap_or_else(|why| panic!("{why}"))
+}
+
 /// The version the machine runs.
 pub(crate) const RUNNING: &str = "20261201T0800Z";
 

@@ -367,6 +367,9 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # them (`read_key_file`, `read_manual_page`): the test daemon's library,
 # which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
+# A unit file's command lines, as the one reader of systemd's unit syntax
+# reads them (`split_unit_commands`).
+atomos-unit-syntax = { path = "../crates/atomos-unit-syntax" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
@@ -912,6 +915,10 @@ path = "targets/read_tcp_segment.rs"
 [[bin]]
 name = "read_key_file"
 path = "targets/read_key_file.rs"
+
+[[bin]]
+name = "split_unit_commands"
+path = "targets/split_unit_commands.rs"
 
 [[bin]]
 name = "read_manual_page"

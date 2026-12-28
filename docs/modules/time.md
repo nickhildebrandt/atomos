@@ -39,7 +39,12 @@ It installs `ca-certificates`, the authorities NTS checks a certificate
 against, and `publicsuffix`, the list an operator is told by: a server's
 registrable domain is its operator. `atomos-time wait` is how a unit that
 judges by the clock asks the kernel whether it is set -- the updater's
-among them ([updates](updates.md)).
+among them ([updates](updates.md)). The program's command line names the
+role a unit runs -- `synchronise`, `steer`, `serve [RECORD]`, `wait
+SECONDS`, `status`, `check [FILE]` and `retain-journal DAYS KEEPER
+DIRECTORY... [--optional=DIRECTORY]...` -- and is read by its tree as every
+program of atomos reads its own, GNU's way: it answers `--help` and
+`--version`, and refuses any other word with status 2.
 And on every machine the [journal](journal.md) module runs `atomos-time
 retain-journal` hourly, which keeps the journal for `retention.security_evidence` days by
 the clock as the steerer set it: the steerer's own lines of its steps,

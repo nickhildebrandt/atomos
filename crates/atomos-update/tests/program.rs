@@ -8,14 +8,12 @@
 
 mod common;
 
-use std::ffi::OsString;
-
 use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_update::program::{Context, run_with};
 
-use common::{Closed, Left, Machine, NEWER, RUNNING, today};
+use common::{Closed, Left, Machine, NEWER, RUNNING, invoked, today};
 
 /// The context a run on `machine` has.
 fn context(machine: &Machine) -> Context {
@@ -39,22 +37,14 @@ fn clocked(context: &Context, set: bool) -> Context {
 /// The program's run with `arguments` in `context`: its status, and what
 /// it said on its standard output.
 fn answered(context: &Context, arguments: &[&str]) -> (u8, String) {
-    let arguments: Vec<OsString> = std::iter::once("atomos-update")
-        .chain(arguments.iter().copied())
-        .map(OsString::from)
-        .collect();
     let mut output = Vec::new();
-    let status = run_with(arguments, context, &mut &b""[..], &mut output);
+    let status = run_with(&invoked(arguments), context, &mut &b""[..], &mut output);
     (status, String::from_utf8(output).expect("text"))
 }
 
 /// The program's run with `arguments` in `context`.
 fn ran(context: &Context, arguments: &[&str]) -> u8 {
-    let arguments: Vec<OsString> = std::iter::once("atomos-update")
-        .chain(arguments.iter().copied())
-        .map(OsString::from)
-        .collect();
-    run_with(arguments, context, &mut &b""[..], &mut Vec::new())
+    run_with(&invoked(arguments), context, &mut &b""[..], &mut Vec::new())
 }
 
 /// The kernel's files of a machine of `blocks` memory blocks of 128 MiB,
@@ -201,13 +191,14 @@ fn a_machine_short_of_the_floor_its_image_carries_fails_the_reader_and_is_record
     assert_eq!(ran(&context, &["hardware"]), 1, "no floor");
 }
 
+/// Verifies: REQ-UPDATE-11. Technique: equivalence partitioning -- each
+/// slot's two partitions, devices of no slot, udev gone, and a machine that
+/// runs from no slot. Oracle: specification (REQ-UPDATE-11: a slot's
+/// partitions named, nothing said of any other device, exit 0 for udev).
 #[test]
-fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
+fn each_slot_s_device_is_said_to_udev_and_nothing_on_no_slot() {
     let machine = Machine::new(None);
     let context = context(&machine);
-    assert_eq!(ran(&context, &["upgrade"]), 2);
-    assert_eq!(ran(&context, &[]), 2);
-    assert_eq!(ran(&context, &["take"]), 2, "no slot named");
     // What udev links each device by: each slot's two partitions by where
     // they lie, whatever they hold.
     for (device, link) in [
@@ -230,13 +221,25 @@ fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
         );
     }
     // Said where udev went away: still 0, as udev expects of what it imports.
-    let arguments = ["atomos-update", "slot-of", "vda2"].map(OsString::from);
-    assert_eq!(run_with(arguments, &context, &mut &b""[..], &mut Closed), 0);
+    assert_eq!(
+        run_with(
+            &invoked(&["slot-of", "vda2"]),
+            &context,
+            &mut &b""[..],
+            &mut Closed
+        ),
+        0
+    );
     // A machine that runs from no slot: nothing linked.
     std::fs::remove_dir_all(machine.path("sys/class/block/dm-0")).expect("removed");
     assert_eq!(answered(&context, &["slot-of", "vda2"]), (0, String::new()));
 }
 
+/// Verifies: REQ-UPDATE-74, REQ-UPDATE-75. Technique: decision table --
+/// the count at, below and ahead of the day that runs, by a clock set and
+/// not set, and clocks that do not read. Oracle: specification (decision
+/// 0078: held where the version is of the minimum's day or later, raised
+/// to the day that runs).
 #[test]
 fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     // Decision 0078: the units read the TPM's counter with tpm2-tools; the
@@ -290,6 +293,19 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     let context = clocked(&context, true);
     assert_eq!(ran(&context, &["floor", "held"]), 0);
     assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
+}
+
+/// Verifies: REQ-UPDATE-189. Technique: fault injection -- the running UKI
+/// renamed on the ESP, an image that says a later version, none or a
+/// malformed one, the TPM refused or unread, and the unit gone. Oracle:
+/// specification (REQ-UPDATE-189: the version that runs is its image's
+/// `IMAGE_VERSION` alone; nothing held or raised where it names none).
+#[test]
+fn the_version_held_and_raised_to_is_the_one_its_image_says() {
+    let machine = Machine::new(None);
+    let context = clocked(&context(&machine), true);
+    let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
+    let at = atomos_image::floor::count(running_day.number());
     machine.floor_count(at);
     // The version that runs is the one its image says (decision 0078,
     // amended 2026-12-23): its UKI renamed on the ESP to a newer
@@ -356,11 +372,17 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     std::fs::remove_dir_all(machine.path(directory)).expect("removed");
     assert_eq!(ran(&context, &["floor", "held"]), 1);
     assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
-    assert_eq!(ran(&context, &["floor", "lower"]), 2);
     // Where the unit went away before it read the answer.
     machine.floor(1);
-    let arguments = ["atomos-update", "floor", "raise"].map(OsString::from);
-    assert_eq!(run_with(arguments, &context, &mut &b""[..], &mut Closed), 1);
+    assert_eq!(
+        run_with(
+            &invoked(&["floor", "raise"]),
+            &context,
+            &mut &b""[..],
+            &mut Closed
+        ),
+        1
+    );
 }
 
 #[test]
@@ -787,12 +809,6 @@ fn started(name: &std::path::Path, arguments: &[&str]) -> (Option<i32>, String) 
 #[test]
 fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_expect() {
     let program = std::path::Path::new(env!("CARGO_BIN_EXE_atomos-update"));
-    let (status, said) = started(program, &["upgrade"]);
-    assert_eq!(status, Some(2));
-    assert!(
-        said.starts_with("<3>atomos-update: asked [\"upgrade\"]"),
-        "{said}"
-    );
     // The report, whose unit reads the machine's settings first: not there,
     // said, and failed.
     let (status, said) = started(program, &["report"]);

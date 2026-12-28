@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos-time` as its units call it: its role named by its first word,
-//! a call that names none refused with its usage and exit code 2, and each
-//! role reaching the work [`atomos_time::program`] does -- whose own tests
-//! hold what that work comes to.
+//! `atomos-time` as its units call it: its role named by its command, its
+//! command line answered as its tree says, and each role reaching the work
+//! [`atomos_time::program`] does -- whose own tests hold what that work
+//! comes to.
 
 use std::process::Output;
 
@@ -21,39 +21,18 @@ fn stderr(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).expect("text")
 }
 
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_time::command_line::COMMAND_LINE`: the help, the version line
+/// of decision 0068, GNU's refusal with the usage status).
 #[test]
-fn a_call_that_names_no_role_is_refused_with_its_usage() {
-    for words in [
-        &[][..],
-        &["serve", "a", "b"],
-        &["wait"],
-        &["wait", "soon"],
-        &["check", "a", "b"],
-        &["retain-journal"],
-        &["retain-journal", "90", "steered"],
-        &["retain-journal", "ninety", "steered", "/var/log/journal"],
-        &["retain-journal", "90", "settable", "/var/log/journal"],
-        &["retain-journal", "-1", "unsettable", "/var/log/journal"],
-        &["retain-journal", "0", "unsettable", "/var/log/journal"],
-        &["retain-journal", "90", "sometimes", "/var/log/journal"],
-    ] {
-        let output = called(words);
-        assert_eq!(output.status.code(), Some(2), "{words:?}");
-        assert!(
-            stderr(&output).starts_with("usage: atomos-time synchronise | steer"),
-            "{words:?}"
-        );
-    }
-}
-
-#[test]
-fn the_version_is_said_by_the_program_s_name() {
-    let output = called(&["--version"]);
-    assert!(output.status.success());
-    assert!(
-        String::from_utf8(output.stdout)
-            .expect("text")
-            .starts_with("atomos-time ")
+fn the_program_answers_its_command_line_as_its_tree_says() {
+    assert_eq!(
+        atomos_testkit::command_line::unanswered(
+            std::path::Path::new(env!("CARGO_BIN_EXE_atomos-time")),
+            &atomos_time::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
 }
 
@@ -87,32 +66,29 @@ fn the_machine_s_roles_read_the_machine_s_places() {
             stderr(&output)
         );
     }
-    // The retention finds no journal of the machine's in a directory of
-    // the test's own, and removes nothing: silent where the directory may
-    // be missing (`-`), said where it may not.
+    // The retention finds no journal of the machine's in directories of
+    // the test's own, and removes nothing: silent of the one that may be
+    // missing (`--optional`), said of the one that may not.
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let path = directory.path().to_str().expect("a path of text");
+    let memory = format!("{path}/memory");
     for keeper in ["unsettable", "steered"] {
-        let output = called(&["retain-journal", "90", keeper, &format!("-{path}")]);
+        let output = called(&[
+            "retain-journal",
+            "90",
+            keeper,
+            path,
+            &format!("--optional={memory}"),
+        ]);
+        assert!(output.status.success(), "{keeper}: {}", stderr(&output));
         assert!(
-            matches!(output.status.code(), Some(0)),
-            "{keeper}: {}",
-            stderr(&output)
-        );
-        assert!(
-            !stderr(&output).contains(path),
+            stderr(&output).starts_with(&format!("<4>atomos-time: {path}/"))
+                && stderr(&output).contains(" is not there, where this machine's journal is kept")
+                && !stderr(&output).contains(&memory),
             "{keeper}: {}",
             stderr(&output)
         );
     }
-    let output = called(&["retain-journal", "90", "unsettable", path]);
-    assert!(output.status.success(), "{}", stderr(&output));
-    assert!(
-        stderr(&output).starts_with(&format!("<4>atomos-time: {path}/"))
-            && stderr(&output).contains(" is not there, where this machine's journal is kept"),
-        "{}",
-        stderr(&output)
-    );
     // The steerer outside systemd was handed no socket, and ends.
     let output = called(&["steer"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));

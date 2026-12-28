@@ -102,7 +102,10 @@ commands:
 
 claims: suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency,
         overview, window-switcher, lid, camera, sound, wifi, and rollback, which judges
-        a trial reboot --rollback left on the machine and takes it away
+        a trial reboot --rollback left on the machine and takes it away; each takes its
+        own numbers: suspend --cycles and --seconds, power, thermal and lid --seconds,
+        gpu, the two latency claims, overview and window-switcher --samples, the others
+        none
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
         --seconds: the suspend claim's), gestures (--seconds recorded while a
@@ -143,6 +146,24 @@ pub const CLAIMS: [&str; 14] = [
 
 /// The claim whose sleep is held to [`LEAST_SLEEP`].
 const SUSPEND: &str = "suspend";
+
+/// Whether the claim `claim` takes `option`: the suspend claim its cycles
+/// and its seconds, the claims that measure for a time their seconds, the
+/// ones that take samples -- injected inputs or motions, or an animation's
+/// runs -- their samples; the others none. The harness's tree says the
+/// same (`atomos_hardware_harness::command_line`), which a test holds this
+/// to.
+fn measures(claim: &str, option: &str) -> bool {
+    matches!(
+        (claim, option),
+        (SUSPEND, "--cycles" | "--seconds")
+            | ("power" | "thermal" | "lid", "--seconds")
+            | (
+                "gpu" | "pointer-latency" | "touchpad-latency" | "overview" | "window-switcher",
+                "--samples"
+            )
+    )
+}
 
 /// Where the program is put on the machine: a memory file system, emptied
 /// at every boot.
@@ -350,6 +371,16 @@ pub enum Error {
         /// What it needs.
         what: &'static str,
     },
+    /// A number a claim does not take.
+    #[error(
+        "{claim} takes no {option} (suspend takes --cycles and --seconds; power, thermal and lid --seconds; gpu, pointer-latency, touchpad-latency, overview and window-switcher --samples; the others none)"
+    )]
+    Unmeasured {
+        /// The claim.
+        claim: &'static str,
+        /// The option.
+        option: &'static str,
+    },
     /// A claim the harness does not ask.
     #[error(
         "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi or rollback)"
@@ -535,6 +566,15 @@ fn read_run(rest: &[String]) -> Result<Run, Error> {
         command: "run",
         what: "a claim",
     })?;
+    for (option, given) in [
+        ("--cycles", numbers.cycles),
+        ("--seconds", numbers.seconds),
+        ("--samples", numbers.samples),
+    ] {
+        if given.is_some() && !measures(claim, option) {
+            return Err(Error::Unmeasured { claim, option });
+        }
+    }
     if let (SUSPEND, Some(given)) = (claim, numbers.seconds)
         && given < LEAST_SLEEP
     {
@@ -921,6 +961,17 @@ pub(super) enum Moment {
     Ended,
 }
 
+/// The words the harness's program is started with to ask `asked` -- a
+/// claim, `capture` and its topic, or `script` -- with `numbers`: what its
+/// tree reads after the program's name.
+pub(super) fn started_with(asked: &[&str], numbers: &Numbers) -> Vec<String> {
+    asked
+        .iter()
+        .map(|word| (*word).to_owned())
+        .chain(numbers.options())
+        .collect()
+}
+
 /// The harness's program asked `asked` -- a claim, or `capture` and its
 /// topic -- of `remote` with `numbers`, its unit and files named for
 /// `label`: the trend's row.
@@ -969,7 +1020,7 @@ fn asked_of(
     let named = format!("--unit={unit}");
     let output = format!("--property=StandardOutput=file:{standard_output}");
     let errors = format!("--property=StandardError=file:{standard_error}");
-    let options = numbers.options();
+    let harnessed = started_with(asked, numbers);
     let mut words = vec![
         "systemd-run",
         "--quiet",
@@ -979,8 +1030,7 @@ fn asked_of(
         errors.as_str(),
         PROGRAM,
     ];
-    words.extend(asked);
-    words.extend(options.iter().map(String::as_str));
+    words.extend(harnessed.iter().map(String::as_str));
     let started = Instant::now();
     step(remote, CONNECT, &words, None, STEP)?;
     told(Moment::Started)?;
@@ -1495,8 +1545,8 @@ mod tests {
     fn a_run_names_its_machine_and_one_claim_with_its_numbers() {
         assert_eq!(
             read(&words(
-                "run suspend --machine root@192.0.2.7 --cycles 5 --seconds 20 --samples 7 \
-                 --known-hosts /k --program /p --trend /t --within 90"
+                "run suspend --machine root@192.0.2.7 --cycles 5 --seconds 20 --known-hosts /k \
+                 --program /p --trend /t --within 90"
             )),
             Ok(Task::Run(Run {
                 remote: Remote {
@@ -1509,7 +1559,7 @@ mod tests {
                 numbers: Numbers {
                     cycles: Some(5),
                     seconds: Some(20),
-                    samples: Some(7),
+                    samples: None,
                 },
                 within: Some(Duration::from_secs(90)),
             }))
@@ -1627,9 +1677,16 @@ mod tests {
                     value: over.to_string()
                 }
             );
+        }
+        for (claim, option, most) in [
+            ("suspend", "--cycles", 10_000),
+            ("power", "--seconds", 86_400),
+            ("gpu", "--samples", 100_000),
+            ("camera", "--within", 604_800),
+        ] {
             assert!(
                 read(&words(&format!(
-                    "run --machine laptop --program /p camera {option} {most}"
+                    "run --machine laptop --program /p {claim} {option} {most}"
                 )))
                 .is_ok()
             );
@@ -1649,6 +1706,72 @@ mod tests {
             .is_ok()
         );
         assert!(read(&words("run --machine laptop --program /p lid --seconds 2")).is_ok());
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: decision table -- every claim
+    /// against every number. Oracle: specification (the harness's tree,
+    /// which refuses a number a claim does not take: refused here before a
+    /// machine is asked).
+    #[test]
+    fn a_number_a_claim_does_not_take_is_refused_before_a_machine_is_asked() {
+        let tree = &atomos_hardware_harness::command_line::COMMAND_LINE;
+        for claim in CLAIMS {
+            for option in ["--cycles", "--seconds", "--samples"] {
+                let line = format!("run --machine laptop --program /p {claim} {option} 10");
+                let taken = atomos_testkit::command_line::started(tree, &[claim, option, "10"]);
+                match read(&words(&line)) {
+                    Ok(_) => assert!(taken.is_ok(), "{line}: {taken:?}"),
+                    Err(error) => {
+                        assert_eq!(error, Error::Unmeasured { claim, option }, "{line}");
+                        assert!(taken.is_err(), "{line}");
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            Error::Unmeasured {
+                claim: "camera",
+                option: "--cycles"
+            }
+            .to_string(),
+            "camera takes no --cycles (suspend takes --cycles and --seconds; power, thermal and \
+             lid --seconds; gpu, pointer-latency, touchpad-latency, overview and \
+             window-switcher --samples; the others none)"
+        );
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- every claim the
+    /// controller asks, the rollback's trial among them, with every number
+    /// it takes, and the gestures' script. Oracle: specification (the
+    /// harness's tree reads each start line as the command meant).
+    #[test]
+    fn every_start_line_of_the_harness_is_read_by_its_tree() {
+        let tree = &atomos_hardware_harness::command_line::COMMAND_LINE;
+        for claim in CLAIMS.into_iter().chain([super::TRIAL]) {
+            let numbers = Numbers {
+                cycles: super::measures(claim, "--cycles").then_some(2),
+                seconds: super::measures(claim, "--seconds").then_some(15),
+                samples: super::measures(claim, "--samples").then_some(300),
+            };
+            let words = super::started_with(&[claim], &numbers);
+            let invocation = atomos_testkit::command_line::started(tree, &words)
+                .unwrap_or_else(|why| panic!("{why}"));
+            assert_eq!(invocation.command().name, claim, "{words:?}");
+            assert_eq!(invocation.given.len() * 2, numbers.options().len());
+        }
+        let script = super::started_with(
+            &["script"],
+            &Numbers {
+                seconds: Some(60),
+                ..Numbers::default()
+            },
+        );
+        let invocation = atomos_testkit::command_line::started(tree, &script)
+            .unwrap_or_else(|why| panic!("{why}"));
+        assert!(std::ptr::eq(
+            invocation.command(),
+            &raw const atomos_hardware_harness::command_line::SCRIPT
+        ));
     }
 
     #[test]

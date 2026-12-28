@@ -673,6 +673,9 @@ crates/atomos-usb/src/device.rs	Duration::from_secs(1)	the timeout handed to the
 crates/atomos-usb/src/device.rs	Duration::from_millis(1)	a timeout handed to the soft reset under test that its first ask uses up, so that none is left for a second
 crates/atomos-testd/src/read_cost.rs	Duration::from_millis(1500)	how long the test's machine waits for its target to be active: the bound a target never reached is held to, the test's subject
 crates/atomos-testd/src/read_cost.rs	Duration::from_secs(2)	how long the test's machine gives a program started cold to end: the bound a program that never ends is held to, the test's subject
+crates/atomos-testd/src/journal.rs	Duration::from_secs(120)	the seconds a start line gives `--within`, read back by the tree as the duration they are
+crates/atomos-testd/src/journal.rs	Duration::from_secs(30)	the seconds a start line gives `--within`, read back by the tree as the duration they are
+crates/atomos-testd/src/journal.rs	Duration::from_hours(24)	the longest `--within` takes, a day, read back by the tree at its bound
 crates/atomos-realtime/src/rate.rs	Duration::from_secs(1)	a moment after a window started, and a window of a second whose end the test crosses: the rate's subject
 crates/atomos-realtime/src/rate.rs	Duration::from_secs(20)	RealtimeKit's window of calls, the one the rate is held to
 crates/atomos-realtime/src/canary.rs	Duration::from_millis(760)	the canary's silence just past the threshold of 750 ms: the watchdog's judgement is the subject
@@ -697,10 +700,12 @@ crates/atomos-node/src/sampling.rs	Duration::from_secs(2)	the backoff's doubled 
 crates/atomos-node/src/sampling.rs	Duration::from_secs(60)	the interval handed to the code, which the battery doubles
 crates/atomos-node/src/sampling.rs	Duration::from_millis(600)	an interval handed to the serving loop, so that its readings come soon
 crates/atomos-node/src/sampling.rs	Duration::from_millis(1200)	a bound asserted on what the serving loop took: two intervals between three readings at the least
+crates/atomos-node/src/command_line.rs	Duration::from_secs(120)	the seconds a start line gives `cluster-pods`, read back by the tree as the duration they are
 crates/atomos-node/tests/sampled.rs	Duration::from_secs(3600)	a moment handed to the draining that the test's draining does not reach
 crates/atomos-oci/src/fetch/mod.rs	Duration::from_millis(1)	a moment: how long ago the holder's last write is set to have been, rather than waited for
 crates/atomos-output/src/board.rs	Duration::from_millis(250)	a window: no draw of the board is to arrive within it, two ticks and a half
 crates/atomos-testd/src/probe/clock.rs	Duration::from_millis(200)	a window: the server is not to end within it, which a failure would at once
+crates/atomos-testd/src/probe/reflect.rs	Duration::from_millis(300)	how long a test's hearing of reflections lasts: a limit handed to the code under test
 crates/atomos-archive-manager/tests/window/operations.rs	Duration::from_millis(500)	a window: no launch is to fail and be said within it
 crates/atomos-files/tests/window/browsing.rs	Duration::from_millis(300)	a window: no thumbnail is to be made within it, thumbnails off
 crates/atomos-sound-recorder/tests/window/preferences.rs	Duration::from_millis(250)	a window: a meter whose source cannot be made or started is not to run within it
@@ -721,6 +726,7 @@ crates/atomos-time/src/saved.rs	Duration::from_secs(4)	a round bound shorter tha
 crates/atomos-time/src/serve.rs	Duration::from_secs(1)	RFC 5905's MAXDIST, the constant's value the test holds it to
 crates/atomos-time/src/serve.rs	Duration::from_secs(5)	the moment the cookies' keys fall due, which a turn that made a key hands back
 crates/atomos-time/src/serve.rs	Duration::from_millis(500)	a moment within the second in which the record is not looked at again
+crates/atomos-time/src/command_line.rs	Duration::from_secs(180)	the seconds a start line gives `wait`, read back by the tree as the duration they are
 crates/atomos-time/tests/serve.rs	Duration::from_millis(250)	how often the server turns its cookies' keys over, so that the test sees eight turns
 crates/atomos-time/tests/stopped.rs	Duration::from_millis(500)	the claim: the round ended no sooner than the word to stop, sent after half a second
 crates/atomos-ntp/src/system.rs	Duration::from_micros(15)	RFC 5905's PHI, the constant's value the test holds it to

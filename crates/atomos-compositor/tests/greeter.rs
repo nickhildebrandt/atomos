@@ -108,7 +108,7 @@ fn the_greeter_is_the_session_s_one_client_and_the_session_stops_with_its_status
     let directory = tempfile::tempdir().expect("a directory");
     let program = greeter(
         directory.path(),
-        "echo \"greeter $ATOMOS_LOGIN_SOCKET $WAYLAND_SOCKET\" >&3\nread -r go <&3\nexit 5",
+        "echo \"greeter $# $ATOMOS_LOGIN_SOCKET $WAYLAND_SOCKET\" >&3\nread -r go <&3\nexit 5",
     );
     let (mut session, mut event_loop) = a_greeter_s_session();
     assert_eq!(session.client_count(), 0);
@@ -117,12 +117,13 @@ fn the_greeter_is_the_session_s_one_client_and_the_session_stops_with_its_status
     assert_eq!(session.client_count(), 1);
     assert!(!session.is_stopping());
     // The connection handed on is the daemon's: what the greeter writes on
-    // its 3 comes out here.
+    // its 3 comes out here -- started with no word after its path, as
+    // `shell::greeter::WORDS` says.
     let mut heard = String::new();
     BufReader::new(daemon.try_clone().expect("a copy"))
         .read_line(&mut heard)
         .expect("the greeter's line");
-    assert_eq!(heard, "greeter 3 4\n");
+    assert_eq!(heard, "greeter 0 3 4\n");
     std::io::Write::write_all(&mut &daemon, b"go\n").expect("answered");
     until_stopping(&mut session, &mut event_loop);
     assert_eq!(session.greeter_ended(), Some(Ended(ChildStatus::Exited(5))));

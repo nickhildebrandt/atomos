@@ -206,25 +206,60 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-archive-manager-model = { workspace = true }
 # A laid environment's tars read back by the one reader of them (decision
 # 0135).
 atomos-archive-read = { workspace = true }
+# The trees the modules' start lines are read by (tests/started.rs).
+atomos-arguments = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-calculator-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-camera-model = { workspace = true }
 # The catalogue's kinds of what is known, a test's findings said as
 # (decision 0154).
 atomos-catalogue = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-clocks-alarms = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-clocks-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-compositor = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
 # The program that sizes the connection table of the share the firewall
 # module carries, whose own reader and places are what the module writes:
 # the two held together, as the dyndns module's are.
 atomos-connection-table = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-console-model = { workspace = true }
+# The start line of the signer's unit, read by the signer's command line's
+# tree (src/signer.rs, D-20261223-0659-4).
+atomos-device-signer = { workspace = true }
 # The program the dyndns module writes for, whose own reader reads what the
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }
 atomos-engine = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-feeds = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-files-model = { workspace = true }
 # The kiosk oracle's request head read by the one reader of HTTP/1.1's
 # heads (decision 0336).
 atomos-http = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-ingress = { workspace = true }
 # PID 1 and the generator's names for the drop-ins of a version on trial and
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
@@ -232,6 +267,9 @@ atomos-init = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-node = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
@@ -239,24 +277,64 @@ atomos-oci = { workspace = true }
 # carries, whose own reader and parameter are what the module writes: the
 # two held together, as the dyndns module's are.
 atomos-pools = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-realtime = { workspace = true }
 # The line's systemd recipe, whose build's sysusers.d(5) files layer zero
 # lays the accounts from that the account module takes over (decision 0026
 # as amended).
 atomos-recipe = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-reflect = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-search = { workspace = true }
 # Where the feed of a home's changes listens, which the desktop's units
 # name: written again in the module and held equal to the program's own
 # here, so that the build links nothing of the feed's (decision 0205).
 atomos-search-feed = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-secret-service = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-session-manager = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-shell = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-sound-recorder-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-system-monitor-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-system-settings-model = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); a server an oracle starts, on a port proven its own; and
 # whether the run compares with its golden files or blesses them, the one
 # reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-text-editor-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-time = { workspace = true }
+# A golden copy's unit files' lines, ended and joined as systemd joins them
+# by the one reader of its syntax, before each start line is read
+# (tests/started.rs).
+atomos-unit-syntax = { workspace = true }
 # The program the updates module writes for, whose own readers read the
 # settings and the administrators the module writes, and whose socket and
 # generator the module's units name.
 atomos-update = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-wake = { workspace = true }
 # The OpenZFS recipe's key held to changing with every input, over inputs
 # no list of cases would think of.
 # Property tests of what the package facility takes back after an install,

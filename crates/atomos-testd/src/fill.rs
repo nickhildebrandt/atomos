@@ -25,6 +25,7 @@
 //! them.
 
 use std::io::Write as _;
+use std::path::Path;
 use std::process::ExitCode;
 
 /// The memory filled at a time: an allocation of its own, held, or one
@@ -41,7 +42,7 @@ const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 /// The error number a full file system answers a write with (`ENOSPC`).
 const NO_SPACE: i32 = 28;
 
-/// `fill-memory [<file>]`: with no file, the attacker's own memory filled
+/// `fill-memory [FILE]`: with no file, the attacker's own memory filled
 /// a chunk at a time and held until the attacker is killed -- by the
 /// bound it meets -- or stopped, a chunk its memory refused asked for
 /// again at once, as [`crate::threads::held_until_stopped`] holds threads;
@@ -52,10 +53,10 @@ const NO_SPACE: i32 = 28;
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
+pub(crate) fn fill_memory(file: Option<&Path>) -> ExitCode {
     let mut words = Words::new(SEED);
-    match arguments {
-        [] => {
+    match file {
+        None => {
             // Freed before the holder ends, as a stopped holder's memory is
             // the machine's again.
             let mut held: Vec<Vec<u64>> = Vec::new();
@@ -68,7 +69,7 @@ pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
                 held.push(chunk);
                 Ok::<(), std::collections::TryReserveError>(())
             };
-            crate::exited(
+            crate::program::exited(
                 "fill-memory",
                 crate::threads::held_until_stopped(
                     (&unit, usize::MAX),
@@ -77,30 +78,27 @@ pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
                 ),
             )
         }
-        [file] => match filled(file, &mut words) {
+        Some(file) => match filled(file, &mut words) {
             Ok(written) => {
-                println!("atomos-testd filled {written} bytes of {file}");
+                println!("atomos-testd filled {written} bytes of {}", file.display());
                 ExitCode::SUCCESS
             }
             Err(error) => {
                 eprintln!(
-                    "fill-memory: {file} could not be written: {}",
+                    "fill-memory: {} could not be written: {}",
+                    file.display(),
                     atomos_error::said(&error)
                 );
                 ExitCode::FAILURE
             }
         },
-        _ => {
-            eprintln!("fill-memory: usage: fill-memory [<file>]");
-            ExitCode::FAILURE
-        }
     }
 }
 
 /// `file` made and written with `words` until its file system is full:
 /// how many bytes it took, the file's length then -- a refused write's
 /// part as well.
-fn filled(file: &str, words: &mut Words) -> Result<u64, std::io::Error> {
+fn filled(file: &Path, words: &mut Words) -> Result<u64, std::io::Error> {
     let mut out = std::fs::File::create(file)?;
     let mut chunk = vec![0_u8; CHUNK];
     loop {
@@ -149,6 +147,8 @@ impl Words {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::{CHUNK, SEED, Words, filled};
 
     #[test]
@@ -185,9 +185,9 @@ mod tests {
     fn a_file_is_written_until_its_file_system_is_full() {
         // /dev/full answers every write ENOSPC: a full file system at once.
         let mut words = Words::new(SEED);
-        assert_eq!(filled("/dev/full", &mut words).ok(), Some(0));
+        assert_eq!(filled(Path::new("/dev/full"), &mut words).ok(), Some(0));
         // A file where none can be made is said.
-        assert!(filled("/proc/atomos-nowhere/file", &mut words).is_err());
+        assert!(filled(Path::new("/proc/atomos-nowhere/file"), &mut words).is_err());
     }
 
     #[test]
@@ -206,7 +206,7 @@ mod tests {
             reader.read_exact(&mut taken).map(|()| taken)
         });
         let mut words = Words::new(SEED);
-        let refused = filled(&path, &mut words).expect_err("refused");
+        let refused = filled(Path::new(&path), &mut words).expect_err("refused");
         assert_eq!(
             refused.kind(),
             std::io::ErrorKind::BrokenPipe,

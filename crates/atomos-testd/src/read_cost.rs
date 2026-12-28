@@ -40,13 +40,16 @@
 //! file system's, not the hashing's.
 
 use std::collections::{BTreeMap, HashSet};
+use std::num::NonZeroUsize;
 use std::os::unix::fs::{FileExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{Invocation, Unreadable};
 use atomos_cryptography::random::Seeded;
 use atomos_error::said;
+use atomos_testd::values::Started;
 
 /// What begins every line the subcommand says, so that the harness finds
 /// them among the console's.
@@ -112,7 +115,7 @@ const PERCENTILES: [u32; 5] = [100, 500, 900, 990, 999];
 /// What the subcommand is asked: where to read, how often, with which
 /// seed, where to say it, and which programs to start.
 #[derive(Debug, PartialEq, Eq)]
-struct Asked {
+pub(crate) struct Asked {
     under: PathBuf,
     reads: usize,
     seed: u64,
@@ -122,30 +125,24 @@ struct Asked {
 }
 
 impl Asked {
-    /// `<under> <reads> <seed> <report> [<program>[,<argument>]...]...`.
-    fn read(arguments: &[String]) -> Result<Self, String> {
-        let [under, reads, seed, report, programs @ ..] = arguments else {
-            return Err(
-                "read-cost: <under> <reads> <seed> <report> [<program>[,<argument>]...]..."
-                    .to_owned(),
-            );
-        };
-        let reads = reads
-            .parse::<usize>()
-            .ok()
-            .filter(|reads| *reads > 0)
-            .ok_or_else(|| format!("read-cost: {reads} is no number of reads"))?;
-        let seed = seed
-            .parse::<u64>()
-            .map_err(|_| format!("read-cost: {seed} is no seed"))?;
+    /// What `invocation`, of `read-cost UNDER READS SEED REPORT
+    /// [PROGRAM[,ARGUMENT]...]...`, asks.
+    ///
+    /// # Errors
+    ///
+    /// A value of a type the tree does not read it as.
+    pub(crate) fn of(invocation: &Invocation) -> Result<Self, Unreadable> {
+        use crate::program::one;
+
         Ok(Self {
-            under: PathBuf::from(under),
-            reads,
-            seed,
-            report: PathBuf::from(report),
-            programs: programs
-                .iter()
-                .map(|program| program.split(',').map(str::to_owned).collect())
+            under: one(invocation, 0)?,
+            reads: one::<NonZeroUsize>(invocation, 1)?.get(),
+            seed: one(invocation, 2)?,
+            report: one(invocation, 3)?,
+            programs: invocation
+                .operand::<Started>(4)?
+                .into_iter()
+                .map(|Started(program)| program)
                 .collect(),
         })
     }
@@ -366,16 +363,15 @@ impl Machine {
 
 /// `read-cost`, as the daemon is run: what [`measured`] says, written to
 /// the report, or why it could not be.
-pub(crate) fn read_cost(arguments: &[String]) -> ExitCode {
-    crate::exited("read-cost", reported(arguments, &Machine::this()))
+pub(crate) fn read_cost(asked: &Asked) -> ExitCode {
+    crate::program::exited("read-cost", reported(asked, &Machine::this()))
 }
 
-/// The arguments read, the machine measured, and every line written to
+/// The machine measured as `asked` says, and every line written to
 /// the report at once, after the last read: nothing is said while a time
 /// is taken.
-fn reported(arguments: &[String], machine: &Machine) -> Result<(), String> {
-    let asked = Asked::read(arguments)?;
-    let mut lines = measured(&asked, machine)?;
+fn reported(asked: &Asked, machine: &Machine) -> Result<(), String> {
+    let mut lines = measured(asked, machine)?;
     lines.push(format!("uptime\tat-report\t{}", machine.uptime()?));
     let mut text = String::new();
     for line in lines.iter().map(String::as_str).chain(["end"]) {
@@ -855,25 +851,31 @@ mod tests {
         tree
     }
 
-    fn arguments(words: &[&str]) -> Vec<String> {
-        words.iter().map(|word| (*word).to_owned()).collect()
+    /// What `read-cost` with `words` asks, read by the tree.
+    fn arguments(words: &[&str]) -> Asked {
+        let mut line = vec!["read-cost"];
+        line.extend(words);
+        let invocation =
+            atomos_testkit::command_line::started(&atomos_testd::command_line::COMMAND_LINE, &line)
+                .unwrap_or_else(|why| panic!("{why}"));
+        Asked::of(&invocation).expect("asked")
     }
 
-    // Requirement: the subcommand's arguments as docs/boot/testd.md states
-    // them. Technique: partition (well formed, too few, no number, nought
-    // reads, no seed). Oracle: the grammar.
+    /// Verifies: REQ-ARG-17. Technique: partition (programs and none).
+    /// Oracle: specification (`read-cost`'s command line,
+    /// docs/boot/testd.md: each program and its arguments apart by commas).
     #[test]
-    fn the_arguments_are_read_as_their_grammar_says_and_refused_otherwise() {
+    fn the_arguments_are_read_as_their_grammar_says() {
         assert_eq!(
-            Asked::read(&arguments(&[
+            arguments(&[
                 "/usr",
                 "8",
                 "3",
                 "/dev/console",
                 "/bin/a,--version",
                 "/bin/b"
-            ])),
-            Ok(Asked {
+            ]),
+            Asked {
                 under: PathBuf::from("/usr"),
                 reads: 8,
                 seed: 3,
@@ -882,22 +884,11 @@ mod tests {
                     vec!["/bin/a".to_owned(), "--version".to_owned()],
                     vec!["/bin/b".to_owned()]
                 ],
-            })
+            }
         );
-        assert!(
-            Asked::read(&arguments(&["/usr", "8", "3"])).is_err_and(|why| why.contains("<under>"))
-        );
-        assert!(
-            Asked::read(&arguments(&["/usr", "x", "3", "/r"]))
-                .is_err_and(|why| why.contains("x is no number"))
-        );
-        assert!(
-            Asked::read(&arguments(&["/usr", "0", "3", "/r"]))
-                .is_err_and(|why| why.contains("0 is no number"))
-        );
-        assert!(
-            Asked::read(&arguments(&["/usr", "1", "-3", "/r"]))
-                .is_err_and(|why| why.contains("-3 is no seed"))
+        assert_eq!(
+            arguments(&["/usr", "1", "0", "/r"]).programs,
+            Vec::<Vec<String>>::new()
         );
     }
 
@@ -1230,8 +1221,16 @@ mod tests {
     // program named). Oracle: each error names what failed.
     #[test]
     fn what_cannot_be_measured_is_said_and_nothing_is_reported() {
-        // As the daemon runs it: arguments it cannot read end it in failure.
-        assert_eq!(super::read_cost(&[]), std::process::ExitCode::FAILURE);
+        // As the daemon runs it: a tree it cannot read ends it in failure.
+        assert_eq!(
+            super::read_cost(&arguments(&[
+                "/nonexistent/tree",
+                "1",
+                "1",
+                "/nonexistent/r"
+            ])),
+            std::process::ExitCode::FAILURE
+        );
         let at = tempfile::TempDir::new().expect("a directory");
         let tree = tree(at.path(), 2, 100);
         let report = at.path().join("report").display().to_string();

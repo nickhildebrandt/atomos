@@ -215,33 +215,25 @@ fn keep(directory: &Path, addresses: &[Ipv4Addr]) -> Result<(), std::io::Error> 
     )
 }
 
-/// `serve-provider <directory> [address]`: one request socat hands on
+/// `serve-provider [--address] DIRECTORY`: one request socat hands on
 /// `input`, from the address it names in `SOCAT_PEERADDR`, answered on
-/// `output` as [`https`] answers it -- with `address`, the address the
-/// request came from wherever else it asks.
+/// `output` as [`https`] answers it from the provider's `directory` -- where
+/// `address`, with the address the request came from wherever else it
+/// asks.
 ///
 /// # Errors
 ///
-/// Other arguments, or a request that could not be answered.
+/// A request that could not be answered.
 pub(crate) fn serve_request(
-    arguments: &[String],
+    directory: &Path,
+    address: bool,
     input: impl Read,
     output: impl Write,
 ) -> Result<(), String> {
-    let (directory, address) = match arguments {
-        [directory] => (directory, false),
-        [directory, address] if address == "address" => (directory, true),
-        _ => {
-            return Err(
-                "its arguments are the provider's directory and `address`, or not".to_owned(),
-            );
-        }
-    };
     let peer = std::env::var("SOCAT_PEERADDR")
         .ok()
         .and_then(|peer| peer.parse().ok());
-    https(Path::new(directory), address, peer, input, output)
-        .map_err(|error| atomos_error::said(&error))
+    https(directory, address, peer, input, output).map_err(|error| atomos_error::said(&error))
 }
 
 /// One request, read from `input` as socat hands it once it holds the TLS,
@@ -387,7 +379,7 @@ fn conversing(
             });
         },
         pause,
-        crate::say,
+        crate::program::say,
     );
 }
 
@@ -914,35 +906,19 @@ mod tests {
             "https://dyndns.example.net/nic/update",
             "pass:word",
         );
-        let directory = at.display().to_string();
         let mut out = Vec::new();
         serve_request(
-            std::slice::from_ref(&directory),
+            at,
+            false,
             "GET /elsewhere HTTP/1.1\r\n\r\n".as_bytes(),
             &mut out,
         )
         .expect("answered");
         assert!(String::from_utf8_lossy(&out).starts_with("HTTP/1.1 404 Not Found\r\n"));
         let mut out = Vec::new();
-        serve_request(
-            &[directory.clone(), "address".to_owned()],
-            "GET / HTTP/1.1\r\n\r\n".as_bytes(),
-            &mut out,
-        )
-        .expect("answered");
-        for wrong in [
-            Vec::new(),
-            vec![directory.clone(), "addresses".to_owned()],
-            vec![directory, "address".to_owned(), "more".to_owned()],
-        ] {
-            assert!(
-                serve_request(&wrong, &b""[..], Vec::new()).is_err(),
-                "{wrong:?}"
-            );
-        }
-        let gone = at.join("gone").display().to_string();
+        serve_request(at, true, "GET / HTTP/1.1\r\n\r\n".as_bytes(), &mut out).expect("answered");
         assert!(
-            serve_request(&[gone], &b""[..], Vec::new()).is_err(),
+            serve_request(&at.join("gone"), false, &b""[..], Vec::new()).is_err(),
             "no terms there"
         );
     }

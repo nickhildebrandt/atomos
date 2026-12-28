@@ -29,7 +29,7 @@ translation there yet, and wait (D4).
 
 | | |
 |---|---|
-| Program | `atomos-greeter`, in `/usr/lib/atomos` |
+| Program | `atomos-greeter`, in `/usr/lib/atomos`; it takes no word of its own (`atomos_greeter::command_line`), answers `--help` and `--version`, and refuses any other word with the usage status 2 |
 | Domain | `atomos-greeter` |
 | Upstream licence | GPL-2.0-or-later |
 | Port's licence | GPL-3.0-or-later (decision 0103) |

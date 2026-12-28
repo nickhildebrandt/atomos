@@ -17,11 +17,16 @@
 //! person types into the kiosk's program is the chord by accident. Written
 //! one way: the modifiers in the order of [`MODIFIERS`], each once, then the
 //! function key, joined by `+` -- what [`Chord`]'s `Display` writes and
-//! [`Chord::read`] reads, and nothing else.
+//! [`Chord::read`] reads, and nothing else; the compositor's command line
+//! reads its `--administrator-key` by the same grammar, through
+//! `atomos-arguments`' [`FromArgument`].
 
 #![forbid(unsafe_code)]
 
+use std::ffi::OsStr;
 use std::fmt;
+
+use atomos_arguments::{FromArgument, Unreadable};
 
 /// The longest a kiosk's screen may stay lit with nobody touching the
 /// machine before it blanks, in seconds: a day, past which a number is a
@@ -132,5 +137,16 @@ impl fmt::Display for Chord {
             write!(formatter, "{modifier}+")?;
         }
         write!(formatter, "F{}", self.function)
+    }
+}
+
+/// A chord given on a command line (the compositor's `--administrator-key
+/// CHORD`): the text [`Chord::read`] reads, and nothing else -- a word that
+/// is none, or no UTF-8, refused with what a chord is.
+impl FromArgument for Chord {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        word.to_str()
+            .and_then(|written| Self::read(written).ok())
+            .ok_or_else(|| Unreadable::because(format!("not {}", Self::EXPECTED)))
     }
 }

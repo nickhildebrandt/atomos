@@ -264,8 +264,11 @@ its command line:
 - **No questions**: no first-run page, no default-browser check, no error
   dialogs, and no keyring.
 
-The compositor, in its kiosk profile (`atomos-compositor --kiosk`, [the
-port's notes](../desktop/ports/compositor.md)): no X support at all, no shell
+The compositor, in its kiosk profile (`atomos-compositor --kiosk`, with
+`--administrator-key CHORD` and `--blank-after SECONDS` where the kiosk
+names them -- options its tree takes only beside `--kiosk`, in any order,
+each a separate word as the module writes it; [the port's
+notes](../desktop/ports/compositor.md)): no X support at all, no shell
 and no program started, one socket served, `wayland-0` in the kiosk's runtime
 directory, to one client at a time, a screen that never locks and blanks only
 after `blank_after`, no keyboard required, and `READY=1` told to systemd once

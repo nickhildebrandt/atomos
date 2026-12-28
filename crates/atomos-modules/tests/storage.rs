@@ -407,7 +407,9 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
     // the machine created it with, which atomos-pools says, and by nothing
     // else (Q-370).
     assert!(
-        import.contains("said=$$(/usr/lib/atomos/atomos-pools \\\"$$pool\\\" internal) || exit 1"),
+        import.contains(
+            "said=$$(/usr/lib/atomos/atomos-pools import \\\"$$pool\\\" internal) || exit 1"
+        ),
         "{import}"
     );
     // From the devices atomos-pools took alone, each named to ZFS with
@@ -460,8 +462,8 @@ fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_t
         "/etc/systemd/system/atomos-pool-create-system.service",
     );
     assert!(
-        create.contains("/usr/lib/atomos/atomos-pools system 2 mirrored external)")
-            && create.contains("atomos-pools system 2 mirrored external \\\"$$guid\\\""),
+        create.contains("/usr/lib/atomos/atomos-pools create system 2 mirrored external)")
+            && create.contains("atomos-pools created system 2 mirrored external \\\"$$guid\\\""),
         "{create}"
     );
     let import = text(
@@ -469,7 +471,9 @@ fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_t
         "/etc/systemd/system/atomos-pool-import-system.service",
     );
     assert!(
-        import.contains("said=$$(/usr/lib/atomos/atomos-pools \\\"$$pool\\\" external) || exit 1"),
+        import.contains(
+            "said=$$(/usr/lib/atomos/atomos-pools import \\\"$$pool\\\" external) || exit 1"
+        ),
         "{import}"
     );
 }
@@ -512,7 +516,7 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
         assert!(!create.contains(line), "{line:?} in:\n{create}");
     }
     assert!(
-        create.contains("/usr/lib/atomos/atomos-pools system 2 mirrored internal)"),
+        create.contains("/usr/lib/atomos/atomos-pools create system 2 mirrored internal)"),
         "{create}"
     );
     // Its GUID given to keep, once it is created; and nothing created where
@@ -520,7 +524,7 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     assert!(
         create.contains(
             "guid=$$(/usr/sbin/zpool get -H -o value guid system) && \
-             /usr/lib/atomos/atomos-pools system 2 mirrored internal \\\"$$guid\\\" >/dev/null"
+             /usr/lib/atomos/atomos-pools created system 2 mirrored internal \\\"$$guid\\\" >/dev/null"
         ),
         "{create}"
     );

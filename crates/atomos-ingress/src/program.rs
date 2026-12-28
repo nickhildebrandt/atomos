@@ -39,10 +39,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_arguments::Invocation;
 use atomos_error::said;
 use atomos_journal::Priority;
 
-use crate::xdp::{Attachment, Mode, layout, leases, ports, read};
+use crate::command_line;
+use crate::xdp::{Attachment, Mode, layout, leases, ports};
 
 /// The unit that loads and pins the program.
 pub const UNIT: &str = "atomos-ingress.service";
@@ -212,51 +214,82 @@ pub trait Kernel {
     fn unlink(&mut self, port: u32) -> Result<(), Self::Error>;
 }
 
-/// What is wrong with the words the program was started with.
+/// What is wrong with what the program was asked, beyond what its tree
+/// reads ([`command_line`]).
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Asked {
-    /// None of the program's ways to be started.
-    #[error(
-        "atomos-ingress is started by its units as `load`, `unload`, `attach <attachment>`, \
-         `detach <attachment>`, `clients <attachment>...` or `assess <attachment>...`"
-    )]
+    /// No run this function makes, or no attachment where one is taken:
+    /// an invocation its tree never gives.
+    #[error("atomos-ingress was asked no run of its units, which its tree never asks")]
     Usage,
-    /// An attachment that does not read.
-    #[error(transparent)]
-    Unread(#[from] crate::xdp::Error),
-    /// One network in two attachments, or one interface named twice.
-    #[error("`{0}` is given twice")]
-    Twice(String),
-    /// An attachment `clients` is given that limits no DHCP.
-    #[error("`{0}` limits no DHCP, and so knows no clients")]
-    Unlimited(String),
+    /// One network in two attachments. The networks are written by the
+    /// build (`atomos_modules::ingress::units`), never typed by a person:
+    /// a network named twice is a fault of the units, not of the usage --
+    /// the run fails, saying so (the coordinator's ruling of 2026-12-27 on
+    /// the review of M3.222, finding 4).
+    #[error("the units of this build name the network {0} twice")]
+    Twice(u32),
 }
 
-/// Run as `words` asks -- `load`, `unload`, `attach` or `detach` -- through
-/// `kernel`, saying what it does to `journal`: 0 where it did it, 1 where it
-/// did not, 2 where it was asked wrongly.
+/// Says why `invocation` is not run to `journal` at error, and gives its
+/// status: the usage status for an invocation its tree never gives, the
+/// status of a failed run for units that name one network twice.
+pub fn unrun(why: &Asked, journal: &mut dyn atomos_journal::Journal) -> u8 {
+    say(journal, Priority::Error, why);
+    match why {
+        Asked::Usage => command_line::COMMAND_LINE.usage,
+        Asked::Twice(_) => atomos_arguments::FAILURE.status,
+    }
+}
+
+/// The attachments `invocation` names, the tree's reading of the command
+/// line, each read where it stood.
+///
+/// # Errors
+///
+/// [`Asked::Usage`] where it names none, which the tree never gives;
+/// [`Asked::Twice`] where one network's number is in two.
+pub fn attachments(invocation: &Invocation) -> Result<Vec<Attachment>, Asked> {
+    let attachments = invocation
+        .operand::<Attachment>(command_line::ATTACHMENTS)
+        .unwrap_or_default();
+    if attachments.is_empty() {
+        return Err(Asked::Usage);
+    }
+    let mut numbers = BTreeSet::new();
+    for attachment in &attachments {
+        if !numbers.insert(attachment.number) {
+            return Err(Asked::Twice(attachment.number));
+        }
+    }
+    Ok(attachments)
+}
+
+/// Run as `invocation` asks -- `load`, `unload`, `attach` or `detach`, as
+/// its tree read the command line -- through `kernel`, saying what it does
+/// to `journal`: 0 where it did it, 1 where it did not; the usage status,
+/// said, for an invocation of none of them, which `main` never hands it.
 pub fn run<K: Kernel>(
-    words: &[String],
+    invocation: &Invocation,
     context: &Context,
     kernel: &mut K,
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
-    let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    match words.as_slice() {
-        ["load"] => load(context, kernel, journal),
-        ["unload"] => unload(context, kernel, journal),
-        [verb @ ("attach" | "detach"), written] => match read(written) {
-            Ok(attachment) if *verb == "attach" => attach(&attachment, context, kernel, journal),
-            Ok(attachment) => detach(&attachment, context, kernel, journal),
-            Err(error) => {
-                say(journal, Priority::Error, said(&Asked::from(error)));
-                2
-            }
-        },
-        _ => {
-            say(journal, Priority::Error, Asked::Usage);
-            2
+    let command = invocation.command();
+    if std::ptr::eq(command, &raw const command_line::LOAD) {
+        return load(context, kernel, journal);
+    }
+    if std::ptr::eq(command, &raw const command_line::UNLOAD) {
+        return unload(context, kernel, journal);
+    }
+    match attachments(invocation).map(|mut attachments| attachments.pop()) {
+        Ok(Some(attachment)) if std::ptr::eq(command, &raw const command_line::ATTACH) => {
+            attach(&attachment, context, kernel, journal)
         }
+        Ok(Some(attachment)) if std::ptr::eq(command, &raw const command_line::DETACH) => {
+            detach(&attachment, context, kernel, journal)
+        }
+        _ => unrun(&Asked::Usage, journal),
     }
 }
 
@@ -632,7 +665,10 @@ mod tests {
     use std::path::Path;
     use std::time::{Duration, Instant};
 
+    use atomos_arguments::Invocation;
+
     use super::{Asked, Context, Kernel, instance, run};
+    use crate::command_line::COMMAND_LINE;
     use crate::xdp::Mode;
 
     /// A stand-in for the kernel: its table, its links and what it refuses.
@@ -773,10 +809,13 @@ mod tests {
         context
     }
 
+    /// The program run with `words`, as its tree reads them: its status and
+    /// what it said.
     fn ran(words: &[&str], context: &Context, kernel: &mut Stand) -> (u8, String) {
-        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, words)
+            .unwrap_or_else(|why| panic!("{why}"));
         let mut journal = Vec::new();
-        let code = run(&words, context, kernel, &mut journal);
+        let code = run(&invocation, context, kernel, &mut journal);
         (code, String::from_utf8(journal).expect("text"))
     }
 
@@ -1129,31 +1168,44 @@ mod tests {
         assert!(journal.contains("cannot be locked"), "{journal}");
     }
 
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of no
+    /// command, which only a hand-made one is, and the commands this run
+    /// does not make, and units naming one network twice. Oracle:
+    /// specification (the tree's usage status, said; a network named twice
+    /// a failed run, its one sentence at error).
     #[test]
     fn what_is_asked_wrongly_is_said_and_refused() {
         let root = tempfile::tempdir().expect("a directory");
         let context = machine(root.path());
+        let none = Invocation {
+            path: vec![COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        let mut journal = Vec::new();
+        assert_eq!(run(&none, &context, &mut Stand::default(), &mut journal), 2);
+        let journal = String::from_utf8(journal).expect("text");
+        assert!(journal.contains(&Asked::Usage.to_string()), "{journal}");
         for words in [
-            &[][..],
-            &["xdp"],
-            &["load", "now"],
-            &["attach"],
-            &["attach", "a", "b"],
+            &["assess", "1:lan=early"][..],
+            &["clients", "1:lan=dhcp@192.168.10.0"],
         ] {
             let (code, journal) = ran(words, &context, &mut Stand::default());
             assert_eq!(code, 2, "{words:?}");
             assert!(journal.contains(&Asked::Usage.to_string()), "{journal}");
         }
-        let (code, journal) = ran(&["attach", "lan=early"], &context, &mut Stand::default());
-        assert_eq!(code, 2);
-        assert!(journal.contains("is no attachment"), "{journal}");
+        let twice = atomos_testkit::command_line::started(
+            &COMMAND_LINE,
+            &["assess", "1:lan=early", "1:voice=early"],
+        )
+        .unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(super::attachments(&twice), Err(Asked::Twice(1)));
+        let mut journal = Vec::new();
+        assert_eq!(super::unrun(&Asked::Twice(1), &mut journal), 1);
         assert_eq!(
-            Asked::Twice("lan".to_owned()).to_string(),
-            "`lan` is given twice"
-        );
-        assert_eq!(
-            Asked::Unlimited("1:lan=early".to_owned()).to_string(),
-            "`1:lan=early` limits no DHCP, and so knows no clients"
+            String::from_utf8(journal).expect("text"),
+            "<3>atomos-ingress: the units of this build name the network 1 twice\n"
         );
     }
 }

@@ -27,6 +27,7 @@
 //! `zio_checksum_label_verifier` takes over the block, recomputed by
 //! `sealed_labels`.
 
+use atomos_arguments::FromArgument;
 use atomos_init::esp;
 use atomos_pools as pools;
 
@@ -150,10 +151,23 @@ fn exercise(data: &[u8]) {
         let _ = esp::holds_storage(text);
         let _ = pools::member_of(text);
         let arguments: Vec<String> = text.split(' ').map(str::to_owned).collect();
-        if let Ok(pool) = pools::Pool::of(&arguments) {
+        // The words as a unit gives them, read by the checker's tree as the
+        // program reads them, and the pool it is asked to decide laid out.
+        let words: Vec<std::ffi::OsString> = arguments.iter().map(Into::into).collect();
+        if let Ok(atomos_arguments::Asked::Run(invocation)) = atomos_arguments::read(
+            &pools::command_line::COMMAND_LINE,
+            &words,
+            &atomos_arguments::Environment::default(),
+        ) && let Some(pools::Asked::Decide(pool)) = pools::command_line::asked(&invocation)
+        {
             let _ = pools::layout(&arguments, pool.mirrored);
         }
-        let _ = pools::Asked::of(&arguments);
+        // Each word as each kind of the tree's reads one.
+        for word in &words {
+            let _ = <pools::command_line::PoolName as FromArgument>::from_argument(word);
+            let _ = <pools::command_line::Disks as FromArgument>::from_argument(word);
+            let _ = <std::num::NonZeroU64 as FromArgument>::from_argument(word);
+        }
         // The GUIDs of the pools the machine created, as kept on the ESP.
         let _ = pools::record::read(text);
         // The partitions it may create them on, as listed there.

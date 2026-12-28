@@ -31,7 +31,8 @@
 //! call, [`conformance`]. A program that reads its own words by its tree
 //! -- the shell today, every app once the own application library reads
 //! theirs (05-uiapplication1) -- is held to its answers to `--help`,
-//! `--version` and an unknown word as well ([`command_line::unanswered`]).
+//! `--version` and an unknown word as well, as every program of atomos is
+//! (`atomos_testkit::command_line::unanswered`).
 //!
 //! The harness is only ever a development dependency (§5d rule 3), as
 //! `atomos-testkit` is, whose timeouts it waits by; it says what failed by

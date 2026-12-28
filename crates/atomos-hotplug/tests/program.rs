@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What `atomos-hotplug` does run as a program, and its run driven by a
-//! test (decision 0310): it says its version; it refuses words it does not
-//! take; it decides what a machine started with before it says it is up;
+//! test (decision 0310): it answers its command line as its tree says; it
+//! decides what a machine started with before it says it is up;
 //! a round follows every announcement; and with a seat whose bus cannot
 //! be reached, nobody is present and it says so.
 
@@ -13,42 +13,35 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
 
+use atomos_arguments::Invocation;
+use atomos_hotplug::command_line::COMMAND_LINE;
 use atomos_hotplug::kernel;
 use atomos_hotplug::program::{self, Announcements, Places};
 use atomos_testkit::timeout::Timeout;
 
 use common::{KEYBOARD, Machine, STICK};
 
-/// Verifies: REQ-PERIPHERAL-19. Technique: partition. Oracle: specification.
-/// The program's one argument every atomos program takes; decision 0068.
+/// Verifies: REQ-ARG-15, REQ-PERIPHERAL-19. Technique: partition --
+/// `--version`, `--help` and a word it does not know. Oracle:
+/// specification (its tree, `atomos_hotplug::command_line::COMMAND_LINE`:
+/// the help, the version line of decision 0068, GNU's refusal said in the
+/// journal at error with the usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-hotplug"))
-        .args(["--version"])
-        .output()
-        .expect("the program runs");
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-hotplug"))
+        atomos_testkit::command_line::unanswered_at(
+            std::path::Path::new(env!("CARGO_BIN_EXE_atomos-hotplug")),
+            &atomos_hotplug::command_line::COMMAND_LINE,
+            Some(atomos_journal::Priority::Error)
+        ),
+        Vec::<String>::new()
     );
 }
 
-/// Verifies: REQ-PERIPHERAL-19. Technique: partition. Oracle: specification.
-/// Equivalence partitioning of the words it is given; its usage, said, and exit status 2.
-#[test]
-fn words_it_does_not_take_are_refused_with_its_usage() {
-    for words in [&[][..], &["serve", "--seat"][..], &["close"][..]] {
-        let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-hotplug"))
-            .args(words)
-            .output()
-            .expect("the program runs");
-        assert_eq!(out.status.code(), Some(2), "{words:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stderr),
-            "<3>atomos-hotplug: it is run as `atomos-hotplug serve [--seat <seat>]` or `atomos-hotplug open`\n"
-        );
-    }
+/// The invocation `words` start the program with, as its tree reads them.
+fn invoked(words: &[&str]) -> Invocation {
+    atomos_testkit::command_line::started(&COMMAND_LINE, words)
+        .unwrap_or_else(|why| panic!("{why}"))
 }
 
 /// A test's announcements: a socket the test writes a byte to.
@@ -760,7 +753,7 @@ fn started_to_open_opens_every_gate_below_the_root() {
     let never = || -> Result<Told, kernel::Error> { panic!("nothing is listened to") };
     let mut journal = Vec::new();
     assert_eq!(
-        program::started(&["open"], &root, never, None, &mut journal),
+        program::started(&invoked(&["open"]), &root, never, None, &mut journal),
         0
     );
     assert_eq!(machine.switch("1-2", "1-2"), "1");
@@ -777,7 +770,7 @@ fn started_to_open_opens_every_gate_below_the_root() {
     std::fs::create_dir(&usbcore).expect("a directory");
     let mut journal = Vec::new();
     assert_eq!(
-        program::started(&["open"], &root, never, None, &mut journal),
+        program::started(&invoked(&["open"]), &root, never, None, &mut journal),
         1
     );
 }
@@ -787,7 +780,8 @@ fn started_to_open_opens_every_gate_below_the_root() {
 /// cannot be listened to end it with 1, said; listened to, it decides what
 /// the machine started with from the running kernel's tables, tells systemd
 /// it is up on the socket systemd named, and ends with 1 once they are no
-/// longer heard; words it does not take, 2.
+/// longer heard; an invocation of no command, which the tree never gives,
+/// the usage status.
 #[test]
 fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     let machine = Machine::new();
@@ -798,7 +792,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         Err(kernel::Error::Listen(atomos_syscall_process::Errno::ACCESS))
     };
     assert_eq!(
-        program::started(&["serve"], &root, refused, None, &mut journal),
+        program::started(&invoked(&["serve"]), &root, refused, None, &mut journal),
         1
     );
     let said = String::from_utf8_lossy(&journal);
@@ -809,7 +803,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         "{said}"
     );
     let mut journal = Vec::new();
-    let seated = ["serve", "--seat", "seat0"];
+    let seated = invoked(&["serve", "--seat", "seat0"]);
     assert_eq!(
         program::started(&seated, &root, refused, None, &mut journal),
         1
@@ -821,7 +815,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     let mut journal = Vec::new();
     let notify = systemd.to_str().expect("a path");
     let status = program::started(
-        &["serve"],
+        &invoked(&["serve"]),
         &root,
         || Ok(Told(told)),
         Some(notify),
@@ -838,9 +832,16 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     // What it started with decided: the keyboard configured, its interface
     // coming with the next round, which no announcement makes here.
     assert_eq!(machine.switch("1-1", "1-1"), "1", "{said}");
+    // An invocation of no command, which only a hand-made one is.
+    let no_command = Invocation {
+        path: vec![COMMAND_LINE.root],
+        given: Vec::new(),
+        operands: Vec::new(),
+        assigned: Vec::new(),
+    };
     let mut journal = Vec::new();
     assert_eq!(
-        program::started(&["close"], &root, refused, None, &mut journal),
+        program::started(&no_command, &root, refused, None, &mut journal),
         2
     );
 }

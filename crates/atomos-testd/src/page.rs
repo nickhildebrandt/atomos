@@ -13,6 +13,7 @@
 //! out and its client's TLS.
 
 use std::io::{Read, Write};
+use std::path::Path;
 
 use atomos_http::{Limits, Request, Unreceived};
 
@@ -170,24 +171,21 @@ pub(crate) fn answer(
         .and_then(|()| output.flush())
 }
 
-/// `serve-page <pages>`: one request socat hands on `input`, answered on
+/// `serve-page PAGES`: one request socat hands on `input`, answered on
 /// `output` with the page among the ones the file `pages` holds that it
 /// names, as [`answer`] answers it.
 ///
 /// # Errors
 ///
-/// Other arguments, a file of pages that does not read, or a request that
-/// could not be answered.
+/// A file of pages that does not read, or a request that could not be
+/// answered.
 pub(crate) fn serve_request(
-    arguments: &[String],
+    pages: &Path,
     input: impl Read,
     output: impl Write,
 ) -> Result<(), String> {
-    let [pages] = arguments else {
-        return Err("its one argument is the file of the world's pages".to_owned());
-    };
     let pages = std::fs::read_to_string(pages)
-        .map_err(|error| format!("{pages}: {}", atomos_error::said(&error)))
+        .map_err(|error| format!("{}: {}", pages.display(), atomos_error::said(&error)))
         .and_then(|text| stood(&text))?;
     answer(&pages, input, output).map_err(|error| atomos_error::said(&error))
 }
@@ -225,23 +223,19 @@ mod tests {
             .expect("a directory of the test's own");
         let pages = temporary.path().join("pages");
         std::fs::write(&pages, status().line()).expect("written");
-        let named = pages.display().to_string();
         let mut out = Vec::new();
         serve_request(
-            std::slice::from_ref(&named),
+            &pages,
             "GET /health?full=1 HTTP/1.1\r\nHost: status.example.net\r\n\r\n".as_bytes(),
             &mut out,
         )
         .expect("answered");
         assert!(String::from_utf8_lossy(&out).starts_with("HTTP/1.1 200 \r\n"));
-        assert!(serve_request(&[], &b""[..], Vec::new()).is_err());
-        assert!(serve_request(&[named.clone(), named], &b""[..], Vec::new()).is_err());
         std::fs::write(&pages, "name\tstatus.example.net\t-\n").expect("written");
-        let named = pages.display().to_string();
-        assert!(serve_request(std::slice::from_ref(&named), &b""[..], Vec::new()).is_err());
+        assert!(serve_request(&pages, &b""[..], Vec::new()).is_err());
         std::fs::remove_file(&pages).expect("removed");
         assert!(
-            serve_request(&[named], &b""[..], Vec::new()).is_err(),
+            serve_request(&pages, &b""[..], Vec::new()).is_err(),
             "no file"
         );
     }

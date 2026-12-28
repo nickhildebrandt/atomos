@@ -280,7 +280,7 @@ type Answered = (Ask, Result<Answer, crate::asking::Error>);
 
 /// A line for the journal, as every program of atomos says it.
 #[track_caller]
-pub fn say(
+fn say(
     journal: &mut dyn atomos_journal::Journal,
     priority: Priority,
     text: impl std::fmt::Display,

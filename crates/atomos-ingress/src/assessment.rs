@@ -36,15 +36,16 @@
 //! previous version shows the same of -- the ambiguous case research §2
 //! leaves to that version as an oracle (G1), not decided here.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::os::unix::fs::MetadataExt;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::Invocation;
 use atomos_error::said;
 use atomos_journal::Priority;
 
-use crate::program::{Asked, Context, Kernel, Unprotected, arrivals, say};
-use crate::xdp::{Attachment, Protection, ports, read};
+use crate::program::{Context, Kernel, Unprotected, arrivals, attachments, say, unrun};
+use crate::xdp::{Attachment, Protection, ports};
 
 /// The unit that assesses at boot what the program protects.
 pub const UNIT: &str = "atomos-ingress-assessment.service";
@@ -221,22 +222,20 @@ fn tables_of<K: Kernel>(kernel: &mut K) -> Tables {
         .map_err(|error| said(&error))
 }
 
-/// `assess <attachment>...`: each network assessed -- its Kea given
+/// `assess ATTACHMENT...`, as `invocation`, the tree's reading of the
+/// command line, names them: each network assessed -- its Kea given
 /// `patience` -- and said, through `kernel`, to `journal`: 0 where no
-/// network is a fault of the version, 1 where one is, 2 where it was asked
-/// wrongly.
+/// network is a fault of the version, 1 where one is, or where the units
+/// name one network twice, said; the usage status, said, where none is.
 pub fn run<K: Kernel>(
-    words: &[String],
+    invocation: &Invocation,
     context: &Context,
     (kernel, patience): (&mut K, Duration),
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
-    let attachments = match asked(words) {
+    let attachments = match attachments(invocation) {
         Ok(attachments) => attachments,
-        Err(why) => {
-            say(journal, Priority::Error, said(&why));
-            return 2;
-        }
+        Err(why) => return unrun(&why, journal),
     };
     let tables = tables_of(kernel);
     let mut found: Vec<(&Attachment, Assessed)> = attachments
@@ -311,23 +310,6 @@ pub fn run<K: Kernel>(
     1
 }
 
-/// The attachments `words` names: one or more, no network twice.
-fn asked(words: &[String]) -> Result<Vec<Attachment>, Asked> {
-    if words.is_empty() {
-        return Err(Asked::Usage);
-    }
-    let mut out: Vec<Attachment> = Vec::new();
-    let mut numbers = BTreeSet::new();
-    for word in words {
-        let attachment = read(word)?;
-        if !numbers.insert(attachment.number) {
-            return Err(Asked::Twice(word.clone()));
-        }
-        out.push(attachment);
-    }
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -335,7 +317,10 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
+    use atomos_arguments::Invocation;
+
     use super::{Assessed, Tables, assessed, kea_serves, missing, run, tables_of};
+    use crate::command_line::COMMAND_LINE;
     use crate::program::{Context, Kernel};
     use crate::xdp::{Mode, read};
 
@@ -452,11 +437,26 @@ mod tests {
         }
     }
 
-    fn ran(words: &[&str], context: &Context, kernel: &mut Stand) -> (u8, String) {
-        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+    /// `assess` with `attachments`, as its tree reads them: its status and
+    /// what it said.
+    fn ran(attachments: &[&str], context: &Context, kernel: &mut Stand) -> (u8, String) {
         let mut journal = Vec::new();
-        let code = run(&words, context, (kernel, Duration::ZERO), &mut journal);
+        let code = run(
+            &invoked(attachments),
+            context,
+            (kernel, Duration::ZERO),
+            &mut journal,
+        );
         (code, String::from_utf8(journal).expect("text"))
+    }
+
+    /// The invocation `assess` with `attachments` is, as its tree reads it.
+    fn invoked(attachments: &[&str]) -> Invocation {
+        let words: Vec<&str> = std::iter::once("assess")
+            .chain(attachments.iter().copied())
+            .collect();
+        atomos_testkit::command_line::started(&COMMAND_LINE, &words)
+            .unwrap_or_else(|why| panic!("{why}"))
     }
 
     #[test]
@@ -707,10 +707,9 @@ mod tests {
             )
             .expect("the socket");
         });
-        let words = vec!["1:lan=early,dhcp@192.168.10.0".to_owned()];
         let mut journal = Vec::new();
         let code = run(
-            &words,
+            &invoked(&["1:lan=early,dhcp@192.168.10.0"]),
             &context,
             (
                 &mut protecting(),
@@ -722,14 +721,39 @@ mod tests {
         assert_eq!(code, 0, "{}", String::from_utf8_lossy(&journal));
     }
 
+    /// Verifies: REQ-ARG-17. Technique: partition -- one network twice,
+    /// which the tree reads, and none, which only a hand-made invocation
+    /// is. Oracle: specification (the coordinator's ruling of 2026-12-27:
+    /// a network the units name twice is a failed run, said in one
+    /// sentence at error; none is the usage status).
     #[test]
     fn an_assessment_asked_wrongly_is_refused() {
         let root = tempfile::tempdir().expect("a directory");
         let context = machine(root.path());
-        for words in [&[][..], &["lan"], &["1:lan=early", "1:voice=early"]] {
-            let (code, _) = ran(words, &context, &mut protecting());
-            assert_eq!(code, 2, "{words:?}");
-        }
+        let (code, journal) = ran(
+            &["1:lan=early", "1:voice=early"],
+            &context,
+            &mut protecting(),
+        );
+        assert_eq!(code, 1);
+        assert_eq!(
+            journal,
+            "<3>atomos-ingress: the units of this build name the network 1 twice\n"
+        );
+        let none = Invocation {
+            path: vec![COMMAND_LINE.root, &crate::command_line::ASSESS],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        let mut journal = Vec::new();
+        let code = run(
+            &none,
+            &context,
+            (&mut protecting(), Duration::ZERO),
+            &mut journal,
+        );
+        assert_eq!(code, 2);
         // What a stand-in of the kernel refuses an assessment.
         let mut stand = Stand::default();
         assert!(stand.load(b"").is_err());

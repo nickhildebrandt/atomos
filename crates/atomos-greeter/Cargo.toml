@@ -38,6 +38,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The desktop's journal line, translations and one motion, as every program
 # of the atomos Desktop has them.
 atomos-desktop-kit = { workspace = true }
@@ -70,7 +73,8 @@ gtk = { workspace = true }
 [dev-dependencies]
 # The compositor the greeter runs on, a headless session of it on a thread
 # of the test's: the window told it is suspended and back, as greeter mode
-# serves it.
+# serves it; and the words it starts the greeter with, and the statuses
+# it ends with, held to the greeter's tree.
 atomos-compositor = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the window tests (decision 0104).

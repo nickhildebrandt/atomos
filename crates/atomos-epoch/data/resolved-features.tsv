@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	0ff98defd83e82b0
+inputs	1bde72478a2d94c1
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -227,6 +227,7 @@ workspace	atomos-tpm 0.1.0	-
 workspace	atomos-trial-generator 0.1.0	-
 workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
+workspace	atomos-unit-syntax 0.1.0	-
 workspace	atomos-update 0.1.0	-
 workspace	atomos-usb 0.1.0	-
 workspace	atomos-varlink 0.1.0	-
@@ -776,6 +777,7 @@ workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
+workspace-tests	atomos-unit-syntax 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
 workspace-tests	atomos-varlink 0.1.0	-
@@ -1028,7 +1030,6 @@ workspace-tests	simd-adler32 0.3.10	const-generics,default,std
 workspace-tests	siphasher 1.0.5	default,std
 workspace-tests	skrifa 0.50.0	agl,std,type1
 workspace-tests	slab 0.4.12	std
-workspace-tests	smallvec 1.16.7	-
 workspace-tests	smallvec 1.16.7	const_generics,const_new,union,write
 workspace-tests	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
@@ -1116,6 +1117,7 @@ atomos-cli	atomos-accounts 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-archive-decoder 0.1.0	-
 atomos-cli	atomos-archive-read 0.1.0	-
+atomos-cli	atomos-arguments 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
@@ -1199,6 +1201,7 @@ atomos-cli	atomos-time-record 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tui 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
+atomos-cli	atomos-unit-syntax 0.1.0	-
 atomos-cli	atomos-update 0.1.0	-
 atomos-cli	atomos-usb 0.1.0	-
 atomos-cli	atomos-varlink 0.1.0	-
@@ -1295,6 +1298,7 @@ atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-archive-decoder 0.1.0	-
 atomos-manual-build	atomos-archive-read 0.1.0	-
+atomos-manual-build	atomos-arguments 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
@@ -1389,6 +1393,7 @@ atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
+atomos-manual-build	atomos-unit-syntax 0.1.0	-
 atomos-manual-build	atomos-update 0.1.0	-
 atomos-manual-build	atomos-usb 0.1.0	-
 atomos-manual-build	atomos-varlink 0.1.0	-

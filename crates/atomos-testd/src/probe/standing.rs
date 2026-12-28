@@ -12,7 +12,7 @@ use std::time::Duration;
 use super::clock::Keeping;
 use super::lookup::{a_card, found_by_card, looked_up};
 use super::ssh::keys;
-use super::world::{Beyond, timekept, zone};
+use super::world::{Beyond, resolver, timekept};
 use super::{
     ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, port, run,
 };
@@ -174,19 +174,9 @@ impl Prober {
             "dev",
             "wire",
         ])?;
-        self.serving(
-            Service::Dns,
-            &[
-                "ip",
-                "netns",
-                "exec",
-                namespace,
-                &itself()?,
-                "serve-dns",
-                &own.to_string(),
-                &zone(),
-            ],
-        )?;
+        let resolver = resolver(namespace, &itself()?, own, None);
+        let resolver: Vec<&str> = resolver.iter().map(String::as_str).collect();
+        self.serving(Service::Dns, &resolver)?;
         self.own.insert(name.clone(), own);
         self.targets.insert(name, target);
         Ok(())
@@ -352,16 +342,7 @@ impl Prober {
                     ports.push(written.clone());
                 }
             }
-            let mut listener = vec![
-                "ip".to_owned(),
-                "netns".to_owned(),
-                "exec".to_owned(),
-                side.namespace.clone(),
-                itself()?,
-                "listen".to_owned(),
-                own.to_string(),
-            ];
-            listener.extend(ports);
+            let listener = listener(&side.namespace, &itself()?, own, ports);
             let listener: Vec<&str> = listener.iter().map(String::as_str).collect();
             self.running.push(start(&listener)?);
         }
@@ -410,6 +391,17 @@ fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), String> {
         }
     }
     out
+}
+
+/// What listens on `ports` at `own` in `namespace`: the daemon at
+/// `myself`, `listen`.
+fn listener(namespace: &str, myself: &str, own: Ipv4Addr, ports: Vec<String>) -> Vec<String> {
+    let mut argv: Vec<String> = ["ip", "netns", "exec", namespace, myself, "listen"]
+        .map(str::to_owned)
+        .to_vec();
+    argv.push(own.to_string());
+    argv.extend(ports);
+    argv
 }
 
 #[cfg(test)]
@@ -576,5 +568,19 @@ mod tests {
             "the first port each crossing names; nothing for one with no port, nor for a \
              route, nor for a crossing of more fields than its two networks and a port"
         );
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition (a listener on the
+    /// crossing's port and a forwarded one). Oracle: specification (the
+    /// daemon's tree reads it as `listen`, each port as a port).
+    #[test]
+    fn a_listener_is_started_as_the_daemon_s_tree_reads_it() {
+        let argv = super::listener(
+            "probe0",
+            "/testd",
+            std::net::Ipv4Addr::new(10, 30, 0, 1),
+            vec![super::CROSSING.to_owned(), "udp/5060".to_owned()],
+        );
+        assert_eq!(crate::program::tests::reached(&argv, "/testd"), ["listen"]);
     }
 }

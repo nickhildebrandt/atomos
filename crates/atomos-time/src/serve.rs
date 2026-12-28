@@ -354,22 +354,41 @@ impl Journal {
     }
 }
 
-/// The descriptors systemd handed the process, where `pid` (`LISTEN_PID`)
-/// is the process's own, `ours`, and `count` (`LISTEN_FDS`) names some --
-/// taken before the process opens any of its own.
+/// The descriptors systemd handed the process (`sd_listen_fds(3)`), where
+/// `LISTEN_PID` is the process's own and `LISTEN_FDS` names some -- taken
+/// by the one reader of what a process inherits,
+/// `atomos_syscall::io::take_inherited`, before the process opens any of its
+/// own.
+///
+/// This is the one place atomos-time reads systemd's activation: no entry
+/// point of the program reads a `LISTEN_*` variable. The fold onto the S
+/// line replaces this body with S's, where `take_inherited` reads them.
 ///
 /// # Errors
 ///
 /// [`Error::Unhanded`] where nothing was handed to this process, and
 /// [`Error::Untaken`] where what was could not be taken.
-pub fn handed(pid: Option<&str>, count: Option<&str>, ours: u32) -> Result<Vec<OwnedFd>, Error> {
-    let count: usize = pid
-        .filter(|pid| *pid == ours.to_string())
+pub fn handed() -> Result<Vec<OwnedFd>, Error> {
+    let count = counted(
+        std::env::var("LISTEN_PID").ok().as_deref(),
+        std::env::var("LISTEN_FDS").ok().as_deref(),
+        std::process::id(),
+    )?;
+    atomos_syscall::io::take_inherited(count).map_err(Error::Untaken)
+}
+
+/// The count of descriptors handed to the process `ours`, where `pid`
+/// (`LISTEN_PID`) is it and `count` (`LISTEN_FDS`) names some.
+///
+/// # Errors
+///
+/// [`Error::Unhanded`] where nothing was handed to `ours`.
+fn counted(pid: Option<&str>, count: Option<&str>, ours: u32) -> Result<usize, Error> {
+    pid.filter(|pid| *pid == ours.to_string())
         .and(count)
         .and_then(|count| count.parse().ok())
         .filter(|count| *count > 0)
-        .ok_or(Error::Unhanded)?;
-    atomos_syscall::io::take_inherited(count).map_err(Error::Untaken)
+        .ok_or(Error::Unhanded)
 }
 
 /// The sockets `handed` holds, each told by its own type and family --
@@ -1099,7 +1118,7 @@ mod tests {
     use super::{
         Accepted, Accepting, CERTIFICATE, CONNECTIONS, Crowded, Ended, Error, Exchanges, Journal,
         KEY, Kind, MAXDIST, NANOSECONDS, PER_PEER, ROTATION_RETRY, Recorded, Refused, SAID_EVERY,
-        Slot, answer_of, asked, credentialed, duration, handed, listening, local, ntp, precision,
+        Slot, answer_of, asked, counted, credentialed, duration, listening, local, ntp, precision,
         precision_of, sorted, told, turned,
     };
 
@@ -1324,6 +1343,9 @@ mod tests {
         ));
     }
 
+    /// Verifies: M5.7. Technique: partition -- no `LISTEN_PID`,
+    /// another process's, no `LISTEN_FDS`, a word, nought, and one handed.
+    /// Oracle: specification (`sd_listen_fds(3)`).
     #[test]
     fn only_what_systemd_handed_this_process_is_taken() {
         for (pid, count) in [
@@ -1333,8 +1355,9 @@ mod tests {
             (Some("7"), Some("one")),
             (Some("7"), Some("0")),
         ] {
-            assert!(matches!(handed(pid, count, 7), Err(Error::Unhanded)));
+            assert!(matches!(counted(pid, count, 7), Err(Error::Unhanded)));
         }
+        assert!(matches!(counted(Some("7"), Some("2"), 7), Ok(2)));
     }
 
     #[test]

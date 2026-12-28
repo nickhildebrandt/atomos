@@ -47,7 +47,6 @@ pub mod variables;
 pub mod wifi;
 
 use std::io::Write as _;
-use std::str::FromStr;
 
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -148,15 +147,6 @@ impl Topic {
         }
     }
 
-    /// Every topic's word, the last after an "or": what a command line
-    /// that names none, or another, is told it may name.
-    #[must_use]
-    pub fn listed() -> String {
-        let [rest @ .., last] = Self::ALL;
-        let rest: Vec<&str> = rest.iter().map(|topic| topic.word()).collect();
-        format!("{} or {}", rest.join(", "), last.word())
-    }
-
     /// The claim's word in its record: `capture-<topic>`.
     #[must_use]
     pub fn claim(self) -> String {
@@ -167,22 +157,6 @@ impl Topic {
     #[must_use]
     pub fn archive(self) -> String {
         format!("{DIRECTORY}/capture-{}.tar", self.word())
-    }
-}
-
-/// A word that names no topic.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no capture is called {0:?} ({listed})", listed = Topic::listed())]
-pub struct Unknown(String);
-
-impl FromStr for Topic {
-    type Err = Unknown;
-
-    fn from_str(word: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|topic| topic.word() == word)
-            .ok_or_else(|| Unknown(word.to_owned()))
     }
 }
 
@@ -745,20 +719,10 @@ mod tests {
                 "kdf"
             ]
         );
-        for topic in Topic::ALL {
-            assert_eq!(topic.word().parse::<Topic>(), Ok(topic));
-        }
         assert_eq!(Topic::Power.claim(), "capture-power");
         assert_eq!(
             Topic::Power.archive(),
             "/run/atomos-hardware-harness/capture-power.tar"
-        );
-        assert_eq!(
-            "weather".parse::<Topic>().map_err(|error| error.to_string()),
-            Err(
-                "no capture is called \"weather\" (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
-                    .to_owned()
-            )
         );
     }
 

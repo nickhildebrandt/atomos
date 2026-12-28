@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `confinement <landlock or seccomp>`: whether the running kernel lays,
+//! `confinement LAYER`, `landlock` or `seccomp`: whether the running kernel lays,
 //! for a process without privileges, the two layers a helper of the
 //! desktop's confines itself with (decision 0139) -- what the claims
 //! `hardening:confinement/landlock` and `hardening:confinement/seccomp` run,
@@ -19,18 +19,11 @@ use atomos_syscall::landlock::landlock_abi_version;
 use atomos_syscall::seccomp::{Action, Instruction, seccomp_set_mode_filter};
 use atomos_syscall::thread::{CapabilitySets, capabilities, set_no_new_privs};
 use atomos_syscall_process::Errno;
-
-/// The layer whose claim asks for the kernel's Landlock ABI.
-pub(crate) const LANDLOCK: &str = "landlock";
-
-/// The layer whose claim installs a seccomp filter.
-pub(crate) const SECCOMP: &str = "seccomp";
+use atomos_testd::values::Layer;
 
 /// What kept a layer from being laid.
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    #[error("confinement <{LANDLOCK} or {SECCOMP}>")]
-    Usage,
     #[error("the kernel speaks no Landlock")]
     Unspoken(#[source] Errno),
     #[error("the kernel speaks Landlock ABI {0}, and a helper needs {LANDLOCK_ABI}")]
@@ -50,22 +43,21 @@ enum Error {
     Unwritten(#[source] std::io::Error),
 }
 
-/// `confinement <layer>`, run: what the kernel answered, on standard
+/// `confinement LAYER`, run: what the kernel answered, on standard
 /// output, or why the layer could not be laid, on standard error.
 #[expect(
     clippy::disallowed_methods,
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn asked(arguments: &[String]) -> Result<(), String> {
-    laid(arguments, std::io::stdout().lock()).map_err(|error| atomos_error::said(&error))
+pub(crate) fn asked(layer: Layer) -> Result<(), String> {
+    laid(layer, std::io::stdout().lock()).map_err(|error| atomos_error::said(&error))
 }
 
 /// [`asked`], what was found written to `out`.
-fn laid(arguments: &[String], mut out: impl std::io::Write) -> Result<(), Error> {
-    let found = match arguments {
-        [layer] if layer == LANDLOCK => spoken(landlock_abi_version())?,
-        [layer] if layer == SECCOMP => installed(capabilities())?,
-        _ => return Err(Error::Usage),
+fn laid(layer: Layer, mut out: impl std::io::Write) -> Result<(), Error> {
+    let found = match layer {
+        Layer::Landlock => spoken(landlock_abi_version())?,
+        Layer::Seccomp => installed(capabilities())?,
     };
     writeln!(out, "{found}").map_err(Error::Unwritten)
 }
@@ -102,11 +94,7 @@ mod tests {
     use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
     use atomos_syscall_process::Errno;
 
-    use super::{Error, LANDLOCK, SECCOMP};
-
-    fn arguments(words: &[&str]) -> Vec<String> {
-        words.iter().map(|word| (*word).to_owned()).collect()
-    }
+    use super::{Error, Layer};
 
     #[test]
     fn a_kernel_is_held_to_the_landlock_abi_a_helper_needs() {
@@ -129,13 +117,13 @@ mod tests {
     fn this_kernel_speaks_the_landlock_a_helper_needs_and_says_so() {
         // Linux 6.12, which every host of the project's and the image run.
         let mut out = Vec::new();
-        super::laid(&arguments(&[LANDLOCK]), &mut out).expect("the ABI a helper needs");
+        super::laid(Layer::Landlock, &mut out).expect("the ABI a helper needs");
         let said = String::from_utf8(out).expect("text");
         assert!(
             said.starts_with("the kernel speaks Landlock ABI ") && said.ends_with('\n'),
             "{said}"
         );
-        assert_eq!(super::asked(&arguments(&[LANDLOCK])), Ok(()));
+        assert_eq!(super::asked(Layer::Landlock), Ok(()));
     }
 
     #[test]
@@ -195,7 +183,7 @@ mod tests {
         let unprivileged = (held.effective | held.permitted).is_empty();
         let came = std::thread::spawn(|| {
             let mut out = Vec::new();
-            (super::laid(&arguments(&[SECCOMP]), &mut out), out)
+            (super::laid(Layer::Seccomp, &mut out), out)
         })
         .join()
         .expect("the thread");
@@ -216,20 +204,6 @@ mod tests {
     }
 
     #[test]
-    fn a_layer_nobody_names_is_said_how_it_is_asked_for() {
-        for words in [&[][..], &["landlock", "seccomp"], &["apparmor"]] {
-            assert!(matches!(
-                super::laid(&arguments(words), Vec::new()),
-                Err(Error::Usage)
-            ));
-        }
-        assert_eq!(
-            super::asked(&arguments(&["apparmor"])),
-            Err("confinement <landlock or seccomp>".to_owned())
-        );
-    }
-
-    #[test]
     fn what_was_found_and_could_not_be_written_is_said() {
         /// A standard output that takes nothing.
         struct Closed;
@@ -242,7 +216,7 @@ mod tests {
             }
         }
         assert!(matches!(
-            super::laid(&arguments(&[LANDLOCK]), Closed),
+            super::laid(Layer::Landlock, Closed),
             Err(Error::Unwritten(_))
         ));
     }
@@ -251,7 +225,6 @@ mod tests {
     fn each_failure_is_said_as_what_could_not_be_done() {
         let said = |error: &Error| atomos_error::said(error);
         for (error, text) in [
-            (Error::Usage, "confinement <landlock or seccomp>"),
             (
                 Error::Unspoken(Errno::OPNOTSUPP),
                 "the kernel speaks no Landlock",

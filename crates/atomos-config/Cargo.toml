@@ -142,14 +142,24 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The tests' projects, every choice they leave out written as recommended.
 atomos-config = { features = ["recommended"], workspace = true }
+# The pools' checker's tree, by which a test reads the words the claim of a
+# pool's disks asks it with, as the import asks them.
+atomos-pools = { workspace = true }
 # The language a test's project recovery key is written in, as the vault
 # makes one by the recovery engine (decision 0060, amended 2026-12-24).
 atomos-recovery = { workspace = true }
+# The test daemon's command line's tree, which the words a claim's script
+# starts the daemon with are read by, as the daemon reads them
+# (D-20261223-0659-4).
+atomos-testd = { workspace = true }
 # The stand-ins a claim's script runs, written so that starting one is never
 # refused as busy (§5d rule 36); and whether the run compares with its
 # golden files or blesses them, the one reading of `ATOMOS_BLESS` (§5d rule
 # 32).
 atomos-testkit = { workspace = true }
+# The time service's tree, by which a test reads the words the boot's wait
+# and the claims' status ask it with.
+atomos-time = { workspace = true }
 indoc = { workspace = true }
 # The derivation's string literals, read as its tokens
 # (tests/schema_fields.rs).

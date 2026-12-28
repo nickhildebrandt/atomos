@@ -10,7 +10,7 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
-use super::{PATIENCE, Prober, itself};
+use super::{PATIENCE, Prober, again, itself};
 use crate::answer::{Answer, Ran, output_within};
 
 /// A TLS server an audit names, as `tls` writes one: its name, its port --
@@ -162,18 +162,12 @@ fn after_a_pause<T>(value: T, pause: Duration) -> T {
 /// [`AUDIT_REFILL`], so that the client's next claim on port 22 finds the
 /// connection the audit took given back.
 fn ssh_found(namespace: &str, address: Ipv4Addr) -> Result<Option<String>, String> {
-    let program = itself()?;
-    let address = address.to_string();
-    let argv = [
-        "ip",
-        "netns",
-        "exec",
+    let argv = again(
         namespace,
-        &program,
-        "audit-ssh",
-        &address,
-        "22",
-    ];
+        &itself()?,
+        ("audit-ssh", &[&address.to_string(), "22"]),
+    );
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
     let ran = after_a_pause(output_within(&argv, PATIENCE), AUDIT_REFILL)?;
     checked_run(&ran, SSH_AUDITOR).map(|found| (!found.is_empty()).then(|| found.join("; ")))
 }
@@ -211,22 +205,14 @@ fn tls_found(
     root: Option<&Path>,
     how: &str,
 ) -> Result<Vec<String>, String> {
-    let program = itself()?;
     let (address, port) = (address.to_string(), port.to_string());
     let root = root.map_or_else(|| "-".to_owned(), |root| root.display().to_string());
-    let argv = [
-        "ip",
-        "netns",
-        "exec",
+    let argv = again(
         namespace,
-        &program,
-        "audit-tls",
-        &address,
-        &port,
-        name,
-        &root,
-        how,
-    ];
+        &itself()?,
+        ("audit-tls", &[&address, &port, name, &root, how]),
+    );
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
     let ran = output_within(&argv, AUDITING)?;
     checked_run(&ran, TLS_CHECKER)
 }
@@ -444,5 +430,23 @@ mod tests {
             why.starts_with("ls: ") && why.contains("/atomos-nowhere"),
             "{why}"
         );
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition (each auditor, a root
+    /// trusted and none). Oracle: specification (the daemon's tree reads
+    /// each as the auditor meant).
+    #[test]
+    fn each_auditor_is_started_as_the_daemon_s_tree_reads_it() {
+        for (command, words) in [
+            ("audit-ssh", &["10.0.0.1", "22"][..]),
+            ("audit-tls", &["10.0.0.1", "443", "site.test", "-", "page"]),
+            (
+                "audit-tls",
+                &["10.0.0.1", "4460", "time.test", "/r.pem", "nts"],
+            ),
+        ] {
+            let argv = crate::probe::again("probe0", "/testd", (command, words));
+            assert_eq!(crate::program::tests::reached(&argv, "/testd"), [command]);
+        }
     }
 }

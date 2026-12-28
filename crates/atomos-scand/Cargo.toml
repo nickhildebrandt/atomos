@@ -32,6 +32,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # A scanner's key, judged by its fingerprint; and the hash an id is made of
 # where a device names no UUID.
 atomos-cryptography = { workspace = true }

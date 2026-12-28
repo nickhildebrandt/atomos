@@ -738,66 +738,10 @@ mod tests {
     }
 
     /// The command lines of `directive` in `text`, each its prefixes and the
-    /// words the program receives.
+    /// words the program receives, as systemd.service(5) reads them.
     fn commands(text: &str, directive: &str) -> Vec<(String, Vec<String>)> {
-        values(text, directive)
-            .into_iter()
-            .map(command_line)
-            .collect()
-    }
-
-    /// A command line as systemd.service(5) reads one: its prefixes (`-`,
-    /// `+`, `@`, `:`, `!`), then words split on spaces, a word in double or
-    /// single quotes taken whole, C escapes resolved, and `%%` and `$$` read
-    /// as one character each. A lone `%` or `$` -- a specifier or a variable
-    /// systemd would replace -- is no word written as it is meant, and fails.
-    fn command_line(line: &str) -> (String, Vec<String>) {
-        let rest = line.trim_start_matches(['-', '+', '@', ':', '!']);
-        let prefix = line[..line.len() - rest.len()].to_owned();
-        let mut chars = rest.chars().peekable();
-        let mut words = Vec::new();
-        loop {
-            while chars.next_if_eq(&' ').is_some() {}
-            let Some(first) = chars.peek().copied() else {
-                break;
-            };
-            let quote = matches!(first, '"' | '\'').then(|| {
-                chars.next();
-                first
-            });
-            let mut word = String::new();
-            loop {
-                match (chars.next(), quote) {
-                    (None | Some(' '), None) => break,
-                    (None, Some(_)) => panic!("a quote left open: {line}"),
-                    (Some(c), Some(open)) if c == open => {
-                        assert!(
-                            chars.peek().is_none_or(|next| *next == ' '),
-                            "a word goes on past its quote: {line}"
-                        );
-                        break;
-                    }
-                    (Some('\\'), _) => word.push(unescaped(chars.next(), line)),
-                    (Some(c @ ('$' | '%')), _) => {
-                        assert_eq!(chars.next(), Some(c), "a lone {c} systemd replaces: {line}");
-                        word.push(c);
-                    }
-                    (Some(c), _) => word.push(c),
-                }
-            }
-            words.push(word);
-        }
-        (prefix, words)
-    }
-
-    /// The character a C escape of systemd.service(5)'s names.
-    fn unescaped(escaped: Option<char>, line: &str) -> char {
-        match escaped {
-            Some(c @ ('\\' | '"' | '\'' | ';')) => c,
-            Some('n') => '\n',
-            Some('t') => '\t',
-            other => panic!("an escape this reader does not resolve, {other:?}: {line}"),
-        }
+        atomos_testkit::command_line::unit_commands(text, directive)
+            .unwrap_or_else(|why| panic!("{why}"))
     }
 
     /// The words of a command, owned.
@@ -2049,29 +1993,24 @@ mod tests {
             .collect()
     }
 
-    /// Whether `words` start the program in `mode`: each word its own, or
-    /// any where the mode names one its starter gives (`<slot>`).
-    fn in_mode(words: &[String], mode: &atomos_update::program::Mode) -> bool {
-        words.len() == mode.words().len()
-            && words
-                .iter()
-                .zip(mode.words())
-                .all(|(word, named)| named.starts_with('<') || word == named)
-    }
-
-    /// Requirement: decisions 0067, 0078, 0097, 0098 and 0099 -- every way
-    /// `atomos-update` is started is a mode it has, and every mode it has is
-    /// started by a unit or a rule the step writes, or is a person's: no
+    /// Verifies: REQ-ARG-17. Technique: the closure of two sets over every
+    /// file the step writes -- its units, the scripts inside them and its
+    /// udev rule -- on a machine pushed to and one taken by stick alone, and
+    /// the units of the telemetry module's providers that start it. Oracle:
+    /// specification (the program's tree,
+    /// `atomos_update::command_line::COMMAND_LINE`, the mode it reads the
+    /// words as, and who it says starts each,
+    /// `atomos_update::command_line::Mode::starter` -- a udev rule
+    /// (`*.rules`) or a unit, as the file that starts it is one).
+    ///
+    /// Decisions 0067, 0078, 0097, 0098 and 0099: every way `atomos-update`
+    /// is started is read by its tree as a mode it has, and every mode it has
+    /// is started by a unit or a rule the step writes, or is a person's: no
     /// mode is left that nothing starts, and no unit starts one the program
-    /// does not have. Technique: the closure of the two sets over every file
-    /// the step writes, on a machine pushed to and one taken by stick alone,
-    /// and the units of the telemetry module's providers that start it.
-    /// Oracle: the program's own list of its modes, by which it dispatches
-    /// (`atomos_update::program::MODES`), and who it says starts each -- a
-    /// udev rule (`*.rules`) or a unit, as the file that starts it is one.
+    /// does not have.
     #[test]
     fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_else() {
-        use atomos_update::program::{MODES, Starter};
+        use atomos_update::command_line::{COMMAND_LINE, Mode, Starter, mode};
         let mut started: Vec<(String, Vec<String>)> = Vec::new();
         for pushed in [true, false] {
             let rootfs = written(true, pushed);
@@ -2113,25 +2052,25 @@ mod tests {
                 Starter::Unit
             }
         };
+        let mut reached: Vec<Mode> = Vec::new();
         for (path, words) in &started {
-            assert!(
-                MODES
-                    .iter()
-                    .any(|mode| mode.starter() == starting(path) && in_mode(words, mode)),
-                "/{path} starts the program as {words:?}, which is no mode of its {:?}",
-                starting(path)
-            );
-        }
-        for mode in MODES {
-            let by_us = started
-                .iter()
-                .any(|(path, words)| starting(path) == mode.starter() && in_mode(words, mode));
+            let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, words)
+                .unwrap_or_else(|why| panic!("/{path}: {why}"));
+            let reading = mode(&invocation)
+                .unwrap_or_else(|| panic!("/{path} starts the program as {words:?}, no mode"));
             assert_eq!(
-                by_us,
-                mode.starter() != Starter::Person,
-                "{:?}, started by {:?}",
-                mode.words(),
-                mode.starter()
+                reading.starter(),
+                starting(path),
+                "/{path} starts the program as {words:?}, {reading:?}"
+            );
+            reached.push(reading);
+        }
+        for each in Mode::ALL {
+            assert_eq!(
+                reached.contains(&each),
+                each.starter() != Starter::Person,
+                "{each:?}, started by {:?}",
+                each.starter()
             );
         }
     }

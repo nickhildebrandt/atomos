@@ -34,9 +34,13 @@
 //! loader writes the thresholds into its one batch by the same functions),
 //! and neither owns the other. It depends on nothing of this project but
 //! the memory's share and the program's own needs: the kernel's count of
-//! the memory, what it says to `--version`, and how it says why not.
+//! the memory, its command line's tree ([`command_line`]), by which it
+//! answers `--help` and `--version` and refuses any other word, and how it
+//! says why not.
 
 #![forbid(unsafe_code)]
+
+pub mod command_line;
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -276,13 +280,10 @@ pub fn sized(places: &Places, memory: u64) -> Result<Sized, Unsized> {
     Ok(Sized { table, thresholds })
 }
 
-/// Why the program sized nothing: it was asked something, the kernel did
-/// not say the memory, or the table was not sized.
+/// Why the program sized nothing: the kernel did not say the memory, or
+/// the table was not sized.
 #[derive(Debug, thiserror::Error)]
 pub enum Unasked {
-    /// It was given arguments, and takes none.
-    #[error("it takes no arguments, and was given {0:?}")]
-    Argued(Vec<String>),
     /// The kernel did not say how much memory the machine has.
     #[error("the memory is not known")]
     Memory(#[source] atomos_syscall_process::Errno),
@@ -291,23 +292,19 @@ pub enum Unasked {
     Unsized(#[from] Unsized),
 }
 
-/// What the program does asked `arguments`: none, the table sized at
-/// `places` for the `memory` the machine has -- on a machine, what
-/// `sysinfo(2)` says, as the unit's `ProcSubset=pid` shows it no
-/// `/proc/meminfo` ([`atomos_syscall::system::total_memory`]); any,
-/// nothing.
+/// What the program does once its command line asked nothing
+/// ([`command_line`]): the table sized at `places` for the `memory` the
+/// machine has -- on a machine, what `sysinfo(2)` says, as the unit's
+/// `ProcSubset=pid` shows it no `/proc/meminfo`
+/// ([`atomos_syscall::system::total_memory`]).
 ///
 /// # Errors
 ///
-/// [`Unasked`]: an argument, the memory not known, or [`Unsized`].
+/// [`Unasked`]: the memory not known, or [`Unsized`].
 pub fn asked(
-    arguments: &[String],
     places: &Places,
     memory: fn() -> Result<u64, atomos_syscall_process::Errno>,
 ) -> Result<Sized, Unasked> {
-    if !arguments.is_empty() {
-        return Err(Unasked::Argued(arguments.to_vec()));
-    }
     Ok(sized(places, memory().map_err(Unasked::Memory)?)?)
 }
 
@@ -567,6 +564,10 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-55. Technique: partition -- the table sized
+    /// with thresholds and without, and the memory unknown. Oracle:
+    /// specification (the line on standard output and 0, or why not at the
+    /// journal's error level and 1, the least table kept).
     #[test]
     fn the_program_says_the_table_or_why_it_keeps_the_least() {
         let four = table(share("6"), 4 * GIB);
@@ -591,24 +592,22 @@ mod tests {
             .0
             .ends_with("bytes of memory\n")
         );
-        assert_eq!(
-            told(&Err(Unasked::Argued(vec!["now".to_owned()]))),
-            (
-                String::new(),
+        let unknown = told(&Err(Unasked::Memory(atomos_syscall_process::Errno::RANGE)));
+        assert_eq!((unknown.0.as_str(), unknown.2), ("", 1));
+        assert!(
+            unknown.1.starts_with(
                 "<3>atomos-connection-table: the connection table keeps the least size, 131072 \
-                 entries, as it takes no arguments, and was given [\"now\"]\n"
-                    .to_owned(),
-                1
-            )
+                 entries, as the memory is not known: "
+            ),
+            "{unknown:?}"
         );
     }
 
-    /// Requirement: the program sizes the table only asked nothing, of the
-    /// memory the kernel counts. Technique: equivalence partitioning --
-    /// no argument, an argument, memory unknown. Oracle: `sysinfo(2)` read
-    /// the same way, and the files written.
+    /// Verifies: REQ-FIREWALL-55. Technique: partition -- the memory
+    /// counted, the memory unknown, the share unread. Oracle: specification
+    /// (`sysinfo(2)` read the same way, and the files written).
     #[test]
-    fn asked_nothing_it_sizes_the_table_of_the_memory_and_asked_anything_it_says_why_not() {
+    fn it_sizes_the_table_of_the_memory_and_says_why_not_where_it_cannot() {
         let directory = tempfile::tempdir().expect("a directory");
         let places = Places {
             share: directory.path().join("share"),
@@ -620,7 +619,7 @@ mod tests {
         let memory = atomos_syscall::system::total_memory;
         let machine = memory().expect("the kernel counts the memory");
         assert!(machine > 0);
-        let done = asked(&[], &places, memory).expect("sized");
+        let done = asked(&places, memory).expect("sized");
         assert_eq!(done.table.memory, machine);
         assert_eq!(done.table.share, 6);
         assert!(!done.thresholds);
@@ -629,19 +628,13 @@ mod tests {
             done.table.settings()
         );
         let said = |asked: Result<Sized, Unasked>| atomos_error::said(&asked.expect_err("none"));
-        assert_eq!(
-            said(asked(&["now".to_owned()], &places, memory)),
-            "it takes no arguments, and was given [\"now\"]"
-        );
         assert!(
-            said(asked(&[], &places, || Err(
-                atomos_syscall_process::Errno::RANGE
-            )))
-            .starts_with("the memory is not known: "),
+            said(asked(&places, || Err(atomos_syscall_process::Errno::RANGE)))
+                .starts_with("the memory is not known: "),
         );
         std::fs::remove_file(&places.share).expect("removed");
         assert!(
-            said(asked(&[], &places, memory))
+            said(asked(&places, memory))
                 .starts_with(&format!("{} could not be read: ", places.share.display()))
         );
     }

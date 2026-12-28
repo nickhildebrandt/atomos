@@ -1145,7 +1145,7 @@ fn flagged(flag: &str, properties: &[(&str, &str)]) -> String {
 fn create(declared: &Declared<'_>) -> String {
     let pool = declared.name;
     format!(
-        "said=$({CHECKER} {pool} {disks} {layout} {carried}) || exit 1; \
+        "said=$({CHECKER} create {pool} {disks} {layout} {carried}) || exit 1; \
          case \"$said\" in \
            'recorded '*|'made '*) exit 0 ;; \
            'create '*) ;; \
@@ -1155,7 +1155,7 @@ fn create(declared: &Declared<'_>) -> String {
          if ! {ZPOOL} create {pool_properties} {root_properties} {pool} ${{said#create }}; then \
            echo \"<3>the pool {pool} is not created: nothing kept on it is mounted\"; exit 1; \
          fi; \
-         guid=$({ZPOOL} get -H -o value guid {pool}) && {CHECKER} {pool} {disks} {layout} {carried} \"$guid\" >/dev/null || \
+         guid=$({ZPOOL} get -H -o value guid {pool}) && {CHECKER} created {pool} {disks} {layout} {carried} \"$guid\" >/dev/null || \
          {{ {ZPOOL} export {pool}; \
            echo \"<3>the pool {pool} is created, and let go: its GUID is not kept, which the \
          next start keeps\"; exit 1; }}",
@@ -1239,7 +1239,7 @@ fn import((pool, external): (&str, bool), plain: &[String]) -> String {
         .collect();
     format!(
         "pool={pool}; \
-         said=$({CHECKER} \"$pool\" {carried}) || exit 1; said=${{said#recorded }}; \
+         said=$({CHECKER} import \"$pool\" {carried}) || exit 1; said=${{said#recorded }}; \
          guid=${{said%% *}}; \
          if {ZPOOL} list -H -o name \"$pool\" >/dev/null 2>&1; then \
            if [ \"$({ZPOOL} get -H -o value guid \"$pool\")\" != \"$guid\" ]; then \
@@ -1249,7 +1249,7 @@ fn import((pool, external): (&str, bool), plain: &[String]) -> String {
          else \
          waited=0; seen=; \
          while :; do \
-           said=$({CHECKER} \"$pool\" {carried}) || exit 1; said=${{said#recorded }}; \
+           said=$({CHECKER} import \"$pool\" {carried}) || exit 1; said=${{said#recorded }}; \
            from=; for device in ${{said#\"$guid\"}}; do from=\"$from -d $device\"; done; \
            listed=; [ -z \"$from\" ] || listed=$({ZPOOL} import $from 2>/dev/null); \
            state=$(printf '%s\\n' \"$listed\" | sed -n \"/^ *pool: $pool\\$/{{n;/^ *id: $guid\\$/{{n;s/^ *state: //p;}};}}\"); \
@@ -1708,6 +1708,80 @@ mod tests {
         );
     }
 
+    /// Every command line of `atomos-pools` in `script`, a unit's script:
+    /// the words after the program's path up to the first that ends them --
+    /// a `)`, a redirection or `||` --, the shell's `"$pool"` and `"$guid"`
+    /// read as the pool `pool` and the GUID 17 they stand for.
+    fn checked_in(script: &str, pool: &str) -> Vec<Vec<String>> {
+        let script = script.replace("\"$pool\"", pool).replace("\"$guid\"", "17");
+        script
+            .match_indices(super::CHECKER)
+            .map(|(at, _)| {
+                script[at + super::CHECKER.len()..]
+                    .split_whitespace()
+                    .map(|word| word.trim_end_matches(')'))
+                    .take_while(|word| !word.is_empty() && !word.starts_with(['>', '|']))
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- the creating unit's
+    /// two calls of a mirrored pool and a single external one, and the
+    /// import's two of an internal and an external pool. Oracle:
+    /// specification (the pools' checker's tree,
+    /// `atomos_pools::command_line::COMMAND_LINE`, reads each as the
+    /// command it means, of that pool). The scripts are `sh -c` lines,
+    /// existing makeshift (decision 0054's units): their calls are read
+    /// here, where they are built.
+    #[test]
+    fn every_call_of_the_pools_checker_in_the_pools_scripts_is_read_by_its_tree() {
+        use atomos_pools::command_line::{COMMAND_LINE, CREATE, CREATED, IMPORT};
+        let read = |words: &[String]| {
+            atomos_testkit::command_line::started(&COMMAND_LINE, words)
+                .unwrap_or_else(|why| panic!("{why}"))
+        };
+        for (mirrored, external) in [(true, false), (false, true)] {
+            let script = super::create(&super::Declared {
+                name: "data",
+                encrypted: false,
+                disks: "2",
+                mirrored,
+                external,
+            });
+            let calls = checked_in(&script, "data");
+            assert_eq!(calls.len(), 2, "{script}");
+            let (asked, created) = (read(&calls[0]), read(&calls[1]));
+            assert!(
+                std::ptr::eq(asked.command(), &raw const CREATE),
+                "{calls:?}"
+            );
+            assert!(
+                std::ptr::eq(created.command(), &raw const CREATED),
+                "{calls:?}"
+            );
+            assert_eq!(asked.operands, created.operands[..4], "{calls:?}");
+            assert_eq!(created.operands[4], "17", "{calls:?}");
+        }
+        for external in [false, true] {
+            let script = super::import(("data", external), &[]);
+            let calls = checked_in(&script, "data");
+            assert_eq!(calls.len(), 2, "{script}");
+            for call in &calls {
+                let invocation = read(call);
+                assert!(
+                    std::ptr::eq(invocation.command(), &raw const IMPORT),
+                    "{calls:?}"
+                );
+                assert_eq!(
+                    invocation.operands,
+                    ["data", if external { "external" } else { "internal" }]
+                );
+            }
+        }
+    }
+
     /// How a unit's script calls the stand-in program at `path`: by it.
     fn by(path: &Path) -> String {
         path.display().to_string()
@@ -2158,18 +2232,18 @@ case \"${0##*/} $*\" in
     rm -f \"$S/labels\"; : > \"$S/pool\"; : > \"$S/imported\"; echo \"$*\" > \"$S/created\"
     echo 4242 > \"$S/guid\"
     changed || exit 137 ;;
-  'atomos-pools data internal')
+  'atomos-pools import data internal')
     [ -e \"$S/record\" ] || { echo '<3>never created' >&2; exit 1; }
     echo \"recorded $(cat \"$S/record\") /dev/vda2\" ;;
-  'atomos-pools data 1 single internal')
+  'atomos-pools create data 1 single internal')
     if [ -e \"$S/record\" ]; then echo \"recorded $(cat \"$S/record\")\"; exit 0; fi
     if [ -e \"$S/pool\" ]; then
       changed || exit 137; cp \"$S/guid\" \"$S/record\"; echo \"made $(cat \"$S/guid\")\"; exit 0
     fi
     if [ -e \"$S/labels\" ]; then changed || exit 137; rm \"$S/labels\"; fi
     echo 'create /dev/vda2' ;;
-  'atomos-pools data 1 single internal '*)
-    changed || exit 137; echo \"$5\" > \"$S/record\"; echo \"recorded $5\" ;;
+  'atomos-pools created data 1 single internal '*)
+    changed || exit 137; echo \"$6\" > \"$S/record\"; echo \"recorded $6\" ;;
   'zfs set '*)
     changed || exit 137
     shift; target=$(last \"$@\"); for one; do [ \"$one\" = \"$target\" ] || \
@@ -2500,7 +2574,7 @@ esac
         let checker = at.join("atomos-pools");
         atomos_testkit::executable::write(
             &checker,
-            "#!/bin/sh\ncase $# in 4) echo 'create /dev/vda2' ;; *) exit 1 ;; esac\n",
+            "#!/bin/sh\ncase $# in 5) echo 'create /dev/vda2' ;; *) exit 1 ;; esac\n",
             0o755,
         );
         let zpool = at.join("zpool");
@@ -2561,7 +2635,7 @@ esac
             external: true,
         });
         assert!(
-            script.contains("atomos-pools data 2 mirrored external)"),
+            script.contains("atomos-pools create data 2 mirrored external)"),
             "{script}"
         );
         let output = atomos_testkit::run::command("sh")

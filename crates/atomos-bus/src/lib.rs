@@ -32,9 +32,11 @@
 //! - [`controller`]: what the launcher and the broker say to each other.
 //! - [`program`]: the broker's program, confined, supervised by its
 //!   launcher.
-//! - [`launcher`]: the launcher's work, `atomos-bus-launch`'s: the socket
-//!   from systemd, the bus compiled, the broker started, each connection
-//!   judged.
+//! - [`launcher`]: the launcher's work, `atomos-bus-launch`'s: its command
+//!   line's tree, the socket from systemd, the bus compiled, the broker
+//!   started, each connection judged.
+//! - [`command_line`]: the broker's command line's tree, by which `main`
+//!   reads its words.
 //!
 //! ## The standard
 //!
@@ -46,6 +48,7 @@
 #![forbid(unsafe_code)]
 
 pub mod broker;
+pub mod command_line;
 pub mod controller;
 pub mod event_loop;
 pub mod identity;

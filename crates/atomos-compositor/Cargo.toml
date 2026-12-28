@@ -36,6 +36,9 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
 version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # logind over the system bus, atomos's own client (decision 0150): the
 # session's control, its devices taken and given back, and a switch of the
 # virtual terminal, the descriptors logind hands over beside its answers;

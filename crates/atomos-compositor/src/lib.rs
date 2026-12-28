@@ -20,13 +20,16 @@
 //! mode, serving its one client and nobody else ([`shell::greeter`], on
 //! the login daemon's connection it makes, [`login_daemon`]), the lock it
 //! keeps across its own restart ([`lock_record`]), and the filter it puts
-//! itself under first, against switching the consoles ([`console`]). The map
+//! itself under first, against switching the consoles ([`console`]); and
+//! its command line, the tree it reads its words by ([`command_line`]),
+//! which its program and the tests of what starts it link. The map
 //! of what follows, and of what of Mutter each part ports, is
 //! `docs/desktop/ports/compositor.md`.
 
 #![forbid(unsafe_code)]
 
 pub mod capture;
+pub mod command_line;
 pub mod compose;
 pub mod console;
 pub mod cursor;

@@ -25,6 +25,9 @@ harness = false
 name = "namespaced"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The session bus the shell asks the provider on, through atomos's own
 # client (decision 0150).
 atomos-dbus = { workspace = true }

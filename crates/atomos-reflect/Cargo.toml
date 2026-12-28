@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # DNS's wire format, read and written once (decision 0271): the messages
 # multicast DNS carries, which the reflector filters record by record.
 atomos-dns = { workspace = true }

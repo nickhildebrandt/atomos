@@ -40,6 +40,13 @@ const OTHER: &str = "HxwdGxoZGBcWFRQTEhEQDw4NDAsKCQgHBgUEAwIBAAA=";
 /// name where the prober stands for it.
 const PRIMARY: &str = "localhost";
 
+/// socat's EXEC address that hands each request to the daemon as the
+/// provider in `at`, its answers with the address it came from: the one
+/// the world's provider is served by (`probe::provider`).
+fn served_by_socat(at: &Path) -> String {
+    format!("EXEC:{DAEMON} serve-provider --address {}", at.display())
+}
+
 /// A directory of this test's own, only this user reads.
 fn workspace(name: &str) -> tempfile::TempDir {
     let temporary = tempfile::Builder::new()
@@ -321,7 +328,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
                 at.join("certificate.pem").display(),
                 at.join("key.pem").display()
             ),
-            format!("EXEC:{DAEMON} serve-provider {} address", at.display()),
+            served_by_socat(at),
         ]
     });
     let authority = atomos_engine::world::authority().expect("the world's authority");
@@ -360,4 +367,24 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
             .map_err(|error| error.to_string()),
         Ok(Ipv4Addr::LOCALHOST)
     );
+}
+
+/// Verifies: REQ-ARG-17. Technique: partition -- the provider that says
+/// where a machine asks from. Oracle: specification (atomos-testd's tree,
+/// `atomos_testd::command_line::COMMAND_LINE`).
+#[test]
+fn socat_starts_the_provider_as_the_daemon_s_tree_reads_it() {
+    let exec = served_by_socat(Path::new("/at"));
+    let words: Vec<&str> = exec
+        .strip_prefix("EXEC:")
+        .expect("socat's EXEC")
+        .split(' ')
+        .skip(1)
+        .collect();
+    let invocation =
+        atomos_testkit::command_line::started(&atomos_testd::command_line::COMMAND_LINE, &words)
+            .unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(invocation.command().name, "serve-provider");
+    assert_eq!(invocation.operands, ["/at"]);
+    assert_eq!(invocation.given.len(), 1, "--address");
 }

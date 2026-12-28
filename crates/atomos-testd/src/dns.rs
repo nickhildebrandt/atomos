@@ -526,7 +526,7 @@ fn conversing(
             });
         },
         std::thread::sleep,
-        crate::say,
+        crate::program::say,
     );
 }
 

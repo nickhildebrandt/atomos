@@ -40,6 +40,9 @@ harness = false
 name = "program"
 
 [dependencies]
+# The broker's and its launcher's command lines' trees, by which each reads
+# its words and answers `--help` and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The broker's program confines itself before it reads a byte: limits, no
 # new privileges, Landlock with no path and its own seccomp list
 # (decision 0139).

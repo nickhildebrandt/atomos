@@ -8,20 +8,26 @@
 //! right of its own to any of them, and runs as the person whose session
 //! it is. Every monitor connected to it is shown, side by side, the
 //! built-in panel first, and a monitor plugged in or out is followed.
-//! `--device PATH` names the DRM device; `--headless` draws on a
-//! 1920x1080 framebuffer at 60 Hz instead, with no seat. A desktop's
-//! compositor starts no program: the shell's components are units of their
-//! own, started with the session, and a client is given a component's
-//! role by its unit (`shell::grant`). `--kiosk` makes it a
-//! kiosk's (`kiosk`): it serves one client at a time on `wayland-0` -- the
-//! program its own unit starts -- full screen on the primary monitor,
+//!
+//! It reads its words by its tree (`atomos_compositor::command_line`,
+//! D-20261223-0659-4) before anything else it does: GNU's options in any
+//! order, `--help` and `--version` answered, and a command line the tree
+//! refuses said in GNU's words with the usage status 2. `--device PATH`
+//! names the DRM device, `/dev/dri/card0` where none is named;
+//! `--headless` draws on a 1920x1080 framebuffer at 60 Hz instead, with
+//! no seat. A desktop's compositor starts no program: the shell's
+//! components are units of their own, started with the session, and a
+//! client is given a component's role by its unit (`shell::grant`).
+//! `--kiosk` makes it a kiosk's (`kiosk`): it serves one client at a time
+//! on `wayland-0` -- the program its own unit starts -- full screen on the
+//! primary monitor,
 //! keeps no key but the chord `--administrator-key CHORD` names, and turns
 //! every monitor off after `--blank-after SECONDS` without input where
-//! that is given; both come before `--kiosk`. `--greeter PATH` makes it the
+//! that is given; both are a kiosk's alone. `--greeter PATH` makes it the
 //! login screen's (`shell::greeter`): it connects to the login daemon at
-//! `--login-socket PATH`, which comes before `--greeter`, starts the
-//! greeter at `PATH` -- `/usr/lib/atomos/atomos-greeter` on a machine -- on
-//! that connection and on a Wayland socket it connected itself, serves it
+//! `--login-socket PATH`, which a greeter's needs and nothing else takes,
+//! starts the greeter at `PATH` -- `/usr/lib/atomos/atomos-greeter` on a
+//! machine -- on that connection and on a Wayland socket it connected itself, serves it
 //! alone, binds no socket for anybody else, and ends when the greeter ends,
 //! with the greeter's exit status as its own. The keyboard's layout is the
 //! machine's, as `/etc/default/keyboard` says it. On a DRM device it takes the
@@ -50,10 +56,13 @@
 //! damage against it drawn whole on, and off again
 //! (`atomos_compositor::compose`). It serves its privileged interfaces on
 //! the session's bus `--bus ADDRESS` names, where it names one
-//! (`interfaces`), which comes after the screen; and once it serves, as its
-//! session's display server, a desktop's starts on that bus the session's
-//! target `--session-target UNIT` names, which comes after the bus
-//! (`starting`). A desktop's keeps whether its session is locked in its
+//! (`interfaces`); and once it serves, as its session's display server, a
+//! desktop's starts on that bus the session's target `--session-target
+//! UNIT` names, which needs the bus and is a desktop's alone (`starting`).
+//! `--drawing PATH`, which takes no other option, is the drawing step's
+//! (`atomos-drawing.service`): what the machine draws with, decided and
+//! written to `PATH` for the session's units, and nothing served (`drawing`).
+//! A desktop's keeps whether its session is locked in its
 //! unit's file descriptor store, and one that comes back after a crash
 //! starts locked where the session was locked (`lock_record`). It says
 //! its entries through atomos-journal (`journal`, decision 0256): by
@@ -64,11 +73,14 @@
 #![forbid(unsafe_code)]
 
 use std::ffi::OsString;
+use std::ops::ControlFlow;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_arguments::{FAILURE, SUCCESS};
+use atomos_compositor::command_line::{self, COMMAND_LINE, Compositor, Profile, Screen};
 use atomos_compositor::console;
 use atomos_compositor::drawing;
 use atomos_compositor::ending;
@@ -80,7 +92,7 @@ use atomos_compositor::input::{capabilities, layout};
 use atomos_compositor::interfaces;
 use atomos_compositor::interfaces::callers::Callers;
 use atomos_compositor::journal::say;
-use atomos_compositor::kiosk::{self, KIOSK_SOCKET, Kiosk};
+use atomos_compositor::kiosk::KIOSK_SOCKET;
 use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::lock_record::{self, Record};
 use atomos_compositor::login_daemon::{self, Unreachable};
@@ -90,87 +102,26 @@ use atomos_compositor::starting;
 use atomos_compositor::time::Monotonic;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
-use atomos_kiosk_options::Chord;
 use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
 
-/// The screen the command line asked for.
-#[derive(Debug, PartialEq, Eq)]
-enum Screen {
-    Headless,
-    Device(PathBuf),
-}
-
-/// What the compositor is: a desktop's, whose shell's components connect
-/// to it from their own units; a kiosk's; or a greeter's, with the
-/// greeter's program and the login daemon's socket -- `Login` its path as
-/// asked, the connection made to it as served.
-#[derive(Debug, PartialEq, Eq)]
-enum Profile<Login = PathBuf> {
-    Desktop,
-    Kiosk(Kiosk),
-    Greeter { program: PathBuf, login: Login },
-}
-
-impl Profile {
-    /// The profile served: a greeter's connected to the login daemon at
-    /// the path asked, by this process, its session's leader
-    /// ([`login_daemon::connected`]).
-    fn connected(self) -> Result<Profile<UnixStream>, Unreachable> {
-        Ok(match self {
-            Self::Desktop => Profile::Desktop,
-            Self::Kiosk(kiosk) => Profile::Kiosk(kiosk),
-            Self::Greeter { program, login } => Profile::Greeter {
-                program,
-                login: login_daemon::connected(&login)?,
-            },
-        })
-    }
-}
-
-/// What the compositor was asked for: by its command line the screen, the
-/// session's bus where it names one, and what the compositor is on the
-/// screen; by systemd the runtime directory of its unit.
-#[derive(Debug, PartialEq, Eq)]
-struct Asked {
-    screen: Screen,
-    profile: Profile,
-    /// Where it binds its socket and where the session's bus is, as its
-    /// unit told it.
-    locations: SessionLocations,
-    /// The session's target it starts on the session's bus once it serves,
-    /// where the command line names one.
-    session_target: Option<String>,
+/// The profile served: a greeter's connected to the login daemon at the
+/// path asked, by this process, its session's leader
+/// ([`login_daemon::connected`]).
+fn connected(profile: Profile) -> Result<Profile<UnixStream>, Unreachable> {
+    Ok(match profile {
+        Profile::Desktop => Profile::Desktop,
+        Profile::Kiosk(kiosk) => Profile::Kiosk(kiosk),
+        Profile::Greeter { program, login } => Profile::Greeter {
+            program,
+            login: login_daemon::connected(&login)?,
+        },
+    })
 }
 
 /// Why the compositor did not start or stopped.
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    /// An argument it does not know.
-    #[error(
-        "unknown argument {0:?}; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-         --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH"
-    )]
-    Unknown(String),
-    /// `--device` without the path after it.
-    #[error("--device needs the path of a DRM device")]
-    NoDevicePath,
-    /// `--bus` without the address after it.
-    #[error("--bus needs the session bus's address, a D-Bus address such as unix:path=...")]
-    NoBusAddress,
-    /// `--session-target` without the unit after it.
-    #[error("--session-target needs the session's target, a unit such as atomos-desktop.target")]
-    NoSessionTarget,
-    /// A session's target named to a kiosk's compositor.
-    #[error("--session-target is a desktop's: a kiosk's program is started by its own unit")]
-    KioskSessionTarget,
-    /// A session's target named to a greeter's compositor.
-    #[error(
-        "--session-target is a desktop's: a greeter's session starts no person's session, the \
-         compositor of the session the login opens does"
-    )]
-    GreeterSessionTarget,
     /// No runtime directory named.
     #[error(
         "no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of the \
@@ -187,40 +138,6 @@ enum Error {
          RuntimeDirectory= entries with ':': the compositor's unit names one"
     )]
     JoinedRuntimeDirectories(PathBuf),
-    /// `--greeter` without the path after it.
-    #[error("--greeter needs the path of the greeter's program")]
-    NoGreeterPath,
-    /// `--greeter` with a path that is not absolute: the program is never
-    /// looked for along `PATH` (CONTRIBUTING.md §15.16).
-    #[error("--greeter needs an absolute path, not {0:?}")]
-    RelativeGreeterPath(PathBuf),
-    /// `--login-socket` without the path after it.
-    #[error("--login-socket needs the path of the login daemon's socket")]
-    NoLoginSocket,
-    /// `--greeter` without the login daemon's socket before it.
-    #[error("--greeter needs the login daemon's socket: --login-socket PATH before it")]
-    GreeterWithoutLogin,
-    /// `--administrator-key` without the chord after it.
-    #[error("--administrator-key needs a chord, as in Ctrl+Alt+F12")]
-    NoChord,
-    /// `--administrator-key` with what is no chord.
-    #[error(transparent)]
-    Chord(#[from] atomos_kiosk_options::Malformed),
-    /// `--blank-after` without the seconds after it.
-    #[error("--blank-after needs a number of seconds")]
-    NoSeconds,
-    /// `--blank-after` with what is no number of seconds.
-    #[error(transparent)]
-    Seconds(#[from] kiosk::NoSeconds),
-    /// An option of a kiosk's with no `--kiosk` after it.
-    #[error("{0} is a kiosk's, and needs --kiosk after it")]
-    NotKiosk(&'static str),
-    /// An option of a greeter's with no `--greeter` after it.
-    #[error("{0} is a greeter's, and needs --greeter after it")]
-    NotGreeter(&'static str),
-    /// An argument after the one asked.
-    #[error("unexpected argument {0:?}")]
-    Unexpected(String),
     /// The headless screen could not be made.
     #[error(transparent)]
     Headless(session::Error),
@@ -265,23 +182,30 @@ enum Error {
 }
 
 fn main() -> ExitCode {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
-        return ExitCode::from(status);
-    }
-    if let [option, path] = words.as_slice()
-        && option == "--drawing"
-    {
-        return drawn_as_found(Path::new(path));
-    }
-    match run() {
-        Ok(status) => ExitCode::from(status),
-        Err(error) => {
-            say(Priority::Error, &atomos_error::said(&error));
-            ExitCode::FAILURE
-        }
-    }
+    // Its words before anything else: no filter, no descriptor taken, no
+    // line said for a command line that only asks for the help or the
+    // version (decision 0068's line), and one that is refused said in the
+    // journal at error, GNU's two lines.
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    let invocation = match atomos_arguments::invoked_with(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::Lines::new(&mut atomos_journal::Process, Priority::Error),
+    ) {
+        ControlFlow::Continue(invocation) => invocation,
+        ControlFlow::Break(status) => return ExitCode::from(status),
+    };
+    ExitCode::from(command_line::dispatched(
+        &invocation,
+        drawn_as_found,
+        |compositor| match run(compositor) {
+            Ok(status) => status,
+            Err(error) => {
+                say(Priority::Error, &atomos_error::said(&error));
+                FAILURE.status
+            }
+        },
+    ))
 }
 
 /// `--drawing PATH`, `atomos-drawing.service`'s: what the machine draws
@@ -292,8 +216,8 @@ fn main() -> ExitCode {
 /// opened to decide is held until the compositor has the card
 /// ([`drawing::until_opened`]), so that no close of its is the device's
 /// last before then -- which would put the console's own picture on the
-/// screen ([`drawing`]).
-fn drawn_as_found(path: &Path) -> ExitCode {
+/// screen ([`drawing`]). Its exit status.
+fn drawn_as_found(path: &Path) -> u8 {
     // Watched before anything is decided: the compositor starts once the
     // step is ready, and its open of the card is not missed.
     let watch = drawing::watched(Path::new(drawing::NODES));
@@ -309,12 +233,12 @@ fn drawn_as_found(path: &Path) -> ExitCode {
                 atomos_error::said(&error)
             ),
         );
-        return ExitCode::FAILURE;
+        return FAILURE.status;
     }
     told("READY=1", "ready");
     let (priority, line) = drawing::let_go(found, watch, Path::new(drawing::CARD));
     say(priority, &line);
-    ExitCode::SUCCESS
+    SUCCESS.status
 }
 
 /// What a failure in one client's request ends, as the build decides it:
@@ -335,9 +259,9 @@ const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
     )
 };
 
-/// Runs the compositor as it was asked, to its end: its exit status, a
+/// Runs the compositor as `asked`, to its end: its exit status, a
 /// greeter's where it served one.
-fn run() -> Result<u8, Error> {
+fn run(asked: Compositor) -> Result<u8, Error> {
     // First, before any thread or client (decision 0293, rule 2).
     console::refuse_console_switches()?;
     say(Priority::Info, console::REFUSED);
@@ -360,12 +284,13 @@ fn run() -> Result<u8, Error> {
     if let Some((priority, line)) = handed.said() {
         say(priority, line);
     }
-    let asked = asked(
-        std::env::args().skip(1),
-        std::env::var_os("RUNTIME_DIRECTORY"),
-    )?;
+    // Where systemd made the unit's runtime directory, which it binds in.
+    let locations = SessionLocations {
+        runtime_directory: runtime_directory(std::env::var_os("RUNTIME_DIRECTORY"))?,
+        bus: asked.bus,
+    };
     // Before the screen is taken: a daemon not there leaves it as it is.
-    let profile = asked.profile.connected()?;
+    let profile = connected(asked.profile)?;
     // Before the screen is taken too: a desktop's lock's record kept, or the
     // compositor ends with the screen and the seat as they are -- a record
     // that cannot be kept takes no screen at each restart only to let it go.
@@ -383,7 +308,7 @@ fn run() -> Result<u8, Error> {
         signals,
         keyboard: machine_keyboard()?,
         profile,
-        locations: asked.locations,
+        locations,
         session_target: asked.session_target,
         firmware: None,
         record,
@@ -746,155 +671,6 @@ fn serve_interfaces<S: session::Screen + 'static>(
 /// program's -- to connect to; nobody else's.
 const KIOSK_SOCKET_MODE: u32 = 0o660;
 
-/// An option a profile takes before its word, each once: a kiosk's before
-/// `--kiosk`, a greeter's before `--greeter`. Each knows its word and its
-/// profile: neither hangs on an order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Preceding {
-    /// `--administrator-key CHORD`, a kiosk's.
-    AdministratorKey,
-    /// `--blank-after SECONDS`, a kiosk's.
-    BlankAfter,
-    /// `--login-socket PATH`, a greeter's.
-    LoginSocket,
-}
-
-impl Preceding {
-    /// Every one.
-    const ALL: [Self; 3] = [Self::AdministratorKey, Self::BlankAfter, Self::LoginSocket];
-
-    /// Its word on the command line.
-    const fn word(self) -> &'static str {
-        match self {
-            Self::AdministratorKey => "--administrator-key",
-            Self::BlankAfter => "--blank-after",
-            Self::LoginSocket => "--login-socket",
-        }
-    }
-
-    /// The one whose word `argument` is.
-    fn named(argument: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|option| option.word() == argument)
-    }
-
-    /// Whether it is a greeter's, not a kiosk's.
-    const fn is_a_greeter_s(self) -> bool {
-        match self {
-            Self::LoginSocket => true,
-            Self::AdministratorKey | Self::BlankAfter => false,
-        }
-    }
-}
-
-/// What the compositor was asked: by the command line's `arguments`, the
-/// screen first, where they name one; then the session's bus, where they
-/// name one, and the session's target after it, where they name one -- a
-/// desktop's alone; then a kiosk's or a greeter's options, each once, where
-/// they name them; then the kiosk or the greeter, where they name one; by
-/// systemd, the unit's `runtime` directory (`$RUNTIME_DIRECTORY`), which it
-/// needs.
-fn asked(
-    arguments: impl Iterator<Item = String>,
-    runtime: Option<OsString>,
-) -> Result<Asked, Error> {
-    let mut arguments = arguments.peekable();
-    let screen = if arguments
-        .next_if(|argument| argument == "--headless")
-        .is_some()
-    {
-        Screen::Headless
-    } else if arguments
-        .next_if(|argument| argument == "--device")
-        .is_some()
-    {
-        Screen::Device(PathBuf::from(arguments.next().ok_or(Error::NoDevicePath)?))
-    } else {
-        Screen::Device(PathBuf::from("/dev/dri/card0"))
-    };
-    let bus = if arguments.next_if(|argument| argument == "--bus").is_some() {
-        Some(arguments.next().ok_or(Error::NoBusAddress)?)
-    } else {
-        None
-    };
-    // Started on the session's bus: named after it alone.
-    let session_target = if bus.is_some()
-        && arguments
-            .next_if(|argument| argument == "--session-target")
-            .is_some()
-    {
-        Some(arguments.next().ok_or(Error::NoSessionTarget)?)
-    } else {
-        None
-    };
-    let mut kiosk = Kiosk::default();
-    let mut login = None;
-    let mut options = Vec::new();
-    while let Some(option) = arguments
-        .peek()
-        .and_then(|argument| Preceding::named(argument))
-        .filter(|option| !options.contains(option))
-    {
-        arguments.next();
-        match option {
-            Preceding::AdministratorKey => {
-                let chord = arguments.next().ok_or(Error::NoChord)?;
-                kiosk.administrator_key = Some(Chord::read(&chord)?);
-            }
-            Preceding::BlankAfter => {
-                let seconds = arguments.next().ok_or(Error::NoSeconds)?;
-                kiosk.blank_after_us = Some(kiosk::blank_after_us(&seconds)?);
-            }
-            Preceding::LoginSocket => {
-                login = Some(PathBuf::from(arguments.next().ok_or(Error::NoLoginSocket)?));
-            }
-        }
-        options.push(option);
-    }
-    let profile = match arguments.next().as_deref() {
-        None => Profile::Desktop,
-        Some("--kiosk") => Profile::Kiosk(kiosk),
-        Some("--greeter") => {
-            let program = PathBuf::from(arguments.next().ok_or(Error::NoGreeterPath)?);
-            if !program.is_absolute() {
-                return Err(Error::RelativeGreeterPath(program));
-            }
-            Profile::Greeter {
-                program,
-                login: login.ok_or(Error::GreeterWithoutLogin)?,
-            }
-        }
-        Some(other) => return Err(unread(other)),
-    };
-    // Each option read is its profile's.
-    for option in options {
-        match (&profile, option.is_a_greeter_s()) {
-            (Profile::Kiosk(_), false) | (Profile::Greeter { .. }, true) => {}
-            (_, false) => return Err(Error::NotKiosk(option.word())),
-            (_, true) => return Err(Error::NotGreeter(option.word())),
-        }
-    }
-    // A person's session is started by a desktop's compositor alone.
-    match (&profile, &session_target) {
-        (Profile::Kiosk(_), Some(_)) => return Err(Error::KioskSessionTarget),
-        (Profile::Greeter { .. }, Some(_)) => return Err(Error::GreeterSessionTarget),
-        (Profile::Desktop, _) | (_, None) => {}
-    }
-    if let Some(extra) = arguments.next() {
-        return Err(unread(&extra));
-    }
-    Ok(Asked {
-        screen,
-        profile,
-        locations: SessionLocations {
-            runtime_directory: runtime_directory(runtime)?,
-            bus,
-        },
-        session_target,
-    })
-}
-
 /// The runtime directory systemd named, `runtime`: an absolute path, or
 /// none.
 fn runtime_directory(runtime: Option<OsString>) -> Result<PathBuf, Error> {
@@ -908,189 +684,28 @@ fn runtime_directory(runtime: Option<OsString>) -> Result<PathBuf, Error> {
     }
 }
 
-/// Why `argument` was not read where it stands: an option the compositor
-/// knows, or a word, out of its place; or an option it does not know.
-fn unread(argument: &str) -> Error {
-    let known = [
-        "--headless",
-        "--device",
-        "--bus",
-        "--session-target",
-        "--kiosk",
-        "--greeter",
-    ];
-    if argument.starts_with("--")
-        && !known.contains(&argument)
-        && Preceding::named(argument).is_none()
-    {
-        Error::Unknown(argument.to_owned())
-    } else {
-        Error::Unexpected(argument.to_owned())
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::path::PathBuf;
 
+    use atomos_compositor::command_line::Profile;
     use atomos_compositor::kiosk::Kiosk;
-    use atomos_compositor::session::SessionLocations;
-    use atomos_kiosk_options::Chord;
 
-    use super::{Asked, Error, Preceding, Profile, Screen, asked, handed_bus};
+    use super::{connected, handed_bus, runtime_directory};
 
-    /// The runtime directory the tests' systemd names.
-    const RUNTIME: &str = "/run/atomos-desktop";
-
-    fn read(arguments: &[&str]) -> Result<Asked, Error> {
-        asked(
-            arguments.iter().map(|argument| (*argument).to_owned()),
-            Some(RUNTIME.into()),
-        )
-    }
-
-    /// The locations of a session in [`RUNTIME`], with `bus`.
-    fn located(bus: Option<&str>) -> SessionLocations {
-        SessionLocations {
-            runtime_directory: PathBuf::from(RUNTIME),
-            bus: bus.map(str::to_owned),
-        }
-    }
-
-    fn refused(arguments: &[&str]) -> String {
-        read(arguments).err().map_or_else(
-            || panic!("{arguments:?} was read"),
-            |error| error.to_string(),
-        )
-    }
-
-    fn desktop(screen: Screen) -> Asked {
-        Asked {
-            screen,
-            profile: Profile::Desktop,
-            locations: located(None),
-            session_target: None,
-        }
-    }
-
-    #[test]
-    fn no_argument_draws_on_the_first_drm_device() {
-        let card = Screen::Device(PathBuf::from("/dev/dri/card0"));
-        assert_eq!(read(&[]).ok(), Some(desktop(card)));
-        assert_eq!(read(&["--headless"]).ok(), Some(desktop(Screen::Headless)));
-    }
-
-    #[test]
-    fn the_session_s_bus_follows_the_screen_beside_whatever_the_command_line_asks() {
-        let bus = "unix:path=/run/atomos-desktop/bus";
-        for (arguments, screen, profile) in [
-            (
-                &["--bus", bus][..],
-                Screen::Device(PathBuf::from("/dev/dri/card0")),
-                Profile::Desktop,
-            ),
-            (
-                &["--headless", "--bus", bus][..],
-                Screen::Headless,
-                Profile::Desktop,
-            ),
-            (
-                &["--headless", "--bus", bus, "--kiosk"][..],
-                Screen::Headless,
-                Profile::Kiosk(Kiosk::default()),
-            ),
-        ] {
-            assert_eq!(
-                read(arguments).ok(),
-                Some(Asked {
-                    screen,
-                    profile,
-                    locations: located(Some(bus)),
-                    session_target: None,
-                }),
-                "{arguments:?}"
-            );
-        }
-        for (arguments, said) in [
-            (
-                &["--bus"][..],
-                "--bus needs the session bus's address, a D-Bus address such as unix:path=...",
-            ),
-            (
-                &["--bus", bus, "--headless"][..],
-                "unexpected argument \"--headless\"",
-            ),
-            (
-                &["--headless", "--bus", bus, "--bus", bus][..],
-                "unexpected argument \"--bus\"",
-            ),
-        ] {
-            assert_eq!(refused(arguments), said, "{arguments:?}");
-        }
-    }
-
-    #[test]
-    fn the_session_s_target_follows_the_session_s_bus_on_a_desktop() {
-        let bus = "unix:path=/run/atomos-desktop/bus";
-        let target = "atomos-desktop.target";
-        assert_eq!(
-            read(&["--bus", bus, "--session-target", target]).ok(),
-            Some(Asked {
-                screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
-                profile: Profile::Desktop,
-                locations: located(Some(bus)),
-                session_target: Some(target.to_owned()),
-            })
-        );
-        for (arguments, said) in [
-            (
-                &["--bus", bus, "--session-target"][..],
-                "--session-target needs the session's target, a unit such as \
-                 atomos-desktop.target",
-            ),
-            // Started on the session's bus: never without one.
-            (
-                &["--session-target", target][..],
-                "unexpected argument \"--session-target\"",
-            ),
-            (
-                &["--bus", bus, "--session-target", target, "--kiosk"][..],
-                "--session-target is a desktop's: a kiosk's program is started by its own unit",
-            ),
-            (
-                &[
-                    "--bus",
-                    bus,
-                    "--session-target",
-                    target,
-                    "--login-socket",
-                    "/run/atomos-login/socket",
-                    "--greeter",
-                    "/usr/bin/atomos-greeter",
-                ][..],
-                "--session-target is a desktop's: a greeter's session starts no person's session, \
-                 the compositor of the session the login opens does",
-            ),
-        ] {
-            assert_eq!(refused(arguments), said, "{arguments:?}");
-        }
-    }
-
+    /// Verifies: REQ-ARG-17. Technique: partition -- two units' directories,
+    /// none, a relative one, two joined. Oracle: specification
+    /// (systemd.exec(5): `RUNTIME_DIRECTORY` names the unit's
+    /// `RuntimeDirectory=`, its entries joined by `:`).
     #[test]
     fn the_runtime_directory_is_the_one_systemd_names_for_the_unit() {
-        // Systemd's for the unit, whatever else the command line asks.
         for runtime in ["/run/atomos-desktop", "/run/atomos-kiosk"] {
             assert_eq!(
-                asked(
-                    ["--headless".to_owned(), "--kiosk".to_owned()].into_iter(),
-                    Some(runtime.into())
-                )
-                .ok()
-                .map(|asked| asked.locations.runtime_directory),
+                runtime_directory(Some(runtime.into())).ok(),
                 Some(PathBuf::from(runtime))
             );
         }
-        // Read after the command line, whose errors come first.
         for (runtime, said) in [
             (
                 None,
@@ -1109,234 +724,18 @@ mod tests {
                  RuntimeDirectory= entries with ':': the compositor's unit names one",
             ),
         ] {
-            let error = asked(
-                ["--headless".to_owned()].into_iter(),
-                runtime.map(Into::into),
-            )
-            .err()
-            .map(|error| error.to_string());
+            let error = runtime_directory(runtime.map(OsString::from))
+                .err()
+                .map(|error| error.to_string());
             assert_eq!(error.as_deref(), Some(said), "{runtime:?}");
         }
-        assert_eq!(
-            asked(["--device".to_owned()].into_iter(), None)
-                .err()
-                .map(|error| error.to_string())
-                .as_deref(),
-            Some("--device needs the path of a DRM device")
-        );
     }
 
-    #[test]
-    fn a_desktop_s_device_is_the_one_named_and_nothing_follows_it() {
-        assert_eq!(
-            read(&["--device", "/dev/dri/card1"]).ok(),
-            Some(desktop(Screen::Device(PathBuf::from("/dev/dri/card1"))))
-        );
-        for (arguments, said) in [
-            (&["--device"][..], "--device needs the path of a DRM device"),
-            (
-                &["--headless", "--headless"][..],
-                "unexpected argument \"--headless\"",
-            ),
-            (
-                &["--headless", "--kiosk", "more"][..],
-                "unexpected argument \"more\"",
-            ),
-            (&["--headless", "word"][..], "unexpected argument \"word\""),
-            (
-                &["--window"][..],
-                "unknown argument \"--window\"; known: --headless, --device PATH, --bus ADDRESS, \
-                 --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-                 --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH",
-            ),
-        ] {
-            assert_eq!(refused(arguments), said, "{arguments:?}");
-        }
-    }
-
-    #[test]
-    fn a_kiosk_comes_last_with_its_options_before_it() {
-        assert_eq!(
-            read(&[
-                "--headless",
-                "--blank-after",
-                "600",
-                "--administrator-key",
-                "Ctrl+Alt+F12",
-                "--kiosk"
-            ])
-            .ok(),
-            Some(Asked {
-                screen: Screen::Headless,
-                profile: Profile::Kiosk(Kiosk {
-                    administrator_key: Chord::read("Ctrl+Alt+F12").ok(),
-                    blank_after_us: Some(600_000_000),
-                }),
-                locations: located(None),
-                session_target: None,
-            })
-        );
-        // Without a screen named, and without the kiosk's options.
-        assert_eq!(
-            read(&["--kiosk"]).ok(),
-            Some(Asked {
-                screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
-                profile: Profile::Kiosk(Kiosk::default()),
-                locations: located(None),
-                session_target: None,
-            })
-        );
-    }
-
-    #[test]
-    fn a_kiosk_s_options_are_read_once_each_and_only_for_a_kiosk() {
-        for (arguments, said) in [
-            (
-                &["--kiosk", "/usr/bin/foot"][..],
-                "unexpected argument \"/usr/bin/foot\"",
-            ),
-            (
-                &["--kiosk", "--headless"][..],
-                "unexpected argument \"--headless\"",
-            ),
-            (
-                &["--administrator-key"][..],
-                "--administrator-key needs a chord, as in Ctrl+Alt+F12",
-            ),
-            (
-                &["--administrator-key", "Ctrl+F2", "--kiosk"][..],
-                "\"Ctrl+F2\" is not a key chord: two or more of Ctrl, Alt, Shift and Super, in \
-                 that order, and a function key from F1 to F12, joined by + -- Ctrl+Alt+F12",
-            ),
-            (
-                &["--blank-after"][..],
-                "--blank-after needs a number of seconds",
-            ),
-            (
-                &["--blank-after", "0", "--kiosk"][..],
-                "\"0\" is no number of seconds from 1 to 86400",
-            ),
-            (
-                &["--blank-after", "5", "--blank-after", "6", "--kiosk"][..],
-                "unexpected argument \"--blank-after\"",
-            ),
-            (
-                &["--blank-after", "5"][..],
-                "--blank-after is a kiosk's, and needs --kiosk after it",
-            ),
-            (
-                &["--administrator-key", "Ctrl+Alt+F2"][..],
-                "--administrator-key is a kiosk's, and needs --kiosk after it",
-            ),
-        ] {
-            assert_eq!(refused(arguments), said, "{arguments:?}");
-        }
-    }
-
-    #[test]
-    fn a_greeter_comes_last_with_the_login_daemon_s_socket_before_it() {
-        assert_eq!(
-            read(&[
-                "--headless",
-                "--login-socket",
-                "/run/atomos-login/io.atomos.Login",
-                "--greeter",
-                "/usr/lib/atomos/atomos-greeter"
-            ])
-            .ok(),
-            Some(Asked {
-                screen: Screen::Headless,
-                profile: Profile::Greeter {
-                    program: PathBuf::from("/usr/lib/atomos/atomos-greeter"),
-                    login: PathBuf::from("/run/atomos-login/io.atomos.Login"),
-                },
-                locations: located(None),
-                session_target: None,
-            })
-        );
-    }
-
-    #[test]
-    fn each_preceding_option_is_named_by_its_word_and_belongs_to_its_profile() {
-        // Partition of the options before a profile's word: each read by
-        // its own word, whatever the order of `ALL`, and each its one
-        // profile's -- `--login-socket` the greeter's, the others the
-        // kiosk's; a word of none is no option.
-        for (word, option, greeter_s) in [
-            ("--administrator-key", Preceding::AdministratorKey, false),
-            ("--blank-after", Preceding::BlankAfter, false),
-            ("--login-socket", Preceding::LoginSocket, true),
-        ] {
-            assert_eq!(Preceding::named(word), Some(option), "{word}");
-            assert_eq!(option.word(), word);
-            assert_eq!(option.is_a_greeter_s(), greeter_s, "{word}");
-        }
-        assert_eq!(Preceding::ALL.len(), 3);
-        for word in ["--kiosk", "--greeter", "--login", "login-socket"] {
-            assert_eq!(Preceding::named(word), None, "{word}");
-        }
-    }
-
-    #[test]
-    fn a_greeter_s_option_is_read_once_and_only_for_a_greeter() {
-        // Partition: each part missing, out of its place, or another
-        // profile's.
-        for (arguments, said) in [
-            (
-                &["--greeter"][..],
-                "--greeter needs the path of the greeter's program",
-            ),
-            (
-                &["--login-socket", "/s", "--greeter", "atomos-greeter"][..],
-                "--greeter needs an absolute path, not \"atomos-greeter\"",
-            ),
-            (
-                &["--greeter", "/usr/lib/atomos/atomos-greeter"][..],
-                "--greeter needs the login daemon's socket: --login-socket PATH before it",
-            ),
-            (
-                &["--login-socket"][..],
-                "--login-socket needs the path of the login daemon's socket",
-            ),
-            (
-                &["--login-socket", "/s"][..],
-                "--login-socket is a greeter's, and needs --greeter after it",
-            ),
-            (
-                &["--login-socket", "/s", "--kiosk"][..],
-                "--login-socket is a greeter's, and needs --greeter after it",
-            ),
-            (
-                &[
-                    "--blank-after",
-                    "5",
-                    "--login-socket",
-                    "/s",
-                    "--greeter",
-                    "/g",
-                ][..],
-                "--blank-after is a kiosk's, and needs --kiosk after it",
-            ),
-            (
-                &[
-                    "--login-socket",
-                    "/s",
-                    "--login-socket",
-                    "/t",
-                    "--greeter",
-                    "/g",
-                ][..],
-                "unexpected argument \"--login-socket\"",
-            ),
-            (
-                &["--login-socket", "/s", "--greeter", "/g", "more"][..],
-                "unexpected argument \"more\"",
-            ),
-        ] {
-            assert_eq!(refused(arguments), said, "{arguments:?}");
-        }
-    }
-
+    /// Verifies: REQ-LOGIN-36. Technique: partition -- each profile, a
+    /// greeter's daemon not there. Oracle: specification (a greeter's
+    /// compositor, its session's leader, connects to the login daemon
+    /// itself at the socket asked, and says that path where nobody
+    /// listens; the other profiles connect to nothing).
     #[test]
     fn a_greeter_s_daemon_not_there_is_said_with_its_path() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1345,7 +744,7 @@ mod tests {
             program: PathBuf::from("/usr/lib/atomos/atomos-greeter"),
             login: path.clone(),
         };
-        let refused = profile.connected().expect_err("nobody listens");
+        let refused = connected(profile).expect_err("nobody listens");
         assert_eq!(
             refused.to_string(),
             format!(
@@ -1355,34 +754,10 @@ mod tests {
         );
         // The other profiles connect to nothing.
         assert!(matches!(
-            Profile::Kiosk(Kiosk::default()).connected(),
+            connected(Profile::Kiosk(Kiosk::default())),
             Ok(Profile::Kiosk(_))
         ));
-        assert!(matches!(Profile::Desktop.connected(), Ok(Profile::Desktop)));
-    }
-
-    proptest::proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        // Every chord a kiosk's configuration accepts -- and writes, as its
-        // module hands it on -- is the chord the compositor takes: one
-        // grammar for both (atomos_kiosk_options).
-        #[test]
-        fn every_chord_the_configuration_writes_is_the_kiosk_s_chord(
-            held in proptest::array::uniform4(proptest::prelude::any::<bool>()),
-            function in 1_u8..=12,
-        ) {
-            if let Some(chord) = Chord::new(held, function) {
-                let written = chord.to_string();
-                let asked = read(&["--administrator-key", &written, "--kiosk"]).ok();
-                proptest::prop_assert_eq!(
-                    asked.map(|asked| asked.profile),
-                    Some(Profile::Kiosk(Kiosk {
-                        administrator_key: Some(chord),
-                        blank_after_us: None,
-                    }))
-                );
-            }
-        }
+        assert!(matches!(connected(Profile::Desktop), Ok(Profile::Desktop)));
     }
 
     /// Requirement: the session's bus the unit was handed is reached only

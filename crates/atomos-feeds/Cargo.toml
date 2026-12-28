@@ -22,6 +22,9 @@ kind = "own"
 # DB-IP's database of countries, packed with gzip (decision 0092), unpacked
 # by the one bounded decoder (roadmap M4.80), Debian's zlib (decision 0039).
 atomos-archive-decoder = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # A zone's serial, from the SHA-256 of its entries: the policy's (§4,
 # decision 0074).
 atomos-cryptography = { workspace = true }

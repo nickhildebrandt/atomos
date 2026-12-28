@@ -45,7 +45,7 @@ use std::fmt;
 use super::PASS;
 
 /// The command the daemon is started again as, to make the runs.
-pub(crate) const COMMAND: &str = "xdp-stopped";
+pub(crate) const COMMAND: &str = atomos_testd::command_line::STOPPED_RUNS;
 
 /// How often the frame is run in a run of many: at a frame's hundreds of
 /// nanoseconds in a machine under QEMU, a tenth of a second and more.

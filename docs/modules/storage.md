@@ -363,7 +363,7 @@ as never written; any other line binds no pool, and fails the units.
 early, as root with what the import holds (below: what ZFS makes is its
 maker's):
 
-1. it asks **`atomos-pools <pool> <disks> mirrored|single
+1. it asks **`atomos-pools create <pool> <disks> mirrored|single
    internal|external`** — the last the pool's `external`
    ([atomos-pools](../boot/atomos-pools.md)), which answers `recorded
    <guid>` where the pool's GUID is kept — every start after the first:
@@ -397,7 +397,7 @@ maker's):
    the image before a change of series still imports a pool the newer one
    made ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)); only
    the migration of a change of series raises it (roadmap M19.24);
-4. the pool's GUID, `zpool get guid`, given to **`atomos-pools <pool> <disks>
+4. the pool's GUID, `zpool get guid`, given to **`atomos-pools created <pool> <disks>
    mirrored|single internal|external <guid>`** to keep, synced to the ESP before the import
    runs; a GUID not kept lets the pool go again (`zpool export`) and fails the
    unit — the next start finds it `made`, and keeps it.
@@ -445,7 +445,7 @@ shutdown cancels it where it is still to start, as it does every early unit
 first start, while the pool is created, never starts it once the ESP is
 unmounted. It does this:
 
-1. it asks **`atomos-pools <pool> internal|external`** for the GUID kept
+1. it asks **`atomos-pools import <pool> internal|external`** for the GUID kept
    and the devices to take it from — `recorded <guid> /dev/<member>...`, each
    a listed member every look of the creation's takes: none kept — a pool
    this machine never created — anything the creation would refuse, or **any
@@ -823,8 +823,8 @@ What was decided:
 | Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
 | Each place the flagship keeps state in -- Kea's leases, the threat feeds' -- a `d` rule of its own in `/etc/tmpfiles.d/atomos-state.conf`, its path, mode, owner and group the state model's place, its mount among the local filesystems the rule is applied after; a pool that keeps no service's state writes none; an owner said as no account, group and octal mode refused. Oracle: `systemd-tmpfiles --dry-run` reads the rule in a root of the test's own and would make each place, and refuses it where the root has no such account (`systemd_tmpfiles_reads_the_owners_of_the_kept_places`) | Decision 0094: a place is its service's though no unit of it started -- a network whose card is absent starts no Kea |
 | The places of a desktop person's home: `d <path> :0700 :ada :ada -` for `~/.config` and `~/.config/dconf`, a base before what is below it, each bound by every part of the shell's unit; none on a machine without a desktop (`each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session`, in `tests/desktop.rs`). Applied by systemd-tmpfiles 257 in a root of the test's own: each made `0700` and the person's; a mode the person changed kept on the next start (`systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed`). Applied as the boot applies it, as root on the booted desktop, to a home of the person's whose `.config` is a link to a directory of root's: the link not followed ("Detected unsafe path transition"), nothing made through it, the exit `CANTCREAT`, which `systemd-tmpfiles-setup.service` counts a success (the desktop's QEMU test, `a_link_of_hers_is_not_followed_out_of_her_home`) | the coordinator's ruling (b) of 2026-12-23: a setting the person changes in their first session is where the bar reads it, and nothing of the person's can turn the rule on a file of the machine's |
-| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; `atomos-pools <pool> <disks> <layout> <internal|external>`, nothing created where it says `recorded` or `made`; `zpool create` with every pool's properties and its root's, never `-f`; the GUID given to `atomos-pools` to keep; enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
-| The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone and no `ReadWritePaths=`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools <pool> <internal|external>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; each dataset of no key made `zfs create -u`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
+| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; `atomos-pools create <pool> <disks> <layout> <internal|external>`, nothing created where it says `recorded` or `made`; `zpool create` with every pool's properties and its root's, never `-f`; the GUID given to `atomos-pools` to keep; enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
+| The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone and no `ReadWritePaths=`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools import <pool> <internal|external>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; each dataset of no key made `zfs create -u`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot; the ARC's unit early, after modules-load and before every pool's creation and import, `atomos-pools arc`, root with no capability, `ReadWritePaths=` OpenZFS's parameter alone; the share at 50 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the keyring, `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
 | An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` and `sealed:` of the same, root, keeping the sealed key before it makes a dataset `-u`, halting the machine as it fails, loading the journal's and the runtime vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |

@@ -78,6 +78,24 @@ pub fn invocation(
     reason = "a program's command line is answered on its own standard output and error, the streams the person or the unit that started it reads, as every GNU program answers its own (CONTRIBUTING.md 6b)"
 )]
 pub fn invoked(program: &Program, version: &dyn Display) -> ControlFlow<u8, Invocation> {
+    invoked_with(program, version, &mut std::io::stderr().lock())
+}
+
+/// [`invoked`], its refusals written to `refusals` rather than plain on
+/// standard error: a program whose own reader said a refused command line
+/// at a priority of the journal says it there still, through a writer of
+/// the journal's lines at that priority (the coordinator's ruling of
+/// 2026-12-27, coretech-r14 item 5, until queue/04-argumentspieces brings
+/// the one writer of a refusal's level).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a program's command line is answered on its own standard output, the stream the person or the unit that started it reads, as every GNU program answers its own (CONTRIBUTING.md 6b)"
+)]
+pub fn invoked_with(
+    program: &Program,
+    version: &dyn Display,
+    refusals: &mut dyn Write,
+) -> ControlFlow<u8, Invocation> {
     let (called, words) = called_and_words(program, std::env::args_os());
     invocation(
         program,
@@ -86,7 +104,7 @@ pub fn invoked(program: &Program, version: &dyn Display) -> ControlFlow<u8, Invo
         &called,
         version,
         &mut std::io::stdout().lock(),
-        &mut std::io::stderr().lock(),
+        refusals,
     )
 }
 

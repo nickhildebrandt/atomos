@@ -24,7 +24,8 @@
 //! writer's unit is a template with an instance for each slot's socket, A
 //! and B, each allowed to open its own slot's two partitions alone -- by
 //! the names udev links them by, which this program tells it
-//! ([`machine::Machine::linked`], [`program`]).
+//! ([`machine::Machine::linked`], [`program`]). Which part runs its
+//! command line says, read by its tree ([`command_line`]).
 //!
 //! [`judged`]: judged::judged
 //! [`written`]: written::written
@@ -33,6 +34,7 @@
 
 pub mod administrators;
 pub mod braked;
+pub mod command_line;
 pub mod esp;
 pub mod floor;
 pub mod judged;

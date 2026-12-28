@@ -22,6 +22,9 @@ kind = "own"
 # The machine's /etc/passwd and /etc/group read by the one reader of
 # them (decision 0290): an owner named by its account or group.
 atomos-accounts = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # A service's code coverage in a coverage run (decision 0277 §9): V8's,
 # which Node.js writes, laid over the sources in the machine and answered
 # as LCOV, by the one crate of the kind of data.
@@ -180,7 +183,8 @@ atomos-reflect = { workspace = true }
 atomos-test-image = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039),
 # Debian's programs the oracles ask, laid over the machine's (decision 0077),
-# and a server an oracle starts, on a port proven its own.
+# a server an oracle starts, on a port proven its own, and the words its
+# starters give read by its tree, as the program reads them.
 atomos-testkit = { workspace = true }
 # The oracle of the daemon's own NTS client (src/nts.rs): the time
 # service's server itself, `atomos-time serve`'s function handed its

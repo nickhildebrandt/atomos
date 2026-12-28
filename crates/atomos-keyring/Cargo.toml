@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The cost an early key is sealed at (decision 0001), the policy's.
 atomos-cryptography = { workspace = true }
 # NetworkManager asks for a profile's secret over D-Bus (decision 0032), and

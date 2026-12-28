@@ -26,16 +26,20 @@
 //!
 //! - `journal-cursor`: where the journal ends now, for a read after what a
 //!   script then does (`--after-cursor=`).
-//! - `journal-says [--within SECONDS] (--contains TEXT ... | --line TEXT) --
-//!   ARGUMENTS`: whether `journalctl ARGUMENTS` prints a line that holds
+//! - `journal-says [--within=SECONDS] (--contains=TEXT... | --line=TEXT) --
+//!   ARGUMENT...`: whether `journalctl ARGUMENT...` prints a line that holds
 //!   every `TEXT` -- or is `TEXT` -- read again until it does, `SECONDS` at
 //!   most, and saying what it read where it never did.
-//! - `read-journal ARGUMENTS`: what `journalctl ARGUMENTS` prints, read
-//!   whole -- or nothing, and a failure, where every read left a file out.
-//! - `journal-after --unit UNIT --contains TEXT --within SECONDS -- COMMAND`:
-//!   an operator's test that says `journal:` beside its `command` ([`after`]):
-//!   the cursor taken before the command, the unit's lines after it read
-//!   until one holds `TEXT`.
+//! - `read-journal -- ARGUMENT...`: what `journalctl ARGUMENT...` prints,
+//!   read whole -- or nothing, and a failure, where every read left a file
+//!   out.
+//! - `journal-after --unit=UNIT --contains=TEXT... --within=SECONDS --
+//!   COMMAND...`: an operator's test that says `journal:` beside its
+//!   `command` ([`after`]): the cursor taken before the command, the unit's
+//!   lines after it read until one holds every `TEXT`.
+//!
+//! journalctl's words and the command stand after `--`, GNU's end of
+//! options, so that none of theirs is read as the daemon's.
 //!
 //! And an operator's test of a unit's journal (`journal`, roadmap M3.150) is
 //! a claim of its own kind, answered here ([`about`]): the unit's lines since
@@ -46,7 +50,9 @@
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{Invocation, Unreadable};
 use atomos_journal::Priority;
+use atomos_testd::values::Within;
 
 use crate::answer::{Answer, Ran, ran_once};
 
@@ -68,20 +74,6 @@ const JOURNALCTL: &str = "journalctl";
 
 /// What `journalctl --show-cursor` prints before the cursor.
 const CURSOR: &str = "-- cursor: ";
-
-/// The longest a verb waits, in seconds: a day, beyond any claim's or
-/// test's own time -- and a wait that ends on the clock, never past it.
-const LONGEST: u64 = 86_400;
-
-/// `--within`'s value: a number of seconds, a day at most.
-fn within_of(value: &str) -> Result<Duration, String> {
-    value
-        .parse()
-        .ok()
-        .filter(|seconds| *seconds <= LONGEST)
-        .map(Duration::from_secs)
-        .ok_or_else(|| format!("--within {value:?}: not a number of seconds up to {LONGEST}"))
-}
 
 /// [`ran_once`] -- and a journal read that `journalctl` says left a file
 /// out read again, `pause` apart, [`READS`] times at most: the last read's
@@ -230,7 +222,8 @@ pub(crate) fn cursor(journalctl: &str, patience: Duration) -> Result<String, Str
 
 /// What an operator's test that reads `unit`'s journal after `command`
 /// asks (Q-186): the cursor taken before the command, the command ended
-/// with 0, and a line of the unit's after the cursor holding `contains` --
+/// with 0, and a line of the unit's after the cursor holding every one of
+/// `contains` --
 /// read again until one does, for what is left of `limit`. The command runs
 /// under a `timeout` of the test's own, and is given what the daemon gives
 /// such a command ([`crate::answer::patience_of`]): that and ten seconds
@@ -239,7 +232,7 @@ pub(crate) fn cursor(journalctl: &str, patience: Duration) -> Result<String, Str
 pub(crate) fn after(
     journalctl: &str,
     command: &[&str],
-    (unit, contains): (&str, &str),
+    (unit, contains): (&str, &[&str]),
     limit: Duration,
 ) -> Result<(), String> {
     let started = Instant::now();
@@ -258,7 +251,7 @@ pub(crate) fn after(
     says(
         journalctl,
         &["--quiet", "--output=cat", &unit, &after],
-        &Line::Holding(vec![contains.to_owned()]),
+        &Line::Holding(contains.iter().map(|part| (*part).to_owned()).collect()),
         limit.saturating_sub(started.elapsed()),
         crate::answer::PATIENCE,
     )
@@ -269,10 +262,7 @@ pub(crate) fn after(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn cursor_verb(rest: &[String]) -> ExitCode {
-    if !rest.is_empty() {
-        return refused("journal-cursor", "journal-cursor takes no arguments");
-    }
+pub(crate) fn cursor_verb() -> ExitCode {
     match cursor(JOURNALCTL, crate::answer::PATIENCE) {
         Ok(cursor) => {
             println!("{cursor}");
@@ -282,14 +272,9 @@ pub(crate) fn cursor_verb(rest: &[String]) -> ExitCode {
     }
 }
 
-/// `atomos-testd journal-says [--within SECONDS] (--contains TEXT ... |
-/// --line TEXT) -- ARGUMENTS`: whether [`says`] holds -- quiet where it
+/// `atomos-testd journal-says`: whether [`says`] holds -- quiet where it
 /// does, as `grep -q` is, and saying why where it does not.
-pub(crate) fn says_verb(rest: &[String]) -> ExitCode {
-    let asked = match says_asked(rest) {
-        Ok(asked) => asked,
-        Err(why) => return refused("journal-says", &why),
-    };
+pub(crate) fn says_verb(asked: &SaysAsked) -> ExitCode {
     let arguments: Vec<&str> = asked.arguments.iter().map(String::as_str).collect();
     match says(
         JOURNALCTL,
@@ -305,7 +290,7 @@ pub(crate) fn says_verb(rest: &[String]) -> ExitCode {
 
 /// What `journal-says` is asked.
 #[derive(Debug, PartialEq, Eq)]
-struct SaysAsked {
+pub(crate) struct SaysAsked {
     /// How long it may read again.
     within: Duration,
     /// The line it looks for.
@@ -314,49 +299,32 @@ struct SaysAsked {
     arguments: Vec<String>,
 }
 
-/// `journal-says`'s arguments read: refused where they say no line, both
-/// kinds of line, a time that is not a number of seconds, or no `--`
-/// before journalctl's.
-fn says_asked(rest: &[String]) -> Result<SaysAsked, String> {
-    const USAGE: &str =
-        "journal-says [--within SECONDS] (--contains TEXT ... | --line TEXT) -- ARGUMENTS";
-    let (options, arguments) = optioned(rest, USAGE)?;
-    let arguments =
-        arguments.ok_or_else(|| format!("no -- before journalctl's arguments: {USAGE}"))?;
-    let (mut within, mut holding, mut being) = (Duration::ZERO, Vec::new(), None);
-    for (option, value) in options {
-        match option {
-            "--within" => {
-                within = within_of(value)?;
-            }
-            "--contains" => holding.push(value.clone()),
-            "--line" => {
-                if being.replace(value.clone()).is_some() {
-                    return Err(format!(
-                        "one --line, or --contains and nothing else: {USAGE}"
-                    ));
-                }
-            }
-            _ => return Err(format!("{option:?} is not an option of {USAGE}")),
-        }
+impl SaysAsked {
+    /// What `invocation`, of `journal-says`, asks: a line that is
+    /// `--line`'s, else one that holds every `--contains`, read again for
+    /// `--within`, or not at all where it is not given.
+    ///
+    /// # Errors
+    ///
+    /// A value of a type the tree does not read it as.
+    pub(crate) fn of(invocation: &Invocation) -> Result<Self, Unreadable> {
+        use atomos_testd::command_line::{CONTAINS, LINE, WITHIN};
+
+        let line = match invocation.value::<String>(&LINE)? {
+            Some(whole) => Line::Being(whole),
+            None => Line::Holding(invocation.values(&CONTAINS)?),
+        };
+        Ok(Self {
+            within: invocation
+                .value::<Within>(&WITHIN)?
+                .map_or(Duration::ZERO, |Within(within)| within),
+            line,
+            arguments: invocation.operand(0)?,
+        })
     }
-    let line = match (holding.is_empty(), being) {
-        (false, None) => Line::Holding(holding),
-        (true, Some(whole)) => Line::Being(whole),
-        _ => {
-            return Err(format!(
-                "one --line, or --contains and nothing else: {USAGE}"
-            ));
-        }
-    };
-    Ok(SaysAsked {
-        within,
-        line,
-        arguments: arguments.to_vec(),
-    })
 }
 
-/// `atomos-testd read-journal ARGUMENTS`: what `journalctl ARGUMENTS`
+/// `atomos-testd read-journal -- ARGUMENT...`: what `journalctl ARGUMENT...`
 /// printed and complained of, and how it ended -- or, where each read left
 /// a file out, nothing printed and a failure, so that a script that takes
 /// it into a variable fails there and one that looks for a line in it finds
@@ -365,11 +333,11 @@ fn says_asked(rest: &[String]) -> Result<SaysAsked, String> {
     clippy::disallowed_methods,
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn read_verb(rest: &[String]) -> ExitCode {
+pub(crate) fn read_verb(arguments: &[String]) -> ExitCode {
     use std::io::Write as _;
 
     let argv: Vec<&str> = std::iter::once(JOURNALCTL)
-        .chain(rest.iter().map(String::as_str))
+        .chain(arguments.iter().map(String::as_str))
         .collect();
     let ran = match read_whole(&argv, crate::answer::PATIENCE, PAUSE) {
         Ok(ran) => ran,
@@ -395,20 +363,12 @@ pub(crate) fn read_verb(rest: &[String]) -> ExitCode {
     }
 }
 
-/// `atomos-testd journal-after --unit UNIT --contains TEXT --within
-/// SECONDS -- COMMAND`: whether [`after`] holds, saying why where not.
-pub(crate) fn after_verb(rest: &[String]) -> ExitCode {
-    let asked = match after_asked(rest) {
-        Ok(asked) => asked,
-        Err(why) => return refused("journal-after", &why),
-    };
+/// `atomos-testd journal-after`: whether [`after`] holds, saying why where
+/// not.
+pub(crate) fn after_verb(asked: &AfterAsked) -> ExitCode {
     let command: Vec<&str> = asked.command.iter().map(String::as_str).collect();
-    match after(
-        JOURNALCTL,
-        &command,
-        (&asked.unit, &asked.contains),
-        asked.within,
-    ) {
+    let contains: Vec<&str> = asked.contains.iter().map(String::as_str).collect();
+    match after(JOURNALCTL, &command, (&asked.unit, &contains), asked.within) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => refused("journal-after", &why),
     }
@@ -416,72 +376,39 @@ pub(crate) fn after_verb(rest: &[String]) -> ExitCode {
 
 /// What `journal-after` is asked.
 #[derive(Debug, PartialEq, Eq)]
-struct AfterAsked {
+pub(crate) struct AfterAsked {
     /// The unit whose line is waited for.
     unit: String,
     /// What the line holds.
-    contains: String,
+    contains: Vec<String>,
     /// How long it all may take.
     within: Duration,
     /// The command run first.
     command: Vec<String>,
 }
 
-/// `journal-after`'s arguments read: each option once, all three, and a
-/// command after `--`.
-fn after_asked(rest: &[String]) -> Result<AfterAsked, String> {
-    const USAGE: &str = "journal-after --unit UNIT --contains TEXT --within SECONDS -- COMMAND";
-    let (options, command) = optioned(rest, USAGE)?;
-    let command = command
-        .filter(|command| !command.is_empty())
-        .ok_or_else(|| format!("no command after --: {USAGE}"))?;
-    let (mut unit, mut contains, mut within) = (None, None, None);
-    for (option, value) in options {
-        let slot = match option {
-            "--unit" => &mut unit,
-            "--contains" => &mut contains,
-            "--within" => &mut within,
-            _ => return Err(format!("{option:?} is not an option of {USAGE}")),
-        };
-        if slot.replace(value.clone()).is_some() {
-            return Err(format!("{option} twice: {USAGE}"));
-        }
-    }
-    let (Some(unit), Some(contains), Some(within)) = (unit, contains, within) else {
-        return Err(format!(
-            "--unit, --contains and --within, each once: {USAGE}"
-        ));
-    };
-    let within = within_of(&within)?;
-    Ok(AfterAsked {
-        unit,
-        contains,
-        within,
-        command: command.to_vec(),
-    })
-}
+impl AfterAsked {
+    /// What `invocation`, of `journal-after`, asks.
+    ///
+    /// # Errors
+    ///
+    /// A flag the tree requires not given, or a value of a type the tree
+    /// does not read it as.
+    pub(crate) fn of(invocation: &Invocation) -> Result<Self, Unreadable> {
+        use atomos_testd::command_line::{CONTAINS, UNIT, WITHIN};
 
-/// A verb's options, each an option's name and the word after it, and what
-/// follows `--` -- none where no `--` ends them.
-type Optioned<'a> = (Vec<(&'a str, &'a String)>, Option<&'a [String]>);
-
-/// [`Optioned`] of a verb's words. A word in an option's place is an
-/// option, and `--` there their end: a value of `--`, a line that holds it,
-/// is a value.
-fn optioned<'a>(rest: &'a [String], usage: &str) -> Result<Optioned<'a>, String> {
-    let mut options = Vec::new();
-    let mut at = 0;
-    while let Some(option) = rest.get(at) {
-        if option == "--" {
-            return Ok((options, rest.get(at + 1..)));
-        }
-        let value = rest
-            .get(at + 1)
-            .ok_or_else(|| format!("{option} with nothing after it: {usage}"))?;
-        options.push((option.as_str(), value));
-        at += 2;
+        let Within(within) = invocation
+            .value(&WITHIN)?
+            .ok_or_else(|| Unreadable::because("no --within"))?;
+        Ok(Self {
+            unit: invocation
+                .value(&UNIT)?
+                .ok_or_else(|| Unreadable::because("no --unit"))?,
+            contains: invocation.values(&CONTAINS)?,
+            within,
+            command: invocation.operand(0)?,
+        })
     }
-    Ok((options, None))
 }
 
 /// What a test of a unit's journal asks of a line (`journal`): the unit's,
@@ -882,7 +809,10 @@ pub(crate) mod tests {
         let touch = format!("touch {}", done.display());
         let command = ["/bin/sh", "-c", touch.as_str()];
         let limit = atomos_testkit::timeout::Timeout::Answer.duration();
-        let line = ("unbound.service", "rpz: applied [feodo] 192.0.2.7/32");
+        let line = (
+            "unbound.service",
+            &["rpz: applied [feodo] 192.0.2.7/32"][..],
+        );
         super::after(&journalctl, &command, line, limit).expect("said after the command");
 
         let failed = ["/bin/sh", "-c", "echo 'not refused' >&2; exit 3"];
@@ -901,20 +831,22 @@ pub(crate) mod tests {
         );
     }
 
-    /// `journal-after`'s words, as a claim writes them.
-    fn after_asked(words: &[&str]) -> Result<super::AfterAsked, String> {
-        super::after_asked(
-            &words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>(),
-        )
+    /// The invocation `words` start the daemon with, read by its tree.
+    fn invoked(words: &[&str]) -> atomos_arguments::Invocation {
+        atomos_testkit::command_line::started(&atomos_testd::command_line::COMMAND_LINE, words)
+            .unwrap_or_else(|why| panic!("{why}"))
     }
 
+    /// Verifies: REQ-ARG-17. Technique: partition -- the three options in
+    /// any order, `--contains` given twice, and a value that is `--`.
+    /// Oracle: specification (`journal-after`'s command line,
+    /// docs/boot/testd.md: a unit, every text, a time, the command after
+    /// `--`).
     #[test]
-    fn journal_after_reads_its_unit_its_line_its_time_and_the_command() {
+    fn journal_after_reads_its_unit_its_lines_its_time_and_the_command() {
         assert_eq!(
-            after_asked(&[
+            super::AfterAsked::of(&invoked(&[
+                "journal-after",
                 "--unit",
                 "unbound.service",
                 "--contains",
@@ -926,117 +858,42 @@ pub(crate) mod tests {
                 "120",
                 "/usr/bin/dig",
                 "listed.example",
-            ])
-            .map(|asked| (
-                asked.unit,
-                asked.contains,
-                asked.within.as_secs(),
-                asked.command
-            )),
-            Ok((
-                "unbound.service".to_owned(),
-                "rpz: applied".to_owned(),
-                120,
-                ["timeout", "120", "/usr/bin/dig", "listed.example"]
+            ])),
+            Ok(super::AfterAsked {
+                unit: "unbound.service".to_owned(),
+                contains: vec!["rpz: applied".to_owned()],
+                within: Duration::from_secs(120),
+                command: ["timeout", "120", "/usr/bin/dig", "listed.example"]
                     .map(str::to_owned)
                     .to_vec(),
-            ))
+            })
         );
         // A line that holds `--` is a value, not the end of the options.
         assert_eq!(
-            after_asked(&[
-                "--unit",
-                "u.service",
+            super::AfterAsked::of(&invoked(&[
+                "journal-after",
+                "--within=1",
                 "--contains",
                 "--",
-                "--within",
-                "1",
+                "--contains=b",
+                "--unit=u.service",
                 "--",
                 "true"
-            ])
+            ]))
             .map(|asked| asked.contains),
-            Ok("--".to_owned())
+            Ok(vec!["--".to_owned(), "b".to_owned()])
         );
     }
 
-    #[test]
-    fn journal_after_refuses_words_that_ask_no_one_line_of_one_unit_within_a_day() {
-        for (words, refusal) in [
-            (
-                &["--unit", "u.service", "--contains", "x", "--within", "1"][..],
-                "no command after --",
-            ),
-            (
-                &[
-                    "--unit",
-                    "u.service",
-                    "--contains",
-                    "x",
-                    "--within",
-                    "1",
-                    "--",
-                ],
-                "no command after --",
-            ),
-            (
-                &["--unit", "u.service", "--within", "1", "--", "true"],
-                "each once",
-            ),
-            (
-                &["--unit", "a", "--unit", "b", "--", "true"],
-                "--unit twice",
-            ),
-            (
-                &["--unit", "--", "--contains"],
-                "--contains with nothing after it",
-            ),
-            (&["--grep", "x", "--", "true"], "is not an option"),
-            (
-                &[
-                    "--unit",
-                    "u.service",
-                    "--contains",
-                    "x",
-                    "--within",
-                    "soon",
-                    "--",
-                    "true",
-                ],
-                "not a number of seconds",
-            ),
-            (
-                &[
-                    "--unit",
-                    "u.service",
-                    "--contains",
-                    "x",
-                    "--within",
-                    "18446744073709551615",
-                    "--",
-                    "true",
-                ],
-                "not a number of seconds up to 86400",
-            ),
-        ] {
-            let why = after_asked(words).expect_err("refused");
-            assert!(why.contains(refusal), "{words:?}: {why}");
-        }
-    }
-
-    /// `journal-says`'s words, as a script writes them.
-    fn asked(words: &[&str]) -> Result<super::SaysAsked, String> {
-        super::says_asked(
-            &words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>(),
-        )
-    }
-
+    /// Verifies: REQ-ARG-17. Technique: partition -- the texts a line
+    /// holds, the line whole, a value that is `--`, and no `--within`.
+    /// Oracle: specification (`journal-says`'s command line,
+    /// docs/boot/testd.md).
     #[test]
     fn journal_says_reads_its_line_its_time_and_journalctl_s_arguments() {
         assert_eq!(
-            asked(&[
+            super::SaysAsked::of(&invoked(&[
+                "journal-says",
                 "--within",
                 "30",
                 "--contains",
@@ -1046,53 +903,43 @@ pub(crate) mod tests {
                 "--",
                 "--boot",
                 "--unit=unbound.service",
-            ])
-            .map(|asked| (asked.within.as_secs(), asked.line, asked.arguments)),
-            Ok((
-                30,
-                Line::Holding(vec!["rpz: applied".to_owned(), "nxdomain".to_owned()]),
-                vec!["--boot".to_owned(), "--unit=unbound.service".to_owned()],
-            ))
+            ])),
+            Ok(super::SaysAsked {
+                within: Duration::from_secs(30),
+                line: Line::Holding(vec!["rpz: applied".to_owned(), "nxdomain".to_owned()]),
+                arguments: vec!["--boot".to_owned(), "--unit=unbound.service".to_owned()],
+            })
         );
         assert_eq!(
-            asked(&["--line", "--", "--", "--boot"]).map(|asked| asked.line),
-            Ok(Line::Being("--".to_owned()))
+            super::SaysAsked::of(&invoked(&["journal-says", "--line", "--", "--", "--boot"])),
+            Ok(super::SaysAsked {
+                within: Duration::ZERO,
+                line: Line::Being("--".to_owned()),
+                arguments: vec!["--boot".to_owned()],
+            })
         );
         assert_eq!(
-            asked(&["--line", "kept 1", "--", "--boot"]).map(|asked| asked.line),
+            super::SaysAsked::of(&invoked(&["journal-says", "--line=kept 1", "--", "--boot"]))
+                .map(|asked| asked.line),
             Ok(Line::Being("kept 1".to_owned()))
         );
-        for (words, refusal) in [
-            (
-                &["--contains", "x", "--boot"][..],
-                "--boot with nothing after it",
-            ),
-            (&["--contains", "x", "--boot", "-o"], "no -- before"),
-            (&["--", "--boot"], "one --line, or --contains"),
-            (
-                &["--line", "a", "--contains", "b", "--"],
-                "one --line, or --contains",
-            ),
-            (
-                &["--line", "a", "--line", "b", "--"],
-                "one --line, or --contains",
-            ),
-            (
-                &["--within", "half", "--line", "a", "--"],
-                "not a number of seconds",
-            ),
-            (&["--within"], "--within with nothing after it"),
-            (
-                &["--within", "86401", "--line", "a", "--"],
-                "not a number of seconds up to 86400",
-            ),
-            (&["--within", "--"], "no -- before"),
-            (&["--line"], "--line with nothing after it"),
-            (&["--grep", "a", "--"], "is not an option"),
-        ] {
-            let why = asked(words).expect_err("refused");
-            assert!(why.contains(refusal), "{words:?}: {why}");
-        }
+    }
+
+    /// Verifies: REQ-ARG-6. Technique: boundary -- nought, a day, a second
+    /// more, and a word that is no number. Oracle: specification
+    /// (`--within`, a number of seconds up to a day).
+    #[test]
+    fn a_wait_is_a_number_of_seconds_up_to_a_day() {
+        use atomos_arguments::{FromArgument, Unreadable};
+
+        let within = |word: &str| super::Within::from_argument(std::ffi::OsStr::new(word));
+        assert_eq!(within("0"), Ok(super::Within(Duration::ZERO)));
+        assert_eq!(within("86400"), Ok(super::Within(Duration::from_hours(24))));
+        assert_eq!(within("86401"), Err(Unreadable::because("more than a day")));
+        assert_eq!(
+            within("soon"),
+            Err(Unreadable::because("not a decimal number"))
+        );
     }
 
     /// Three lines of a unit's journal as `journalctl --output=json` writes

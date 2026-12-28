@@ -51,8 +51,8 @@ pub(crate) fn program_tests() -> Vec<Test> {
             the_built_program_ends_saying_why,
         ),
         Test::new(
-            "program::the_program_says_its_version",
-            the_program_says_its_version,
+            "program::the_program_answers_its_command_line_as_its_tree_says",
+            the_program_answers_its_command_line_as_its_tree_says,
         ),
         Test::new(
             "program::the_machine_s_settings_are_the_greeter_s",
@@ -352,18 +352,18 @@ fn the_built_program_ends_saying_why() {
     assert!(said.contains("<2>GTK could not start"), "{said}");
 }
 
-/// `--version` says the program and its version, as every atomos program
-/// does (decision 0068), and opens nothing.
-fn the_program_says_its_version() {
-    let output = Run::new(env!("CARGO_BIN_EXE_atomos-greeter"))
-        .args(["--version"])
-        .env_remove(connection::VARIABLE)
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_greeter::command_line::COMMAND_LINE`: the help, the version
+/// line of decision 0068, GNU's refusal with the usage status), each said
+/// before it opens anything.
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-greeter"))
+        atomos_testkit::command_line::unanswered(
+            Path::new(env!("CARGO_BIN_EXE_atomos-greeter")),
+            &atomos_greeter::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
 }
 

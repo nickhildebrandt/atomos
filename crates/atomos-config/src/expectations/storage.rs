@@ -211,7 +211,7 @@ fn carried(pool: &Pool) -> Expectation {
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "case \"$({CHECKER} {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
+                    "case \"$({CHECKER} import {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
                     quoted(name),
                     if pool.is_external() {
                         "external"
@@ -967,5 +967,46 @@ mod tests {
             ids.iter().any(|id| id == "storage:encrypted/data"),
             "{ids:?}"
         );
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- the claim of a pool
+    /// whose disks are the machine's own and of one whose may be taken
+    /// out. Oracle: specification (the pools' checker's tree,
+    /// `atomos_pools::command_line::COMMAND_LINE`, reads the words the
+    /// claim's `sh -c` script runs it with -- the pool's name unquoted as
+    /// `sh` unquotes it -- as its `import` of that pool).
+    #[test]
+    fn the_claim_of_a_pool_s_disks_asks_the_checker_as_the_import_does() {
+        use atomos_pools::command_line::{COMMAND_LINE, IMPORT};
+        let config = crate::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "pools:\n  - name: data\n    disks: 2\n  - name: more\n    disks: 1\n    mirrored: \
+             false\n    external: true\n    datasets:\n      - name: more\n        path: /more\n",
+        )
+        .expect("read");
+        for (pool, carried) in [("data", "internal"), ("more", "external")] {
+            let claim = super::derive(&config)
+                .into_iter()
+                .find(|expectation| expectation.id == format!("storage:carried/{pool}"))
+                .unwrap_or_else(|| panic!("no claim of {pool}'s disks"));
+            let super::Check::CommandSucceeds { argv } = &claim.check else {
+                panic!("{:?}", claim.check);
+            };
+            let (line, _) = argv[2]
+                .split_once("$(")
+                .and_then(|(_, rest)| rest.split_once(')'))
+                .unwrap_or_else(|| panic!("no command in {argv:?}"));
+            let line = line.replace('\'', "");
+            let words: Vec<&str> = line.split(' ').collect();
+            assert_eq!(words.first(), Some(&super::CHECKER), "{line}");
+            let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, &words[1..])
+                .unwrap_or_else(|why| panic!("{why}"));
+            assert!(
+                std::ptr::eq(invocation.command(), &raw const IMPORT),
+                "{line}"
+            );
+            assert_eq!(invocation.operands, [pool, carried], "{line}");
+        }
     }
 }

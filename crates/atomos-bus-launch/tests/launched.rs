@@ -12,47 +12,52 @@ use atomos_testkit::run::Run;
 /// The launcher's program.
 const LAUNCHER: &str = env!("CARGO_BIN_EXE_atomos-bus-launch");
 
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_bus::launcher::command_line::COMMAND_LINE`: the help, the
+/// version line of decision 0068, GNU's refusal said in the journal at
+/// error with the usage status).
+#[test]
+fn the_program_answers_its_command_line_as_its_tree_says() {
+    assert_eq!(
+        atomos_testkit::command_line::unanswered_at(
+            std::path::Path::new(LAUNCHER),
+            &atomos_bus::launcher::command_line::COMMAND_LINE,
+            Some(atomos_journal::Priority::Error)
+        ),
+        Vec::<String>::new()
+    );
+}
+
+/// Verifies: REQ-ARG-15. Technique: partition over the ways it is started
+/// wrongly -- a scope it does not know, none, no socket. Oracle:
+/// specification (GNU's refusal with the usage status; `sd_listen_fds(3)`,
+/// sysexits(3)'s `EX_USAGE` for a launcher systemd handed no socket).
 #[test]
 fn a_launcher_started_wrongly_ends_at_once_and_says_why() {
-    // Requirement: the launcher is started by its unit for its socket, with
-    // its bus's scope (roadmap M22.37). Technique: partition over the ways
-    // it is started. Oracle: sysexits(3)'s EX_USAGE; sd_listen_fds(3).
-    for (arguments, said) in [
+    for (arguments, status, said) in [
+        (&["user"][..], 2, "invalid argument 'user' for 'SCOPE'"),
+        (&[][..], 2, "missing scope operand"),
         (
-            &["user"][..],
-            "usage: atomos-bus-launch system|session [--monitored]",
+            &["system"][..],
+            atomos_bus::launcher::UNHANDED,
+            "LISTEN_PID or LISTEN_FDS is not set",
         ),
-        (
-            &[][..],
-            "usage: atomos-bus-launch system|session [--monitored]",
-        ),
-        (&["system"][..], "LISTEN_PID or LISTEN_FDS is not set"),
     ] {
         let output = Run::new(LAUNCHER)
             .env_remove("LISTEN_PID")
             .env_remove("LISTEN_FDS")
+            // Said on standard error, not in the journal the test runs under.
+            .env_remove("JOURNAL_STREAM")
             .args(arguments)
             .output()
             .expect("the launcher ran");
         let text = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(64), "{arguments:?}: {text}");
+        assert_eq!(
+            output.status.code(),
+            Some(i32::from(status)),
+            "{arguments:?}: {text}"
+        );
         assert!(text.contains(said), "{arguments:?}: {text}");
     }
-}
-
-#[test]
-fn the_launcher_says_its_version_and_the_commit_it_was_built_from() {
-    // Requirement: every program names its exact version and commit
-    // (decision 0068). Technique: one run of the built program. Oracle: the
-    // decision's line, as `atomos_version::Identity` writes it for the name.
-    let output = Run::new(LAUNCHER)
-        .args(["--version"])
-        .output()
-        .expect("the launcher ran");
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-bus-launch"))
-    );
-    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }

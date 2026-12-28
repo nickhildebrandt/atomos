@@ -36,6 +36,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The desktop's journal line, its stylesheet and the domain the dialog is
 # translated in, as every program of the atomos Desktop has them.
 atomos-desktop-kit = { workspace = true }

@@ -35,7 +35,7 @@ use atomos_image::elf::{self, dlopen::Dlopen, dlopen::Priority};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use crate::units::SEARCHED;
-use crate::units::reader::{Unit, a_unit, unit_starts};
+use crate::units::reader::{a_unit, unit_of, unit_starts};
 
 /// A script's interpreter line as the kernel reads it (`binfmt_script`):
 /// after `#!` and any blanks, the interpreter up to the next blank, and the
@@ -249,7 +249,7 @@ pub(crate) struct Started {
 /// escape systemd does not decode -- in `undecided`, and a command a shell
 /// runs (`|`) as none, the shell's line being the shell's.
 pub(crate) fn started(rootfs: &Rootfs, path: &str, text: &str) -> (Vec<Started>, Vec<String>) {
-    let unit = Unit::of(path, path);
+    let unit = unit_of(path, path);
     let mut out = Vec::new();
     let mut undecided = Vec::new();
     for (line, commands) in unit_starts(text, &unit) {

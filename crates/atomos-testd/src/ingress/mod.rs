@@ -166,14 +166,13 @@ pub(crate) trait Kernel {
 }
 
 /// [`stopped::COMMAND`]: this daemon again, making the runs it is told on
-/// the frame its arguments name, until its standard input ends.
+/// `frame`, until its standard input ends.
 ///
 /// # Errors
 ///
-/// How it is called, where `arguments` are not that, or why the runs could
-/// not be made.
-pub(crate) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
-    kernel::stopped_runs(arguments)
+/// Why the runs could not be made.
+pub(crate) fn stopped_runs(frame: &[u8]) -> Result<(), String> {
+    kernel::stopped_runs(frame)
 }
 
 /// The command [`stopped_runs`] answers to.

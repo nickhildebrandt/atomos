@@ -1619,3 +1619,32 @@ fn flushed() -> Breaker {
 fn nft_ruleset() -> Vec<String> {
     vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Breaker, pooled};
+    use crate::expectations::reading::tests::daemon_reads_in;
+
+    /// Verifies: REQ-ARG-17. Technique: boundary value -- the address
+    /// offered after the machine's, and the network's first where the
+    /// machine's is its last. Oracle: specification (atomos-testd's tree,
+    /// `atomos_testd::command_line::COMMAND_LINE`).
+    #[test]
+    fn the_breakers_server_is_started_as_the_daemon_s_tree_reads_it() {
+        for (own, offered) in [([10, 0, 0, 1], "10.0.0.2"), ([10, 0, 0, 254], "10.0.0.1")] {
+            let Breaker::Commands { breaks, .. } = pooled("lan", (own, 24), &[]) else {
+                panic!("a breaker's commands");
+            };
+            let own = std::net::Ipv4Addr::from(own).to_string();
+            assert_eq!(
+                daemon_reads_in(&breaks, &[]),
+                [(
+                    vec!["serve-dhcp"],
+                    ["lan", &own, offered, "24", "/run/atomos-broken-dhcp.lease"]
+                        .map(str::to_owned)
+                        .to_vec()
+                )]
+            );
+        }
+    }
+}

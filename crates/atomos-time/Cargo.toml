@@ -28,6 +28,9 @@ harness = false
 name = "stopped"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # NTS's AEAD, and the TLS its key exchange is made over: OpenSSL's, the
 # hybrid key exchange, `ntske/1` and the exporter (decision 0074).
 atomos-cryptography = { workspace = true }

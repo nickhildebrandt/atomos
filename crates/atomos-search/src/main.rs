@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-search serve`, the person's search service (decision 0205,
-//! roadmap M22.48): a service of the person's session that holds every
+//! roadmap M22.48): its one command, read by its tree
+//! ([`atomos_search::command_line`]), which answers `--help` and
+//! `--version` too; a service of the person's session that holds every
 //! name of their home in memory and answers the shell's search for file
 //! names on the session bus (`org.gnome.Shell.SearchProvider2`, decision
 //! 0262), as the one provider of them.
@@ -21,6 +23,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::os::fd::AsFd as _;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
@@ -30,6 +33,7 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_journal::Priority;
+use atomos_search::command_line::COMMAND_LINE;
 use atomos_search::follower;
 use atomos_search::index::{Index, OwnGroup};
 use atomos_search::names::Names;
@@ -39,9 +43,6 @@ use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::signal::{Masking, SignalSet, SignalfdFlags};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
-
-/// What the program is asked, where it is asked anything else.
-const USAGE: &str = "usage: atomos-search serve (the person's service manager runs it)";
 
 /// The variable the session's bus is found by.
 const SESSION_BUS: &str = "DBUS_SESSION_BUS_ADDRESS";
@@ -67,13 +68,14 @@ fn say(priority: Priority, text: &str) {
 }
 
 fn main() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+    // Its one command, `serve`, is all the tree runs.
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_arguments::invoked_with(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::Lines::new(&mut atomos_journal::Process, Priority::Error),
+    ) {
         return ExitCode::from(status);
-    }
-    if arguments != ["serve"] {
-        say(Priority::Error, USAGE);
-        return ExitCode::from(2);
     }
     match served() {
         Ok(()) => ExitCode::SUCCESS,

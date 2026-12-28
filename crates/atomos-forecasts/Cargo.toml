@@ -24,6 +24,9 @@ kind = "own"
 # decoder (roadmap M4.80), Debian's zlib (decision 0039), as atomos-feeds
 # unpacks DB-IP's.
 atomos-archive-decoder = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the

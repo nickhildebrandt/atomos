@@ -3,14 +3,16 @@
 The check the unit that creates a pool at the machine's first start asks
 before it creates anything (Q-370,
 [`storage`](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)):
-`atomos-pools <pool> <disks> mirrored|single internal|external`; and the
-keeper of the GUID each pool was created with, which binds the pool to the
-machine — given after the creation as `atomos-pools <pool> <disks>
-mirrored|single internal|external <guid>`, asked by the import as
-`atomos-pools <pool> internal|external`. The last word is the pool's
+`atomos-pools create <pool> <disks> mirrored|single internal|external`; and
+the keeper of the GUID each pool was created with, which binds the pool to
+the machine — given after the creation as `atomos-pools created <pool>
+<disks> mirrored|single internal|external <guid>`, asked by the import as
+`atomos-pools import <pool> internal|external`. The last word is the pool's
 configuration's, `external: true` or not, which the unit carries in the
 signed image: whether the pool's members may be on disks anybody can take
-out. An image with a pool carries
+out. Its command line is read by its tree as every program of atomos reads
+its own, GNU's way: it answers `--help` and `--version`, and refuses any
+other word with status 2 before it reads a disk. An image with a pool carries
 it as `/usr/lib/atomos/atomos-pools`, root's alone, linked against the image's
 own libraries — the C library and OpenSSL's libcrypto, which OpenZFS's own
 programs link on the same machine — which the build checks. It creates
@@ -56,7 +58,7 @@ configuration's, signed with the image. One listed and found `external` of a
 pool that says `external` is taken, and said once at the journal's notice
 level, naming what carries it. And a listed GUID **on more than one
 partition** refuses the pool, every partition named: one is a copy, and none
-is picked. The import, `atomos-pools <pool> internal|external`, asks every
+is picked. The import, `atomos-pools import <pool> internal|external`, asks every
 look of the creation's too, and one more: the four labels of **every other
 partition**, and of every disk without one, read, and the import refused,
 naming it, where one carries the pool's labels of the GUID kept — a member
@@ -140,7 +142,8 @@ another name, of another host ID or of none, or two pools' GUIDs; a machine
 without a host ID; an ESP not there, or a record it cannot read.
 
 Given a GUID after the creation, it keeps it and says `recorded <guid>`.
-Asked by the import, `atomos-pools <pool>`, it says `recorded <guid>`, or
+Asked by the import, `atomos-pools import <pool> internal|external`, it says
+`recorded <guid>`, or
 refuses a pool whose GUID is not kept — one this machine never created.
 
 ## How it is proven

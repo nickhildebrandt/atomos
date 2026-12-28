@@ -8,8 +8,8 @@
 //! It is the one program the compositor starts (`spawned`, CONTRIBUTING
 //! §15.16), by `atomos-syscall`'s `pidfd_spawn` with an explicit map of
 //! descriptors and nothing else: the path the compositor's `--greeter`
-//! names, with no argument, never looked for along `PATH`; standard input
-//! `/dev/null`, standard output and error the compositor's; at
+//! names, with no argument ([`WORDS`]), never looked for along `PATH`;
+//! standard input `/dev/null`, standard output and error the compositor's; at
 //! [`LOGIN_SOCKET_NUMBER`] the connection to the login daemon the
 //! compositor made ([`crate::login_daemon::connected`]), whose copy here is closed
 //! once the greeter runs, so that the greeter holds the only one; at
@@ -103,6 +103,13 @@ pub const PASSED: [&str; 18] = [
     "GALLIUM_DRIVER",
     "JOURNAL_STREAM",
 ];
+
+/// The words the greeter is started with after its path: none -- what it
+/// needs comes by its descriptors and its environment. The greeter's own
+/// tests read them by its command line's tree
+/// (`atomos_greeter::command_line`), a crate the compositor does not link,
+/// as the command it is meant to run.
+pub const WORDS: [&CStr; 0] = [];
 
 /// The two variables naming the sockets' numbers, as [`LOGIN_SOCKET`],
 /// [`WAYLAND_SOCKET`], [`LOGIN_SOCKET_NUMBER`] and
@@ -236,7 +243,7 @@ fn passed(
 }
 
 /// The one way the compositor starts a program (CONTRIBUTING §15.16):
-/// `executed`, with no argument after its own path, by `atomos-syscall`'s
+/// `executed`, with [`WORDS`] after its own path, by `atomos-syscall`'s
 /// `pidfd_spawn`, its environment `environment` and [`SOCKET_VARIABLES`],
 /// and nothing else; standard input `/dev/null`, standard output and error
 /// the compositor's, so that its lines go to the same journal; each of
@@ -264,9 +271,10 @@ fn spawned(
             .chain(sockets)
             .map(|(source, number)| Descriptor { source, number })
             .collect();
+    let arguments: Vec<&CStr> = std::iter::once(executed).chain(WORDS).collect();
     Ok(pidfd_spawn(
         executed,
-        &[executed],
+        &arguments,
         &environment,
         &descriptors,
     )?)

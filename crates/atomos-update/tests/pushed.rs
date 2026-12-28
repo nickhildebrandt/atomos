@@ -15,7 +15,6 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::io::{BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -28,7 +27,7 @@ use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
-use atomos_update::machine::Restart;
+use atomos_update::machine::{Restart, SlotName};
 use atomos_update::manifest::{Declared, Part};
 use atomos_update::program::{
     Context, PUSHED_AT, RECEIVER_KEY, REFUSED, REPORTED_AT, run_with, take,
@@ -38,7 +37,7 @@ use atomos_update::receive::served as received;
 use atomos_update::report::Boot;
 use atomos_vault::administrator::PrivateKey;
 
-use common::{Closed, Machine, NEWER, RUNNING, Update, today};
+use common::{Closed, Machine, NEWER, RUNNING, Update, invoked, today};
 
 /// The files an administrator's command hands over, by name.
 struct Served {
@@ -107,7 +106,7 @@ fn pushed_context(machine: &Machine) -> Context {
 /// `take <slot>` on `machine`, its connection answered with `served`: its
 /// status, and the verdict the administrator's side read, or why it read
 /// none.
-fn pushed(machine: &Machine, slot: &str, served: Served) -> (u8, Result<Verdict, String>) {
+fn pushed(machine: &Machine, slot: SlotName, served: Served) -> (u8, Result<Verdict, String>) {
     pushed_by(&pushed_context(machine), machine, slot, served)
 }
 
@@ -115,7 +114,7 @@ fn pushed(machine: &Machine, slot: &str, served: Served) -> (u8, Result<Verdict,
 fn pushed_by(
     context: &Context,
     machine: &Machine,
-    slot: &str,
+    slot: SlotName,
     served: Served,
 ) -> (u8, Result<Verdict, String>) {
     let (writer, administrator) = UnixStream::pair().expect("a pair");
@@ -145,7 +144,7 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
     // said, and left.
     let kept = machine.path("efi/EFI/Linux/atomos_20261001T0800Z.efi/kept");
     machine.write("efi/EFI/Linux/atomos_20261001T0800Z.efi/kept", b"");
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    let (status, verdict) = pushed(&machine, SlotName::B, served(&machine, &update));
     assert_eq!(status, 0);
     assert_eq!(
         verdict,
@@ -176,7 +175,7 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
         ),
         b"left\n",
     );
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    let (status, verdict) = pushed(&machine, SlotName::B, served(&machine, &update));
     assert_eq!(status, REFUSED);
     assert!(
         matches!(&verdict, Ok(Verdict::Refused { said }) if said.contains("written already")),
@@ -209,7 +208,7 @@ fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() 
         .expect("set");
     };
     restart_mode(0o500);
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    let (status, verdict) = pushed(&machine, SlotName::B, served(&machine, &update));
     restart_mode(0o755);
     assert_eq!(status, 1);
     let Ok(Verdict::Failed { said }) = &verdict else {
@@ -238,7 +237,7 @@ fn a_push_whose_earlier_reasons_to_restart_cannot_be_taken_away_writes_nothing_a
     let machine = Machine::new(None);
     let update = Update::of(NEWER, &machine.key);
     std::fs::remove_dir(machine.path(atomos_update::machine::RESTART)).expect("taken away");
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    let (status, verdict) = pushed(&machine, SlotName::B, served(&machine, &update));
     assert_eq!(status, 1);
     let Ok(Verdict::Failed { said }) = &verdict else {
         panic!("{verdict:?}");
@@ -276,7 +275,7 @@ fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
             expires: "2027-12-01".parse().expect("a day"),
         });
     let update = Update::of(NEWER, &machine.key).declaring(declared);
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    let (status, verdict) = pushed(&machine, SlotName::B, served(&machine, &update));
     assert_eq!(status, REFUSED, "{verdict:?}");
     assert!(
         matches!(&verdict, Ok(Verdict::Refused { said })
@@ -321,7 +320,7 @@ fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
     let before = machine.slot_b();
     let (status, verdict) = pushed(
         &machine,
-        "b",
+        SlotName::B,
         served(&machine, &needing(&machine, NEWER, 64 << 30)),
     );
     assert_eq!(status, REFUSED);
@@ -346,7 +345,7 @@ fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
             machine.write(&record, text);
         }
         let fits = Update::of(NEWER, &machine.key);
-        let (status, verdict) = pushed(&machine, "b", served(&machine, &fits));
+        let (status, verdict) = pushed(&machine, SlotName::B, served(&machine, &fits));
         assert_eq!(status, REFUSED, "{unread:?}: {verdict:?}");
         // The version that needs nothing of the machine, the machine
         // unread: written.
@@ -358,7 +357,7 @@ fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
         let mut modest = Update::of(NEWER, &machine.key);
         modest.manifest.requirements = atomos_hardware::requirements::Requirements::default();
         assert_eq!(
-            pushed(&machine, "b", served(&machine, &modest)),
+            pushed(&machine, SlotName::B, served(&machine, &modest)),
             (0, written.clone()),
             "{unread:?}"
         );
@@ -372,25 +371,24 @@ fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
         .remove(&atomos_hardware::capability::Capability::Tpm2);
     machine.hardware(&misread);
     let fits = Update::of(NEWER, &machine.key);
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &fits));
+    let (status, verdict) = pushed(&machine, SlotName::B, served(&machine, &fits));
     assert_eq!(status, REFUSED, "read without a TPM: {verdict:?}");
     // Recorded again, it carries the one that fits: written.
     let machine = Machine::new(None);
     let fits = Update::of(NEWER, &machine.key);
-    assert_eq!(pushed(&machine, "b", served(&machine, &fits)), (0, written));
+    assert_eq!(
+        pushed(&machine, SlotName::B, served(&machine, &fits)),
+        (0, written)
+    );
 }
 
 /// What `atomos-update` says on its standard output on `machine`, started
 /// with `arguments` as a person or the brake's unit starts it:
 /// its status, and what it said.
 fn shown(machine: &Machine, arguments: &[&str]) -> (u8, String) {
-    let arguments: Vec<OsString> = std::iter::once("atomos-update")
-        .chain(arguments.iter().copied())
-        .map(OsString::from)
-        .collect();
     let mut output = Vec::new();
     let status = run_with(
-        arguments,
+        &invoked(arguments),
         &pushed_context(machine),
         &mut &b""[..],
         &mut output,
@@ -417,11 +415,11 @@ fn reading_calls() -> Vec<u8> {
 /// clock anchored; a connection that carries what is no call ended with 1.
 fn brake_metrics_published(machine: &Machine) {
     let calls = reading_calls();
-    let arguments = ["atomos-update", "brake", "metrics"].map(OsString::from);
+    let arguments = invoked(&["brake", "metrics"]);
     let mut answers = Vec::new();
     assert_eq!(
         run_with(
-            arguments.clone(),
+            &arguments,
             &pushed_context(machine),
             &mut &calls[..],
             &mut answers
@@ -447,7 +445,7 @@ fn brake_metrics_published(machine: &Machine) {
     // A connection that carries what is no call: ended, 1.
     assert_eq!(
         run_with(
-            arguments,
+            &arguments,
             &pushed_context(machine),
             &mut &b"nothing\0"[..],
             &mut Vec::new()
@@ -463,7 +461,7 @@ fn brake_metrics_refused(machine: &Machine, ledger: &std::path::Path) {
     let mut answers = Vec::new();
     assert_eq!(
         run_with(
-            ["atomos-update", "brake", "metrics"].map(OsString::from),
+            &invoked(&["brake", "metrics"]),
             &pushed_context(machine),
             &mut &reading_calls()[..],
             &mut answers
@@ -540,10 +538,9 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
             (0, "none\n".to_owned())
         );
     }
-    let arguments = ["atomos-update", "brake"].map(OsString::from);
     assert_eq!(
         run_with(
-            arguments,
+            &invoked(&["brake"]),
             &pushed_context(machine),
             &mut &b""[..],
             &mut Closed
@@ -581,7 +578,11 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     };
     // One publication: written. No boot nor TPM sensed: said, and counted
     // all the same.
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &declaring(NEWER, false)));
+    let (status, verdict) = pushed(
+        &machine,
+        SlotName::B,
+        served(&machine, &declaring(NEWER, false)),
+    );
     assert_eq!(status, 0, "{verdict:?}");
     // A second administrator, by the one there is: refused at every push,
     // and an approval that does not hold said, releasing nothing.
@@ -604,7 +605,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
         }
     };
     let held = |served| {
-        let (status, verdict) = pushed(&machine, "b", served);
+        let (status, verdict) = pushed(&machine, SlotName::B, served);
         assert_eq!(status, REFUSED, "{verdict:?}");
         assert!(
             matches!(&verdict, Ok(Verdict::Refused { said })
@@ -625,7 +626,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     brake_metrics_refused(&machine, &ledger);
     held(approved(Some(&machine.key)));
     assert_eq!(
-        pushed(&machine, "b", approved(Some(&recovery))),
+        pushed(&machine, SlotName::B, approved(Some(&recovery))),
         (
             0,
             Ok(Verdict::Written {
@@ -655,7 +656,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     );
     let (status, verdict) = pushed(
         &machine,
-        "b",
+        SlotName::B,
         served(&machine, &declaring("20261213T1400Z", false)),
     );
     assert_eq!(status, 1, "{verdict:?}");
@@ -678,7 +679,7 @@ fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arri
     };
     let before = machine.slot_b();
     let update = Update::of(NEWER, &machine.key);
-    let (status, verdict) = pushed_by(&unset, &machine, "b", served(&machine, &update));
+    let (status, verdict) = pushed_by(&unset, &machine, SlotName::B, served(&machine, &update));
     assert_eq!(status, REFUSED);
     assert_eq!(
         verdict.expect("a verdict"),
@@ -690,7 +691,7 @@ fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arri
     // Set since -- hours after the boot, as the time service's first
     // answers came late: the next push is judged by today's word, and
     // written.
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    let (status, verdict) = pushed(&machine, SlotName::B, served(&machine, &update));
     assert_eq!(status, 0, "{verdict:?}");
     assert_eq!(
         verdict,
@@ -706,7 +707,7 @@ fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
     let before = machine.slot_b();
     let mut theirs = Update::of(NEWER, &machine.key);
     theirs.manifest.machine = "nas".to_owned();
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &theirs));
+    let (status, verdict) = pushed(&machine, SlotName::B, served(&machine, &theirs));
     assert_eq!(status, REFUSED);
     let Ok(Verdict::Refused { said }) = verdict else {
         panic!("refused: {verdict:?}");
@@ -717,18 +718,12 @@ fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
     );
     // Nothing of it written.
     assert_eq!(machine.slot_b(), before);
-    // The slot the machine runs from, and no slot at all.
+    // The slot the machine runs from.
     let update = Update::of(NEWER, &machine.key);
-    let (status, verdict) = pushed(&machine, "a", served(&machine, &update));
+    let (status, verdict) = pushed(&machine, SlotName::A, served(&machine, &update));
     assert_eq!(status, REFUSED);
     assert!(
         matches!(&verdict, Ok(Verdict::Refused { said }) if said.contains("runs from")),
-        "{verdict:?}"
-    );
-    let (status, verdict) = pushed(&machine, "c", served(&machine, &update));
-    assert_eq!(status, 1);
-    assert!(
-        matches!(&verdict, Ok(Verdict::Failed { said }) if said.contains("which is no slot")),
         "{verdict:?}"
     );
 }
@@ -741,7 +736,7 @@ fn a_push_cut_short_clears_what_it_wrote_and_is_taken_again_at_once() {
         cut: Some(Part::System),
         ..served(&machine, &update)
     };
-    let (status, verdict) = pushed(&machine, "b", cut);
+    let (status, verdict) = pushed(&machine, SlotName::B, cut);
     // The machine is not at fault: no failed unit, and nothing in the free
     // slot that starts.
     assert_eq!(status, REFUSED);
@@ -752,7 +747,7 @@ fn a_push_cut_short_clears_what_it_wrote_and_is_taken_again_at_once() {
             .exists()
     );
     // Pushed again by the administrator, who is there: written at once.
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    let (status, verdict) = pushed(&machine, SlotName::B, served(&machine, &update));
     assert_eq!(status, 0, "{verdict:?}");
 }
 
@@ -807,31 +802,16 @@ fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() 
     // An image that says none: no report, and the unit failed.
     machine.says("NAME=atomos\n");
     let mut output = Vec::new();
-    let status = run_with(
-        ["atomos-update", "report"].map(OsString::from),
-        &context,
-        &mut &b""[..],
-        &mut output,
-    );
+    let status = run_with(&invoked(&["report"]), &context, &mut &b""[..], &mut output);
     assert_eq!((status, output.len()), (1, 0));
     machine.says(&format!("IMAGE_VERSION={RUNNING}\n"));
     // A connection that ended before the report was said: it fails.
-    let status = run_with(
-        ["atomos-update", "report"].map(OsString::from),
-        &context,
-        &mut &b""[..],
-        &mut Closed,
-    );
+    let status = run_with(&invoked(&["report"]), &context, &mut &b""[..], &mut Closed);
     assert_eq!(status, 1);
     // A machine whose settings are not there says nothing, and fails.
     std::fs::remove_file(machine.path(atomos_update::settings::FILE)).expect("removed");
     let mut output = Vec::new();
-    let status = run_with(
-        ["atomos-update", "report"].map(OsString::from),
-        &context,
-        &mut &b""[..],
-        &mut output,
-    );
+    let status = run_with(&invoked(&["report"]), &context, &mut &b""[..], &mut output);
     assert_eq!((status, output.len()), (1, 0));
 }
 
@@ -839,12 +819,7 @@ fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() 
 /// read, and what it said.
 fn reported(context: &Context) -> (u8, atomos_update::report::Report, String) {
     let mut output = Vec::new();
-    let status = run_with(
-        ["atomos-update", "report"].map(OsString::from),
-        context,
-        &mut &b""[..],
-        &mut output,
-    );
+    let status = run_with(&invoked(&["report"]), context, &mut &b""[..], &mut output);
     let said = String::from_utf8_lossy(&output).into_owned();
     let report = atomos_update::report::read(&output).unwrap_or_else(|why| panic!("{why}: {said}"));
     (status, report, said)
@@ -969,7 +944,7 @@ fn writer_of_b(machine: &Machine) -> std::thread::JoinHandle<u8> {
     let updater = machine.updater();
     std::thread::spawn(move || {
         let (stream, _) = listener.accept().expect("relayed");
-        take(&updater, &context, "b", stream)
+        take(&updater, &context, SlotName::B, stream)
     })
 }
 
@@ -1013,12 +988,7 @@ fn the_receiver_carries_the_report_back_whole() {
     let context = pushed_context(&machine);
     let reporting = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("reached");
-        run_with(
-            ["atomos-update", "report"].map(OsString::from),
-            &context,
-            &mut &b""[..],
-            &mut stream,
-        )
+        run_with(&invoked(&["report"]), &context, &mut &b""[..], &mut stream)
     });
     let (status, said) = received_from(
         &machine,
@@ -1166,7 +1136,7 @@ fn a_receiver_at_fault_ends_the_connection_without_the_closure() {
 fn the_receiver_is_started_by_its_unit_alone() {
     let machine = Machine::new(None);
     let status = run_with(
-        ["atomos-update", "receive"].map(OsString::from),
+        &invoked(&["receive"]),
         &pushed_context(&machine),
         &mut &b""[..],
         &mut Vec::new(),
@@ -1210,7 +1180,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     // connection.
     let (writer, administrator) = UnixStream::pair().expect("a pair");
     let child = atomos_testkit::run::command(program)
-        .args(["take", "c"])
+        .args(["take", "b"])
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(writer)))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -1299,7 +1269,7 @@ fn a_push_the_machine_cannot_write_is_its_fault_and_said_failed() {
     std::fs::remove_file(machine.path("dev/vda4")).expect("slot B taken away");
     let (status, verdict) = pushed(
         &machine,
-        "b",
+        SlotName::B,
         served(&machine, &Update::of(NEWER, &machine.key)),
     );
     assert_eq!(status, 1, "{verdict:?}");

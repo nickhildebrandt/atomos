@@ -1,0 +1,30 @@
+[package]
+name = "atomos-unit-syntax"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one reader of systemd's unit files' syntax, as systemd reads it: a file's lines ended and joined, and a command line's commands split, unescaped, prefixed and specified (systemd.syntax(7), systemd.service(5), systemd.unit(5)), for the edges a unit draws and the start lines a test reads"
+
+[package.metadata.atomos]
+# Read by the build's engine and by the tests' harness alike.
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any words written as a command line and read back, and any text read
+# without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

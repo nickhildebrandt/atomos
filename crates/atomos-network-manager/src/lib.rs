@@ -44,6 +44,8 @@
 //! - [`wifi`]: a card's station -- scans, joins, passphrases, roams and
 //!   losses as states -- its security policy, its address on each network,
 //!   and the kernel's radio switches.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 //!
 //! The program itself is `src/main.rs`; what is here is what its tests and
 //! the fuzz targets `read_plan`, `read_control_messages`,
@@ -52,6 +54,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod control;
 pub mod departure;
 pub mod engine;

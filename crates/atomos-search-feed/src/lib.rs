@@ -27,6 +27,8 @@
 //!   capabilities shed, the events relayed.
 //! - [`client`]: the feed as the person's service asks for it and reads
 //!   it.
+//! - [`command_line`]: its program's command line's tree, by which `main`
+//!   reads its words.
 //!
 //! The program is `src/main.rs`; this library is what it, the person's
 //! service (`atomos-search`, the client side), the integration tests and
@@ -42,6 +44,7 @@ use atomos_syscall_process::Errno;
 use atomos_varlink::service::Interface;
 
 pub mod client;
+pub mod command_line;
 pub mod grant;
 pub mod service;
 

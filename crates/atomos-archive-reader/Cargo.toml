@@ -51,6 +51,9 @@ atomos-archive-decoder = { features = ["bzip2"], workspace = true }
 atomos-archive-manager-model = { workspace = true }
 # tar and ZIP read by atomos's own readers (decision 0135).
 atomos-archive-read = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The layers the reader lays before it reads a byte of the archive, and
 # its list of system calls (decision 0139).
 atomos-confinement = { workspace = true }

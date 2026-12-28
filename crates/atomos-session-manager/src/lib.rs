@@ -27,9 +27,12 @@
 //! - [`logind`]: what it asks of logind.
 //! - [`interface`]: its objects on the session bus.
 //! - [`program`]: its connections and its loop.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod ending;
 pub mod inhibition;
 pub mod interface;

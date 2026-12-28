@@ -31,6 +31,9 @@ name = "engine"
 # The accounts' lines of passwd(5), read by the one reader of them
 # (decision 0290): the uids the scopes are granted to.
 atomos-accounts = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # A link's engine confines itself as every program of atomos's that reads
 # untrusted input does: its limits, no new privileges, Landlock and its
 # seccomp allow-list, keyed by its slots (decision 0139, roadmap M21.6).

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The program `atomos-clocks-alarms` (decision 0138): its version asked,
-//! its translations bound, its clocks and zone read, and the service run
-//! on the session bus until it is idle.
+//! The program `atomos-clocks-alarms` (decision 0138), once its command
+//! line is read ([`crate::command_line`]): its translations bound, its
+//! clocks and zone read, and the service run on the session bus until it
+//! is idle.
 
 use std::path::Path;
 
@@ -19,14 +20,11 @@ use crate::{journal, wake};
 /// The directory the Clocks' catalogues are under, as Clocks binds them.
 pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
 
-/// Runs the program with the process's arguments: its version where
-/// `--version` asks it, the service otherwise.
+/// Runs the service, its command line read and found to ask nothing:
+/// the translations bound, the machine's clocks and zone read, and the
+/// service served until it is idle.
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, "atomos-clocks-alarms") {
-        return glib::ExitCode::from(status);
-    }
     translate_from(Path::new(LOCALE_DIRECTORY));
     let zone = zone_or_utc(TimeZone::try_system());
     served(clocks::boot().and_then(|boot| Clocks::system(boot, zone)))

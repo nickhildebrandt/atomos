@@ -903,3 +903,37 @@ fn succeeds(argv: &[&str]) -> Check {
 fn words(argv: &[&str]) -> Vec<String> {
     argv.iter().map(|word| (*word).to_owned()).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Check, journal_after, words};
+    use crate::expectations::reading::tests::daemon_reads;
+
+    /// Verifies: REQ-ARG-17. Technique: equivalence class -- a command
+    /// whose own words begin with `-`, and a line of the unit's with a
+    /// space. Oracle: specification (atomos-testd's tree,
+    /// `atomos_testd::command_line::COMMAND_LINE`).
+    #[test]
+    fn a_command_and_the_line_after_it_are_asked_as_the_daemon_s_tree_reads_them() {
+        let command = words(&["systemctl", "--no-block", "restart", "unbound.service"]);
+        let Check::CommandSucceeds { argv } =
+            journal_after(&command, ("unbound.service", "rpz: applied"), 30)
+        else {
+            panic!("a command's check");
+        };
+        assert_eq!(
+            daemon_reads(&argv),
+            (
+                vec!["journal-after"],
+                words(&[
+                    "timeout",
+                    "30",
+                    "systemctl",
+                    "--no-block",
+                    "restart",
+                    "unbound.service"
+                ])
+            )
+        );
+    }
+}

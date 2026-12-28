@@ -1,127 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-time`: the time service (decision 0207), its role named by its
-//! first argument, as each of its units runs it ([`atomos_time::program`]).
+//! command, as each of its units runs it ([`atomos_time::command_line`],
+//! [`atomos_time::program`]). It answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
 
-use std::num::NonZeroU32;
-use std::os::fd::AsFd as _;
-use std::path::{Path, PathBuf};
+use std::ops::ControlFlow;
 use std::process::ExitCode;
-use std::sync::Arc;
-use std::time::Duration;
 
-use atomos_time::hypervisor::{self, Device};
-use atomos_time::kernel::{self, Clock};
-use atomos_time::program::{self, Context, Directory, Keeper, Retained};
-use atomos_time::serve::Journal;
+use atomos_time::command_line::COMMAND_LINE;
 
-/// How it is called.
-const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | status | check [FILE] \
-                     | serve [RECORD] | retain-journal DAYS steered|unsettable [-]DIRECTORY...";
-
-/// Where the machine's ID is, which journald names the directory of this
-/// machine's journal by, in each of its directories.
-const MACHINE_ID: &str = "/etc/machine-id";
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a program inside an image answers the unit that runs it on its standard streams -- its status, its usage and its journal lines -- never a person (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
-        return ExitCode::from(status);
-    }
-    let context = Context::of_the_machine();
-    let journal = &mut std::io::stderr();
-    match words
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
-        ["check"] => program::check(&context.configuration, &context.suffixes, journal),
-        ["check", file] => program::check(Path::new(file), &context.suffixes, journal),
-        ["status"] => program::status(&context, &mut std::io::stdout(), journal),
-        ["wait", seconds] => match seconds.parse() {
-            Ok(seconds) => program::wait_on(
-                context.status.parent().unwrap_or(&context.status),
-                Duration::from_secs(seconds),
-                &mut kernel::synchronisation,
-                journal,
-            ),
-            Err(_) => usage(),
-        },
-        // systemd's socket, handed as the standard input.
-        ["steer"] => program::steer_handed(
-            &context,
-            std::io::stdin().as_fd().try_clone_to_owned(),
-            Clock,
-            journal,
-        ),
-        [program::RETAIN_JOURNAL, days, keeper, directories @ ..] if !directories.is_empty() => {
-            // A day at least: none would remove every file of the journal.
-            match (days.parse::<NonZeroU32>(), Keeper::named(keeper)) {
-                (Ok(days), Some(keeper)) => program::retain_journal(
-                    &Retained {
-                        days: days.get(),
-                        keeper,
-                        directories: directories
-                            .iter()
-                            .map(|word| Directory::named(word))
-                            .collect(),
-                        machine: PathBuf::from(MACHINE_ID),
-                    },
-                    &mut Clock,
-                    journal,
-                ),
-                _ => usage(),
-            }
-        }
-        // Until systemd's word to stop, SIGTERM, read from a signalfd -- its
-        // mask set first, before any thread is started -- so that the clock's
-        // time is saved as it stops.
-        ["synchronise"] => {
-            let stop = atomos_time::synchronise::stop_signal();
-            atomos_time::synchronise::synchronise(
-                &context,
-                (atomos_cryptography::tls::NtsClient::machine(), stop),
-                &mut Device::at(Path::new(hypervisor::DEVICE)),
-                journal,
-            )
-        }
-        ["serve"] => serve(Path::new(atomos_time_record::FILE)),
-        ["serve", record] => serve(Path::new(record)),
-        _ => usage(),
-    }
-}
-
-/// `atomos-time serve`, answering with the time the record at `record`
-/// says: systemd's sockets taken first, before the program opens any
-/// descriptor of its own, and its credentials' directory read.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the server's journal lines go to standard error, which its unit reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
-)]
-fn serve(record: &Path) -> ExitCode {
-    let handed = atomos_time::serve::handed(
-        std::env::var("LISTEN_PID").ok().as_deref(),
-        std::env::var("LISTEN_FDS").ok().as_deref(),
-        std::process::id(),
-    );
-    let credentials = atomos_secret::credential::directory();
-    let journal = Arc::new(Journal::new(Box::new(std::io::stderr())));
-    atomos_time::serve::run(handed, credentials.as_deref(), record, &journal)
-}
-
-/// The usage, said, and the exit code of a call that is not one.
-#[expect(
-    clippy::print_stderr,
-    reason = "the usage goes to standard error, which the unit that runs the program reads (CONTRIBUTING.md §6b)"
-)]
-fn usage() -> ExitCode {
-    eprintln!("{USAGE}");
-    ExitCode::from(2)
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    let invocation = match atomos_arguments::invoked(&COMMAND_LINE, &identity) {
+        ControlFlow::Continue(invocation) => invocation,
+        ControlFlow::Break(status) => return ExitCode::from(status),
+    };
+    atomos_time::program::run(&invocation)
 }

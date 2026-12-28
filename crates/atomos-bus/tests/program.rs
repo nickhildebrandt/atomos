@@ -24,6 +24,7 @@ use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::num::NonZeroU32;
+use std::ops::ControlFlow;
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt as _;
@@ -177,7 +178,7 @@ fn main() -> ExitCode {
 )]
 fn played(role: &OsStr) -> ExitCode {
     match role.to_str() {
-        Some("launcher") => atomos_bus::launcher::main(Path::new(env!("CARGO_BIN_EXE_atomos-bus"))),
+        Some("launcher") => launcher(),
         Some("traced") => {
             let Ok(mut handed) = atomos_syscall::io::take_inherited(1) else {
                 return ExitCode::from(90);
@@ -271,6 +272,28 @@ fn played(role: &OsStr) -> ExitCode {
             ExitCode::SUCCESS
         }
         _ => ExitCode::from(91),
+    }
+}
+
+/// The launcher's part: its words read by its tree, as its program reads
+/// them, a refusal said in the journal at error, and its work run with the
+/// broker the tests built.
+fn launcher() -> ExitCode {
+    let line = &atomos_bus::launcher::command_line::COMMAND_LINE;
+    let identity = atomos_version::Identity::of(line.root.name);
+    match atomos_arguments::invoked_with(
+        line,
+        &identity,
+        &mut atomos_journal::Lines::new(
+            &mut atomos_journal::Process,
+            atomos_journal::Priority::Error,
+        ),
+    ) {
+        ControlFlow::Continue(invocation) => ExitCode::from(atomos_bus::launcher::main(
+            &invocation,
+            Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
+        )),
+        ControlFlow::Break(status) => ExitCode::from(status),
     }
 }
 
@@ -816,7 +839,7 @@ impl Played {
         };
         let program = Program {
             path,
-            arguments: &[],
+            arguments: atomos_bus::command_line::WORDS,
             descriptors: &descriptors,
             environment: &environment,
         };
@@ -1258,7 +1281,7 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let mut helper = Helper::start(&Program {
         path: Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
-        arguments: &[],
+        arguments: atomos_bus::command_line::WORDS,
         descriptors: &descriptors,
         environment: &environment,
     })
@@ -1360,7 +1383,7 @@ fn untold(journal: &std::fs::File) -> (Helper, PeerConnection) {
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let helper = Helper::start(&Program {
         path: Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
-        arguments: &[],
+        arguments: atomos_bus::command_line::WORDS,
         descriptors: &descriptors,
         environment: &environment,
     })
@@ -1600,15 +1623,21 @@ fn fdinfo_pid(pidfd: BorrowedFd<'_>) -> u32 {
         .expect("a process")
 }
 
-/// Requirement: a launcher given no socket, an argument it does not know
-/// or no broker ends at once and says why. Technique: partition over the
-/// ways it is started wrongly. Oracle: `sd_listen_fds(3)`; sysexits(3).
+/// Verifies: REQ-ARG-15. Technique: partition over the ways it is started
+/// wrongly. Oracle: its tree's refusal, said in the journal at error, with
+/// the usage status; `sd_listen_fds(3)`; sysexits(3).
+///
+/// A launcher given no socket, an argument it does not know or no broker
+/// ends at once and says why.
 fn a_launcher_started_wrongly_ends_and_says_why() -> Result<(), Failed> {
     let run = |arguments: &[&str], role: &str| {
         let output = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
             .env(ROLE, role)
             .env_remove("LISTEN_PID")
             .env_remove("LISTEN_FDS")
+            // A refusal said on standard error, not in the journal the test
+            // runs under.
+            .env_remove("JOURNAL_STREAM")
             .args(arguments)
             .stdin(Stdio::null())
             .output()
@@ -1618,15 +1647,20 @@ fn a_launcher_started_wrongly_ends_and_says_why() -> Result<(), Failed> {
             String::from_utf8_lossy(&output.stderr).into_owned(),
         )
     };
-    for (arguments, said) in [
+    for (arguments, status, said) in [
         (
             &["user"][..],
-            "usage: atomos-bus-launch system|session [--monitored]",
+            atomos_bus::launcher::command_line::COMMAND_LINE.usage,
+            "invalid argument 'user' for 'SCOPE'",
         ),
-        (&["session"][..], "LISTEN_PID or LISTEN_FDS is not set"),
+        (
+            &["session"][..],
+            atomos_bus::launcher::UNHANDED,
+            "LISTEN_PID or LISTEN_FDS is not set",
+        ),
     ] {
         let (code, text) = run(arguments, "launcher");
-        if code != Some(i32::from(atomos_bus::launcher::USAGE)) || !text.contains(said) {
+        if code != Some(i32::from(status)) || !text.contains(said) {
             return Err(format!("{arguments:?}: {code:?} {text}").into());
         }
     }

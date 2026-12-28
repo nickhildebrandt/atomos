@@ -35,6 +35,9 @@ name = "service"
 # The one launcher of D-Bus activation, by which the Clocks are opened
 # for a ringing alarm (decision 0239).
 atomos-activation = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The interface Clocks asks it over, the records' form and its file, one
 # definition for both programs (§5d rule 28).
 atomos-clocks-interface = { workspace = true }

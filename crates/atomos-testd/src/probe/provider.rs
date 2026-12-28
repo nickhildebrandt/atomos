@@ -73,35 +73,53 @@ impl Prober {
             on_the_loopback(&namespace, address)?;
             let (certificate, key) =
                 certified_apart(&directory, certified, "the world's provider")?;
-            let argv: Vec<String> = if update && rfc2136 {
-                vec![
-                    myself.clone(),
-                    "serve-update".to_owned(),
-                    format!("{address}:{port}"),
-                    directory.to_string_lossy().into_owned(),
-                ]
-            } else {
-                vec![
-                    "socat".to_owned(),
-                    format!(
-                        "OPENSSL-LISTEN:{port},bind={address},reuseaddr,fork,cert={},key={},\
-                         verify=0",
-                        certificate.display(),
-                        key.display()
-                    ),
-                    format!(
-                        "EXEC:{myself} serve-provider {}{}",
-                        directory.display(),
-                        if asked { " address" } else { "" }
-                    ),
-                ]
-            };
+            let argv = serving(
+                &myself,
+                ((address, port), &directory),
+                (update && rfc2136, asked),
+                (&certificate, &key),
+            );
             let mut within = vec!["ip", "netns", "exec", &namespace];
             within.extend(argv.iter().map(String::as_str));
             self.running.push(start(&within)?);
         }
         self.provided = Ok((directory, target));
         Ok(())
+    }
+}
+
+/// What serves the provider in `directory` at `address` and `port`: the
+/// daemon at `myself` itself, `serve-update`, where it takes its updates by
+/// DNS (`rfc2136`); else socat holding the TLS with `certificate` and its
+/// `key`, each request handed to the daemon as `serve-provider` -- with
+/// `--address` where it says where a machine asks from (`asked`).
+fn serving(
+    myself: &str,
+    ((address, port), directory): ((Ipv4Addr, u16), &Path),
+    (rfc2136, asked): (bool, bool),
+    (certificate, key): (&Path, &Path),
+) -> Vec<String> {
+    if rfc2136 {
+        vec![
+            myself.to_owned(),
+            "serve-update".to_owned(),
+            format!("{address}:{port}"),
+            directory.to_string_lossy().into_owned(),
+        ]
+    } else {
+        vec![
+            "socat".to_owned(),
+            format!(
+                "OPENSSL-LISTEN:{port},bind={address},reuseaddr,fork,cert={},key={},verify=0",
+                certificate.display(),
+                key.display()
+            ),
+            format!(
+                "EXEC:{myself} serve-provider{} {}",
+                if asked { " --address" } else { "" },
+                directory.display()
+            ),
+        ]
     }
 }
 
@@ -148,5 +166,32 @@ pub(super) fn kept(directory: &Path, domain: &str, target: Ipv4Addr) -> Answer {
                       record file's write, which inotify(7) reports"
         )]
         std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+    use std::path::Path;
+
+    use crate::program::tests::reached;
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- the zone's server, and
+    /// socat's request each way: with `--address` and without. Oracle:
+    /// specification (the daemon's tree reads each as the command meant;
+    /// socat's `EXEC` splits its command at spaces).
+    #[test]
+    fn each_server_of_the_provider_is_started_as_the_daemon_s_tree_reads_it() {
+        let at = (Ipv4Addr::new(203, 0, 113, 53), 853);
+        let files = (Path::new("/run/c.pem"), Path::new("/run/k.pem"));
+        let update = super::serving("/testd", (at, Path::new("/run/p")), (true, false), files);
+        assert_eq!(reached(&update, "/testd"), ["serve-update"]);
+        for asked in [false, true] {
+            let argv = super::serving("/testd", (at, Path::new("/run/p")), (false, asked), files);
+            let executed = argv[2].strip_prefix("EXEC:").expect("socat's EXEC");
+            let words: Vec<&str> = executed.split(' ').collect();
+            assert_eq!(reached(&words, "/testd"), ["serve-provider"]);
+            assert_eq!(words.contains(&"--address"), asked, "{executed}");
+        }
     }
 }

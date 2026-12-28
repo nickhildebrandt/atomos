@@ -15,6 +15,15 @@ anything else fails the unit with the reason on its console -- what needs a
 secret does not start, the rest of the machine runs on, and a version on
 trial starts the version before (decision 0067).
 
+Its command line names what runs: `atomos-keyring tpm|passphrase|hypervisor
+[RUNTIME]`, the keyring itself, the vault opened the way the command names
+and the runtime vault in `RUNTIME`; `atomos-keyring early WAY SEALED`, the
+early unit ([below](#the-early-key)); and `atomos-keyring keep ENTRY FILE`,
+a file handed over to keep. It is read by its tree as every program of
+atomos reads its own, GNU's way: it answers `--help` and `--version`, and
+refuses any other word with status 2 before it opens anything -- a unit's
+wrong line is a refusal, never a vault that does not open.
+
 Once it is open, the keyring opens the machine's runtime vault on the first pool
 — or makes it, on a first boot — and answers: NetworkManager for the secrets
 its profiles leave to an agent ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)),

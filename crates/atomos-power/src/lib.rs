@@ -22,7 +22,9 @@
 //! - [`interface`]: the calls of `de.ts13.atomos.Power`, read, and the state
 //!   it carries;
 //! - [`server`]: the socket and its connections;
-//! - [`program`]: the service's loop.
+//! - [`program`]: the service's loop;
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 //!
 //! It is one writer of the knobs it writes (location-and-power §5.1): the
 //! one place atomos sets a processor's governor, energy-performance
@@ -31,6 +33,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod critical;
 pub mod interface;
 pub mod machine;

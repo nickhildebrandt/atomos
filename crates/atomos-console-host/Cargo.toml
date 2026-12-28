@@ -33,6 +33,9 @@ source = "git+https://gitlab.gnome.org/GNOME/console"
 version = "51.0"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # What the processes of a shell's unit give its terminal: rights, another
 # machine, a container -- the rules the Console's model ports.
 atomos-console-model = { workspace = true }

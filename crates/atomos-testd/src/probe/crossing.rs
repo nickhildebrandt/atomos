@@ -7,8 +7,10 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_testd::values::Listened;
+
 use super::dhcp::Runner;
-use super::{ECHO, Prober, port, run};
+use super::{ECHO, Prober, run};
 use crate::answer::{Answer, output_within};
 
 /// Whether `address` answers an echo sent from inside `namespace`: three, a
@@ -33,43 +35,40 @@ pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
     .is_ok_and(|ran| ran.worked)
 }
 
-/// Listen at `address` on every one of `ports` until stopped -- each
-/// `tcp/<port>` or `udp/<port>` -- taking each connection and closing it, and
-/// sending each datagram back: what a probe asks is whether it gets an
-/// answer, and a UDP port that never answers is not open to a scanner.
+/// Listen at `address` on every one of `ports` until stopped, taking each
+/// TCP connection and closing it, and sending each datagram back: what a
+/// probe asks is whether it gets an answer, and a UDP port that never
+/// answers is not open to a scanner.
 ///
 /// # Errors
 ///
-/// A port that is not one, or could not be had.
-pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> {
+/// A port that could not be had.
+pub(crate) fn listen(address: Ipv4Addr, ports: &[Listened]) -> Result<(), String> {
     let mut answering = Vec::new();
-    for written in ports {
+    for listened in ports {
+        let written = &listened.written;
         let held =
             |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
-        match port(written) {
-            Some(("tcp", number)) => {
-                let listener = std::net::TcpListener::bind((address, number)).map_err(held)?;
-                let socket = format!("{address}:{written}");
-                answering.push(std::thread::spawn(move || {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "the accept loop's backoff (atomos_journal::accepting): a \
-                                  process out of descriptors is let time pass before it accepts \
-                                  again, and nothing says when a descriptor is closed"
-                    )]
-                    taken(listener.incoming(), &socket, std::thread::sleep);
-                }));
-            }
-            Some((_, number)) => {
-                let socket = std::net::UdpSocket::bind((address, number)).map_err(held)?;
-                answering.push(std::thread::spawn(move || {
-                    let mut datagram = [0_u8; 2048];
-                    while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
-                        let _ = socket.send_to(&datagram[..length], sender);
-                    }
-                }));
-            }
-            None => return Err(format!("{written:?} is no port")),
+        if listened.tcp {
+            let listener = std::net::TcpListener::bind((address, listened.number)).map_err(held)?;
+            let socket = format!("{address}:{written}");
+            answering.push(std::thread::spawn(move || {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the accept loop's backoff (atomos_journal::accepting): a \
+                              process out of descriptors is let time pass before it accepts \
+                              again, and nothing says when a descriptor is closed"
+                )]
+                taken(listener.incoming(), &socket, std::thread::sleep);
+            }));
+        } else {
+            let socket = std::net::UdpSocket::bind((address, listened.number)).map_err(held)?;
+            answering.push(std::thread::spawn(move || {
+                let mut datagram = [0_u8; 2048];
+                while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
+                    let _ = socket.send_to(&datagram[..length], sender);
+                }
+            }));
         }
     }
     for thread in answering {
@@ -87,7 +86,7 @@ fn taken<S>(
     socket: &str,
     pause: impl FnMut(Duration),
 ) {
-    atomos_journal::accepting::serve(connections, socket, drop, pause, crate::say);
+    atomos_journal::accepting::serve(connections, socket, drop, pause, crate::program::say);
 }
 
 /// How many packets `namespace`'s wire has received, as the kernel counts
@@ -443,7 +442,10 @@ mod tests {
             );
             let tcp = listening::candidate();
             let udp = listening::candidate();
-            let ports = vec![format!("tcp/{tcp}"), format!("udp/{udp}")];
+            let ports = vec![
+                listened(&format!("tcp/{tcp}")),
+                listened(&format!("udp/{udp}")),
+            ];
             let (told, heard) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
                 let _ = told.send(listen(Ipv4Addr::LOCALHOST, &ports));
@@ -453,7 +455,40 @@ mod tests {
             }
         };
         assert_eq!(answer, b"atomos");
-        assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
+    }
+
+    /// The port `written` names, as the tree reads `listen`'s.
+    fn listened(written: &str) -> super::Listened {
+        <super::Listened as atomos_arguments::FromArgument>::from_argument(std::ffi::OsStr::new(
+            written,
+        ))
+        .expect("a port")
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- a TCP port, a UDP
+    /// port, and each class of word that is none. Oracle: specification
+    /// (`listen`'s port, `tcp/NUMBER` or `udp/NUMBER`, a number up to
+    /// 65535).
+    #[test]
+    fn a_port_listened_on_is_read_by_its_protocol_and_number() {
+        assert_eq!(
+            listened("tcp/443"),
+            super::Listened {
+                written: "tcp/443".to_owned(),
+                tcp: true,
+                number: 443
+            }
+        );
+        assert!(!listened("udp/53").tcp);
+        for none in ["sctp/9", "tcp/none", "tcp/70000", "443", ""] {
+            assert!(
+                <super::Listened as atomos_arguments::FromArgument>::from_argument(
+                    std::ffi::OsStr::new(none)
+                )
+                .is_err(),
+                "{none}"
+            );
+        }
     }
 
     #[test]
@@ -462,8 +497,8 @@ mod tests {
         // run, not only when another test took the candidate in between.
         let holder = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let number = holder.local_addr().expect("its address").port();
-        let why =
-            listen(Ipv4Addr::LOCALHOST, &[format!("tcp/{number}")]).expect_err("the port is held");
+        let why = listen(Ipv4Addr::LOCALHOST, &[listened(&format!("tcp/{number}"))])
+            .expect_err("the port is held");
         assert!(
             why.starts_with(&format!("127.0.0.1:tcp/{number}: ")),
             "{why}"

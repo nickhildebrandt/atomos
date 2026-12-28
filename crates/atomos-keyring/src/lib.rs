@@ -13,7 +13,8 @@
 //! A library beside the program so that a test can put the keyring on a bus of
 //! its own, with a NetworkManager of its own, and ask it: the program's paths
 //! are the image's, and only a file under `tests/` may start the bus (§3).
-//! The program is `main.rs`.
+//! The program is `main.rs`; its command line's tree, by which it reads its
+//! words, is [`command_line`].
 
 #![forbid(unsafe_code)]
 
@@ -39,6 +40,7 @@ pub const LINKED: [&str; 4] = [
     "libssl.so.3",
 ];
 
+pub mod command_line;
 pub mod credentials;
 pub mod early;
 pub mod give;

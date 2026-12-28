@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # HMAC-SHA256 for TSIG, the randomness of a message's id, base64, and the
 # TLS client RFC 2136's DNS over TLS is spoken with: the policy's (decision
 # 0074).
