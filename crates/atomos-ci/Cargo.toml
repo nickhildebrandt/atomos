@@ -153,11 +153,13 @@ atomos-syscall-process = { workspace = true }
 # value on a line -- the one form of another's text (§6b) -- and read back:
 # a pure leaf, so that the driver still builds while the product does not.
 atomos-terminal-text = { workspace = true }
-# The answer line every test daemon says of a claim, read by its one
-# definition: the claims a run's machine tests kept in their records,
+# Every line the test daemon says, read by its one definition: the answer
+# line, when the claims a run's machine tests kept in their records are
 # counted and held to their consoles (`cargo xtask claims`, roadmap
-# M0.268). A leaf on the one bounded decoder alone, so that the driver
-# still builds while the product does not.
+# M0.268), and what the machine under test says coming up took it, which
+# `cargo xtask bench` reads from its console by the one definition the test
+# daemon writes it by (roadmap M0.44, §5d rule 28). A crate that links
+# leaves alone, so that the driver still builds while the product does not.
 atomos-test-world = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and

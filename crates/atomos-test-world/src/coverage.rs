@@ -27,13 +27,14 @@
 //! short would still read as a path.
 //!
 //! Each line is one the daemon said on its own line, read whole as its
-//! record carried it ([`crate::transcript`]): a line of the answer begins with
-//! `TESTD coverage `. The daemon that writes it and `atomos test`, which
-//! reads it, hold it by this one definition (§5d rule 28).
+//! record carried it ([`crate::transcript`]), framed as a line of the
+//! daemon's is, `TESTD coverage` and the unit ([`crate::said::Coverage`]).
+//! The daemon that writes it and `atomos test`, which reads it, hold it by
+//! this one definition (§5d rule 28).
 
 /// The word a coverage run asks a service's coverage by, on the daemon's
 /// line, and that begins each line of its answer after
-/// [`crate::answer::PREFIX`].
+/// [`crate::answer::PREFIX`] ([`crate::said::Coverage`]).
 pub const WORD: &str = "coverage";
 
 /// The state directory below which each service's runtime writes its
@@ -127,18 +128,12 @@ pub fn recorded(unit: &str, tracefile: &str) -> Vec<String> {
         .split_terminator('\n')
         .map(|line| {
             length.add(line);
-            format!(
-                "{}{WORD} {unit} {LINE}{}",
-                crate::answer::PREFIX,
-                atomos_tsv::escape(line)
-            )
+            framed(unit, format!("{LINE}{}", atomos_tsv::escape(line)))
         })
         .collect();
-    lines.push(format!(
-        "{}{WORD} {unit} {RECORDED}{} {}",
-        crate::answer::PREFIX,
-        length.lines,
-        length.bytes
+    lines.push(framed(
+        unit,
+        format!("{RECORDED}{} {}", length.lines, length.bytes),
     ));
     lines
 }
@@ -146,11 +141,16 @@ pub fn recorded(unit: &str, tracefile: &str) -> Vec<String> {
 /// The line that answers `unit` with no coverage, and `why`.
 #[must_use]
 pub fn unrecorded(unit: &str, why: &str) -> String {
-    format!(
-        "{}{WORD} {unit} {UNRECORDED}{}",
-        crate::answer::PREFIX,
-        atomos_tsv::escape(why)
-    )
+    framed(unit, format!("{UNRECORDED}{}", atomos_tsv::escape(why)))
+}
+
+/// The line of `unit`'s answer that says `line` of it.
+fn framed(unit: &str, line: String) -> String {
+    crate::said::Coverage {
+        unit: unit.to_owned(),
+        framed: line,
+    }
+    .written()
 }
 
 /// What a whole answer for one unit says.
@@ -204,9 +204,9 @@ impl Length {
 }
 
 /// One line of an answer, read.
-enum Said<'a> {
+enum Said {
     Line(String),
-    Recorded(&'a str),
+    Recorded(String),
     Unrecorded(String),
 }
 
@@ -227,7 +227,7 @@ pub fn read(answered: &str, unit: &str) -> Option<Answered> {
                 tracefile.push('\n');
             }
             Some(Said::Recorded(count)) => {
-                return Some(match Length::said(count) {
+                return Some(match Length::said(&count) {
                     Some(said) if said == heard => Answered::Recorded(tracefile),
                     said => Answered::Garbled { said, heard },
                 });
@@ -240,29 +240,34 @@ pub fn read(answered: &str, unit: &str) -> Option<Answered> {
 
 /// `line` the daemon said, read as a line of the answer for `unit`, where
 /// it is one.
-fn said<'a>(line: &'a str, unit: &str) -> Option<Said<'a>> {
-    let begins = format!("{}{WORD} {unit} ", crate::answer::PREFIX);
-    let rest = line.strip_prefix(&begins)?;
-    if let Some(text) = rest.strip_prefix(LINE) {
+fn said(line: &str, unit: &str) -> Option<Said> {
+    let crate::said::Coverage {
+        unit: framing,
+        framed,
+    } = crate::said::Coverage::read(line)?;
+    (framing == unit).then_some(())?;
+    if let Some(text) = framed.strip_prefix(LINE) {
         atomos_tsv::unescape(text)
             .ok()
             .map(|text| Said::Line(text.into_owned()))
-    } else if let Some(count) = rest.strip_prefix(RECORDED) {
-        Some(Said::Recorded(count))
+    } else if let Some(count) = framed.strip_prefix(RECORDED) {
+        Some(Said::Recorded(count.to_owned()))
     } else {
-        // A reason whose escape does not read is said as written, never
-        // taken for an answer not given yet.
-        rest.strip_prefix(UNRECORDED).map(|why| {
-            Said::Unrecorded(atomos_tsv::unescape(why).map_or_else(
-                |unknown| {
-                    format!(
-                        "{why} (as written: its escape {} is none of the one escape's four)",
-                        unknown.written()
-                    )
-                },
-                std::borrow::Cow::into_owned,
-            ))
-        })
+        framed
+            .strip_prefix(UNRECORDED)
+            // A reason whose escape does not read is said as written, never
+            // taken for an answer not given yet.
+            .map(|why| {
+                Said::Unrecorded(atomos_tsv::unescape(why).map_or_else(
+                    |unknown| {
+                        format!(
+                            "{why} (as written: its escape {} is none of the one escape's four)",
+                            unknown.written()
+                        )
+                    },
+                    std::borrow::Cow::into_owned,
+                ))
+            })
     }
 }
 

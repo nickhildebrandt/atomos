@@ -242,7 +242,8 @@ pub struct Row {
 }
 
 impl Row {
-    /// The row's JSON line, with its line end.
+    /// The row's JSON line, with its line end: the one way a trend's row is
+    /// written, which [`trend_rows`] reads back as the same row.
     #[must_use]
     pub fn line(&self) -> String {
         // Strings, integers and words: atomos-json writes every such value.
@@ -250,6 +251,49 @@ impl Row {
         line.push('\n');
         line
     }
+
+    /// The row the trend's line `line` says, without its line end.
+    ///
+    /// # Errors
+    ///
+    /// [`Unparsed`] for a line that is no row: no JSON, a field missing,
+    /// written twice or of no row, or a word the format does not have.
+    pub fn read(line: &str) -> Result<Self, Unparsed> {
+        atomos_json::from_str(line).map_err(|source| Unparsed::of(&source))
+    }
+}
+
+/// A line of a trend that is no row: its number and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("line {line} is no trend row")]
+pub struct Unrowed {
+    /// The line's number, from one.
+    pub line: usize,
+    /// Why, and where in the line, without what it held.
+    #[source]
+    pub source: Unparsed,
+}
+
+/// The rows of the trend `text`, each line as [`Row::line`] writes it --
+/// a machine's own trend, or the frozen records of another desktop it is
+/// compared against (`super::compare`); a blank line is none.
+///
+/// # Errors
+///
+/// [`Unrowed`] for the first line that is no row: no JSON, a field
+/// missing, written twice or of no row, or a word the format does not
+/// have.
+pub fn trend_rows(text: &str) -> Result<Vec<Row>, Unrowed> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(index, line)| {
+            Row::read(line).map_err(|source| Unrowed {
+                line: index + 1,
+                source,
+            })
+        })
+        .collect()
 }
 
 /// A row's renderer where nothing in its boot named one.
@@ -447,7 +491,7 @@ mod tests {
 
     use super::{
         Drawn, Error, Record, Row, UNKNOWN, Unit, Verdict, append, drawn, judged, read, renderer,
-        trend,
+        trend, trend_rows,
     };
 
     /// The records the harness wrote on the test laptop, one of each verdict, a
@@ -779,6 +823,207 @@ mod tests {
             if let Ok(record) = read(&text) {
                 prop_assert!(text.contains(&record.claim));
             }
+        }
+    }
+
+    /// Verifies: C-FORMATS-1. Technique: partition -- a row of each record
+    /// the harness wrote, a blank line between, and the frozen record of
+    /// another desktop, of no harness and no image. Oracle: round trip --
+    /// each row read is the row written.
+    #[test]
+    fn a_trend_s_rows_are_read_as_each_line_was_written() {
+        let rows: Vec<Row> = WRITTEN
+            .lines()
+            .map(|line| Row {
+                record: read(line).expect("a record"),
+                ..row()
+            })
+            .collect();
+        let mut text: String = rows.iter().map(Row::line).collect();
+        text.push_str("\n \n");
+        let gnome = Row {
+            machine: "root@192.0.2.8".to_owned(),
+            image: None,
+            harness: None,
+            status: None,
+            renderer: UNKNOWN.to_owned(),
+            ..row()
+        };
+        text.push_str(&gnome.line());
+        let read = trend_rows(&text).expect("read");
+        assert_eq!(read.len(), rows.len() + 1);
+        assert_eq!(read[..rows.len()], rows[..]);
+        assert_eq!(read.last(), Some(&gnome));
+    }
+
+    /// Verifies: C-FORMATS-1. Technique: boundary -- no input, one byte --
+    /// and partition, a field missing, a field doubled, a field of no row,
+    /// a word of no verdict. Oracle: specification -- the row's fields,
+    /// each refused at its line and its column.
+    #[test]
+    fn a_line_that_is_no_trend_row_is_refused_at_its_line_and_column() {
+        assert_eq!(trend_rows(""), Ok(Vec::new()));
+        let good = row().line();
+        let refused = |text: &str| trend_rows(text).expect_err("refused");
+        let one = refused(&format!("{good}x\n"));
+        assert_eq!(
+            atomos_error::said(&one),
+            "line 2 is no trend row: it is no JSON, at line 1, column 1"
+        );
+        let whole = good.trim_end();
+        for text in [
+            // A field the format does not have.
+            whole.replacen("\"renderer\":", "\"drawn\":", 1),
+            // A field written twice.
+            whole.replacen("\"time\":", "\"time\":\"x\",\"time\":", 1),
+            // A word the format does not have.
+            whole.replacen("\"held\"", "\"kept\"", 1),
+            // A field missing.
+            whole.replacen(",\"boot\":\"0f6e0c1a-2b3c-4d5e-8f90-a1b2c3d4e5f6\"", "", 1),
+        ] {
+            assert_ne!(text, whole);
+            let unrowed = refused(&format!("{good}\n{text}\n"));
+            assert_eq!(unrowed.line, 3, "{text}");
+            assert_eq!(
+                unrowed.source.why, "a value is not what the document holds there",
+                "{text}"
+            );
+            assert_eq!(unrowed.source.line, 1, "{text}");
+            assert!(unrowed.source.column > 1, "{text}: {unrowed:?}");
+        }
+    }
+
+    /// Verifies: C-FORMATS-1. Technique: boundary -- a row's status of
+    /// 2^31 - 1, the most it holds, and 2^31; a measure of 2^63 - 1 and
+    /// 2^63; a machine's name of 64 KiB. Oracle: specification -- the
+    /// numbers' widths are a row's one bound: the largest of each is read,
+    /// one past it refused at its line and the column it ends at; a text
+    /// has no bound on its length, so a line of any length is read back
+    /// whole and equal, never cut.
+    #[test]
+    fn a_row_s_numbers_read_up_to_their_largest_and_its_text_at_any_length() {
+        let largest = Row {
+            status: Some(i32::MAX),
+            record: Record {
+                measures: vec![super::Measure {
+                    name: "most".to_owned(),
+                    value: i64::MAX,
+                    unit: Unit::Count,
+                }],
+                ..row().record
+            },
+            ..row()
+        };
+        let line = largest.line();
+        assert_eq!(trend_rows(&line), Ok(vec![largest]));
+        for (most, past) in [
+            ("2147483647", "2147483648"),
+            ("9223372036854775807", "9223372036854775808"),
+        ] {
+            let at = line.find(most).expect("the largest written");
+            let text = format!("{line}{}", line.replacen(most, past, 1));
+            assert_eq!(
+                trend_rows(&text),
+                Err(super::Unrowed {
+                    line: 2,
+                    source: crate::json::Unparsed {
+                        why: "a value is not what the document holds there",
+                        line: 1,
+                        column: at + past.len(),
+                    },
+                }),
+                "{past}"
+            );
+        }
+        let long = Row {
+            machine: "m".repeat(64 * 1024),
+            ..row()
+        };
+        assert!(long.line().len() > 64 * 1024);
+        assert_eq!(trend_rows(&long.line()), Ok(vec![long]));
+    }
+
+    /// Any record the harness may write.
+    fn any_record() -> impl Strategy<Value = Record> {
+        const VERDICTS: [Verdict; 6] = [
+            Verdict::Held,
+            Verdict::Failed,
+            Verdict::Unmet,
+            Verdict::Invalid,
+            Verdict::Recorded,
+            Verdict::Undecided,
+        ];
+        const UNITS: [Unit; 8] = [
+            Unit::Nanoseconds,
+            Unit::Microseconds,
+            Unit::Milliseconds,
+            Unit::Milliwatts,
+            Unit::Millicelsius,
+            Unit::PerMille,
+            Unit::Count,
+            Unit::Bytes,
+        ];
+        let measure =
+            (".*", any::<i64>(), 0..UNITS.len()).prop_map(|(name, value, unit)| super::Measure {
+                name,
+                value,
+                unit: UNITS[unit],
+            });
+        (
+            ".*",
+            proptest::collection::vec(".*", 0..3),
+            0..VERDICTS.len(),
+            proptest::collection::vec(measure, 0..3),
+            proptest::collection::vec(".*", 0..3),
+        )
+            .prop_map(
+                |(claim, requirements, verdict, measures, evidence)| Record {
+                    claim,
+                    requirements,
+                    verdict: VERDICTS[verdict],
+                    measures,
+                    evidence,
+                },
+            )
+    }
+
+    /// Any row of a trend.
+    fn any_row() -> impl Strategy<Value = Row> {
+        (
+            (".*", ".*", ".*"),
+            (
+                proptest::option::of(".*"),
+                proptest::option::of(".*"),
+                proptest::option::of(any::<i32>()),
+            ),
+            ".*",
+            any_record(),
+        )
+            .prop_map(
+                |((time, machine, boot), (image, harness, status), renderer, record)| Row {
+                    time,
+                    machine,
+                    boot,
+                    image,
+                    harness,
+                    status,
+                    renderer,
+                    record,
+                },
+            )
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: C-FORMATS-1. Technique: property. Oracle: round trip
+        /// -- any trend written a row a line is read back as its rows.
+        #[test]
+        fn any_trend_written_is_read_back_as_its_rows(
+            rows in proptest::collection::vec(any_row(), 0..4),
+        ) {
+            let text: String = rows.iter().map(Row::line).collect();
+            prop_assert_eq!(trend_rows(&text), Ok(rows));
         }
     }
 
