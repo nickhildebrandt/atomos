@@ -19,7 +19,7 @@ use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, Wh
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::declare::{
-    Base, Declarations, Fact, Facts, Finished, Framing, Input, compose,
+    Base, Declarations, Fact, Facts, Finished, Framing, Input, Screen, compose, selected,
 };
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::instances::Presence;
@@ -888,8 +888,10 @@ fn asked() -> Vec<Fact> {
 /// or none).
 #[test]
 fn each_fact_read_is_its_words_and_its_value_or_none() {
-    let read: BTreeSet<Fact> = asked().into_iter().collect();
-    let held = facts("ssh-ed25519 AAAA").values(&read);
+    let read: BTreeSet<Fact> = asked().into_iter().chain([Fact::Screen]).collect();
+    let held = facts("ssh-ed25519 AAAA")
+        .with_screen(Some(Screen::Compositor))
+        .values(&read);
     assert_eq!(
         held,
         [
@@ -901,14 +903,22 @@ fn each_fact_read_is_its_words_and_its_value_or_none() {
             ("project keys/ada.pub".to_owned(), Some(vec![7; 32])),
             ("pin geo".to_owned(), Some(pin(12).to_string().into_bytes())),
             ("identity zfs".to_owned(), Some(b"zfs_2.3.4_amd64".to_vec())),
+            ("screen".to_owned(), Some(b"compositor".to_vec())),
         ]
         .into_iter()
         .collect()
     );
+    assert_eq!(
+        facts("ssh-ed25519 AAAA")
+            .with_screen(Some(Screen::Session))
+            .values(&read)
+            .get("screen"),
+        Some(&Some(b"session".to_vec()))
+    );
     let none = Facts::new(Generated::unknown()).values(&read);
     assert_eq!(
         none.values().cloned().collect::<Vec<_>>(),
-        [None, Some(vec![0]), None, None, None]
+        [None, Some(vec![0]), None, None, None, None]
     );
 }
 
@@ -932,6 +942,13 @@ fn every_fact_read_is_recorded_and_one_not_read_changes_nothing() {
     };
     assert_eq!(recorded(&beside), Some(asked()));
     assert_eq!(beside.read(BASE), None);
+    // Every module's, as the engine asks again for the project's files a
+    // module read (`plan::Answers::gather`): here the one module's alone.
+    assert_eq!(
+        beside.facts_read().cloned().collect::<Vec<_>>(),
+        asked(),
+        "the facts every module read"
+    );
     assert_eq!(
         beside.canonical(),
         "atomos-catalogue\ndeclarations 1\n(group g-16-7-12-15-true allocated)\t(user/user)\n\
@@ -1107,4 +1124,178 @@ fn a_module_that_has_not_converted_declares_nothing() {
     );
     assert_eq!(nothing.expectations(), &[]);
     assert_eq!(finished(vec![Box::new(Planning)], &[USER]), nothing);
+}
+
+/// A person's desktop session: the person, and the session.
+const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+                       users: [ada]\n";
+
+/// A kiosk showing a page, which a graphical display shows.
+const KIOSK_PAGE: &str = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  url: \
+                          https://intranet.example.com/lobby\n  user: kiosk\n";
+
+/// A kiosk showing an application in the compositor.
+const KIOSK_PROGRAM: &str = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+                             command: [/usr/bin/foot]\n  display: graphical\n";
+
+/// A kiosk showing an application on the console, in text.
+const KIOSK_TEXT: &str = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+                          command: [/usr/bin/top]\n  display: text\n";
+
+/// A module that declares a directory where the machine's screen shows
+/// anything, named for what it shows.
+struct Showing;
+
+impl Module for Showing {
+    fn id(&self) -> ModuleId {
+        USER
+    }
+
+    fn declare(&self, input: &Input<'_>, out: &mut Declarations<'_>) -> Result<(), Error> {
+        match input.screen() {
+            Some(Screen::Session) => out.declare(directory("/usr/share/session")),
+            Some(Screen::Compositor) => out.declare(directory("/usr/share/compositor")),
+            None => {}
+        }
+        Ok(())
+    }
+}
+
+/// Verifies: REQ-RESOURCE-40. Technique: partition over what a machine's
+/// screen shows -- no screen of its own, a desktop session, a kiosk's page,
+/// a kiosk's application on a graphical display and one on the console.
+/// Oracle: D-20261226-1702 (the faces in every desktop image) and the
+/// coordinator's ruling on the fonts library (a graphical kiosk carries
+/// them, a console kiosk not), as `desktop::carried` says what of the
+/// Desktop an image carries: the screen is one fact, computed from the
+/// configuration, read through the input and recorded.
+#[test]
+fn the_screen_is_one_fact_of_the_configuration_read_and_recorded() {
+    for (source, screen, declared) in [
+        ("", None, "declarations 0\n"),
+        (
+            DESKTOP,
+            Some(Screen::Session),
+            "(directory /usr/share/session",
+        ),
+        (
+            KIOSK_PAGE,
+            Some(Screen::Compositor),
+            "(directory /usr/share/compositor",
+        ),
+        (
+            KIOSK_PROGRAM,
+            Some(Screen::Compositor),
+            "(directory /usr/share/compositor",
+        ),
+        (KIOSK_TEXT, None, "declarations 0\n"),
+    ] {
+        let config = config(source);
+        assert_eq!(Screen::of(&config), screen, "{source}");
+        let finished = composed(
+            vec![Box::new(Showing)],
+            &[USER],
+            &config,
+            &Facts::default().with_screen(Screen::of(&config)),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(finished.canonical().contains(declared), "{source}");
+        assert_eq!(
+            finished
+                .read(USER)
+                .map(|read| read.iter().cloned().collect::<Vec<_>>()),
+            Some(vec![Fact::Screen]),
+            "{source}"
+        );
+    }
+}
+
+/// Verifies: REQ-RESOURCE-42. Technique: partition -- a module that
+/// declares, one that declares nothing, and one that declares only what
+/// the screen it reads shows. Oracle: Q-464 (a machine's modules are what
+/// its configuration asks for, closed under their needs) and roadmap
+/// M15.79: a module the configuration asks for by declaring is one that
+/// declares anything when asked as selected.
+#[test]
+fn the_modules_a_configuration_asks_for_by_declaring_are_those_that_declare() {
+    let registry = registered(vec![
+        declaring(BASE, vec![group("base")]),
+        declaring(OTHER, Vec::new()),
+        Box::new(Showing),
+    ]);
+    let none = Facts::default();
+    assert_eq!(
+        selected(&registry, &config(""), &none).map_err(|error| atomos_error::said(&error)),
+        Ok(BTreeSet::from([BASE]))
+    );
+    let shown = Facts::default().with_screen(Some(Screen::Session));
+    assert_eq!(
+        selected(&registry, &config(""), &shown).map_err(|error| atomos_error::said(&error)),
+        Ok(BTreeSet::from([BASE, USER]))
+    );
+    let reading = registered(vec![Box::new(Reading)]);
+    assert_eq!(
+        selected(&reading, &config(""), &none).map_err(|error| atomos_error::said(&error)),
+        Err(
+            "user: the download geo at line 3, column 5 is not in the lock: needs `atomos lock`"
+                .to_owned()
+        )
+    );
+}
+
+/// Verifies: REQ-RESOURCE-39. Technique: metamorphic -- the same two
+/// modules registered and asked in either order. Oracle: decision 0275
+/// point 6 (one canonical order, the same bytes however the work was
+/// timed) and roadmap M15.79 (one declared action per module, each
+/// resource realised once): a resource two modules declare alike is the
+/// action of the least of them, whichever order they are asked in, and
+/// every resource is in exactly one action.
+#[test]
+fn a_resource_two_modules_declare_is_one_action_s_the_least_module_s() {
+    let modules = || {
+        vec![
+            declaring(USER, vec![group("shared"), directory("/srv/user")]),
+            declaring(BASE, vec![group("shared"), directory("/srv/base")]),
+        ]
+    };
+    let forward = finished(modules(), &[USER, BASE]);
+    let mut reversed = modules();
+    reversed.reverse();
+    let backward = finished(reversed, &[BASE, USER]);
+    assert_eq!(forward.actions(), backward.actions());
+    let actions = forward.actions();
+    assert_eq!(
+        actions.keys().copied().collect::<Vec<_>>(),
+        [BASE, USER],
+        "each module that realises any"
+    );
+    assert_eq!(actions[&BASE], [directory("/srv/base"), group("shared")]);
+    assert_eq!(actions[&USER], [directory("/srv/user")]);
+    let realised: usize = actions.values().map(Vec::len).sum();
+    assert_eq!(
+        realised,
+        forward.resources().len(),
+        "each resource in one action"
+    );
+    assert_eq!(
+        forward
+            .resources()
+            .iter()
+            .map(|composed| composed.realised_by)
+            .collect::<Vec<_>>(),
+        [BASE, USER, BASE]
+    );
+    assert_eq!(
+        forward
+            .resources()
+            .iter()
+            .map(|composed| composed.declared_by.clone())
+            .collect::<Vec<_>>(),
+        [
+            BTreeSet::from([BASE]),
+            BTreeSet::from([USER]),
+            BTreeSet::from([BASE, USER])
+        ],
+        "every module that declared it, whichever realises it"
+    );
 }

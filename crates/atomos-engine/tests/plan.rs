@@ -254,7 +254,7 @@ fn a_plan_s_modules_are_the_ones_its_configuration_asks_for_work() {
         let planned = asked.derive(&registry, &nothing()).expect("a plan");
         let of_the_plan: std::collections::BTreeSet<_> =
             planned.steps.iter().map(|step| step.module).collect();
-        let modules = asked.modules(&registry);
+        let modules = asked.modules(&registry).expect("its modules");
         assert_eq!(
             registry.instances(|id| of_the_plan.contains(&id)),
             modules,
@@ -331,7 +331,7 @@ fn every_module_is_asked_once_for_whatever_is_planned_of_a_configuration() {
 
     let answers = plan::Answers::of(&config, &registry, &Generated::unknown()).expect("its steps");
     assert_eq!(asked(), 1);
-    let aux = answers.gather(&sources).expect("gathered");
+    let aux = answers.gather(&registry, &sources, None).expect("gathered");
     assert_eq!(aux.len(), 1, "what its step reads, gathered of the answers");
     let first = answers.derive(&registry, &aux).expect("a plan");
     let mut pinned = aux.clone();
@@ -350,7 +350,14 @@ fn every_module_is_asked_once_for_whatever_is_planned_of_a_configuration() {
         first,
         "the answers are left as they were asked"
     );
-    assert_eq!(answers.modules(&registry).iter().count(), 1);
+    assert_eq!(
+        answers
+            .modules(&registry)
+            .expect("its modules")
+            .iter()
+            .count(),
+        1
+    );
     assert_eq!(asked(), 1, "gathering, deriving and the modules ask nobody");
 
     let prepared = atomos_engine::build::prepare(
@@ -358,6 +365,7 @@ fn every_module_is_asked_once_for_whatever_is_planned_of_a_configuration() {
         &registry,
         &sources,
         atomos_engine::material::Material::default(),
+        None,
     )
     .expect("prepared");
     assert_eq!(asked(), 2, "a build's preparation asks once");
