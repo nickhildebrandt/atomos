@@ -14,25 +14,27 @@
 
 use std::fmt;
 
+use atomos_uuid::Uuid;
+
 use crate::names::{AccountName, DeviceName, DisplayName, Mail, RoleName};
 
 /// The 128 bits a record is kept under, as the act that adds it gives them:
 /// drawn by the caller from the cryptography's random source, as a version 4
-/// UUID is (RFC 9562), and written as one.
+/// UUID is (RFC 9562), and written as one, by the one UUID (`atomos_uuid`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Identifier([u8; 16]);
+pub struct Identifier(Uuid);
 
 impl Identifier {
     /// The identifier these bytes are.
     #[must_use]
     pub const fn new(bytes: [u8; 16]) -> Self {
-        Self(bytes)
+        Self(Uuid::from_bytes(bytes))
     }
 
     /// Its bytes.
     #[must_use]
     pub const fn bytes(self) -> [u8; 16] {
-        self.0
+        self.0.bytes()
     }
 }
 
@@ -40,16 +42,7 @@ impl fmt::Display for Identifier {
     /// RFC 9562's text: 32 hexadecimal digits in lower case, in groups of 8,
     /// 4, 4, 4 and 12 joined by hyphens.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let digits = atomos_hexadecimal::encode(self.0);
-        write!(
-            formatter,
-            "{}-{}-{}-{}-{}",
-            &digits[..8],
-            &digits[8..12],
-            &digits[12..16],
-            &digits[16..20],
-            &digits[20..]
-        )
+        fmt::Display::fmt(&self.0, formatter)
     }
 }
 

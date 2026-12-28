@@ -8,11 +8,12 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use atomos_dhcp::message::{HardwareAddress, Kind, Message};
+use atomos_dhcp::message::{Kind, Message};
 use atomos_dhcp::option;
 use atomos_dhcp::server::kept::Record;
 use atomos_dhcp::server::network::{Declared, LEASE, Network, Told};
 use atomos_dhcp::server::{ClientKey, Input, Keeping, Now, Output, Reply, Server};
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::arp::{Operation, Packet};
 
 use super::{Constant, SERVER};
