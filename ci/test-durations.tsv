@@ -829,9 +829,9 @@ crates/atomos-ci/src/sweep/profile.rs	Duration::from_millis(1500)	a moment after
 crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(2)	a moment before the epoch, said in seconds
 crates/atomos-ci/tests/sweep.rs	Duration::from_secs(1)	a sweep's deadline a second in the past, reached before it starts: the subject of the test
 crates/atomos-ci/tests/sweep.rs	Duration::from_millis(250)	a sweep's wait for a build's lock, spent on its first pass: the subject of the test
-crates/atomos-ci/src/task/tests.rs	Duration::from_mins(3)	how long a job ran, which the summary says
-crates/atomos-ci/src/task/tests.rs	Duration::from_secs(10)	the processor time a job spent, which the summary says
-crates/atomos-ci/src/task/tests.rs	Duration::from_mins(4)	how long a run took on the clock, which the summary's note of the run's own time says
+crates/atomos-ci/src/task/tests/mod.rs	Duration::from_mins(3)	how long a job ran, which the summary says
+crates/atomos-ci/src/task/tests/mod.rs	Duration::from_secs(10)	the processor time a job spent, which the summary says
+crates/atomos-ci/src/task/tests/mod.rs	Duration::from_mins(4)	how long a run took on the clock, which the summary's note of the run's own time says
 crates/atomos-ci/src/run.rs	Duration::from_millis(100)	the processor time a job of work spends at least: the subject of the test
 crates/atomos-ci/src/process.rs	Duration::from_millis(100)	the processor time a program's work spends at least and its waiting stays below: the subject of the test
 crates/atomos-syscall-process/src/process.rs	Duration::from_millis(100)	the processor time a child's work spends at least and its waiting stays below: the subject of the test
