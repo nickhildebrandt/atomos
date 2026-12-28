@@ -21,15 +21,14 @@ static SAID: atomos_catalogue::Entry = atomos_catalogue::Entry {
     subject: None,
     title: "The process listener's test said a line",
     impact: None,
-    check: None,
-    message_id: Some(atomos_catalogue::journal::MessageId::new(
-        0x41e9_7d2a_0c53_4b86_a7f1_9d3e_62b8_05c4,
-    )),
-    logged: Some(&atomos_catalogue::journal::Logged {
+    explanation: atomos_catalogue::Explanation::Logged(&atomos_catalogue::journal::Logged {
         explanation: "A line the test of the process's listener says.",
         remedy: "Nothing.",
         finding: None,
     }),
+    message_id: Some(atomos_catalogue::journal::MessageId::new(
+        0x41e9_7d2a_0c53_4b86_a7f1_9d3e_62b8_05c4,
+    )),
 };
 
 /// A listener that keeps each line's message and each span's name, by

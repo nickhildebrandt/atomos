@@ -82,6 +82,27 @@ const OUTCOME_INDENT: usize = 5;
 /// signal's number, 13.
 pub const THE_READER_IS_GONE: i32 = 141;
 
+/// Where the manual is published: the website's `manual/`, at atomos's
+/// one domain (decision 0319).
+pub const MANUAL: &str = concat!("https://", atomos_namespace::domain!(), "/manual/");
+
+/// The web address of the page of the catalogue's entry `id`, in the
+/// manual: what a finding said names for a person to read on (roadmap
+/// M14.8). Given here, where findings are said, and not by the catalogue,
+/// a shared part that links no member of atomos's but another shared part
+/// (D-20261230-0011-4).
+#[must_use]
+pub fn warning_page(id: &str) -> String {
+    format!("{MANUAL}reference/warnings/{id}.html")
+}
+
+/// The web address of the catalogue's index in the manual: every
+/// identifier, each linked to its page.
+#[must_use]
+pub fn warnings_index() -> String {
+    format!("{MANUAL}reference/warnings.html")
+}
+
 /// Where a command shows what it does.
 ///
 /// One per process, made before anything is shown and handed to whatever
@@ -122,6 +143,9 @@ struct Shared {
     /// Every finding said once a run ([`Output::finding_once`]), by its
     /// entry's identifier and its text.
     said: Mutex<BTreeSet<(&'static str, String)>>,
+    /// The identifiers of the findings said, each once, in the order first
+    /// said: what [`Output::read_on`] names.
+    read_on: Mutex<Vec<&'static str>>,
 }
 
 /// Where the status and the answers go.
@@ -252,6 +276,7 @@ impl Output {
                 timeline: OnceLock::new(),
                 answers,
                 said: Mutex::new(BTreeSet::new()),
+                read_on: Mutex::new(Vec::new()),
             }),
         }
     }
@@ -397,6 +422,7 @@ impl Output {
     /// no diagnostic is said without its identifier, or under another kind's
     /// label.
     pub fn finding(&self, entry: &'static atomos_catalogue::Entry, text: &str) {
+        self.remembered(entry);
         self.labelled(&self.label(entry), &escaped(text));
     }
 
@@ -437,6 +463,7 @@ impl Output {
     /// person wrote can hold a control sequence, which is shown, never
     /// obeyed.
     pub fn diagnostic(&self, entry: &'static atomos_catalogue::Entry, diagnostic: &Diagnostic) {
+        self.remembered(entry);
         let diagnostic = diagnostic.escaped();
         self.labelled(&self.label(entry), diagnostic.header());
         for line in diagnostic.laid_out(self.drawn_width()) {
@@ -448,6 +475,7 @@ impl Output {
     /// still said, so that what is deliberate stays visible, and grey, so
     /// that it does not stand where what is not stands (round 16).
     pub fn acknowledged(&self, entry: &'static atomos_catalogue::Entry, because: &str) {
+        self.remembered(entry);
         let label = format!("{} acknowledged:", entry.label());
         let look = self.shared.look;
         let text: Vec<String> = self
@@ -536,6 +564,53 @@ impl Output {
             " ".repeat(OUTCOME_INDENT),
             lines.join(&format!("\n{}", " ".repeat(indent)))
         ));
+    }
+
+    /// An entry a finding said names beside its own -- the held finding a
+    /// stop says no acknowledgement answers -- named in the note after the
+    /// last finding as a finding said is ([`Output::read_on`]).
+    pub fn named(&self, entry: &'static atomos_catalogue::Entry) {
+        self.remembered(entry);
+    }
+
+    /// The identifier of `entry`, kept for [`Output::read_on`] where it is
+    /// not yet.
+    fn remembered(&self, entry: &'static atomos_catalogue::Entry) {
+        let mut said = self
+            .shared
+            .read_on
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !said.contains(&entry.id) {
+            said.push(entry.id);
+        }
+    }
+
+    /// How to read on about every finding said since the last time it was
+    /// asked: one note after the last of them, naming each identifier once,
+    /// in the order first said, and where its page is on the web -- the
+    /// page the manual shows (roadmap M14.8; decision D-20261227-1912-7:
+    /// the only help a command gives is `--help`), as rustc names the codes
+    /// it has explanations of once after its last error. Nothing where no
+    /// finding was said.
+    pub fn read_on(&self) {
+        let said = std::mem::take(
+            &mut *self
+                .shared
+                .read_on
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        let text = match said.as_slice() {
+            [] => return,
+            [one] => format!("what it means and what to do: {}", warning_page(one)),
+            several => format!(
+                "what each means and what to do: {}, for {}",
+                warning_page("<id>"),
+                several.join(", ")
+            ),
+        };
+        self.note(&text);
     }
 
     /// Something worth knowing that is not wrong: a fact the command decided
@@ -1592,9 +1667,13 @@ mod tests {
             subject: None,
             title: "A finding",
             impact: None,
-            check: None,
+            explanation: atomos_catalogue::Explanation::Written(&atomos_catalogue::Written {
+                says: "It says something.",
+                matters: "It matters.",
+                example: None,
+                remedy: "Mend it.",
+            }),
             message_id: None,
-            logged: None,
         }
     }
     static HELD: atomos_catalogue::Entry = of("root-over-ssh", atomos_catalogue::Kind::Held);
@@ -1871,6 +1950,54 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-OBSERVE-400. Technique: partition -- no finding, one,
+    /// several with one said twice, one acknowledged and two named beside
+    /// another's. Oracle:
+    /// specification -- one note after the last, each identifier once in
+    /// the order first said, and where its page is.
+    #[test]
+    fn every_finding_said_is_named_once_with_how_to_read_on_after_the_last() {
+        let (output, kept) = Output::kept(false);
+        output.note("a fact");
+        output.read_on();
+        assert_eq!(
+            said(&kept),
+            "note: a fact
+"
+        );
+        let (output, kept) = Output::kept(false);
+        output.finding(&REFUSED, "memory");
+        output.read_on();
+        assert_eq!(
+            said(&kept),
+            "error[below-image-minimum]: memory
+note: what it means and what to do: \
+             https://atomos.ts13.de/manual/reference/warnings/below-image-minimum.html
+"
+        );
+        let (output, kept) = Output::kept(false);
+        output.finding(&MET, "first");
+        output.acknowledged(&HELD, "remote");
+        output.finding(&MET, "again");
+        output.finding(&INFORMATION, "one");
+        // An entry a finding names beside its own is named once, as one
+        // said is: never a second time, said or named.
+        output.named(&HELD);
+        output.named(&REFUSED);
+        output.read_on();
+        // Asked again, nothing more has been said.
+        output.read_on();
+        assert_eq!(
+            said(&kept).lines().last(),
+            Some(
+                "note: what each means and what to do: \
+                 https://atomos.ts13.de/manual/reference/warnings/<id>.html, for not-kept, \
+                 root-over-ssh, package-unit-disabled, below-image-minimum"
+            )
+        );
+        assert_eq!(said(&kept).matches("note: what").count(), 1);
+    }
+
     /// Run `log` with a display, and answer what it said.
     fn heard(verbose: bool, log: impl FnOnce(&Output)) -> String {
         let (output, kept) = Output::kept(verbose);
@@ -2140,5 +2267,20 @@ mod tests {
         let (output, _) = Output::kept(true);
         let debugged = format!("{output:?}");
         assert!(debugged.contains("verbose: true") && debugged.contains("drawn: false"));
+    }
+
+    /// Verifies: REQ-OBSERVE-398. Technique: partition. Oracle: specification
+    /// -- where a page is on the web, which a finding said names.
+    #[test]
+    fn a_page_is_reached_by_its_address() {
+        assert_eq!(
+            crate::warning_page("pool-room"),
+            "https://atomos.ts13.de/manual/reference/warnings/pool-room.html"
+        );
+        assert!(crate::warning_page("x").starts_with(crate::MANUAL));
+        assert_eq!(
+            crate::warnings_index(),
+            "https://atomos.ts13.de/manual/reference/warnings.html"
+        );
     }
 }

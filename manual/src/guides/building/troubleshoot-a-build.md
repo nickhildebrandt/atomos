@@ -32,6 +32,7 @@ error[schema-mismatch]: sleep: expected one of allowed, never here, and found an
    |        ^^^^^^
    = help: did you mean `allowed`?
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/schema-mismatch.html
 ```
 
 Correct what the error names, then check the configuration with

@@ -2095,7 +2095,7 @@ entered by the block that adds it.
 | M14.5 | - | in force | REQ-CI-27, REQ-DOCS-24, REQ-DOCS-25, REQ-DOCS-50 |
 | M14.6 | amended 2026-12-28 | in force | REQ-CLI-181, REQ-DOCS-17, REQ-DOCS-19 |
 | M14.7 | amended 2026-12-22 | in force | REQ-CONFIG-510, REQ-DOCS-187 |
-| M14.8 | amended 2026-12-28 | in force | REQ-CLI-182, REQ-DOCS-234 |
+| M14.8 | amended 2026-12-28 | in force | REQ-CLI-182, REQ-DOCS-234, REQ-OBSERVE-394, REQ-OBSERVE-398, REQ-OBSERVE-399, REQ-OBSERVE-400 |
 | M14.9 | amended 2026-12-20 | in force | REQ-DOCS-21, REQ-DOCS-22, REQ-TEST-33, REQ-TEST-34 |
 | M14.10 | amended 2026-12-16 | in force in part; superseded in part by Q-503 | REQ-DOCS-6, REQ-DOCS-7, REQ-DOCS-12, REQ-DOCS-121, REQ-DOCS-122, REQ-DOCS-235, REQ-DOCS-270 |
 | M14.11 | - | in force | REQ-DEP-206, REQ-DOCS-78, REQ-DOCS-79 |
