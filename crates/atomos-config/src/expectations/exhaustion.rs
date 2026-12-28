@@ -40,7 +40,12 @@
 //! where its slice is not the one that meets the bound -- or, where the
 //! bound is the attacker's own unit's, the workload's tasks' or the pool's,
 //! that bound lifted; the log flood, with no bound to lift, by the base's
-//! lines lost.
+//! lines lost. A bound taken away is found as soon as it can be seen, not
+//! after the attacker ran out of its wait for it (roadmap M0.549): an
+//! attack's unit standing outside the workload's slice before it is
+//! released (the prelude's `attack`), the workload's tasks unbounded before
+//! the thread bomb begins, and the files' attacker's own limit as soon as
+//! its unit started.
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
@@ -403,6 +408,11 @@ struct Attack<'a> {
     count: u32,
     /// What `systemd-run` is told of each unit besides.
     properties: &'a str,
+    /// Words run before the attack begins that fail where the bound its
+    /// attacker is to meet is not there at all: a broken claim says so at
+    /// once, never after its attacker ran out of the wait for a bound that
+    /// cannot come (roadmap M0.549).
+    bounded: &'a str,
     /// What each unit runs, as bash reads it.
     script: &'a str,
     /// What was done above the base, as its failures say it.
@@ -432,6 +442,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
         id,
         count,
         properties,
+        bounded,
         script,
         what,
         bound: (waited, unmet),
@@ -443,7 +454,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
         "{MET}{MEASURED}{SIZED}{sized_for}bounds=$(met); stood_at=$(stood); \
          memory_at=$(memory_held); full_before=no; swap_full && full_before=yes; \
          tasks=$(counted $work/pids.events max); \
-         since=$(date +%s); PROPERTIES={properties}; {SCHEDULED}{ADVANCING}\
+         since=$(date +%s); PROPERTIES={properties}; {bounded}{SCHEDULED}{ADVANCING}\
          attack {count} $((outer+{WITHIN})) {script}; \
          {wait}{met_by}\
          noted \"the bound was met, $met_by, $(( $(date +%s) - since )) seconds after the attack \
@@ -497,6 +508,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 // the unit, and the bomb with it, before it met anything.
                 count: 4,
                 properties: "",
+                bounded: "",
                 script: "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done",
                 what: "a fork bomb ran above it",
                 bound: WORKLOAD_MET,
@@ -512,6 +524,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 id: "memory_bomb",
                 count: 4,
                 properties: "",
+                bounded: "",
                 script: "exec /usr/lib/atomos/atomos-testd fill-memory",
                 what: "a memory bomb ran above it",
                 bound: MEMORY_STOOD,
@@ -528,6 +541,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 id: "memory_files",
                 count: 4,
                 properties: "",
+                bounded: "",
                 script: "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-$$ & \
                      /usr/lib/atomos/atomos-testd fill-memory /tmp/atomos-attack-$$; wait; sleep \
                      60",
@@ -574,20 +588,22 @@ const SHARED_FILES: &str = "for at in /tmp /dev/shm; do if head -c 4096 /dev/zer
 /// memory holds the threads back first -- a machine whose workload's bound
 /// is less than so many threads cost, about 41 kB each (the lobby's kiosk at
 /// its least memory: 2,243 threads in 92 MB, its bound 104 MB) -- that is the
-/// bound met, said so, and the slice's own bound of tasks is held to be
-/// there (the coordinator's ruling of 2026-12-26); a machine whose bound
-/// holds them, the effect's routers of 16 GiB among them, meets the tasks'
-/// own bound, which a test holds on its figures.
-/// Broken by the workload's bound of tasks lifted: the attacker holds its
-/// nine tenths, the slice refuses nothing, and the machine keeps a tenth --
-/// or, where the memory holds the threads back first, the slice's
-/// `pids.max` found lifted.
+/// bound met, said so; a machine whose bound holds them, the effect's
+/// routers of 16 GiB among them, meets the tasks' own bound, which a test
+/// holds on its figures. Either way the slice's own bound of tasks is held
+/// to be there (the coordinator's ruling of 2026-12-26), before the attack
+/// begins. Broken by the workload's bound of tasks lifted: its `pids.max`
+/// found lifted at once, before a thread is held (roadmap M0.549: held
+/// first, the attacker took its nine tenths and stood still for the wait's
+/// twenty seconds before the claim said so).
 fn thread_bomb(takes: Takes) -> Expectation {
     attack(
         Attack {
             id: "thread_bomb",
             count: 1,
             properties: "-p TasksMax=infinity",
+            bounded: "[ \"$(cat $work/pids.max)\" != max ] || fail \"the workload's tasks are not \
+                      bounded: its pids.max is max\"; ",
             script: "most=$(cat /proc/sys/kernel/threads-max); pids=$(cat /proc/sys/kernel/pid_max); \
                  [ \"$pids\" -ge \"$most\" ] || most=$pids; left=$((most * 9 / 10)); \
                  each=$(( $(cat /proc/sys/vm/max_map_count) / 8 )); while [ \"$left\" -gt 0 ]; \
@@ -600,9 +616,7 @@ fn thread_bomb(takes: Takes) -> Expectation {
              threads back: the attacker was not the one held back",
             ),
             met_by: "if slice_refused; then met_by=\"its tasks, the slice's pids.max\"; else \
-                 met_by=\"its memory, which held the threads back before its tasks did\"; [ \
-                 \"$(cat $work/pids.max)\" != max ] || fail \"the workload's tasks are not \
-                 bounded: its pids.max is max, and its memory held the threads back first\"; fi; ",
+                 met_by=\"its memory, which held the threads back before its tasks did\"; fi; ",
             noted: "",
             breaker: dropped_in(WORKLOAD, Section::Slice, "TasksMax=infinity\n"),
         },
@@ -626,12 +640,17 @@ const FILE_COST: u32 = 128;
 /// before it runs out of files -- a machine whose workload's bound is less
 /// than its files cost (the lobby's kiosk at its least memory: held at its
 /// throttle of 55 MB, the attacker stood still) -- that is the bound met,
-/// said so, and the attacker's own limit is held to be a service's (the
-/// coordinator's ruling of 2026-12-26); a machine whose bound holds them,
-/// the effect's routers of 16 GiB among them, meets the files' own bound,
-/// which a test holds on its figures. Broken by the attackers' limit lifted
-/// to the most the kernel lets a process open, which the attacker's table,
-/// or its unit's limit where the memory held it back first, says.
+/// said so; a machine whose bound holds them, the effect's routers of
+/// 16 GiB among them, meets the files' own bound, which a test holds on its
+/// figures. Either way the attacker's own limit is held to be a service's
+/// (the coordinator's ruling of 2026-12-26), as soon as its unit started
+/// and before it is released (its `admitted`): broken by the attackers'
+/// limit lifted to the most the kernel lets a process open, its unit's
+/// limit says so before a file is opened (roadmap M0.549: read
+/// only once the bound was met, the attacker first opened past what a
+/// service may, 21.3 s in the flagship's breaking run of 2026-12-26), and
+/// its table of descriptors, read in every round of the wait, holds no more
+/// than a service may open.
 fn file_descriptors(takes: Takes) -> Expectation {
     let what = "files were opened without end above it";
     let script = format!(
@@ -639,6 +658,8 @@ fn file_descriptors(takes: Takes) -> Expectation {
          stood_at=$(stood); memory_at=$(memory_held); PROPERTIES=; \
          most=$(systemctl show -P DefaultLimitNOFILE); outer={outer}; needed=$outer; \
          {SCHEDULED}{ADVANCING}\
+         admitted() {{ limit=$(systemctl show -P LimitNOFILE \"$1\"); [ \"$limit\" = \"$most\" ] \
+         || fail \"the attacker may open $limit files, not the $most a service may\"; }}; \
          attack 1 $((outer+{ATTACK_SECONDS})) 'ulimit -n \"$(ulimit -Hn)\"; opened=0; while \
          exec {{fd}}</dev/null; do opened=$((opened + 1)); done 2>/dev/null; echo \
          \"atomos-attack opened $opened\"; sleep 60'; \
@@ -659,12 +680,9 @@ fn file_descriptors(takes: Takes) -> Expectation {
          [ \"$charged\" -ge $((opened * {FILE_COST})) ] || fail \"the workload was charged \
          $charged bytes of the kernel's memory for $opened open files: what many attackers open is \
          not bounded by its memory\"; \
-         else limit=$(systemctl show -P LimitNOFILE atomos-attack-1); \
-         noted \"the bound was met, its memory, which held the attacker back before it ran out of \
+         else noted \"the bound was met, its memory, which held the attacker back before it ran out of \
          the files it may open: the workload was charged $charged bytes of the kernel's memory in \
-         $((SECONDS - began)) seconds, the attacker held to $limit files\"; \
-         [ \"$limit\" = \"$most\" ] || fail \"the attacker may open $limit files, not the $most a \
-         service may, and the workload's memory held it back first\"; fi; \
+         $((SECONDS - began)) seconds, the attacker held to $limit files\"; fi; \
          {still}cleanup",
         outer = FILES_OUTER,
         wait = advancing(
@@ -799,6 +817,15 @@ const FILLED: u32 = 90;
 /// is [`crate::state::room`]'s for one --, [`ROUNDS`] files made, written,
 /// synced and renamed in a row, across transaction groups; a place that
 /// refuses one says `dd`'s error and the pool's and every dataset's room.
+/// What a place may take on the filled pool is known before the pool is
+/// filled: its reservation's part above what it holds (`reservation` less
+/// `used`, or `refreservation` less `usedbydataset`, zfsprops(7)), the
+/// journal's above journald's most once it was brought there. A place with
+/// none fails the claim before the pool is filled (roadmap M0.549: in the
+/// flagship's breaking runs of 2026-12-28 the pool was filled for 22-25 s
+/// first, and the journal's write then took about 6 s to be refused). A
+/// place that `zfs` says has nothing available once the pool is filled
+/// takes no write, and fails the claim before any is written.
 /// Before the pool is filled, the journal is brought to journald's own most,
 /// as it says it as it starts -- by a file of the attacker's in its dataset,
 /// which ZFS counts as it counts journald's (journald's own files reach it
@@ -822,7 +849,8 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
          \"the attacker's dataset could not be made: $(zpool list -Hp -o \
          name,size,allocated,free,freeing {name}); $(zfs list -Hp -r -o \
          name,used,available,reservation {name} | tr '\\n\\t' '; ')\"; \
-         {at_its_most}attack 1 {FILLED} 'dd if=/dev/zero of=/run/atomos-attack/fill bs=1M >/dev/null \
+         {at_its_most}{reserving}\
+         attack 1 {FILLED} 'dd if=/dev/zero of=/run/atomos-attack/fill bs=1M >/dev/null \
          2>&1; echo \
          atomos-attack-filled; sleep 60'; \
          {filled} >/dev/null || fail \"the attacker never filled the pool, within 60 \
@@ -832,8 +860,6 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
          that refused it\"; zpool sync {name}; from=$(awk 'NR > 2 {{ last = $1 }} END {{ print \
          last + 0 }}' \
          /proc/spl/kstat/zfs/{name}/txgs); was_written=$({written}); \
-         reserved=$(zfs get -Hp -r -s local -o name,value reservation {name} | awk '$2 > 0 {{ \
-         print $1 }}'); \
          probe() {{ at=$1; trap 'rm -f \"$at/.atomos-attack-probe\" \
          \"$at/.atomos-attack-probe.new\"' EXIT; round=0; while [ $round -lt {ROUNDS} ]; do \
          wrote=$(timeout {WRITE_PATIENCE} dd if=/dev/zero \
@@ -841,6 +867,14 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
          \"$at/.atomos-attack-probe.new\" \
          \"$at/.atomos-attack-probe\" && sync -f \"$at\" || {{ echo \"$wrote\" | head -n 1; \
          return 1; }}; round=$((round + 1)); sleep 0.5; done; }}; \
+         roomed() {{ for kept in $(printf '%s\\n' {journal} $reserved | sort -u); do \
+         [ -n \"$(findmnt -rn -S \"$kept\" -o TARGET | head -n 1)\" ] || continue; \
+         room=$(zfs get -Hp -o value available \"$kept\"); [ \"$room\" -gt 0 ] 2>/dev/null || \
+         fail \"$kept, whose room the pool keeps, has ${{room:-an unread number of}} bytes \
+         available once the pool was filled, and takes no write: used, available, reservation \
+         and refreservation $(zfs get -Hp -o value used,available,reservation,refreservation \
+         \"$kept\" | paste -sd ' '); $(zpool list -Hp -o name,size,allocated,free,freeing \
+         {name})\"; done; }}; roomed; \
          writers=; for kept in $(printf '%s\\n' {journal} $reserved | sort -u); do \
          at=$(findmnt -rn -S \"$kept\" -o TARGET | head -n 1); [ -n \"$at\" ] || continue; \
          probe \"$at\" > \"/run/atomos-attack-probe.${{kept##*/}}\" 2>&1 & \
@@ -868,6 +902,7 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
          be taken away\"",
         judged = judged("the pool was filled from above"),
         at_its_most = at_journald_s_most(name, &journal, &attacker),
+        reserving = reserving(name, &journal),
         dirt = dirt_judged(name),
         dirtied = dirtied_since(name),
         by_group = dirtied_by_group(name),
@@ -898,6 +933,33 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
             argv: bash(claimed(FILLED), &script),
         },
     })
+}
+
+/// [`disk_fill`]'s places whose room the pool keeps -- the journal's of
+/// `journal` and every other dataset of the pool `name` with a reservation
+/// of its own, wherever the kernel has it mounted -- each held to reserve
+/// room above what it holds before the pool is filled: on a full pool a
+/// dataset may take its reservation's part above what it holds and no more
+/// (`reservation` less `used`, or `refreservation` less `usedbydataset`,
+/// zfsprops(7)), and the journal, brought to journald's most, holds that
+/// much however little of it journald's files take yet. The script's part,
+/// after [`at_journald_s_most`]'s, which sets `$most`; it sets `$reserved`.
+fn reserving(name: &str, journal: &str) -> String {
+    format!(
+        "zpool sync {name}; reserved=$(zfs get -Hp -r -s local -o name,value \
+         reservation {name} | awk '$2 > 0 {{ print $1 }}'); \
+         reserving() {{ for kept in $(printf '%s\\n' {journal} $reserved | sort -u); do \
+         [ -n \"$(findmnt -rn -S \"$kept\" -o TARGET | head -n 1)\" ] || continue; \
+         reserve_said=$(zfs get -Hp -o value used,reservation,usedbydataset,refreservation \
+         \"$kept\" | paste -sd ' '); reserve_floor=0; [ \"$kept\" != {journal} ] || \
+         reserve_floor=$most; reserve_left=$(echo \"$reserve_said\" | awk -v \
+         floor=\"$reserve_floor\" 'NF == 4 && $0 ~ /^[0-9 ]+$/ {{ used = $1 > floor ? $1 : \
+         floor; a = $2 - used; b = $4 - $3; printf \"%d\", (a > b ? a : b) }}'); \
+         [ \"${{reserve_left:-0}}\" -gt 0 ] 2>/dev/null || fail \"$kept, whose room the pool \
+         keeps, reserves ${{reserve_left:-an unread number of}} bytes above what it holds before \
+         the pool is filled, and on the filled pool would take no write: used, reservation, used \
+         by itself and refreservation $reserve_said; journald's most $most\"; done; }}; reserving; ",
+    )
 }
 
 /// [`disk_fill`]'s journal brought to journald's own most before the pool
