@@ -208,9 +208,20 @@ impl Scratch for Vec<u8> {
         self.push(byte);
     }
 
-    #[inline]
+    /// Inlined, an ASCII code point pushed as its byte: a call of its own
+    /// for each `\u` escape cost one of control characters 13 instructions
+    /// more than `serde_json`, which inlines it (measurement 0444, the
+    /// profile of 2026-12-28).
+    #[expect(
+        clippy::inline_always,
+        reason = "measured: left to the optimiser, it stays a call of its own in the cold escape's reader"
+    )]
+    #[inline(always)]
     fn code_point(&mut self, n: u32) {
-        push_wtf8_codepoint(n, self);
+        match u8::try_from(n) {
+            Ok(byte) if byte.is_ascii() => self.push(byte),
+            _ => push_wtf8_codepoint(n, self),
+        }
     }
 }
 
@@ -286,43 +297,51 @@ where
         T: 's,
         F: FnOnce(&'s Self, &'s [u8]) -> Result<T, Error>,
     {
-        let mut text = InString::default();
-        match self.string_bytes(scratch, validate, &mut text) {
+        let start = scratch.len();
+        let mut escapes = Escapes {
+            continued: 0,
+            raw: start,
+        };
+        match self.string_bytes(scratch, validate, &mut escapes) {
             Ok(()) => {
-                self.iter.continued(text.continued);
+                self.iter.continued(escapes.continued(scratch, start));
                 result(self, scratch)
             }
-            Err(error) => Err(text.place(error)),
+            Err(error) => Err(escapes.in_string(scratch, start).place(error)),
         }
     }
 
     /// A string's content, up to and with its closing quotation mark, into
-    /// `scratch`, each byte that continues a character counted in `text`.
+    /// `scratch`, what its escapes decode to noted in `escapes`.
     #[inline]
     fn string_bytes(
         &mut self,
         scratch: &mut Vec<u8>,
         validate: bool,
-        text: &mut InString,
+        escapes: &mut Escapes,
     ) -> Result<(), Error> {
         loop {
             let ch = next_or_eof(self)?;
             if !is_escape(ch, true) {
-                text.byte(ch);
                 scratch.push(ch);
                 continue;
             }
             match ch {
                 b'"' => return Ok(()),
                 b'\\' => {
-                    text.escape();
-                    parse_escape(self, validate, scratch)?;
+                    let decoded = scratch.len();
+                    let unescaped = parse_escape(self, validate, scratch);
+                    escapes.decoded(scratch, decoded);
+                    unescaped?;
                 }
                 _ => {
                     if validate {
+                        // The control character, read last, is a character
+                        // of its own: the refusal names it, not the
+                        // character before it.
+                        escapes.raw = scratch.len();
                         return error(self, ErrorCode::ControlCharacterWhileParsingString);
                     }
-                    text.escape();
                     scratch.push(ch);
                 }
             }
@@ -344,7 +363,10 @@ where
                     text.escape();
                     ignore_escape(self)?;
                 }
-                _ => return error(self, ErrorCode::ControlCharacterWhileParsingString),
+                _ => {
+                    text.escape();
+                    return error(self, ErrorCode::ControlCharacterWhileParsingString);
+                }
             }
         }
     }
@@ -352,10 +374,12 @@ where
 
 /// A stream's string as it is read: only inside a string may a byte beyond
 /// ASCII stand, so the stream's counter counts bytes and the string's
-/// reader the bytes that continue a character, in a register, handed to
-/// the counter when the string ends; a refusal inside it is moved back by
-/// them. Measured by measurement 0444: the counter taking every byte apart
-/// made reading a stream up to 11 % slower than `serde_json`.
+/// reader the bytes that continue a character, handed to the counter when
+/// the string ends; a refusal inside it is moved back by them. Measured by
+/// measurement 0444: the counter taking every byte apart made reading a
+/// stream up to 11 % slower than `serde_json`. A string read is counted
+/// once it is in the scratch space, its bytes at once (`Escapes`); a
+/// string passed over, byte by byte as it is read.
 #[derive(Default)]
 struct InString {
     /// The string's bytes so far that continue a character.
@@ -369,12 +393,13 @@ impl InString {
     /// A byte of the string as it stands in the input.
     #[inline]
     fn byte(&mut self, byte: u8) {
-        let continues = usize::from(is_continuation(byte));
-        self.continued += continues;
-        self.trailing = (self.trailing + 1) * continues;
+        let continues = is_continuation(byte);
+        self.continued += usize::from(continues);
+        self.trailing = if continues { self.trailing + 1 } else { 0 };
     }
 
-    /// An escape, or a control character a byte string takes: ASCII.
+    /// An escape, or a control character, read: ASCII, a character of its
+    /// own.
     #[inline]
     fn escape(&mut self) {
         self.trailing = 0;
@@ -385,6 +410,67 @@ impl InString {
     fn place(&self, error: Error) -> Error {
         error.within_string(self.continued, self.trailing)
     }
+}
+
+/// What the escapes of a stream's string read into the scratch space
+/// decoded to: the scratch space holds the string's own bytes but where an
+/// escape stood, so the string is counted there, in one pass when it ends,
+/// less the escapes' bytes, rather than byte by byte as it is read (which
+/// cost reading a stream a twelfth more instructions than `serde_json`'s,
+/// measurement 0444, the profile of 2026-12-28).
+struct Escapes {
+    /// The bytes the escapes decoded to that continue a character.
+    continued: usize,
+    /// Where in the scratch space the string's bytes after its last
+    /// escape begin.
+    raw: usize,
+}
+
+impl Escapes {
+    /// An escape read, or refused, into `scratch` from `decoded` on. What
+    /// one byte holds is ASCII and continues nothing; only a `\u` escape
+    /// beyond ASCII decodes to more, and is counted.
+    #[inline]
+    fn decoded(&mut self, scratch: &[u8], decoded: usize) {
+        let escape = &scratch[decoded..];
+        if escape.len() > 1 {
+            self.continued += continuations(escape);
+        }
+        self.raw = scratch.len();
+    }
+
+    /// The bytes of the string in `scratch` from `start` on that continue
+    /// a character as it stands in the input.
+    #[inline]
+    fn continued(&self, scratch: &[u8], start: usize) -> usize {
+        continuations(&scratch[start..]) - self.continued
+    }
+
+    /// The string in `scratch` from `start` on, counted as it stands in
+    /// the input, for a refusal inside it.
+    #[cold]
+    fn in_string(&self, scratch: &[u8], start: usize) -> InString {
+        InString {
+            continued: self.continued(scratch, start),
+            trailing: scratch[self.raw..]
+                .iter()
+                .rev()
+                .take_while(|byte| is_continuation(**byte))
+                .count(),
+        }
+    }
+}
+
+/// The bytes of `bytes` that continue a character of UTF-8, summed with
+/// no check of overflow, which the count, at most the slice's length,
+/// cannot: checked, as the workspace's profile checks `count`'s sum, the
+/// sum is not vectorised, and counting cost a stream's string seven
+/// instructions a byte (the profile of measurement 0444, 2026-12-28).
+#[inline]
+fn continuations(bytes: &[u8]) -> usize {
+    bytes.iter().fold(0, |count: usize, byte| {
+        count.wrapping_add(usize::from(is_continuation(*byte)))
+    })
 }
 
 impl<'de, R> Read<'de> for IoRead<R>
@@ -620,7 +706,13 @@ impl<'a> SliceRead<'a> {
                         scratch.clear();
                         copied = true;
                     }
-                    scratch.run(source, start, self.index);
+                    // Between two escapes there is no run to copy: in a
+                    // string of escapes alone, copying the empty runs cost
+                    // a `&str`'s reader a sixth more instructions than
+                    // `serde_json`'s (measurement 0444, 2026-12-28).
+                    if start < self.index {
+                        scratch.run(source, start, self.index);
+                    }
                     self.index += 1;
                     parse_escape(self, validate, scratch)?;
                     start = self.index;
@@ -800,6 +892,15 @@ fn is_escape(ch: u8, including_control_characters: bool) -> bool {
     ch == b'"' || ch == b'\\' || (including_control_characters && ch < 0x20)
 }
 
+/// The next byte of a string, its end refused. Inlined into each loop
+/// that reads a string: left a call of its own, it cost reading a stream
+/// thirteen instructions a byte more than `serde_json`'s (measurement
+/// 0444, the profile of 2026-12-28).
+#[expect(
+    clippy::inline_always,
+    reason = "measured: left to the optimiser, it stays a call of its own for the stream"
+)]
+#[inline(always)]
 fn next_or_eof<'de, R>(read: &mut R) -> Result<u8, Error>
 where
     R: ?Sized + Read<'de>,
@@ -973,24 +1074,20 @@ fn parse_unicode_escape<'de, R: Read<'de>, S: Scratch + ?Sized>(
     }
 }
 
-/// Adds a WTF-8 codepoint to the end of the buffer. This is a more efficient
-/// implementation of `String::push`. The codepoint may be a surrogate.
+/// Adds a WTF-8 code point beyond ASCII to the end of the buffer, an ASCII
+/// one being its byte (`Scratch::code_point`). This is a more efficient
+/// implementation of `String::push`. The code point may be a surrogate.
 #[inline]
 #[expect(
     clippy::cast_possible_truncation,
     reason = "each cast takes bits UTF-8 puts in one byte, shifted and masked below 256 first"
 )]
 fn push_wtf8_codepoint(n: u32, scratch: &mut Vec<u8>) {
-    if n < 0x80 {
-        scratch.push(n as u8);
-        return;
-    }
-
-    // UTF-8's encoding, applied to every code point below 0x11_0000 --
-    // surrogates too, which only a reader that does not validate passes on
-    // (WTF-8).
+    // UTF-8's encoding, applied to every code point from 0x80 to below
+    // 0x11_0000 -- surrogates too, which only a reader that does not
+    // validate passes on (WTF-8).
     let encoded: &[u8] = match n {
-        0x80..=0x7FF => &[
+        ..=0x7FF => &[
             (n >> 6) as u8 | 0b1100_0000,
             (n & 0b0011_1111) as u8 | 0b1000_0000,
         ],
@@ -1036,12 +1133,13 @@ where
     Ok(())
 }
 
-/// Each byte's value as a hexadecimal digit, or -1 where it is none: a
-/// literal table, so no part of it is computed at compile time alone (upstream
-/// built two, the second shifted by four bits, by a `const fn`).
+/// Each byte's value as a hexadecimal digit, or -1 where it is none, for
+/// the less significant digit of a byte: a literal table, so no part of it
+/// is computed at compile time alone (upstream built both tables by a
+/// `const fn`).
 #[rustfmt::skip]
-static HEX: [i8; 256] = {
-    const __: i8 = -1;
+static HEX: [i16; 256] = {
+    const __: i16 = -1;
     [
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
         __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
@@ -1062,21 +1160,49 @@ static HEX: [i8; 256] = {
     ]
 };
 
+/// [`HEX`] for the more significant digit of a byte: each value 16 times
+/// as great, or -1. Two tables, as upstream has them, combine four digits
+/// in three operations of a bit where one table shifted each digit: that
+/// cost a `\u` escape six instructions more than `serde_json` (measurement
+/// 0444, the profile of 2026-12-28).
+#[rustfmt::skip]
+static HEX_HIGH: [i16; 256] = {
+    const ___: i16 = -1;
+    [
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+          0,  16,  32,  48,  64,  80,  96, 112, 128, 144, ___, ___, ___, ___, ___, ___,
+        ___, 160, 176, 192, 208, 224, 240, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, 160, 176, 192, 208, 224, 240, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+        ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___, ___,
+    ]
+};
+
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "four hex digits make at most 16 bits, and the cast is on the branch where no digit was invalid, the sign clear"
 )]
 fn decode_four_hex_digits(a: u8, b: u8, c: u8, d: u8) -> Option<u16> {
-    let a = i32::from(HEX[a as usize]);
-    let b = i32::from(HEX[b as usize]);
-    let c = i32::from(HEX[c as usize]);
-    let d = i32::from(HEX[d as usize]);
+    let a = i32::from(HEX_HIGH[usize::from(a)]);
+    let b = i32::from(HEX[usize::from(b)]);
+    let c = i32::from(HEX_HIGH[usize::from(c)]);
+    let d = i32::from(HEX[usize::from(d)]);
 
-    let codepoint = (a << 12) | (b << 8) | (c << 4) | d;
+    let codepoint = ((a | b) << 8) | c | d;
 
-    // A single sign bit check: a digit that is none is -1, which stays
-    // negative however far it is shifted.
+    // A single sign bit check: a digit that is none is -1, all bits set,
+    // which stays negative whatever it is combined with or shifted by.
     if codepoint >= 0 {
         Some(codepoint as u16)
     } else {
