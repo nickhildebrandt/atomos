@@ -30,6 +30,7 @@ crates/atomos-network-manager/tests/tunnelled.rs	its test asks the kernel's rout
 crates/atomos-network-pppoe/tests/interoperability.rs	its test's wire sends a frame on a packet socket to the card the client listens on
 crates/atomos-node/src/isolation/kernel.rs	asks the kernel's route family for its neighbour table, a netlink request
 crates/atomos-node/tests/common/mod.rs	its tests set and take away neighbours in their namespace over route netlink, a netlink request
+crates/atomos-peer/src/tcp.rs	asks the kernel's socket diagnostics which account holds the other end of one TCP connection of the machine's, a netlink request (sock_diag)
 crates/atomos-syscall/src/net/filter.rs	its tests send datagrams through the socket filters they judge
 crates/atomos-syscall/src/net/mod.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
 crates/atomos-syscall/src/net/netlink/audit.rs	asks the kernel's audit family for its status, a netlink request

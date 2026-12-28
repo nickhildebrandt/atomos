@@ -52,7 +52,6 @@ fn network(text: &str, link: &str, addressing: Addressing) -> Network {
         link: name(link),
         addressing,
         way_out: None,
-        resolvers: Vec::new(),
     }
 }
 
@@ -175,8 +174,7 @@ fn gateway() -> Plan {
         }),
         congestion: None,
     });
-    let mut lan = network("lan", "lan", Addressing::Fixed);
-    lan.resolvers = vec![IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53))];
+    let lan = network("lan", "lan", Addressing::Fixed);
     Plan {
         machine: "gw01".to_owned(),
         networks: vec![

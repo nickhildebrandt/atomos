@@ -864,6 +864,7 @@ fn the_time_service_asks_its_router_first_and_is_answered_by_it() {
     config.networks[0].named_by = Some(atomos_config::project::NamedBy {
         address: "192.168.10.1".to_owned(),
         resolver: Some("192.168.10.1".to_owned()),
+        name: "gw.home.arpa".to_owned(),
         entered: atomos_config::error::Location { line: 7, column: 5 },
         also: Vec::new(),
 
@@ -996,6 +997,7 @@ fn a_router_that_serves_time_asks_the_router_of_its_own_way_out_first() {
     config.networks[0].named_by = Some(atomos_config::project::NamedBy {
         address: "192.168.10.254".to_owned(),
         resolver: Some("192.168.10.254".to_owned()),
+        name: "up.home.arpa".to_owned(),
         entered: atomos_config::error::Location { line: 9, column: 5 },
         also: Vec::new(),
 
