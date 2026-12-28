@@ -274,7 +274,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | --- | --- | --- | --- | --- |
 | `NetworkManager-wait-online.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | what waits for the network to be online waits for NetworkManager to say it is |
 | `NetworkManager.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383) |
-| `atomos-ask-password-serial.service` | the machine's | keyring | with `atomos-keyring.service` | the keyring may ask for the vault's password, on the serial line too |
+| `atomos-ask-password-serial.service` | the machine's | keyring | with `atomos-keyring.service`; by its path unit | the keyring may ask for the vault's password, on the serial line too |
 | `atomos-backup-delegation.service` | the machine's | backup | at every boot, `multi-user.target` | the datasets the backup needs and its accounts' powers over each pool stand once the pool is imported |
 | `atomos-backup-endpoint.service` | the machine's | backup | at every boot, `multi-user.target` | the hub, or a machine fetching its backups back, connects when its own schedule says |
 | `atomos-backup-mark-data.service` | the machine's | backup | when another unit or a program asks for it |  |
