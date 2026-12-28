@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns"
+description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, and an app held to the rulebook's interaction patterns"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -37,8 +37,14 @@ atomos-desktop-entry = { workspace = true }
 # What an app is, and the keys, widths and smallest size the rulebook
 # gives every app, which the conformance check holds an app to (§23).
 atomos-desktop-kit = { workspace = true }
+# The test world's output's scale (`world`), the one type of it
+# (decision 0341).
+atomos-display-scale = { workspace = true }
 # An error a check finds, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The test world's loop, in a thread of its own: its socket, its clients,
+# the test's asks and its frame clock (`world`, decision 0149).
+atomos-event-loop = { workspace = true }
 # An app's PO file compiled into the MO file the C library reads, for a
 # test that shows the app in a language (decision 0105).
 atomos-gettext = { workspace = true }
@@ -64,6 +70,16 @@ atomos-test-harness = { workspace = true }
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The test world: a compositor of the server library alone, which a
+# component of the shell is started on as its unit starts it (`world`; the
+# coordinator's ruling of 2026-12-28 03:48 on leakshell): never the
+# compositor program's library (§5d rule 4).
+atomos-wayland = { workspace = true }
+# The test world's protocols, their server side (roadmap M22.74).
+atomos-wayland-protocols = { features = ["server"], workspace = true }
+# The test world's display and its clients (`world`): the server's side of
+# the wire, the compositor's own (roadmap M22.5).
+atomos-wayland-server = { workspace = true }
 # An app's XML sources -- its interface definitions, metainfo and settings
 # schema -- read by atomos's one XML reader for the messages its
 # translations' template takes, each element with the comment before it,
@@ -78,10 +94,15 @@ thiserror = { workspace = true }
 # The test programs' application identifiers, names within the namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The test world's own test's client: the top bar's surfaces, its menu
+# and the shell's global, spoken on the wire (tests/world.rs).
+atomos-wayland-protocols = { features = ["client"], workspace = true }
 # What a directory's listing decides, held the same in every order the
 # listing may come in (§5d rule 41), and any key file and command line
 # read alike by `atomos-desktop-entry` and by GLib (decision 0342).
 proptest = { workspace = true }
+# The wire under the test world's own test's client.
+wayland-client = { workspace = true }
 
 [lints]
 workspace = true

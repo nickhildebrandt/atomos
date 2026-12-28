@@ -723,8 +723,8 @@ fn a_started_component_speaks() {
 fn a_component_process_on_a_display_that_grants_no_role_ends() {
     let mut said =
         tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let child = crate::command_line::started_as_a_component(&["switcher"], said.as_fd());
-    let status = crate::command_line::ended_within(&child, Timeout::Answer);
+    let child = crate::common::component::started_as_a_component(&["switcher"], said.as_fd());
+    let status = crate::common::component::ended_within(&child, Timeout::Answer);
     let mut text = String::new();
     said.seek(std::io::SeekFrom::Start(0))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
