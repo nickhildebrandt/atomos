@@ -37,7 +37,9 @@
 //! alarm service (decision 0331); and an app that hangs, said in the
 //! journal by the compositor and by the app's own watchdog (roadmap M7.81).
 //! And a person's earlier versions of their files, read from their home's
-//! snapshots and restored in Files (roadmap M22.23).
+//! snapshots and restored in Files (roadmap M22.23). And Chromium copying,
+//! cutting and dragging nothing out of a password field (decision 0303,
+//! item 7).
 
 use std::path::Path;
 use std::time::Duration;
@@ -607,6 +609,32 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
     a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_with_a_client_of_its_secrets(
         &at,
     ));
+}
+
+/// Verifies: R22.37. Technique: scenario. Oracle: observation.
+///
+/// Each way text leaves a field -- keys, the context menu, a drag --,
+/// each with its control, judged by the page's own record of what each
+/// step left in its text area.
+#[test]
+fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
+    // The owner's clip-1 (D-20261226-2101, answered again 2026-12-27),
+    // made on the condition that Chromium is checked: in ada's session, a
+    // password in a page of Chromium's is neither copied, cut nor dragged
+    // out; shown in the clear, it is ordinary text. Chromium starts once
+    // the image's claims are answered -- one of them starts the person's
+    // session again -- and the session's own apps run, whose windows take
+    // the keyboard as they come.
+    let at = workspace();
+    let desktop = a_desktop_machine(&at).session();
+    let _ =
+        acceptance::desktop_apps::every_app_opened(&desktop.machine, desktop.port, &desktop.key);
+    acceptance::browser_secrets::nothing_is_copied_out_of_a_password_field(
+        &desktop.machine,
+        desktop.port,
+        &desktop.key,
+    );
+    nothing_failed_to_start(&plain(&desktop.machine.said()));
 }
 
 /// Verifies: R23.15. Technique: scenario. Oracle: observation.

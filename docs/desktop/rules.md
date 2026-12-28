@@ -2240,6 +2240,22 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `TextState::is_sensitive` names -- is never offered to it. Every
   atomos program that copies a secret from anything but such a field
   offers `x-kde-passwordManagerHint` with the value `secret`. *Amended
+  2026-12-26 (the owner's clip-1, D-20261226-2101; decision 0303's
+  amendment of that day):* an atomos program marks each copy of a
+  secret it makes, from a field too, through the kit's one place
+  (`atomos_desktop_kit::clipboard`: `copy_secret`, and `guard` on every
+  password entry's Copy and Cut). The mark is the type's presence: the
+  value `secret` is offered within the program alone, since GTK serves
+  another program none of a type's bytes without a `/`, and no reader
+  needs it. *Amended 2026-12-27 (clip-1 answered again,
+  D-20261227-1526-43; decision 0303's amendment of that day):* the
+  desktop's own browser marks the passwords it copies the same way and
+  offers a password field's selection to the primary selection never;
+  today's Chromium marks nothing on Linux and is named as such, with no
+  work-around, until that browser stands (D-20261227-1526-16). The
+  system clears a copied secret after two minutes, once for every
+  program, and no program keeps a timer of its own (D-20261227-2253-3;
+  built by `03-secretselectionend`). *Amended
   2026-12-27 (the coordinator's ruling):* the clipboard history's surfaces
   are excluded from every capture as the trusted surfaces are -- screen
   sharing and pictures never show what somebody copied --, by a question
