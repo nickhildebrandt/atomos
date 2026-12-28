@@ -6,7 +6,7 @@
 //!
 //! ```yaml
 //! location:
-//!   lookup: beacondb   # beaconDB: free, no key; google: with key; none
+//!   lookup: beacondb   # beaconDB: free, no key; google: with key
 //! sites:
 //!   - name: office
 //!     timezone: Europe/Berlin
@@ -21,12 +21,18 @@
 //! of its public address. `beacondb` is recommended -- free, with no key,
 //! the service Debian's own `GeoClue` asks; `google` takes the project's own
 //! key from the vault, and its terms allow its answers on Google's maps
-//! alone ([`crate::warnings::LOCATION_ON_GOOGLE_MAPS_ONLY`]); `none` asks
-//! nobody, and a desktop then knows no position at all: every application
-//! that asks is told at once that none is available. Access points leave a
-//! machine only for an application a person granted its precise position,
-//! while it asks, and never for one granted the approximate one (P-2) --
-//! the service's rule, not the project's.
+//! alone ([`crate::warnings::LOCATION_ON_GOOGLE_MAPS_ONLY`]). Access points
+//! leave a machine only for an application a person granted its precise
+//! position, while it asks, and never for one granted the approximate one
+//! (P-2) -- the service's rule, not the project's.
+//!
+//! **No lookup at all is no choice** ([`NONE_REMOVED`]): on a machine with
+//! persons the person in front alone allows an application the position,
+//! and a project never sets or presupposes a person's privacy, a refusal
+//! for everybody least of all (the owner, 2026-12-22 ~22:31,
+//! D-20261222-2231; decision 0274 point 2). `none` took that choice from
+//! every person of every desktop of the project, so it is refused at its
+//! line, saying why.
 //!
 //! **A site's `position`** is the project's own data: where the site is,
 //! and the radius its machines are within -- for managing them: the fleet,
@@ -71,16 +77,36 @@ pub struct Location {
 }
 
 /// Whom positions are looked up with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lookup {
     /// beaconDB: free, with no key; one operator's service. Recommended.
     Beacondb,
     /// Google's Geolocation API, with the project's own key.
     Google,
-    /// Nobody: a desktop knows no position, and tells every application
-    /// that asks that none is available.
-    None,
+}
+
+/// What `lookup: none`, the project's refusal of every person's position
+/// until D-20261222-2231, is refused with: no project sets or presupposes
+/// a person's privacy, and the person in front alone allows an application
+/// the position.
+pub const NONE_REMOVED: &str = "none is no lookup any more: a project never sets or \
+     presupposes a person's privacy, and on a machine with persons the person in front alone \
+     allows an application the position (decision 0274, D-20261222-2231). Write `beacondb`, \
+     which asks with no key, or `google` with the project's key";
+
+impl<'de> Deserialize<'de> for Lookup {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(deserializer)?;
+        match word.as_str() {
+            "beacondb" => Ok(Self::Beacondb),
+            "google" => Ok(Self::Google),
+            "none" => Err(serde::de::Error::custom(NONE_REMOVED)),
+            _ => Err(serde::de::Error::unknown_variant(
+                &word,
+                &["beacondb", "google"],
+            )),
+        }
+    }
 }
 
 impl Lookup {
@@ -93,17 +119,15 @@ impl Lookup {
         match self {
             Self::Beacondb => "beacondb",
             Self::Google => "google",
-            Self::None => "none",
         }
     }
 
-    /// Where the service answers the Geolocation API: none for `none`.
+    /// Where the service answers the Geolocation API.
     #[must_use]
-    pub fn url(self) -> Option<&'static str> {
+    pub fn url(self) -> &'static str {
         match self {
-            Self::Beacondb => Some("https://api.beacondb.net/v1/geolocate"),
-            Self::Google => Some("https://www.googleapis.com/geolocation/v1/geolocate"),
-            Self::None => None,
+            Self::Beacondb => "https://api.beacondb.net/v1/geolocate",
+            Self::Google => "https://www.googleapis.com/geolocation/v1/geolocate",
         }
     }
 
@@ -193,7 +217,7 @@ pub fn validate(path: &str, location: &Spanned<Location>) -> Result<(), Error> {
             location: at(key),
             field: "location.key".to_owned(),
             problem: format!("a key for {lookup}, which is asked with none"),
-            expected: "no key beside beacondb or none".to_owned(),
+            expected: "no key beside beacondb".to_owned(),
             found: "a key".to_owned(),
             remedy: "take the key out: it would be sent nowhere".to_owned(),
         }
@@ -293,15 +317,24 @@ mod tests {
 
     #[test]
     fn each_lookup_is_its_word_and_says_where_it_answers() {
-        for (lookup, word, keyed) in [
-            (Lookup::Beacondb, "beacondb", false),
-            (Lookup::Google, "google", true),
-            (Lookup::None, "none", false),
+        for (lookup, word, keyed, host) in [
+            (
+                Lookup::Beacondb,
+                "beacondb",
+                false,
+                "https://api.beacondb.net/",
+            ),
+            (
+                Lookup::Google,
+                "google",
+                true,
+                "https://www.googleapis.com/",
+            ),
         ] {
             assert_eq!(lookup.word(), word);
             assert_eq!(lookup.to_string(), word);
             assert_eq!(lookup.keyed(), keyed);
-            assert_eq!(lookup.url().is_some(), lookup != Lookup::None);
+            assert!(lookup.url().starts_with(host), "{}", lookup.url());
         }
         assert_eq!(Lookup::RECOMMENDED, Lookup::Beacondb);
     }

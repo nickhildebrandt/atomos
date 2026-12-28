@@ -3,7 +3,9 @@
 **Date:** 2026-12-21 · **Status:** proposed (roadmap M12.63 to M12.68,
 within the owner's decisions P-1 to P-4 and the rule "one protocol per
 layer"); **amended 2026-12-22** (the owner: the project's site is never a
-source of an application's position -- see the amendment below) ·
+source of an application's position -- see the amendment below);
+**amended 2026-12-28** (no project chooses that nobody is asked:
+`location.lookup: none` and `NoSource` go -- see the last amendment) ·
 **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 `research/location-and-power.md` sections 1 to 3 and 8 · **Amended by:**
 [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -89,7 +91,7 @@ The owner's decisions (follow-ups, "location P-"):
    most; a caller that lets more than 1 MiB wait to be sent is ended. A
    `Watch` where nothing can ever measure the position -- the project
    chose no lookup service -- is answered `NoSource` at once (amended
-   2026-12-22).
+   2026-12-22) *(gone 2026-12-28: no project chooses that nobody is asked -- the last amendment below)*.
 2. **The sources, ranked per session** (`ranking::next`) by the level its
    grant allows of what it asked -- the portal's accuracy levels 0 to 5,
    an approximate grant allowing a city at most. Each source measures
@@ -117,7 +119,7 @@ The owner's decisions (follow-ups, "location P-"):
    session is given nothing until one is known; where none ever can -- a
    project that chose `none` -- `Watch` is answered `NoSource` at once,
    which the portal tells the application as its position not available
-   (amended 2026-12-22). What is given at a city's or a country's level is
+   (amended 2026-12-22) *(gone 2026-12-28: no project chooses that nobody is asked -- the last amendment below)*. What is given at a city's or a country's level is
    coarsened (4), and says neither its source nor its age.
 3. **The lookup** is the Geolocation API's JSON, which beaconDB (Ichnaea's)
    and Google speak alike, posted over `atomos-https` to the one service
@@ -162,8 +164,8 @@ The owner's decisions (follow-ups, "location P-"):
    sphere, the antimeridian's two spellings one answer.
 5. **The configuration**, decision 0100's way:
    - `location.lookup` in the project, a choice where a machine has a
-     desktop -- `beacondb`, recommended, `google`, or `none` -- refused
-     where none has. `google` needs `location.key`, a `vault:` reference,
+     desktop -- `beacondb`, recommended, `google`, or `none` *(gone 2026-12-28: no project chooses that nobody is asked -- the last amendment below)* --
+     refused where none has. `google` needs `location.key`, a `vault:` reference,
      and warns `location-on-google-maps-only`; a key is refused for any
      other service.
    - `sites[].position` and `sites[].rooms[]` with their own `position`,
@@ -237,13 +239,13 @@ The owner's decisions (follow-ups, "location P-"):
   and no application learns more than its grant.
 - Until the Network Manager streams its scans (M21.31), nothing feeds the
   service the access points: every grant is given the address's lookup,
-  or nothing where the project chose `none` (M12.66).
+  or nothing where the project chose `none` (M12.66) *(gone 2026-12-28: no project chooses that nobody is asked -- the last amendment below)*.
 - An approximate grant on a machine whose project chose a lookup service
   asks the address of it: the machine's public address and the time of
   use reach that service, once an hour at most while the address's answer
   holds -- the cost of a measured position where the site's would have
   asked nobody. A project that wants nothing asked chooses `none`, and its
-  desktops then know no position.
+  desktops then know no position *(gone 2026-12-28: no project chooses that nobody is asked -- the last amendment below)*.
 - Until the portal's front end serves `org.freedesktop.portal.Location`
   (M12.67), nothing calls the service on a machine; until the desktop
   module puts it into an image (M12.65), no image carries it. Its tests
@@ -297,7 +299,7 @@ none.
   none of those sessions is a use (`atomos-location`'s program test
   `settings_without_a_lookup_answer_every_application_at_once_that_no_source_measures`).
   Where a service is chosen and no lookup has found a position yet, a
-  session waits, as before.
+  session waits, as before. *(gone 2026-12-28: no project chooses that nobody is asked -- the last amendment below)*
 - The owner's list of positioning names GNSS and cells beside Wi-Fi and the
   address. Neither is built: P-4 (no GNSS, 2026-12-20) stands until the
   owner lifts it, and no cell modem is supported (an open question for the
@@ -316,3 +318,26 @@ the location calls the service for itself, judged by its system unit
 (R22.35 whole) and granted by the project's table alone. `Uses()` is told to the permission service,
 whose feed the top bar and the privacy pages read for every resource
 alike (roadmap M22.175).
+
+## Amended 2026-12-28: no project chooses that nobody is asked
+
+The owner, voice 2026-12-22 ~22:31 (D-20261222-2231): a project never sets
+or presupposes a person's privacy, and no key of the project file is one
+for a person's camera, microphone, location or screen. `location.lookup:
+none` answered every application of every person of the project's
+desktops that no position was available, whatever the person allowed: a
+refusal for everybody, the project's. It is refused at its line, saying
+the decision and to write `beacondb` or `google` (`atomos-config`'s
+`schema::location::NONE_REMOVED`; the block privacykeys, roadmap M22.237).
+Which application has the position is the person's alone, through the one
+permission service, and the settings the build writes (M12.65) always
+name the chosen service.
+
+What follows, built in the same block: `/etc/atomos/location` always
+names the service -- a file without `service` and `url` is refused,
+saying why (`atomos_location::settings::Error::Unlooked`; the fuzz target
+`read_location_settings` holds that none reads) --, and the service's
+answer `NoSource`, its error in the interface and its refusals' journal
+lines are gone: a session waits until a lookup finds a position, as it
+always did where a service was chosen. Every passage above that names
+`none` or `NoSource` as live is marked so.

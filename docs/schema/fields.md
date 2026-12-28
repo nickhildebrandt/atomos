@@ -456,7 +456,7 @@ row of each.
 | `links.name` | identity | Refused: the link's own name, its interface's |
 | `links.port` | fact | 51820, WireGuard's own: the UDP port a router in front of the end forwards |
 | `location` | part | choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201) |
-| `location.key` | fact | none, beside `beacondb` or `none`, where it is refused; refused where not written beside `google`, which is asked with the project's own key |
+| `location.key` | fact | none, beside `beacondb`, where it is refused; refused where not written beside `google`, which is asked with the project's own key |
 | `location.lookup` | choice | choice-not-written: where a machine of the project has a desktop session, whom it asks the position of the access points around it and of its public address; `beacondb` is recommended, `google` is `location-on-google-maps-only` |
 | `machines` | list | Refused: a project of no machine builds nothing |
 | `machines.file` | fact | <name>.atomos.yaml, the file named after the machine |

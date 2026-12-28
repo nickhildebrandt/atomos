@@ -37,12 +37,13 @@ pub(crate) fn in_its_project(at: &Path, example: &str) {
 }
 
 /// The project in `at` given its choice of whom a desktop asks where it is
-/// (decision 0201): nobody, for a machine whose test is not about where it
-/// is -- a project with a desktop session writes the choice, or is refused.
-pub(crate) fn looked_up_by_nobody(at: &Path) {
+/// (decision 0201): beaconDB, the recommended one, for a machine whose test
+/// is not about where it is -- a project with a desktop session writes the
+/// choice, or is refused, and no project chooses nobody (D-20261222-2231).
+pub(crate) fn looked_up_as_recommended(at: &Path) {
     let project = at.join(atomos_config::project::FILE);
     let mut blocks = std::fs::read_to_string(&project).expect("the project");
-    blocks.push_str("location:\n  lookup: none\n");
+    blocks.push_str("location:\n  lookup: beacondb\n");
     std::fs::write(&project, blocks).expect("the project's choice");
 }
 
