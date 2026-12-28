@@ -50,6 +50,7 @@ fn every_variant_s_modules_are_what_it_asks_for_and_what_those_need_each_said_wh
             &registry,
             &common::nothing_to_read(),
             &atomos_modulekit::material::Generated::default(),
+            None,
         )
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
         let planned = plan::derive(&config, &registry, &auxiliary)

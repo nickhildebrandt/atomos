@@ -212,6 +212,7 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
         &registry,
         &sources,
         &atomos_modulekit::material::Generated::default(),
+        None,
     )
     .expect("what the steps read");
     let derived = || {

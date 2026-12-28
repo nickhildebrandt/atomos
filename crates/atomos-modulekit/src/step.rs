@@ -9,10 +9,12 @@
 //! each one caches on its own, so changing one file re-runs one step rather
 //! than everything the module does.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_composition::{Read, Resource};
 use atomos_config::error::Location;
+use atomos_objects::Object;
 
 use crate::download::{Download, Pin, Wanted};
 use crate::effects::{Place, Places};
@@ -137,6 +139,40 @@ pub struct Step {
     /// that none works them out again. Not part of the key: the step's
     /// inputs decide them.
     pub answered: Vec<Answered>,
+
+    /// What kind of action it is: a legacy step, whose module's code does
+    /// the work, or a module's declared action, which only
+    /// [`Step::realising`] makes (roadmap M15.79; the coordinator's ruling
+    /// of 2026-12-28 on the review of block declareexecutor, finding 5).
+    pub action: Action,
+}
+
+/// What kind of action a step is: the type actiongraph schedules (roadmap
+/// M15.79). A type with an invariant, its kind private, so that a declared
+/// action is made by [`Step::realising`] alone -- its default, and every
+/// other step's, the legacy kind, which realises nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Action(Doing);
+
+/// The kinds of [`Action`]: what a step does, and who does it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+enum Doing {
+    /// The module's code does the work ([`crate::module::Legacy::run`]).
+    #[default]
+    Legacy,
+    /// A module's declared action (decision 0275 point 6): its resources in
+    /// their order, each realised by its kind's realiser
+    /// ([`atomos_composition::realisers::Realisers`]) rather than by the
+    /// module's code, which only declared them -- part of the key, as the
+    /// declaration's value is what the action is -- and the lock's pins of
+    /// the downloads they read, by name, each an input `download.<name>` as
+    /// a legacy download's is.
+    Declared {
+        /// The resources, in order.
+        realises: Vec<Resource>,
+        /// The lock's pins of the downloads they read.
+        pinned: BTreeMap<String, Pin>,
+    },
 }
 
 impl Step {
@@ -157,7 +193,46 @@ impl Step {
             installs: Vec::new(),
             downloads: Vec::new(),
             answered: Vec::new(),
+            action: Action(Doing::Legacy),
         }
+    }
+
+    /// The declared action of `module` that realises `resources`, in the
+    /// resources' order (decision 0275 points 3 and 6; roadmap M15.79): what
+    /// it reads and writes in the image is the union of its resources'
+    /// footprints, derived and never written by hand -- each path claimed a
+    /// write, a directory claimed whole a write of all below it, each path,
+    /// listing or absence read a read, an account's or a group's resolved
+    /// identifiers a read of the accounts' databases (`/etc/passwd`,
+    /// `/etc/group`), whose owner writes them -- and each project's file it
+    /// reads one of its needs. It only writes files, so the order puts it
+    /// after every step that runs a program (decision 0022).
+    #[must_use]
+    pub fn realising(module: ModuleId, resources: Vec<Resource>) -> Self {
+        let mut step = Self::new(
+            module,
+            format!(
+                "Realise the {} resource(s) {module} declares",
+                resources.len()
+            ),
+            Limit::minutes(1),
+        )
+        .reads_nothing();
+        step.writes = Some(Places::nothing());
+        for resource in &resources {
+            let footprint = resource.footprint();
+            for claim in &footprint.claims {
+                step = step.claiming(claim.object());
+            }
+            for read in &footprint.reads {
+                step = step.reading_resource(read);
+            }
+        }
+        step.action = Action(Doing::Declared {
+            realises: resources,
+            pinned: BTreeMap::new(),
+        });
+        step
     }
 
     /// The same step with another limit: for a step that turns out to do
@@ -238,20 +313,123 @@ impl Step {
     }
 
     /// Pin this step's download `name` to `pin`, and its input with it: the
-    /// engine's, once it resolved the download and before it keys the step.
-    /// Whether the step downloads `name` at all.
+    /// engine's, once it resolved the download and before it keys the step;
+    /// for a declared action, a download its resources read
+    /// ([`Step::downloads_read`]), wherever it is declared. Whether the step
+    /// downloads or reads `name` at all.
     pub fn pin(&mut self, name: &str, pin: &Pin) -> bool {
-        let Some(download) = self
+        if let Some(download) = self
             .downloads
             .iter_mut()
             .find(|download| download.wanted.name == name)
-        else {
+        {
+            download.pin = Some(pin.clone());
+        } else if self.downloads_read().contains(name)
+            && let Doing::Declared { pinned, .. } = &mut self.action.0
+        {
+            pinned.insert(name.to_owned(), pin.clone());
+        } else {
             return false;
-        };
-        download.pin = Some(pin.clone());
+        }
         self.inputs
             .insert(crate::download::input(name), pin.to_string());
         true
+    }
+
+    /// The same declared action, writing what claiming `object` writes in
+    /// the image: a path's entry, or a directory's whole subtree; any other
+    /// object is no place in the tree (a unit's file is claimed as its
+    /// path beside it).
+    fn claiming(self, object: &Object) -> Self {
+        match object {
+            Object::Path(path) => self.writes(Place::path(path.text())),
+            Object::Subtree(path) => self.writes(Place::under(path.text())),
+            _ => self,
+        }
+    }
+
+    /// The same declared action, reading what a resource's `read` reads:
+    /// a path, a listing's directory or an absence in the image; the
+    /// accounts' databases for an account's or a group's identifiers; a
+    /// project's file as a need; the whole tree for a program's read; and
+    /// nothing in the image for a pin, an aggregate's contributions, a
+    /// closure or the build's date, which reach its key otherwise.
+    fn reading_resource(mut self, read: &Read) -> Self {
+        match read {
+            Read::Path(path) | Read::Absence(path) => self.reads(Place::path(path.text())),
+            Read::Listing(path) => self.reads(Place::under(path.text())),
+            Read::Object(Object::Account(_) | Object::Uid(_)) => {
+                self.reads(Place::path("/etc/passwd"))
+            }
+            Read::Object(Object::Group(_) | Object::Gid(_)) => {
+                self.reads(Place::path("/etc/group"))
+            }
+            Read::Project(path) => self.reading(Need::file(path.text())),
+            Read::Tree => {
+                self.reads = Some(Places::Everything);
+                self
+            }
+            Read::Object(_)
+            | Read::Contributions(_)
+            | Read::Pin(_)
+            | Read::Closure(_)
+            | Read::SourceDate => self,
+        }
+    }
+
+    /// The resources it realises, where it is a module's declared action,
+    /// in their order; none for a legacy step.
+    #[must_use]
+    pub fn realises(&self) -> &[Resource] {
+        match &self.action.0 {
+            Doing::Legacy => &[],
+            Doing::Declared { realises, .. } => realises,
+        }
+    }
+
+    /// The lock's pin of the download `name` its resources read, once the
+    /// engine pinned it: none for a legacy step, whose downloads are
+    /// [`Step::downloads`].
+    #[must_use]
+    pub fn pinned(&self, name: &str) -> Option<&Pin> {
+        match &self.action.0 {
+            Doing::Legacy => None,
+            Doing::Declared { pinned, .. } => pinned.get(name),
+        }
+    }
+
+    /// Whether it is a module's declared action, which the engine realises
+    /// rather than the module's code.
+    #[must_use]
+    pub fn is_declared(&self) -> bool {
+        matches!(self.action.0, Doing::Declared { .. })
+    }
+
+    /// The downloads [`Step::realises`] reads by name -- each download it
+    /// declares, each file of a download's bytes -- each once: what the
+    /// lock's pins are pinned for in it ([`Step::pin`]).
+    #[must_use]
+    pub fn downloads_read(&self) -> BTreeSet<String> {
+        self.realises()
+            .iter()
+            .flat_map(|resource| resource.footprint().reads)
+            .filter_map(|read| match read {
+                Read::Pin(name) => Some(name.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The downloads [`Step::realises`] declares, in the resources' order.
+    pub fn realised_downloads(
+        &self,
+    ) -> impl Iterator<Item = &atomos_composition::resource::Download> {
+        self.realises()
+            .iter()
+            .filter_map(|resource| match resource {
+                Resource::Download(download) => Some(download),
+                _ => None,
+            })
     }
 
     /// Say that this step runs a program in the sandbox, which can write
@@ -332,6 +510,26 @@ impl Step {
                     Kind::Tree { dot_files: true } => &b"tree with dot files"[..],
                 },
             );
+        }
+        // A declared action's resources, each by its canonical term and
+        // its kind's realiser's epoch: the declaration's value is what the
+        // action is, and the realiser's code what makes it (decision 0275
+        // point 7), so a change to one kind's realiser re-keys the actions
+        // that realise that kind and no other. A kind no realiser makes
+        // has an empty field; the plan refuses it before it keys anything.
+        // A legacy step has none and ends with its needs, which are
+        // counted, so no legacy step's bytes are a declared action's.
+        if let Doing::Declared { realises, .. } = &self.action.0 {
+            out.extend_from_slice(&(realises.len() as u64).to_le_bytes());
+            for resource in realises {
+                push_field(&mut out, resource.canonical().as_bytes());
+                push_field(
+                    &mut out,
+                    atomos_composition::realisers::epoch(resource.kind())
+                        .as_ref()
+                        .map_or(&[][..], |epoch| &epoch[..]),
+                );
+            }
         }
         out
     }
@@ -546,5 +744,238 @@ mod tests {
             .with("to", "/b");
         assert_eq!(step.inputs["to"], "/b");
         assert_eq!(step.inputs.len(), 1);
+    }
+
+    /// A resource of the vocabulary, from its canonical term.
+    fn resource(term: &str) -> atomos_composition::Resource {
+        atomos_composition::Resource::read(term)
+            .unwrap_or_else(|error| panic!("{term}: {}", atomos_error::said(&error)))
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: partition over what a
+    /// resource claims and reads -- a path, a directory whole, an account's
+    /// and a group's identifiers, a project's file, a pin, the whole tree.
+    /// Oracle: decision 0275 point 3 ("a footprint is never written by hand
+    /// again: the step's reads and writes are the union of its
+    /// resources'"): a declared action's places and needs are its
+    /// resources' footprints, and nothing else.
+    #[test]
+    fn a_declared_action_reads_and_writes_what_its_resources_footprints_say() {
+        use crate::effects::{Place, Places};
+        let step = Step::realising(
+            FILES,
+            vec![
+                resource("(file /etc/motd (lines (\"hello \" (uid kea))) 0644 (owner kea adm) no)"),
+                resource("(directory /srv/www 0755 (owner root root) yes)"),
+                resource("(file /etc/issue (project files/issue) 0644 (owner root root) no)"),
+                resource("(download fonts https://example.org/fonts.tar unreviewed)"),
+            ],
+        );
+        assert_eq!(step.summary, "Realise the 4 resource(s) files declares");
+        assert_eq!(
+            step.write_set(),
+            &Places::nothing()
+                .and(Place::path("/etc/motd"))
+                .and(Place::under("/srv/www"))
+                .and(Place::path("/etc/issue"))
+        );
+        assert_eq!(
+            step.read_set(),
+            &Places::nothing()
+                .and(Place::path("/etc/passwd"))
+                .and(Place::path("/etc/group"))
+        );
+        assert_eq!(step.needs, [crate::sources::Need::file("files/issue")]);
+        assert_eq!(
+            step.realised_downloads()
+                .map(|download| (download.name.text(), download.url.text()))
+                .collect::<Vec<_>>(),
+            [("fonts", "https://example.org/fonts.tar")]
+        );
+        let command = Step::realising(
+            FILES,
+            vec![resource(
+                "(command /usr/sbin/update-ca-certificates (--fresh) ((LANG C.UTF-8)) () \
+                 ((path /etc/ssl/certs/ca-certificates.crt) (subtree /etc/ssl/certs/java)) \
+                 (grants () (certs/ca.pem) no (60) ()) ((path /etc/ca-certificates.conf)))",
+            )],
+        );
+        assert_eq!(command.read_set(), &Places::Everything);
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: state-transition -- a declared
+    /// action unpinned, pinned, and pinned to another file. Oracle: decision
+    /// 0275 point 7 (the key is the content of what an action reads, its
+    /// declaration's value among it) and the lock's pins (Q-307): the pin
+    /// and every resource reach the canonical text, a download a file of
+    /// the action reads is pinned wherever it is declared, and a legacy
+    /// step's text is as it was. (The order of the resources reaches the
+    /// text too; `Finished` hands them in one canonical order.)
+    #[test]
+    fn a_declared_action_s_resources_and_pins_reach_its_key() {
+        use crate::download::Pin;
+        let resources = vec![
+            resource("(download fonts https://example.org/fonts.tar unreviewed)"),
+            resource("(directory /srv/www 0755 (owner root root) yes)"),
+        ];
+        let unpinned = Step::realising(FILES, resources.clone());
+        let mut pinned = unpinned.clone();
+        let pin = Pin {
+            url: "https://example.org/fonts.tar".to_owned(),
+            sha256: "a".repeat(64),
+            size: 9,
+        };
+        assert!(pinned.pin("fonts", &pin));
+        assert!(!pinned.pin("other", &pin), "a download it names not");
+        let mut reading = Step::realising(
+            FILES,
+            vec![
+                resource("(file /srv/face (download faces) 0644 (owner root root) no)"),
+                resource("(directory /srv/www 0755 (owner kea adm) yes)"),
+            ],
+        );
+        assert_eq!(
+            reading.downloads_read(),
+            std::collections::BTreeSet::from(["faces".to_owned()])
+        );
+        assert_eq!(reading.realised_downloads().count(), 0);
+        assert!(
+            reading.pin("faces", &pin),
+            "a download another action declares"
+        );
+        assert_eq!(reading.pinned("faces"), Some(&pin));
+        assert_eq!(pinned.pinned("fonts"), Some(&pin));
+        assert_ne!(pinned.canonical(), unpinned.canonical());
+        let mut repinned = unpinned.clone();
+        assert!(repinned.pin(
+            "fonts",
+            &Pin {
+                size: 10,
+                ..pin.clone()
+            }
+        ));
+        assert_ne!(pinned.canonical(), repinned.canonical());
+        let fewer = Step::realising(FILES, resources[..1].to_vec());
+        assert_ne!(fewer.canonical(), unpinned.canonical());
+        // Each resource's realiser's epoch follows its term: the code that
+        // makes it is in the key, and a kind no realiser makes has none.
+        let directory = resource("(directory /srv/www 0755 (owner root root) yes)");
+        let epoch = atomos_composition::realisers::epoch(directory.kind())
+            .unwrap_or_else(|| panic!("the directory's realiser has an epoch"));
+        let mut field = directory.canonical().into_bytes();
+        field.extend_from_slice(&32_u64.to_le_bytes());
+        field.extend_from_slice(&epoch);
+        let text = Step::realising(FILES, vec![directory]).canonical();
+        assert!(text.windows(field.len()).any(|window| window == field));
+        let group = resource("(group staff (fixed 50))");
+        let mut unmade = group.canonical().into_bytes();
+        unmade.extend_from_slice(&0_u64.to_le_bytes());
+        assert!(
+            Step::realising(FILES, vec![group])
+                .canonical()
+                .ends_with(&unmade)
+        );
+        let legacy = Step::new(FILES, "copy", crate::limit::Limit::minutes(1));
+        assert!(!legacy.is_declared() && unpinned.is_declared());
+        assert_eq!(legacy.realises(), [], "a legacy step realises nothing");
+        assert_eq!(legacy.pinned("fonts"), None);
+        let mut unread = legacy.clone();
+        assert!(
+            !unread.pin("fonts", &pin),
+            "a legacy step reads no declared download"
+        );
+        assert_eq!(
+            Step::realising(FILES, Vec::new()).canonical().len(),
+            legacy.canonical().len() + 8,
+            "a declared action counts its resources, none included"
+        );
+        assert_eq!(
+            legacy.canonical().len(),
+            16,
+            "two counts, of no input and no need"
+        );
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: exhaustive over the kinds of
+    /// read and of claimed object a footprint can hold. Oracle: decision
+    /// 0275 point 3 and decision 0022 (what a step reads and writes in the
+    /// image orders it): each read and claim is the place in the image it
+    /// names, or none.
+    #[test]
+    fn every_read_and_claim_of_a_footprint_is_its_place_in_the_image() {
+        use atomos_composition::Read;
+        use atomos_objects::{
+            Aggregate, Name, NormalPath, Object, PackageName, ProjectPath, SysctlKey,
+        };
+
+        use crate::effects::{Place, Places};
+        let path = NormalPath::read("/srv/www")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let name =
+            Name::read("kea").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let empty = || Step::new(FILES, "realise", crate::limit::Limit::minutes(1)).reads_nothing();
+        let read = |read: Read| {
+            let step = empty().reading_resource(&read);
+            (step.read_set().clone(), step.needs)
+        };
+        let at = |place: Place| (Places::nothing().and(place), Vec::new());
+        assert_eq!(read(Read::Path(path.clone())), at(Place::path("/srv/www")));
+        assert_eq!(
+            read(Read::Absence(path.clone())),
+            at(Place::path("/srv/www"))
+        );
+        assert_eq!(
+            read(Read::Listing(path.clone())),
+            at(Place::under("/srv/www"))
+        );
+        for object in [Object::Account(name.clone()), Object::Uid(100)] {
+            assert_eq!(read(Read::Object(object)), at(Place::path("/etc/passwd")));
+        }
+        for object in [Object::Group(name.clone()), Object::Gid(101)] {
+            assert_eq!(read(Read::Object(object)), at(Place::path("/etc/group")));
+        }
+        assert_eq!(
+            read(Read::Project(ProjectPath::read("files/a").unwrap_or_else(
+                |error| panic!("{}", atomos_error::said(&error))
+            ))),
+            (
+                Places::nothing(),
+                vec![crate::sources::Need::file("files/a")]
+            )
+        );
+        assert_eq!(read(Read::Tree), (Places::Everything, Vec::new()));
+        for nothing in [
+            Read::Object(Object::Sysctl(
+                SysctlKey::read("net.ipv4.ip_forward")
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            )),
+            Read::Contributions(Aggregate::Accounts),
+            Read::Pin(name.clone()),
+            Read::Closure(
+                PackageName::read("zfs")
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            ),
+            Read::SourceDate,
+        ] {
+            assert_eq!(
+                read(nothing.clone()),
+                (Places::nothing(), Vec::new()),
+                "{nothing:?}"
+            );
+        }
+        let claim = |object: Object| {
+            let mut step = empty();
+            step.writes = Some(Places::nothing());
+            step.claiming(&object).write_set().clone()
+        };
+        assert_eq!(
+            claim(Object::Path(path.clone())),
+            Places::nothing().and(Place::path("/srv/www"))
+        );
+        assert_eq!(
+            claim(Object::Subtree(path)),
+            Places::nothing().and(Place::under("/srv/www"))
+        );
+        assert_eq!(claim(Object::Account(name)), Places::nothing());
     }
 }

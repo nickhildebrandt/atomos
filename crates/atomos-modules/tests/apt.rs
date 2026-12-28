@@ -448,6 +448,7 @@ fn whose_policy_names_the_supplicant(
         &registry,
         &sources,
         &atomos_modulekit::material::Generated::default(),
+        None,
     )
     .expect("what the steps read");
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");

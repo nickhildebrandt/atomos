@@ -137,6 +137,20 @@ pub enum Error {
         problem: String,
     },
 
+    /// A resource the module declared could not be realised: its kind's
+    /// realiser refused it, or read what its footprint does not declare
+    /// (decision 0275 points 1 and 7; roadmap M15.79).
+    #[error("{module}: realising {resource}")]
+    Realisation {
+        /// Which module's declared action.
+        module: ModuleId,
+        /// The resource, as its canonical term.
+        resource: String,
+        /// Why it was not realised.
+        #[source]
+        source: Box<atomos_composition::realise::Refusal>,
+    },
+
     /// The configuration contradicts itself: declarations each valid that
     /// disagree, which `validate` refuses before any build (the catalogue's
     /// `contradiction`) -- met by a module only when it was handed a

@@ -1715,6 +1715,7 @@ fn the_plan_shows_the_beginning_of_each_key() {
         &registry,
         &atomos_modulekit::sources::Sources::new("../../examples/ci"),
         &atomos_modulekit::material::Generated::unknown(),
+        None,
     )
     .expect("gathered");
     let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");

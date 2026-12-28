@@ -259,6 +259,7 @@ impl Legacy for Installs {
 /// A lock list kept, as a first build makes one, for the image `image`.
 pub(crate) fn kept(lock: atomos_engine::lock::Lock, image: &str) -> atomos_engine::lock::Locking {
     atomos_engine::lock::Locking {
+        at: None,
         lock,
         image: image.to_owned(),
         mode: atomos_engine::lock::Mode::Kept,

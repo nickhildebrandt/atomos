@@ -61,7 +61,9 @@
 //!   `realiser_<kind>`: the kernel's parameters and modules, an instance's
 //!   set into its file of `sysctl.d`, `modules-load.d` or `modprobe.d`
 //!   each, its lines in the order of their keys
-//!   ([`atomos_objects::KernelDirectory`], roadmap M3.138).
+//!   ([`atomos_objects::KernelDirectory`], roadmap M3.138); the file of
+//!   lines or of a download's bytes, the directory and the download
+//!   (`realisers::Realisers::built`, roadmap M3.139 and M3.144).
 //! - [`key`]: the content key of a resource's realisation (decision 0275
 //!   point 7, roadmap M15.78): its realiser's epoch, its canonical
 //!   parameters and the content of exactly what its footprint reads; a
@@ -86,6 +88,9 @@ pub mod key;
 mod met;
 mod node;
 pub mod realise;
+mod realiser_directory;
+mod realiser_download;
+mod realiser_file;
 mod realiser_kmod;
 mod realiser_sysctl;
 pub mod realisers;

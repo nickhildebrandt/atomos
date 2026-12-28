@@ -25,9 +25,12 @@
 //! validate` derives, fetching nothing -- keys each step on the address its
 //! module wrote, the same in every month.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_composition::realisers::Realisers;
 use atomos_config::schema::Config;
+use atomos_cryptography::digest::content;
+use atomos_modulekit::declare::{self, Fact, Facts, Screen};
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::instances::Instances;
 use atomos_modulekit::material::Generated;
@@ -35,8 +38,10 @@ use atomos_modulekit::module::{Error as ModuleError, Module, ModuleId};
 use atomos_modulekit::registry::{Derived, Registry};
 use atomos_modulekit::sources::{self, Kind, Need, Source, Sources};
 use atomos_modulekit::step::{Declared, Step};
+use atomos_objects::{PackageName, ProjectPath};
 use atomos_tree_digest::{Body, Entry, Tree};
 
+use crate::download::Asked;
 use crate::keys::{AuxInput, Key};
 use crate::order::Node;
 
@@ -79,16 +84,22 @@ impl Plan {
         self.steps.is_empty()
     }
 
-    /// Every download a step of the plan wants, each name once and by name,
+    /// Every download a step of the plan wants -- a legacy step's, or one
+    /// a declared action's resources name -- each name once and by name,
     /// with the first step that wants it ([`crate::download`]).
     #[must_use]
-    pub fn downloads(&self) -> Vec<(&Wanted, &Planned)> {
-        let mut wanted: BTreeMap<&str, (&Wanted, &Planned)> = BTreeMap::new();
+    pub fn downloads(&self) -> Vec<(Asked<'_>, &Planned)> {
+        let mut wanted: BTreeMap<&str, (Asked<'_>, &Planned)> = BTreeMap::new();
         for planned in &self.steps {
             for download in &planned.step.downloads {
                 wanted
                     .entry(download.wanted.name)
-                    .or_insert((&download.wanted, planned));
+                    .or_insert((Asked::Wanted(&download.wanted), planned));
+            }
+            for download in planned.step.realised_downloads() {
+                wanted
+                    .entry(download.name.text())
+                    .or_insert((Asked::Declared(download), planned));
             }
         }
         wanted.into_values().collect()
@@ -187,6 +198,32 @@ pub enum Error {
         declared: Option<Declared>,
     },
 
+    /// A module that both declares resources and plans legacy steps: a
+    /// module moves to `declare` whole, its legacy part going in the same
+    /// change (decision 0275; roadmap M3.137's ratchet, M15.79).
+    #[error(
+        "planning: {module} declares resources and plans legacy steps besides: a module is \
+         realised by its declarations or by its legacy steps, never by both"
+    )]
+    Twofold {
+        /// Which module.
+        module: ModuleId,
+    },
+
+    /// A module declares a resource no realiser of the build makes
+    /// (`atomos_composition::realisers::Realisers::built`) -- of a kind none
+    /// makes, or of a form its kind's realiser does not make -- refused
+    /// before anything is built rather than when its action runs.
+    #[error("planning: {module} declares {resource}, which no realiser makes yet: {why}")]
+    Unrealised {
+        /// Which module.
+        module: ModuleId,
+        /// The resource, as its canonical term.
+        resource: String,
+        /// Why, as the realisers say it.
+        why: String,
+    },
+
     /// Something a step says it reads could not be read.
     #[error("planning: {name:?}, which a step reads{}", declared_as(.declared.as_ref()))]
     Unreadable {
@@ -239,6 +276,16 @@ pub struct Auxiliary {
     /// The file each download is pinned to, by its name: none before the
     /// build resolved them, and none for a plan that fetches nothing.
     pins: BTreeMap<String, Pin>,
+    /// The lock list's pins as the build starts, by the download's name: a
+    /// fact a module declares from before the build resolved its downloads
+    /// ([`Auxiliary::locked`]); each resolved pin takes its place.
+    locked: BTreeMap<String, Pin>,
+    /// The lock list's identities of the image's packages, by name, as
+    /// `<name>_<version>_<architecture>`.
+    identities: BTreeMap<PackageName, String>,
+    /// Each file of the project a module read as it declared, with its
+    /// SHA-256 ([`gather`]); a file that is not there is not.
+    project: BTreeMap<ProjectPath, [u8; 32]>,
 }
 
 impl Auxiliary {
@@ -252,10 +299,38 @@ impl Auxiliary {
     #[must_use]
     pub fn generating(generated: Generated) -> Self {
         Self {
-            read: BTreeMap::new(),
             generated,
-            pins: BTreeMap::new(),
+            ..Self::default()
         }
+    }
+
+    /// The same, with the facts the lock list of `locking` gives a module
+    /// that declares (roadmap M3.137): every download's pin, by its name,
+    /// and the identity of each package it pins for the image. Nothing for
+    /// a build that takes no lock list.
+    #[must_use]
+    pub fn locked(mut self, locking: Option<&crate::lock::Locking>) -> Self {
+        let Some(locking) = locking else {
+            return self;
+        };
+        self.locked = locking
+            .lock
+            .downloads()
+            .iter()
+            .map(|download| (download.name.clone(), download.pin.clone()))
+            .collect();
+        self.identities = locking
+            .lock
+            .pinned_for(&locking.image)
+            .flat_map(|pinned| {
+                PackageName::read(&pinned.name).map(|package| {
+                    let identity =
+                        format!("{}_{}_{}", pinned.name, pinned.version, pinned.architecture);
+                    (package, identity)
+                })
+            })
+            .collect();
+        self
     }
 
     /// Record what something a step reads contains.
@@ -322,7 +397,11 @@ pub(crate) fn declared_as(declared: Option<&Declared>) -> String {
 ///
 /// Asks every module what it would do — which is pure — collects the
 /// [`Need`]s those steps declare, and reads each one **once**, however many
-/// steps name it.
+/// steps name it. A module that declares does so from the facts the engine
+/// records first: the lock list of `locking`'s pins and identities, where
+/// the build takes one ([`Auxiliary::locked`]), and every file of the
+/// project it reads as it declares, which are kept in what this answers
+/// for [`derive()`].
 ///
 /// # Errors
 ///
@@ -334,19 +413,37 @@ pub fn gather(
     registry: &Registry,
     sources: &Sources,
     generated: &Generated,
+    locking: Option<&crate::lock::Locking>,
 ) -> Result<Auxiliary, Error> {
     // Each need with where the first step that names it was asked for, so
     // that a file that cannot be read is pointed at in the configuration.
     let mut wanted: BTreeMap<Need, Option<Declared>> = BTreeMap::new();
+    let mut legacy = BTreeSet::new();
+    let mut steps = Vec::new();
     for module in registry.ordered() {
-        for step in legacy_steps(module, config, generated)? {
-            for need in step.needs {
-                wanted.entry(need).or_insert_with(|| step.declared.clone());
-            }
+        let planned = legacy_steps(module, config, generated)?;
+        if !planned.is_empty() {
+            legacy.insert(module.id());
+        }
+        steps.extend(planned);
+    }
+    let known = projected(
+        config,
+        registry,
+        sources,
+        (
+            Auxiliary::generating(generated.clone()).locked(locking),
+            &legacy,
+        ),
+    )?;
+    steps.extend(declared_actions(config, registry, &known, &legacy)?.into_values());
+    for step in steps {
+        for need in step.needs {
+            wanted.entry(need).or_insert_with(|| step.declared.clone());
         }
     }
 
-    let mut out = Auxiliary::generating(generated.clone());
+    let mut out = known;
     for (need, declared) in wanted {
         let digest = fingerprint(sources, &need).map_err(|source| Error::Unreadable {
             name: need.name.clone(),
@@ -444,6 +541,210 @@ fn roomed(module: &dyn atomos_modulekit::module::Module, step: &Step) -> Result<
     Ok(())
 }
 
+/// Hold the declared actions' downloads apart from what the legacy steps
+/// want (`wanted`, by name): one name is one file, and a name both
+/// declared and wanted is refused, naming the declaring module.
+fn wanted_apart(
+    wanted: &BTreeMap<&'static str, (Wanted, ModuleId)>,
+    actions: &BTreeMap<ModuleId, Step>,
+) -> Result<(), Error> {
+    for (module, step) in actions {
+        if let Some((name, (first, by))) = step
+            .realised_downloads()
+            .find_map(|download| wanted.get_key_value(download.name.text()))
+        {
+            return Err(Error::Download {
+                module: *module,
+                name: (*name).to_owned(),
+                why: format!(
+                    "which {by} wants as well, at {}: one name is one file",
+                    first.template
+                ),
+                declared: None,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// What the engine knows before it plans, as a module declares from it
+/// ([`Facts`]): what the build generated, what the machine's screen shows
+/// ([`Screen::of`]), the project's files the modules read, the lock list's
+/// identities, and its pins -- each as the build resolved it, where it has.
+fn facts(config: &Config, aux: &Auxiliary) -> Facts {
+    let mut facts = Facts::new(aux.generated().clone()).with_screen(Screen::of(config));
+    for (path, digest) in &aux.project {
+        facts = facts.with_project(path.clone(), *digest);
+    }
+    for (package, identity) in &aux.identities {
+        facts = facts.with_identity(package.clone(), identity.clone());
+    }
+    for (name, pin) in aux.locked.iter().chain(&aux.pins) {
+        facts = facts.with_pin(name.clone(), pin.clone());
+    }
+    facts
+}
+
+/// What the modules of `config`'s machine declare from what `aux` knows:
+/// every module that declares or plans legacy steps (`legacy`), closed
+/// under their needs on the machine, asked once ([`declare::compose`]).
+fn finished(
+    config: &Config,
+    registry: &Registry,
+    aux: &Auxiliary,
+    legacy: &BTreeSet<ModuleId>,
+) -> Result<declare::Finished, Error> {
+    let facts = facts(config, aux);
+    let selected = declare::selected(registry, config, &facts)?;
+    let instances = registry.instances(|id| selected.contains(&id) || legacy.contains(&id));
+    declare::compose(registry, &instances, config, &facts).map_err(Into::into)
+}
+
+/// `aux` with every file of the project the modules read as they declare,
+/// each with its SHA-256 (a file that is not there, without): the modules
+/// asked again with what they read until they read no file more, so that
+/// a module never declares as if a file it reads were absent.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] for a file that is there and cannot be read; a
+/// module's refusal, as [`derive()`].
+fn projected(
+    config: &Config,
+    registry: &Registry,
+    sources: &Sources,
+    (mut aux, legacy): (Auxiliary, &BTreeSet<ModuleId>),
+) -> Result<Auxiliary, Error> {
+    let mut asked = BTreeSet::new();
+    loop {
+        let read: BTreeSet<ProjectPath> = finished(config, registry, &aux, legacy)?
+            .facts_read()
+            .filter_map(|fact| match fact {
+                Fact::Project(path) if !asked.contains(path) => Some(path.clone()),
+                _ => None,
+            })
+            .collect();
+        if read.is_empty() {
+            return Ok(aux);
+        }
+        for path in read {
+            match sources.read(path.text()) {
+                Ok(Source::File { contents, .. }) => {
+                    aux.project.insert(path.clone(), content(&contents));
+                }
+                Ok(Source::Directory | Source::Symlink { .. }) => {}
+                Err(sources::Error::Io { source, .. })
+                    if source.kind() == std::io::ErrorKind::NotFound => {}
+                Err(source) => {
+                    return Err(Error::Unreadable {
+                        name: path.text().to_owned(),
+                        declared: None,
+                        source: Box::new(source),
+                    });
+                }
+            }
+            asked.insert(path);
+        }
+    }
+}
+
+/// The declared actions of `config`'s machine (roadmap M15.79): every
+/// module the configuration asks for by declaring ([`declare::selected`])
+/// or by planning legacy steps (`legacy`), closed under their needs on the
+/// machine ([`Registry::instances`]), asked once ([`declare::compose`]),
+/// and its resources made into one action per module that realises any
+/// ([`Step::realising`]), its downloads pinned as `aux` pins them.
+///
+/// # Errors
+///
+/// A module's [`ModuleError`]; [`Error::Twofold`] for a module that plans
+/// legacy steps and declares; [`Error::Unrealised`] for a resource no
+/// realiser makes, of its kind or its form; [`Error::Download`] for a download's name
+/// declared at two addresses, or read by a file and declared nowhere.
+fn declared_actions(
+    config: &Config,
+    registry: &Registry,
+    aux: &Auxiliary,
+    legacy: &BTreeSet<ModuleId>,
+) -> Result<BTreeMap<ModuleId, Step>, Error> {
+    let finished = finished(config, registry, aux, legacy)?;
+    if let Some(module) = finished
+        .resources()
+        .iter()
+        .flat_map(|composed| &composed.declared_by)
+        .find(|module| legacy.contains(module))
+    {
+        return Err(Error::Twofold { module: *module });
+    }
+    let realisers = Realisers::built();
+    let mut actions = BTreeMap::new();
+    for (module, resources) in finished.actions() {
+        if let Some((resource, refusal)) = resources
+            .iter()
+            .find_map(|resource| Some((resource, realisers.unmade(resource)?)))
+        {
+            return Err(Error::Unrealised {
+                module,
+                resource: resource.canonical(),
+                why: atomos_error::said(&refusal),
+            });
+        }
+        let mut step = Step::realising(module, resources);
+        for (name, pin) in &aux.pins {
+            step.pin(name, pin);
+        }
+        actions.insert(module, step);
+    }
+    downloads_once(&actions)?;
+    Ok(actions)
+}
+
+/// Hold the declared actions' downloads to one name, one file: a name
+/// declared twice otherwise -- at two addresses, or reviewed as two files
+/// -- is refused, and so is a file of a download's bytes no module declares
+/// with its address -- each at the plan, naming the module, rather than at
+/// the run.
+fn downloads_once(actions: &BTreeMap<ModuleId, Step>) -> Result<(), Error> {
+    let mut declared: BTreeMap<&str, (&atomos_composition::resource::Download, ModuleId)> =
+        BTreeMap::new();
+    for (module, step) in actions {
+        for download in step.realised_downloads() {
+            let name = download.name.text();
+            match declared.get(name) {
+                Some((first, by)) if *first != download => {
+                    return Err(Error::Download {
+                        module: *module,
+                        name: name.to_owned(),
+                        why: format!(
+                            "which {by} declares as well, as {}: one name is one file",
+                            atomos_composition::Resource::Download((*first).clone()).canonical()
+                        ),
+                        declared: None,
+                    });
+                }
+                _ => {
+                    declared.insert(name, (download, *module));
+                }
+            }
+        }
+    }
+    for (module, step) in actions {
+        if let Some(name) = step
+            .downloads_read()
+            .into_iter()
+            .find(|name| !declared.contains_key(name.as_str()))
+        {
+            return Err(Error::Download {
+                module: *module,
+                name,
+                why: "which a file reads, but no module declares with its address".to_owned(),
+                declared: None,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Work out everything the build will do.
 ///
 /// Every module is asked for its steps, and the order they run in is worked
@@ -482,6 +783,17 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
             }
             previous.push(canonical);
             candidates.push((module, derived, index, step));
+        }
+    }
+
+    // Every module that plans a legacy step, and then the declared actions
+    // beside them, each its module's one (roadmap M15.79).
+    let legacy: BTreeSet<ModuleId> = candidates.iter().map(|(module, ..)| module.id()).collect();
+    let mut actions = declared_actions(config, registry, aux, &legacy)?;
+    wanted_apart(&downloads, &actions)?;
+    for (module, derived) in registry.derived() {
+        if let Some(step) = actions.remove(&module.id()) {
+            candidates.push((module, derived, 0, step));
         }
     }
 
@@ -555,7 +867,8 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
 }
 
 /// A machine's modules (Q-464): every module `config` asks for work -- one
-/// that plans a step of it, as [`derive()`] plans them -- and every module
+/// that plans a step of it, as [`derive()`] plans them, or declares a
+/// resource or an expectation of it ([`declare::selected`]) -- and every module
 /// those need on their machine, each pulled one with the chain of needs that
 /// brought it ([`Registry::instances`], the one computation of them). Read
 /// from the configuration alone, so that a project's every machine is had
@@ -569,7 +882,11 @@ pub fn modules(
     registry: &Registry,
     generated: &Generated,
 ) -> Result<Instances, Error> {
-    let mut asked = std::collections::BTreeSet::new();
+    let mut asked = declare::selected(
+        registry,
+        config,
+        &facts(config, &Auxiliary::generating(generated.clone())),
+    )?;
     for module in registry.ordered() {
         if !legacy_steps(module, config, generated)?.is_empty() {
             asked.insert(module.id());

@@ -108,7 +108,7 @@ fn made(
             &atomos_engine::material::Given::new(),
         )
         .context("making the material the plan is keyed with")?;
-        atomos_engine::build::prepare(config, registry, &sources, material)
+        atomos_engine::build::prepare(config, registry, &sources, material, None)
             .with_context(|| format!("{display}: working out what to build"))
     })?;
     let prepared = prepared

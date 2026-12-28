@@ -11,10 +11,8 @@ closed set -- a file, a unit, an account, a kernel parameter
 ([decision 0275](../decisions/0275-resources-every-change-a-typed-declaration.md))
 -- from which the engine is to derive the steps, what each reads and writes,
 and their order. `Module::declare` is that statement
-(`atomos_modulekit::declare`, roadmap M3.137); the engine's executor that
-asks it and realises what it gets is roadmap M15.79's, and until it lands no
-module of the standard library declares (the modules' `tests/legacy.rs`
-holds that every one composes to the empty catalogue):
+(`atomos_modulekit::declare`, roadmap M3.137), and the engine's executor
+asks it and realises what it gets (roadmap M15.79, below):
 
 - **One input.** A module sees the configuration only through its input:
   its own block (`Input::block`). Which block is whose is said once, beside
@@ -26,9 +24,16 @@ holds that every one composes to the empty catalogue):
   modules it needs on its machine, why it is there
   (selected, or needed by another), and the facts the engine holds before it
   plans: the generated material's public halves (decision 0013), the
-  project's file digests, the lock's download pins and the resolution's
-  identities. Every fact it reads is recorded; one the lock lacks is
-  refused as needing `atomos lock`, at the line that asks for it.
+  digest of each project file it reads (the engine asks the modules again
+  until they read no file more, so none declares as if a file it reads
+  were absent), the lock list's download pins and its packages' identities
+  (`name_version_architecture`), read before a build's first plan. Every
+  fact it reads is recorded; one the lock lacks is refused as needing
+  `atomos lock`, at the line that asks for it. `atomos validate`, `atomos
+  module` and the recipes' build still ask the modules without the lock
+  list's facts, so there a module that reads a pin is refused as needing
+  `atomos lock` even where the lock pins it: that waits for the first
+  module that reads one, declarefonts (roadmap M3.137).
 - **Provenance by construction.** Every declaration carries the frames of
   the module instances it passed through -- the outermost the composer's,
   never one a module names for itself -- so that `validate` can say who
@@ -63,6 +68,82 @@ holds that every one composes to the empty catalogue):
   reaches, and the build stops a realiser that reaches another kind's, so
   that a change to one realiser re-keys that kind's resources and no other
   (decision 0275 point 7).
+- **What the screen shows is a fact.** A module with no block of its own
+  that serves whatever a machine's screen shows -- the faces of every
+  script -- reads `Input::screen`: a desktop session, a kiosk's compositor
+  on its graphical display, or nothing (a kiosk on the console, no screen
+  of its own). The engine computes it from the configuration before it
+  plans (`Screen::of`, as `atomos_config::schema::desktop::carried` says
+  what of the Desktop an image carries), and it is recorded as every fact
+  is; the module never reads the desktop's or the kiosk's block.
+
+## The executor
+
+The engine asks every module of a machine to declare
+(`atomos_engine::plan`, roadmap M15.79, its first part): a module the
+configuration asks for by declaring anything when asked as selected
+(`declare::selected`), beside every module that plans legacy steps, closes
+the machine's instances under their needs, and `declare::compose` asks
+each once. What they declare becomes **one declared action per module**
+that realises any (`Finished::actions`; a resource two modules declare
+alike is the least module's, whichever order they declared in): a step
+whose footprint is the union of its resources' (`Step::realising`) -- each
+path claimed a write, a directory claimed whole a write of all below it,
+each path, listing or absence read a read, an account's or a group's
+identifiers a read of the accounts' databases, a project's file a need --
+never written by hand. It stands in the plan beside the legacy steps and is
+ordered with them by the same rules (decision 0022: it writes files, so
+every step that runs a program comes before it); `atomos validate --plan`
+lists it as one line of its module, "Realise the *n* resource(s) *module*
+declares". Its key is today's chained key over its resources' canonical
+terms, each with its kind's realiser's epoch, and the pins of its
+downloads, so that a change to one kind's realiser re-keys the actions
+that realise that kind and no other; the key by the content of what each
+resource reads (`atomos_composition::key::resource`) replaces it with
+M15.78's second part, the one graph and its scheduling are M15.79's rest.
+
+The run realises an action's resources by their kinds' realisers
+(`atomos_composition::realisers::Realisers::built`, the registry's entries
+of the crate's own realisers: the file of lines or of a download's bytes,
+the directory, the download, each the functions of its module
+`realiser_<kind>` and so each with its own epoch), each over a view of the
+tree as it stood before the action, the project's files, the lock's pins
+and the downloads' bytes, held to their pins on every read. Every resource
+is realised before any is laid, so their order cannot change what any
+makes; two entries at one path are refused, and the entries are laid in
+the paths' order, each as the module's own write, held to every rule a
+step is (one writer of a path, what it touched against what it declared).
+A module that declares and plans legacy steps besides -- even what a
+module whose action realises it declares alike -- or declares a resource
+no realiser makes yet, of a kind none makes or of a form its kind's
+realiser does not make (a file of the project's, say:
+`Realisers::unmade`), is refused at the plan. An action whose resources
+read a download no pin names is refused before the run's first step, and
+so is one that carries a legacy step's work as well -- packages, a
+download of its own, a program that writes anywhere: a declared action is
+its resources alone (`Step::action`, whose declared kind `Step::realising`
+alone makes).
+
+**Downloads.** A declared download (`Resource::Download`) names its name,
+its address and its review: `Reviewed::Sha256` where a person or a block
+has looked at exactly these bytes, `Reviewed::Unreviewed` where no one
+has. The lock pins its bytes (decision 0275), and the two must agree (0275
+as amended 2026-12-28): a lock whose pin of a reviewed download names
+another SHA-256 is refused, naming both digests and the module, before
+anything is fetched, whatever the build is told; a reviewed download
+fetched to be pinned is held to its review; an unreviewed one takes the
+lock's pin. A build held to the lock names the lock list's file where it
+refuses a download it does not pin. The build resolves it with every
+legacy download (`atomos_engine::download`): taken as the lock pins it,
+refused by a build held to the lock where it pins none, and otherwise
+fetched -- its first fetch read to at most 256 MiB, every later one to the
+size pinned -- kept in the one cache by its SHA-256 and pinned, so that
+`atomos lock update` writes its pin into the lock as it does every
+download's. A name is one file: a name declared twice otherwise -- at two
+addresses, or reviewed as two files -- or declared and wanted by a legacy
+step, is refused at the plan, and so is a file of a download's bytes whose
+download no module declares. A file reads its download wherever it is
+declared, pinned as the lock pins it.
 
 ## Legacy steps, while the ratchet falls
 
@@ -88,7 +169,9 @@ the debts of `ci/legacy-modules.tsv`, each with the conversion that pays it
 and its last day; the list only shrinks (C-LISTS-2 refuses a row its base has
 not), and `crates/atomos-modules/tests/legacy.rs` holds it to the registry's
 modules that implement the trait. A module converted to `declare` leaves it,
-and the trait goes when it is empty (roadmap M3.218).
+and the same test holds every module that declares to the list of converted
+ones, each realised by the executor in every example and fixture that
+carries it; the trait goes when the list of debts is empty (roadmap M3.218).
 
 ## Shared logic is one module
 

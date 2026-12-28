@@ -108,6 +108,7 @@ fn laid(at: &Path, names: &[&str]) -> (Environment, Duration, Vec<Duration>) {
     .expect("a sandbox");
     let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
     let locking = Locking {
+        at: None,
         lock: Lock::default(),
         image: "environment".to_owned(),
         mode: Mode::Kept,

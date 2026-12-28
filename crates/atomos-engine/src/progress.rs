@@ -231,10 +231,10 @@ pub(crate) struct At {
 fn pinned(plan: &Plan) -> Option<(String, Limit)> {
     let wanted = plan.downloads();
     (!wanted.is_empty()).then(|| {
-        let names: Vec<&str> = wanted.iter().map(|(wanted, _)| wanted.name).collect();
+        let names: Vec<&str> = wanted.iter().map(|(wanted, _)| wanted.name()).collect();
         let fetching = wanted
             .iter()
-            .map(|(wanted, _)| crate::download::within(wanted))
+            .map(|(wanted, _)| crate::download::within(*wanted))
             .fold(
                 std::time::Duration::ZERO,
                 std::time::Duration::saturating_add,
@@ -564,7 +564,7 @@ mod tests {
                 Duration::ZERO
             };
             proptest::prop_assert!(
-                crate::download::within(&wanted)
+                crate::download::within(crate::download::Asked::Wanted(&wanted))
                     >= settings.longest(most).saturating_add(asked_before)
             );
         }
