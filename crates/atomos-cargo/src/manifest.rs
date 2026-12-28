@@ -26,7 +26,9 @@
 //! a dependency renamed in a crate's own manifest, or one taken by its path
 //! there rather than from the workspace, read past, would leave a crate it
 //! links out of an epoch, and every result that depends on it would be
-//! served from before its change.
+//! served from before its change. The one table for a target it reads past
+//! is `[target.'cfg(loom)'.dev-dependencies]`, a crate's loom models'
+//! (decision 0435): a development dependency, which no program links.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -133,9 +135,9 @@ enum Table {
 ///
 /// [`Error`] for a line the reading of TOML cannot place, for a table of
 /// dependencies of a form other than `[dependencies]`,
-/// `[dev-dependencies]`, `[build-dependencies]` and
-/// `[workspace.dependencies]`, for a `[patch]` or `[replace]` table, for an
-/// entry of `[dependencies]` renamed with `package` or taken by its `path`,
+/// `[dev-dependencies]`, `[target.'cfg(loom)'.dev-dependencies]`,
+/// `[build-dependencies]` and `[workspace.dependencies]`, for a `[patch]`
+/// or `[replace]` table, for an entry of `[dependencies]` renamed with `package` or taken by its `path`,
 /// for a `path` or `package` that is no string, for a package's or a
 /// `[[bin]]`'s name that is no string, for `members` or `exclude` that are
 /// no list of strings, and for a program's fact outside
@@ -229,7 +231,11 @@ fn table_of(names: &[String], array: bool, (text, line): (&str, usize)) -> Resul
         (false, ["dependencies"]) => Table::Linked,
         (false, ["workspace"]) => Table::Members,
         (false, ["workspace", "dependencies"]) => Table::Workspace,
-        (false, ["dev-dependencies" | "build-dependencies"]) => Table::Other,
+        (
+            false,
+            ["dev-dependencies" | "build-dependencies"]
+            | ["target", "cfg(loom)", "dev-dependencies"],
+        ) => Table::Other,
         (false, ["package"]) => Table::Package,
         (true, ["bin"]) => Table::Binary,
         (false, ["package", "metadata", "atomos"]) => Table::Program,
@@ -397,6 +403,7 @@ mod tests {
              atomos-node = { workspace = true, features = [\"package-units\",\n    \"more\"] }\n\n\
              [dev-dependencies]\natomos-engine = { workspace = true }\n\
              other = { path = \"../other\", package = \"renamed\" }\n\n\
+             [target.'cfg(loom)'.dev-dependencies]\nloom = { workspace = true }\n\n\
              [build-dependencies] # the script's\natomos-epoch = { workspace = true }\n\n\
              [lints]\nworkspace = true\n",
         );
@@ -652,14 +659,47 @@ mod tests {
         }
     }
 
+    /// Each of `cases`, a manifest's text, read: refused at its line for
+    /// its form.
+    fn refused(cases: &[(&str, usize, &'static str)]) {
+        for &(text, line, form) in cases {
+            assert_eq!(
+                read(text),
+                Err(Error {
+                    line,
+                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+                    form,
+                }),
+                "{text:?}"
+            );
+        }
+    }
+
     #[test]
-    fn a_form_that_could_hide_a_crate_linked_is_refused() {
-        for (text, line, form) in [
+    fn a_table_for_a_target_but_the_loom_models_is_refused() {
+        refused(&[
             (
                 "[package]\n[target.'cfg(unix)'.dependencies]\n",
                 2,
                 "a table of dependencies of another form",
             ),
+            // A target's development dependencies but loom's models'.
+            (
+                "[package]\n[target.'cfg(unix)'.dev-dependencies]\n",
+                2,
+                "a table of dependencies of another form",
+            ),
+            (
+                "[package]\n[target.'cfg(loom)'.dependencies]\n",
+                2,
+                "a table of dependencies of another form",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn a_form_that_could_hide_a_crate_linked_is_refused() {
+        refused(&[
             (
                 "[dependencies.atomos-a]\nworkspace = true\n",
                 1,
@@ -736,17 +776,7 @@ mod tests {
                 "an exclude that is no list of strings",
             ),
             ("[dependencies]\na = \"open\n", 2, "a string never closed"),
-        ] {
-            assert_eq!(
-                read(text),
-                Err(Error {
-                    line,
-                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
-                    form,
-                }),
-                "{text:?}"
-            );
-        }
+        ]);
     }
 
     proptest! {

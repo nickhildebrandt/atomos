@@ -173,7 +173,8 @@ fn the_contract_job_passes_a_tree_whose_every_test_is_in_its_stages_by_the_index
     assert!(
         log.contains(
             "every test in its stages: 11 units -- 3 ordinary, 1 feature-gated, 2 over the \
-             network, 1 acceptance, 1 measured, 1 documented, 1 fuzzed, 1 by hand"
+             network, 1 acceptance, 1 measured, 1 documented, 1 fuzzed, 0 modelled by loom, 1 \
+             by hand"
         ),
         "{log}"
     );

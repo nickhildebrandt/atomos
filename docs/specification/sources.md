@@ -268,6 +268,7 @@ entered by the block that adds it.
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | none: no requirement of the VM, CLUSTER or IDENTITY pages names it yet |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | none: no requirement of the CLUSTER, CONFIG or STORAGE pages names it yet |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
+| [0435](../decisions/0435-loom-the-model-checker-of-interleavings.md) | - | in force | REQ-CI-6142, REQ-DEP-277 |
 
 ## Settled questions
 
@@ -1109,6 +1110,7 @@ entered by the block that adds it.
 | M0.465 | - | in force | REQ-CI-612 |
 | M0.498 | - | in force | REQ-CI-6096 |
 | M0.510 | - | in force | REQ-CI-509, REQ-CI-6098 |
+| M0.568 | - | in force | REQ-CI-6142 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
 | M1.3 | 2026-12-22 | in force | none: writing rules into CONTRIBUTING, bookkeeping |

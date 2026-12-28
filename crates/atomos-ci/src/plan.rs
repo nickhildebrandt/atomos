@@ -123,6 +123,10 @@ pub enum Work {
     /// their record pins, kept in a cache of the person's, by the driver's
     /// own program ([`crate::password_lists`]).
     PasswordLists,
+    /// The loom models of the crates [`LOOM_CRATES`] names built with
+    /// `--cfg loom` and run, each crate's run holding at least one model
+    /// passed, by the driver's own program ([`crate::loom`]).
+    Loom,
     /// The tests of what is on its way out, `ci/obsolete.tsv`, each row
     /// judged against the index, its base and the list's history
     /// ([`crate::obsolete`]).
@@ -335,6 +339,11 @@ impl Job {
                 "the lists of compromised passwords built again from their pinned sources"
                     .to_owned()
             }
+            Work::Loom => format!(
+                "the loom models of {} built with --cfg loom into {LOOM_BUILD} and run, each \
+                 crate's at least one",
+                LOOM_CRATES.join(", ")
+            ),
             Work::Obsolete => "the rows of ci/obsolete.tsv against the index, its base and the \
                                list's history"
                 .to_owned(),
@@ -521,6 +530,17 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
     }
 }
 
+/// What the loom models' job needs: a core -- its cargo draws the rest
+/// from the run's jobserver -- the memory of a test build, the test
+/// programs' turn and its own build directory ([`crate::loom`]).
+pub const LOOM: Need = Need {
+    cores: 1,
+    memory: 8 * GIB,
+    tests: true,
+    build: Some(LOOM_BUILD),
+    alone: false,
+};
+
 /// What the job that builds the lists of compromised passwords again
 /// needs: four cores for its build, the memory its test holds the sources
 /// in, and the test programs' turn.
@@ -588,6 +608,22 @@ pub const FLAKES_SCOPE: [&str; 6] = [
 /// a gate runs; class T, the examples run as tests.
 pub const DOC_TESTS: [&str; 4] = ["test", "--locked", "--doc", "--workspace"];
 
+/// The build directory of the loom models, their own: compiled with
+/// `--cfg loom`, every crate of their build differs from the workspace's.
+pub const LOOM_BUILD: &str = "target/loom";
+
+/// The crates that hold loom models: each takes `loom` as a development
+/// dependency under `cfg(loom)` (CONTRIBUTING §7a rule 13), and the
+/// contract stage's suites job fails a crate that does and is not named
+/// here ([`crate::suites::Inventory::held_to`]).
+pub const LOOM_CRATES: [&str; 5] = [
+    "atomos-engine",
+    "atomos-giac",
+    "atomos-scand",
+    "atomos-syscall",
+    "atomos-testkit",
+];
+
 /// What cargo is asked for the compositor's protocol code's panics: the
 /// lints that refuse an index or a slice that may panic, and `panic!`, on
 /// `atomos-wayland`'s own code alone -- a client's request reaches all of
@@ -639,6 +675,14 @@ fn jobs_of(
         handed: &[],
     };
     let rules = |set| job("rules", Work::Rules(set), rules_need(set));
+    // The stage of the script, until it is ported.
+    let legacy = |arguments| {
+        job(
+            "legacy",
+            Work::Legacy { arguments },
+            need_of(stage, tier, machine),
+        )
+    };
     match stage {
         // Stage 1, the driver's own since CI-3 (decision 0200).
         Stage::Commit => vec![job("messages", Work::Commits { arguments }, OWN)],
@@ -654,11 +698,7 @@ fn jobs_of(
         // binding's inputs or its library's headers installed moved, and
         // reads two files elsewhere.
         Stage::Deps => vec![
-            job(
-                "legacy",
-                Work::Legacy { arguments },
-                need_of(stage, tier, machine),
-            ),
+            legacy(arguments),
             rules(Set::Deps),
             job("graph", Work::Deps(deps::Job::Graph), OWN),
             job("shipped", Work::Deps(deps::Job::Shipped), OWN),
@@ -676,11 +716,7 @@ fn jobs_of(
         // the runner of test programs (decision 0144); its programs are
         // tests, and the tests' turn is one job's.
         Stage::Docbuild => vec![
-            job(
-                "legacy",
-                Work::Legacy { arguments },
-                need_of(stage, tier, machine),
-            ),
+            legacy(arguments),
             job(
                 "doctests",
                 Work::Cargo {
@@ -716,11 +752,7 @@ fn jobs_of(
         // ci/obsolete.tsv, which reads Git and the source alone.
         Stage::Contract => {
             let mut jobs = vec![
-                job(
-                    "legacy",
-                    Work::Legacy { arguments },
-                    need_of(stage, tier, machine),
-                ),
+                legacy(arguments),
                 job("cryptography", Work::Cryptography, OWN),
             ];
             if tier == Tier::Release {
@@ -734,14 +766,12 @@ fn jobs_of(
         // built again from their sources (decision 0270): the crate's test
         // built in release and run once, holding the ten million sources'
         // passwords at once -- 1.5 GiB at its peak on a build VM
-        // (measurement 0239).
+        // (measurement 0239); and the loom models, as the feature tier's
+        // `affected` runs them.
         Stage::Mechanism => vec![
-            job(
-                "legacy",
-                Work::Legacy { arguments },
-                need_of(stage, tier, machine),
-            ),
+            legacy(arguments),
             job("password-lists", Work::PasswordLists, PASSWORD_LISTS),
+            job("loom", Work::Loom, LOOM),
         ],
         // The compositor's protocol code held to no panic a client may
         // reach (WAYLAND_PANICS), one crate checked, and the script's lints
@@ -756,6 +786,13 @@ fn jobs_of(
                 job("legacy", Work::Legacy { arguments }, need),
             ]
         }
+        // The tests of what a block changed, by the script, and the loom
+        // models of every crate that holds one, in a build of their own
+        // under `--cfg loom` (CONTRIBUTING §7a rule 13): a model's protocol
+        // is used by crates the block's change may reach without changing
+        // the model's crate, and the models' build and run took 76 s and
+        // 49 s on a build VM on 2026-12-28 (decision 0435).
+        Stage::Affected => vec![legacy(arguments), job("loom", Work::Loom, LOOM)],
         // The driver's alone since the block flakesbase: the scope's test
         // programs run in rounds by its own program.
         Stage::Flakes => vec![job("rounds", Work::Flakes, need_of(stage, tier, machine))],
@@ -769,11 +806,7 @@ fn jobs_of(
         // The driver's alone: the candidate installed and held to its
         // record, and the tier run under it.
         Stage::Candidate => vec![job("tree", Work::Candidate, need_of(stage, tier, machine))],
-        _ => vec![job(
-            "legacy",
-            Work::Legacy { arguments },
-            need_of(stage, tier, machine),
-        )],
+        _ => vec![legacy(arguments)],
     }
 }
 
@@ -1030,6 +1063,55 @@ mod tests {
         assert_eq!(planned.kept, Some(Tier::Commit));
         assert_eq!(planned.left_out.len(), 18);
         assert_eq!(planned.left_out.last(), Some(&Stage::Candidate));
+    }
+
+    /// Verifies: REQ-CI-6142. Technique: partition (by tier). Oracle:
+    /// specification -- stage 2's `affected` and stage 3's `mechanism` each
+    /// run the loom models once, compiled with `--cfg loom` into a build
+    /// directory of their own in the tests' turn, and stage 1 none.
+    #[test]
+    fn stages_2_and_3_run_the_loom_models_in_a_build_of_their_own() {
+        let large = machine(64, 128);
+        let loom_jobs = |tier| -> Vec<Job> {
+            plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &large,
+                Inputs::default(),
+            )
+            .jobs
+            .into_iter()
+            .filter(|job| job.name == "loom")
+            .collect()
+        };
+        assert!(
+            loom_jobs(Tier::Commit).is_empty(),
+            "stage 1 compiles nothing"
+        );
+        for (tier, stage) in [
+            (Tier::Feature, Stage::Affected),
+            (Tier::Release, Stage::Mechanism),
+        ] {
+            let jobs = loom_jobs(tier);
+            assert_eq!(jobs.len(), 1, "{tier:?} plans one loom job");
+            let job = jobs.first().expect("one");
+            assert_eq!(job.stage, stage, "{tier:?}");
+            assert_eq!(
+                job.does(),
+                format!(
+                    "the loom models of atomos-engine, atomos-giac, atomos-scand, atomos-syscall, \
+                     atomos-testkit built with --cfg loom into target/loom and run, each crate's \
+                     at least one, the driver's own program: cargo xtask job {stage}/loom"
+                )
+            );
+            assert!(job.need.tests, "the models are tests, in the tests' turn");
+            assert_eq!(job.need.build, Some("target/loom"));
+            // The driver's own program finds the job's work by its id, as
+            // the run starts it (decision 0200: every job a program).
+            assert_eq!(own(&job.id(), &[]), Some(Work::Loom));
+        }
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by

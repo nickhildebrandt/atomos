@@ -45,6 +45,8 @@
 //! and its judge of the tests of what is on its way out, which every run
 //! leaves out by it ([`obsolete`]), and in stage 3 the lists of compromised
 //! passwords built again from their pinned sources ([`password_lists`]),
+//! and in stages 2 and 3 the loom models of the lock-free protocols
+//! ([`loom`]),
 //! each the driver's own program started again for it, `cargo xtask job
 //! <stage>/<name>` ([`task`]), so that every job is a program. Every job
 //! that compares the tree with the change's base has it from one resolver,
@@ -138,6 +140,7 @@ pub mod judge;
 pub mod judging;
 pub mod kept_cases;
 pub mod listing;
+pub mod loom;
 pub mod machine;
 pub mod model;
 pub mod obsolete;

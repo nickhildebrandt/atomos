@@ -67,6 +67,11 @@ proptest = { workspace = true }
 # 0052).
 tempfile = { workspace = true }
 
+[target.'cfg(loom)'.dev-dependencies]
+# The loom models of its lock-free protocols, built by the `loom` jobs with
+# `--cfg loom` alone (decision 0435, CONTRIBUTING §7a rule 13).
+loom = { workspace = true }
+
 [features]
 # The tests that need a KMS device of their own: a vkms card, in a machine
 # whose kernel has the vkms driver loaded and no other DRM master on it --
