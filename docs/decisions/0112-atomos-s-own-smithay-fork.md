@@ -8,7 +8,9 @@ replaced by atomos-syscall's KMS calls, and on 2026-12-21 hot plug heard
 from udev's monitor group (below);
 [0149](0149-the-event-loop-adopted-from-calloop.md);
 [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
-2026-12-26: GTK's own libwayland connection ends with each port ·
+2026-12-26: GTK's own libwayland connection ends with each port;
+D-20261227-1953-2 (the owner, 2026-12-27 19:53: quick-xml replaced by
+atomos's own XML reader, below) ·
 **Paragraphs:** §3, §4, §5, §11 · [the porting
 record](../desktop/ports/compositor.md) · **amended 2026-12-20** by
 [decision 0149](0149-the-event-loop-adopted-from-calloop.md)
@@ -311,6 +313,12 @@ server side, over `wayland-backend`, and drops `wayland-client`;
 
 The generator's dependencies, each a choice of this amendment:
 
+- **Amended 2026-12-28 (D-20261227-1953-2, the owner, 2026-12-27
+  19:53; block ownxml):** the generator reads the protocols' XML through
+  `atomos-xml`, the one XML reader, whose tokeniser is adopted from
+  quick-xml 0.43.0; no crate of the workspace depends on quick-xml, which
+  stays in the build only beneath `wayland-scanner` until `wayland-client`
+  and `wayland-server` leave (M22.132). The choice below is history.
 - **`quick-xml`** reads the protocols' XML. It is a pull reader: the
   generator's reader walks the events itself and refuses whatever
   `wayland.dtd` does not allow as it reads, at the byte it is found.

@@ -337,7 +337,11 @@ mod tests {
         let unicode = "the document holds a byte that is no UTF-8";
         // Each refusal at its place, line and column, then why.
         for (written, (line, column), why) in [
-            (&b"<a><b></a>"[..], (1, 7), "expected `</b>`"),
+            (
+                &b"<a><b></a>"[..],
+                (1, 7),
+                "the end tag `</a>` stands where `</b>` is expected",
+            ),
             (b"<a>", (1, 4), "has no root element, or leaves one open"),
             (
                 b"<a>&nbsp;</a>",

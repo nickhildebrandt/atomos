@@ -1120,7 +1120,9 @@ mod tests {
         assert!(layer("y=\"1.5\"").contains("y=\"1.5\""));
         assert!(layer("atomos:rendered-sha256=\"zz\"").contains("is no SHA-256 in hexadecimal"));
         assert!(layer("atomos:Exposure=\"1\"").contains("is no parameter's name"));
-        assert!(layer("atomos:9a=\"1\"").contains("is no parameter's name"));
+        // A local name beginning with a digit is no qualified name, so the
+        // XML reader refuses it before it could be a parameter's.
+        assert!(layer("atomos:9a=\"1\"").contains("`atomos:9a` is no qualified name"));
         assert!(
             layer(&format!("atomos:{}=\"1\"", "a".repeat(65))).contains("is no parameter's name")
         );

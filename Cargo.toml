@@ -421,10 +421,6 @@ prettyplease = "0.3.0"
 proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
-# The tokeniser under atomos-xml, the one XML reader: the namespaces
-# resolved, no DTD and no entity of its own; and a Wayland protocol's
-# XML, read by atomos-wayland-scanner (roadmap M22.74).
-quick-xml = "0.41.0"
 quote = "1.0.47"
 # The patterns of the repository's rules that read text, not Rust: the
 # shapes of a secret's token (atomos-secret-patterns), a commit message's
