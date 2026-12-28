@@ -1033,6 +1033,10 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         // reader and writer of a machine's histories, as the budgets'
         // record is.
         "crates/atomos-ci/src/history",
+        // The flakes stage's places and their kinds, which the host's
+        // tools look for (flakes-file-systems), read as the memory row is.
+        "crates/atomos-ci/src/flakes/conditions",
+        "crates/atomos-ci/src/flakes/places",
         "crates/atomos-conformance/src/lib.rs",
         "crates/atomos-conformance/src/manifests",
         // The rule's reader of the records, never the register's.
