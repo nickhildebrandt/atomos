@@ -304,7 +304,10 @@ mod tests {
     use crate::warnings;
 
     fn written(value: &str) -> Spanned<String> {
-        Spanned::new(value.to_owned(), atomos_yaml::Location::new(3, 5, 0))
+        Spanned::new(
+            value.to_owned(),
+            atomos_text_location::Location::new(3, 5, 0),
+        )
     }
 
     /// An acknowledgement of `entry`, until `expires` where it names one.
