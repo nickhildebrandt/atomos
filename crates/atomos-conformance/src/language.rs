@@ -21,6 +21,7 @@
 //! Read as characters, never under a locale: the shell's check read
 //! nothing under the C locale (defect D3 of the CI research).
 
+use atomos_fnmatch::Flags;
 use regex::Regex;
 
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -131,16 +132,10 @@ const CORPUS: &str = "fuzz/corpus/";
 const NAMED: usize = 3;
 
 /// Whether `path` matches `pattern`, whose `*` stands for any text, the
-/// slash included, as the shell's `[[ == ]]` reads it.
+/// slash included: `fnmatch(3)` with no flags, as the shell's `[[ == ]]`
+/// reads it.
 fn matches(pattern: &str, path: &str) -> bool {
-    match pattern.split_once('*') {
-        None => pattern == path,
-        Some((before, after)) => path.strip_prefix(before).is_some_and(|rest| {
-            (0..=rest.len())
-                .filter(|at| rest.is_char_boundary(*at))
-                .any(|at| matches(after, &rest[at..]))
-        }),
-    }
+    atomos_fnmatch::matches(pattern, path, Flags::NONE)
 }
 
 /// The numbers, from one, of the first lines of `lines` that `faulty`

@@ -48,6 +48,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The oracle a sysctl glob's inclusion is held to: the one matcher of
+# shell patterns, held to glibc's fnmatch(3).
+atomos-fnmatch = { workspace = true }
 # The overlap model held to the kernel (tests/overlap.rs, roadmap M3.163):
 # both sockets of each pair made, given their options and bound by the one
 # system-call crate, its errors as that crate's.

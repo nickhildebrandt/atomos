@@ -1032,14 +1032,13 @@ mod tests {
     #[test]
     fn the_pattern_of_the_shell_s_units_is_made_of_its_program_s_name() {
         assert_eq!(SHELL_UNITS, format!("{}-*.service", SHELL.name));
-        let (stem, end) = SHELL_UNITS
-            .split_once('*')
-            .unwrap_or_else(|| panic!("{SHELL_UNITS} holds no *"));
+        let case =
+            |unit: &str| atomos_fnmatch::matches(SHELL_UNITS, unit, atomos_fnmatch::Flags::NONE);
         for part in SHELL_PARTS {
             let unit = format!("{}-{part}.service", SHELL.name);
-            assert!(unit.starts_with(stem) && unit.ends_with(end), "{unit}");
+            assert!(case(&unit), "{unit}");
         }
-        assert!(!"atomos-session-manager.service".starts_with(stem));
+        assert!(!case("atomos-session-manager.service"));
         let moved: [u8; 30] = joined("atomos-desktop-shell", UNITS);
         assert_eq!(&moved, b"atomos-desktop-shell-*.service");
         assert!(std::panic::catch_unwind(|| joined::<29>("atomos-desktop-shell", UNITS)).is_err());

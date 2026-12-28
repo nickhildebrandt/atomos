@@ -28,6 +28,9 @@ atomos-cargo-workspace = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# The places, members and pathspecs a rule reads matched by the one matcher
+# of shell patterns.
+atomos-fnmatch = { workspace = true }
 # The desktop's one list of languages, which every app's `po/LINGUAS`
 # names, and the one reader of such a list (R9.5, D-20261227-2016):
 # a pure leaf of thiserror alone, which the driver links already.

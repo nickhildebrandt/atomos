@@ -94,6 +94,9 @@ atomos-error = { workspace = true }
 # founds it by too (roadmap M15.116), and the office's settings files its
 # office-test binds each machine by. A leaf of nothing of the project.
 atomos-example-operation = { workspace = true }
+# The skips' list and the members' globs matched by the one matcher of
+# shell patterns, the product's (decision 0200's leaves).
+atomos-fnmatch = { workspace = true }
 # The desktop's fluidity harness (decision 0225): what each of its commands
 # does, which `cargo xtask frametrace` gives its grammar. No crate of the
 # product, so that the driver still builds while the product does not.
