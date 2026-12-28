@@ -137,6 +137,10 @@ impl Machine {
     ///
     /// [`Error::Reached`] where it cannot be written, or the kernel refused
     /// the value.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a value the hardware harness adds to a kernel file of the machine under test, as the kernel takes it: no file of atomos's (§5d rule 52)"
+    )]
     pub fn append(&self, absolute: &str, contents: &str) -> Result<(), Error> {
         let reached = |source| Error::Reached {
             path: absolute.to_owned(),

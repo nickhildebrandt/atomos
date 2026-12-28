@@ -400,6 +400,10 @@ pub fn judged(mut record: Record, renderer: &str) -> Record {
 /// # Errors
 ///
 /// Where the file cannot be written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 pub fn append(path: &Path, row: &Row) -> Result<(), std::io::Error> {
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory)?;

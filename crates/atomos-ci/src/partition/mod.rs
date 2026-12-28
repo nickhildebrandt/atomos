@@ -702,6 +702,10 @@ fn read(path: &Path) -> Result<String, Error> {
 }
 
 /// `line` and its end appended to the file at `path`, made where it is not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 fn append(path: &Path, line: &str) -> Result<(), Error> {
     use std::io::Write as _;
     std::fs::OpenOptions::new()

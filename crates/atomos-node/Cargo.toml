@@ -87,6 +87,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The crashes of a power cut, injected at each step of the writers' one
+# replacement (CONTRIBUTING.md §5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # The tests of the observer of isolation in a network namespace of their
 # own, entered before any thread is started (`tests/isolation.rs`): the
 # harness of decision 0104.

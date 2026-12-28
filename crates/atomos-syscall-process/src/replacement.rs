@@ -29,6 +29,10 @@
 //! or the new, whole, either way; what differs is only when a name is on
 //! the disk.
 //!
+//! On FAT, whose rename gives the new name's entry the file's clusters and
+//! length only when the file itself is written back, the file is synced
+//! once more after it is named, before the directory.
+//!
 //! **A name taken.** Where nothing may be replaced ([`Existing::Refused`]),
 //! a name is given by `RENAME_NOREPLACE`. A file system that refuses the
 //! flag (NFS, 9p, FUSE) is answered by the one fallback ([`moved`]): a file
@@ -44,6 +48,20 @@
 //! never a mixture and never a file cut short (REQ-FILE-1). What a writer
 //! that stopped can leave in the directory is at most the file of its own
 //! name: where it was killed between its two names, on any file system.
+//!
+//! **The file named.** The file [`Replacement::file`] holds is the file the
+//! target's name is given, on each of the three ways it is given one -- the
+//! unnamed file linked, the file of its own name renamed, and the
+//! fallback's second name -- so that a writer that answers for what it
+//! laid (its device and its inode) reads them from that file before the
+//! commit, never from the name after it, which another may hold by then.
+//!
+//! **A writer's crashes, tested.** A program's test makes the crash a
+//! power cut would make at each [`Step`] of the program's own commit, and
+//! the staging a file system without unnamed files takes, through
+//! `injected` -- the feature `fault-injection`, which a test target
+//! turns on as a development dependency and no program's build does -- and
+//! then asks the program's next start what it reads (REQ-FILE-1).
 
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::File;
@@ -63,6 +81,11 @@ pub const STAGING_PREFIX: &str = ".replacing-";
 /// The magic number of a FUSE file system (`statfs(2)`), whose `syncfs(2)`
 /// may put nothing on the disk.
 const FUSE_SUPER_MAGIC: i64 = 0x6573_5546;
+
+/// The magic number of a FAT file system (`statfs(2)`), `vfat` and `msdos`
+/// alike, whose rename writes the new name's entry with no clusters and no
+/// length and leaves them to the renamed file's own write-back.
+const MSDOS_SUPER_MAGIC: i64 = 0x4d44;
 
 /// Who owns the file that takes a target's name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,6 +245,10 @@ pub struct Replacement {
     sync_alone: bool,
     /// Whether its directory is synced once it is named.
     sync_directory: bool,
+    /// Whether its file is synced again once it is named: on FAT, where the
+    /// name's entry says the file's clusters and length only once the file
+    /// itself is written back, which no sync of the directory does.
+    sync_named: bool,
 }
 
 /// How a replacement is reached until it takes its target's name.
@@ -392,6 +419,7 @@ impl Replacement {
             Permissions::Masked(mode) => mode,
         };
         let (file, staging) = staged_in(&directory, kernel, (made, prefix))?;
+        let sync_named = (kernel.file_system)(directory.as_fd())? == MSDOS_SUPER_MAGIC;
         Ok(Self {
             directory,
             name: name.to_owned(),
@@ -403,6 +431,7 @@ impl Replacement {
             existing,
             sync_alone: true,
             sync_directory: true,
+            sync_named,
         })
     }
 
@@ -558,6 +587,12 @@ impl Replacement {
     /// The directory synced, after the name was given, where it is synced
     /// by itself.
     fn directory_synced(mut self, observer: &mut impl Observer) -> Result<(), io::Error> {
+        // On FAT the name's entry is given its clusters and length by the
+        // file's own write-back: until then a cut power leaves the name on
+        // an empty file, or on the clusters the replaced one gave back.
+        if self.sync_named {
+            (self.kernel.synced)(&self.file)?;
+        }
         observer.before(Step::SyncDirectory, &mut self)?;
         if self.sync_directory {
             (self.kernel.synced)(&self.directory)
@@ -569,6 +604,10 @@ impl Replacement {
     /// The unnamed file linked under `name`, through its descriptor's
     /// name in `/proc`: `AT_EMPTY_PATH` would ask a privilege of the
     /// writer.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the unnamed file given its name, which a name taken refuses (§5d rule 52)"
+    )]
     fn linked(&self, name: &CStr) -> Result<(), Errno> {
         linkat(
             At::WorkingDirectory,
@@ -722,6 +761,10 @@ fn kind_of(at: At<'_>, path: &CStr) -> Result<Kind, io::Error> {
 /// or, where the file system refuses the flag, the one fallback -- a
 /// directory by `mkdirat(2)` and `rename(2)` over the empty one made,
 /// anything else by `linkat(2)` and its old name taken away.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one fallback's second name, which a name taken in between refuses (§5d rule 52)"
+)]
 fn named_without_replacing(
     kernel: Kernel,
     (from_at, from): (At<'_>, &CStr),
@@ -892,7 +935,12 @@ fn staged_in(
     kernel: Kernel,
     (mode, prefix): (u32, &str),
 ) -> Result<(File, Staging), io::Error> {
-    match (kernel.unnamed)(directory, mode) {
+    let unnamed = if unnamed_refused() {
+        Err(Errno::OPNOTSUPP)
+    } else {
+        (kernel.unnamed)(directory, mode)
+    };
+    match unnamed {
         Ok(file) if linkable(kernel.descriptors, &file) => {
             return Ok((File::from(file), Staging::Unnamed));
         }
@@ -942,9 +990,11 @@ fn own_name(prefix: &str) -> Result<OsString, Errno> {
     crate::temporary::random_name(prefix)
 }
 
-/// A step of a commit.
+/// A step of a commit, in the order a commit makes them: each a point a
+/// crash may stop it before (`injected::crash_before`, feature
+/// `fault-injection`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Step {
+pub enum Step {
     /// The owner given.
     Own,
     /// The mode set.
@@ -957,6 +1007,18 @@ enum Step {
     Place,
     /// The directory synced.
     SyncDirectory,
+}
+
+impl Step {
+    /// Every step, in the order a commit makes them.
+    pub const ALL: [Self; 6] = [
+        Self::Own,
+        Self::Mode,
+        Self::SyncFile,
+        Self::Link,
+        Self::Place,
+        Self::SyncDirectory,
+    ];
 }
 
 /// What is told of each step of a commit before it is made, and of a name
@@ -979,8 +1041,8 @@ trait Observer {
 struct Unobserved;
 
 impl Observer for Unobserved {
-    fn before(&mut self, _: Step, _: &mut Replacement) -> Result<(), io::Error> {
-        Ok(())
+    fn before(&mut self, step: Step, replacement: &mut Replacement) -> Result<(), io::Error> {
+        crashed(step, replacement)
     }
 }
 
@@ -992,8 +1054,8 @@ struct Refusal {
 }
 
 impl Observer for Refusal {
-    fn before(&mut self, _: Step, _: &mut Replacement) -> Result<(), io::Error> {
-        Ok(())
+    fn before(&mut self, step: Step, replacement: &mut Replacement) -> Result<(), io::Error> {
+        crashed(step, replacement)
     }
 
     fn refused(&mut self, replacement: Replacement, errno: Errno) -> io::Error {
@@ -1001,6 +1063,123 @@ impl Observer for Refusal {
             self.handed_back = Some(Box::new(replacement));
         }
         errno.into()
+    }
+}
+
+/// The commit stopped before `step`, as a crash there stops it, where a
+/// test of this thread asked for one ([`injected::crash_before`]): nothing
+/// the commit would undo is undone, and a name of its own stays.
+#[cfg(any(test, feature = "fault-injection"))]
+fn crashed(step: Step, replacement: &mut Replacement) -> Result<(), io::Error> {
+    if !injected::crashes_before(step) {
+        return Ok(());
+    }
+    // A crash runs no destructor.
+    replacement.staging = Staging::Settled;
+    Err(io::Error::other(format!(
+        "a crash injected before the step {step:?}"
+    )))
+}
+
+/// Nothing stops a commit: no program's build has the feature
+/// `fault-injection`.
+#[cfg(not(any(test, feature = "fault-injection")))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the observer's answer, which a test's injected crash makes an error"
+)]
+const fn crashed(_: Step, _: &mut Replacement) -> Result<(), io::Error> {
+    Ok(())
+}
+
+/// Whether a test of this thread asked for the staging of a file system
+/// without unnamed files ([`injected::unnamed_files_refused`]).
+#[cfg(any(test, feature = "fault-injection"))]
+fn unnamed_refused() -> bool {
+    injected::refusing_unnamed_files()
+}
+
+/// No unnamed file is refused: no program's build has the feature
+/// `fault-injection`.
+#[cfg(not(any(test, feature = "fault-injection")))]
+const fn unnamed_refused() -> bool {
+    false
+}
+
+/// A program's own replacements crashed, as a power cut stops them, and
+/// staged as on a file system without unnamed files -- the ESP's FAT, NFS
+/// -- for its tests (feature `fault-injection`): each asked of the calling
+/// thread, the one a program's replacement is committed on, so that tests
+/// running beside it on other threads are untouched.
+///
+/// A test asks for a crash before a [`Step`], runs the program's write --
+/// which ends in the injected error, as the program would end where the
+/// power went -- and then asks the program's next start what it reads.
+#[cfg(any(test, feature = "fault-injection"))]
+pub mod injected {
+    use std::cell::Cell;
+
+    use super::Step;
+
+    thread_local! {
+        /// The step the next commit of this thread stops before.
+        static CRASH: Cell<Option<Step>> = const { Cell::new(None) };
+        /// Whether this thread's replacements are staged under a name of
+        /// their own.
+        static UNNAMED_REFUSED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// What a test asked of its thread, for as long as it is held.
+    ///
+    /// A thread holds one of each kind at a time: a second crash asked while
+    /// the first is held takes its place, and dropping either ends the
+    /// crash the thread has, so a test asks one, commits, and drops it
+    /// before it asks the next.
+    #[derive(Debug)]
+    #[must_use = "dropped, what was asked ends"]
+    pub struct Injected {
+        /// Whether it refuses unnamed files, rather than crash a commit.
+        unnamed: bool,
+    }
+
+    impl Drop for Injected {
+        fn drop(&mut self) {
+            if self.unnamed {
+                UNNAMED_REFUSED.set(false);
+            } else {
+                CRASH.set(None);
+            }
+        }
+    }
+
+    /// The next commit of this thread that comes to `step` stops before it,
+    /// as a crash there would: the commit's error says so, nothing it would
+    /// undo is undone, and the commits after it run whole.
+    pub fn crash_before(step: Step) -> Injected {
+        CRASH.set(Some(step));
+        Injected { unnamed: false }
+    }
+
+    /// This thread's replacements staged under a name of their own, as on a
+    /// file system without `O_TMPFILE`, for as long as what this returns is
+    /// held.
+    pub fn unnamed_files_refused() -> Injected {
+        UNNAMED_REFUSED.set(true);
+        Injected { unnamed: true }
+    }
+
+    /// Whether the commit stops before `step`: once, where it was asked.
+    pub(super) fn crashes_before(step: Step) -> bool {
+        let stops = CRASH.get() == Some(step);
+        if stops {
+            CRASH.set(None);
+        }
+        stops
+    }
+
+    /// Whether this thread's replacements are staged under a name.
+    pub(super) fn refusing_unnamed_files() -> bool {
+        UNNAMED_REFUSED.get()
     }
 }
 
@@ -1017,9 +1196,10 @@ mod tests {
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
-        Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, Name, Observer, Owner,
-        Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted, Unflushed, Unowned,
-        directory_of, exchanged, moved, moved_with, replace, staged_in, without_unnamed_files,
+        Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, MSDOS_SUPER_MAGIC, Name,
+        Observer, Owner, Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted,
+        Unflushed, Unowned, directory_of, exchanged, moved, moved_with, replace, staged_in,
+        without_unnamed_files,
     };
     use crate::Errno;
     use crate::file::renameat2;
@@ -1353,6 +1533,63 @@ mod tests {
             assert_eq!(fs::read(&target).expect("read"), b"a record");
             assert_eq!(names(directory.path()), ["record"]);
         }
+    }
+
+    /// Verifies: REQ-FILE-2. Technique: state transition -- the syncs of
+    /// a replacement on FAT, as `statfs(2)` names it, by itself and of a
+    /// batch. Oracle: specification -- the file synced again after its name
+    /// is given and before the directory, where FAT's rename leaves the
+    /// name's clusters and length to the file's own write-back.
+    #[test]
+    fn on_fat_the_file_is_synced_again_once_it_is_named() {
+        let fat = Kernel {
+            file_system: |_| Ok(MSDOS_SUPER_MAGIC),
+            ..RECORDING
+        };
+        for existing in [Existing::Replaced, Existing::Refused] {
+            TOLD.with(|told| told.borrow_mut().clear());
+            let directory = scratch();
+            let target = directory.path().join("machine.id");
+            let replacement =
+                staged(&target, Attributes::masked(0o600), existing, fat).expect("staged");
+            replacement.file().write_all(b"an ID").expect("written");
+            replacement.commit_observed(&mut Steps).expect("committed");
+            let told = TOLD.with(RefCell::take);
+            let place = told
+                .iter()
+                .position(|step| step == "Place")
+                .expect("placed");
+            assert_eq!(
+                told[place + 1..],
+                ["the file synced", "SyncDirectory", "the directory synced"],
+                "{existing:?}: {told:?}"
+            );
+        }
+        // One of a batch: synced again once named, its directory left to
+        // the batch's owner.
+        TOLD.with(|told| told.borrow_mut().clear());
+        let directory = scratch();
+        let opened = File::open(directory.path()).expect("opened");
+        let mut batch = Batch::asking(fat);
+        let replacement = batch
+            .replacement_in(
+                opened.as_fd(),
+                OsStr::new("copied"),
+                (Attributes::masked(0o644), Existing::Refused),
+                STAGING_PREFIX,
+            )
+            .expect("staged");
+        replacement.file().write_all(b"a copy").expect("written");
+        let synced = batch.synced().expect("synced");
+        replacement
+            .commit_in(&synced, OsStr::new("copied"))
+            .map_err(|_| "uncommitted")
+            .expect("named");
+        assert_eq!(TOLD.with(RefCell::take), ["the file synced"]);
+        assert_eq!(
+            fs::read(directory.path().join("copied")).expect("read"),
+            b"a copy"
+        );
     }
 
     /// Verifies: REQ-FILE-1, REQ-FILE-4. Technique: equivalence
@@ -1941,6 +2178,166 @@ mod tests {
             fs::read(directory.path().join("direct")).expect("read"),
             b"direct"
         );
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: equivalence partitioning -- the
+    /// three ways a name is given (the unnamed file linked, the file of its
+    /// own name renamed, the fallback's second name), each replacing and
+    /// refusing. Oracle: specification -- the file the name holds after the
+    /// commit is the file the replacement held, by its device and inode.
+    #[test]
+    fn the_file_named_is_the_file_the_replacement_held() {
+        for kernel in [KERNEL, WITHOUT_UNNAMED_FILES, WITHOUT_NOREPLACE] {
+            for existing in [Existing::Replaced, Existing::Refused] {
+                let directory = scratch();
+                let target = directory.path().join("laid");
+                let replacement =
+                    staged(&target, Attributes::mode(0o644), existing, kernel).expect("staged");
+                replacement.file().write_all(b"a fixture").expect("written");
+                let held = replacement.file().metadata().expect("its status");
+                replacement.commit().expect("committed");
+                let named = fs::symlink_metadata(&target).expect("named");
+                assert_eq!(
+                    (named.dev(), named.ino()),
+                    (held.dev(), held.ino()),
+                    "{existing:?}"
+                );
+                assert_eq!(names(directory.path()), ["laid"], "{existing:?}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: fault injection through the
+    /// feature `fault-injection` -- a crash asked before each step of a
+    /// commit by the program's own call, `replace`, under both stagings.
+    /// Oracle: the invariant -- the commit ends in the injected error, the
+    /// target is the old content or the new, whole, a file left is a whole
+    /// copy under a name of the replacement's own or none, and the
+    /// thread's next commit runs whole.
+    #[test]
+    fn a_crash_a_test_asks_for_stops_its_thread_s_next_commit_once() {
+        for refused in [false, true] {
+            for at in Step::ALL {
+                let directory = scratch();
+                let target = directory.path().join("state");
+                fs::write(&target, b"old").expect("the old content");
+                let unnamed = refused.then(super::injected::unnamed_files_refused);
+                let crash = super::injected::crash_before(at);
+                let ended = replace(
+                    &target,
+                    Attributes::mode(0o600),
+                    Existing::Replaced,
+                    |file| (&*file).write_all(b"new"),
+                );
+                let case = format!("a crash before {at:?}, unnamed files refused: {refused}");
+                let reached = at != Step::Link || !refused;
+                if reached {
+                    assert_eq!(
+                        ended.map_err(|error| error.to_string()),
+                        Err(format!("a crash injected before the step {at:?}")),
+                        "{case}"
+                    );
+                } else {
+                    // A step this staging never makes: the commit ran through.
+                    assert!(ended.is_ok(), "{case}");
+                }
+                let held = fs::read(&target).expect("the target");
+                assert!(held == b"old" || held == b"new", "{case}: {held:?}");
+                for name in names(directory.path()) {
+                    if name != "state" {
+                        assert!(name.to_string_lossy().starts_with(STAGING_PREFIX), "{case}");
+                        assert_eq!(
+                            fs::read(directory.path().join(&name)).expect("read"),
+                            b"new",
+                            "{case}"
+                        );
+                    }
+                }
+                drop(crash);
+                drop(unnamed);
+                replace(
+                    &target,
+                    Attributes::mode(0o600),
+                    Existing::Replaced,
+                    |file| (&*file).write_all(b"newer"),
+                )
+                .expect("the next commit runs whole");
+                assert_eq!(fs::read(&target).expect("read"), b"newer", "{case}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: state transition -- a crash asked
+    /// for once is spent by the commit it stops, the staging asked for
+    /// ends with what asked for it, and another thread is never asked.
+    /// Oracle: specification -- the stagings and the commits' answers.
+    #[test]
+    fn what_a_test_injects_is_its_own_thread_s_until_it_is_dropped() {
+        let directory = scratch();
+        let staging = |name: &str| {
+            let replacement = Replacement::beside(
+                &directory.path().join(name),
+                Attributes::mode(0o600),
+                Existing::Refused,
+            )
+            .expect("staged");
+            own_name(&replacement.staging).is_some()
+        };
+        assert!(
+            !staging("unnamed"),
+            "where the file system has unnamed files"
+        );
+        let refused = super::injected::unnamed_files_refused();
+        assert!(staging("named"));
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| assert!(!staging("another thread's")))
+                .join()
+                .expect("joined");
+        });
+        drop(refused);
+        assert!(!staging("unnamed again"));
+        let crash = super::injected::crash_before(Step::Place);
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    replace(
+                        &directory.path().join("other"),
+                        Attributes::mode(0o600),
+                        Existing::Refused,
+                        nothing,
+                    )
+                    .expect("another thread's commit runs whole");
+                })
+                .join()
+                .expect("joined");
+        });
+        let first = replace(
+            &directory.path().join("first"),
+            Attributes::mode(0o600),
+            Existing::Refused,
+            nothing,
+        );
+        assert!(first.is_err(), "the crash asked for");
+        replace(
+            &directory.path().join("second"),
+            Attributes::mode(0o600),
+            Existing::Refused,
+            nothing,
+        )
+        .expect("spent by the first");
+        drop(crash);
+        let crash = super::injected::crash_before(Step::Place);
+        drop(crash);
+        replace(
+            &directory.path().join("third"),
+            Attributes::mode(0o600),
+            Existing::Refused,
+            nothing,
+        )
+        .expect("dropped before any commit");
+        assert!(directory.path().join("third").exists());
+        assert!(!directory.path().join("first").exists());
     }
 
     /// Verifies: REQ-FILE-1, REQ-FILE-4. Technique: equivalence

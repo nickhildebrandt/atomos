@@ -289,6 +289,10 @@ fn link_target(read: impl FnOnce(&mut [u8]) -> Result<usize, Errno>) -> Result<P
 /// # Errors
 ///
 /// What the kernel answered.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the descriptors' linkat over atomos-syscall-process's: a hard link laid as data, the Archive Manager's (§5d rule 52)"
+)]
 pub fn linkat(
     from_directory: impl Directory,
     from: impl Argument,
@@ -398,6 +402,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "linkat's own test: a second name made and a taken one refused"
+    )]
     fn a_file_is_made_opened_linked_and_removed_by_its_names() {
         let directory = tempfile::tempdir().expect("a directory");
         let folder = super::open(

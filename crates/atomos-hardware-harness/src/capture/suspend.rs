@@ -354,6 +354,10 @@ mod tests {
     }
 
     impl Sleep for Logged {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the hardware harness's capture on the machine under test, appended as it is read: no state of atomos's (§5d rule 52)"
+        )]
         fn sleep(&mut self, machine: &Machine) -> Result<(), machine::Error> {
             let resume = if self.resumes.len() > 1 {
                 self.resumes.remove(0)

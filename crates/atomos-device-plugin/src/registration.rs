@@ -242,7 +242,7 @@ mod tests {
         // place.
         let anew = UnixListener::bind(path.join("anew.sock")).expect("bound");
         std::fs::remove_file(path.join(KUBELET)).expect("removed");
-        std::fs::hard_link(path.join("anew.sock"), path.join(KUBELET)).expect("named");
+        atomos_testkit::links::hard(path.join("anew.sock"), path.join(KUBELET)).expect("named");
         std::fs::remove_file(path.join("anew.sock")).expect("removed");
         let second = look(path).expect("looked");
         // Registered at the first, the plugin registers at the second.

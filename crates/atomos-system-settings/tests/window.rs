@@ -273,7 +273,8 @@ pub(crate) fn helper_in(directory: &Path, name: &str) -> PathBuf {
         // be held open for writing by a fork on another thread when it is
         // started (§5d rule 36). A test's directory is under the target
         // directory, one file system with the program.
-        std::fs::hard_link(&program, &path).unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::links::hard(&program, &path)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     path
 }

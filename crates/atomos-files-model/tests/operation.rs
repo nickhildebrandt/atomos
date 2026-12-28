@@ -700,6 +700,10 @@ fn a_move_to_another_file_system_leaves_a_pipe_or_a_socket_and_the_folders_holdi
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+)]
 fn a_move_to_another_file_system_leaves_what_changed_or_came_after_its_copy() {
     let other = elsewhere();
     let root = scratch();

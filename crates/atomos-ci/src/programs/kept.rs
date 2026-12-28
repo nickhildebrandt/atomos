@@ -328,6 +328,10 @@ pub fn compacted(text: &str, lines: usize, runs: usize) -> Option<String> {
 ///
 /// [`Error`] where the history or its lock could not be made, taken or
 /// written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 pub fn kept_in(history: &Path, lines: &str, most: usize, runs: usize) -> Result<(), Error> {
     let failed = |what: &'static str, path: &Path| {
         let path = path.to_owned();

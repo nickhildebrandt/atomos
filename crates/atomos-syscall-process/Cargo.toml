@@ -10,6 +10,11 @@ description = "A process's own system calls, beneath atomos-syscall, which each 
 
 [package.metadata.atomos]
 domain = "foundation"
+# The replacement's crashes and its staging without unnamed files
+# (`replacement::injected`): a seam for tests, which every build root but
+# the workspace with its tests' dependencies leaves off (C-CRYPTO-3,
+# CONTRIBUTING.md §5d rule 52).
+testing-only = ["fault-injection"]
 
 [package.metadata.atomos.origin]
 kind = "adopted"
@@ -58,6 +63,14 @@ proptest = { workspace = true }
 # 0052): the files the locks' tests lock, the directories the
 # replacement's tests write in, and the process trees proc_pid's tests lay.
 tempfile = { workspace = true }
+
+[features]
+# The crashes a power cut makes at each step of a replacement's commit, and
+# the staging of a file system without unnamed files, asked by a test of
+# its own thread (`replacement::injected`): turned on by the development
+# dependencies of the crates whose writers are tested so, and off in every
+# program (CONTRIBUTING.md §5d rule 52).
+fault-injection = []
 
 [lints]
 workspace = true

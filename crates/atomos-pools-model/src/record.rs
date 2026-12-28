@@ -13,15 +13,22 @@
 //!
 //! A line per pool, `<pool> <guid>`, the GUID as `zpool get guid` and
 //! `zpool import` say it, in decimal. A pool is recorded once and never
-//! recorded over: a second GUID for it is refused. A line is written whole
-//! and synced before the pool is imported; one a crash cut short has no
-//! line's end, and is read as never written and written over by the next.
-//! Any other line is refused, and with it every pool: a record that cannot
-//! be read binds nothing.
+//! recorded over: a second GUID for it is refused. The record is written
+//! whole again with each pool's line, by the one replacement, and synced
+//! before the pool is imported: a cut power leaves the record before or
+//! after, never a line cut short. A last line without its end, which no
+//! writer of atomos leaves, is read as never written. Any other line is
+//! refused, and with it every pool: a record that cannot be read binds
+//! nothing.
 
-use std::fs::{File, OpenOptions};
-use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
+use std::fmt::Write as _;
+use std::fs::File;
+use std::io::{Read as _, Write as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
+
+use atomos_syscall_process::locked::Locked;
+use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 
 /// Where the running machine keeps the record: on the ESP `atomos-init`
 /// mounts at `/efi`, an eight-and-three name beside the machine's ID.
@@ -85,7 +92,8 @@ pub enum Unrecorded {
 }
 
 /// The pools and GUIDs `text` records, in its order: every whole line --
-/// a last one without its end is a write a crash cut short, never written.
+/// a last one without its end, which no writer of atomos leaves, is read as
+/// never written.
 /// Nothing, with the line, where a whole one is no pool and its GUID, or
 /// a pool is recorded twice.
 ///
@@ -135,7 +143,7 @@ fn on_the_esp(path: &Path) -> Result<(), Unrecorded> {
 }
 
 /// What the record at `path` holds, whole lines read.
-fn held(path: &Path, mut file: &File) -> Result<String, Unrecorded> {
+fn read_whole(path: &Path, mut file: &File) -> Result<String, Unrecorded> {
     let mut text = String::new();
     file.read_to_string(&mut text).map_err(unread(path))?;
     Ok(text)
@@ -151,7 +159,7 @@ fn held(path: &Path, mut file: &File) -> Result<String, Unrecorded> {
 pub fn recorded(path: &Path, pool: &str) -> Result<Option<u64>, Unrecorded> {
     on_the_esp(path)?;
     let text = match File::open(path) {
-        Ok(file) => held(path, &file)?,
+        Ok(file) => read_whole(path, &file)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(unread(path)(error)),
     };
@@ -165,9 +173,11 @@ pub fn recorded(path: &Path, pool: &str) -> Result<Option<u64>, Unrecorded> {
 }
 
 /// `pool` recorded at `path` with `guid`, held against every other writer
-/// of it while it is, and synced: a line of its own after the whole ones --
-/// one a crash cut short written over -- and nothing where it is recorded
-/// with that GUID already.
+/// of it while it is: the record written whole again with a line of its
+/// own after the others, by the one replacement (CONTRIBUTING.md §5d rule
+/// 52), synced with its directory -- a cut power leaves the record before
+/// or the record after, never a line cut short -- and nothing where it is
+/// recorded with that GUID already.
 ///
 /// # Errors
 ///
@@ -176,50 +186,86 @@ pub fn recorded(path: &Path, pool: &str) -> Result<Option<u64>, Unrecorded> {
 /// another GUID.
 pub fn record(path: &Path, pool: &str, guid: u64) -> Result<(), Unrecorded> {
     on_the_esp(path)?;
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path)
-        .map_err(unread(path))?;
-    // Two pools created at one start write here at once.
-    let locked = atomos_syscall_process::locked::Locked::exclusive(file).map_err(unread(path))?;
-    let mut file = locked.file();
-    let text = held(path, file)?;
-    let lines = read(&text).map_err(|Malformed(line)| Unrecorded::Unreadable {
-        path: path.to_owned(),
-        line,
-    })?;
-    if let Some((_, recorded)) = lines.iter().find(|(one, _)| *one == pool) {
-        return if *recorded == guid {
-            Ok(())
-        } else {
-            Err(Unrecorded::Recorded {
-                path: path.to_owned(),
-                pool: pool.to_owned(),
-                recorded: *recorded,
-                guid,
-            })
+    // Two pools created at one start write here at once: each holds the
+    // record it read until its own is named -- or, for the first, refuses
+    // to name it over one another named meanwhile, and reads that one.
+    loop {
+        let (held, text) = match File::open(path) {
+            Ok(file) => {
+                let Some(held) = current(path, file)? else {
+                    continue;
+                };
+                let text = read_whole(path, held.file())?;
+                (Some(held), text)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (None, String::new()),
+            Err(error) => return Err(unread(path)(error)),
         };
+        let lines = read(&text).map_err(|Malformed(line)| Unrecorded::Unreadable {
+            path: path.to_owned(),
+            line,
+        })?;
+        if let Some((_, recorded)) = lines.iter().find(|(one, _)| *one == pool) {
+            return if *recorded == guid {
+                Ok(())
+            } else {
+                Err(Unrecorded::Recorded {
+                    path: path.to_owned(),
+                    pool: pool.to_owned(),
+                    recorded: *recorded,
+                    guid,
+                })
+            };
+        }
+        let written = lines.iter().copied().chain([(pool, guid)]).fold(
+            String::new(),
+            |mut written, (one, its)| {
+                // Writing to a String cannot fail.
+                let _ = writeln!(written, "{one} {its}");
+                written
+            },
+        );
+        let existing = if held.is_some() {
+            Existing::Replaced
+        } else {
+            Existing::Refused
+        };
+        match Replacement::beside_with_prefix(
+            path,
+            Attributes::masked(0o600),
+            existing,
+            atomos_init::esp::STAGING_PREFIX,
+        )
+        .and_then(|replacement| {
+            replacement.file().write_all(written.as_bytes())?;
+            replacement.commit()
+        }) {
+            Ok(()) => return Ok(()),
+            // The first record, named by another meanwhile: read again.
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(unread(path)(error)),
+        }
     }
-    let whole = text.rfind('\n').map_or(0, |end| end + 1);
-    let whole = u64::try_from(whole).unwrap_or(u64::MAX);
-    file.set_len(whole).map_err(unread(path))?;
-    file.seek(SeekFrom::Start(whole)).map_err(unread(path))?;
-    file.write_all(format!("{pool} {guid}\n").as_bytes())
-        .map_err(unread(path))?;
-    file.sync_all().map_err(unread(path))?;
-    // And the directory, which holds the file where it is new.
-    let directory = path.parent().unwrap_or(path);
-    File::open(directory)
-        .and_then(|directory| directory.sync_all())
-        .map_err(unread(directory))
+}
+
+/// `file`, the record `path` named when it was opened, held against every
+/// other writer -- or nothing where another replaced it before the lock
+/// was had, so that the one the path names now is read and held instead.
+fn current(path: &Path, file: File) -> Result<Option<Locked>, Unrecorded> {
+    let held = Locked::exclusive(file).map_err(unread(path))?;
+    let opened = held.file().metadata().map_err(unread(path))?;
+    match std::fs::metadata(path) {
+        Ok(named) => {
+            Ok(((named.dev(), named.ino()) == (opened.dev(), opened.ino())).then_some(held))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(unread(path)(error)),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{FILE, Malformed, Unrecorded, read, record, recorded};
+    use super::{FILE, Malformed, Unrecorded, current, read, record, recorded};
 
     #[test]
     fn the_record_is_on_the_esp_beside_the_machine_s_id() {
@@ -296,7 +342,8 @@ mod tests {
             "{}",
             atomos_error::said(&again)
         );
-        // A line a crash cut short is written over.
+        // A last line without its end, which no writer leaves, is read as
+        // never written.
         let mut text = std::fs::read_to_string(&file).expect("read");
         text.push_str("back");
         std::fs::write(&file, &text).expect("written");
@@ -320,6 +367,81 @@ mod tests {
                 atomos_error::said(&error)
             );
         }
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: fault injection -- a crash before
+    /// each step of the record's write, staged under a name of its own as
+    /// on the ESP's FAT, through the replacement's `fault-injection`.
+    /// Oracle: the invariant -- every pool recorded before is read after at
+    /// every stop, the new one recorded whole or not at all, and the next
+    /// writer records it; a file beside the record is a whole record under
+    /// the ESP's prefix, which PID 1 forgets before the next mount.
+    #[test]
+    fn a_power_cut_while_a_pool_is_recorded_keeps_every_pool_recorded_before() {
+        use atomos_syscall_process::replacement::{Step, injected};
+        for step in Step::ALL {
+            let directory = tempfile::tempdir().expect("a directory");
+            let file = directory.path().join("pools.id");
+            record(&file, "data", 17).expect("recorded");
+            let staging = injected::unnamed_files_refused();
+            let crash = injected::crash_before(step);
+            let stopped = record(&file, "system", 18);
+            drop((crash, staging));
+            let case = format!("a crash before {step:?}");
+            assert_eq!(stopped.is_err(), step != Step::Link, "{case}");
+            assert_eq!(recorded(&file, "data").expect("read"), Some(17), "{case}");
+            let text = std::fs::read_to_string(&file).expect("read");
+            assert!(
+                text == "data 17\n" || text == "data 17\nsystem 18\n",
+                "{case}: {text:?}"
+            );
+            record(&file, "system", 18).expect("recorded at the next start");
+            assert_eq!(
+                std::fs::read_to_string(&file).expect("read"),
+                "data 17\nsystem 18\n",
+                "{case}"
+            );
+            for entry in std::fs::read_dir(directory.path()).expect("listed") {
+                let name = entry.expect("an entry").file_name();
+                let name = name.to_string_lossy();
+                if name != "pools.id" {
+                    assert!(atomos_init::esp::staged(&name), "{case}: {name}");
+                    assert_eq!(
+                        std::fs::read_to_string(directory.path().join(&*name)).expect("read"),
+                        "data 17\nsystem 18\n",
+                        "{case}: a whole record"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: state transition -- writers of
+    /// the first record and of later ones at once, each holding the record
+    /// it read until its own is named. Oracle: the invariant -- every pool
+    /// recorded once, none lost to another writer's record.
+    #[test]
+    fn pools_recorded_at_once_are_each_recorded() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("pools.id");
+        let pools: Vec<String> = (0..16).map(|pool| format!("pool{pool}")).collect();
+        std::thread::scope(|scope| {
+            for (index, pool) in pools.iter().enumerate() {
+                let file = &file;
+                scope.spawn(move || {
+                    record(file, pool, u64::try_from(index).expect("small") + 1).expect("recorded");
+                });
+            }
+        });
+        for (index, pool) in pools.iter().enumerate() {
+            assert_eq!(
+                recorded(&file, pool).expect("read"),
+                Some(u64::try_from(index).expect("small") + 1),
+                "{pool}"
+            );
+        }
+        let text = std::fs::read_to_string(&file).expect("read");
+        assert_eq!(text.lines().count(), pools.len(), "{text}");
     }
 
     #[test]
@@ -356,6 +478,55 @@ mod tests {
         std::os::unix::fs::symlink(&looped, &looped).expect("linked");
         assert!(matches!(
             recorded(&looped, "data"),
+            Err(Unrecorded::Unread { .. })
+        ));
+        assert!(matches!(
+            record(&looped, "data", 1),
+            Err(Unrecorded::Unread { .. })
+        ));
+    }
+
+    /// Verifies: REQ-FILE-6. Technique: example-based -- the record a
+    /// writer opened, gone from its name or past reading before the lock is
+    /// had. Oracle: specification -- a record its path no longer names is
+    /// never the one held, and a path that no longer reads is said.
+    #[test]
+    fn a_record_held_is_the_one_its_path_names_when_the_lock_is_had() {
+        use atomos_syscall_process::replacement::{Existing, Name, moved};
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = directory.path().join("esp");
+        std::fs::create_dir(&esp).expect("made");
+        let file = esp.join("pools.id");
+        std::fs::write(&file, b"data 17\n").expect("written");
+        let opened = || std::fs::File::open(&file).expect("opened");
+        assert!(current(&file, opened()).expect("held").is_some());
+        // Replaced by another writer before the lock: not the one held.
+        let first = opened();
+        std::fs::write(esp.join("other"), b"data 17\n").expect("written");
+        moved(
+            Name::path(&esp.join("other")),
+            Name::path(&file),
+            Existing::Replaced,
+        )
+        .expect("replaced");
+        assert!(current(&file, first).expect("read").is_none());
+        // Taken away: nothing held.
+        let second = opened();
+        std::fs::remove_file(&file).expect("removed");
+        assert!(current(&file, second).expect("read").is_none());
+        // The ESP's directory gone, a file in its place: said.
+        std::fs::write(&file, b"data 17\n").expect("written");
+        let third = opened();
+        moved(
+            Name::path(&esp),
+            Name::path(&directory.path().join("aside")),
+            Existing::Refused,
+        )
+        .expect("moved");
+        std::fs::write(&esp, b"a file").expect("written");
+        assert!(matches!(
+            current(&file, third),
             Err(Unrecorded::Unread { .. })
         ));
     }

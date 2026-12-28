@@ -46,7 +46,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# How long a test waits for the collection it kills to begin (§5d rule 35).
+# How long a test waits for the collection it kills to begin (§5d rule 35),
+# and a file's second name in a test's tree, the kit's one place that links
+# (§5d rule 52).
 atomos-testkit = { workspace = true }
 # The store held to any key, payload and damage (M0.17).
 proptest = { workspace = true }

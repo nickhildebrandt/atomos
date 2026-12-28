@@ -130,7 +130,7 @@ fn artefact(root: &Path, when: SystemTime) {
     // `a/x` is walked before `a-b`, and `a-b` comes first in the tree's
     // order: the file is kept under `a-b`.
     file(&root.join("a/x"), b"one file, two names", 0o600, when);
-    fs::hard_link(root.join("a/x"), root.join("a-b")).expect("a second name");
+    atomos_testkit::links::hard(root.join("a/x"), root.join("a-b")).expect("a second name");
     let sparse = fs::File::create(root.join("usr/sparse")).expect("made");
     sparse.set_len(1 << 20).expect("a hole of a mebibyte");
     std::os::unix::fs::FileExt::write_all_at(&sparse, b"data in the middle", 1 << 19)
@@ -395,7 +395,7 @@ fn a_capability_is_carried_only_where_declared_and_on_a_file() {
         0o755,
         SystemTime::now(),
     );
-    fs::hard_link(
+    atomos_testkit::links::hard(
         root.path().join("usr/bin/ping"),
         root.path().join("usr/bin/ping6"),
     )

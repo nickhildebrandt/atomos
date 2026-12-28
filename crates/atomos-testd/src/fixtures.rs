@@ -18,7 +18,8 @@
 //! directory at a time, by descriptors, never through a link
 //! (`RESOLVE_NO_SYMLINKS`): a link anywhere on the way is a place taken, and
 //! nothing renamed on the way meanwhile moves the file elsewhere. The file
-//! is written unnamed (`O_TMPFILE`), given its owner and mode, and only then
+//! is written by the one replacement (CONTRIBUTING.md §5d rule 52) --
+//! unnamed (`O_TMPFILE`), given its owner and mode, synced -- and only then
 //! linked at its place, which fails where something is there by then: what
 //! watches the place sees it whole, or not at all. Directories missing above
 //! the place are made, root's, `0755`, and removed again where they are
@@ -30,16 +31,20 @@
 //! from `O_TMPFILE` -- and a machine reset just after the test, as a
 //! disturbance resets it, would otherwise find the file again.
 
+use std::ffi::OsStr;
 use std::fs::File;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::fd::AsFd as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 use atomos_syscall::fs::{
-    AtFlags, CWD, Mode, OFlags, ResolveFlags, fstat, linkat, mkdirat, openat, openat2, statat,
-    unlinkat,
+    AtFlags, CWD, Mode, OFlags, ResolveFlags, mkdirat, openat, openat2, statat, unlinkat,
 };
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::replacement::{
+    Attributes, Existing, Owner, Permissions, Replacement, STAGING_PREFIX,
+};
 
 use crate::answer::Answer;
 use crate::claim::Claim;
@@ -368,33 +373,40 @@ fn into(parent: &File, name: &str) -> Result<(File, bool), Errno> {
     }
 }
 
-/// `source` written unnamed in the directory `way` leads to, owned by
-/// `owner` and `group`, given `mode`, and only then linked there as `name`:
-/// the file, by its device and inode -- or why not, `to` saying where.
+/// `source` written in the directory `way` leads to by the one
+/// replacement (CONTRIBUTING.md §5d rule 52) -- unnamed, owned by `owner`
+/// and `group`, given `mode`, synced, and only then given `name`, never
+/// over what is there: the file, by its device and inode, read from the
+/// file before it is named, never from the name after it, which another
+/// may hold by then -- or why not, `to` saying where.
 fn linked(
     source: &mut File,
     (way, name): (&Way, &str),
     (owner, group, mode): (u32, u32, u32),
     to: &str,
 ) -> Result<(u64, u64), String> {
-    let directory = way.directory();
-    let unnamed = openat(
-        directory,
-        ".",
-        OFlags::TMPFILE | OFlags::WRONLY,
-        Mode::from_raw_mode(0o600),
+    let failed = |error: std::io::Error| match Errno::from_io_error(&error) {
+        Some(errno) => refused(errno, to, to),
+        None => format!("{to}: {}", said(&error)),
+    };
+    let replacement = Replacement::in_directory(
+        way.directory().as_fd(),
+        OsStr::new(name),
+        (
+            Attributes {
+                permissions: Permissions::Exactly(mode),
+                owner: Owner::Of { user: owner, group },
+            },
+            Existing::Refused,
+        ),
+        STAGING_PREFIX,
     )
-    .map(File::from)
-    .map_err(|errno| refused(errno, to, to))?;
-    let file = std::io::copy(source, &mut &unnamed)
-        .and_then(|_| std::os::unix::fs::fchown(&unnamed, Some(owner), Some(group)))
-        // After the owner: a change of owner takes a set-user-ID bit away.
-        .and_then(|()| unnamed.set_permissions(std::fs::Permissions::from_mode(mode)))
-        .and_then(|()| fstat(&unnamed).map_err(std::io::Error::from))
+    .map_err(failed)?;
+    let file = std::io::copy(source, &mut replacement.file())
+        .and_then(|_| replacement.file().metadata())
         .map_err(|error| format!("{to}: {}", said(&error)))?;
-    linkat(&unnamed, "", directory, name, AtFlags::EMPTY_PATH)
-        .map_err(|errno| refused(errno, to, to))?;
-    Ok((file.st_dev, file.st_ino))
+    replacement.commit().map_err(failed)?;
+    Ok((file.dev(), file.ino()))
 }
 
 /// Why `at`, on the way to `to` or `to` itself, could not be placed or
@@ -640,6 +652,56 @@ pub(crate) mod tests {
             held()
         });
         assert_eq!(came, held());
+    }
+
+    /// Verifies: REQ-FILE-1, REQ-FILE-6. Technique: fault injection -- a
+    /// crash before each step of the one replacement's commit, as a stop
+    /// while a fixture is laid. Oracle: the invariant -- the fixture's place
+    /// holds nothing or the whole file with its mode, the test is failed
+    /// unasked, and the next ask lays it.
+    #[test]
+    fn a_crash_at_any_step_of_laying_a_file_leaves_nothing_or_the_whole_file() {
+        use atomos_syscall_process::replacement::{Step, injected};
+
+        for step in Step::ALL {
+            let machine = Machine::with(&[("/srv/readings.csv", b"4,2\n", 0o640)]);
+            std::fs::create_dir(machine.at("/srv")).expect("there");
+            let placing = machine.placing(vec![fixture(
+                "tests:imported",
+                "/srv/readings.csv",
+                "readings",
+            )]);
+            let asked = Cell::new(false);
+            let came = {
+                let _crash = injected::crash_before(step);
+                placing.about(&claim("tests:imported"), |_| {
+                    asked.set(true);
+                    Answer::Ok(crate::answer::content("readings: laid"))
+                })
+            };
+            // Stopped, but where the commit links the file under its name
+            // at once, and so comes to no link of a name of its own.
+            assert!(
+                (matches!(came, Answer::Failed(_)) && !asked.get()) || step == Step::Link,
+                "{step:?}: {came:?}"
+            );
+            let at = machine.at("/srv/readings.csv");
+            if let Ok(laid) = std::fs::read(&at) {
+                assert_eq!(laid, b"4,2\n", "{step:?}: whole");
+                let mode = std::fs::metadata(&at).expect("there").permissions().mode();
+                assert_eq!(mode & 0o7777, 0o640, "{step:?}: its mode");
+                std::fs::remove_file(&at).expect("the stop's, taken away");
+            }
+            let came = placing.about(&claim("tests:imported"), |_| {
+                assert_eq!(std::fs::read(&at).expect("laid"), b"4,2\n");
+                Answer::Ok(crate::answer::content("readings: laid"))
+            });
+            assert_eq!(
+                came,
+                Answer::Ok(crate::answer::content("readings: laid")),
+                "{step:?}"
+            );
+        }
     }
 
     #[test]
