@@ -2,8 +2,8 @@
 
 //! `k3s` (roadmap M5.1, decision 0148): what the build writes for a member
 //! of a site's cluster, run against an in-memory image with a stand-in for
-//! the sandbox -- and read back by `atomos-node`'s own reader of what its
-//! unit is told, so that what the build writes is what the program reads.
+//! the sandbox -- and read back by `atomos-node`'s command line's tree,
+//! so that what the build writes is what the program reads.
 //! Whether the cluster forms is the acceptance test's to say, on three
 //! booted members.
 
@@ -11,7 +11,7 @@ mod common;
 
 use atomos_config::schema::telemetry::PROGRAM;
 use atomos_modulekit::rootfs::Content;
-use atomos_node::cluster::{DROP_INS, TOKEN, told};
+use atomos_node::cluster::{DROP_INS, TOKEN, Told};
 
 use common::files::text;
 use common::units::{directives, values_of};
@@ -42,10 +42,20 @@ fn each_member_is_told_whether_it_founds_and_whom_it_joins() {
         let words = join_words(&built.image);
         assert_eq!(words[..2], [PROGRAM, "cluster-join"], "{words:?}");
         assert_eq!(words[2..], [founder, others[0], others[1]], "{words:?}");
-        // What the program reads of them is what the build meant.
-        let read = told(&words[2..]).expect("the program reads its words");
-        assert_eq!(read.founder, founder == "founder");
-        assert_eq!(read.others, others);
+        // What the program's tree reads of them is what the build meant.
+        let invocation = atomos_testkit::command_line::started(
+            &atomos_node::command_line::COMMAND_LINE,
+            &words[1..],
+        )
+        .unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(
+            atomos_node::command_line::role(&invocation),
+            Some(atomos_node::command_line::Role::ClusterJoin(Told {
+                founder: founder == "founder",
+                others: others.map(str::to_owned).to_vec(),
+            })),
+            "{words:?}"
+        );
     }
 }
 

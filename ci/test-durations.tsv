@@ -933,6 +933,7 @@ crates/atomos-node/src/sampling.rs	Duration::from_secs(5)	a bound asserted on wh
 crates/atomos-node/src/sampling.rs	Duration::from_secs(30)	the receiver's Retry-After handed to the code, and the wait it is to come to
 crates/atomos-node/src/sampling.rs	Duration::from_secs(2)	the backoff's doubled wait at its draw, which the drain is to come to
 crates/atomos-node/src/sampling.rs	Duration::from_secs(60)	the interval handed to the code, which the battery doubles
+crates/atomos-node/src/command_line.rs	Duration::from_secs(120)	the seconds a start line gives `cluster-pods`, read back by the tree as the duration they are
 crates/atomos-node/tests/sampled.rs	Duration::from_secs(3600)	a moment handed to the draining that the test's draining does not reach
 crates/atomos-node/tests/shipped.rs	Duration::from_millis(18)	the absolute budget's limit of the send path on a hundred batches, the least of nine runs alone, which the budget test asserts their processor time took
 crates/atomos-oci/src/fetch/tests.rs	Duration::from_millis(1)	a moment: how long ago the holder's last write is set to have been, rather than waited for
