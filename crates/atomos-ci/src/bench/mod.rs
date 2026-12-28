@@ -1128,8 +1128,9 @@ fn project_of(arm: &Arm, project: &str) -> PathBuf {
 
 /// A version's copy of `project`, from its own checkout, with the keys
 /// every build signs with -- the same for both versions, made once in
-/// `keys` as `atomos init` makes a machine's (the manual's "The keys of a
-/// build", "Signed for Secure Boot") -- the settings files its scenarios
+/// `keys` as `atomos init` makes them: the project's db key in its keys,
+/// each machine's PCR policy key in its own beneath (the manual's "The keys
+/// of a build", "Signed for Secure Boot") -- the settings files its scenarios
 /// write, and operated where its scenarios are: why not, where the version has no such project
 /// or the version before could not be operated.
 fn laid_out(
@@ -1155,13 +1156,26 @@ fn laid_out(
                 .map(str::to_owned),
         );
     }
+    // The project's one db key in its keys, above its machines' own
+    // (Q-405), and each machine's own PCR policy key beside it.
+    let kept = keys.join(project);
+    if !kept.join(SECURE_BOOT_KEY).exists() {
+        db_key(&kept)?;
+    }
+    let into = copy.join("atomos.project.keys");
+    std::fs::create_dir_all(&into).map_err(file(&into, "made"))?;
+    prepared(
+        &Program::new("cp")
+            .arg("-a")
+            .arg(kept.join(SECURE_BOOT_KEY))
+            .arg(kept.join(SECURE_BOOT_CERTIFICATE))
+            .arg(&into),
+    )?;
     for machine in machines {
-        let made = keys.join(project).join(&machine);
+        let made = kept.join(&machine);
         if !made.join("pcr-policy.key").exists() {
-            signing_keys(&made)?;
+            policy_key(&made)?;
         }
-        let into = copy.join("atomos.project.keys");
-        std::fs::create_dir_all(&into).map_err(file(&into, "made"))?;
         prepared(
             &Program::new("cp")
                 .arg("-a")
@@ -1213,26 +1227,41 @@ fn laid_out(
     }
 }
 
-/// A machine's two signing keys in `keys`, as `atomos init` makes them: the
-/// db key, RSA-2048 as PKCS #8, its certificate self-signed beside it, and
-/// the PCR policy key, RSA-2048 of the exponent 65537 (OpenSSL's own).
-fn signing_keys(keys: &Path) -> Result<(), Error> {
+/// What a project's db key is kept as in its keys, and its certificate
+/// beside it.
+const SECURE_BOOT_KEY: &str = "secure-boot-db.key";
+const SECURE_BOOT_CERTIFICATE: &str = "secure-boot-db.crt";
+
+/// An RSA-2048 key of OpenSSL's own exponent, 65537, as PKCS #8, at
+/// `path`.
+fn rsa(path: &Path) -> Program {
+    Program::new("openssl")
+        .args(["genpkey", "-quiet", "-algorithm", "RSA"])
+        .args(["-pkeyopt", "rsa_keygen_bits:2048", "-out"])
+        .arg(path)
+}
+
+/// A project's db key in its keys `keys`, as `atomos init` makes it: RSA-2048
+/// as PKCS #8, its certificate self-signed beside it, both the builder's
+/// alone.
+fn db_key(keys: &Path) -> Result<(), Error> {
     std::fs::create_dir_all(keys).map_err(file(keys, "made"))?;
-    let rsa = |name: &str| {
-        Program::new("openssl")
-            .args(["genpkey", "-quiet", "-algorithm", "RSA"])
-            .args(["-pkeyopt", "rsa_keygen_bits:2048", "-out"])
-            .arg(keys.join(name))
-    };
-    prepared(&rsa("secure-boot-db.key"))?;
+    prepared(&rsa(&keys.join(SECURE_BOOT_KEY)))?;
     prepared(
         &Program::new("openssl")
             .args(["req", "-quiet", "-new", "-x509", "-key"])
-            .arg(keys.join("secure-boot-db.key"))
+            .arg(keys.join(SECURE_BOOT_KEY))
             .args(["-subj", "/CN=atomos bench", "-days", "3650", "-out"])
-            .arg(keys.join("secure-boot-db.crt")),
+            .arg(keys.join(SECURE_BOOT_CERTIFICATE)),
     )?;
-    prepared(&rsa("pcr-policy.key"))?;
+    prepared(&Program::new("chmod").arg("-R").arg("go=").arg(keys))
+}
+
+/// A machine's PCR policy key in its keys `keys`, as `atomos init` makes
+/// it: RSA-2048, the builder's alone.
+fn policy_key(keys: &Path) -> Result<(), Error> {
+    std::fs::create_dir_all(keys).map_err(file(keys, "made"))?;
+    prepared(&rsa(&keys.join("pcr-policy.key")))?;
     prepared(&Program::new("chmod").arg("-R").arg("go=").arg(keys))
 }
 

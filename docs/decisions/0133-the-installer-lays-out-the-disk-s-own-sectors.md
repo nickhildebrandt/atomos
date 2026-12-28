@@ -107,6 +107,16 @@ CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installer-mediu
 > are not asked, as before. The paragraphs above and below say so in
 > place.
 
+> **Amended 2026-12-28** (the block projectdbkey, roadmap M8.52;
+> D-20261213-0062): the project's db key and its certificate lie once, in
+> the project's keys directory, `atomos.project.keys/`, and no machine takes
+> a copy. `atomos installer write` reads the certificate there and holds
+> every machine's UKI and the boot loader to it; a machine its key did not
+> sign is refused, naming its image and the certificate, before a byte is
+> written. Its `--keys`, which named only where the certificate was, goes,
+> and with one certificate the check that the machines' certificates agree
+> goes too. The paragraphs below say so in place.
+
 ## Context
 
 A disk answers the kernel in a logical sector size: 512 bytes for nearly
@@ -195,13 +205,14 @@ image presented in the sectors it is laid out in.
 ### `atomos installer write`
 
 ```text
-atomos installer write <destination> [config] [--images <dir>] [--keys <dir>] [--cache <dir>] [--sector-size <bytes>]
+atomos installer write <destination> [config] [--images <dir>] [--cache <dir>] [--sector-size <bytes>]
 ```
 
 writes the project's installer medium (Q-324): every machine of the project
 whose target is an installation, each its finished build -- `<machine>.efi`
 in `--images`, the working directory where none is named -- held to its
-record and its UKI to the db certificate before a byte is written, laid
+record and its UKI to the project's db certificate (*amended 2026-12-28*,
+above) before a byte is written, laid
 out in the logical sectors of what it is written onto
 (`atomos_image::installer`):
 
@@ -305,12 +316,12 @@ standard does not take.
 **One boot loader every machine trusts.** The firmware starts one
 systemd-boot from the medium, and each machine's firmware trusts what the
 project's db key signed (Q-405, "every project with its keys"): `atomos
-init` makes the pair once, in the first machine's keys, and every other
-machine of the project takes a copy of it -- the db key is the project's,
-which its machines share, where the PCR policy key is each machine's
-([decision 0065](0065-the-signed-pcr-policy.md)). A project whose machines'
-db certificates differ has no loader all of them start, and is refused,
-naming the machines; nothing is decided for it.
+init` makes the pair once, in the project's keys directory, where every
+machine of the project is signed with it (*amended 2026-12-28*, above) --
+the db key is the project's, which its machines share, where the PCR policy
+key is each machine's ([decision 0065](0065-the-signed-pcr-policy.md)). A
+machine its key did not sign has no loader the others' firmware starts, and
+is refused, naming its image; nothing is decided for it.
 
 **`atomos install --sector-size`** takes the same option for the disks it
 is given as files (`--disk <serial>=<file>`), each laid out in it; a device

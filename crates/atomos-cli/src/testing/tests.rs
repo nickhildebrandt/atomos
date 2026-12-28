@@ -77,6 +77,40 @@ pub(super) fn wire(prober: &str, network: &str) -> super::plan::Wire {
 }
 
 #[test]
+fn an_image_s_project_keys_are_the_directory_its_machine_s_keys_lie_in() {
+    let of = |keys: Option<&str>| {
+        let keys = keys.map(std::path::PathBuf::from);
+        super::image_s_project_keys(keys.as_ref())
+    };
+    let project = Some(Path::new("atomos.project.keys").to_path_buf());
+    // As a project lays them out, relative or not, with a slash after.
+    assert_eq!(of(Some("atomos.project.keys/gw")), project);
+    assert_eq!(of(Some("atomos.project.keys/gw/")), project);
+    assert_eq!(
+        of(Some("/srv/office/atomos.project.keys/gw")),
+        Some(Path::new("/srv/office/atomos.project.keys").to_path_buf())
+    );
+    // A directory named alone lies in the working directory.
+    assert_eq!(of(Some("gw")), Some(Path::new(".").to_path_buf()));
+    assert_eq!(of(Some("gw/.")), Some(Path::new(".").to_path_buf()));
+    // The working directory, or one above it, lies in the one above
+    // that (the review of projectdbkey, finding 3): `--keys .` from
+    // within `atomos.project.keys/gw` names `atomos.project.keys`.
+    assert_eq!(of(Some(".")), Some(Path::new("./..").to_path_buf()));
+    assert_eq!(of(Some("./")), Some(Path::new("./..").to_path_buf()));
+    assert_eq!(of(Some("..")), Some(Path::new("..").join("..")));
+    assert_eq!(
+        of(Some("atomos.project.keys/gw/..")),
+        Some(Path::new("atomos.project.keys/gw/../..").to_path_buf())
+    );
+    // Nothing in the name: none.
+    assert_eq!(of(Some("")), None);
+    // The root lies in none, and nothing named names none.
+    assert_eq!(of(Some("/")), None);
+    assert_eq!(of(None), None);
+}
+
+#[test]
 fn every_machine_of_a_test_is_given_its_own_disks_for_its_mounts_and_pools() {
     // PF-1: a neighbour with a pool waited a minute at boot for the
     // members its ESP listed and no disk held. The image and each
@@ -209,7 +243,7 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
 
 /// The machine `name` of a project as one booted beside the machine
 /// under test has it ([`super::Built::beside`]), of its build in
-/// `directory` with the db key in `keys`: an image that carries no
+/// `directory` with its project's db key in `keys`: an image that carries no
 /// claim, and the passphrase its build had for its vault.
 pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> super::Neighbour {
     let (uki_of, _) = an_image_carrying(directory, "");
@@ -235,6 +269,7 @@ pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> sup
         vault: directory.join("vault"),
         keys: keys.to_owned(),
         root: directory.join("root"),
+        project_keys: keys.to_owned(),
     };
     built.beside(name).expect("booted beside it")
 }
@@ -948,6 +983,7 @@ fn a_class_s_second_device_is_booted_only_where_a_machine_of_its_project_runs_it
         vault: directory.path().join("vault"),
         keys: directory.path().join("keys"),
         root: directory.path().join("root"),
+        project_keys: directory.path().join("keys"),
     };
     let output = atomos_output::Output::new(false);
     let sampled = built(Some("sensor"))
@@ -972,6 +1008,7 @@ pub(super) fn asked_plainly(asking: &crate::vault::Asking) -> super::Asked<'_> {
         unbroken: &[],
         borrowed: &[],
         root: None,
+        project_keys: None,
         building: crate::program::Where::default(),
         neighbours: &[],
         found: super::Found::default(),
@@ -1104,6 +1141,7 @@ fn a_neighbour_whose_test_s_file_is_gone_from_beside_it_is_refused_before_it_boo
         vault: directory.path().join("vault"),
         keys: directory.path().join("keys"),
         root: directory.path().join("root"),
+        project_keys: directory.path().join("keys"),
     };
     let refused = built.beside("neighbour").map(drop).expect_err("refused");
     let told = atomos_error::said(refused.as_ref());

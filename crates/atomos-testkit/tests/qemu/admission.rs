@@ -135,7 +135,7 @@ fn admitted_guest_image(parts: &Parts, script: &str) -> (Vec<u8>, Vec<u8>) {
         .find(|(path, _)| path == "build/box.efi")
         .map(|(_, uki)| uki.clone())
         .expect("box's UKI");
-    with_finished_builds(&mut fs, builds, &["box"]);
+    with_finished_builds(&mut fs, builds);
     // Measured in a measured run: the guest runs `atomos`.
     let line = measured_script(
         parts,

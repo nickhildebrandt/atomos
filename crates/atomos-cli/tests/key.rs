@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos key` from the outside (CLI-003, CLI-027, CLI-060; roadmap
-//! M3.43): a machine's PCR policy key and its Secure Boot db key made where
-//! there is none, rehearsed first, and never over one that is there
+//! M3.43): a machine's PCR policy key and the project's Secure Boot db key
+//! made where there is none, rehearsed first, and never over one that is there
 //! (decisions 0063, 0065); and each verb
 //! refusing, before anything is read or asked, a flag of another kind of
 //! key than the one it names; the rehearsals of `key create recovery` and
@@ -126,52 +126,62 @@ fn a_pcr_policy_key_is_made_for_one_machine_the_project_has() {
 }
 
 /// The db key's life (class S, a state's transitions, its oracle the files
-/// themselves; REQ-SIGN-62): a second for a project that has one -- `gw`'s
-/// -- refused, saying to copy it; for a project that has none, rehearsed,
-/// nothing written; made for `desk` as `atomos init` makes the first
-/// machine's, the key the builder's alone beside its certificate; asked for
-/// again, for `desk` and for `gw`, refused, every file as it was.
+/// themselves; REQ-SIGN-62): one place, the project's keys above its
+/// machines' own (Q-405). A second for a project that has one refused, the
+/// pair as it was; for a project that has none, rehearsed, nothing
+/// written; made as `atomos init` makes it, the key the builder's alone
+/// beside its certificate, and no machine's directory given a copy; asked
+/// for again, refused, every file as it was.
 #[test]
 fn a_project_s_secure_boot_db_key_is_rehearsed_made_once_and_never_made_over() {
     let at = project_without_gw_s_policy_key("secure-boot-db");
-    let (gw, desk) = (
-        at.join("atomos.project.keys/gw"),
-        at.join("atomos.project.keys/desk"),
-    );
+    let project = at.join("atomos.project.keys");
     let (key, certificate) = (
-        desk.join("secure-boot-db.key"),
-        desk.join("secure-boot-db.crt"),
+        project.join("secure-boot-db.key"),
+        project.join("secure-boot-db.crt"),
     );
-    let create = |machine: &str, rehearsed: bool| {
-        let mut arguments = vec!["key", "create", "secure-boot-db", "--machine", machine];
+    let create = |rehearsed: bool| {
+        let mut arguments = vec!["key", "create", "secure-boot-db"];
         if rehearsed {
             arguments.push("-n");
         }
         run(&at, &arguments, &[])
     };
-    let (ok, said) = run(&at, &["key", "create", "secure-boot-db"], &[]);
-    assert!(
-        !ok && said.contains("name the machine with --machine"),
-        "{said}"
+    let made_by_init = (
+        std::fs::read(&key).expect("the key"),
+        std::fs::read(&certificate).expect("its certificate"),
     );
-    let (ok, said) = create("desk", false);
-    assert!(
-        !ok && said.contains("is the project's Secure Boot db key")
-            && said.contains("copy it and its certificate into"),
-        "{said}"
+    for rehearsed in [false, true] {
+        let (ok, said) = create(rehearsed);
+        assert!(
+            !ok && said.contains(
+                "atomos.project.keys/secure-boot-db.key is there: the project's Secure Boot db \
+                 key, and a project has one"
+            ),
+            "{said}"
+        );
+    }
+    assert_eq!(
+        (
+            std::fs::read(&key).expect("kept"),
+            std::fs::read(&certificate).expect("kept")
+        ),
+        made_by_init
     );
-    assert!(!desk.exists(), "{said}");
-    for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
-        std::fs::remove_file(gw.join(half)).expect("the project's pair taken away");
+    for half in [&key, &certificate] {
+        std::fs::remove_file(half).expect("the project's pair taken away");
     }
 
-    let (ok, said) = create("desk", true);
+    let (ok, said) = create(true);
     assert!(
-        ok && said.contains("Secure Boot db key would be made") && said.contains("Machine  desk"),
+        ok && said.contains("Secure Boot db key would be made") && said.contains("Project  office"),
         "{said}"
     );
-    assert!(!desk.exists(), "a rehearsal made the directory: {said}");
-    let (ok, said) = create("desk", false);
+    assert!(
+        material_of(&project).is_empty(),
+        "a rehearsal made it: {said}"
+    );
+    let (ok, said) = create(false);
     assert!(ok && said.contains("Secure Boot db key made"), "{said}");
     let mode = |path: &std::path::Path| {
         std::fs::metadata(path).expect("made").permissions().mode() & 0o777
@@ -187,14 +197,12 @@ fn a_project_s_secure_boot_db_key_is_rehearsed_made_once_and_never_made_over() {
         pair.1
     );
 
-    for (machine, refusal) in [
-        ("desk", "a Secure Boot db key is never made over one"),
-        ("gw", "is the project's Secure Boot db key"),
-    ] {
-        for rehearsed in [false, true] {
-            let (ok, said) = create(machine, rehearsed);
-            assert!(!ok && said.contains(refusal), "{said}");
-        }
+    for rehearsed in [false, true] {
+        let (ok, said) = create(rehearsed);
+        assert!(
+            !ok && said.contains("A db key is never made over it"),
+            "{said}"
+        );
     }
     assert_eq!(
         (
@@ -203,7 +211,65 @@ fn a_project_s_secure_boot_db_key_is_rehearsed_made_once_and_never_made_over() {
         ),
         pair
     );
-    assert!(material_of(&gw).is_empty(), "nothing made for gw");
+    for machine in ["gw", "desk"] {
+        assert!(
+            material_of(&project.join(machine)).is_empty(),
+            "the key is the project's, and {machine}'s directory holds none"
+        );
+    }
+}
+
+/// A project laid out before the db key's one place (M8.52): its pair in a
+/// machine's directory, none above (class S; the review of projectdbkey,
+/// finding 1). `atomos key create secure-boot-db`, rehearsed or not, makes
+/// no second key -- the machines' firmware trusts the first -- and names
+/// the files and where they go; moved up, the project has its key.
+#[test]
+fn a_db_key_left_in_a_machine_s_directory_is_named_and_never_made_over() {
+    let at = project_without_gw_s_policy_key("secure-boot-db-left");
+    let project = at.join("atomos.project.keys");
+    for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
+        moved(
+            Name::path(&project.join(half)),
+            Name::path(&project.join("gw").join(half)),
+            Existing::Replaced,
+        )
+        .expect("kept as the layout before kept it");
+    }
+    for rehearsed in [false, true] {
+        let mut arguments = vec!["key", "create", "secure-boot-db"];
+        if rehearsed {
+            arguments.push("-n");
+        }
+        let (ok, said) = run(&at, &arguments, &[]);
+        assert!(
+            !ok && said.contains("no db key is made, as ")
+                && said.contains("atomos.project.keys/gw/secure-boot-db.crt, ")
+                && said.contains(
+                    "atomos.project.keys/gw/secure-boot-db.key lies in a machine's directory, \
+                     where nothing reads it"
+                )
+                && said.contains("Move the pair the machines' firmware trusts up into "),
+            "{said}"
+        );
+        assert!(
+            material_of(&project).is_empty(),
+            "a key made over it: {said}"
+        );
+    }
+    for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
+        moved(
+            Name::path(&project.join("gw").join(half)),
+            Name::path(&project.join(half)),
+            Existing::Replaced,
+        )
+        .expect("moved up");
+    }
+    let (ok, said) = run(&at, &["key", "create", "secure-boot-db"], &[]);
+    assert!(
+        !ok && said.contains("A db key is never made over it"),
+        "{said}"
+    );
 }
 
 /// The Secure Boot halves in `keys`.
@@ -254,15 +320,18 @@ fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
             "pcr-policy",
         ),
         (
-            &[
-                "create",
-                "secure-boot-db",
-                "--machine",
-                "desk",
-                "--recovery-key-file",
-                "r",
-            ],
+            &["create", "secure-boot-db", "--recovery-key-file", "r"],
             "--recovery-key-file",
+            "secure-boot-db",
+        ),
+        (
+            &["create", "secure-boot-db", "--machine", "desk"],
+            "--machine",
+            "secure-boot-db",
+        ),
+        (
+            &["create", "secure-boot-db", "--keys", "k"],
+            "--keys",
             "secure-boot-db",
         ),
         (&["rotate", "recovery", "--of", "x"], "--of", "recovery"),
