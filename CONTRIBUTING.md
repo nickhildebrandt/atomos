@@ -3053,8 +3053,14 @@ inherited from the workspace, each by the crate it is:
   from systemd, the machine's ID, each connection's control group, a
   person's bus's service files -- and starts the broker, and a person's
   activatable names by the system's manager.
-- `atomos-bus-launch` depends on `atomos-bus` alone: its program is the
-  launcher's work, `atomos_bus::launcher`, run.
+- `atomos-bus-launch` depends on `atomos-bus`, whose launcher's work,
+  `atomos_bus::launcher`, its program runs, on `atomos-arguments`, by
+  whose reader it reads its words with the launcher's tree
+  (D-20261223-0659-4), on `atomos-output`, by which its help and version
+  reach its standard output, on `atomos-version`, by which it says its
+  version line (decision 0068), and on `atomos-journal`, in which it says
+  a refused command line at error, as its reader did before the tree
+  (the coordinator's ruling of 2026-12-27, coretech-r14 item 5).
 - `atomos-bus-policy` depends on `atomos-xml`, the one XML reader, by which
   it reads `dbus-daemon`'s files, `atomos-text-location`, for the place a
   refusal names (`Location`), `atomos-accounts`, the one reader of passwd(5) and
@@ -4440,12 +4446,13 @@ inherited from the workspace, each by the crate it is:
   updater's units record the hardware, which the writer holds a version to,
   and the updater carries none of the configuration's
   dependencies for it (§5d rule 28).
-- `atomos-kiosk-options` depends on nothing of this project. A kiosk's
-  administrator's chord and the time its screen stays lit are written in
-  the configuration and read again by the compositor they are handed to:
-  one grammar and one bound in a leaf both reach, or two readers drift
-  apart and what the configuration accepted is what the kiosk's compositor
-  refuses at its start.
+- `atomos-kiosk-options` depends on `atomos-arguments` alone of this
+  project, by which the compositor's command line reads a chord as the
+  argument it is (D-20261223-0659-4). A kiosk's administrator's chord and
+  the time its screen stays lit are written in the configuration and read
+  again by the compositor they are handed to: one grammar and one bound in
+  a crate both reach, or two readers drift apart and what the configuration
+  accepted is what the kiosk's compositor refuses at its start.
 - `atomos-removal` depends on `atomos-syscall-process` alone of this
   project, whose one move takes the directory out of its name (§5d rule
   52), and which the CI's driver links as well (decision 0200). The command
@@ -4725,7 +4732,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-confinement` depends on `atomos-syscall` and
   `atomos-syscall-process`, the kernel's interface it starts a helper and
   lays each layer through, and on `atomos-journal` and `atomos-error`,
-  leaves, to say a layer it could not lay; it has no `unsafe` of its own.
+  leaves, to say a layer it could not lay, and on `atomos-arguments`, whose
+  model's exit status `layers::UNCONFINED` is, the one a confined helper
+  ends with unconfined and its tree lists (D-20261223-0659-4); it has no
+  `unsafe` of its own.
   `atomos-testd` depends on it for the Landlock ABI a helper needs, which the
   claim that the kernel speaks it holds the kernel to, and starts no helper.
   `atomos-engine` depends on it for the confinement of every program action
@@ -5433,7 +5443,11 @@ inherited from the workspace, each by the crate it is:
   from, as every program says it: `atomos-version` (decision 0068, roadmap
   M0.139). The PostgreSQL the pooler's and `atomos-db`'s tests share is
   the harness's, and its connection reads the server's protocol by
-  `atomos-pgwire`, the pooler's codec (decision 0158; M5.29). It is never linked
+  `atomos-pgwire`, the pooler's codec (decision 0158; M5.29). A program's
+  start lines and its answers to `--help` and `--version` are read by the
+  program's own tree in `atomos-arguments`, atomos's one reader of command
+  lines (D-20261223-0659-4), a unit's start lines split as systemd splits
+  them by `atomos-unit-file`, the one reader of unit files. It is never linked
   the other way: no crate depends on it but as a development dependency,
   except `atomos-desktop-testkit`, a harness built on it for the timeouts
   every test of atomos waits by, itself a development dependency alone
@@ -5604,7 +5618,14 @@ inherited from the workspace, each by the crate it is:
   score and a ranking from use are pure -- the store of a person's use a
   value whose file its keeper reads and replaces.
   `atomos-arguments` depends on nothing of this project: it reads words,
-  and every program with a command line may depend on it.
+  and every program with a command line may depend on it -- `atomos-init`
+  among them, which reads its words as a program of the started system,
+  `atomos-init consoles-onto-the-screen`, by its tree, and PID 1's
+  kernel words as the kernel reads them (D-20261223-0659-4): a leaf on
+  `thiserror`, which PID 1 links already, so the initramfs carries no
+  library more. A program's help, version and refusal reach its streams
+  through `atomos_output::invoked` alone, and a daemon's refusal the
+  journal through `atomos_output::invoked_with_refusals` and `atomos_journal::Lines`.
   `atomos-test-harness` depends on `atomos-arguments`, which reads a test
   program's words with libtest's grammar, on `atomos-output`, through which
   it says the run in the one colour policy, and on `atomos-version`, whose
@@ -5673,10 +5694,11 @@ inherited from the workspace, each by the crate it is:
   checks find, on `atomos-palette`, whose accents it measures as drawn
   and holds to libadwaita's, on `atomos-journal`, whose process's journal
   it gives a place of its own and keeps each entry of for a window test to
-  wait for, on `atomos-arguments` and `atomos-version`, by which it reads
-  an app's start lines with its tree and holds a program's answers to
-  `--help` and `--version`, and on `atomos-testkit`, whose timeouts it
-  waits by. Every
+  wait for, on `atomos-arguments`, whose `Program` names an app's tree,
+  and on `atomos-testkit`, whose timeouts it waits by and by whose
+  `started` it reads an app's start lines with that tree, and by whose
+  `unanswered` it holds a program's answers to `--help` and `--version`.
+  Every
   app's tests make its conformance check, which the `lint` stage's rule of
   the desktop's rulebook §23 enforces. The check holds each app to D-Bus activation, the one way the
   desktop launches an app (decisions 0238 and 0239): its entry says
@@ -6355,7 +6377,7 @@ source until the base's SDK lays that library's headers in the sysroot
    whole run, which its tests link: its `main` reads its command line by its
    tree in `atomos-arguments`' model and hands over to `program::run`
    (`atomos`, decision 0285, on clap until M3.220; every program, M3.85) -- through
-   `atomos_arguments::invoked`, which answers `--help` and `--version` and
+   `atomos_output::invoked`, which answers `--help` and `--version` and
    says a refusal, the one way; an app of the desktop declares its tree
    in its model, which its start lines are held to and which the own
    application library reads it by (05-uiapplication1; until then GLib
