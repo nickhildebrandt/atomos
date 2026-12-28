@@ -102,7 +102,7 @@ that refusal does not come.
   - `kernel/exit.c:906-1031@v7.3.10`, `do_exit`: `exit_signals` sets
     `PF_EXITING` (928) before `exit_mm` (974); `PF_EXITING` is `0x4`
     (`include/linux/sched.h:1800@v7.3.10`).
-  - Not measured on 7.3.10: the rates above are the build machines', where
+  - Not measured on 7.3.10: the rates above are the build hosts', where
     the tests run.
 
 ## Method
@@ -264,7 +264,7 @@ it was not ending.
   wait, and every test of the workspace that waits on a thread's call waits
   there but atomos-syscall's own, which lies below the test kit and looks
   again by itself (roadmap M0.652).
-- On the build machines' 6.12.122, a look refused with `EACCES` is a thread
+- On the build hosts' 6.12.122, a look refused with `EACCES` is a thread
   on its way out where its `stat` says `PF_EXITING` or is gone. Any other
   refusal is no answer a test can go on from: a process that is not
   dumpable, or another user's thread. Linux 7.3.10 does not refuse a look

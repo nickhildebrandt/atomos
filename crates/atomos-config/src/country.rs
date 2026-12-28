@@ -33,7 +33,7 @@
 //! `iso3166.tab`, copied into this crate, because
 //! this crate reaches no file at run time and a table that is data is a
 //! table a test can compare. An oracle holds them against the build
-//! machine's own tzdata, so a country that changes is found rather than
+//! host's own tzdata, so a country that changes is found rather than
 //! carried.
 
 use crate::schema::Config;

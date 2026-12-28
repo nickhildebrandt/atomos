@@ -81,7 +81,7 @@ pub(super) struct Handed<C> {
     /// so that nothing of it is a secret; written only where there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) order: Option<super::realise::Ordered>,
-    /// The run's job server, the named pipe on the build machine that the
+    /// The run's job server, the named pipe on the build host that the
     /// programs' process binds at [`atomos_recipe_runner::JOBSERVER`]: a
     /// recipe's build's alone ([`Shape::Recipe`], [`Shape::Realise`]);
     /// written only where there is one.
@@ -95,7 +95,7 @@ pub(super) struct Handed<C> {
 pub(super) struct Beside<'a> {
     /// A plan's order: [`Shape::Realise`]'s alone.
     pub(super) order: Option<&'a super::realise::Ordered>,
-    /// The run's job server's named pipe on the build machine: a recipe's
+    /// The run's job server's named pipe on the build host: a recipe's
     /// build's alone.
     pub(super) jobserver: Option<&'a Path>,
 }

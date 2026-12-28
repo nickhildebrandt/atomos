@@ -29,7 +29,7 @@
 //! the person's own processes their units' groups: the compositor writes
 //! the file itself. Asking the manager to kill the unit (`KillUnit`, on
 //! the open connection to the session's bus) was measured against it on a
-//! build machine (systemd 257, dbus-daemon; measurement 0423): a unit of a
+//! build host (systemd 257, dbus-daemon; measurement 0423): a unit of a
 //! thousand processes was empty 8.6 to 11.4 ms after either on a quiet
 //! bus, and under a flood of the session's bus by 256 connections 3.1 to
 //! 3.3 s after `KillUnit` -- its call queued behind the flood --, and

@@ -419,7 +419,7 @@ the run's tier: three times the most its last five runs took, the
 stage's floor at the least, the stage's bound of the never measured where
 it has no run yet; a run that hung raises it no further than that bound,
 or three times the most a run that did not hang took. Each stage declares
-its two bounds, sized from what the stages took on the build machines
+its two bounds, sized from what the stages took on the build hosts
 ([measurement 0194](measurements/0194-stage-durations-and-the-bounds-of-a-job.md)):
 
 | Stages | Floor | Never measured |
@@ -439,7 +439,7 @@ its two bounds, sized from what the stages took on the build machines
 | candidate | 3 h | 6 h |
 
 A floor is about twice the slowest passing run measured on any build
-machine, so that a slow run after five fast ones is not ended. Where a
+host, so that a slow run after five fast ones is not ended. Where a
 stage's tests hold deadlines of their own -- each step of affected and
 mechanism, each acceptance test of effect, up to eight hours never
 measured in the release tier -- those are the first line, and the
@@ -1905,7 +1905,7 @@ its images, and every run takes a copy of one. Before it lays anything
 out, the bench asks `df` how much room the file system of `--into` has and
 refuses to start where it cannot hold every seed of both versions and one
 run's copy: six gibibytes a seed (`--seed-room`), from four seeds of the
-studio and the office that took 13 GB and filled a build machine's 32 GB
+studio and the office that took 13 GB and filled a build host's 32 GB
 system disk on 2026-12-23. So the bench writes below a machine's large
 disk -- the release tier into `target/bench/run` -- never into a home
 directory on its system disk.
@@ -1924,7 +1924,7 @@ that size neither shown nor ruled out, which passes the gate as `same`
 does ([decision 0343](decisions/0343-the-statistics-of-every-measurement.md);
 the estimators are `atomos-statistics`', which every measurement is said
 in). The wall time is said
-beside it with its own interval and never gates: on a shared build machine
+beside it with its own interval and never gates: on a shared build host
 it varies with the others' load far beyond what a change shows, while the
 processor time of the same work varies by a few per cent
 ([measurement 0191](measurements/0191-the-bench-s-baseline.md)). Why not a
@@ -2150,7 +2150,7 @@ and why:
   noise. An interval at 99 % already holds the noise of the runs it is made
   of; the least change only says what size of a difference is worth a red
   gate. [Measurement 0191](measurements/0191-the-bench-s-baseline.md), the
-  same version twice on a loaded build machine, tells what the processor
+  same version twice on a loaded build host, tells what the processor
   time resolves there.
 - **Processor time gates, wall time is said**: the research judged both;
   0191 measured wall times varying by up to a factor of 3.3 between rounds
@@ -2485,7 +2485,7 @@ file left unstaged and the reason said.
 runs them as merge drivers (gitattributes(5), "Defining a custom merge
 driver"; decision 0252, amended 2026-12-28) at every merge, cherry-pick
 and rebase in a clone set up for them -- a lane's rebase onto develop and
-a fold on a build machine alike -- so the shared files most blocks change
+a fold on a build host alike -- so the shared files most blocks change
 stop none of them where the merge resolves them. `.gitattributes` is the one table:
 it names each shared file's driver -- `atomos-rows` for the indices, the
 roadmap, `CONTRIBUTING.md` and the lists of `ci/`, `atomos-numbers` for
@@ -2495,7 +2495,7 @@ marks `derived:` -- and each driver is the fold's own merge of that kind,
 `timeout --kill-after=30 600 cargo --locked xtask fold <merge> --driver
 %O %A %B %P`: Git waits on a driver without a deadline of its own, so the
 command holds one, about eleven times a cold build of the task on a
-loaded build machine (52 s, 2026-12-28).
+loaded build host (52 s, 2026-12-28).
 
 Git hands a driver the base, ours and theirs as files and the path, takes
 the result from ours's file, and the verdict from its exit: 0 merged, 1 in
@@ -2513,7 +2513,7 @@ no stage, a developer's checkout, since no stage merges in the checkout
 '^merge\.atomos-'` shows them -- and Git merges a file whose driver is
 undefined as text, without a word. A clone is set up for the drivers only
 where Cargo builds (the coordinator's ruling of 2026-12-28): vm-gate's
-checkouts and the folds on a build machine are to write the keys
+checkouts and the folds on a build host are to write the keys
 themselves, which is the coordinator's part and not built here; the
 workstation's clones stay on Git's text merge and the index form. So
 `cargo xtask fold` says in one line where the configuration lacks a
@@ -2973,7 +2973,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Job | Command | Schedule | Needs | Where |
 | --- | --- | --- | --- | --- |
 | Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
-| Mutation | `cargo xtask continuous mutate <results> [<i>/<n>]`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the build machines' idle class: every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
+| Mutation | `cargo xtask continuous mutate <results> [<i>/<n>]`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the build hosts' idle class: every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
 | After-landing tier | `cargo xtask after-landing run <repository> <record> <spool> <target> <attention>`: the `after-landing` tier on the newest `develop`, in a fresh tree of it, the crates fetched once and every stage offline: the docs whole, every corpus replayed, the tests and the flakes' rounds of the crates the landed range changed -- where it puts every crate in scope, the tests judged once, by coverage's instrumented run -- the whole tree's coverage, its gaps lowered from its measure into the run's directory, a loss failed with its file named and given its owner and a day (decision 0358 point 2), within 90 minutes, a run past them `cut`, said, and never the start of the next range; develop's record kept of every test's and job's outcome, signature, time and level, each level that moved an event; each red new since the run before -- a test, a build that broke, the docs, a corpus's replay -- queued for the bisect's unit, three a run, or said for the duty with its log; a move no judging run started after within three hours said (`cargo xtask after-landing overdue`) | on each move of `develop`: the landing writes the move into the spool, whose `DirectoryNotEmpty=` path unit starts the run, one at a time, again after a run while a move waits; and every hour by a timer of its own, so that an unjudged run is run again | `cargo-llvm-cov`; a clone of the repository whose `develop` the landing moves, a spool directory the landing writes each move into (its top, and each block's lane and commits), develop's record, a target directory of the runner's own -- each the coordinator's to install, with the unit's `Nice=19` and `CPUWeight=1`, the lowest weight a unit takes, so that the queue's runs go first | a VM of the landing pool, at the lowest priority (the queue's runs first) |
 | After-landing bisect | `cargo xtask after-landing bisect <repository> <record> <spool> <target> <attention>`: each red the `after-landing` tier queued in develop's record, one at a time, the oldest first, by the one bisect engine over the landed batches -- a test's culprit proven by five runs red with it and five green without, a build's, the docs' or a replay's by one each way -- each bisect within four hours; the culprit's revert prepared as a commit under `refs/after-landing/reverts/`, written into the record's reverts for the queue's head (four a day) or proposed to the duty, and said; no branch moved, QA lands it; while a move waits in the spool, nothing is bisected and it exits 75, so that the move is judged first | by a timer of its own, ten minutes after its last start ended (`OnUnitInactiveSec=10min`), one start at a time | the clone, the spool, the record and a target directory of the bisect's own -- each the coordinator's to install, with the unit's `Nice=19`, `CPUWeight=idle` and `IOSchedulingClass=idle`: below the judging run, which keeps a weight | a VM of the landing pool, at the lowest priority (the queue's runs first) |
 | Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
@@ -3334,7 +3334,7 @@ or cannot be read: never judged caught.
 **A verdict is kept in the gate's own record.** The gate names a file to
 the stage (`ATOMOS_MUTATION_RECORD`) that it keeps where no commit, and no
 one who writes one, reaches -- vm-gate.sh's beside its runs' records,
-carried to the build machine and back for each run, once the coordinator
+carried to the build host and back for each run, once the coordinator
 lays that change of the script (roadmap M0.220; until then no gate names
 one and every unit runs) --, a line a verdict, with the version of
 cargo-mutants the checkout pins and the id of the run that wrote it:
@@ -4021,7 +4021,7 @@ caused (roadmap M0.279):
    themselves: those are what rustup fetched and checked against that
    manifest's hashes, in a job that ran Debian's rustup and nothing else. Where the check
    fails, the install is removed, said, and no gate runs under it
-   (CONTRIBUTING §2, "The build machine"; roadmap M0.381). The copy the
+   (CONTRIBUTING §2, "The build host"; roadmap M0.381). The copy the
    keeper runs is root's, laid by `cargo xtask schedule lay <into> <home>`
    -- what `install` writes, beneath a directory as beneath a home, its
    units naming the copy in `<home>`, no timer started -- run by the
