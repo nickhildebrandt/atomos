@@ -599,9 +599,9 @@ mod tests {
         // configuration's own is held to it where the configuration is).
         for (pool, number) in [("data", 1), ("safe", 2), ("a-b_c", 17)] {
             let written = atomos_image::disk::member(pool, number);
-            assert_eq!(written, atomos_pools_model::member(pool, number));
+            assert_eq!(written, atomos_pool_members::member(pool, number));
             assert_eq!(
-                atomos_pools_model::member_of(&written),
+                atomos_pool_members::member_of(&written),
                 Some((pool, number))
             );
         }

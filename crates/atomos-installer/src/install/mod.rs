@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_output::{Output, Summary};
-use atomos_pools_model::Machine;
+use atomos_pool_members::Places;
 
 use crate::admission::{Disk, Found, WholeDiskExclusive};
 use crate::declared::Declared;
@@ -177,13 +177,13 @@ pub fn targets(
 /// or one [`laid_out`] refuses.
 pub fn listed(
     declared: &Declared,
-    (targets, machine, devices): (&[Target], &Machine, &Path),
+    (targets, places, devices): (&[Target], &Places, &Path),
     hostname: &str,
 ) -> Result<String, Error> {
     let layouts = laid_out(declared, (&[], &[]), None, targets, hostname)?;
     let mut out = String::new();
     for (layout, target) in layouts.iter().zip(targets) {
-        let carried = transport_of(machine, target, devices);
+        let carried = transport_of(places, target, devices);
         let external = declared
             .pool(&target.pool)
             .is_some_and(|pool| pool.external);
@@ -208,12 +208,8 @@ pub fn listed(
 /// was reached by; for a file -- an image written onto a disk later -- one
 /// fixed in the machine. A disk the list says is carried otherwise than the
 /// machine finds it is refused there, never taken.
-fn transport_of(
-    machine: &Machine,
-    target: &Target,
-    devices: &Path,
-) -> atomos_image::disk::Transport {
-    match external(machine, (target.device, target.numbers), devices) {
+fn transport_of(places: &Places, target: &Target, devices: &Path) -> atomos_image::disk::Transport {
+    match external(places, (target.device, target.numbers), devices) {
         Some(_) => atomos_image::disk::Transport::External,
         None => atomos_image::disk::Transport::Internal,
     }
@@ -221,12 +217,12 @@ fn transport_of(
 
 /// What carries the disk opened as `numbers` where it is a `device` and
 /// anybody can take it out -- USB, a card reader, Thunderbolt, IEEE 1394, a
-/// removable medium -- as the kernel on `machine` says of the device its
+/// removable medium -- as the kernel says, its disks shown where `places` says, of the device its
 /// numbers name in `devices`; nothing for a file, numbers the kernel has no
 /// name for, or a disk fixed in the machine.
 #[must_use]
 pub fn external(
-    machine: &Machine,
+    places: &Places,
     (device, (major, minor)): (bool, (u32, u32)),
     devices: &Path,
 ) -> Option<&'static str> {
@@ -234,7 +230,7 @@ pub fn external(
         .then(|| std::fs::read_link(devices.join(format!("{major}:{minor}"))).ok())
         .flatten()
         .and_then(|real| Some(real.file_name()?.to_string_lossy().into_owned()))?;
-    let disk = machine.block.join(name);
+    let disk = places.block.join(name);
     atomos_hardware::transport::external(&disk, &disk)
 }
 
