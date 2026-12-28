@@ -324,8 +324,8 @@ use acceptance::kiosk_world::{
     self, OfTheTest, built_beside_its_world, sent_to_the_host_alone, the_world_standing,
 };
 use acceptance::login::{
-    a_machine_of_its_project_to_log_in_to, a_machine_to_log_in_to, client_options, handed_as,
-    logged_in, logged_in_as, moved_by_sftp,
+    Anew, a_machine_of_its_project_to_log_in_to, a_machine_to_log_in_to, client_options, handed_as,
+    logged_in, logged_in_anew, logged_in_as, moved_by_sftp,
 };
 use acceptance::manual::every_page_followed;
 use acceptance::prober::{
@@ -1272,6 +1272,9 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
 
 #[test]
 fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
+    // Each login on a connection of its own: its session -- its /tmp,
+    // /var/tmp and /dev/shm, its share of the memory, the kill inside it --
+    // is the subject.
     // Q-229, measurement 0052: on a machine of 1 GiB, a login that wrote what
     // does not compress to /tmp and /dev/shm -- each within the half of the
     // memory Debian gives it -- took the machine down, and the kernel killed
@@ -1284,19 +1287,34 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
     let at = workspace();
     let (mut machine, port, key) = a_machine_to_log_in_to(&at);
 
+    // Two logins on the connection kept for ada are one session of
+    // logind's, one scope; a login on a connection of its own is a session
+    // of its own -- what every login below is.
+    let (_, first) = logged_in(port, &key, "cat /proc/self/cgroup");
+    let (_, second) = logged_in(port, &key, "cat /proc/self/cgroup");
+    let (_, own) = logged_in_anew("ada", port, &key, "cat /proc/self/cgroup", Anew::Session);
+    assert!(
+        first.contains("/session-") && first == second && own.contains("/session-") && own != first,
+        "kept: {first} and {second}; of its own: {own}"
+    );
+
     // What a login legitimately does with its /tmp, it does.
-    let (ended, kept) = logged_in(
+    let (ended, kept) = logged_in_anew(
+        "ada",
         port,
         &key,
         "head -c 50M /dev/urandom > /tmp/kept && echo kept",
+        Anew::Session,
     );
     assert!(ended && kept.contains("kept"), "{kept}");
 
     // Past a tenth: the disk is full, for it.
-    let (_, full) = logged_in(
+    let (_, full) = logged_in_anew(
+        "ada",
         port,
         &key,
         "head -c 200M /dev/urandom > /tmp/fill; echo \"wrote $?\"",
+        Anew::Session,
     );
     assert!(
         full.contains("No space left on device") && full.contains("wrote 1"),
@@ -1304,11 +1322,13 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
     );
 
     // Past a fifth, its three together: killed, it alone.
-    let (_, filled) = logged_in(
+    let (_, filled) = logged_in_anew(
+        "ada",
         port,
         &key,
         "for d in /tmp /var/tmp /dev/shm; do head -c 200M /dev/urandom > $d/fill; done; \
          echo survived",
+        Anew::Session,
     );
     assert!(!filled.contains("survived"), "{filled}");
     let killed = plain(&machine.said());
@@ -1335,19 +1355,52 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
 
     // And what it wrote went with it: the next login has all of its own,
     // and the machine runs on -- every claim holding again.
-    let (ended, after) = logged_in(
+    let (ended, after) = logged_in_anew(
+        "ada",
         port,
         &key,
         "df --output=used -B1M /tmp /var/tmp /dev/shm | tail -n +2 | tr -s ' \n' ' '",
+        Anew::Session,
     );
     assert!(ended, "nobody could log in after it:\n{after}");
     assert!(
         after.split_whitespace().all(|used| used == "0"),
         "what the login that was killed wrote is still there: {after}"
     );
+    acceptance::connection::ended_before_its_claims(&machine, port);
     let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&again, &[], 20);
+
+    // A login on the connection kept for ada that its machine's end cuts
+    // off says how the connection ended and what it said -- never nothing:
+    // begun, as its word on the console says, and the machine ended under
+    // it.
+    let cut = {
+        let key = key.clone();
+        std::thread::spawn(move || {
+            logged_in(
+                port,
+                &key,
+                "logger -t atomos-kept-login begun; exec sleep 600",
+            )
+        })
+    };
+    let _ = machine.waiting_for(
+        "the kept login's word that it runs",
+        Timeout::Answer.duration(),
+        |said| plain(said).contains("atomos-kept-login"),
+    );
     drop(machine);
+    let (ended, said) = cut.join().expect("the login's thread ends");
+    eprintln!("a login its machine's end cut off said: {said}");
+    assert!(
+        !ended
+            && said.contains("exit status: 255")
+            && said.contains(&format!(
+                "the connection kept for ada to port {port} ended with"
+            )),
+        "a login its machine's end cut off did not say how its connection ended: {said}"
+    );
 }
 
 /// Verifies: REQ-SEC-15, REQ-SEC-16. Technique: partition. Oracle: observation.
@@ -1385,8 +1438,9 @@ fn a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused() {
             );
             std::fs::write(&file, text).expect("written");
         });
-    // bea's shell is no shell: a command she asks for is refused by it.
-    let (ended, refused) = logged_in_as("bea", port, &key, "true");
+    // bea's shell is no shell: a command she asks for is refused by it, in
+    // a login of its own -- the refused login is the subject.
+    let (ended, refused) = logged_in_anew("bea", port, &key, "true", Anew::Login);
     assert!(
         !ended && refused.contains("This account is currently not available"),
         "{refused}"
@@ -1434,6 +1488,9 @@ fn a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused() {
         &std::fs::read(rsa.with_extension("pub")).expect("its public half"),
     );
     assert!(laid, "root could not lay the key: {said}");
+    // A connection of the test's own, its turn in the firewall's limit
+    // taken first.
+    let _ = acceptance::connection::admitted_by_its_firewall(port);
     let tried = atomos_testkit::run::command("ssh")
         .arg("-v")
         .arg("-i")
@@ -1601,15 +1658,20 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
 /// No wait: whether sshd refuses ada follows from its configuration
 /// (`PerSourcePenalties`, the ssh module's, as `sshd -T` says it). A
 /// failed authentication costs its address `authfail` seconds of penalty,
-/// and sshd refuses the address only while more than `min` seconds of it
-/// are outstanding: OpenSSH's srclimit.c, `srclimit_penalise`, makes a new
-/// penalty active only above the minimum, and activates one it adds to
-/// only once what is left of it is above the minimum. A penalty the
-/// refusals opened holds at most their seconds; where those are not above
-/// the minimum it is never activated, and ada meets none. What the
-/// configuration cannot say is whether a penalty was still outstanding
-/// from before them, which they would have added to: sshd's own line that
-/// one of them opened a penalty anew says there was none. That line is
+/// a connection for a user the machine does not have, which sshd ends
+/// before it tries a key, `noauth` seconds; sshd refuses the address only
+/// while more than `min` seconds of it are outstanding: OpenSSH's
+/// srclimit.c, `srclimit_penalise`, makes a new penalty active only above
+/// the minimum, and activates one it adds to only once what is left of it
+/// is above the minimum. A penalty the refusals opened holds at most their
+/// seconds; where those are not above the minimum it is never activated,
+/// and ada meets none. What the configuration cannot say is whether a
+/// penalty was still outstanding from before them, which they would have
+/// added to: sshd's own line that one of them opened a penalty anew, of
+/// either kind, says there was none. Which of them opens it is the
+/// clock's: the refusals follow one another as fast as the firewall
+/// admits them, and one that comes while the penalty of those before it
+/// is open adds to it and opens none. That line is
 /// read on the serial console, to which journald forwards every line of
 /// the journal (the test images' command line), and not in the journal,
 /// which is read over SSH -- from 10.0.2.2 as well.
@@ -1634,23 +1696,19 @@ fn let_in_past_the_refusals(
             .find_map(|field| field.strip_prefix(name)?.strip_prefix(':')?.parse().ok())
             .unwrap_or_else(|| panic!("sshd's penalties say no {name}: {penalties}"))
     };
-    let (failed, refused_above) = (penalty("authfail"), penalty("min"));
+    let (failed, unasked, refused_above) = (penalty("authfail"), penalty("noauth"), penalty("min"));
+    let each = failed.max(unasked);
     let refusals = u64::try_from(refusals).expect("a count of refusals");
     assert!(
-        refusals * failed <= refused_above,
-        "{refusals} refusals of {failed} seconds each are more than the {refused_above} \
+        refusals * each <= refused_above,
+        "{refusals} refusals of up to {each} seconds each are more than the {refused_above} \
          seconds above which sshd refuses their address: {penalties}"
     );
-    // sshd's words, as it opens a penalty of the address for a failed
-    // authentication, and as it starts to refuse the address.
-    let opened = format!(
-        "srclimit_penalise: ipv4: new 10.0.2.2/32 deferred penalty of {failed} seconds \
-         for penalty: failed authentication"
-    );
+    // sshd's words, as it opens a penalty of the address for either kind
+    // of refusal, and as it starts to refuse the address.
+    let opened = "srclimit_penalise: ipv4: new 10.0.2.2/32 deferred penalty of ";
     let activated = "srclimit_penalise: 10.0.2.2/32: activating ipv4 penalty of";
-    let anew = |said: &str| {
-        plain(said).matches(opened.as_str()).count() > before.matches(opened.as_str()).count()
-    };
+    let anew = |said: &str| plain(said).matches(opened).count() > before.matches(opened).count();
     let said = machine.waiting_for(
         &format!("{opened:?} after the refusals"),
         Timeout::Start.duration(),
@@ -1662,7 +1720,10 @@ fn let_in_past_the_refusals(
          said after the refusals\n{}",
         tail(&plain(&said))
     );
-    let (ended, said) = logged_in_as("ada", port, ada, "id -un");
+    // A login of its own: whether sshd lets the address in past the
+    // refusals is the subject, which a connection kept from before them
+    // would never ask.
+    let (ended, said) = logged_in_anew("ada", port, ada, "id -un", Anew::Login);
     let console = plain(&machine.said());
     let penalised: Vec<&str> = console
         .lines()
