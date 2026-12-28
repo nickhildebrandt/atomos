@@ -916,15 +916,16 @@ fn a_bounded_set_s_rules_meet_the_interpreter_and_a_wider_bound_does_not() {
     )
     .expect("the family is modelled");
     let space = evaluation.space();
-    let outcomes = evaluation.arriving(&space.everything(), Load::Any);
     for local in [true, false] {
         assert!(
             packets()
                 .iter()
                 .filter(|packet| packet.output.is_none() == local)
                 .any(|packet| {
+                    let atoms = atoms_of(space, packet);
+                    let (_, class) = as_it_came(space, &atoms);
                     every_fate(&read, packet, Load::Any, &Bound::Joined.start())
-                        != symbolic(space, &outcomes, &atoms_of(space, packet))
+                        != symbolic(&evaluation.arriving(&class, Load::Any), &atoms)
                 }),
             "{text}"
         );
@@ -1167,9 +1168,9 @@ fn the_comparison_tells_a_written_window_from_one_left_as_it_came() {
             ruleset(&[9], &[31], &[], (true, true)),
         ),
     ] {
-        assert_eq!(differing(&original, &original), None);
+        assert_eq!(differing(&original, &original, Bound::Unbounded), None);
         assert!(
-            differing(&original, &mutant).is_some(),
+            differing(&original, &mutant, Bound::Unbounded).is_some(),
             "no packet tells apart\n{original}\nfrom\n{mutant}"
         );
     }
