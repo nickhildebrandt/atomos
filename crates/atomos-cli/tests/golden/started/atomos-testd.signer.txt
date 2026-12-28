@@ -1,0 +1,6 @@
+ask-signer	early	/run/atomos-test-signer/kept
+ask-signer	attesting	/run/atomos-test-signer/attesting
+ask-signer	late	/run/atomos-test-signer/kept
+ask-signer	stranger
+ask-signer	attest	/run/atomos-test-signer/attesting
+ask-signer	exporter	/run/atomos-test-signer-exporter
