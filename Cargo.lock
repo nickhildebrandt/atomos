@@ -741,6 +741,7 @@ dependencies = [
  "atomos-programs",
  "atomos-qemu",
  "atomos-quantity-notation",
+ "atomos-release-record",
  "atomos-roadmap",
  "atomos-secret-patterns",
  "atomos-statistics",
@@ -5342,6 +5343,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-release-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-hexadecimal",
+ "atomos-json",
+ "atomos-testkit",
+ "jiff",
+ "proptest",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-release-signer"
+version = "0.1.0"
+dependencies = [
+ "atomos-ci",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-output",
+ "atomos-release-record",
+ "atomos-secret",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "jiff",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-removal"
 version = "0.1.0"
 dependencies = [
@@ -7505,6 +7543,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-recipe",
+ "atomos-release-record",
  "atomos-syscall-process",
  "atomos-task-grammar",
  "atomos-testkit",

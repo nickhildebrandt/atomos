@@ -35,6 +35,8 @@ release document's included:
    `Namespace::ALL` -- the one table of contexts the release document's
    design asked the cryptography rows for. The release's lists have
    theirs: `atomos/release-sums/v1`, `atomos/release-statement/v1`,
+   `atomos/release-checks/v1` (`CHECKS.txt`, which the release signer
+   writes and signs; added 2026-12-28 by the block releasedeploy2),
    `atomos/release-bill-of-materials/v1` and `atomos/release-document/v1`
    (the manifest of the release document's archive). A kind not yet built
    (the evidence package, a release document's diff) gets its namespace in
