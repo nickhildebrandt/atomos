@@ -15,13 +15,15 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 use atomos_error::said;
+use atomos_journal::entry::FieldName;
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::exchange_rates::{
     EXCHANGE_RATES_AHEAD_OF_THE_CLOCK, EXCHANGE_RATES_CONNECTION_ENDED,
-    EXCHANGE_RATES_CONNECTION_UNTAKEN, EXCHANGE_RATES_CURRENT, EXCHANGE_RATES_HELD_UNREADABLE,
-    EXCHANGE_RATES_KEPT, EXCHANGE_RATES_NO_CACHE, EXCHANGE_RATES_NOT_FETCHED,
-    EXCHANGE_RATES_NOT_KEPT, EXCHANGE_RATES_NOT_PUBLISHED,
+    EXCHANGE_RATES_CONNECTION_UNTAKEN, EXCHANGE_RATES_HELD_UNREADABLE, EXCHANGE_RATES_KEPT,
+    EXCHANGE_RATES_NO_CACHE, EXCHANGE_RATES_NOT_FETCHED, EXCHANGE_RATES_NOT_KEPT,
+    EXCHANGE_RATES_NOT_PUBLISHED,
 };
-use atomos_journal::{Journal, Priority};
+use atomos_journal::{Journal, Priority, debug_to};
 use jiff::Timestamp;
 
 use crate::answering::{self, PATIENCE};
@@ -44,6 +46,12 @@ pub const FETCH_UNIT: &str = include_str!("../data/atomos-exchange-rates-fetch.s
 
 /// The timer that starts the fetcher on working days and at boot.
 pub const TIMER_UNIT: &str = include_str!("../data/atomos-exchange-rates-fetch.timer");
+
+/// The day of the rates a debug line names.
+const DATE: FieldName = FieldName::new("ATOMOS_RATES_DATE");
+
+/// Why a caller was answered as it was.
+const WHY: FieldName = FieldName::new("ATOMOS_CAUSE");
 
 /// The fetcher's run at `now`, its rates held in `cache` (systemd's
 /// `CACHE_DIRECTORY`), asked of `fetcher`: the exit status, 1 where it
@@ -78,10 +86,11 @@ pub fn fetch(
     }
     match renewed {
         Ok(Renewed::Newest(date)) => {
-            journal.say(
-                Priority::Debug,
-                &EXCHANGE_RATES_CURRENT,
-                format!("the rates of {date} held are the newest published; the ECB was not asked"),
+            debug_to(
+                journal,
+                "atomos-exchange-rates: the rates held are the newest published; the ECB was not \
+                 asked",
+                || vec![Field::new(DATE, &Technical(&date.to_string()))],
             );
         }
         Ok(Renewed::Kept { date, newest }) => {
@@ -183,10 +192,10 @@ pub fn answer(
     // The state the fetcher says as it finds it: here, a caller's answer,
     // said at Debug, which the unit keeps out of the journal.
     for why in unreadable {
-        journal.say(
-            Priority::Debug,
-            &EXCHANGE_RATES_HELD_UNREADABLE,
-            format!("{why}; a caller was answered that none are held"),
+        debug_to(
+            journal,
+            "atomos-exchange-rates: a caller was answered that no rates are held",
+            || vec![Field::new(WHY, &Technical(&why))],
         );
     }
     match answered {
@@ -226,7 +235,10 @@ mod tests {
             connection::Error::TimedOut(std::time::Duration::ZERO),
             connection::Error::Socket(Errno::PIPE),
         ] {
-            assert_eq!(ended(&Error::Varlink(caller_s)), (Priority::Debug, 0));
+            assert!(matches!(
+                ended(&Error::Varlink(caller_s)),
+                (Priority::Debug(_), 0)
+            ));
         }
         assert_eq!(ended(&Error::Waited(Errno::NOMEM)), (Priority::Error, 1));
         assert_eq!(
