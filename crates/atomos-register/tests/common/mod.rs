@@ -7,14 +7,22 @@
 
 use std::collections::BTreeSet;
 
+use atomos_ledger::key::Composite;
 use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Role, Signed};
+use atomos_register::checkpoint::origin;
 use atomos_register::identity::{Id, Subject};
 use atomos_register::standing::Register;
+use atomos_secret::Key;
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{Day, PrivateKey, PublicKey};
 
 /// The tests' project.
 pub(crate) const PROJECT: &str = "office";
+
+/// The register's checkpoint signer from the seed `[seed; 32]`.
+pub(crate) fn signer(seed: u8) -> Composite {
+    Composite::new(&origin(PROJECT), &Key::new(Box::new([seed; 32]))).expect("a composite key")
+}
 
 /// A new key.
 pub(crate) fn key() -> PrivateKey {
