@@ -96,6 +96,48 @@ pub(crate) fn notify_continue(listener: BorrowedFd<'_>, id: u64) -> Result<(), E
     .map(drop)
 }
 
+/// `ioctl(SECCOMP_IOCTL_NOTIF_SEND)` with no flag: the call notification
+/// `id` stands for answered by `value` and no error, unmade by the kernel
+/// -- the one answer of a call the listener has done itself, what the
+/// call writes written into the caller's memory before (SC-12, decision
+/// 0139 as amended 2026-12-26).
+pub(crate) fn notify_answer(listener: BorrowedFd<'_>, id: u64, value: u32) -> Result<(), Errno> {
+    let mut response = libc::seccomp_notif_resp {
+        id,
+        val: i64::from(value),
+        error: 0,
+        flags: 0,
+    };
+    // SAFETY: SC-2; SC-7 -- the request is defined with a
+    // `seccomp_notif_resp` the kernel reads, borrowed for the call; SC-12
+    // -- its value is never negative and its error nought, the answer the
+    // call itself gives where it succeeds.
+    checked(unsafe {
+        libc::ioctl(
+            listener.as_raw_fd(),
+            libc::SECCOMP_IOCTL_NOTIF_SEND,
+            &raw mut response,
+        )
+    })
+    .map(drop)
+}
+
+/// `ioctl(SECCOMP_IOCTL_NOTIF_ID_VALID)`: whether the thread notification
+/// `id` stands for still waits in its call.
+pub(crate) fn notify_id_valid(listener: BorrowedFd<'_>, id: u64) -> Result<(), Errno> {
+    let mut asked = id;
+    // SAFETY: SC-2; SC-7 -- the request is defined with a `u64` the kernel
+    // reads, borrowed for the call.
+    checked(unsafe {
+        libc::ioctl(
+            listener.as_raw_fd(),
+            libc::SECCOMP_IOCTL_NOTIF_ID_VALID,
+            &raw mut asked,
+        )
+    })
+    .map(drop)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -132,6 +174,14 @@ mod tests {
         assert_eq!(
             libc::SECCOMP_SET_MODE_FILTER,
             kernel::SECCOMP_SET_MODE_FILTER
+        );
+        assert_eq!(
+            std::mem::offset_of!(libc::seccomp_notif_resp, val),
+            std::mem::offset_of!(kernel::seccomp_notif_resp, val)
+        );
+        assert_eq!(
+            std::mem::offset_of!(libc::seccomp_data, args),
+            std::mem::offset_of!(kernel::seccomp_data, args)
         );
     }
 }
