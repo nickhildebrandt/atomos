@@ -1,0 +1,34 @@
+# Each picture format's target (roadmap M22.685; the study imagelibrary
+# section 5.13), held by atomos_picture_lab::targets: an atomos engine's
+# processor time or peak memory over the least of the reference engines'
+# on the same pictures, one thread, as a geometric mean over the pictures,
+# no larger than the bound; or a colour engine's largest deviation from
+# lcms2's output, in code values, no larger than the bound -- 1 at 8 bits,
+# the rounding of either side, and 257 at 16, one step of 8 bits -- or
+# the gap named, written `<cause> -- <block>`: its cause and the block
+# that closes it, and its ceiling the figure measured when it was named,
+# past which a run is a regression and no longer the gap. A target met
+# names no gap; a target not measured yet says why in its gap, its engine
+# `-` where atomos has none yet.
+# kind: data
+# columns:	target	engine	task	pictures	output	references	reference_task	measure	bound	ceiling	block	gap
+jpeg-decode	zune-jpeg	decode	*	rgb8	libjpeg-turbo,jpegli,ffmpeg	=	cpu	0.95	1.147	04-jpegadopt	zune-jpeg's decode is 1.15 of the fastest reference's over the 125 JPEGs of the run: 0.87 on the 60 baseline files and 1.55 on the 60 progressive ones -- its progressive decode, not yet profiled, is the cause -- 04-jpegadopt
+jpeg-decode-half	zune-jpeg	decode-half	*	rgb8	libjpeg-turbo,ffmpeg	=	cpu	1	1.754	04-jpegadopt	zune-jpeg's decode to half size is 1.75 of the faster of libjpeg-turbo and FFmpeg over 29 pictures: its scaled decode, not yet profiled, is the cause -- 04-jpegadopt
+jpeg-decode-quarter	zune-jpeg	decode-quarter	*	rgb8	libjpeg-turbo,ffmpeg	=	cpu	1	1.507	04-jpegadopt	zune-jpeg's decode to a quarter is 1.51 of the faster of libjpeg-turbo and FFmpeg over 29 pictures: its scaled decode, not yet profiled, is the cause -- 04-jpegadopt
+jpeg-decode-eighth	zune-jpeg	decode-eighth	*	rgb8	libjpeg-turbo,ffmpeg	=	cpu	1	1.479	04-jpegadopt	zune-jpeg's decode to an eighth is 1.48 of the faster of libjpeg-turbo and FFmpeg over 29 pictures: its scaled decode, not yet profiled, is the cause -- 04-jpegadopt
+jpeg-encode	-	encode-*	*	file	libjpeg-turbo,jpegli,mozjpeg	=	cpu	1	-	05-jpegwrite	atomos has no JPEG encoder yet; the references' files and scores are in the run, and the block names the references' setting of the same SSIMULACRA2 as its encoder's as the reference task -- 05-jpegwrite
+png-decode	png	decode	*	native	libpng,libspng,ffmpeg	=	cpu	0.85	-	04-pngadopt	-
+png-encode-fast	png	encode-fast	*	file	libpng,ffmpeg	encode-z1	cpu	1	-	04-pngadopt	-
+png-encode-balanced	png	encode-balanced	*	file	libpng,ffmpeg	encode-z6	cpu	1	3.021	04-pngadopt	png's balanced level makes files of the size of libpng's and FFmpeg's level 6 (3439929 bytes against 3435443 and 3440435 on A-2mp) in 3.02 of the faster one's time, both compressing with zlib-ng: its compressor at that level is the cause -- 04-pngadopt
+webp-decode-lossy	image-webp	decode	q75	rgb8	libwebp,ffmpeg	=	cpu	1	3.287	04-webpadopt	image-webp's lossy decode is 3.29 of the fastest reference's over the 7 pictures: its VP8 decoding is safe scalar Rust (the crate forbids unsafe code, so no SIMD intrinsics), where libwebp's uses SSE2, SSE4.1 and AVX2 -- 04-webpadopt
+webp-decode-lossy-alpha	image-webp	decode	q75	rgba8	libwebp,ffmpeg	=	cpu	1	2.401	04-webpadopt	image-webp's lossy decode with alpha is 2.40 of the fastest reference's on the one picture: its VP8 decoding is safe scalar Rust (the crate forbids unsafe code, so no SIMD intrinsics), where libwebp's uses SSE2, SSE4.1 and AVX2 -- 04-webpadopt
+webp-decode-lossless	image-webp	decode	lossless	rgb8	libwebp,ffmpeg	=	cpu	1	1.042	04-webpadopt	image-webp's lossless decode is 1.04 of the fastest reference's over the 8 pictures without alpha, where with alpha it is 0.85: the decode to RGB without alpha, not yet profiled, is the cause -- 04-webpadopt
+webp-decode-lossless-alpha	image-webp	decode	lossless	rgba8	libwebp,ffmpeg	=	cpu	1	-	04-webpadopt	-
+gif-decode	-	decode	*	rgba8	giflib,ffmpeg	=	cpu	1	-	05-picturereaders	atomos has no GIF decoder yet; giflib's and FFmpeg's readings are in the run -- 05-picturereaders
+jxl-decode	-	decode	jxl	rgb8	libjxl	=	cpu	1	-	05-jxladopt	atomos has no JPEG XL decoder yet and the run measured none -- 05-jxladopt
+tiff-decode	-	decode	tif,tiff	rgb8	-	=	cpu	1	-	05-tiffadopt	atomos has no TIFF decoder yet, and no reference engine of TIFF is pinned: the run's FFmpeg is built without its TIFF decoder and libtiff is not built -- 05-tiffadopt
+still-decode	-	decode	avif,heic,heif	rgb8	-	=	cpu	1	-	05-mediastills	the worker's stills are not built yet, and no reference engine of AVIF or HEIF is pinned: the run's FFmpeg is built without dav1d or libheif -- 05-mediastills
+colour-8	moxcms	transform-8-*	*	rgb8	lcms2	=	cpu	0.2	0.274	03-colouradopt	moxcms's 8-bit transform took 0.273 of lcms2's time in this run, on a machine loaded to 125.57 on 64 vCPUs, and 0.160 in the lab's first run at 73.66: the two runs part further than the 0.05 the pilot saw ratios move, and the cause is not found; the block judges it by paired runs on one processor -- 03-colouradopt
+colour-16	moxcms	transform-16-*	*	rgb16	lcms2	=	cpu	0.2	-	03-colouradopt	-
+colour-8-exact	moxcms	transform-8-*	*	rgb8	lcms2	=	deviation	1	-	03-colouradopt	-
+colour-16-exact	moxcms	transform-16-*	*	rgb16	lcms2	=	deviation	257	1721	03-colouradopt	moxcms's 16-bit output lies up to 1721 code values (6.7 steps of 8 bits) from lcms2's on the same raster times 257 and the same profiles, where its 8-bit output lies at most 1 from it; the cause is not found yet, and until it is, a 16-bit transform of moxcms's is not known to be right -- 03-colouradopt
