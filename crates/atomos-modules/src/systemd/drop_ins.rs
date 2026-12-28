@@ -163,9 +163,10 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         "#\n# The unit is not atomos's -- a package's, or a generator's; this is the baseline\n\
          # every unit of atomos's carries (§12), and what this daemon is granted on top of it."
     );
-    // The layer's slice, as every unit atomos writes is placed (decision
-    // 0152).
+    // The layer's slice, as every unit atomos writes is placed, and the
+    // weight the kernel kills its layer's processes by (decision 0152).
     let _ = writeln!(out, "Slice={}", daemon.layer.slice());
+    let _ = writeln!(out, "OOMScoreAdjust={}", daemon.layer.oom_score_adjust());
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
@@ -1097,6 +1098,46 @@ fn needs_the_vault(changed: &Changed<'_>) -> bool {
     super::needs_the_vault(changed.credentials.iter().copied(), &optional, hands_over)
 }
 
+/// The `[Unit]` section of a [`Changed`] into `out`, where it changes
+/// anything there: what the unit is, needs and waits for.
+fn unit_section(out: &mut String, changed: &Changed<'_>) {
+    let vault = needs_the_vault(changed);
+    if changed.description.is_some()
+        || !changed.requires.is_empty()
+        || !changed.after.is_empty()
+        || !changed.bound_to.is_empty()
+        || !changed.wants.is_empty()
+        || !changed.part_of.is_empty()
+        || vault
+    {
+        out.push_str("[Unit]\n");
+        if let Some(description) = changed.description {
+            let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+        }
+        if !changed.requires.is_empty() {
+            let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
+        }
+        if !changed.bound_to.is_empty() {
+            let _ = writeln!(out, "BindsTo={}", changed.bound_to.join(" "));
+        }
+        if !changed.part_of.is_empty() {
+            let _ = writeln!(out, "PartOf={}", changed.part_of.join(" "));
+        }
+        if !changed.wants.is_empty() {
+            let _ = writeln!(out, "Wants={}", changed.wants.join(" "));
+        }
+        if !changed.after.is_empty() {
+            let _ = writeln!(out, "After={}", changed.after.join(" "));
+        }
+        // A package's unit given a secret of the vault, or handing it
+        // something to keep: as every unit written here, it waits for the
+        // vault and does not start without it (Q-499).
+        if vault {
+            super::vault_opened(out);
+        }
+    }
+}
+
 /// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
 /// project's own.
 ///
@@ -1130,41 +1171,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     for line in changed.because {
         let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
     }
-    let vault = needs_the_vault(changed);
-    if changed.description.is_some()
-        || !changed.requires.is_empty()
-        || !changed.after.is_empty()
-        || !changed.bound_to.is_empty()
-        || !changed.wants.is_empty()
-        || !changed.part_of.is_empty()
-        || vault
-    {
-        out.push_str("[Unit]\n");
-        if let Some(description) = changed.description {
-            let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
-        }
-        if !changed.requires.is_empty() {
-            let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
-        }
-        if !changed.bound_to.is_empty() {
-            let _ = writeln!(out, "BindsTo={}", changed.bound_to.join(" "));
-        }
-        if !changed.part_of.is_empty() {
-            let _ = writeln!(out, "PartOf={}", changed.part_of.join(" "));
-        }
-        if !changed.wants.is_empty() {
-            let _ = writeln!(out, "Wants={}", changed.wants.join(" "));
-        }
-        if !changed.after.is_empty() {
-            let _ = writeln!(out, "After={}", changed.after.join(" "));
-        }
-        // A package's unit given a secret of the vault, or handing it
-        // something to keep: as every unit written here, it waits for the
-        // vault and does not start without it (Q-499).
-        if vault {
-            super::vault_opened(&mut out);
-        }
-    }
+    unit_section(&mut out, changed);
     if changed.slice.is_some()
         || !changed.start.is_empty()
         || !changed.start_before.is_empty()
@@ -1177,6 +1184,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         out.push_str("[Service]\n");
         if let Some(layer) = changed.slice {
             let _ = writeln!(out, "Slice={}", layer.slice());
+            let _ = writeln!(out, "OOMScoreAdjust={}", layer.oom_score_adjust());
         }
         for before in changed.start_before {
             let _ = writeln!(out, "ExecStartPre={}", command(before));
@@ -1993,9 +2001,10 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §2 -- a package's service run as shipped
-    /// is placed in its layer's slice by a drop-in that says that alone,
-    /// and nothing that is no service's name is placed. Technique:
+    /// Requirement: decision 0152 §2 and §5 as amended 2026-12-27 -- a
+    /// package's service run as shipped is placed in its layer's slice, at
+    /// its layer's weight to the kernel's killer, by a drop-in that says
+    /// that alone, and nothing that is no service's name is placed. Technique:
     /// equivalence partitioning -- a service, a unit of another kind, a
     /// name no unit has. Oracle: systemd.resource-control(5), `Slice=` under
     /// `[Service]`, and systemd.unit(5)'s drop-in directories.
@@ -2014,7 +2023,11 @@ mod tests {
             .collect();
         assert_eq!(
             directives,
-            ["[Service]", "Slice=base-network.slice"],
+            [
+                "[Service]",
+                "Slice=base-network.slice",
+                "OOMScoreAdjust=-999"
+            ],
             "{drop_in}"
         );
         for unit in ["nftables.timer", "nft tables.service", "../x.service"] {
