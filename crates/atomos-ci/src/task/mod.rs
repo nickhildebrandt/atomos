@@ -115,6 +115,10 @@
 //!   Database's files the width table is made from, fetched by hand,
 //!   checked against their published SHA-256 and taken in
 //!   ([`crate::unicode`]);
+//! - `cargo xtask tablets <archive>` -- libwacom's release archive,
+//!   fetched by hand, checked against its published SHA-256 and laid in
+//!   the tree, which the drawing tablets' tables are read out of
+//!   ([`crate::tablets`]);
 //! - `cargo xtask schedule [list | run <job> | check <job> [<release>] | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
 //! - `cargo xtask continuous import <results>` and `continuous record
@@ -307,6 +311,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "hardware" => crate::hardware::main(rest, output),
         "release" => crate::release::main(rest, output),
         "unicode" => crate::unicode::main(rest, output),
+        "tablets" => crate::tablets::main(rest, output),
         "features" => crate::features::main(rest, output),
         "flakes" => crate::flakes::main(rest, output),
         "bench" => crate::bench::main(rest, output),
@@ -455,6 +460,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    the Unicode Character Database's files, fetched by hand into\n\
     \x20                    <directory>, checked against their published SHA-256 and taken\n\
     \x20                    in as the tree holds them; the width table written again\n\
+    \x20 tablets <archive>\n\
+    \x20                    libwacom's release archive, fetched by hand, checked against its\n\
+    \x20                    published SHA-256 and laid in the tree, which the drawing\n\
+    \x20                    tablets' tables are read out of\n\
     \x20 schedule [list | run <job> | check <job> [<release>] | install]\n\
     \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
     \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\

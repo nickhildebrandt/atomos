@@ -2451,7 +2451,7 @@ entered by the block that adds it.
 | M22.177 | amended 2026-12-23 | in force | REQ-CONFIG-467, REQ-CONFIG-468, REQ-CONFIG-469 |
 | M22.180 | - | superseded by M22.167 | none: a row of the atomos Desktop, whose requirements are its rulebook's rules, no rule states this row's yet (M0.415) |
 | M22.182 | - | in force | R22.47 |
-| M22.155 | amended 2026-12-22 | in force | REQ-PERIPHERAL-116 |
+| M22.155 | amended 2026-12-28 | in force | REQ-PERIPHERAL-116 |
 | M22.156 | amended 2026-12-22 | in force | none: an integration review whose findings go to the owner |
 | M22.157 | amended 2026-12-23 | in force | REQ-NETLINK-33, REQ-NETLINK-34, REQ-PERM-221, R18.8 |
 | M22.158 | amended 2026-12-22 | in force | none: findings in adopted compositor code (Q-615) |
@@ -2497,6 +2497,7 @@ entered by the block that adds it.
 | M24.1 | - | in force | none: the exit's record and the dated amendments of other records, documents alone |
 | M22.621 | - | in force | REQ-CI-6088, REQ-DIRECTORIES-1, REQ-DIRECTORIES-2, REQ-DIRECTORIES-3, REQ-DIRECTORIES-4, REQ-DIRECTORIES-5, REQ-DIRECTORIES-6, REQ-DIRECTORIES-7 |
 | M22.630 | - | in force | REQ-BUS-152, REQ-DOCS-268, REQ-DOCS-269, REQ-DOCS-270, REQ-IMAGE-356 |
+| M22.705 | - | in force | REQ-COMPOSITOR-12, REQ-COMPOSITOR-13, REQ-COMPOSITOR-14, REQ-COMPOSITOR-15, REQ-COMPOSITOR-16, REQ-COMPOSITOR-17, REQ-COMPOSITOR-18, REQ-COMPOSITOR-19 |
 | M24.66 | - | in force | REQ-BUILD-93, REQ-BUILD-94, REQ-BUILD-96, REQ-BUILD-97, REQ-BUILD-597, REQ-BUILD-598, REQ-BUILD-719, REQ-CRYPTO-28, REQ-CRYPTO-213, REQ-IMAGE-265 |
 | M24.84 | - | in force | REQ-BUILD-719 |
 | M24.96 | - | in force | REQ-BUILD-771 |
