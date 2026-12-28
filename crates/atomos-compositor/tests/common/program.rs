@@ -62,16 +62,24 @@ impl Drop for Killed {
 /// `--headless`, its environment's `variables` set, as [`started_by`]
 /// starts it.
 pub(crate) fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
-    started_by(atomos_testkit::run::command(PROGRAM), arguments, variables)
+    started_by(
+        atomos_testkit::run::command(PROGRAM),
+        Timeout::Start,
+        arguments,
+        variables,
+    )
 }
 
 /// The program `command` runs -- [`PROGRAM`] itself, or a program that
 /// runs it, as memcheck does -- started headless with `arguments` after
 /// `--headless`, in the runtime directory systemd names for it, its
 /// environment's `variables` set: no session's bus but one `--bus` names
-/// among `arguments`, so that no test reaches the machine's.
+/// among `arguments`, so that no test reaches the machine's. It says it
+/// serves `within` its start: [`Timeout::Start`] for the program itself,
+/// `atomos_testkit::retained::WITHIN` under memcheck.
 pub(crate) fn started_by(
     mut command: Command,
+    within: Timeout,
     arguments: &[&OsStr],
     variables: &[(&str, &OsStr)],
 ) -> Started {
@@ -87,9 +95,8 @@ pub(crate) fn started_by(
         .spawn()
         .expect("the program started");
     let mut lines = BufReader::new(child.stderr.take().expect("its lines"));
-    // Mesa may say lines of its own first; memcheck starts the program some
-    // twenty times slower.
-    let deadline = Instant::now() + Timeout::Start.duration();
+    // Mesa may say lines of its own first.
+    let deadline = Instant::now() + within.duration();
     let mut said = String::new();
     let mut before = String::new();
     let opened = serving();
