@@ -285,9 +285,10 @@ pub struct Work {
     /// How many times its default rounds `ATOMOS_FLAKES_ROUNDS` asks the
     /// flakes stage for, rounded up; once at the least.
     pub rounds: u32,
-    /// Whether `ATOMOS_MUTATION_SCOPE` asks for the mutants of every file,
-    /// not the core's or a change's.
-    pub every_file: bool,
+    /// How many units the mutation stage judges at the most, each within
+    /// its own bound ([`crate::mutation::units_at_most`]); one at the
+    /// least.
+    pub units: u32,
 }
 
 impl Default for Work {
@@ -295,7 +296,7 @@ impl Default for Work {
         Self {
             campaign: Duration::ZERO,
             rounds: 1,
-            every_file: false,
+            units: 1,
         }
     }
 }
@@ -316,7 +317,7 @@ impl Work {
         Self {
             campaign: number("ATOMOS_FUZZ_SECONDS").map_or(Duration::ZERO, Duration::from_secs),
             rounds,
-            every_file: variable("ATOMOS_MUTATION_SCOPE").as_deref() == Some("all"),
+            units: 1,
         }
     }
 }
@@ -373,14 +374,20 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
             hours(1).saturating_mul(work.rounds),
             hours(8).saturating_mul(work.rounds),
         ),
-        // The mutants of the core: 4 576 in 1 h 51 at four at a time
-        // (measurement 0062), a night where never measured. Every file's,
-        // 2 079 files to the core's 87: about two days at that pace -- the
-        // router VM's loop took 80 h 33 for them at two at a time -- so
-        // twice that at the least, as every floor, and a week where never
-        // measured: the history of the core's rounds never ends one.
-        Stage::Mutation if work.every_file => Bounds::new(hours(4 * 24), hours(7 * 24)),
-        Stage::Mutation => Bounds::new(hours(1), hours(8)),
+        // The mutants (crate::mutation): of each commit of a block's
+        // change to the core in stage 2, one after another, each of which
+        // its own bound, sized from its mutants, ends at ninety minutes at
+        // most -- two hours a unit with its listing and its copies turned,
+        // as many as the units are; of the whole core in stage 3 -- 4 576
+        // mutants took 1 h 51 at four at a time (measurement 0062), 7 793
+        // now (measurement 0224) -- which its own bound ends at twelve
+        // hours. The stage's deadline is the backstop: past every bound,
+        // never before. Every crate's mutants are the continuous job's, a
+        // part a run, in no stage.
+        Stage::Mutation => Bounds::new(
+            hours(2).saturating_mul(work.units),
+            hours(13).max(hours(2).saturating_mul(work.units)),
+        ),
         // The acceptance tests, machines booted: each holds a deadline of
         // its own, up to a night's eight hours where never measured in the
         // release tier (decision 0144's rule). That ends a hung test by
@@ -753,8 +760,8 @@ mod tests {
     }
 
     // Requirement: decision 0051, "work that grows with what it is asked
-    // to do says by how much": a campaign, rounds or a scope asked raise
-    // the bounds of their stage alone. Technique: partition (each variable
+    // to do says by how much": a campaign, rounds, a scope asked or the
+    // mutation stage's units raise the bounds of their stage alone. Technique: partition (each variable
     // unset, a number, no number; each stage). Oracle: the decision's
     // text, and each variable's documented form.
     #[test]
@@ -775,14 +782,13 @@ mod tests {
         let more = asked(&[
             ("ATOMOS_FUZZ_SECONDS", " 3600\n"),
             ("ATOMOS_FLAKES_ROUNDS", "100"),
-            ("ATOMOS_MUTATION_SCOPE", "all"),
         ]);
         assert_eq!(
             more,
             Work {
                 campaign: Duration::from_hours(1),
                 rounds: 3,
-                every_file: true,
+                units: 1,
             }
         );
         for (name, value) in [
@@ -791,7 +797,6 @@ mod tests {
             ("ATOMOS_FLAKES_ROUNDS", "1.5"),
             ("ATOMOS_FLAKES_ROUNDS", "0"),
             ("ATOMOS_FLAKES_ROUNDS", "42"),
-            ("ATOMOS_MUTATION_SCOPE", "core"),
         ] {
             assert_eq!(asked(&[(name, value)]), Work::default(), "{name}={value}");
         }
@@ -802,14 +807,12 @@ mod tests {
         );
         let plain = Work::default();
         let hour = Duration::from_hours(1);
-        let day = Duration::from_hours(24);
         // Every bound of the stage asked for more is raised, its floor
         // too: a floor left at the default's lets the default's history
         // end the larger run.
         for (stage, floor, unmeasured) in [
             (Stage::Fuzz, Duration::from_mins(30) + hour, hour * 2),
             (Stage::Flakes, hour * 3, hour * 8 * 3),
-            (Stage::Mutation, day * 4, day * 7),
         ] {
             assert_eq!(
                 bounds_of(stage, &more),
@@ -818,42 +821,31 @@ mod tests {
             );
         }
         for stage in Stage::ALL {
-            if ![Stage::Fuzz, Stage::Flakes, Stage::Mutation].contains(&stage) {
+            if ![Stage::Fuzz, Stage::Flakes].contains(&stage) {
                 assert_eq!(bounds_of(stage, &more), bounds_of(stage, &plain), "{stage}");
             }
         }
-        // Work past what a duration holds saturates, never overflows.
+        // The mutation stage's units, each within its own bound: two hours
+        // a unit, as many as there are, thirteen at the least unmeasured.
+        for (units, floor, unmeasured) in [(1, 2, 13), (4, 8, 13), (10, 20, 20)] {
+            assert_eq!(
+                bounds_of(Stage::Mutation, &Work { units, ..plain }),
+                Bounds::new(hour * floor, hour * unmeasured),
+                "{units}"
+            );
+        }
+        // Work past what a duration holds saturates, never overflows; the
+        // most units there can be, two hours each, a duration holds.
         let most = Work {
             campaign: Duration::MAX,
             rounds: u32::MAX,
-            every_file: true,
+            units: u32::MAX,
         };
         assert!(bounds_of(Stage::Flakes, &most).unmeasured >= Duration::from_hours(8));
         assert_eq!(bounds_of(Stage::Fuzz, &most).unmeasured, Duration::MAX);
-    }
-
-    // Requirement: decision 0051, the history of the default never ends a
-    // larger run asked for. Technique: scenario from the review of the
-    // block: five rounds of the core's mutants as measurement 0062 timed
-    // them, then the mutants of every file asked, which take about two
-    // days. Oracle: that estimate, twice over (measurement 0194's floor).
-    #[test]
-    fn the_core_s_rounds_never_end_a_round_of_every_file() {
-        let core: Vec<Row> = (0..5).map(|_| run(6_660.0, "ok", "mutation")).collect();
-        let every_file = Work {
-            every_file: true,
-            ..Work::default()
-        };
         assert_eq!(
-            of_job(Stage::Mutation, "feature", &core, &Work::default()).within,
-            seconds(19_980)
-        );
-        assert_eq!(
-            of_job(Stage::Mutation, "feature", &core, &every_file),
-            Deadline {
-                within: Duration::from_hours(24) * 4,
-                basis: Basis::Floor,
-            }
+            bounds_of(Stage::Mutation, &most).floor,
+            Duration::from_secs(7_200 * u64::from(u32::MAX))
         );
     }
 

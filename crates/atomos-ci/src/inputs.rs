@@ -92,41 +92,11 @@ pub const INPUTS: &[Input] = &[
         effect: "how many seconds the fuzz stage's campaign runs each target (default: 120)",
     },
     Input {
-        name: "ATOMOS_MUTATION_AGAIN",
-        reason: "the tests written for the mutants that survived the last run",
-        effect: "the mutation stage tries only what its last run did not catch",
-    },
-    Input {
-        name: "ATOMOS_MUTATION_BASE",
-        reason: "a release other than the last one",
-        effect: "the commit the mutation stage takes the changed files from (default: main)",
-    },
-    Input {
-        name: "ATOMOS_MUTATION_JOBS",
-        reason: "a machine of more cores, or fewer",
-        effect: "how many mutants are built and tested at once (default: 4)",
-    },
-    Input {
-        name: "ATOMOS_MUTATION_MEMORY",
-        reason: "a machine of more memory, or less",
-        effect: "the memory the mutation stage's builds may hold together (default: 24G)",
-    },
-    Input {
-        name: "ATOMOS_MUTATION_SCOPE",
-        reason: "a machine given to mutation testing, which no tier runs",
-        effect: "the files whose mutants are tried: core, or all of them (default: the changed \
-                 files')",
-    },
-    Input {
-        name: "ATOMOS_MUTATION_SHARD",
-        reason: "a run that tries a share of the mutants other than the day's",
-        effect: "which share of the mutants the mutation stage tries (default: the day of the \
-                 week's)",
-    },
-    Input {
-        name: "ATOMOS_MUTATION_SHARDS",
-        reason: "a machine that tries every mutant over several runs",
-        effect: "how many shares the mutants are tried in (default: 1)",
+        name: "ATOMOS_MUTATION_RECORD",
+        reason: "a gate, which keeps the record where no commit reaches",
+        effect: "the gate's record of the mutation stage's verdicts, which the stage takes a \
+                 unit as judged from where it holds the unit's key, and writes each verdict \
+                 that caught every mutant to (default: none, every unit run)",
     },
     Input {
         name: "ATOMOS_PACKAGE_WORK",

@@ -25,7 +25,7 @@
 //! So [`directory`] lies in the system's temporary directory -- `TMPDIR`,
 //! or `/tmp` -- which is the machine's and not the checkout's. The mutation
 //! stage, whose copies of the workspace are in it, makes it a short one of
-//! its own under `/var/tmp` (`ci/run-all.sh`, `stage_mutation`).
+//! its own under `/var/tmp` (`atomos_ci::mutation`, its `Work`).
 //! The directory is `atomos-<topic>-XXXXXX`, its last six characters random,
 //! made exclusively and of mode 0700 -- its owner's alone, as the XDG Base
 //! Directory Specification asks of a directory for sockets -- and removed

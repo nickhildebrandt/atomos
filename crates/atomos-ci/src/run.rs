@@ -569,7 +569,10 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
             .arg(crate::task::JOB)
             .arg(job.id())
             .args(own.handed())
-            .env(crate::inputs::SKIPS, &slot.skips),
+            .env(crate::inputs::SKIPS, &slot.skips)
+            // The cores the allotment granted it, which the mutation job
+            // runs its mutants on (decision 0144).
+            .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
     };
     setting
         .environment

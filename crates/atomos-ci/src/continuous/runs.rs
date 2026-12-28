@@ -8,7 +8,11 @@
 //! - `<shard>-<revision>-<time>`: the part numbered `<shard>`, two digits,
 //!   of every mutant of the workspace at `<revision>`;
 //! - `diff-<from>-<to>-<time>`: the mutants of the lines `develop` changed
-//!   from `<from>` to `<to>`.
+//!   from `<from>` to `<to>`;
+//! - `<crate>.<part>of<parts>-<revision>-<time>`: a part of one crate's
+//!   mutants, as the continuous job runs them ([`super::mutate`]) -- the
+//!   crate's name holds `-` and never `.`, so the name is read from its
+//!   end.
 //!
 //! A revision is a commit's name, abbreviated -- seven to forty hexadecimal
 //! digits -- and the time the run began, UTC, `YYYYMMDDTHHMM`.
@@ -36,6 +40,15 @@ pub enum Tried {
         /// Where it ended: the revision the run tested.
         to: String,
     },
+    /// A part of one crate's mutants.
+    Part {
+        /// The crate.
+        package: String,
+        /// The part.
+        part: crate::mutation::Part,
+        /// The revision.
+        revision: String,
+    },
 }
 
 /// A run's directory, its name read.
@@ -52,7 +65,7 @@ impl Name {
     #[must_use]
     pub fn revision(&self) -> &str {
         match &self.tried {
-            Tried::Shard { revision, .. } => revision,
+            Tried::Shard { revision, .. } | Tried::Part { revision, .. } => revision,
             Tried::Changed { to, .. } => to,
         }
     }
@@ -63,6 +76,7 @@ impl Name {
         match &self.tried {
             Tried::Shard { index, .. } => format!("shard {index}"),
             Tried::Changed { from, to } => format!("the code changed from {from} to {to}"),
+            Tried::Part { package, part, .. } => format!("{package} part {part}"),
         }
     }
 }
@@ -71,8 +85,14 @@ impl Name {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misread {
     /// Neither form's parts.
-    #[error("{0:?} is neither <shard>-<revision>-<time> nor diff-<from>-<to>-<time>")]
+    #[error(
+        "{0:?} is none of <shard>-<revision>-<time>, diff-<from>-<to>-<time> and <crate>.<part>of<parts>-<revision>-<time>"
+    )]
     Form(String),
+    /// A crate's part that is not `<crate>.<part>of<parts>`, the part
+    /// below the parts.
+    #[error("{0:?} names its crate's part otherwise than as <crate>.<part>of<parts>")]
+    Part(String),
     /// A shard that is not two digits.
     #[error("{0:?} names its shard otherwise than by two digits")]
     Shard(String),
@@ -90,8 +110,39 @@ pub enum Misread {
 ///
 /// A name of neither form, or a part of it out of its form.
 pub fn read(name: &str) -> Result<Name, Misread> {
-    let parts: Vec<&str> = name.split('-').collect();
     let misread = |make: fn(String) -> Misread| make(name.to_owned());
+    // A crate's part: its name holds `-`, so read from the end.
+    if let Some((rest, time)) = name.rsplit_once('-')
+        && let Some((crate_part, revision)) = rest.rsplit_once('-')
+        && let Some((package, part)) = crate_part.split_once('.')
+    {
+        let part = part
+            .split_once("of")
+            .and_then(|(index, count)| {
+                let digits =
+                    |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+                (digits(index) && digits(count)).then_some(())?;
+                Some(crate::mutation::Part {
+                    index: index.parse().ok()?,
+                    count: count.parse().ok()?,
+                })
+            })
+            .filter(|part| part.index < part.count)
+            .filter(|_| super::is_name(package) && !package.contains('.'))
+            .ok_or_else(|| misread(Misread::Part))?;
+        if !is_revision(revision) {
+            return Err(misread(Misread::Revision));
+        }
+        return Ok(Name {
+            tried: Tried::Part {
+                package: package.to_owned(),
+                part,
+                revision: revision.to_owned(),
+            },
+            began: began(name, time)?,
+        });
+    }
+    let parts: Vec<&str> = name.split('-').collect();
     let (tried, time) = match parts.as_slice() {
         ["diff", from, to, time] => {
             if !is_revision(from) || !is_revision(to) {
@@ -123,12 +174,19 @@ pub fn read(name: &str) -> Result<Name, Misread> {
         }
         _ => return Err(misread(Misread::Form)),
     };
-    let began = (time.len() == 13)
+    Ok(Name {
+        tried,
+        began: began(name, time)?,
+    })
+}
+
+/// When the run named `name` began, its `time` read: `YYYYMMDDTHHMM`, UTC.
+fn began(name: &str, time: &str) -> Result<Timestamp, Misread> {
+    (time.len() == 13)
         .then(|| DateTime::strptime("%Y%m%dT%H%M", time).ok())
         .flatten()
         .and_then(|civil| Offset::UTC.to_timestamp(civil).ok())
-        .ok_or_else(|| misread(Misread::Time))?;
-    Ok(Name { tried, began })
+        .ok_or_else(|| Misread::Time(name.to_owned()))
 }
 
 #[cfg(test)]
@@ -192,6 +250,46 @@ mod tests {
         assert!(matches!(
             refused(&format!("07-{}-20261210T2206", "a".repeat(41))),
             Misread::Revision(_)
+        ));
+    }
+
+    /// Verifies: REQ-CI-328. Technique: equivalence partitioning of a
+    /// crate's part's names -- a crate with `-` in its name, the part's
+    /// boundaries (the last part, the part past the last), digits and no
+    /// digits, a crate's name out of form. Oracle: the module's third form,
+    /// read from its end.
+    #[test]
+    fn a_crate_s_part_is_read_from_the_name_s_end() {
+        let part = read("atomos-vault.2of3-0442d3ba-20261223T0730").expect("a part's");
+        assert_eq!(
+            part.tried,
+            Tried::Part {
+                package: "atomos-vault".to_owned(),
+                part: crate::mutation::Part { index: 2, count: 3 },
+                revision: "0442d3ba".to_owned()
+            }
+        );
+        assert_eq!(part.revision(), "0442d3ba");
+        assert_eq!(part.said(), "atomos-vault part 2/3");
+        assert_eq!(part.began.to_string(), "2026-12-23T07:30:00Z");
+        let refused = |name: &str| read(name).expect_err(name);
+        for name in [
+            "atomos-vault.3of3-0442d3ba-20261223T0730",
+            "atomos-vault.xof3-0442d3ba-20261223T0730",
+            "atomos-vault.1of-0442d3ba-20261223T0730",
+            "atomos-vault.1to3-0442d3ba-20261223T0730",
+            "Atomos.0of1-0442d3ba-20261223T0730",
+            "a.b.0of1-0442d3ba-20261223T0730",
+        ] {
+            assert!(matches!(refused(name), Misread::Part(_)), "{name}");
+        }
+        assert!(matches!(
+            refused("atomos-vault.0of1-0442-20261223T0730"),
+            Misread::Revision(_)
+        ));
+        assert!(matches!(
+            refused("atomos-vault.0of1-0442d3ba-2026122"),
+            Misread::Time(_)
         ));
     }
 }

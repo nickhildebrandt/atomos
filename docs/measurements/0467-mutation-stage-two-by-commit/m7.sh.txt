@@ -1,0 +1,53 @@
+set -u
+S=/srv/work/slots/$(id -un)/me2m7
+B=2290c94b4fa3e129419f980014962b0cb801a17e
+T=0161b42ad31c538e9ac2a05b67fc735499dbc3f2
+K=aaecc4077ab05d8f32b0109f5c397922e532ebc2
+KP=9faaee5eebf8da1a422a3e20f646ac274e382988
+stamp() { echo "MEASURE $(date -u '+%F %T') UTC $*"; }
+loads() { stamp "load $(cut -d' ' -f1-3 /proc/loadavg); memory available $(awk '/MemAvailable/ { print int($2 / 1048576) " GiB" }' /proc/meminfo)"; }
+stamp "host cores $(nproc) memory $(awk '/MemTotal/ { print int($2 / 1048576) " GiB" }' /proc/meminfo)"
+loads
+rm -rf -- "$S" "/srv/work/slots/$(id -un)/me2m4" "/srv/work/slots/$(id -un)/me2m5" "/srv/work/slots/$(id -un)/me2m6"
+mkdir -p "$S" || exit 1
+cargo build --locked --quiet --profile tooling -p atomos-xtask || { stamp "the new driver did not build"; exit 1; }
+cp -- "$CARGO_TARGET_DIR/tooling/atomos-xtask" "$S/new-driver" || exit 1
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+git clone --quiet --shared --no-checkout "$common" "$S/line" || exit 1
+cd "$S/line" || exit 1
+export CARGO_TARGET_DIR=$S/line/target
+measure() {
+    label=$1
+    within=$2
+    shift 2
+    loads
+    stamp "$label start"
+    start=$(date +%s)
+    timeout "$within" "$@" > "$S/$label.log" 2>&1
+    code=$?
+    end=$(date +%s)
+    stamp "$label exit=$code seconds=$((end - start))"
+    loads
+    echo "LOG-BEGIN $label"
+    grep -v -E '^\s*(Compiling|Checking|Downloaded|Downloading|Fresh|Blocking|Updating|Locking|Adding)\b' "$S/$label.log"
+    echo "LOG-END $label"
+}
+# Every crate the lock files of the commits $1..$2 name, fetched while the
+# network may be reached: a job reads the registry offline, and the VM filled
+# it for the worktree's own lock files alone.
+fetched() {
+    for commit in $(git rev-list --reverse "$1..$2"); do
+        git checkout -q --force --detach "$commit"
+        cargo fetch --locked -q || stamp "cargo fetch failed at $commit"
+    done
+}
+# The block
+# aaecc4077ab against its parent, the driver after and before, on one VM.
+fetched "$KP" "$K"
+git checkout -q --force --detach "$K"
+: > "$S/block.record"
+measure block-after 4200 env ATOMOS_AFFECTED_BASE=$KP ATOMOS_MUTATION_RECORD=$S/block.record "$S/new-driver" ci mutation
+stamp "block record: $(wc -l < "$S/block.record") verdict(s)"
+measure block-before 4200 env ATOMOS_AFFECTED_BASE=$KP cargo xtask ci mutation
+stamp "done; disk $(df -h --output=used,avail "$S" | tail -1)"
+cd / && rm -rf -- "$S"

@@ -18,6 +18,8 @@ mod deps_fixture;
 mod judging;
 #[path = "ci/listing.rs"]
 mod listing;
+#[path = "ci/mutation.rs"]
+mod mutation;
 
 use std::fmt::Write as _;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -934,6 +936,25 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
             .any(|line| line.contains("lint/rules") && line.contains(" of the processor")),
         "{all}"
     );
+    // A table of the resolved features other than what Cargo resolves
+    // fails the deps stage's job that holds it.
+    std::fs::write(
+        fixture
+            .root()
+            .join("crates/atomos-epoch/data/resolved-features.tsv"),
+        "x\n",
+    )
+    .expect("written");
+    fixture.git(&["add", "."]);
+    let said = fixture.xtask(
+        &["ci", "deps"],
+        &[("PATH", path.as_str()), ("CARGO_HOME", cargo_home.as_str())],
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains("the pipeline failed at deps/features"),
+        "{said:?}"
+    );
 }
 
 /// Verifies: stage 1's bound fails a whole run of the commit tier above it
@@ -1606,6 +1627,28 @@ fn the_plan_is_said_and_nothing_started() {
         "nothing ran"
     );
     assert_eq!(fixture.kept(), []);
+}
+
+/// Verifies: REQ-CI-6108. Technique: partition of the run asked for --
+/// one the machine can plan, one it cannot. Oracle: the requirement --
+/// the seconds the planned jobs' deadlines add up to, a whole number, and
+/// nothing started; a plan that cannot be made is the command's failure.
+#[test]
+fn a_run_s_bound_is_said_and_nothing_started() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(
+        &["ci", "--bound", "--tier", "feature"],
+        &[("ATOMOS_CI_CORES", "8")],
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let seconds: u64 = said.output.trim_end().parse().expect("a number of seconds");
+    assert!(seconds > 0 && said.output.ends_with('\n'), "{said:?}");
+    assert!(
+        !fixture.directory.path().join("target/ci").exists(),
+        "nothing ran"
+    );
+    let said = fixture.xtask(&["ci", "--bound"], &[("ATOMOS_CI_CORES", "x")]);
+    assert_eq!(said.code, Some(1), "{said:?}");
 }
 
 #[test]

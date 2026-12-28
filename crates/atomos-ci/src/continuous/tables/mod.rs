@@ -16,6 +16,9 @@
 //! - [`jobs`], `ci/continuous-jobs.tsv`: each job's last good run and its
 //!   newest, so that a reader of the tables can say a job that stopped
 //!   working, not merely one that found nothing;
+//! - [`scores`], `ci/mutation-scores.tsv`: each crate's mutation score
+//!   from its newest complete pass, which only ever rises -- a fall is a
+//!   find;
 //! - [`regressions`], `ci/fuzz-regressions.tsv`: each input whose
 //!   regression is a unit test, and that test -- the one of the four a
 //!   person writes; [`super::import`] writes the other three alone.
@@ -29,6 +32,7 @@
 pub mod crashes;
 pub mod jobs;
 pub mod regressions;
+pub mod scores;
 pub mod survivors;
 
 use std::fmt;
@@ -123,7 +127,7 @@ fn day(text: &str, line: usize) -> Result<Date, Misread> {
 }
 
 /// A time as the tables write it, a [`Second`].
-fn time(text: &str, line: usize) -> Result<Second, Misread> {
+pub(crate) fn time(text: &str, line: usize) -> Result<Second, Misread> {
     Second::read(text).ok_or_else(|| Misread {
         line,
         why: format!("{text:?} is no time written YYYY-MM-DDTHH:MM:SSZ, a whole second of UTC"),

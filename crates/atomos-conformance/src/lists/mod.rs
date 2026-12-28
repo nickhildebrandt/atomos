@@ -116,12 +116,14 @@ const OPEN: &[&str] = &[
 /// its own; its figures only fall per crate all the same (the coordinator,
 /// 2026-12-22, archreview-r12 §4). 02-serverfinds' import of the router's
 /// runs writes three, `cargo xtask parts times` the effect
-/// stage's times (roadmap M0.306).
+/// stage's times (roadmap M0.306); the crates' mutation scores are written
+/// by the same import as the first three (M0.220).
 const WRITTEN: &[(&str, &str)] = &[
     ("ci/continuous-jobs.tsv", "cargo xtask continuous import"),
     ("ci/effect-times.tsv", "cargo xtask parts times"),
     ("ci/fuzz-crashes.tsv", "cargo xtask continuous import"),
     ("ci/mutants-survived.tsv", "cargo xtask continuous import"),
+    ("ci/mutation-scores.tsv", "cargo xtask continuous import"),
 ];
 
 /// The rule over the lists' rows.

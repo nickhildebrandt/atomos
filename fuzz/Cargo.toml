@@ -91,8 +91,9 @@ atomos-cbor = { path = "../crates/atomos-cbor" }
 # its lane read (`read_release_statements`, decision 0115), what the
 # deps stage reads (`read_deps_inputs`), the router's continuous
 # testing's results and the tables its finds are returned in
-# (`read_mutation_results`, `read_continuous_tables`), the bench's
-# timelines (`read_bench_timeline`), and a test job's log read for its
+# (`read_mutation_results`, `read_continuous_tables`), what the mutation
+# stage reads to take a unit's verdict from the gate's record (`read_mutation_record`),
+# the bench's timelines (`read_bench_timeline`), and a test job's log read for its
 # tests (`read_ci_test_log`, decision 0259 §9).
 atomos-ci = { path = "../crates/atomos-ci" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
@@ -1891,6 +1892,10 @@ path = "targets/read_tool_list.rs"
 [[bin]]
 name = "read_mutation_results"
 path = "targets/read_mutation_results.rs"
+
+[[bin]]
+name = "read_mutation_record"
+path = "targets/read_mutation_record.rs"
 
 [[bin]]
 name = "read_continuous_tables"

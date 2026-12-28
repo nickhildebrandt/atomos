@@ -1,0 +1,8 @@
+2diff --git crates/a/src/x.rs crates/a/src/x.rs
+index 1111111..2222222 100644
+--- crates/a/src/x.rs
++++ crates/a/src/x.rs
+@@ -3 +3,2 @@ fn one() {
+-    1
++    2
++    3

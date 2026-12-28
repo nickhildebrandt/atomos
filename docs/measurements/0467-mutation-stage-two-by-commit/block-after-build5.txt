@@ -1,0 +1,96 @@
+vm: atomos-build5 (load/core 3.98, promised/core 5.25, warm)
+vm: installing bindgen-cli 0.73.2 as <account> into ~/.cargo/atomos-pins/bindgen-cli-0.73.2 on atomos-build5
+     Ignored package `bindgen-cli v0.73.2` is already installed, use --force to override
+warning: be sure to add `~/.cargo/atomos-pins/bindgen-cli-0.73.2/bin` to your PATH to be able to run the installed binaries
+vm: develop lists no package netsniff-ng tcpdump tshark nghttp2-client; this run did not set it up on atomos-build5 and does not know whether it is there (dpkg -s on the host says); if it is missing, it is the coordinator's to install
+host-packages: atomos-build5 has all 97 package(s) considered of /srv/work/slots/<slot>/cache/atomos-host-packages/tmp.B8GSo4fLmM/ci/tools.tsv
+vm: the Git objects for atomos-build5: still copying after 120 s: 20 MB sent, 171 kB/s; what is left is being counted
+vm: the Git objects for atomos-build5: still copying after 240 s: 65 MB sent, 372 kB/s; about 1 MB left
+vm: the Git objects for atomos-build5: ended after 243 s, 65 MB sent
+vm: load per core at the start: 3.80 of 64 cores; the run's memory bound: 256735715328 (atomos-mutationeverywhere2-run-20261227T223209-3123811.slice)
+vm: the crate registry holds what the lock files name (fetched 2026-12-27 19:30:19)
+MEASURE 2026-12-27 21:38:47 UTC host cores 64 memory 251 GiB
+MEASURE 2026-12-27 21:38:47 UTC load 115.15 171.26 182.26; memory available 214 GiB
+MEASURE 2026-12-27 21:40:20 UTC load 263.38 205.76 193.44; memory available 207 GiB
+MEASURE 2026-12-27 21:40:20 UTC block-after start
+MEASURE 2026-12-27 22:40:03 UTC block-after exit=1 seconds=3583
+MEASURE 2026-12-27 22:40:03 UTC load 276.42 336.79 332.43; memory available 225 GiB
+LOG-BEGIN block-after
+The stages named · 1 step
+note: the caller's variables, as the jobs take them:
+note: ATOMOS_AFFECTED_BASE=9faaee5eebf8da1a422a3e20f646ac274e382988  the commit the commit and feature tiers compare with, which sets the crates they take as affected (default: where the branch parted from develop)
+note: set for a block judged for its own change, from the base its gate names
+note: ATOMOS_MUTATION_RECORD=/srv/work/slots/<slot>/me2m5/block.record  the gate's record of the mutation stage's verdicts, which the stage takes a unit as judged from where it holds the unit's key, and writes each verdict that caught every mutant to (default: none, every unit run)
+note: set for a gate, which keeps the record where no commit reaches
+        aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: 8 copies of the checkout, each its shard, within 58 min
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 23 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+ok       Unmutated baseline in 287s build + 458s test
+ INFO Auto-set test timeout to 2294s
+ok       Unmutated baseline in 286s build + 460s test
+ INFO Auto-set test timeout to 2304s
+ok       Unmutated baseline in 298s build + 450s test
+ INFO Auto-set test timeout to 2253s
+ok       Unmutated baseline in 305s build + 445s test
+ INFO Auto-set test timeout to 2229s
+ok       Unmutated baseline in 296s build + 457s test
+ INFO Auto-set test timeout to 2287s
+ok       Unmutated baseline in 306s build + 448s test
+ INFO Auto-set test timeout to 2245s
+ok       Unmutated baseline in 321s build + 440s test
+ INFO Auto-set test timeout to 2202s
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Test
+Error: interrupted
+   [1/1] mutation/mutants                                                   failed after 59 min 41 s
+  FAIL  cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: its change of the core
+error: 1 of the 1 commit(s) that changed the core failed: cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: its change of the core
+┌─ The stages named ───────────────────────────────────────────────────────────────────────────────┐
+│ mutation/mutants  failed: it ended      59 min 41 s  393 min 12 s of the processor               │
+│                   with status 1: 1 of                                                            │
+│                   the 1 commit(s) that                                                           │
+│                   changed the core                                                               │
+│                   failed:                                                                        │
+│                   cargo-mutants did                                                              │
+│                   not come to a                                                                  │
+│                   result:                                                                        │
+│                   cargo-mutants ran                                                              │
+│                   past 3480 s and was                                                            │
+│                   ended: aaecc4077ab                                                             │
+│                   feat(modules): one                                                             │
+│                   manifest a program,                                                            │
+│                   and it                                                                         │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: the run itself took 3581.7 s of the clock, and its jobs spent 23592.5 s of the processor together: a time measured around the run counts what was done before and after it too
+error: the pipeline failed at mutation/mutants: it ended with status 1: 1 of the 1 commit(s) that changed the core failed: cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: aaecc4077ab feat(modules): one manifest a program, and it; its log is above, and in /srv/work/slots/<slot>/me2m5/line/target/ci/1798407620-3775858; rerun it alone with: cargo xtask ci mutation
+LOG-END block-after
+MEASURE 2026-12-27 22:40:03 UTC block record: 0 verdict(s)
+MEASURE 2026-12-27 22:40:03 UTC load 276.42 336.79 332.43; memory available 225 GiB
+MEASURE 2026-12-27 22:40:03 UTC block-again start
