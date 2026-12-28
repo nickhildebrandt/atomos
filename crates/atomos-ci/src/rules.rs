@@ -700,7 +700,7 @@ mod tests {
 
     /// The table of budgets, its head alone.
     const BUDGETS: &str = "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-                           instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n";
+                           instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\t[inputs:]\twhy\n";
 
     /// The roadmap, its row M0.8 planned.
     const ROADMAP: &str = "| M0.8 | planned | 1 | 0 | x |\n";

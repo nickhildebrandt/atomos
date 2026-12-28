@@ -2287,6 +2287,8 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         // The absolute budgets, on the machine the stage waits to be quiet,
         // their record kept in the run's history.
         Work::Budgets => crate::budgets::run(root, log, within),
+        // The counted scenarios, against the base the run was given.
+        Work::Counts => crate::counts::run(root, log, within),
         // The candidate the snapshot found as the run finds it records, and
         // the tier run under it by this program.
         Work::Candidate => crate::candidate::run(
