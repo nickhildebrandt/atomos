@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use anyhow::Error;
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::said::{Act, Reply};
 
 use super::plan::Failover;
 use super::qemu::Asked;
@@ -198,8 +199,15 @@ fn gone_by(
 /// `way`): the way out where the world answered by it, and the way, a tab
 /// and why where it did not. None where the line says nothing of it.
 fn way(line: &str, world: Ipv4Addr) -> Option<String> {
-    let (_, after) = line.split_once(&format!("TESTD way {world} "))?;
-    Some(after.trim_end().to_owned())
+    let reply = Reply::read(line).filter(|reply| reply.act == Act::Way)?;
+    let by = reply
+        .subject
+        .strip_prefix(&world.to_string())?
+        .strip_prefix(' ')?;
+    Some(match reply.why {
+        Some(why) => format!("{by}\t{why}"),
+        None => by.to_owned(),
+    })
 }
 
 #[cfg(test)]
@@ -372,10 +380,15 @@ mod tests {
     fn a_way_is_read_of_the_world_it_names_and_nothing_else() {
         let world = Ipv4Addr::new(9, 9, 9, 9);
         assert_eq!(
-            super::way("TESTD way 9.9.9.9 lte\r\n", world),
+            super::way("TESTD way 9.9.9.9 lte\r", world),
             Some("lte".to_owned())
         );
+        assert_eq!(
+            super::way("TESTD way 9.9.9.9 fibre\t9.9.9.9:53 did not answer", world),
+            Some("fibre\t9.9.9.9:53 did not answer".to_owned())
+        );
         assert_eq!(super::way("TESTD way 9.9.9.99 lte", world), None);
+        assert_eq!(super::way("TESTD broke 9.9.9.9 lte", world), None);
     }
 
     #[test]
