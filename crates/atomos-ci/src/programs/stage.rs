@@ -51,6 +51,7 @@
 use std::ffi::OsString;
 use std::process::ExitCode;
 
+use atomos_output::Output;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{
     Pid, Signal, WaitId, WaitIdOptions, note_signals, set_child_subreaper,
@@ -117,11 +118,11 @@ pub enum Unstarted {
 /// <program> [<argument>...]`: the program started as the module says, and
 /// waited for; the stage's status, the program's but where it left a
 /// process running ([`LEFT_RUNNING`]). Says why on its standard output -- the
-/// program's log -- and ends with [`NOT_STARTED`] where the program is not
-/// started.
-pub fn enter(arguments: &[String]) -> ExitCode {
+/// program's log -- through `output`, and ends with [`NOT_STARTED`] where
+/// the program is not started.
+pub fn enter(arguments: &[String], output: &Output) -> ExitCode {
     let Some(entered) = network::entered(arguments) else {
-        atomos_output::Output::new(false).error(
+        output.error(
             "programs enter takes <runner> own|machine <low>-<high>|- -- <program> [<argument>...]",
         );
         return ExitCode::from(crate::task::USAGE);
@@ -129,7 +130,7 @@ pub fn enter(arguments: &[String]) -> ExitCode {
     let mut child = match started(&entered) {
         Ok(child) => child,
         Err(error) => {
-            atomos_output::answer(&format!(
+            output.answer(&format!(
                 "the program could not be started {}: {}\n",
                 network::said(entered.network),
                 atomos_error::said(&error)
@@ -143,16 +144,16 @@ pub fn enter(arguments: &[String]) -> ExitCode {
             // What is left of it is ended with the rest of what it left,
             // and said by its runner as failed.
             let _ = child.kill();
-            let _ = orphans::ended(&mut said_left);
-            atomos_output::answer(&format!(
+            let _ = orphans::ended(&mut |name| said_left(output, name));
+            output.answer(&format!(
                 "the stage could not wait for the program's end: {}\n",
                 atomos_error::said(&error)
             ));
             return ExitCode::from(super::FAILED);
         }
     };
-    let left = orphans::ended(&mut said_left);
-    ExitCode::from(status(exit, &left))
+    let left = orphans::ended(&mut |name| said_left(output, name));
+    ExitCode::from(status(exit, &left, output))
 }
 
 /// The program `entered` names started beneath this process, as the
@@ -204,9 +205,9 @@ fn waited(child: &mut std::process::Child) -> Result<Exit, std::io::Error> {
 }
 
 /// A process the program left running, said on its log as it is found
-/// ([`orphans::ended`]).
-fn said_left(name: &str) {
-    atomos_output::answer(&format!(
+/// ([`orphans::ended`]), through `output`.
+fn said_left(output: &Output, name: &str) {
+    output.answer(&format!(
         "the program left a process running as it ended, ended now: {name}\n"
     ));
 }
@@ -216,10 +217,10 @@ fn said_left(name: &str) {
 /// each): the program's own -- 128 and the signal's number where one ended
 /// it, as a shell says it, and said --, and [`LEFT_RUNNING`] where it passed
 /// and left a process running, or what it left could not be waited for,
-/// which is said.
-fn status(exit: Exit, left: &Result<usize, Errno>) -> u8 {
+/// which is said, through `output`.
+fn status(exit: Exit, left: &Result<usize, Errno>, output: &Output) -> u8 {
     if let Exit::Signal(signal) = exit {
-        atomos_output::answer(&format!(
+        output.answer(&format!(
             "the program was ended by {}\n",
             Signal::from_raw(signal)
         ));
@@ -227,7 +228,7 @@ fn status(exit: Exit, left: &Result<usize, Errno>) -> u8 {
     let failed = match left {
         Ok(count) => *count > 0,
         Err(errno) => {
-            atomos_output::answer(&format!(
+            output.answer(&format!(
                 "what the program left could not be waited for: {}\n",
                 atomos_error::said(errno)
             ));
@@ -262,16 +263,17 @@ fn bind_to(parent: u32, role: &'static str) -> Result<(), Unstarted> {
 /// `cargo xtask programs bond <stage> -- <program> [<argument>...]`: this
 /// process bound to its stage, whose ID is `<stage>`, and turned into the
 /// program, with the environment it was handed. Says why on its standard
-/// output and ends with [`NOT_STARTED`] where it does not.
-pub fn bond(arguments: &[String]) -> ExitCode {
+/// output, through `output`, and ends with [`NOT_STARTED`] where it does
+/// not.
+pub fn bond(arguments: &[String], output: &Output) -> ExitCode {
     let [stage, separator, program, handed @ ..] = arguments else {
-        return misused();
+        return misused(output);
     };
     let Ok(stage) = stage.parse::<u32>() else {
-        return misused();
+        return misused(output);
     };
     if separator != "--" {
-        return misused();
+        return misused(output);
     }
     let error = match bind_to(stage, "stage") {
         Ok(()) => Unstarted::Exec(
@@ -282,17 +284,16 @@ pub fn bond(arguments: &[String]) -> ExitCode {
         ),
         Err(error) => error,
     };
-    atomos_output::answer(&format!(
+    output.answer(&format!(
         "the program could not be started: {}\n",
         atomos_error::said(&error)
     ));
     ExitCode::from(NOT_STARTED)
 }
 
-/// The bond's usage said, and the status of a misuse.
-fn misused() -> ExitCode {
-    atomos_output::Output::new(false)
-        .error("programs bond takes <stage> -- <program> [<argument>...]");
+/// The bond's usage said through `output`, and the status of a misuse.
+fn misused(output: &Output) -> ExitCode {
+    output.error("programs bond takes <stage> -- <program> [<argument>...]");
     ExitCode::from(crate::task::USAGE)
 }
 
@@ -311,6 +312,7 @@ mod tests {
         let nothing = Ok(0);
         let something = Ok(1);
         let unwaited = Err(Errno::INTR);
+        let (output, kept) = atomos_output::Output::kept(false);
         for (exit, left, expected) in [
             (Exit::Code(0), &nothing, 0),
             (Exit::Code(101), &nothing, 101),
@@ -321,7 +323,16 @@ mod tests {
             (Exit::Code(0), &unwaited, LEFT_RUNNING),
             (Exit::Code(300), &nothing, u8::MAX),
         ] {
-            assert_eq!(status(exit, left), expected, "{exit:?} {left:?}");
+            assert_eq!(status(exit, left, &output), expected, "{exit:?} {left:?}");
         }
+        // Each said on the program's log: the signals that ended it, and
+        // what it left that could not be waited for.
+        assert_eq!(
+            kept.answered(),
+            "the program was ended by signal 6\n\
+             the program was ended by SIGKILL\n\
+             what the program left could not be waited for: Interrupted system call (os \
+             error 4)\n"
+        );
     }
 }

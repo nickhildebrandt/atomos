@@ -161,9 +161,12 @@ fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
     .chain(base)
     .collect();
     let into = asked.into.clone();
-    (status(super::main(&arguments)), move |name: &str| {
-        std::fs::read_to_string(into.join(name)).unwrap_or_default()
-    })
+    // What the bench says, kept: the test reads what it wrote.
+    let (output, _kept) = atomos_output::Output::kept(false);
+    (
+        status(super::main(&arguments, &output)),
+        move |name: &str| std::fs::read_to_string(into.join(name)).unwrap_or_default(),
+    )
 }
 
 /// An exit code as its number.
@@ -680,7 +683,7 @@ fn a_run_past_its_deadline_fails_as_its_version_fails() {
             &["lobby-cold"],
         );
         asked.deadline = Duration::from_millis(300);
-        let code = super::compare(&asked, &atomos_output::Output::new(false)).expect("compared");
+        let code = super::compare(&asked, &atomos_output::Output::kept(false).0).expect("compared");
         assert_eq!(status(code), expected, "{name}");
     }
 }
@@ -1394,10 +1397,15 @@ fn the_synthetic_project_is_written_where_asked_and_never_over_a_directory() {
         "--into".to_owned(),
         into.display().to_string(),
     ];
-    assert_eq!(super::main(&asked), std::process::ExitCode::SUCCESS);
+    // What the bench says, kept: the test reads what it wrote.
+    let (output, _kept) = atomos_output::Output::kept(false);
+    assert_eq!(
+        super::main(&asked, &output),
+        std::process::ExitCode::SUCCESS
+    );
     assert!(into.join("atomos.project.yaml").is_file());
     assert_eq!(
-        super::main(&asked),
+        super::main(&asked, &output),
         std::process::ExitCode::FAILURE,
         "written over"
     );
@@ -1491,8 +1499,7 @@ fn the_synthetic_project_is_asked_by_its_scale_and_its_directory_alone() {
 fn the_command_line_reads_as_its_usage_says() {
     // Technique: equivalence classes of the grammar, and boundary
     // values of the counts, odd and even. Oracle: USAGE -- an even
-    // count from 6 to 50, the release before's commit -- and its
-    // statuses: 0 for help and the list, 3 for a usage error.
+    // count from 6 to 50, the release before's commit.
     let words =
         |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
     assert_eq!(read(&words("--list")), Ok(Command::List));
@@ -1579,9 +1586,29 @@ fn the_command_line_reads_as_its_usage_says() {
         "{listed}"
     );
     assert!(listed.contains(" --locked "), "{listed}");
-    assert_eq!(status(super::main(&words("help"))), 0);
-    assert_eq!(status(super::main(&words("--list"))), 0);
-    assert_eq!(status(super::main(&words("--fast"))), 3);
+}
+
+#[test]
+fn the_command_answers_its_usage_and_its_list_and_refuses_what_it_does_not_read() {
+    // Technique: one case of each command, through the bench's entry.
+    // Oracle: USAGE's statuses -- 0 for help and the list, each answered
+    // on what would be standard output, 3 for a usage error, said on
+    // what would be standard error.
+    let (output, kept) = atomos_output::Output::kept(false);
+    let asked = |word: &str| status(super::main(&[word.to_owned()], &output));
+    assert_eq!(asked("help"), 0);
+    assert_eq!(kept.answered(), super::USAGE);
+    assert_eq!(asked("--list"), 0);
+    assert_eq!(
+        kept.answered(),
+        format!("{}{}", super::USAGE, super::listed())
+    );
+    assert_eq!(asked("--fast"), 3);
+    assert!(
+        kept.status().starts_with("error: unknown option: --fast\n"),
+        "{}",
+        kept.status()
+    );
 }
 
 /// A planted `atomos` that a project needs an operator for: its

@@ -434,8 +434,7 @@ pub fn listed_since(
 }
 
 /// `cargo xtask bless ...`.
-pub fn task(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn task(arguments: &[String], output: &Output) -> ExitCode {
     let command = match read_command(arguments) {
         Ok(command) => command,
         Err(error) => {
@@ -452,7 +451,7 @@ pub fn task(arguments: &[String]) -> ExitCode {
         }
     };
     let held = match command {
-        Command::Bless(test) => bless(&root, &test, &output).and_then(|(written, passed)| {
+        Command::Bless(test) => bless(&root, &test, output).and_then(|(written, passed)| {
             output.outcome(
                 if passed {
                     Outcome::Held
@@ -466,7 +465,7 @@ pub fn task(arguments: &[String]) -> ExitCode {
                 "{} file(s) written, listed in {LIST}",
                 written.len()
             ));
-            atomos_output::answer(&listed(&written).map_err(Error::Unlistable)?);
+            output.answer(&listed(&written).map_err(Error::Unlistable)?);
             Ok(passed)
         }),
         Command::Verify { list } => verify(&root, &list).map(|wrong| {
