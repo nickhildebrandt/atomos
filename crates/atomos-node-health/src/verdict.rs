@@ -35,6 +35,7 @@ use atomos_hardware::edac::{Controller, Counts};
 use atomos_hardware::hwmon::{Mark, Severity};
 use atomos_journal::Priority;
 use atomos_journal::entry::FieldName;
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::node_health::{
     MEMORY_ERROR_COUNTS_READ_AGAIN, MEMORY_ERROR_COUNTS_RESET, MEMORY_ERROR_COUNTS_UNREAD,
@@ -88,7 +89,7 @@ pub struct Said {
     /// Its text.
     pub text: String,
     /// Its fields.
-    pub fields: Vec<(FieldName, String)>,
+    pub fields: Vec<Field>,
 }
 
 /// Everything that changed from `before` to `now`, in the order it is
@@ -149,7 +150,7 @@ pub fn changes(before: &Observed, now: &Observed) -> Vec<Said> {
             priority: Priority::Warning,
             message: &MEMORY_ERROR_COUNTS_UNREAD,
             text: format!("{name}: its error counts cannot be read"),
-            fields: vec![(CONTROLLER, name.clone())],
+            fields: vec![Field::new(CONTROLLER, &Technical(name))],
         });
     }
     for name in before.unread.difference(&now.unread) {
@@ -166,9 +167,9 @@ pub fn changes(before: &Observed, now: &Observed) -> Vec<Said> {
             message: &MEMORY_ERROR_COUNTS_READ_AGAIN,
             text: format!("{name}: its error counts can be read again"),
             fields: vec![
-                (CONTROLLER, name.clone()),
-                (CORRECTED, counts.corrected.to_string()),
-                (UNCORRECTED, counts.uncorrected.to_string()),
+                Field::new(CONTROLLER, &Technical(name)),
+                Field::new(CORRECTED, &counts.corrected),
+                Field::new(UNCORRECTED, &counts.uncorrected),
             ],
         });
     }
@@ -270,9 +271,9 @@ fn passed(sensor: &Sensor, past: &Past) -> Said {
     let mut fields = named(sensor, past);
     if let Some(marked) = &past.mark {
         fields.extend([
-            (MARK, marked.attribute.clone()),
-            (READING, marked.reading.to_string()),
-            (LIMIT, marked.limit.to_string()),
+            Field::new(MARK, &Technical(&marked.attribute)),
+            Field::new(READING, &marked.reading),
+            Field::new(LIMIT, &marked.limit),
         ]);
     }
     Said {
@@ -284,12 +285,12 @@ fn passed(sensor: &Sensor, past: &Past) -> Said {
 }
 
 /// The fields that name `sensor`.
-fn named(sensor: &Sensor, past: &Past) -> Vec<(FieldName, String)> {
-    let mut fields = vec![(DEVICE, sensor.device.clone())];
+fn named(sensor: &Sensor, past: &Past) -> Vec<Field> {
+    let mut fields = vec![Field::new(DEVICE, &Technical(&sensor.device))];
     if let Some(chip) = &past.chip {
-        fields.push((CHIP, chip.clone()));
+        fields.push(Field::new(CHIP, &Technical(chip)));
     }
-    fields.push((ATTRIBUTE, sensor.attribute.clone()));
+    fields.push(Field::new(ATTRIBUTE, &Technical(&sensor.attribute)));
     fields
 }
 
@@ -315,10 +316,10 @@ fn counted(controller: &Controller, was: Counts, counts: Counts) -> Vec<Said> {
     let mut said = Vec::new();
     let fields = |added: u64| {
         let mut fields = vec![
-            (CONTROLLER, controller.name.clone()),
-            (CORRECTED, counts.corrected.to_string()),
-            (UNCORRECTED, counts.uncorrected.to_string()),
-            (ADDED, added.to_string()),
+            Field::new(CONTROLLER, &Technical(&controller.name)),
+            Field::new(CORRECTED, &counts.corrected),
+            Field::new(UNCORRECTED, &counts.uncorrected),
+            Field::new(ADDED, &added),
         ];
         for module in &controller.modules {
             let Some(own) = module.counts.filter(|own| *own != Counts::default()) else {
@@ -333,7 +334,7 @@ fn counted(controller: &Controller, was: Counts, counts: Counts) -> Vec<Said> {
                 ": {} corrected, {} uncorrected",
                 own.corrected, own.uncorrected
             );
-            fields.push((MODULE, text));
+            fields.push(Field::new(MODULE, &Technical(&text)));
         }
         fields
     };
@@ -580,7 +581,7 @@ mod tests {
         let fields: Vec<(&str, &str)> = said[0]
             .fields
             .iter()
-            .map(|(name, value)| (name.word(), value.as_str()))
+            .map(|field| (field.name().word(), field.value()))
             .collect();
         assert_eq!(
             fields,
@@ -796,7 +797,7 @@ mod tests {
         let fields: Vec<(&str, &str)> = said[0]
             .fields
             .iter()
-            .map(|(name, value)| (name.word(), value.as_str()))
+            .map(|field| (field.name().word(), field.value()))
             .collect();
         assert_eq!(
             fields,
@@ -969,7 +970,7 @@ mod tests {
         let fields: Vec<(&str, &str)> = said[1]
             .fields
             .iter()
-            .map(|(name, value)| (name.word(), value.as_str()))
+            .map(|field| (field.name().word(), field.value()))
             .collect();
         assert_eq!(
             fields,

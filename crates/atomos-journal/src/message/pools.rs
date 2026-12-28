@@ -141,7 +141,7 @@ messages! {
         subject: "A step of a pool's creation was asked again",
         explanation: "ZFS refused a step of the pool's creation for a reason that passes -- a \
                       device still busy, say -- and the step is asked again after a pause: \
-                      said once, at the debug level, with the first refusal.",
+                      said once, at the info level, with the first refusal.",
         remedy: "Nothing, unless the creation then fails; its entry says why.",
         finding: None,
     };

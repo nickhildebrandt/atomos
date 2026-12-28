@@ -48,7 +48,7 @@ use atomos_journal::message::Message;
 /// is handed to, at every priority, for as long as the answer is held.
 #[must_use = "a capture hears only while it is held"]
 pub fn listen() -> Heard {
-    listen_at(Priority::Debug)
+    listen_at(event::EVERY)
 }
 
 /// [`listen`], at `priority` and the more urgent ones alone.
@@ -305,7 +305,7 @@ impl event::Listener for Listener {
             fields: entry
                 .fields
                 .iter()
-                .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                .map(|field| (field.name().word().to_owned(), field.value().to_owned()))
                 .collect(),
             module,
         };
@@ -328,7 +328,7 @@ mod tests {
 
     use atomos_journal::Priority;
     use atomos_journal::entry::FieldName;
-    use atomos_journal::event::inherited;
+    use atomos_journal::event::{EVERY, inherited};
     use atomos_journal::message::Message;
     use proptest::prelude::{any, prop, proptest};
 
@@ -389,7 +389,7 @@ mod tests {
                 Told::Begun("build"),
                 line(Priority::Info, "a line from inside a span"),
                 Told::Begun("sign"),
-                line(Priority::Debug, "quiet, and still heard"),
+                line(EVERY, "quiet, and still heard"),
                 Told::Ended("sign"),
                 Told::Ended("build"),
             ]
@@ -407,7 +407,7 @@ mod tests {
             log.heard(),
             [
                 (Priority::Info, "a line from inside a span".to_owned()),
-                (Priority::Debug, "quiet, and still heard".to_owned()),
+                (EVERY, "quiet, and still heard".to_owned()),
             ]
         );
     }
@@ -463,7 +463,7 @@ mod tests {
         assert_eq!(
             every.told(),
             [
-                line(Priority::Debug, "kept inside alone"),
+                line(EVERY, "kept inside alone"),
                 Told::Begun("a quiet span inside"),
                 Told::Ended("a quiet span inside"),
             ]
@@ -553,7 +553,7 @@ mod tests {
                 heard,
                 [
                     (Priority::Info, format!("{name}, on its thread")),
-                    (Priority::Debug, format!("{name}, on a thread it handed")),
+                    (EVERY, format!("{name}, on a thread it handed")),
                 ]
             );
         }

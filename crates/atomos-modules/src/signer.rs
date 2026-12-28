@@ -61,7 +61,7 @@ pub const LINKS: [&str; 6] = [
 ];
 
 /// The signer's unit's name.
-const NAME: &str = "atomos-device-signer";
+pub(crate) const NAME: &str = "atomos-device-signer";
 
 /// The TPM's resource manager, as systemd names its device once udev has
 /// handled it.

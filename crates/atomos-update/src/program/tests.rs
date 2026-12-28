@@ -814,10 +814,10 @@ fn a_report_its_reader_hung_up_on_ends_well_and_one_it_cannot_write_fails() {
     let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
     drop(theirs);
     let hung_up = ours.write_all(b"atomos-report\n").expect_err("no reader");
-    assert_eq!(
+    assert!(matches!(
         atomos_journal::per_connection::ended(&Unsaid(hung_up)),
-        (Priority::Debug, 0)
-    );
+        (Priority::Debug(_), 0)
+    ));
     let mut read_only = std::fs::File::open("/dev/null").expect("opened");
     let unwritable = read_only
         .write_all(b"atomos-report\n")
