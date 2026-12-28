@@ -510,6 +510,47 @@ impl Waiting<()> for Rejoin {
     }
 }
 
+/// What one look of a wait came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Looked<T> {
+    /// It came to its end.
+    Done(T),
+    /// It waits, and is looked at again after [`LOOKED_AGAIN`].
+    Waits,
+    /// It waits, and its bound is over: what the bound ends it with --
+    /// what it comes to there, or that it did not within the bound.
+    Bound(Result<T, Error>),
+}
+
+/// One look of a wait: `waiting` advanced against `etcd`, a question
+/// after another, until it comes to its end or waits -- where it waits
+/// and the time `waited` says then has reached `within`, ended by its
+/// bound. The time is read once the look's questions are answered, each
+/// of which may take its own deadline, so that a look begun within the
+/// bound and ended past it is the last. What [`waited`] does between two
+/// pauses, and what a simulation of several members runs at each of its
+/// ticks, so that both run the one rule.
+pub fn looked_once<T>(
+    waiting: &mut dyn Waiting<T>,
+    etcd: &dyn Keys,
+    waited: &dyn Fn() -> Duration,
+    within: Duration,
+) -> Looked<T> {
+    loop {
+        match waiting.advance(etcd) {
+            Advanced::Done(done) => return Looked::Done(done),
+            Advanced::Asking => {}
+            Advanced::Waiting if waited() >= within => {
+                return Looked::Bound(waiting.ended().ok_or_else(|| Error::NotWithin {
+                    seconds: within.as_secs(),
+                    last: waiting.last().to_owned(),
+                }));
+            }
+            Advanced::Waiting => return Looked::Waits,
+        }
+    }
+}
+
 /// `waiting` advanced against `etcd` until it comes to its end, pausing
 /// [`LOOKED_AGAIN`] by `clock` where a step says to wait, for as long as
 /// `within`; each time what it waits for changes, `said` is told it.
@@ -526,43 +567,36 @@ pub fn waited<T>(
     let started = clock.now();
     let mut told = String::new();
     loop {
-        match waiting.advance(etcd) {
-            Advanced::Done(done) => return Ok(done),
-            Advanced::Asking => {}
-            Advanced::Waiting => {
-                if told != waiting.last() {
-                    waiting.last().clone_into(&mut told);
-                    said(&told);
-                }
-                if clock.now().saturating_duration_since(started) >= within {
-                    if let Some(ended) = waiting.ended() {
-                        return Ok(ended);
-                    }
-                    return Err(Error::NotWithin {
-                        seconds: within.as_secs(),
-                        last: waiting.last().to_owned(),
-                    });
-                }
-                // What it waits for -- etcd answering, the turn, the quorum
-                // -- is asked again after the pause (decision 0148, amended
-                // 2026-12-26).
-                clock.pause(LOOKED_AGAIN);
-            }
+        let waited = || clock.now().saturating_duration_since(started);
+        let ended = match looked_once(waiting, etcd, &waited, within) {
+            Looked::Done(done) => return Ok(done),
+            Looked::Waits => None,
+            Looked::Bound(ended) => Some(ended),
+        };
+        if told != waiting.last() {
+            waiting.last().clone_into(&mut told);
+            said(&told);
         }
+        if let Some(ended) = ended {
+            return ended;
+        }
+        // What it waits for -- etcd answering, the turn, the quorum -- is
+        // asked again after the pause (decision 0148, amended 2026-12-26).
+        clock.pause(LOOKED_AGAIN);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::{BTreeSet, VecDeque};
     use std::time::Duration;
 
     use atomos_monotonic::{Clock as _, Moved};
 
     use super::{
-        Admission, Admitted, Advanced, HELD_FOR, KEY, Rejoin, Renewal, Renewed, WITHIN, Waiting,
-        given_back, taken_at_once, waited,
+        Admission, Admitted, Advanced, HELD_FOR, KEY, Looked, Rejoin, Renewal, Renewed, WITHIN,
+        Waiting, given_back, looked_once, taken_at_once, waited,
     };
     use crate::answers::{Member, Members, Transacted};
     use crate::quorum::LOOKED_AGAIN;
@@ -1012,6 +1046,67 @@ mod tests {
         assert_eq!(said.len(), 2, "{said:?}");
         assert!(said[0].starts_with("etcd did not say its members"));
         assert!(said[1].starts_with("member 2 holds the cluster's turn"));
+    }
+
+    /// Verifies: REQ-UPDATE-231. Technique: boundary, partition. Oracle: specification.
+    #[test]
+    fn one_look_asks_until_its_wait_waits_and_its_bound_ends_it_as_the_wait_does() {
+        // The one step a unit's wait and a simulation of several members
+        // both take: below the bound by the least time a clock says, it
+        // waits; at the bound, it ends as the wait ends -- not within it,
+        // or with what it comes to there; done within the look whatever
+        // the time.
+        let short = || {
+            scripted(
+                vec![Ok(Some(three()))],
+                vec![&[3]],
+                vec![Ok(came(true, None))],
+            )
+        };
+        let etcd = short();
+        let mut admission = Admission::default();
+        let below = WITHIN
+            .checked_sub(Duration::from_nanos(1))
+            .expect("a bound above nought");
+        assert_eq!(
+            looked_once(&mut admission, &etcd, &|| below, WITHIN),
+            Looked::Waits
+        );
+        assert_eq!(
+            looked_once(&mut admission, &etcd, &|| WITHIN, WITHIN),
+            Looked::Bound(Err(Error::NotWithin {
+                seconds: WITHIN.as_secs(),
+                last: admission.last().to_owned(),
+            }))
+        );
+        let down = scripted(vec![Ok(None)], vec![&[]], vec![]);
+        assert_eq!(
+            looked_once(&mut Admission::default(), &down, &|| WITHIN, WITHIN),
+            Looked::Bound(Ok(Admitted::Down))
+        );
+        let kept = scripted(
+            vec![Ok(Some(three()))],
+            vec![&[2, 3]],
+            vec![Ok(came(true, None))],
+        );
+        assert_eq!(
+            looked_once(&mut Admission::default(), &kept, &|| WITHIN * 2, WITHIN),
+            Looked::Done(Admitted::Kept)
+        );
+        // The time is read once the look's questions are answered: what
+        // was asked as the clock was read is all the look asked.
+        let slow = short();
+        let asked_then = Cell::new(None);
+        let past = || {
+            asked_then.set(Some(slow.asked.borrow().len()));
+            WITHIN
+        };
+        assert!(matches!(
+            looked_once(&mut Admission::default(), &slow, &past, WITHIN),
+            Looked::Bound(Err(Error::NotWithin { .. }))
+        ));
+        assert_eq!(asked_then.get(), Some(1));
+        assert_eq!(slow.asked.borrow().len(), 1);
     }
 
     #[test]
