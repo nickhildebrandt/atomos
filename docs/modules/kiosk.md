@@ -530,6 +530,21 @@ unchanged, the compositor and logind, the journal, NetworkManager and the time s
 the processes they were; and every claim holds again. Everything the kernel
 says of the memory around each step is printed under `READ memory` lines.
 
+`a_kiosk_s_page_is_drawn_and_reaches_its_server_again_once_its_browser_lost_a_part`
+boots the same kiosk and page, and ends two parts of the browser in turn,
+each its one process of the browser's unit found by the argument Chromium
+starts it with, by `SIGKILL`: the graphics process first, while the page
+shows its first state, then the network service. After each, Chromium says
+the end on the console (`GPU process exited unexpectedly`, `Network service
+crashed or was terminated`) within a minute, the page answers a key within
+another -- its answer presented, and its name fetched from its server
+through the network service started again -- a process of the part runs
+again, and the kiosk sent on its intranet the test's own alone. A wait on
+the page that runs out prints the browser as it is under `READ`: each
+process of its unit with its kind, the unit's memory and task events, and
+the files of Chromium's crash database, which a part that crashed writes and
+a part that was killed does not.
+
 `a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out` builds the
 minimal image — a kiosk of `foot`, a terminal that speaks Wayland alone, told
 a background colour nothing else on the screen has, running a command that
@@ -708,6 +723,22 @@ of it carries the page.
 **The first page load may be an error page.** The unit waits for the network to
 be up, and Chromium reloads an error page by itself once the page is reachable;
 a page on a network the machine does not reach stays an error page.
+
+**A browser that loses its renderer, or its network service as it starts,
+shows nothing, and nothing tells the kiosk** (measured 2026-12-28 on the test
+machine of the tests above). Chromium starts its graphics process and its
+network service again whenever either ends, and a page already on the screen
+is drawn again and reaches its server again
+(`a_kiosk_s_page_is_drawn_and_reaches_its_server_again_once_its_browser_lost_a_part`). Two ends it does not come back from: every renderer of the page
+killed leaves the screen white while the browser runs on and the journal
+says nothing; and the network service ended as it starts -- before the
+page's first load, as on a machine under heavy load, where Chromium says
+`Network service crashed or was terminated` -- leaves the page unloaded and
+the screen white for good. The unit runs, the compositor holds one frame and
+nothing follows, exactly as for a page that is still: neither the unit nor
+the compositor can tell them apart, and only the browser knows its page is
+gone. As long as the browser does not tell the kiosk, such a kiosk shows
+white until it is started again.
 
 **Chromium complains about a session bus.** There is none on the machine, and
 the browser says so in the journal as it starts; nothing it does on a kiosk

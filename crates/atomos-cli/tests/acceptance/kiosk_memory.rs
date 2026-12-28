@@ -35,6 +35,7 @@
 
 use std::time::{Duration, Instant};
 
+use atomos_config::schema::kiosk::STATE;
 use atomos_testkit::qemu::{Workspace, plain};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
@@ -47,6 +48,7 @@ use super::kept::SSHD;
 use super::kiosk::on_the_screen;
 use super::kiosk_session::{OneProgram, a_kiosk_of, reachable};
 use super::kiosk_world::{self, OfTheTest};
+use super::login::logged_in_as;
 use crate::common::fixtures::ROOT_OVER_SSH;
 
 /// The page, with `HOLD_MIB` for what `h` holds.
@@ -55,7 +57,7 @@ const PAGE: &str = include_str!("../fixtures/kiosk/kiosk-memory.html");
 /// A state of the page: the colour it fills the screen with, and the name
 /// of the file it fetches once that colour is on the screen.
 #[derive(Clone, Copy)]
-struct Shown {
+pub(crate) struct Shown {
     colour: [u8; 3],
     name: &'static str,
 }
@@ -73,7 +75,7 @@ const HOLDING: Shown = Shown {
 };
 
 /// The page once `r` was pressed: it answers.
-const ANSWERED: Shown = Shown {
+pub(crate) const ANSWERED: Shown = Shown {
     colour: [0x20, 0xa0, 0x40],
     name: "answered",
 };
@@ -140,19 +142,19 @@ pub(crate) struct PageKiosk {
     pub(crate) kiosk: OneProgram,
     /// The page's server, serving while the kiosk runs: the page's word of
     /// each colour on the screen comes to it.
-    served: Served,
+    pub(crate) served: Served,
 }
 
 /// Where a wait for the page's word begins: the server's fetches so far,
 /// and the moment, taken before what the page is to answer.
-struct Since {
+pub(crate) struct Since {
     fetches: usize,
     at: Instant,
 }
 
 impl Since {
     /// Now, on `served`.
-    fn now(served: &Served) -> Self {
+    pub(crate) fn now(served: &Served) -> Self {
         Self {
             fetches: served.fetches(),
             at: Instant::now(),
@@ -208,7 +210,7 @@ pub(crate) fn a_kiosk_of_a_heavy_page(workspace: &Workspace) -> PageKiosk {
 /// word took from `since`. Fails where the page said nothing within the
 /// patience, where the screen does not come to be mostly its colour, and at
 /// once where the page says the browser refused it memory.
-fn painted(
+pub(crate) fn painted(
     page: &PageKiosk,
     since: &Since,
     shown: Shown,
@@ -232,7 +234,8 @@ fn painted(
         );
         panic!(
             "{what} is not on the screen after {took:?}: the page said nothing of it, and the \
-             screen shows {showing}\n{}",
+             screen shows {showing}\n{}\n{}",
+            the_browser_as_it_is(kiosk),
             tail(&plain(&kiosk.machine.said()))
         );
     }
@@ -240,8 +243,39 @@ fn painted(
     took
 }
 
+/// What the kiosk's browser is made of where its page said nothing, read
+/// before the machine stops, as its red needs them: each process of the
+/// browser's unit with its kind, Chromium's `--type=` and service (the
+/// browser itself has none); the unit's memory and task events, which say
+/// whether a bound of the machine's ended a part; and the files of the
+/// browser's crash database, which a part that crashed writes and a part
+/// that was killed does not (a red of 2026-12-27 on line K had none of
+/// them). Read whatever fails: what could not be read says so.
+fn the_browser_as_it_is(kiosk: &OneProgram) -> String {
+    // The account's id asked by the same script, so that one login reads it all.
+    let group = format!(
+        "/sys/fs/cgroup/{}",
+        program_group(&format!("$(id -u {ACCOUNT})"))
+    );
+    let (_, said) = logged_in_as(
+        "root",
+        kiosk.port,
+        &kiosk.root,
+        &format!(
+            "{{ for process in $(cat {group}/cgroup.procs); do \
+             printf '%s %s\\n' \"$process\" \"$(tr '\\0' ' ' < /proc/$process/cmdline \
+             | grep -oE -- '--(type|utility-sub-type)=[^ ]+' | tr '\\n' ' ')\"; done; }} \
+             2>/dev/null; \
+             echo memory.events: $(cat {group}/memory.events); \
+             echo pids.events: $(cat {group}/pids.events); \
+             echo crash database:; find '/var/lib/{STATE}/.config/chromium/Crash Reports' -type f"
+        ),
+    );
+    format!("{READ} the kiosk's browser as it is:\n{said}")
+}
+
 /// `keys` pressed on the kiosk's keyboard.
-fn pressed(kiosk: &OneProgram, keys: &[&str]) {
+pub(crate) fn pressed(kiosk: &OneProgram, keys: &[&str]) {
     kiosk
         .machine
         .press(keys)
@@ -249,13 +283,13 @@ fn pressed(kiosk: &OneProgram, keys: &[&str]) {
 }
 
 /// The id of the kiosk's account, as the image gave it.
-fn kiosk_uid(kiosk: &OneProgram) -> String {
+pub(crate) fn kiosk_uid(kiosk: &OneProgram) -> String {
     kiosk.as_root(&format!("id -u {ACCOUNT}"))
 }
 
 /// The browser's control group, as the readout names it: its unit in its
 /// account's slice.
-fn program_group(uid: &str) -> String {
+pub(crate) fn program_group(uid: &str) -> String {
     format!("user.slice/user-{uid}.slice/{PROGRAM_UNIT}")
 }
 
