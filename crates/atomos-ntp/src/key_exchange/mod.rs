@@ -515,14 +515,25 @@ mod tests {
         ///
         /// Any host name of RFC 1123 section 2.1's grammar -- one to three
         /// labels of 1 to 63 letters, digits and hyphens, none beginning or
-        /// ending with a hyphen -- that an answer names its NTP server by
-        /// is taken as said. The same name with any one character put in
+        /// ending with a hyphen, the last no number, as the highest-level
+        /// label is alphabetic there and a number is each form
+        /// `inet_aton(3)` reads as one (RFC 3696 section 2) -- that an
+        /// answer names its NTP server by is taken as said. The same name with any one character put in
         /// anywhere that is neither a letter, a digit, a hyphen, a dot nor
         /// a colon -- which no host name and no IP address holds -- is
         /// neither, and the answer is refused (RFC 8915 section 4.1.7).
         #[test]
         fn an_answer_naming_its_server_by_neither_a_host_name_nor_an_address_is_refused(
-            labels in vec("[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?", 1..4),
+            labels in vec("[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?", 1..4)
+                .prop_filter("a last label that is no number", |labels| {
+                    labels.last().is_some_and(|last| {
+                        let hexadecimal = last.strip_prefix("0x").or_else(|| last.strip_prefix("0X"));
+                        !match hexadecimal {
+                            Some(digits) => digits.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                            None => last.bytes().all(|byte| byte.is_ascii_digit()),
+                        }
+                    })
+                }),
             foreign in any::<char>().prop_filter("no character of a name or an address", |&found| {
                 !(found.is_ascii_alphanumeric() || matches!(found, '-' | '.' | ':'))
             }),
