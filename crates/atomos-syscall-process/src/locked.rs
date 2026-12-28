@@ -498,6 +498,10 @@ mod tests {
     /// quantiles.
     #[test]
     #[ignore = "a measurement: run it with --ignored when the latency of a lock waited for until a deadline is in question, 300 rounds; --nocapture shows its quantiles"]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn the_time_from_a_lock_let_go_to_its_taking_over_300_rounds() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("lock");

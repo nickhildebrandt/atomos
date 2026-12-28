@@ -69,6 +69,10 @@ fn median(mut work: impl FnMut()) -> Duration {
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn rate(what: &str, bytes: usize, time: Duration) -> Result<(), Failed> {
     let rate =
         f64::from(u32::try_from(bytes).expect("a run codes less than 4 GiB")) / time.as_secs_f64();
@@ -89,6 +93,10 @@ fn rate(what: &str, bytes: usize, time: Duration) -> Result<(), Failed> {
 #[expect(
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn fixed(what: &str, time: Duration) -> Result<(), Failed> {
     eprintln!("{what}: {} ns on its own time", time.as_nanos());

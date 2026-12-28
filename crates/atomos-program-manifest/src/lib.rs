@@ -23,7 +23,7 @@
 //! | --- | --- |
 //! | Identity | [`ProgramManifest::own`], [`User`], [`Root`], [`Pids`] |
 //! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
-//! | Paths | [`Directories`], [`Entered`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
+//! | Paths | [`Directories`], [`Alone`], [`Preserved`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
 //! | Resources | [`Limits`] |
 //! | The baseline | [`BASELINE`] |

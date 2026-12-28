@@ -695,10 +695,6 @@ fn ended(mut child: Child) -> std::process::ExitStatus {
 /// The store's side: the letter and a document not yet there, made by
 /// their names under `home`; the view made in namespaces of its own, handed
 /// over on its standard input, and served until it is gone.
-#[expect(
-    clippy::print_stderr,
-    reason = "a side the test starts says why it failed on its standard error, which the test shows with its own; no tool's output (CONTRIBUTING.md §6b)"
-)]
 fn the_store_s_side(home: &Path) -> ExitCode {
     let served = common::entered().map(|()| {
         let documents = Mutex::new(Documents::new());
@@ -734,19 +730,12 @@ fn the_store_s_side(home: &Path) -> ExitCode {
     });
     match served {
         Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("the store's side has no namespaces of its own: {why}");
-            ExitCode::FAILURE
-        }
+        Err(why) => panic!("the store's side has no namespaces of its own: {why}"),
     }
 }
 
 /// The app's side: the view received on its standard input, attached in
 /// namespaces of its own, and its documents read, written and made.
-#[expect(
-    clippy::print_stderr,
-    reason = "a side the test starts says why it failed on its standard error, which the test shows with its own; no tool's output (CONTRIBUTING.md §6b)"
-)]
 fn the_app_s_side(home: &Path) -> ExitCode {
     let used = common::entered().map(|()| {
         let mut byte = [0_u8; 1];
@@ -763,10 +752,7 @@ fn the_app_s_side(home: &Path) -> ExitCode {
     });
     match used {
         Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("the app's side has no namespaces of its own: {why}");
-            ExitCode::FAILURE
-        }
+        Err(why) => panic!("the app's side has no namespaces of its own: {why}"),
     }
 }
 

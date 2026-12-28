@@ -145,7 +145,7 @@ pub use started::{Hypervisor, Unstarted, uninstalled};
 /// program it would start with a command line of its own (roadmap M0.265).
 const QEMU: &str = "/usr/bin/qemu-system-x86_64";
 
-/// [`QEMU`]'s process as the kernel names it (`comm`, `proc_pid_stat(5)`):
+/// QEMU's process as the kernel names it (`comm`, `proc_pid_stat(5)`):
 /// its program's file name, cut to its first fifteen bytes -- what a reader
 /// of the host's processes finds a machine's QEMU by, never a program to
 /// start.

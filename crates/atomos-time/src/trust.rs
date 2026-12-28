@@ -23,7 +23,7 @@
 //!   program with `CAP_SYS_TIME`, a fault. The synchroniser says both, the
 //!   last trusted moment and whether the clock jumped, with what it knows
 //!   of the clock ([`carried`]), and leaves them in its runtime directory
-//!   for a process of its own started again in the boot ([`kept`],
+//!   for a process of its own started again in the boot ([`memory`],
 //!   [`remembered`]); a jump is never taken back within the boot, and the
 //!   next boot, whose runtime directory begins empty, judges anew -- a
 //!   machine that was off for weeks has jumped nowhere.

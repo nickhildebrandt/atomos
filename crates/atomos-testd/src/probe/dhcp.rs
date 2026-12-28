@@ -2740,10 +2740,7 @@ exec sleep 600
                     println!("\n{ASSIGNED}");
                     std::process::exit(0);
                 }
-                Err(error) => {
-                    eprintln!("{}", atomos_error::said(&error));
-                    std::process::exit(1);
-                }
+                Err(error) => panic!("{}", atomos_error::said(&error)),
             }
         }
     }

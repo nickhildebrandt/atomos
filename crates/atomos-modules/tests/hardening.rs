@@ -1429,6 +1429,10 @@ fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_
 /// and no more than three tenths under it.
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_admission_units_just_under_their_ceilings() {
     use expectations::{ADMISSION_EXPOSURE, ADMISSION_UNIT, OPENING_EXPOSURE, OPENING_UNIT};
     let image = build("", &Nothing);
