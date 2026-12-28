@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The GLES 2 renderer: a context on a display, the textures client pixels
-//! are uploaded into, the targets a frame is drawn into, and the frame.
+//! The compositor's renderer: an OpenGL ES 3 context on a display, its
+//! programs in GLSL ES 1.00, the textures client pixels are uploaded into,
+//! the targets a frame is drawn into, and the frame.
 //!
 //! A frame draws only where it is damaged: every call takes the damage and
 //! draws once per rectangle of it, cut by GL's scissor, so a frame in which
@@ -18,6 +19,7 @@ use crate::error::{Error, Operation};
 use crate::format::Format;
 use crate::gbm::Window;
 use crate::geometry::{Colour, Rect, Size};
+use crate::khronos;
 use crate::raw;
 use crate::revision::{self, Changed, Revisions};
 use crate::shader;
@@ -36,7 +38,7 @@ pub const IMPLICIT_MODIFIER: u64 = 0x00ff_ffff_ffff_ffff;
 /// A context on a display, current on this thread whenever a value that
 /// holds it calls GL (GR-3), and destroyed with the last of them.
 #[derive(Debug)]
-pub(crate) struct Context {
+pub(crate) struct EglContext {
     display: Rc<Inner>,
     handle: raw::ContextHandle,
     /// A kept context that could not be made current again -- bound to
@@ -48,7 +50,7 @@ pub(crate) struct Context {
     deleted: Cell<bool>,
 }
 
-impl Context {
+impl EglContext {
     /// The context `handle` of `display`, for a renderer.
     fn of(display: &Display, handle: raw::ContextHandle) -> Self {
         Self {
@@ -61,7 +63,7 @@ impl Context {
 
     /// A context of `display` made current: a kept one where one comes
     /// current again, each that does not left behind, else a new one.
-    fn current_on(display: &Display) -> Result<Rc<Self>, Error> {
+    pub(crate) fn current_on(display: &Display) -> Result<Rc<Self>, Error> {
         Self::current_of(display, || kept(&display.inner.handle))
     }
 
@@ -79,11 +81,15 @@ impl Context {
             }
             context.poisoned.set(true);
         }
-        let attributes = [raw::EGL_CONTEXT_MAJOR_VERSION, 2, raw::EGL_NONE];
         let config = display.inner.config;
         let context = Self::of(
             display,
-            raw::create_context(&display.inner.handle, config, &attributes)?,
+            raw::create_context(
+                &display.inner.handle,
+                config,
+                &context_attributes(display.inner.robustness),
+            )
+            .map_err(crate::context::refused_context)?,
         );
         context.current(None)?;
         Ok(Rc::new(context))
@@ -106,7 +112,7 @@ impl Context {
     }
 }
 
-impl Drop for Context {
+impl Drop for EglContext {
     fn drop(&mut self) {
         // GR-1: released first, so that what becomes of it happens now
         // rather than once something else is made current -- by then its
@@ -123,12 +129,31 @@ impl Drop for Context {
     }
 }
 
+/// The attributes every context of this crate is made with: OpenGL ES 3.0
+/// or newer -- which EGL refuses where the driver has no 3.0 (GR-22), the
+/// floor atomos draws on (D-20261224-1343) -- and, where the display has
+/// `EGL_EXT_create_context_robustness` (`robust`), told of a reset of the
+/// graphics unit by losing the context ([`crate::Context::reset`]). Every
+/// context of a display is made alike, so that one kept for the next
+/// renderer (GR-14) is what any renderer would have made.
+pub(crate) fn context_attributes(robust: bool) -> Vec<i32> {
+    let mut attributes = vec![khronos::EGL_CONTEXT_MAJOR_VERSION, 3];
+    if robust {
+        attributes.extend([
+            khronos::EGL_CONTEXT_RESET_NOTIFICATION_STRATEGY,
+            khronos::EGL_LOSE_CONTEXT_ON_RESET,
+        ]);
+    }
+    attributes.push(khronos::EGL_NONE);
+    attributes
+}
+
 /// Every error flag of the current context read and so cleared: a kept
 /// context's, should its last renderer have left one unread, are not the
 /// next renderer's. GL keeps a flag for each kind of error, a handful.
-fn errors_cleared() {
+pub(crate) fn errors_cleared() {
     for _ in 0..16 {
-        if raw::gl_error() == raw::GL_NO_ERROR {
+        if raw::gl_error() == khronos::GL_NO_ERROR {
             break;
         }
     }
@@ -159,7 +184,7 @@ fn kept(display: &raw::DisplayHandle) -> Option<raw::ContextHandle> {
 /// Whether GL says the last calls failed, as `operation`'s failure.
 pub(crate) fn checked(operation: Operation) -> Result<(), Error> {
     match raw::gl_error() {
-        raw::GL_NO_ERROR => Ok(()),
+        khronos::GL_NO_ERROR => Ok(()),
         code => Err(Error::Gl { operation, code }),
     }
 }
@@ -181,7 +206,7 @@ pub(crate) struct Program {
     opaque: i32,
 }
 
-/// A GLES 2 renderer, its context current on the thread that made it. It
+/// The compositor's renderer, its OpenGL ES 3 context current on the thread that made it. It
 /// is `!Send`: a GL context is current on one thread. Clients' DMA-BUFs are
 /// imported by its [`Importer`](crate::Importer).
 ///
@@ -191,7 +216,7 @@ pub(crate) struct Program {
 /// ```
 #[derive(Debug)]
 pub struct Renderer {
-    pub(crate) context: Rc<Context>,
+    pub(crate) context: Rc<EglContext>,
     name: String,
     version: String,
     textured: Program,
@@ -209,7 +234,7 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    /// A renderer on `display`: a GLES 2 context, made current, with its
+    /// A renderer on `display`: an OpenGL ES 3 context, made current, with its
     /// programs compiled and its state set.
     ///
     /// # Errors
@@ -221,9 +246,9 @@ impl Renderer {
     /// draws all the same, and imports no DMA-BUF ([`Renderer::importer`]).
     pub fn new(display: &Display) -> Result<Self, Error> {
         raw::bind_gles()?;
-        let context = Context::current_on(display)?;
+        let context = EglContext::current_on(display)?;
         errors_cleared();
-        let extensions = raw::gl_string(raw::GL_EXTENSIONS).unwrap_or_default();
+        let extensions = raw::gl_string(khronos::GL_EXTENSIONS).unwrap_or_default();
         required(&extensions, "GL_EXT_unpack_subimage")?;
         required(&extensions, "GL_OES_rgb8_rgba8")?;
         let targets = raw::image_targets(&extensions);
@@ -242,14 +267,14 @@ impl Renderer {
             raw::use_program(program.name);
             raw::uniform_integer(program.image, 0);
         }
-        raw::enable(raw::GL_SCISSOR_TEST);
-        raw::enable(raw::GL_BLEND);
+        raw::enable(khronos::GL_SCISSOR_TEST);
+        raw::enable(khronos::GL_BLEND);
         raw::blend_premultiplied();
         let renderer = Self {
-            name: raw::gl_string(raw::GL_RENDERER).unwrap_or_default(),
-            version: raw::gl_string(raw::GL_VERSION).unwrap_or_default(),
-            maximum_texture: positive(raw::gl_integer(raw::GL_MAX_TEXTURE_SIZE)),
-            maximum_renderbuffer: positive(raw::gl_integer(raw::GL_MAX_RENDERBUFFER_SIZE)),
+            name: raw::gl_string(khronos::GL_RENDERER).unwrap_or_default(),
+            version: raw::gl_string(khronos::GL_VERSION).unwrap_or_default(),
+            maximum_texture: positive(raw::gl_integer(khronos::GL_MAX_TEXTURE_SIZE)),
+            maximum_renderbuffer: positive(raw::gl_integer(khronos::GL_MAX_RENDERBUFFER_SIZE)),
             context,
             textured,
             external,
@@ -269,12 +294,12 @@ impl Renderer {
     }
 
     /// What GL said its version is when the renderer was made:
-    /// `OpenGL ES 3.2 Mesa 25.0.7`. A context asked for OpenGL ES 2.0 is
-    /// the newest version the driver has that keeps 2.0's interface
+    /// `OpenGL ES 3.2 Mesa 25.0.7`. A context asked for OpenGL ES 3.0 is
+    /// the newest version the driver has that keeps 3.0's interface
     /// (`EGL_KHR_create_context`): 3.0 or newer on every integrated GPU
     /// beside an x86-64-v3 processor, which atomos requires
-    /// (`docs/building.md`), 2.0 on an old discrete card's (nv30, nv40,
-    /// r300).
+    /// (`docs/building.md`); a driver of 2.0 alone (nv30, nv40, r300) makes
+    /// none, [`Error::BelowFloor`] (GR-22).
     #[must_use]
     pub fn version(&self) -> &str {
         &self.version
@@ -294,6 +319,15 @@ impl Renderer {
         self.maximum_texture
     }
 
+    /// What of atomos's floor of a graphics unit its display offers beside
+    /// OpenGL ES 3.0, which its context has: what the compositor asks at
+    /// its start, so that it knows whether applications can draw
+    /// (D-20261224-1343).
+    #[must_use]
+    pub fn floor(&self) -> crate::Floor {
+        crate::Floor::of(self.context.display())
+    }
+
     /// A texture of `size` pixels of `format` from `pixels`, a row every
     /// `stride` bytes.
     ///
@@ -309,15 +343,14 @@ impl Renderer {
         stride: usize,
         pixels: &[u8],
     ) -> Result<Texture, Error> {
-        check_upload(format, size, stride, pixels.len())?;
-        Self::fits(size, self.maximum_texture)?;
-        self.context.current(None)?;
-        let texture = Texture::bound(&self.context, Sampling::Upload(format), size);
-        let row_length = row_length(format, stride);
-        let uploaded = raw::texture_image(size.width, size.height, row_length, pixels);
-        refused_by_raw(uploaded, Operation::Upload)?;
-        checked(Operation::Upload)?;
-        Ok(texture)
+        uploaded(
+            &self.context,
+            self.maximum_texture,
+            format,
+            size,
+            stride,
+            pixels,
+        )
     }
 
     /// `region` of `texture` uploaded again from `pixels`: what a client
@@ -364,7 +397,7 @@ impl Renderer {
             .unwrap_or(usize::MAX)
             .saturating_mul(format.bytes_per_pixel());
         let rest = pixels.get(start..).unwrap_or_default();
-        raw::bind_texture(raw::GL_TEXTURE_2D, texture.name);
+        raw::bind_texture(khronos::GL_TEXTURE_2D, texture.name);
         let row_length = row_length(format, stride);
         let y = region.y.unsigned_abs();
         let uploaded = raw::texture_sub_image(x, y, region.width, region.height, row_length, rest);
@@ -384,24 +417,7 @@ impl Renderer {
     /// When the size holds no pixel or is larger than GL takes, or the
     /// framebuffer is not complete.
     pub fn offscreen(&mut self, size: Size) -> Result<Offscreen, Error> {
-        if size.is_empty() {
-            return Err(Error::Empty { size });
-        }
-        Self::fits(size, self.maximum_renderbuffer)?;
-        self.context.current(None)?;
-        let offscreen = Offscreen {
-            context: Rc::clone(&self.context),
-            renderbuffer: raw::create_renderbuffer(),
-            framebuffer: raw::create_framebuffer(),
-            size,
-        };
-        raw::bind_renderbuffer(offscreen.renderbuffer);
-        raw::renderbuffer_storage(size.width, size.height);
-        raw::bind_framebuffer(offscreen.framebuffer);
-        raw::attach_renderbuffer(offscreen.renderbuffer);
-        complete(raw::framebuffer_status())?;
-        checked(Operation::Offscreen)?;
-        Ok(offscreen)
+        offscreen(&self.context, self.maximum_renderbuffer, size)
     }
 
     /// A frame drawn into `target`, from the top left, rows stored top
@@ -423,22 +439,7 @@ impl Renderer {
     /// When another renderer made the target, the rectangle does not lie
     /// inside it, or GL fails.
     pub fn read(&mut self, target: &Offscreen, rect: Rect) -> Result<Vec<u8>, Error> {
-        made_here(&self.context, &target.context, "offscreen target")?;
-        if !rect.is_inside(target.size) {
-            return Err(Error::Outside {
-                rect,
-                size: target.size,
-            });
-        }
-        self.context.current(None)?;
-        raw::bind_framebuffer(target.framebuffer);
-        let pixels =
-            raw::read_pixels(rect.x, rect.y, rect.width, rect.height).ok_or(Error::Outside {
-                rect,
-                size: target.size,
-            })?;
-        checked(Operation::Read)?;
-        Ok(pixels)
+        read(&self.context, target, rect)
     }
 
     /// Waits until GL has done everything it was asked: what a headless
@@ -476,14 +477,90 @@ impl Renderer {
         }
         Ok(formats)
     }
+}
 
-    /// Whether `size` fits GL's largest side, `maximum`.
-    fn fits(size: Size, maximum: u32) -> Result<(), Error> {
-        if size.width > maximum || size.height > maximum {
-            return Err(Error::TooLarge { size, maximum });
-        }
-        Ok(())
+/// Whether `size` fits GL's largest side, `maximum`.
+pub(crate) fn fits(size: Size, maximum: u32) -> Result<(), Error> {
+    if size.width > maximum || size.height > maximum {
+        return Err(Error::TooLarge { size, maximum });
     }
+    Ok(())
+}
+
+/// A texture of `size` pixels of `format` from `pixels`, a row every
+/// `stride` bytes, made in `context`, whose textures are at most `maximum`
+/// on a side: what [`Renderer::upload`] and [`crate::Context::upload`] make.
+pub(crate) fn uploaded(
+    context: &Rc<EglContext>,
+    maximum: u32,
+    format: Format,
+    size: Size,
+    stride: usize,
+    pixels: &[u8],
+) -> Result<Texture, Error> {
+    check_upload(format, size, stride, pixels.len())?;
+    fits(size, maximum)?;
+    context.current(None)?;
+    let texture = Texture::bound(context, Sampling::Upload(format), size);
+    let row_length = row_length(format, stride);
+    let uploaded = raw::texture_image(size.width, size.height, row_length, pixels);
+    refused_by_raw(uploaded, Operation::Upload)?;
+    checked(Operation::Upload)?;
+    Ok(texture)
+}
+
+/// An offscreen framebuffer of `size` made in `context`, whose
+/// renderbuffers are at most `maximum` on a side: what
+/// [`Renderer::offscreen`] and [`crate::Context::offscreen`] make.
+pub(crate) fn offscreen(
+    context: &Rc<EglContext>,
+    maximum: u32,
+    size: Size,
+) -> Result<Offscreen, Error> {
+    if size.is_empty() {
+        return Err(Error::Empty { size });
+    }
+    fits(size, maximum)?;
+    context.current(None)?;
+    let offscreen = Offscreen {
+        context: Rc::clone(context),
+        renderbuffer: raw::create_renderbuffer(),
+        framebuffer: raw::create_framebuffer(),
+        size,
+        identity: revision::identity(),
+    };
+    raw::bind_renderbuffer(offscreen.renderbuffer);
+    raw::renderbuffer_storage(size.width, size.height);
+    raw::bind_framebuffer(offscreen.framebuffer);
+    raw::attach_renderbuffer(offscreen.renderbuffer);
+    complete(raw::framebuffer_status())?;
+    checked(Operation::Offscreen)?;
+    Ok(offscreen)
+}
+
+/// `rect` of `target`, RGBA bytes, rows from the top, read in `context`:
+/// what [`Renderer::read`] and [`crate::Context::read`] read.
+pub(crate) fn read(
+    context: &Rc<EglContext>,
+    target: &Offscreen,
+    rect: Rect,
+) -> Result<Vec<u8>, Error> {
+    made_here(context, &target.context, "offscreen target")?;
+    if !rect.is_inside(target.size) {
+        return Err(Error::Outside {
+            rect,
+            size: target.size,
+        });
+    }
+    context.current(None)?;
+    raw::bind_framebuffer(target.framebuffer);
+    let pixels =
+        raw::read_pixels(rect.x, rect.y, rect.width, rect.height).ok_or(Error::Outside {
+            rect,
+            size: target.size,
+        })?;
+    checked(Operation::Read)?;
+    Ok(pixels)
 }
 
 impl Drop for Renderer {
@@ -511,8 +588,8 @@ pub(crate) fn in_context(current: &Result<(), Error>, delete: impl FnOnce()) {
 /// renderer, is that context: an object's names mean nothing in another
 /// (GR-3), so one made by another renderer is refused as `what`.
 pub(crate) fn made_here(
-    context: &Rc<Context>,
-    owner: &Rc<Context>,
+    context: &Rc<EglContext>,
+    owner: &Rc<EglContext>,
     what: &'static str,
 ) -> Result<(), Error> {
     if Rc::ptr_eq(context, owner) {
@@ -565,7 +642,7 @@ fn positive(value: i32) -> u32 {
 
 /// Whether `raw` refused pixels short of what GL would read (GR-4): only a
 /// fault of this crate's arithmetic, since they were checked before.
-fn refused_by_raw(uploaded: bool, operation: Operation) -> Result<(), Error> {
+pub(crate) fn refused_by_raw(uploaded: bool, operation: Operation) -> Result<(), Error> {
     if uploaded {
         return Ok(());
     }
@@ -579,15 +656,15 @@ fn refused_by_raw(uploaded: bool, operation: Operation) -> Result<(), Error> {
 const GL_INVALID_VALUE: u32 = 0x0501;
 
 /// Whether a framebuffer's status is complete.
-fn complete(status: u32) -> Result<(), Error> {
-    if status == raw::GL_FRAMEBUFFER_COMPLETE {
+pub(crate) fn complete(status: u32) -> Result<(), Error> {
+    if status == khronos::GL_FRAMEBUFFER_COMPLETE {
         return Ok(());
     }
     Err(Error::Framebuffer { status })
 }
 
 /// Whether the space-separated `extensions` name `name`.
-fn required(extensions: &str, name: &'static str) -> Result<(), Error> {
+pub(crate) fn required(extensions: &str, name: &'static str) -> Result<(), Error> {
     if extensions
         .split_ascii_whitespace()
         .any(|extension| extension == name)
@@ -617,8 +694,8 @@ fn programs(
 /// A program of the shared vertex shader and `fragment`, with its uniforms'
 /// locations.
 fn program(fragment: &str) -> Result<Program, Error> {
-    let vertex = compiled(raw::GL_VERTEX_SHADER, shader::VERTEX)?;
-    let fragment = compiled(raw::GL_FRAGMENT_SHADER, fragment);
+    let vertex = compiled(khronos::GL_VERTEX_SHADER, shader::VERTEX)?;
+    let fragment = compiled(khronos::GL_FRAGMENT_SHADER, fragment);
     let fragment = fragment.inspect_err(|_| raw::delete_shader(vertex))?;
     let name = linked(vertex, fragment)?;
     let location = |uniform: &std::ffi::CStr| raw::uniform_location(name, uniform);
@@ -671,7 +748,7 @@ pub(crate) fn linked(vertex: u32, fragment: u32) -> Result<u32, Error> {
 /// ([`Importer::import`](crate::Importer::import)), sampled where it lies.
 #[derive(Debug)]
 pub struct Texture {
-    pub(crate) context: Rc<Context>,
+    pub(crate) context: Rc<EglContext>,
     pub(crate) name: u32,
     identity: u64,
     revisions: Cell<Revisions>,
@@ -702,8 +779,8 @@ impl Sampling {
         match self {
             Self::Image {
                 external: Some(_), ..
-            } => raw::GL_TEXTURE_EXTERNAL_OES,
-            Self::Upload(_) | Self::Image { .. } => raw::GL_TEXTURE_2D,
+            } => khronos::GL_TEXTURE_EXTERNAL_OES,
+            Self::Upload(_) | Self::Image { .. } => khronos::GL_TEXTURE_2D,
         }
     }
 }
@@ -712,7 +789,7 @@ impl Texture {
     /// A texture of `size`, sampled as `sampling` says, made in `context`
     /// -- which the caller made current -- bound at its target, and
     /// filtered linearly with its edges clamped.
-    pub(crate) fn bound(context: &Rc<Context>, sampling: Sampling, size: Size) -> Self {
+    pub(crate) fn bound(context: &Rc<EglContext>, sampling: Sampling, size: Size) -> Self {
         let texture = Self {
             context: Rc::clone(context),
             name: raw::create_texture(),
@@ -723,10 +800,18 @@ impl Texture {
         };
         let target = sampling.target();
         raw::bind_texture(target, texture.name);
-        raw::texture_parameter(target, raw::GL_TEXTURE_MIN_FILTER, raw::GL_LINEAR);
-        raw::texture_parameter(target, raw::GL_TEXTURE_MAG_FILTER, raw::GL_LINEAR);
-        raw::texture_parameter(target, raw::GL_TEXTURE_WRAP_S, raw::GL_CLAMP_TO_EDGE);
-        raw::texture_parameter(target, raw::GL_TEXTURE_WRAP_T, raw::GL_CLAMP_TO_EDGE);
+        raw::texture_parameter(target, khronos::GL_TEXTURE_MIN_FILTER, khronos::GL_LINEAR);
+        raw::texture_parameter(target, khronos::GL_TEXTURE_MAG_FILTER, khronos::GL_LINEAR);
+        raw::texture_parameter(
+            target,
+            khronos::GL_TEXTURE_WRAP_S,
+            khronos::GL_CLAMP_TO_EDGE,
+        );
+        raw::texture_parameter(
+            target,
+            khronos::GL_TEXTURE_WRAP_T,
+            khronos::GL_CLAMP_TO_EDGE,
+        );
         texture
     }
 
@@ -775,6 +860,27 @@ impl Texture {
         self.size
     }
 
+    /// Whether it is sampled only as an external image
+    /// (`samplerExternalOES`): a client's buffer in a layout only the
+    /// driver knows.
+    #[must_use]
+    pub fn is_external(&self) -> bool {
+        self.sampling.target() == khronos::GL_TEXTURE_EXTERNAL_OES
+    }
+
+    /// Whether its first row is the bottom one: a client's buffer imported
+    /// so.
+    #[must_use]
+    pub fn is_y_inverted(&self) -> bool {
+        matches!(
+            self.sampling,
+            Sampling::Image {
+                y_inverted: true,
+                ..
+            }
+        )
+    }
+
     /// The format its pixels were uploaded in; none for a client's buffer
     /// imported, whose format is the driver's to sample.
     #[must_use]
@@ -800,10 +906,11 @@ impl Drop for Texture {
 /// read back from, rows stored top first.
 #[derive(Debug)]
 pub struct Offscreen {
-    pub(crate) context: Rc<Context>,
+    pub(crate) context: Rc<EglContext>,
     renderbuffer: u32,
     pub(crate) framebuffer: u32,
     pub(crate) size: Size,
+    identity: u64,
 }
 
 impl Offscreen {
@@ -811,6 +918,14 @@ impl Offscreen {
     #[must_use]
     pub fn size(&self) -> Size {
         self.size
+    }
+
+    /// The target's identity: no other target or texture of the process
+    /// has had it, so that what a renderer drew into one target is not
+    /// taken for what another holds.
+    #[must_use]
+    pub fn identity(&self) -> u64 {
+        self.identity
     }
 }
 
@@ -891,7 +1006,7 @@ impl<'r> Frame<'r> {
     /// Whether the frame may call GL: nothing failed before, the object it
     /// is handed, made in `owner`, is the renderer's, and the context is
     /// current again (GR-3). What fails is kept for [`Frame::finish`].
-    fn ready(&mut self, owner: Option<&Rc<Context>>, what: &'static str) -> bool {
+    fn ready(&mut self, owner: Option<&Rc<EglContext>>, what: &'static str) -> bool {
         if self.failed.is_some() {
             return false;
         }
@@ -1152,7 +1267,7 @@ fn rows_from_the_top(mut pixels: Vec<u8>, size: Size, flipped: bool) -> Vec<u8> 
 
 /// The vertex shader's `flip`: -1 for a target whose rows are stored top
 /// first, 1 for one GL shows upright.
-fn flip(flipped: bool) -> f32 {
+pub(crate) fn flip(flipped: bool) -> f32 {
     if flipped { -1.0 } else { 1.0 }
 }
 
@@ -1162,7 +1277,7 @@ fn flip(flipped: bool) -> f32 {
     clippy::cast_precision_loss,
     reason = "sizes GL takes are far below 2^24, where f32 is exact"
 )]
-fn real(value: u32) -> f32 {
+pub(crate) fn real(value: u32) -> f32 {
     value as f32
 }
 
@@ -1189,7 +1304,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Context, IMPLICIT_MODIFIER, Renderer, checked, compiled, complete, errors_cleared, flip,
+        EglContext, IMPLICIT_MODIFIER, Renderer, checked, compiled, complete, errors_cleared, flip,
         in_context, linked, program, programs, refused_by_raw, required, rows_from_the_top, spares,
         with_implicit,
     };
@@ -1197,6 +1312,7 @@ mod tests {
     use crate::error::{Error, Operation};
     use crate::format::Format;
     use crate::geometry::{Colour, Rect, Size};
+    use crate::khronos;
     use crate::raw;
     use crate::shader;
 
@@ -1266,10 +1382,10 @@ mod tests {
         // stays current when another goes.
         let display = Display::surfaceless().expect("the surfaceless display");
         let first = Renderer::new(&display).expect("a renderer");
-        let attributes = [raw::EGL_CONTEXT_MAJOR_VERSION, 2, raw::EGL_NONE];
+        let attributes = [khronos::EGL_CONTEXT_MAJOR_VERSION, 2, khronos::EGL_NONE];
         let handle = raw::create_context(&display.inner.handle, display.inner.config, &attributes)
             .expect("a second context");
-        let second = Context::of(&display, handle);
+        let second = EglContext::of(&display, handle);
         first.context.current(None).expect("current");
         assert!(!second.is_current());
         drop(second);
@@ -1286,7 +1402,7 @@ mod tests {
         // An error left unread: no such capability (GL_INVALID_ENUM).
         raw::enable(0);
         errors_cleared();
-        assert_eq!(raw::gl_error(), raw::GL_NO_ERROR);
+        assert_eq!(raw::gl_error(), khronos::GL_NO_ERROR);
     }
 
     /// A spare that cannot be made current again is left, neither kept nor
@@ -1305,12 +1421,12 @@ mod tests {
         let (finished, done) = mpsc::channel::<()>();
         let holder = thread::spawn(move || {
             let native = raw::NativeDisplay {
-                platform: raw::EGL_PLATFORM_SURFACELESS_MESA,
+                platform: khronos::EGL_PLATFORM_SURFACELESS_MESA,
                 pointer: std::ptr::null_mut(),
             };
             let (display, _) = raw::display(native).expect("the display");
             raw::bind_gles().expect("GLES");
-            let attributes = [raw::EGL_CONTEXT_MAJOR_VERSION, 2, raw::EGL_NONE];
+            let attributes = [khronos::EGL_CONTEXT_MAJOR_VERSION, 2, khronos::EGL_NONE];
             let handle = raw::create_context(&display, None, &attributes).expect("a context");
             raw::make_current(&display, None, &handle).expect("current here");
             sent.send((
@@ -1335,7 +1451,7 @@ mod tests {
         // the other thread's binding alone, not for another display.
         assert!(token.is_on(&display.inner.handle));
         let mut offered = Some(spare);
-        let context = Context::current_of(&display, || offered.take().map(raw::Spare::taken))
+        let context = EglContext::current_of(&display, || offered.take().map(raw::Spare::taken))
             .expect("a new context, all the same");
         assert!(offered.is_none(), "the spare was tried");
         assert!(context.is_current());
@@ -1395,7 +1511,7 @@ mod tests {
         let renderer = renderer();
         renderer.context.current(None).expect("current");
         // A texture parameter GL has no such name for.
-        raw::texture_parameter(raw::GL_TEXTURE_2D, 0xFFFF, 0);
+        raw::texture_parameter(khronos::GL_TEXTURE_2D, 0xFFFF, 0);
         assert!(matches!(
             checked(Operation::Upload),
             Err(Error::Gl {
@@ -1427,9 +1543,10 @@ mod tests {
         let renderer = renderer();
         renderer.context.current(None).expect("current");
         // The fragment shader reads a varying the vertex shader never writes.
-        let vertex = compiled(raw::GL_VERTEX_SHADER, shader::VERTEX).expect("the vertex shader");
+        let vertex =
+            compiled(khronos::GL_VERTEX_SHADER, shader::VERTEX).expect("the vertex shader");
         let fragment = compiled(
-            raw::GL_FRAGMENT_SHADER,
+            khronos::GL_FRAGMENT_SHADER,
             "#version 100\nprecision mediump float;\nvarying vec4 missing;\nvoid main() { gl_FragColor = missing; }\n",
         )
         .expect("the fragment shader");
@@ -1476,7 +1593,7 @@ mod tests {
                 code: 0x0501
             })
         ));
-        assert!(complete(raw::GL_FRAMEBUFFER_COMPLETE).is_ok());
+        assert!(complete(khronos::GL_FRAMEBUFFER_COMPLETE).is_ok());
         assert!(matches!(
             complete(0x8CD6),
             Err(Error::Framebuffer { status: 0x8CD6 })
@@ -1535,8 +1652,8 @@ mod tests {
         // buffer, which is the array buffer bound.
         let renderer = renderer();
         renderer.context.current(None).expect("current");
-        let bound =
-            u32::try_from(raw::gl_integer(raw::GL_ARRAY_BUFFER_BINDING)).expect("a buffer name");
+        let bound = u32::try_from(raw::gl_integer(khronos::GL_ARRAY_BUFFER_BINDING))
+            .expect("a buffer name");
         assert_eq!(bound, renderer.vertices);
         assert_ne!(
             bound, 0,
