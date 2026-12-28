@@ -1205,3 +1205,6 @@ crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(1)	the moved clock's
 crates/atomos-reactor/src/worker.rs	Duration::from_secs(10)	a connection's head bound, whose end on the moved clock ends it
 crates/atomos-reactor/src/worker.rs	Duration::from_nanos(1)	how far short of the head bound the moved clock stands, and the step that reaches it
 crates/atomos-reactor/tests/measure.rs	Duration::from_secs(3)	how long the measurement keeps one thread from its loop, past every answer the other threads give
+crates/atomos-web-model/src/moment.rs	Duration::from_secs(3)	a span added to a moment, the sum the test's subject
+crates/atomos-web-model/src/moment.rs	Duration::from_secs(15)	the span between two moments fifteen seconds apart, the difference the test's subject
+crates/atomos-web-model/src/moment.rs	Duration::from_micros(7)	a system time seven microseconds after and before the epoch, the moment it reads as the test's subject

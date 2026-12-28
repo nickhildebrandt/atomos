@@ -3168,6 +3168,21 @@ at the rates that measurement assumes.
 | crates/atomos-wayland/src/xdg/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | windows and popups |
 | crates/atomos-weather-model/ | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | the Weather's engine; the forecast service's replies read typed and bounded |
 | crates/atomos-weather/ | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | the Weather; a failure shows no forecast, visibly |
+| crates/atomos-web-model/ | major | M22.702; D-20261227-0926 | the browser's model without an engine or a window; its files a person's own data, held critical below |
+| crates/atomos-web-model/src/address.rs | major | M22.702; D-20261227-0926 | an address, its origin and its site as the engine named them; a fault refuses an address or misplaces a site, visibly |
+| crates/atomos-web-model/src/bookmarks/ | critical | M22.702; D-20261227-0926; CONTRIBUTING §5d rule 52 | a person's bookmarks and their file, written whole by replacement, and the Netscape bookmark file read from anyone; a fault loses or silently changes them |
+| crates/atomos-web-model/src/discard/ | major | M22.702; D-20261227-0926 | which background tab is frozen or discarded; a fault reloads a page or keeps memory, visibly |
+| crates/atomos-web-model/src/downloads/ | major | M22.702; D-20261227-0926 | the downloads list and its file, a private window's never written; a fault lists a download wrongly, visibly |
+| crates/atomos-web-model/src/history/ | critical | M22.702; D-20261227-0926 | the history's append-only log and its index; a fault loses or reorders visits, or writes what a private window visited |
+| crates/atomos-web-model/src/import/ | major | M22.702; D-20261227-0926 | another browser's files read once, input from outside the trust boundary; a fault refuses an import, visibly |
+| crates/atomos-web-model/src/lib.rs | major | M22.702; D-20261227-0926 | the crate's surface |
+| crates/atomos-web-model/src/moment.rs | major | M22.702; D-20261227-0926 | a moment in microseconds since the epoch, and a span of them |
+| crates/atomos-web-model/src/profile.rs | major | M22.702; D-20261227-0926 | where each of the model's files lies |
+| crates/atomos-web-model/src/ranking/ | major | M22.702; D-20261227-0926; [0205](../decisions/0205-the-central-search-s-names-index.md) | the address field's suggestions; a fault ranks visibly wrong, or offers a tab of a window of the other kind |
+| crates/atomos-web-model/src/search/ | major | M22.702; D-20261227-0926 | the search engines and their file; a fault searches with another engine, visibly |
+| crates/atomos-web-model/src/session/ | critical | M22.702; D-20261227-0926 | the open windows and tabs with their entries and page states, and their file; a fault loses a person's session or writes a private window's |
+| crates/atomos-web-model/src/sites/ | critical | M22.702; D-20261227-0926 | each site's permissions and exceptions, and their file; a fault grants a site what a person refused, or keeps a grant past its withdrawal |
+| crates/atomos-web-model/src/stored.rs | critical | M22.702; D-20261227-0926; CONTRIBUTING §13a | the one reading and writing of every file of the model; a fault loses or corrupts them |
 | crates/atomos-xml/ | major | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); [0321](../decisions/0321-the-eu-trusted-list-as-trust-anchors.md) | the one XML reader, of documents from anyone under the caller's bounds; a misread refuses the document |
 | crates/atomos-xml/src/canonical.rs | critical | [0321](../decisions/0321-the-eu-trusted-list-as-trust-anchors.md); REQ-SIGN-157 | Exclusive XML Canonicalization 1.0, the bytes a trusted list's signature is computed over; a fault verifies a signature over other bytes than the ones read |
 | crates/atomos-xml/src/characters.rs | major | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | a module of a crate with critical code, at its crate's level |

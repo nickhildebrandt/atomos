@@ -359,3 +359,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-concordance | yes | no -- one judgement over what images carry and one reader of a run's directory, held by its unit and property tests and by its callers' integration tests: the acceptance tests' join of every image a run builds, two machines of one project held to it, and the CI's driver's verdict over two parts' runs | yes | yes |
 | atomos-quic | yes | yes | yes | yes |
 | atomos-unit-file | yes | yes | yes | yes |
+| atomos-web-model | yes | yes | yes | yes |
