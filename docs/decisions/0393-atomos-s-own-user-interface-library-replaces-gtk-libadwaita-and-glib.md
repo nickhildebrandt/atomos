@@ -1,6 +1,7 @@
 # 0393 -- atomos's own user interface library replaces GTK, libadwaita and GLib
 
-**Date:** 2026-12-26 · **Status:** accepted; the owner's order, dictated
+**Date:** 2026-12-26 · **Status:** amended 2026-12-27 by 0423 (F2's reading
+decided); accepted -- the owner's order, dictated
 in chat on 2026-12-26 at 12:11 and registered as D-20261226-1736 (one user
 interface library of atomos's own, in Rust, replaces GTK, libadwaita and
 GLib and what hangs on them in atomos's programs), and his
@@ -15,7 +16,7 @@ architecture is the design's (block uikitdesign), an implementation the
 coordinator chose within the order and the owner approved for now; A19's
 "answered" read by the coordinator (2026-12-26) as the questions that govern
 what can start, so it lands while F6 (b) to (e) hold only M22.488, M22.610
-and M22.611; open with the owner: F2's reading of what the processor computes, F3 (a) to (c),
+and M22.611; F2's reading of what the processor computes decided by the owner on 2026-12-27 and recorded in 0423; open with the owner: F3 (a) to (c),
 F4, F5 (b), F6 (b) to (e), F8 (a) to (d) and F9, each marked below ·
 **Research:** the uikit study of 2026-12-26 (block uikitdesign over six
 strands: inventory, frameworks, drawing, text, system, tools), kept with the
@@ -53,7 +54,56 @@ a function of the service's state, now the whole library's model),
 [0293](0293-the-graphics-device-s-five-rules.md),
 [0301](0301-x86-64-v3-the-processor-baseline.md),
 [0311](0311-no-plugins-and-no-webassembly.md),
-[0323](0323-one-description-per-program-on-systemd.md)
+[0323](0323-one-description-per-program-on-systemd.md) · **Amended
+by:** [0423](0423-pdf-pages-and-the-desktop-drawn-by-the-graphics-card-printing-by-the-processor.md),
+2026-12-27: F2's reading decided, the atlas filled on the graphics card, documents
+drawn by the card's one scan converter (points 7, 10 and 12)
+
+> **Amended 2026-12-27** by
+> [0423](0423-pdf-pages-and-the-desktop-drawn-by-the-graphics-card-printing-by-the-processor.md)
+> (the owner, 2026-12-27 19:53, 20:12 and about 21:00: D-20261227-1953-4,
+> D-20261227-2012-2, D-20261227-2100). Each change below keeps the reason
+> this record gave.
+>
+> - **Point 7, the atlas.** It was to be rasterised on the processor by a
+>   port of FreeType's coverage rasteriser (`ftgrays.c`), so that glyphs
+>   stay as GTK draws them, with F2's reading open. It is filled on the
+>   graphics card by the one scan converter of 0423 point 3 (block
+>   01-cardcoverage): the processor flattens a glyph's outline as
+>   `ftgrays.c` does, in its 24.8 integer arithmetic, and bins the segments
+>   into cells; the card computes the coverage as `ftgrays.c` accumulates
+>   it, held to FreeType's within one level of 255 on llvmpipe and two on a
+>   card. Glyphs stay as GTK draws them, the reason point 7 gave. No
+>   processor port of `ftgrays.c`'s coverage is built for the interface;
+>   on the processor, coverage is computed for printing alone, by the
+>   print drawer's executor (0423 points 3 and 6).
+> - **Point 7, "the rasteriser that documents use stays `atomos-paint`'s;
+>   a single rasteriser for both is measured by the renderer's brief".**
+>   `atomos-paint`'s rasteriser goes (block 01-geometryadopt); documents'
+>   tile programs are drawn by the renderer's document programs in a
+>   confined drawing worker (0423 point 4), with the interface's scan
+>   converter: one rasteriser on the screen for both, the coordinator's
+>   form (0423 point 3) within the owner's decision that the card draws.
+> - **Point 5's licence paragraph**, "`atomos-renderer`'s module `raster`
+>   ports FreeType's `ftgrays.c` and keeps the FreeType Licence": the
+>   FreeType Licence goes with the code ported from `ftgrays.c`, wherever
+>   it lands -- its flattening in `atomos-geometry` (block 01-cardcoverage),
+>   and any crate a later block ports more of it into says so, as point 5
+>   asks of the renderer.
+> - **Point 10, the build machines' test pictures through Mesa's llvmpipe**
+>   ("F2's reading, open"): decided as read. Tests draw with the shipped
+>   renderer on llvmpipe through EGL's surfaceless platform on the build
+>   machines, and on QEMU's virtual card; nothing else is drawn by a
+>   processor graphics driver (0423 point 7).
+> - **Point 12, F2's reading**, decided: of its three things, the atlas is
+>   filled on the card (above), not on the processor; PDF pages are drawn
+>   by the card in the drawing worker, the confined helper interpreting and
+>   encoding them (0423 points 2 and 4); the test pictures are as read.
+>   The processor computes geometry and decodes data and, outside
+>   printing, no value of a drawn pixel (0423 point 1). Printing is the one
+>   exception the owner named: the print service's drawer draws pages on
+>   the processor, and no desktop program links its executor (0423 point
+>   6). D-20261226-1715-2 is read so, printing excepted by D-20261227-2100.
 
 ## Context
 
