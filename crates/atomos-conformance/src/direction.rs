@@ -261,12 +261,11 @@ fn reached(workspace: &workspace::Workspace, rows: &Rows) -> Vec<Finding> {
         let mut queue = VecDeque::from([start]);
         while let Some(member) = queue.pop_front() {
             for (_, linked) in workspace.edges(member) {
-                if !seen.insert(linked) {
+                if !seen.insert(linked.name.as_str()) {
                     continue;
                 }
-                from.insert(linked, member.name.as_str());
-                // Every edge's crate is a member ([`workspace::Workspace::edges`]).
-                queue.extend(workspace.member(linked));
+                from.insert(linked.name.as_str(), member.name.as_str());
+                queue.push_back(linked);
             }
         }
         for never in unreached {
