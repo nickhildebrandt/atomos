@@ -74,7 +74,8 @@ pub enum Violation {
 }
 
 /// Why the bus refused a connection as it was accepted, before its
-/// `Hello`: what is said of it in the journal, naming its user.
+/// `Hello`: what is said of it in the journal, naming its user where its
+/// socket said it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unadmitted {
     /// Its user holds as many connections as one user may
@@ -104,6 +105,21 @@ pub enum Unadmitted {
         /// What they share.
         shared: usize,
     },
+    /// The bus had no descriptor left for its process's own (`EMFILE`,
+    /// `ENFILE`), which it judges the connection by: refused alone, never
+    /// the bus.
+    #[error("the bus has no descriptor left for the process of its user {user}")]
+    ProcessDescriptor {
+        /// The user.
+        user: u32,
+        /// What the kernel answered.
+        #[source]
+        errno: atomos_syscall_process::Errno,
+    },
+    /// Who is at its other end could not be read from its socket
+    /// (`SO_PEERCRED`), or its groups (`SO_PEERGROUPS`).
+    #[error("who is at its other end could not be read")]
+    Credentials(#[source] atomos_syscall_process::Errno),
 }
 
 /// Why the bus ended a connection: what is said of it in the journal.

@@ -157,6 +157,10 @@ const KEPT: [&str; 5] = [
     "dbus-send-introspect",
 ];
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the program's list of its tests, one entry each, read best whole"
+)]
 fn main() -> ExitCode {
     if let Some(role) = std::env::var_os(ROLE) {
         return played(&role);
@@ -205,6 +209,10 @@ fn main() -> ExitCode {
         Trial::test(
             "the_broker_s_list_is_the_trace_of_its_work",
             the_broker_s_list_is_the_trace_of_its_work,
+        ),
+        Trial::test(
+            "a_client_that_reads_no_more_is_let_go_and_said",
+            a_client_that_reads_no_more_is_let_go_and_said,
         ),
         Trial::test(
             "a_policy_handed_again_is_what_the_next_request_meets",
@@ -1287,80 +1295,17 @@ fn refusing() -> Configuration {
 /// -- greeted, a name owned, a broadcast, a process's descriptor passed,
 /// the policy compiled again, a client that reads no more let go -- and
 /// ended with its launcher.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one trace, every kind of the broker's work in it, read while it runs"
-)]
+///
+/// Whatever the work comes to, the broker ends by itself, its launcher's
+/// end closed, and is waited for, and what its journal says goes with a
+/// failure: a step that failed is said with the broker's own word on it --
+/// which connection it ended or let go, and why -- not with the broker
+/// killed before it could say it (the captures of 2026-12-27 held only
+/// "the bus closed the connection").
 fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
-    let mut played = Played::start(true, session(), None);
-    let mut client = played.joined("atomos-example.service");
-    client
-        .request_name(TRACED, 0, PATIENCE)
-        .map_err(|error| atomos_error::said(&error))?;
-    client
-        .call(
-            &bus_call(
-                "AddMatch",
-                vec![format!("type='signal',interface='{TRACED}'").into()],
-            ),
-            PATIENCE,
-        )
-        .map_err(|error| atomos_error::said(&error))?;
-    let signal = Message::signal("/a", TRACED, "Said").expect("a signal");
-    client
-        .send(&signal, PATIENCE)
-        .map_err(|error| atomos_error::said(&error))?;
-    client
-        .call(
-            &bus_call("GetConnectionCredentials", vec![TRACED.word().into()]),
-            PATIENCE,
-        )
-        .map_err(|error| atomos_error::said(&error))?;
-    let reload = bus_call("ReloadConfig", Vec::new());
-    client
-        .send(&reload, PATIENCE)
-        .map_err(|error| atomos_error::said(&error))?;
-    let Report::ReloadAsked = played.report() else {
-        return Err("no reload asked".into());
-    };
-    // The policy compiled again, the system bus's defaults, lets nobody
-    // own a name: a request refused, which the journal says.
-    played.tell(Command::Configure(Configuration {
-        policy: Policy::of(Scope::System),
-        ..session()
-    }));
-    client
-        .call(&bus_call("GetId", Vec::new()), PATIENCE)
-        .map_err(|error| atomos_error::said(&error))?;
-    if client.request_name(WITHHELD, 0, PATIENCE).is_ok() {
-        return Err("a name the policy keeps was owned".into());
-    }
-    // A message of 2 MiB, past the C library's threshold of a mapping of
-    // its own, to the client's own rule, and read back.
-    let large = Message::signal("/a", TRACED, "Large")
-        .and_then(|signal| signal.with_body(vec!["x".repeat(2 << 20).into()]))
-        .expect("a large signal");
-    client
-        .send(&large, PATIENCE)
-        .map_err(|error| atomos_error::said(&error))?;
-    while client
-        .receive(PATIENCE)
-        .map_err(|error| atomos_error::said(&error))?
-        .is_some_and(|message| message.member().is_none_or(|member| **member != *"Large"))
-    {}
-    // A client that shut its own reading: the bus's answer to it is
-    // refused, and the bus shuts its reading in turn and lets it go -- the
-    // call after, of another client, is answered past that round.
-    let shut = played.joined("atomos-example.service");
-    atomos_syscall::net::shutdown_reading(&shut).map_err(|errno| atomos_error::said(&errno))?;
-    let mut shut = shut;
-    shut.send(&bus_call("GetId", Vec::new()), PATIENCE)
-        .map_err(|error| atomos_error::said(&error))?;
-    client
-        .call(&bus_call("GetId", Vec::new()), PATIENCE)
-        .map_err(|error| atomos_error::said(&error))?;
-    drop(shut);
-    drop(client);
+    let journal = kept_journal();
+    let mut played = Played::start(true, session(), Some(&journal.file));
+    let worked = traced_work(&mut played);
     let Played {
         traced, controller, ..
     } = played;
@@ -1369,12 +1314,23 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
     // waited for: its last calls -- the journal's line, its exit -- are in
     // the trace.
     drop(controller);
+    // Waited for whatever the work came to; a wait that fails goes with
+    // the work's failure, never in its place.
     let ended = traced
         .helper()
         .wait_within(PATIENCE)
-        .map_err(|error| atomos_error::said(&error))?;
+        .map_err(|error| atomos_error::said(&error));
+    let said = journal.text();
+    if let Err(why) = worked {
+        let ended = match &ended {
+            Ok(ended) => format!("ended {ended:?}"),
+            Err(why) => format!("could not be waited for: {why}"),
+        };
+        return Err(format!("{why}; the broker {ended}, its journal: {said:?}").into());
+    }
+    let ended = ended?;
     if ended != Some(atomos_syscall::process::ChildStatus::Exited(0)) {
-        return Err(format!("the traced broker ended {ended:?}").into());
+        return Err(format!("the traced broker ended {ended:?}, its journal: {said:?}").into());
     }
     let trace = traced
         .finish(PATIENCE)
@@ -1417,6 +1373,178 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
         },
     );
     Ok(())
+}
+
+/// The traced broker's work, every kind of it, each step said by name where
+/// it fails.
+fn traced_work(played: &mut Played) -> Result<(), String> {
+    let mut client = played.joined("atomos-example.service");
+    client
+        .request_name(TRACED, 0, PATIENCE)
+        .map_err(at("the name asked for"))?;
+    client
+        .call(
+            &bus_call(
+                "AddMatch",
+                vec![format!("type='signal',interface='{TRACED}'").into()],
+            ),
+            PATIENCE,
+        )
+        .map_err(at("the match added"))?;
+    let signal = Message::signal("/a", TRACED, "Said").expect("a signal");
+    client
+        .send(&signal, PATIENCE)
+        .map_err(at("the signal sent"))?;
+    client
+        .call(
+            &bus_call("GetConnectionCredentials", vec![TRACED.word().into()]),
+            PATIENCE,
+        )
+        .map_err(at("the credentials asked for"))?;
+    let reload = bus_call("ReloadConfig", Vec::new());
+    client
+        .send(&reload, PATIENCE)
+        .map_err(at("the reload asked for"))?;
+    let Report::ReloadAsked = played.report() else {
+        return Err("no reload asked".into());
+    };
+    // The policy compiled again, the system bus's defaults, lets nobody
+    // own a name: a request refused, which the journal says.
+    played.tell(Command::Configure(Configuration {
+        policy: Policy::of(Scope::System),
+        ..session()
+    }));
+    client
+        .call(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(at("the bus's ID asked for"))?;
+    if client.request_name(WITHHELD, 0, PATIENCE).is_ok() {
+        return Err("a name the policy keeps was owned".into());
+    }
+    // A message of 2 MiB, past the C library's threshold of a mapping of
+    // its own, to the client's own rule, and read back.
+    let large = Message::signal("/a", TRACED, "Large")
+        .and_then(|signal| signal.with_body(vec!["x".repeat(2 << 20).into()]))
+        .expect("a large signal");
+    client
+        .send(&large, PATIENCE)
+        .map_err(at("the large signal sent"))?;
+    while client
+        .receive(PATIENCE)
+        .map_err(at("the large signal read back"))?
+        .is_some_and(|message| message.member().is_none_or(|member| **member != *"Large"))
+    {}
+    // A client that shut its own reading: the bus's answer to it is
+    // refused, and the bus shuts its reading in turn and lets it go -- the
+    // call after, of another client, is answered past that round. Its
+    // welcome is read to its end before it shuts, so that the answer is
+    // the first thing the bus has to write it (the traced broker, slow
+    // under load, once had the welcome's last message still to write, and
+    // let the client go before it asked).
+    let mut shut = played.joined("atomos-example.service");
+    welcomed(&mut shut)?;
+    atomos_syscall::net::shutdown_reading(&shut).map_err(|errno| atomos_error::said(&errno))?;
+    shut.send(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(at("the call of the client that reads no more"))?;
+    client
+        .call(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(at(
+            "the bus's ID asked for past the client that reads no more",
+        ))?;
+    Ok(())
+}
+
+/// `connection`'s welcome read to its end: the bus's `NameAcquired` of its
+/// unique name, which the bus writes after `Hello`'s reply -- a message of
+/// its own, by a write of its own --, so that nothing of the bus's is on
+/// its way to it once this returns. A client that shut its reading before
+/// it would have its welcome's write refused, and be let go as one that
+/// reads no more before it asked anything.
+fn welcomed(connection: &mut Connection) -> Result<(), String> {
+    let unique = connection.unique_name().to_string();
+    loop {
+        let message = connection
+            .receive(PATIENCE)
+            .map_err(at("the welcome read"))?
+            .ok_or("no welcome in time")?;
+        let acquired = message
+            .member()
+            .is_some_and(|member| **member == *"NameAcquired")
+            && message.body().ok() == Some(&[Value::from(unique.as_str())][..]);
+        if acquired {
+            return Ok(());
+        }
+    }
+}
+
+/// Verifies: REQ-PERM-289. Technique: state-transition -- a client that
+/// shuts its reading before the bus answers it, beside one that hangs up.
+/// Oracle: specification -- unix(7)'s `EPIPE` to the bus's write, and the
+/// journal's file.
+///
+/// The bus lets go a client that reads no more while it has something to
+/// write it -- here the answer to its authentication -- and says so with
+/// why, naming its user; the client's next write is refused, as "the bus
+/// closed the connection"; the bus goes on; a client that hangs up is its own end and
+/// said by nobody: the journal holds that one line, and the bus's own end
+/// (the broker's trace test met this unsaid, 2026-12-27: its client shut its
+/// reading before the welcome's last message was written).
+fn a_client_that_reads_no_more_is_let_go_and_said() -> Result<(), Failed> {
+    let journal = kept_journal();
+    let mut played = Played::start(false, session(), Some(&journal.file));
+    // Its reading shut before it says anything: the bus's first write to
+    // it, the answer to its authentication -- which the bus reads and
+    // answers before the launcher's verdict, holding only its Hello --, is
+    // refused, whenever the bus comes to it.
+    let mut deaf = UnixStream::connect(played.directory.path().join("bus"))
+        .map_err(|error| atomos_error::said(&error))?;
+    atomos_syscall::net::shutdown_reading(&deaf).map_err(|errno| atomos_error::said(&errno))?;
+    deaf.write_all(&greeting_and_hello())
+        .map_err(|error| atomos_error::said(&error))?;
+    let Report::Connected { peer, uid, .. } = played.report() else {
+        return Err("no connection reported".into());
+    };
+    // Let go before any verdict on who it is: its unit is not known.
+    let line = format!(
+        "<5>[bus-connection-closed] the bus closed the connection {} (unit -, user {uid}): it \
+         shut its reading while the bus had something to write it\n",
+        peer.unique_name()
+    );
+    journal_text(&journal, |text| text.contains(&line));
+    // The bus shut its own reading before it let go: what the client
+    // writes now is refused, as the trace test was told.
+    let refused = deaf.write_all(
+        &bus_call("GetId", Vec::new())
+            .encode(NonZeroU32::MIN.saturating_add(1))
+            .expect("a call"),
+    );
+    if refused.as_ref().map_err(std::io::Error::kind) != Err(std::io::ErrorKind::BrokenPipe) {
+        return Err(format!("the client's write after it was let go: {refused:?}").into());
+    }
+    // The bus goes on; a client that hangs up is said by nobody.
+    let mut other = played.joined("atomos-example.service");
+    other
+        .call(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(at("the bus's ID asked for by another"))?;
+    drop(other);
+    let Played {
+        helper, controller, ..
+    } = played;
+    drop(controller);
+    let ended = helper
+        .ok_or("the broker")?
+        .wait_within(PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    let text = journal.text();
+    let ending = "<6>[bus-stopped] the launcher ended, and the bus with it\n";
+    if ended != Some(atomos_syscall::process::ChildStatus::Exited(0)) || text != line + ending {
+        return Err(format!("the broker ended {ended:?}, its journal: {text:?}").into());
+    }
+    Ok(())
+}
+
+/// What a client's step that failed is said as: the step, and why.
+fn at(step: &'static str) -> impl Fn(ConnectionError) -> String {
+    move |error| format!("{step}: {}", atomos_error::said(&error))
 }
 
 /// Verifies: REQ-PERM-111, REQ-PERM-268. Technique: state-transition.
@@ -1657,6 +1785,17 @@ fn a_connection_judged_unidentified_or_late_is_refused_and_said() -> Result<(), 
     match refused.join().expect("the client's thread") {
         Err(_) => {}
         Ok(_) => return Err("an unidentified connection was greeted".into()),
+    }
+    // Its end is said before its socket closes: the client that found its
+    // connection closed finds the reason in the journal already, unwaited
+    // (REQ-PERM-289).
+    let said = journal.text();
+    if !said.contains(&format!(
+        "the bus ended the connection {} (unit -, user {}): who it is could not be settled",
+        peer.unique_name(),
+        atomos_syscall::process::getuid().as_raw()
+    )) {
+        return Err(format!("the end was not said before the client met it: {said:?}").into());
     }
     let late = std::thread::spawn(move || Connection::open(&address, PATIENCE));
     let Report::Connected { peer: second, .. } = played.report() else {
