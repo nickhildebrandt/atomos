@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A sysctl glob's components matched as sysctl.d(5)'s glob(3) does: the one
+# matcher of shell patterns.
+atomos-fnmatch = { workspace = true }
 # The one interface of serialisation the workspace shares (decision 0007):
 # each validated text written as its text and read by its own reader, so
 # that the composition's canonical term and any other format take the

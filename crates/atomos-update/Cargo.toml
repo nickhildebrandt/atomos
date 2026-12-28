@@ -35,6 +35,9 @@ atomos-error = { workspace = true }
 # asked of its own member by the one reader of etcd (roadmap M5.244,
 # decision 0148 amended 2026-12-26).
 atomos-etcd = { workspace = true }
+# The boot loader's `default` matched as systemd-boot matches it, its
+# pattern read into the one matcher of shell patterns (roadmap M0.560).
+atomos-fnmatch = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
 # and the one comparison of the two (Q-318): a leaf.
 atomos-hardware = { workspace = true }

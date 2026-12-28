@@ -417,13 +417,14 @@ fn configured(path: &str) -> Vec<String> {
             continue;
         };
         let (directory, name) = pattern.rsplit_once('/').expect("an absolute pattern");
-        let (prefix, suffix) = name.split_once('*').unwrap_or((name, ""));
+        // ldconfig's glob(3): fnmatch(3) with FNM_PERIOD, a hidden file
+        // named only by a `.` of the pattern.
         let mut files: Vec<String> = std::fs::read_dir(directory)
             .into_iter()
             .flatten()
             .flatten()
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .filter(|file| file.starts_with(prefix) && file.ends_with(suffix))
+            .filter(|file| atomos_fnmatch::matches(name, file, atomos_fnmatch::Flags::PERIOD))
             .collect();
         files.sort();
         for file in files {

@@ -1,0 +1,25 @@
+[package]
+name = "atomos-fnmatch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one matcher of shell patterns in atomos: whether a name matches a pattern as the GNU C library's fnmatch(3) decides it, with its flags for paths, escapes and a leading period, in steps bounded by the lengths, never exponential; what the presets, dpkg's filters, kmod's aliases, the sysctl globs, Cargo's members and the CI's lists are matched with"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dev-dependencies]
+# The configuration every property test runs by, and the one way a test
+# starts a program, the oracle's (§7).
+atomos-testkit = { workspace = true }
+# Patterns and names generated for the properties and the oracle (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
