@@ -27,6 +27,12 @@ atomos-kernel-modules = { workspace = true }
 # which a booted machine's inventory says its sockets in too (decision 0275
 # point 5, as amended 2026-12-25; roadmap M3.170).
 atomos-objects = { workspace = true }
+# The forms the systemd every image ships reads a unit's directives in
+# (its own `systemd --dump-configuration-items`, `facts::systemd_form`)
+# and the directives a program's compiled walls say, which a unit's and a
+# drop-in's claims are made of (roadmap M3.142). A leaf but for the table
+# of atomos's programs, both pure.
+atomos-program-manifest = { workspace = true }
 # A service's command line read as systemd reads it -- its first word
 # unquoted, its prefixes taken -- by the one reader of unit files: a leaf.
 atomos-unit-file = { workspace = true }

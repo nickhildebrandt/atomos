@@ -1946,6 +1946,37 @@ pub fn who_the_services_run_as(image: &Rootfs) -> Result<(), Carries> {
     no_unit_sees_the_whole_of_proc_unsaid(&services)
 }
 
+/// A service unit of an image as the audit reads it, its drop-ins over it:
+/// what [`who_the_services_run_as`] judges it by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceRead {
+    /// Its name, as systemd knows it.
+    pub name: String,
+    /// Whether it runs as root: no user named, or root by name or number,
+    /// and no user of the moment.
+    pub as_root: bool,
+    /// Whether it runs as a user of the moment (`DynamicUser=`).
+    pub of_the_moment: bool,
+    /// The program of each of its `ExecStart=` commands, in order.
+    pub programs: Vec<String>,
+}
+
+/// Every service unit of `image` as the audit reads it: what a
+/// differential holds to the units systemd loads of the same tree (roadmap
+/// M3.142).
+#[must_use]
+pub fn services_read(image: &Rootfs) -> Vec<ServiceRead> {
+    services(image)
+        .iter()
+        .map(|service| ServiceRead {
+            name: service.name().to_owned(),
+            as_root: service.as_root(),
+            of_the_moment: service.of_the_moment(),
+            programs: service.started_programs(),
+        })
+        .collect()
+}
+
 /// The first file, in path order, that holds a private key.
 ///
 /// Every file read on every core, because reading every file is what this
