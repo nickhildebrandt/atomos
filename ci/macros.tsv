@@ -30,6 +30,7 @@ crates/atomos-conformance/src/specification/sources.rs	1	repetition: case! write
 crates/atomos-cryptography/src/tls/uninterrupted.rs	1	repetition: Socket for each of the standard library's sockets
 crates/atomos-dbus/src/names.rs	2	repetition: the kinds of bus name, one checked type each; and an interface's and an error's name made of a reverse-domain name, the same two conversions for both
 crates/atomos-dyndns/src/main.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
+crates/atomos-intrusion-rules/src/state.rs	1	repetition: the Words trait's values and their words for each enumeration of one-word values, one body for all
 crates/atomos-jinja/src/compiler/lexer.rs	1	until: 2027-02-28	row: M0.166	debt: with_paren_balance is control flow in the lexer's logic, adopted from minijinja; to be a method
 crates/atomos-jinja/src/compiler/parser.rs	9	until: 2027-02-28	row: M0.166	debt: syntax_error, expect_token, matches_token, skip_token, with_recursion_guard, const_val and respan are control flow in the parser's logic, adopted from minijinja, to be functions; binop and unaryop are repetition
 crates/atomos-jinja/src/functions.rs	1	repetition: the function traits for each arity of tuple
