@@ -1593,9 +1593,18 @@ where
         if start < index {
             formatter.write_string_fragment(writer, &value[start..index])?;
         }
-        let byte = bytes[index];
-        formatter.write_char_escape(writer, escaped(ESCAPE[usize::from(byte)], byte))?;
-        start = index + 1;
+        // A run of escaped bytes is written byte by byte, the scan entered
+        // again only after it, not for each byte (measurement 0444, the
+        // escape-dense rows).
+        start = index;
+        while let Some(&byte) = bytes.get(start) {
+            let escape = ESCAPE[usize::from(byte)];
+            if escape == __ {
+                break;
+            }
+            write_escape(writer, formatter, escape, byte)?;
+            start += 1;
+        }
     }
     if start < value.len() {
         formatter.write_string_fragment(writer, &value[start..])?;
@@ -1639,27 +1648,57 @@ fn next_escaped(bytes: &[u8], from: usize) -> Option<usize> {
         .map(|at| tail_start + at)
 }
 
-/// The text of the escape the table gives `byte` as `escape`.
-fn escaped(escape: u8, byte: u8) -> &'static str {
-    match escape {
-        BB => "\\b",
-        TT => "\\t",
-        NN => "\\n",
-        FF => "\\f",
-        RR => "\\r",
-        QU => "\\\"",
-        BS => "\\\\",
-        _ => CONTROL[usize::from(byte & 0x1F)],
+/// Writes the escape the table gives `byte` as `escape`: a control
+/// character without a short escape as the six bytes [`CONTROLS`] holds at
+/// six times its value, any other as the two [`SHORT_ESCAPES`] holds at
+/// twice its value -- each a slice of a length the compiler knows, chosen
+/// by one branch. An escape's text taken from a table of texts of any
+/// length was copied by a call of `memcpy` of its own, and writing a
+/// string of quotation marks and reverse solidi cost 53 instructions a
+/// character against `serde_json`'s 31; chosen by a branch for each kind,
+/// it was mispredicted six times as often (measurement 0444, the profile
+/// of 2026-12-28).
+#[inline]
+fn write_escape<W, F>(
+    writer: &mut W,
+    formatter: &mut F,
+    escape: u8,
+    byte: u8,
+) -> Result<(), io::Error>
+where
+    W: ?Sized + Output,
+    F: ?Sized + Formatter,
+{
+    if escape == UU {
+        let at = usize::from(byte & 0x1F) * 6;
+        formatter.write_char_escape(writer, &CONTROLS[at..at + 6])
+    } else {
+        let at = usize::from(byte) * 2;
+        formatter.write_char_escape(writer, &SHORT_ESCAPES[at..at + 2])
     }
 }
 
-/// The escape of each control character, `\u` and four hexadecimal digits.
-const CONTROL: [&str; 32] = [
-    "\\u0000", "\\u0001", "\\u0002", "\\u0003", "\\u0004", "\\u0005", "\\u0006", "\\u0007",
-    "\\u0008", "\\u0009", "\\u000a", "\\u000b", "\\u000c", "\\u000d", "\\u000e", "\\u000f",
-    "\\u0010", "\\u0011", "\\u0012", "\\u0013", "\\u0014", "\\u0015", "\\u0016", "\\u0017",
-    "\\u0018", "\\u0019", "\\u001a", "\\u001b", "\\u001c", "\\u001d", "\\u001e", "\\u001f",
-];
+/// The escape of each control character, `\u` and four lower-case
+/// hexadecimal digits, one after the other, in the order of the characters.
+const CONTROLS: &str = concat!(
+    "\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007",
+    "\\u0008\\u0009\\u000a\\u000b\\u000c\\u000d\\u000e\\u000f",
+    "\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017",
+    "\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f",
+);
+
+/// The short escape of each byte that has one -- backspace, tab, line
+/// feed, form feed, carriage return, quotation mark and reverse solidus --
+/// a reverse solidus and its letter at twice the byte's value, from U+0000
+/// to U+005C, sixteen bytes a line; two spaces at every other byte's place.
+const SHORT_ESCAPES: &str = concat!(
+    "                \\b\\t\\n  \\f\\r    ",
+    "                                ",
+    "    \\\"                          ",
+    "                                ",
+    "                                ",
+    "                        \\\\",
+);
 
 const BB: u8 = b'b'; // \x08
 const TT: u8 = b't'; // \x09
