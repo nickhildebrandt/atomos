@@ -317,6 +317,11 @@ method	serde_json::Error::classify	crates/atomos-error/src/json.rs	where-depende
 # binary may draw it, a program it starts bind it. It is drawn for a server
 # proven to hold it, or for code that binds by number and is asked again.
 method	atomos_testkit::listening::candidate	crates/atomos-testd/src/dns.rs,crates/atomos-testd/src/probe/crossing.rs,crates/atomos-testkit/src/listening.rs,crates/atomos-testkit/tests/candidates.rs	where-depended	a drawn port is for a server told its port by number (listening::started) and for code under test that binds by number and is asked again on another candidate where it cannot; a port a protocol fixes is the test's in a network of its own (network_namespace::isolated) (CONTRIBUTING.md §5d rule 37)
+# A program's plain lines go by journald's stream where it may end at once,
+# decided in one place by the stop it tells (atomos_journal's notify): a
+# program keeps the stream all its life only for the console its unit hands
+# its standard error to as well (decision 0256 §1, roadmap M0.206).
+method	atomos_journal::keep_the_stream	crates/atomos-journal/tests/given.rs,crates/atomos-journal/tests/stream.rs,crates/atomos-keyring/src/main.rs	where-depended	the process's journal keeps the stream all its life for one reason alone: the unit hands its standard error to the console as well, which only the stream reaches (the keyring); a program that confines itself to its standard error makes its journal by before_confinement, and every other program's journal takes the stream by itself from STOPPING=1, which notify::last_words tells before a last line (decision 0256 §1, roadmap M0.206)
 
 # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
 # clone upgrades it for a moment, and where the object's other references

@@ -10,29 +10,31 @@
 
 #![forbid(unsafe_code)]
 
+use atomos_journal::notify::{Systemd, last_words};
+
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() {
-    // It ends when its work is done, often right after its last line:
-    // journald learns a datagram's unit from its sender's /proc, which an
-    // ended process no longer has, and a stream's as it is opened (decision
-    // 0256).
-    let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         std::process::exit(i32::from(status));
     }
-    let until = std::time::Instant::now() + atomos_pools::PATIENCE;
-    let mut noticed = atomos_pools::Noticed::default();
-    let answered = atomos_pools::answered(
-        &arguments,
-        &atomos_pools::Machine::this(),
-        until,
-        &mut noticed,
-    );
-    let (out, code) = atomos_pools::told(&noticed, answered, &mut atomos_journal::Process);
+    // Its whole work is its last words, as it ends right after: each line
+    // goes by its stream, which keeps its unit (decision 0256 §1); its
+    // journal alone hears the stop, which no service manager waits for.
+    let (out, code) = last_words(&mut Systemd::default(), || {
+        let until = std::time::Instant::now() + atomos_pools::PATIENCE;
+        let mut noticed = atomos_pools::Noticed::default();
+        let answered = atomos_pools::answered(
+            &arguments,
+            &atomos_pools::Machine::this(),
+            until,
+            &mut noticed,
+        );
+        atomos_pools::told(&noticed, answered, &mut atomos_journal::Process)
+    });
     print!("{out}");
     std::process::exit(code);
 }

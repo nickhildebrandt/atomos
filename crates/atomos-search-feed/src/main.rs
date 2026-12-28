@@ -18,6 +18,7 @@ use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
+use atomos_journal::notify::{Systemd, last_words};
 use atomos_search_feed::service::{self, Scope};
 
 /// What the program is asked, where it is asked anything else.
@@ -33,31 +34,31 @@ fn say(priority: Priority, text: impl std::fmt::Display) {
 }
 
 fn main() -> ExitCode {
-    // It ends when its work is done, often right after its last line:
-    // journald learns a datagram's unit from its sender's /proc, which an
-    // ended process no longer has, and a stream's as it is opened (decision
-    // 0256).
-    let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    if !arguments.is_empty() {
-        say(Priority::Error, USAGE);
-        return ExitCode::from(2);
-    }
-    match served() {
-        Ok(()) => ExitCode::SUCCESS,
-        // What the peer asked and was answered -- a home refused, a call
-        // not known, a message that is none, a peer gone or silent -- ends
-        // the instance with success, its unit never failed by whoever may
-        // connect; only a fault of the service's own fails it.
-        Err(error) => {
-            let (priority, status) = atomos_journal::per_connection::ended(&error);
-            say(priority, atomos_error::said(&error));
-            ExitCode::from(status)
+    // Its whole work is its last words, as it ends right after: each line
+    // goes by its stream, which keeps its unit (decision 0256 §1); its
+    // journal alone hears the stop, which no service manager waits for.
+    last_words(&mut Systemd::default(), || {
+        if !arguments.is_empty() {
+            say(Priority::Error, USAGE);
+            return ExitCode::from(2);
         }
-    }
+        match served() {
+            Ok(()) => ExitCode::SUCCESS,
+            // What the peer asked and was answered -- a home refused, a call
+            // not known, a message that is none, a peer gone or silent -- ends
+            // the instance with success, its unit never failed by whoever may
+            // connect; only a fault of the service's own fails it.
+            Err(error) => {
+                let (priority, status) = atomos_journal::per_connection::ended(&error);
+                say(priority, atomos_error::said(&error));
+                ExitCode::from(status)
+            }
+        }
+    })
 }
 
 /// Why the connection was not served.

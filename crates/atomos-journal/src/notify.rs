@@ -15,6 +15,13 @@
 //! across a restart (`FDSTORE=1`). What it kept is handed back at the
 //! next start, read by [`inherited`]: the one reader of
 //! `sd_listen_fds_with_names(3)`'s variables.
+//!
+//! What a process tells of its life, it tells its own journal as well:
+//! once it told `STOPPING=1`, it may end at once, and its plain lines go by
+//! its stream, where journald keeps their unit (decision 0256 §1); before,
+//! by journald's native protocol. The journal hears it whether systemd
+//! listens or not. A program tells it stops by [`last_words`] alone, which
+//! says its last lines after (C-JOURNAL-2).
 
 use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
@@ -36,7 +43,9 @@ pub fn notify(socket: Option<&str>, state: &str) -> Result<(), io::Error> {
 
 /// Sends `state` to `socket`, as [`notify`], with `descriptors` beside it
 /// -- what systemd is to keep in the unit's store, where `state` says
-/// `FDSTORE=1` and the name they are kept under (`FDNAME=`).
+/// `FDSTORE=1` and the name they are kept under (`FDNAME=`). The process's
+/// journal hears `state` first, socket or none: `STOPPING=1` is the
+/// process's, whoever listens.
 ///
 /// # Errors
 ///
@@ -49,6 +58,7 @@ pub fn notify_with(
     state: &str,
     descriptors: &[BorrowedFd<'_>],
 ) -> Result<(), io::Error> {
+    crate::life::PROCESS.told(state);
     let Some(socket) = socket.filter(|socket| !socket.is_empty()) else {
         return Ok(());
     };
@@ -126,8 +136,11 @@ pub trait Supervisor {
     /// `state` told: `READY=1`, `WATCHDOG=1`.
     fn tell(&mut self, state: &str);
 
-    /// How long systemd waits to hear that it is alive, where it watches.
-    fn watchdog(&self) -> Option<Duration>;
+    /// How long systemd waits to hear that it is alive, where it watches:
+    /// none, for a supervisor that does not watch.
+    fn watchdog(&self) -> Option<Duration> {
+        None
+    }
 }
 
 /// systemd, as the service's unit names it: `NOTIFY_SOCKET` and
@@ -175,12 +188,56 @@ impl Supervisor for Systemd {
     }
 }
 
+/// Tells `supervisor` that the process stops (`STOPPING=1`), then says
+/// its last words by `saying`, and hands back what `saying` gave: the one
+/// way a program tells it stops (the repository's rule C-JOURNAL-2). Told
+/// to [`Systemd`], it is told to the process's journal as well
+/// ([`notify_with`]), which says the plain lines of `saying`, and every
+/// one after, by its stream: journald keeps their unit though the process
+/// ends right after (decision 0256 §1). A main calls it on the error it
+/// ends with, whether it told `READY=1` before or not; a service where it
+/// ends, asked to or of itself; a program whose whole work is short and
+/// ends right after it -- a timer's oneshot, an instance for one
+/// connection -- around that work, told to `Systemd::default()`, which
+/// tells the process's journal alone, as no service manager waits for its
+/// stop.
+pub fn last_words<S: Supervisor + ?Sized, T>(supervisor: &mut S, saying: impl FnOnce() -> T) -> T {
+    supervisor.tell("STOPPING=1");
+    saying()
+}
+
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::os::unix::net::{SocketAddr, UnixDatagram};
     use std::time::Duration;
 
-    use super::{Supervisor, Systemd, inherited, notify, notify_with};
+    use super::{Supervisor, Systemd, inherited, last_words, notify, notify_with};
+
+    /// A supervisor that writes down what it is told, beside what is said.
+    struct Heard<'a>(&'a RefCell<Vec<String>>);
+
+    impl Supervisor for Heard<'_> {
+        fn tell(&mut self, state: &str) {
+            self.0.borrow_mut().push(format!("told {state}"));
+        }
+    }
+
+    /// A program's last words come after it told it stops, and what saying
+    /// them gives is handed back. Oracle: the order of the telling and the
+    /// saying, `sd_notify(3)`'s `STOPPING=1` (decision 0256 §1).
+    #[test]
+    fn last_words_are_said_after_the_stop_is_told() {
+        let heard = RefCell::new(Vec::new());
+        let status = last_words(&mut Heard(&heard), || {
+            heard.borrow_mut().push("said its last line".to_owned());
+            7
+        });
+        assert_eq!(status, 7);
+        assert_eq!(*heard.borrow(), ["told STOPPING=1", "said its last line"]);
+        // A supervisor that does not watch has no watchdog to tell.
+        assert_eq!(Heard(&heard).watchdog(), None);
+    }
 
     #[test]
     fn nobody_to_tell_is_nothing_sent() {

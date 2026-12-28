@@ -17,6 +17,9 @@
 //! to journald by its native protocol where the program's standard error is
 //! journald's stream, and as `<N>` text on standard error elsewhere -- a
 //! person's terminal, a test -- each line of the source held to a [`limit`].
+//! A plain line goes by the stream from when the program tells systemd it
+//! stops, as its last words do ([`notify::last_words`]), so that journald
+//! keeps its unit though the program ends at once.
 //! `atomos-init` alone writes the kernel's log, before journald runs. The
 //! crate depends on nothing of this project but atomos-error, whose `said` a
 //! serving loop's failure is said by; besides the entries it writes only
@@ -45,6 +48,7 @@ pub mod accepting;
 pub mod ending;
 pub mod entry;
 pub mod file;
+mod life;
 pub mod limit;
 pub mod message;
 pub mod notify;
@@ -52,7 +56,10 @@ pub mod per_connection;
 pub mod reader;
 mod system;
 
-pub use system::{Journal, Process, SOCKET, Stream, System, keep_the_stream, record, say, say_to};
+pub use system::{
+    Journal, Process, SOCKET, Stream, System, before_confinement, keep_the_stream, record, say,
+    say_to,
+};
 
 /// How much a line matters, as syslog and the journal count it: the prefix
 /// `sd-daemon(3)` names, written before the line as `<N>`, and the name

@@ -221,6 +221,10 @@ mod from_outside;
 // to atomos's sandbox and to no code a person brings into it (REQ-SEC-11).
 #[path = "qemu/ubuntu.rs"]
 mod ubuntu;
+// A service's last words, said as systemd stops it, found under its unit
+// though journald reads them after it ended (decision 0256 §1, M0.206).
+#[path = "qemu/stop_words.rs"]
+mod stop_words;
 
 use std::path::Path;
 

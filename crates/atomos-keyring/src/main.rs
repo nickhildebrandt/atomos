@@ -152,6 +152,10 @@ enum Failure {
     Giving(#[source] std::io::Error),
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its unit hands its standard error to the console as well, which only the stream reaches: a vault that does not open says why there (decision 0256 §1)"
+)]
 fn main() -> ExitCode {
     // Its unit hands its standard error to the console as well, which only
     // the stream reaches (decision 0256).

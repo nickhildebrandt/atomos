@@ -85,7 +85,7 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::Waiting as Blocking;
 use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard};
@@ -974,13 +974,20 @@ pub fn serve(
         watched.extend(service.watched());
         announced = match waiting.wait(&watched, longest) {
             Ok(Woken::Stop) => {
-                supervisor.tell("STOPPING=1");
-                say(journal, Priority::Info, "systemd asked it to stop");
+                // Its last words, after systemd is told it stops: they go by its
+                // stream and keep its unit, though it ends at once (decision 0256 §1).
+                last_words(supervisor, || {
+                    say(journal, Priority::Info, "systemd asked it to stop");
+                });
                 return 0;
             }
             Ok(woken) => woken == Woken::Supply,
             Err(error) => {
-                say(journal, Priority::Error, said(&error));
+                // Its last words, after systemd is told it stops: they go by its
+                // stream and keep its unit, though it ends at once (decision 0256 §1).
+                last_words(supervisor, || {
+                    say(journal, Priority::Error, said(&error));
+                });
                 return 1;
             }
         };

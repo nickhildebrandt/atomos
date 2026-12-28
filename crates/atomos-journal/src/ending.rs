@@ -38,7 +38,9 @@ pub const ENDING: &[Ending] = &[
         identifier: "sshd-session",
     },
     // The scan service is started by its socket and ends when idle; it says
-    // its lines natively (decision 0224).
+    // its lines natively until it tells its stop (decision 0224), and an
+    // entry of the catalogue at any time, and either may come after its
+    // end.
     Ending {
         unit: "atomos-scand.service",
         identifier: "atomos-scand",

@@ -8,7 +8,7 @@
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::notify::{Supervisor as _, Systemd};
+use atomos_journal::notify::{Supervisor as _, Systemd, last_words};
 use atomos_settingsd::program::{Daemon, Pace, Places, say};
 
 fn main() -> std::process::ExitCode {
@@ -24,11 +24,16 @@ fn main() -> std::process::ExitCode {
     let mut daemon = match places.and_then(|places| Daemon::start(places, Pace::MACHINE, journal)) {
         Ok(daemon) => daemon,
         Err(error) => {
-            say(
-                journal,
-                Priority::Error,
-                format_args!("the daemon could not start: {}", said(&error)),
-            );
+            // Its last words, after systemd is told it stops: they go by
+            // its stream and keep its unit, though it ends at once
+            // (decision 0256 §1).
+            last_words(&mut Systemd::of_the_process(), || {
+                say(
+                    journal,
+                    Priority::Error,
+                    format_args!("the daemon could not start: {}", said(&error)),
+                );
+            });
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -38,11 +43,13 @@ fn main() -> std::process::ExitCode {
     systemd.tell("READY=1");
     loop {
         if let Err(error) = daemon.serve_once(journal, &mut systemd) {
-            say(
-                journal,
-                Priority::Error,
-                format_args!("the daemon ends: {}", said(&error)),
-            );
+            last_words(&mut systemd, || {
+                say(
+                    journal,
+                    Priority::Error,
+                    format_args!("the daemon ends: {}", said(&error)),
+                );
+            });
             return std::process::ExitCode::FAILURE;
         }
     }

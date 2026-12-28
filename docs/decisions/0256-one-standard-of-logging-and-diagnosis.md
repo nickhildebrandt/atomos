@@ -116,7 +116,14 @@ identity or fields, from its one `say` (rule 27):
   lived), which a process that ended before journald read its first
   datagram no longer has; a stream's unit is known as the stream is
   opened. `journalctl -u`, which the update claims read, finds every line
-  either way. The hardware test harness (decision 0263), copied to a
+  either way. *Amended (2026-12-27, block stopwords, M0.206):* no such
+  program keeps the stream any more; the process's journal takes it by
+  itself from when the program tells systemd it stops (the amendment at
+  the end). The keyring keeps it, for its console, alone; the network
+  manager's engine, whose filter lets it open no socket, makes its
+  journal before it confines itself, all of it text on its standard
+  error. The hardware test harness
+  (decision 0263), copied to a
   machine for one run and in no image, sends its records natively all
   the same, by a send of its own that tells the controller when it
   fails: its record's fields are its point, and its records are found by
@@ -130,7 +137,11 @@ identity or fields, from its one `say` (rule 27):
   long-running program whose first entry is also its last -- a start
   that fails -- is that case, and `journalctl -u` may miss why its unit
   failed (`MESSAGE_ID` and the program's name still find it). The remedy
-  is roadmap M0.206.
+  is roadmap M0.206. *Amended (2026-12-27, block stopwords):* remedied
+  for a program's last plain lines, said once it told systemd it stops
+  (the amendment at the end); an entry of the catalogue or with fields of
+  its own, and a plain line of a program that ends without telling it,
+  keep this paragraph's limit.
 - **One journal a process.** `say`, `record` and `Process` -- the
   `Journal` a program hands through its code -- all reach one `System`
   of the process: one socket and one limit, however many parts say.
@@ -365,3 +376,85 @@ catalogue's message or a field, on the main loop, which an entry said on any
 thread wakes. It matches an identity once the app's lines are messages of
 the catalogue (the journalsays block, archreview-r40 R40-3); until then a
 window test seeks a failure by what failed, the text before its cause.
+
+## Amendment (2026-12-27, block stopwords): a program's last words follow its stop
+
+**What was found, in systemd's source.** journald (systemd 257.13, the
+version every image ships) attributes a native datagram by its sender's
+`/proc`, read when it takes the datagram from its socket
+(`journald-native.c:364`, `client_context_get` with no unit;
+`journald-context.c:276-293`, `client_context_read_cgroup`). What it
+learned of a living sender it keeps in a cache keyed by the process's
+number, for at most five seconds where no stream pins it
+(`journald-context.c:59-62`, `:552-590`); a stream pins its writer's entry
+for as long as the stream is connected, but only from its first line on
+(`journald-stream.c:268-275`), and journald reads the native socket and
+each stream at one priority (`SD_EVENT_PRIORITY_NORMAL+5`,
+`journald-native.c:551`, `journald-stream.c:700`), so a sender's last
+datagram and its stream's end are read in either order. Nothing a
+sender does makes its datagram safe: `SCM_CREDENTIALS` carries only the
+process's own number, which `/proc` no longer answers once the process
+is reaped; `OBJECT_PID=` is read the same way, and only from root
+(`allow_object_pid`); waiting until journald has taken the datagram
+(`SIOCOUTQ`, a send buffer of one) proves it received, not attributed --
+journald reads `/proc` after the receive -- and is a poll. systemd 263,
+the newest release, reads the same way; systemd's main branch, released
+in none, keys the cache by the sender's pidfd (`SCM_PIDFD`), which keeps
+a reaped sender's identity only from Linux 6.17. A stream's unit is named
+in its header as systemd opens it and taken where the writer has ended
+(`journald-context.c:285-291`; the oracle `ended_sender`).
+
+**What is built.** The process's journal follows the stop the process
+tells its service manager (`sd_notify(3)`'s `STOPPING=1`): every
+notification it sends through `atomos_journal::notify` -- the one writer
+of them -- tells its journal too, whether systemd listens or not. A plain
+line goes by the native protocol until the process tells it stops, with
+the fields the native protocol alone carries (`CODE_FILE`, `CODE_LINE`),
+whether it ever tells `READY=1` or not: a program that never says it
+serves -- a oneshot, a helper, a `Type=simple` service, an app -- would
+otherwise write bare text all its life and lose them, against this
+decision's first paragraph. From `STOPPING=1` on, a plain line goes by
+the stream as text, where journald keeps its unit though the process has
+ended; the stop is for good, as systemd reads the words (`STOPPING=`
+wins). A program tells the stop by one function alone,
+`notify::last_words`, which tells `STOPPING=1` and then says its last
+lines: a main calls it on the error it ends with -- a start that fails
+among them, before any `READY=1` -- and a service where it ends, asked
+to or of itself. A program whose whole work is short and ends right after
+it -- a timer's oneshot (the feeds, the exchange rates, the update's
+steps, the pools' check), an instance for one connection (the search
+feed), the cluster's helpers that k3s starts after (whose `k3s starts:`
+was the case of this row) -- says that work as its last words: its main
+runs it inside `last_words` told to `Systemd::default()`, which no
+service manager listens on, so that the process's journal alone hears the
+stop; its lines go by the stream all its short life, as
+`keep_the_stream()` had them before, without the place fields. The repository's rule C-JOURNAL-2 refuses the word told
+by hand anywhere but atomos-journal. A panic's message goes to standard
+error, the stream, by Rust's own hook, and keeps its unit the same way.
+systemd keeps a failure's result and its restart after a stop by
+notification (`service.c:4694-4699`, `:2298-2314`: "as if we SIGTERM'd
+it"). `keep_the_stream()` stays for the keyring alone, for the console
+its unit hands its standard error to as well, and is refused by Clippy
+everywhere else but the journal's own tests (`ci/owners.tsv`). A program
+that confines itself to its standard error (the network manager's
+engine, decision 0139) makes its journal before by `before_confinement()`:
+every entry text on its standard error, journald's socket never opened.
+
+**Where the unit is.** A service whose unit puts it in a session of its
+own (`PAMName=`: the desktop's compositor) runs in the session's scope,
+and journald files its lines -- living or ended, by either way -- under
+`session-<n>.scope`, never under the service: `journalctl -u` on the
+service does not find them. The QEMU claims of this block count such lines
+apart, kept under the scope the process lived in.
+
+**What it costs, stated openly.** A plain line said by the stream carries
+its priority and the unit's identifier, and not the caller's place
+(`CODE_FILE`, `CODE_LINE`, `CODE_FUNC`), which the native protocol alone
+carries: the price of the unit for a program's last words alone. A text
+of several lines said by the stream becomes one entry a line. An entry of
+the catalogue, or one with fields of its own, still goes by the native
+protocol at every stage (archreview-r32 R32-13): said as a process ends,
+it may still lose its unit, and is found by its `MESSAGE_ID` and its
+program's name, as the paragraph "Stated openly" says; so may a plain
+line of a program that ends without telling its stop -- one whose last
+line is no error of its main's -- which review holds.

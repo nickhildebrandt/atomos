@@ -27,9 +27,10 @@ fn main() -> ExitCode {
     if arguments.first().is_some_and(|word| word == "engine") {
         // An engine says what it says on its standard error, the stream
         // systemd connects to the journal, and never by journald's socket,
-        // which its filter would not let it send on: kept before anything
-        // of the process says a word, so that it is always kept.
-        atomos_journal::keep_the_stream();
+        // which its filter would not let it open or send on: its journal
+        // made so before anything of the process says a word, and before
+        // it confines itself (decision 0139).
+        atomos_journal::before_confinement();
     }
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);

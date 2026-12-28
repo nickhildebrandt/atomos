@@ -136,6 +136,17 @@ fn served(failures: Failures) {
             && why.ends_with(" is in none of the sessions that may ask"),
         "{why}"
     );
+    ended_by_sigterm_telling_its_stop(child, &said, &notified);
+}
+
+/// The daemon `child` ended by SIGTERM: its last line said on `said`, once
+/// it told systemd on `notified` that it stops, so that the line keeps its
+/// unit (decision 0256 §1) -- the datagram queued by the time it ended.
+fn ended_by_sigterm_telling_its_stop(
+    mut child: std::process::Child,
+    said: &mpsc::Receiver<String>,
+    notified: &UnixDatagram,
+) {
     let pid = Pid::from_child(child.id()).expect("its id");
     kill_process(pid, Signal::TERM).expect("signalled");
     assert!(
@@ -148,6 +159,10 @@ fn served(failures: Failures) {
         .recv_timeout(Timeout::Answer.duration())
         .expect("a line");
     assert_eq!(ending, "<6>atomos-login: ending on signal 15");
+    notified.set_nonblocking(true).expect("not waiting");
+    let mut told = [0; 64];
+    let count = notified.recv(&mut told).expect("told it stops");
+    assert_eq!(&told[..count], b"STOPPING=1");
 }
 
 #[test]
@@ -179,6 +194,12 @@ fn a_socket_that_cannot_be_bound_is_said() {
     // directory that is not there.
     std::fs::create_dir(directory.path().join("taken")).expect("made");
     std::fs::write(directory.path().join("taken").join("x"), "").expect("made");
+    // systemd's side of the readiness protocol, the test's: a daemon that
+    // ends on its error tells it stops before its last line, which then
+    // goes by its stream and keeps its unit (decision 0256 §1).
+    let notify = directory.path().join("notify");
+    let notified = UnixDatagram::bind(&notify).expect("bound");
+    notified.set_nonblocking(true).expect("not waiting");
     for socket in [
         directory.path().join("taken"),
         directory.path().join("missing").join("socket"),
@@ -190,6 +211,7 @@ fn a_socket_that_cannot_be_bound_is_said() {
                 "--attempts".as_ref(),
                 directory.path().join("attempts").as_os_str(),
             ])
+            .env("NOTIFY_SOCKET", &notify)
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(out.status.code(), Some(1));
@@ -201,5 +223,8 @@ fn a_socket_that_cannot_be_bound_is_said() {
             )),
             "{said}"
         );
+        let mut told = [0; 64];
+        let count = notified.recv(&mut told).expect("told it stops");
+        assert_eq!(&told[..count], b"STOPPING=1");
     }
 }

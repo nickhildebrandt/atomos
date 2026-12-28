@@ -38,7 +38,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::Priority;
-use atomos_journal::notify::{Supervisor as _, Systemd};
+use atomos_journal::notify::{Supervisor as _, Systemd, last_words};
 use atomos_login::caller;
 use atomos_login::say;
 use atomos_login::server::{self, Daemon};
@@ -237,9 +237,15 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     );
     // Ready once the socket is bound and served, and not before: the
     // greeter's unit is ordered after this one, and connects at once.
-    Systemd::of_the_process().tell("READY=1");
+    let mut systemd = Systemd::of_the_process();
+    systemd.tell("READY=1");
     let signal = process::sigwait(&ending).map_err(Error::Signals)?;
-    say!(Priority::Info, "ending on signal {}", signal.as_raw());
+    // Its last words, after systemd is told it stops: they go by its
+    // stream and keep its unit, though it ends right after (decision 0256
+    // §1).
+    last_words(&mut systemd, || {
+        say!(Priority::Info, "ending on signal {}", signal.as_raw());
+    });
     Ok(())
 }
 
@@ -256,7 +262,10 @@ fn main() -> ExitCode {
     match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            say!(Priority::Error, "{}", atomos_error::said(&error));
+            // Its last words, whether it served or not (decision 0256 §1).
+            last_words(&mut Systemd::of_the_process(), || {
+                say!(Priority::Error, "{}", atomos_error::said(&error));
+            });
             ExitCode::FAILURE
         }
     }

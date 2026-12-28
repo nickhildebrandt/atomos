@@ -406,8 +406,9 @@ fn engine(socket: &str) -> ExitCode {
         CONNECTION,
         "the connection's number"
     );
-    // As the program's `engine` command keeps it: its standard error.
-    atomos_journal::keep_the_stream();
+    // As the program's `engine` command makes it, before its filter: its
+    // standard error alone.
+    atomos_journal::before_confinement();
     ExitCode::from(serve::serve(connection, &mut atomos_journal::Process))
 }
 

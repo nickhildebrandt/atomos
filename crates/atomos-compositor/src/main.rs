@@ -91,6 +91,7 @@ use atomos_compositor::time::Monotonic;
 use atomos_display_scale::Scale;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_kiosk_options::Chord;
 use atomos_wayland::socket::ListeningSocketSource;
 
@@ -276,7 +277,12 @@ fn main() -> ExitCode {
     match run() {
         Ok(status) => ExitCode::from(status),
         Err(error) => {
-            say(Priority::Error, &atomos_error::said(&error));
+            // Its last words, whether it served or not: they go by its
+            // stream and keep its unit, though it ends at once (decision
+            // 0256 §1).
+            last_words(&mut Telling("stopping"), || {
+                say(Priority::Error, &atomos_error::said(&error));
+            });
             ExitCode::FAILURE
         }
     }
@@ -299,19 +305,23 @@ fn drawn_as_found(path: &Path) -> ExitCode {
     let found = drawing::decided(Path::new(drawing::CARD), drawing::AWAITED, uevents.as_ref());
     say(Priority::Info, &found.drawing.said());
     if let Err(error) = drawing::write_environment(path, found.drawing.environment()) {
-        say(
-            Priority::Error,
-            &format!(
-                "{} could not be written: {}",
-                path.display(),
-                atomos_error::said(&error)
-            ),
-        );
+        last_words(&mut Telling("stopping"), || {
+            say(
+                Priority::Error,
+                &format!(
+                    "{} could not be written: {}",
+                    path.display(),
+                    atomos_error::said(&error)
+                ),
+            );
+        });
         return ExitCode::FAILURE;
     }
     told("READY=1", "ready");
     let (priority, line) = drawing::let_go(found, watch, Path::new(drawing::CARD));
-    say(priority, &line);
+    // It ends right after its last line, which goes by its stream and keeps
+    // its unit (decision 0256 §1).
+    last_words(&mut Telling("stopping"), || say(priority, &line));
     ExitCode::SUCCESS
 }
 
@@ -577,14 +587,17 @@ fn serve<S: session::Screen + 'static>(
     // that the units bound to it -- the shell's parts -- are stopped now,
     // behind the handover frame, and not found ended later while it still
     // looked up; then the session ends.
-    told("STOPPING=1", "stopping");
-    ending::end(
-        &mut session,
-        &mut event_loop,
-        listening,
-        (bus.as_deref(), &start),
-        say,
-    )?;
+    // What it says from now on goes by its stream, and keeps its unit
+    // though it ends at once (decision 0256 §1).
+    last_words(&mut Telling("stopping"), || {
+        ending::end(
+            &mut session,
+            &mut event_loop,
+            listening,
+            (bus.as_deref(), &start),
+            say,
+        )
+    })?;
     Ok(session
         .greeter_ended()
         .map_or(0, atomos_compositor::shell::greeter::Ended::status))
@@ -651,6 +664,16 @@ fn bound<S: session::Screen + 'static, Login>(
 /// answered.
 const NO_INTERFACE_FOR_A_GREETER: &str =
     "the privileged interfaces are not served: a greeter's compositor answers its greeter alone";
+
+/// systemd as [`told`] tells it, for words that say the compositor is
+/// what it holds: `STOPPING=1`'s, told by [`last_words`] alone.
+struct Telling(&'static str);
+
+impl Supervisor for Telling {
+    fn tell(&mut self, state: &str) {
+        told(state, self.0);
+    }
+}
 
 /// Tells systemd `state`, where `NOTIFY_SOCKET` names where; says that it
 /// could not be told the compositor is `what`, where it could not.

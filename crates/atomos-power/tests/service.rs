@@ -237,7 +237,10 @@ impl Service {
             .running
             .join()
             .unwrap_or_else(|_| panic!("the service's thread panicked"));
-        assert!(self.told.try_recv().is_err());
+        // The announcements' end ends it, told to systemd before its last
+        // line, which its journal then says by its stream (decision 0256
+        // §1).
+        assert_eq!(self.told.try_iter().collect::<Vec<_>>(), ["STOPPING=1"]);
         said
     }
 }
@@ -1914,7 +1917,13 @@ fn systemd_s_watchdog_hears_the_service_each_round_on_mains_too() {
         .join()
         .unwrap_or_else(|_| panic!("the service's thread panicked"));
     assert_eq!(code, 1, "{journal}");
-    assert!(told.try_iter().all(|told| told == "WATCHDOG=1"));
+    // Alive each round, and told it stops before its last line.
+    let told: Vec<String> = told.try_iter().collect();
+    let (last, before) = told
+        .split_last()
+        .unwrap_or_else(|| panic!("systemd was told nothing"));
+    assert_eq!(last, "STOPPING=1", "{told:?}");
+    assert!(before.iter().all(|told| told == "WATCHDOG=1"), "{told:?}");
 }
 
 #[test]

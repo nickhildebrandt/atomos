@@ -7,20 +7,20 @@
 
 #![forbid(unsafe_code)]
 
+use atomos_journal::notify::{Systemd, last_words};
+
 fn main() -> std::process::ExitCode {
-    // It ends when its work is done, often right after its last line:
-    // journald learns a datagram's unit from its sender's /proc, which an
-    // ended process no longer has, and a stream's as it is opened (decision
-    // 0256).
-    let _ = atomos_journal::keep_the_stream();
     // Which atomos made it, its one argument `--version` (decision 0068):
     // never a part's name, nor a device's, which udev hands it.
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return std::process::ExitCode::from(status);
     }
-    std::process::ExitCode::from(atomos_update::program::run(
-        std::env::args_os(),
-        std::path::Path::new("/"),
-    ))
+    // Its whole work is its last words, as it ends right after: each line
+    // goes by its stream, which keeps its unit (decision 0256 §1); its
+    // journal alone hears the stop, which no service manager waits for.
+    let status = last_words(&mut Systemd::default(), || {
+        atomos_update::program::run(std::env::args_os(), std::path::Path::new("/"))
+    });
+    std::process::ExitCode::from(status)
 }

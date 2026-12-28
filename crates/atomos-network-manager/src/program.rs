@@ -65,7 +65,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_network_plan::{OrderedPlan, Plan};
 use atomos_syscall::event::PollFd;
 use atomos_varlink::message::Reply;
@@ -741,15 +741,19 @@ pub fn run(
             return 0;
         }
         if let Err(error) = looping.wait(transactions, around) {
-            say(
-                journal,
-                Priority::Error,
-                format!(
-                    "the kernel's announcements cannot be waited for, and the network is no \
-                     longer kept: {}",
-                    atomos_error::said(&error)
-                ),
-            );
+            // Its last words, after systemd is told it stops: they go by its
+            // stream and keep its unit, though it ends at once (decision 0256 §1).
+            last_words(around.supervisor, || {
+                say(
+                    journal,
+                    Priority::Error,
+                    format!(
+                        "the kernel's announcements cannot be waited for, and the network is no \
+                         longer kept: {}",
+                        atomos_error::said(&error)
+                    ),
+                );
+            });
             return 1;
         }
     }
