@@ -228,7 +228,9 @@ fn principal(choice: u8, place: usize) -> (u32, Option<String>) {
 /// `Hello` is answered once it is. One its user may not hold -- as many
 /// connections as one user may, or its share of descriptors spent -- is
 /// refused for exactly that, and the connection made as a user of its
-/// own, `alone`, instead.
+/// own, `alone`, instead. A refusal for what only the event loop reads
+/// -- who is at the socket's other end, its process's descriptor -- is
+/// no answer the broker gives, and a failure of the target.
 fn connected(broker: &mut Broker, (user, unit): (u32, Option<String>), alone: u32) -> PeerId {
     let made = |uid| Credentials {
         uid,
@@ -257,6 +259,13 @@ fn connected(broker: &mut Broker, (user, unit): (u32, Option<String>), alone: u3
             assert!(charged + needed > shared);
             broker.connect(made(alone)).expect("a user of its own")
         }
+        // Who is at a socket's other end and its process's descriptor
+        // are the event loop's to have; the broker refuses by its limits
+        // alone.
+        Err(why @ (Unadmitted::ProcessDescriptor { .. } | Unadmitted::Credentials(_))) => panic!(
+            "the broker refused for what only its event loop reads: {}",
+            atomos_error::said(&why)
+        ),
     };
     let identity = Identity {
         unit: unit.map(|unit| Placement {
