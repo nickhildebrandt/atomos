@@ -34,6 +34,14 @@
 //! given none of the namespace's capabilities: the kernel clears them on
 //! `execve(2)`.
 //!
+//! The temporary directory (`TMPDIR`) and the seed of the delays of the
+//! program's buses of its own are variables it is given; its soft limit of
+//! open files is set by util-linux's `prlimit(1)`, which this process
+//! becomes and which becomes the program in turn, its hard limit left as it
+//! is -- as the fuzz corpora's replay bounds its targets ([`crate::replay`]),
+//! so that the driver makes no call of the limits' itself, whose one place
+//! is atomos-syscall (§5d rule 11).
+//!
 //! What cannot be set is said in the program's log, a line that begins
 //! with [`UNENTERED`], and the process ends with [`NOT_ENTERED`], the
 //! program never started: the runner tells it by the line, as a test
@@ -155,6 +163,12 @@ pub enum Error {
         /// What was said.
         said: String,
     },
+    /// A count of descriptors that is none.
+    #[error("{said:?} is no count of open files")]
+    Descriptors {
+        /// What was said.
+        said: String,
+    },
     /// A range of ports that is none.
     #[error("{said:?} is no range of ports, <low>-<high>")]
     Ports {
@@ -233,6 +247,13 @@ pub struct Conditions {
     pub network: Option<(u16, u16)>,
     /// The zone, `TZ`.
     pub zone: Option<String>,
+    /// The temporary directory, `TMPDIR`.
+    pub temporary: Option<PathBuf>,
+    /// The soft limit of open files.
+    pub descriptors: Option<u64>,
+    /// The seed its buses of its own draw their delays from
+    /// ([`super::conditions::BUS_DELAYS`]).
+    pub bus_delays: Option<String>,
 }
 
 impl Conditions {
@@ -253,6 +274,21 @@ impl Conditions {
         if let Some(zone) = &self.zone {
             words.extend([OsString::from("--zone"), OsString::from(zone)]);
         }
+        if let Some(temporary) = &self.temporary {
+            words.extend([
+                OsString::from("--temporary"),
+                temporary.clone().into_os_string(),
+            ]);
+        }
+        if let Some(descriptors) = self.descriptors {
+            words.extend([
+                OsString::from("--descriptors"),
+                descriptors.to_string().into(),
+            ]);
+        }
+        if let Some(seed) = &self.bus_delays {
+            words.extend([OsString::from("--bus-delays"), OsString::from(seed)]);
+        }
         words.push(OsString::from("--"));
         words
     }
@@ -263,7 +299,8 @@ impl Conditions {
     /// # Errors
     ///
     /// What is out of its form: [`Error::Unvalued`], [`Error::Mask`],
-    /// [`Error::Ports`], [`Error::Unknown`] or [`Error::Unnamed`].
+    /// [`Error::Ports`], [`Error::Descriptors`], [`Error::Unknown`] or
+    /// [`Error::Unnamed`].
     pub fn read(arguments: &[String]) -> Result<(Self, String, Vec<String>), Error> {
         let mut conditions = Self::default();
         let mut words = arguments.iter();
@@ -294,6 +331,17 @@ impl Conditions {
                     conditions.network = Some(ports);
                 }
                 "--zone" => conditions.zone = Some(value()?),
+                "--temporary" => conditions.temporary = Some(PathBuf::from(value()?)),
+                "--descriptors" => {
+                    let said = value()?;
+                    conditions.descriptors = Some(
+                        said.parse::<u64>()
+                            .ok()
+                            .filter(|count| *count > 0)
+                            .ok_or(Error::Descriptors { said })?,
+                    );
+                }
+                "--bus-delays" => conditions.bus_delays = Some(value()?),
                 "--" => {
                     let program = words.next().ok_or(Error::Unnamed)?;
                     return Ok((conditions, program.clone(), words.cloned().collect()));
@@ -324,12 +372,18 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     if let Err(error) = entered(&conditions) {
         return failed(&error);
     }
-    let mut becoming = Program::new(&file).args(&rest);
+    let (mut becoming, first) = becoming(&conditions, &file, &rest);
     for name in JOBSERVER {
         becoming = becoming.env_remove(name);
     }
     if let Some(zone) = &conditions.zone {
         becoming = becoming.env("TZ", zone);
+    }
+    if let Some(temporary) = &conditions.temporary {
+        becoming = becoming.env("TMPDIR", temporary);
+    }
+    if let Some(seed) = &conditions.bus_delays {
+        becoming = becoming.env(super::conditions::BUS_DELAYS, seed);
     }
     // What cargo tells a test program it runs, which a test reads, as the
     // runner handed it: the fixed environment takes cargo's variables, the
@@ -337,15 +391,37 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     // sysroot's among them -- off what the driver's own program was started
     // with.
     becoming = crate::admission::handed_on(becoming);
-    // The kernel's refusal names no file: the line names the program.
+    // The kernel's refusal names no file: the line names the program it
+    // is this process's to become first.
     let refused = becoming.replace_this_process();
     output.error(&format!(
-        "{UNENTERED}: {} could not be run: {}",
-        std::path::Path::new(&file).display(),
+        "{UNENTERED}: {first} could not be run: {}",
         atomos_error::said(&refused)
     ));
     ExitCode::from(NOT_ENTERED)
 }
+
+/// What this process becomes, with the program it becomes first: the
+/// program `file` with `rest`, or, where `conditions` lower its soft limit
+/// of open files, `prlimit(1)` setting it and becoming the program -- the
+/// hard limit left as it is (`<soft>:`).
+fn becoming<'a>(conditions: &Conditions, file: &'a str, rest: &[String]) -> (Program, &'a str) {
+    match conditions.descriptors {
+        Some(descriptors) => (
+            Program::new(PRLIMIT)
+                .arg(format!("--nofile={descriptors}:"))
+                .arg("--")
+                .arg(file)
+                .args(rest),
+            PRLIMIT,
+        ),
+        None => (Program::new(file).args(rest), file),
+    }
+}
+
+/// util-linux's program that sets a limit and becomes the program it is
+/// given (`ci/tools.tsv`'s util-linux).
+pub const PRLIMIT: &str = "prlimit";
 
 /// The conditions set on this process, which has one thread: its group,
 /// its mask, its network, and its descriptors above the standard streams
@@ -408,7 +484,29 @@ mod tests {
     use std::ffi::OsString;
     use std::path::PathBuf;
 
-    use super::{Conditions, ids};
+    use super::{Conditions, PRLIMIT, becoming, ids};
+
+    /// Verifies: REQ-CI-655. Technique: partition over the soft limit of
+    /// open files. Oracle: prlimit(1) -- `--nofile=<soft>:` sets the soft
+    /// limit alone and becomes the program after `--`; the program a
+    /// refusal names is the one this process becomes first.
+    #[test]
+    fn the_program_is_become_through_prlimit_where_its_row_lowers_the_limit() {
+        let rest = ["--nocapture".to_owned()];
+        let few = Conditions {
+            descriptors: Some(1_024),
+            ..Conditions::default()
+        };
+        let (program, first) = becoming(&few, "/t/window-01", &rest);
+        assert_eq!(
+            program.said(),
+            "prlimit --nofile=1024: -- /t/window-01 --nocapture"
+        );
+        assert_eq!(first, PRLIMIT);
+        let (program, first) = becoming(&Conditions::default(), "/t/window-01", &rest);
+        assert_eq!(program.said(), "/t/window-01 --nocapture");
+        assert_eq!(first, "/t/window-01");
+    }
 
     /// Verifies: REQ-CI-655, REQ-CI-660. Technique: round trip over every condition.
     /// Oracle: the words the runner hands are read back as the conditions
@@ -420,6 +518,9 @@ mod tests {
             umask: Some(0o002),
             network: Some((40_000, 41_023)),
             zone: Some("Australia/Lord_Howe".to_owned()),
+            temporary: Some(PathBuf::from("/srv/flakes-xfs/f0123456789abcdef")),
+            descriptors: Some(1_024),
+            bus_delays: Some("seed/11.1/atomos-a test/a".to_owned()),
         };
         let mut words: Vec<String> = conditions
             .words()
@@ -476,6 +577,18 @@ mod tests {
             Err("\"many\" is no range of ports, <low>-<high>".to_owned())
         );
         assert_eq!(read(&["--zone"]), Err("--zone names nothing".to_owned()));
+        assert_eq!(
+            read(&["--descriptors", "0"]),
+            Err("\"0\" is no count of open files".to_owned())
+        );
+        assert_eq!(
+            read(&["--descriptors", "many"]),
+            Err("\"many\" is no count of open files".to_owned())
+        );
+        assert_eq!(
+            read(&["--temporary"]),
+            Err("--temporary names nothing".to_owned())
+        );
         assert_eq!(
             read(&["--speed", "1"]),
             Err("\"--speed\" is no condition".to_owned())

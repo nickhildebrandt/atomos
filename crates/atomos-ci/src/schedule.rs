@@ -2477,6 +2477,11 @@ mod tests {
             // reader and writer of a machine's histories, as the budgets'
             // record is.
             "crates/atomos-ci/src/history",
+            // The flakes stage's places and the kind each is of, which the
+            // host's tools look for (the setting flakes-file-systems): the
+            // stage's, read by the setup as the memory row is read above.
+            "crates/atomos-ci/src/flakes/conditions",
+            "crates/atomos-ci/src/flakes/places",
             "crates/atomos-conformance/src/lib.rs",
             "crates/atomos-conformance/src/manifests",
             // The rule's reader of the records, never the register's.
