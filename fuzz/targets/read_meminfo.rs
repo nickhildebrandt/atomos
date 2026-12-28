@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-CI-353, M22.29. Technique: property. Oracle: invariant.
+//! Verifies: REQ-CI-353, REQ-CI-641, M22.29. Technique: property. Oracle:
+//! invariant.
 //!
 //! The kernel's account of the machine's memory, `/proc/meminfo`, read by
 //! its one parser, `atomos_syscall_process::meminfo` -- by the CI's driver
@@ -8,12 +9,14 @@
 //! every parser boundary). Whatever the bytes, the reading ends in an
 //! account or a refusal, never in a panic; and a size read is a line of
 //! the input, its name, a colon, spaces and the size in kibibytes written
-//! as the kernel writes it, with ` kB` after it.
+//! as the kernel writes it, with ` kB` after it; and the kernel's share
+//! of it, which the CI's driver keeps beside a run's guests
+//! (`atomos_ci::machine::kernel_memory`), is no more than the whole.
 //!
 //! Checksums: none.
 
-/// One run: the account read, and its total held to the line it came
-/// from.
+/// One run: the account read, its total held to the line it came from,
+/// and the kernel's share of it to the total.
 fn exercise(data: &[u8]) {
     let Ok(meminfo) = atomos_syscall_process::meminfo::read(data) else {
         return;
@@ -22,6 +25,9 @@ fn exercise(data: &[u8]) {
         return;
     };
     assert_eq!(total % 1024, 0, "whole kibibytes");
+    if let Some(kernel) = atomos_ci::machine::kernel_memory(&meminfo) {
+        assert!(kernel <= total, "the kernel's share of the whole");
+    }
     let line = data
         .split(|byte| *byte == b'\n')
         .find(|line| line.starts_with(b"MemTotal:"))

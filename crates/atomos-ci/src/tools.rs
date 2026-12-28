@@ -2,8 +2,8 @@
 
 //! What a machine needs to develop and test atomos, in one list,
 //! `ci/tools.tsv`: every Debian package, every program installed by cargo
-//! or a script of the repository's own, every device and every setting,
-//! each with the stages that need it and why (the owner, 2026-12-20;
+//! or a script of the repository's own, every device, every setting and the
+//! memory the machine must have, each with the stages that need it and why (the owner, 2026-12-20;
 //! decision 0200).
 //!
 //! Three things are made of the one list:
@@ -65,17 +65,22 @@ pub enum Kind {
     Target,
     /// A setting of the machine `ci/host-setup.sh` makes.
     Setting,
+    /// Memory the machine must have, which no setup can give it: the room
+    /// for the biggest single guest beside what the host keeps
+    /// ([`GUESTS`]).
+    Memory,
 }
 
 impl Kind {
     /// Every kind, in the order the page lists them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Package,
         Self::Cargo,
         Self::Program,
         Self::Device,
         Self::Setting,
         Self::Target,
+        Self::Memory,
     ];
 
     /// The word the kind is written with.
@@ -88,12 +93,41 @@ impl Kind {
             Self::Device => "device",
             Self::Setting => "setting",
             Self::Target => "target",
+            Self::Memory => "memory",
         }
     }
 }
 
 /// The settings `ci/host-setup.sh` makes, by the names the list gives them.
-pub const SETTINGS: [&str; 3] = ["subordinate-ids", "pipewire-session", "perf-events"];
+pub const SETTINGS: [&str; 4] = [
+    "subordinate-ids",
+    "pipewire-session",
+    "perf-events",
+    "dirty-ceiling",
+];
+
+/// The one row of memory the list may name: the room for the biggest single
+/// guest a tier boots beside what the host keeps
+/// (`crate::admission::room::Kept::least`).
+pub const GUESTS: &str = "guests";
+
+/// The kernel's bounds of the data waiting to be written back, which the
+/// setting `dirty-ceiling` sets in bytes: `vm.dirty_bytes` and
+/// `vm.dirty_background_bytes` (`proc_sys_vm(5)`).
+const WRITEBACK: [&str; 2] = [
+    "/proc/sys/vm/dirty_bytes",
+    "/proc/sys/vm/dirty_background_bytes",
+];
+
+/// The kernel's files what the host keeps beside its guests is read from
+/// (`crate::admission::room::Kept::read`): its memory, its zones, and its
+/// settings `dirty_bytes` and `dirty_ratio`.
+pub const MEMORY: [&str; 4] = [
+    "/proc/meminfo",
+    "/proc/zoneinfo",
+    "/proc/sys/vm/dirty_bytes",
+    "/proc/sys/vm/dirty_ratio",
+];
 
 /// PipeWire's session socket, as Debian installs it.
 const SESSION_DAEMON: &str = "/usr/lib/systemd/user/pipewire.socket";
@@ -194,7 +228,7 @@ impl Tool {
                 self.version.as_deref().unwrap_or_default()
             ),
             Kind::Package | Kind::Program | Kind::Setting => format!("sudo bash {HOST_SETUP}"),
-            Kind::Device => "the machine has to offer it: no setup can".to_owned(),
+            Kind::Device | Kind::Memory => "the machine has to offer it: no setup can".to_owned(),
             Kind::Target => format!("rustup target add {}", self.name),
         }
     }
@@ -333,6 +367,9 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
         if kind == Kind::Setting && !SETTINGS.contains(name) {
             return Err(wrong(format!("unknown setting {name:?}")));
         }
+        if kind == Kind::Memory && *name != GUESTS {
+            return Err(wrong(format!("unknown memory {name:?}, not {GUESTS:?}")));
+        }
         let mut needed: Vec<Stage> = Vec::new();
         for word in stages.split(',') {
             let more = match group(word) {
@@ -434,6 +471,15 @@ pub struct Host {
     /// The session daemon's socket in this user's runtime directory, where
     /// a listening socket is there: this user's manager serves PipeWire.
     pub session_daemon_served: Option<PathBuf>,
+    /// What `/proc/sys/vm/dirty_bytes` and
+    /// `/proc/sys/vm/dirty_background_bytes` say, in that order.
+    pub writeback: [String; 2],
+    /// What [`MEMORY`]'s files say, in their order: what the host keeps
+    /// beside its guests is read from them.
+    pub memory: [String; 4],
+    /// The size of a page in bytes, which `/proc/zoneinfo` counts in: none
+    /// where the C library could not say it.
+    pub page: Option<u64>,
 }
 
 impl Host {
@@ -448,7 +494,8 @@ impl Host {
     }
 
     /// The machine whose files `read` gives, whose symbolic links `link`
-    /// reads and whose environment `variable` gives.
+    /// reads and whose environment `variable` gives; the size of its pages
+    /// asked of the C library.
     #[must_use]
     pub fn read(
         read: &dyn Fn(&str) -> Vec<u8>,
@@ -484,6 +531,11 @@ impl Host {
             session_daemon_served: variable("XDG_RUNTIME_DIR")
                 .map(|runtime| PathBuf::from(runtime).join(SESSION_DAEMON_SOCKET))
                 .filter(|socket| listening(&text(UNIX_SOCKETS), socket)),
+            writeback: WRITEBACK.map(|file| text(file).trim().to_owned()),
+            memory: MEMORY.map(text),
+            page: atomos_syscall_process::memory::page_size()
+                .ok()
+                .and_then(|page| u64::try_from(page).ok()),
         }
     }
 
@@ -665,10 +717,15 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
                 )
             })
         }
+        // The data waiting to be written back bounded in bytes, both its
+        // ceiling and where writing begins: neither a share of the memory
+        // that falls with it as a tier's guests fill the host.
+        Kind::Setting if tool.name == "dirty-ceiling" => unbounded_writeback(host),
         // perf-events: a setting of measurements done by hand, which no
         // stage asks for (`by-hand`).
         Kind::Setting => None,
         Kind::Target => target_lacking(&tool.name, host),
+        Kind::Memory => short_of_memory(host),
     }
 }
 
@@ -703,6 +760,72 @@ fn target_lacking(target: &str, host: &Host) -> Option<String> {
         )),
         Err(error) => Some(atomos_error::said(&error)),
     }
+}
+
+/// What `host` says where its memory is less than the least the biggest
+/// single guest needs beside what the host keeps
+/// (`crate::admission::room::Kept::least`), both figures and every term;
+/// or what of its files does not say what the reckoning needs.
+fn short_of_memory(host: &Host) -> Option<String> {
+    use crate::admission::room::{self, BIGGEST_GUEST, Kept};
+    let Some(page) = host.page else {
+        return Some("the size of a page of memory could not be asked".to_owned());
+    };
+    let [meminfo, zoneinfo, bytes, ratio] = &host.memory;
+    // The account read by its one parser (`atomos_syscall_process::meminfo`).
+    let meminfo = match atomos_syscall_process::meminfo::read(meminfo.as_bytes()) {
+        Ok(meminfo) => meminfo,
+        Err(error) => {
+            return Some(format!(
+                "{} is not the kernel's account of the memory: {}",
+                MEMORY[0],
+                atomos_error::said(&error)
+            ));
+        }
+    };
+    let kept = match Kept::read(&meminfo, zoneinfo, (bytes, ratio), page) {
+        Ok(kept) => kept,
+        Err(unsaid) => {
+            return Some(format!(
+                "the kernel's files ({}) do not say {}",
+                MEMORY.join(", "),
+                unsaid.what()
+            ));
+        }
+    };
+    (kept.total < kept.least()).then(|| {
+        format!(
+            "this machine's memory, {}, is less than the {} the biggest single guest needs \
+             beside what the host keeps: the guest, {}, {} of data waiting to be written, {} the \
+             kernel holds and keeps free now, and {} the build's working set (measurement 0501)",
+            room::gibibytes(kept.total),
+            room::gibibytes_above(kept.least()),
+            room::gibibytes(BIGGEST_GUEST),
+            room::gibibytes(kept.dirty),
+            room::gibibytes(kept.kernel),
+            room::gibibytes(kept.working),
+        )
+    })
+}
+
+/// What `host` says where it bounds the data waiting to be written back by
+/// a share of the free memory rather than in bytes -- its ceiling or where
+/// writing begins (the setting `dirty-ceiling`): neither may fall with the
+/// free memory as a tier's guests fill the host.
+fn unbounded_writeback(host: &Host) -> Option<String> {
+    let unset: Vec<String> = WRITEBACK
+        .iter()
+        .zip(&host.writeback)
+        .filter(|(_, said)| !said.parse::<u64>().is_ok_and(|bytes| bytes > 0))
+        .map(|(file, said)| format!("{file} says {said:?}"))
+        .collect();
+    (!unset.is_empty()).then(|| {
+        format!(
+            "the data waiting to be written is bounded by a share of the free memory, not in \
+             bytes: {}",
+            unset.join(", and ")
+        )
+    })
 }
 
 /// Every row of `tools` one of `stages` needs that this machine lacks.
@@ -751,12 +874,12 @@ fn listed(heading: &str, missing: &[Missing]) -> String {
 }
 
 /// What `host` lacks of the rows of `tools` one of `stages` needs, parted
-/// into what a setup can give it and the devices only the machine can
-/// offer.
+/// into what a setup can give it and the devices and the memory only the
+/// machine can offer.
 fn parted(tools: &[Tool], stages: &[Stage], host: &Host) -> (Vec<Missing>, Vec<Missing>) {
     lacking(tools, stages, host)
         .into_iter()
-        .partition(|lacked| lacked.tool.kind != Kind::Device)
+        .partition(|lacked| !matches!(lacked.tool.kind, Kind::Device | Kind::Memory))
 }
 
 /// `cargo xtask setup`: what this machine lacks of the rows of the list
@@ -809,11 +932,11 @@ pub fn setup(
     let personal = |kind: Kind| matches!(kind, Kind::Cargo | Kind::Target);
     if lacked.iter().any(|lacked| !personal(lacked.tool.kind)) {
         // The rows it sets up: what is lacking, and the devices, whose
-        // access it gives where it can.
+        // access it gives where it can; never the memory, which it cannot.
         let names = lacked
             .iter()
             .chain(&offered)
-            .filter(|lacked| !personal(lacked.tool.kind))
+            .filter(|lacked| !personal(lacked.tool.kind) && lacked.tool.kind != Kind::Memory)
             .map(|lacked| lacked.tool.name.as_str());
         steps.push(
             Program::new(found("sudo")?)
@@ -891,7 +1014,7 @@ pub fn page(tools: &[Tool]) -> String {
          setup --check` only says what is missing. `--for` names the stages or groups to set up for -- `--for package` \
          what building and packaging atomos needs, as the README does -- and none, \
          every stage. Every run of `cargo xtask ci` looks first at what its stages need, \
-         and starts no job on a machine that lacks any of it. A device only the \
+         and starts no job on a machine that lacks any of it. A device, or memory, only the \
          machine can offer is said by the setup, and the stages that need it do not \
          start without it.\n\n",
     );
@@ -919,6 +1042,7 @@ pub fn page(tools: &[Tool]) -> String {
             Kind::Device => "Devices",
             Kind::Setting => "Settings",
             Kind::Target => "Targets of the pinned toolchain",
+            Kind::Memory => "Memory",
         };
         let _ = write!(
             page,
@@ -1466,6 +1590,8 @@ mod tests {
             "/var/lib/dpkg/status" => b"Package: git\nStatus: install ok installed\n".to_vec(),
             "/etc/subuid" => b"ada:1:2\n".to_vec(),
             "/proc/sys/kernel/perf_event_paranoid" => b"2\n".to_vec(),
+            "/proc/sys/vm/dirty_bytes" => b"4294967296\n".to_vec(),
+            "/proc/sys/vm/dirty_background_bytes" => b"1073741824\n".to_vec(),
             "/usr/bin/busybox" => linked(None),
             "/etc/group" => b"root:x:0:\nlanes:x:999:lane01\n".to_vec(),
             "/usr/lib/systemd/user/pipewire.socket" => b"[Socket]\n".to_vec(),
@@ -1494,6 +1620,7 @@ mod tests {
         assert_eq!(host.path, [PathBuf::from("/a"), PathBuf::from("/b")]);
         assert_eq!(host.user, "ada", "the login's name where USER is not set");
         assert_eq!(host.subordinate, ("ada:1:2\n".to_owned(), String::new()));
+        assert_eq!(host.writeback, ["4294967296", "1073741824"]);
         assert_eq!(
             host.linked.get(std::path::Path::new("/usr/bin/busybox")),
             Some(&Linked::Statically)
@@ -1606,6 +1733,139 @@ mod tests {
         ] {
             assert_eq!(found(gate_host, masked, served), Vec::<String>::new());
         }
+    }
+
+    /// Verifies: REQ-CI-379. Technique: partition (both bounds in bytes;
+    /// either nought, as the kernel's default says a share; either unread
+    /// or no number). Oracle: specification: `proc_sys_vm(5)` and measurement
+    /// 0501 -- a machine that runs a tier's guests bounds the data waiting
+    /// to be written in bytes, its ceiling and where writing begins.
+    #[test]
+    fn a_machine_whose_data_waiting_is_bounded_by_a_share_lacks_the_dirty_ceiling() {
+        let tools = read("setting\tdirty-ceiling\t-\teffect\tmeasurement 0501\n").expect("read");
+        let found = |dirty: &str, background: &str| {
+            let host = Host {
+                writeback: [dirty.to_owned(), background.to_owned()],
+                ..Host::default()
+            };
+            lacking(&tools, &[Stage::Effect], &host)
+                .into_iter()
+                .map(|missing| missing.found)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(found("4294967296", "1073741824"), Vec::<String>::new());
+        let share = "the data waiting to be written is bounded by a share of the free memory, not \
+                     in bytes: ";
+        assert_eq!(
+            found("0", "1073741824"),
+            [format!("{share}/proc/sys/vm/dirty_bytes says \"0\"")]
+        );
+        assert_eq!(
+            found("4294967296", ""),
+            [format!(
+                "{share}/proc/sys/vm/dirty_background_bytes says \"\""
+            )]
+        );
+        assert_eq!(
+            found("0", "a gibibyte"),
+            [format!(
+                "{share}/proc/sys/vm/dirty_bytes says \"0\", and \
+                 /proc/sys/vm/dirty_background_bytes says \"a gibibyte\""
+            )]
+        );
+        assert_eq!(
+            lacking(&tools, &[Stage::Affected], &Host::default()),
+            Vec::new(),
+            "a stage that runs no guests does not ask for it"
+        );
+    }
+
+    /// Verifies: REQ-CI-379, REQ-CI-641. Technique: boundary-value (a
+    /// machine of exactly the least memory the biggest single guest needs
+    /// beside what it keeps, and one of a mebibyte less) and error guessing
+    /// (a file that does not say what the reckoning needs; no page size; a
+    /// row of memory other than the guests'). Oracle: specification: the
+    /// coordinator's ruling 2 on guestroom -- the preflight says the least
+    /// memory with the machine's own, both figures.
+    #[test]
+    fn a_machine_short_of_the_biggest_guest_s_least_memory_lacks_it_naming_both_figures() {
+        let tools = read("memory\tguests\t-\teffect\tmeasurement 0501\n").expect("read");
+        assert_eq!(tools[0].kind, Kind::Memory);
+        assert_eq!(
+            tools[0].install(),
+            "the machine has to offer it: no setup can"
+        );
+        // A kernel that holds 1 GiB and keeps 1024 pages of 4 KiB free,
+        // 4 GiB of data waiting: 1028 + 4096 + 20480 + 16448 MiB at least.
+        let least: u64 = 1028 + 4096 + 20 * 1024 + 16 * 1024 + 64;
+        let host = |mebibytes: u64, page: Option<u64>| Host {
+            memory: [
+                format!(
+                    "MemTotal: {} kB\nMemFree: {} kB\nBuffers: 0 kB\nCached: 0 kB\n\
+                     SwapCached: 0 kB\nAnonPages: 0 kB\n",
+                    mebibytes * 1024,
+                    (mebibytes - 1024) * 1024
+                ),
+                "Node 0, zone   Normal\n        high     1024\n        managed  9000000\n        \
+                 protection: (0, 0)\n"
+                    .to_owned(),
+                "4294967296\n".to_owned(),
+                "20\n".to_owned(),
+            ],
+            page,
+            ..Host::default()
+        };
+        let found = |host: &Host| {
+            lacking(&tools, &[Stage::Effect], host)
+                .into_iter()
+                .map(|missing| missing.found)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(found(&host(least, Some(4096))), Vec::<String>::new());
+        assert_eq!(
+            found(&host(least - 1, Some(4096))),
+            [
+                "this machine's memory, 41.0 GiB, is less than the 41.1 GiB the biggest single \
+                 guest needs beside what the host keeps: the guest, 16.0 GiB, 4.0 GiB of data \
+                 waiting to be written, 1.0 GiB the kernel holds and keeps free now, and 20.0 \
+                 GiB the build's working set (measurement 0501)"
+            ]
+        );
+        assert_eq!(
+            found(&host(16 * 1024, Some(4096))),
+            [
+                "this machine's memory, 16.0 GiB, is less than the 41.1 GiB the biggest single \
+                 guest needs beside what the host keeps: the guest, 16.0 GiB, 4.0 GiB of data \
+                 waiting to be written, 1.0 GiB the kernel holds and keeps free now, and 20.0 \
+                 GiB the build's working set (measurement 0501)"
+            ]
+        );
+        assert_eq!(
+            found(&host(least, None)),
+            ["the size of a page of memory could not be asked"]
+        );
+        assert_eq!(
+            found(&Host {
+                page: Some(4096),
+                ..Host::default()
+            }),
+            [
+                "the kernel's files (/proc/meminfo, /proc/zoneinfo, /proc/sys/vm/dirty_bytes, \
+                 /proc/sys/vm/dirty_ratio) do not say MemTotal in kilobytes"
+            ]
+        );
+        assert_eq!(
+            lacking(&tools, &[Stage::Affected], &Host::default()),
+            Vec::new(),
+            "a stage that runs no guests does not ask for it"
+        );
+        assert_eq!(
+            read("memory\tall\t-\teffect\tanything\n"),
+            Err(Malformed {
+                line: 1,
+                why: "unknown memory \"all\", not \"guests\"".to_owned()
+            })
+        );
     }
 
     /// Verifies: REQ-CI-379. Technique: partition (a row of `by-hand`

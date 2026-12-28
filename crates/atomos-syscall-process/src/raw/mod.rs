@@ -67,6 +67,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 use crate::Errno;
 
 pub(crate) mod file;
+pub(crate) mod memory;
 pub(crate) mod netdevice;
 pub(crate) mod process;
 pub(crate) mod random;
