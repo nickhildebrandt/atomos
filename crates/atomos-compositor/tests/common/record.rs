@@ -16,7 +16,7 @@ pub(crate) fn holding(byte: u8) -> File {
     let record = File::from(
         atomos_syscall::fs::memfd_create(
             c"atomos-compositor-lock",
-            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+            MemfdFlags::ALLOW_SEALING,
         )
         .expect("a memfd"),
     );
