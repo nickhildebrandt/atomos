@@ -11,6 +11,14 @@
 //! SHA-256 of the certificate's `SubjectPublicKeyInfo`, as DANE-EE's
 //! `3 1 1` takes a server (RFC 7671 section 5.1) -- a [`Fingerprint`].
 //!
+//! The device's own certificate is judged in place of OpenSSL's
+//! verification of a chain (`SSL_CTX_set_cert_verify_callback(3)`): no
+//! chain is built, and no certificate the device sends above its own is
+//! verified, however many it sends or whatever they hold (archreview-r91
+//! R91-9; CVE-2026-120664, the quadratic check of RFC 3779's extensions
+//! that a verification passing over every error above the device's own
+//! reached).
+//!
 //! - **A device not yet confirmed** is never spoken to: the handshake is
 //!   ended at the certificate, and what it showed is handed back
 //!   ([`Error::Unconfirmed`]), for a person to compare with what the
@@ -42,10 +50,12 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{Read, Write};
 use std::str::FromStr;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use atomos_openssl::ssl::{SslConnector, SslVerifyMode};
-use atomos_openssl::x509::X509StoreContextRef;
+use atomos_openssl::error::ErrorStack;
+use atomos_openssl::ex_data::Index;
+use atomos_openssl::ssl::{ConnectConfiguration, Ssl, SslConnector};
+use atomos_openssl::x509::{X509Ref, X509StoreContext, X509StoreContextRef};
 
 use super::{Error, Exceptions, Stream, builder, unmade};
 use crate::policy::{Allowance, Peer};
@@ -170,10 +180,70 @@ impl fmt::Debug for Device {
     }
 }
 
-/// What a connection's verification found of the device's own
-/// certificate: its key's fingerprint, the whole certificate's SHA-256 in
-/// colon-separated hex, and whether the key was the one confirmed.
-type Found = Arc<Mutex<Option<(Presented, bool)>>>;
+/// One connection's judgement of the device: the key confirmed for it,
+/// and what the device's own certificate showed -- its key's fingerprint
+/// and the whole certificate's SHA-256 -- with whether the key was the one
+/// confirmed. Each session keeps its own, which its context's verification
+/// finds through the session.
+#[derive(Debug)]
+struct Judgement {
+    /// The key confirmed for the device, if a person confirmed one.
+    confirmed: Option<Fingerprint>,
+    /// What the device showed, once its certificate was judged.
+    found: Mutex<Option<(Presented, bool)>>,
+}
+
+impl Judgement {
+    /// Whether `certificate`, the device's own, holds the key confirmed:
+    /// what it showed kept, `None` where it holds no key that reads -- the
+    /// handshake then fails, unmet.
+    fn judge(&self, certificate: Option<&X509Ref>) -> bool {
+        let answered = certificate
+            .and_then(|certificate| certificate.public_key().ok())
+            .and_then(|key| key.public_key_to_der().ok())
+            .map(|spki| Fingerprint::of(&spki));
+        let whole = certificate
+            .and_then(|certificate| certificate.to_der().ok())
+            .map(|der| crate::digest::content(&der));
+        let held = answered.is_some() && answered == self.confirmed;
+        *self.found.lock().unwrap_or_else(PoisonError::into_inner) = answered
+            .zip(whole)
+            .map(|(key, certificate)| (Presented { key, certificate }, held));
+        held
+    }
+}
+
+/// The index of the slot a session keeps its [`Judgement`] in, made once
+/// for the program.
+static JUDGEMENT: OnceLock<Index<Ssl, Arc<Judgement>>> = OnceLock::new();
+
+/// The index of the slot a session keeps its [`Judgement`] in.
+///
+/// # Errors
+///
+/// OpenSSL's, where it cannot make the index (out of memory).
+fn judgement_index() -> Result<Index<Ssl, Arc<Judgement>>, ErrorStack> {
+    if let Some(index) = JUDGEMENT.get() {
+        return Ok(*index);
+    }
+    // Two threads here at once make two indexes, and one is never used: an
+    // unused slot, which costs nothing.
+    let made = Ssl::new_ex_index::<Arc<Judgement>>()?;
+    Ok(*JUDGEMENT.get_or_init(|| made))
+}
+
+/// The verification of a device in place of OpenSSL's: the device's own
+/// certificate judged by the judgement of the session `context` verifies
+/// for, and nothing else read; a refusal where the session keeps none.
+fn verified(context: &mut X509StoreContextRef) -> bool {
+    let judgement = X509StoreContext::ssl_index()
+        .ok()
+        .and_then(|index| context.ex_data(index))
+        .zip(judgement_index().ok())
+        .and_then(|(session, index)| session.ex_data(index))
+        .cloned();
+    judgement.is_some_and(|judgement| judgement.judge(context.certificate()))
+}
 
 impl Device {
     /// The client, asking each device the machine's declared exceptions
@@ -198,9 +268,12 @@ impl Device {
         // scanner is an exception the project declares for it by name
         // (D-20261227-2253-12), never a client's default.
         let made = |peer: Peer| -> Result<SslConnector, Error> {
-            let builder = builder(peer.tls(), None)?;
+            let mut builder = builder(peer.tls(), None)?;
             // No authority is trusted -- the connector's store is empty, and
-            // nothing is put in it: a device is taken by its key alone.
+            // nothing is put in it -- and no chain is built or verified: a
+            // device is taken by its own certificate's key alone, judged in
+            // place of OpenSSL's verification.
+            builder.set_cert_verify_callback(verified);
             Ok(builder.build())
         };
         let mut excepted = BTreeMap::new();
@@ -248,62 +321,83 @@ impl Device {
         stream: S,
         confirmed: Option<Fingerprint>,
     ) -> Result<Stream<S>, Error> {
-        let found: Found = Arc::default();
+        let (configured, judgement, asked) = self.configured(name, confirmed)?;
+        handshaken(name, configured, &judgement, asked, stream)
+    }
+
+    /// A session of the client for the device `name`, set up to take it by
+    /// `confirmed`: the session, its judgement, which it keeps for its
+    /// context's verification to find, and the declared exception it is
+    /// asked by, if one names it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL would not configure it.
+    fn configured(
+        &self,
+        name: &str,
+        confirmed: Option<Fingerprint>,
+    ) -> Result<(ConnectConfiguration, Arc<Judgement>, Option<Allowance>), Error> {
         let (connector, asked) = super::asked_by(&self.excepted, &self.connector, name);
         let mut configured = connector.configure().map_err(unmade)?;
+        // The name is neither checked nor sent: none is given OpenSSL to
+        // check, so that a name it could not take as one -- a NUL in it --
+        // fails no handshake.
         configured.set_verify_hostname(false);
         configured.set_use_server_name_indication(false);
         if let Some(list) = &self.offered {
             configured.set_alpn_protos(list).map_err(unmade)?;
         }
-        let shown = Arc::clone(&found);
-        configured.set_verify_callback(
-            SslVerifyMode::PEER,
-            move |_, context: &mut X509StoreContextRef| {
-                // A certificate above the device's own -- an authority a
-                // device names -- proves nothing here, and is passed over:
-                // the device's own is judged, at depth 0.
-                if context.error_depth() != 0 {
-                    return true;
-                }
-                let certificate = context.current_cert();
-                let answered = certificate
-                    .and_then(|certificate| certificate.public_key().ok())
-                    .and_then(|key| key.public_key_to_der().ok())
-                    .map(|spki| Fingerprint::of(&spki));
-                let whole = certificate
-                    .and_then(|certificate| certificate.to_der().ok())
-                    .map(|der| crate::digest::content(&der));
-                let held = answered.is_some() && answered == confirmed;
-                // None where the certificate holds no key that reads: the
-                // handshake fails, unmet.
-                *shown.lock().unwrap_or_else(PoisonError::into_inner) = answered
-                    .zip(whole)
-                    .map(|(key, certificate)| (Presented { key, certificate }, held));
-                held
-            },
-        );
-        let handshake = configured.connect(name, stream);
-        let shown = found.lock().unwrap_or_else(PoisonError::into_inner).take();
-        let refused = |presented: Presented| match confirmed {
-            None => Error::Unconfirmed {
-                host: name.to_owned(),
-                presented: Box::new(presented),
-            },
-            Some(confirmed) => Error::Changed {
-                host: name.to_owned(),
-                presented: Box::new(presented),
-                confirmed: confirmed.to_string(),
-            },
-        };
-        match (handshake, shown) {
-            // Only a device certificate judged and held completes a
-            // handshake: the judgement refuses every other, and with no
-            // authority trusted OpenSSL's own verification would too.
-            (Ok(stream), _) => Ok(Stream(stream)),
-            (Err(_), Some((presented, false))) => Err(refused(presented)),
-            (Err(error), _) => Err(super::refused(name, error, super::Asked::Excepting(asked))),
-        }
+        let judgement = Arc::new(Judgement {
+            confirmed,
+            found: Mutex::new(None),
+        });
+        let index = judgement_index().map_err(unmade)?;
+        configured
+            .set_ex_data(index, Arc::clone(&judgement))
+            .map_err(unmade)?;
+        Ok((configured, judgement, asked))
+    }
+}
+
+/// The handshake of `configured` with the device `name` over `stream`,
+/// taken by `judgement` and asked as the declared exception `asked`
+/// allows: the connection, or why there is none, as [`Device::connect`]
+/// answers.
+///
+/// # Errors
+///
+/// As [`Device::connect`]'s, but for [`Error::Unmade`].
+fn handshaken<S: Read + Write>(
+    name: &str,
+    configured: ConnectConfiguration,
+    judgement: &Judgement,
+    asked: Option<Allowance>,
+    stream: S,
+) -> Result<Stream<S>, Error> {
+    let handshake = configured.connect(name, stream);
+    let shown = judgement
+        .found
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    let refused = |presented: Presented| match judgement.confirmed {
+        None => Error::Unconfirmed {
+            host: name.to_owned(),
+            presented: Box::new(presented),
+        },
+        Some(confirmed) => Error::Changed {
+            host: name.to_owned(),
+            presented: Box::new(presented),
+            confirmed: confirmed.to_string(),
+        },
+    };
+    match (handshake, shown) {
+        // Only a device certificate judged and held completes a handshake:
+        // the judgement is the whole of the verification.
+        (Ok(stream), _) => Ok(Stream(stream)),
+        (Err(_), Some((presented, false))) => Err(refused(presented)),
+        (Err(error), _) => Err(super::refused(name, error, super::Asked::Excepting(asked))),
     }
 }
 
@@ -312,13 +406,22 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{TcpListener, TcpStream};
     use std::str::FromStr as _;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, OnceLock};
     use std::thread::JoinHandle;
 
-    use atomos_openssl::x509::X509;
+    use atomos_openssl::asn1::{Asn1Object, Asn1OctetString, Asn1Time};
+    use atomos_openssl::pkey::{PKey, Private};
+    use atomos_openssl::ssl::SslVerifyMode;
+    use atomos_openssl::x509::extension::BasicConstraints;
+    use atomos_openssl::x509::{X509, X509Extension};
     use atomos_testkit::timeout::Timeout;
+    use proptest::prelude::{prop_assert_eq, proptest};
 
     use super::super::{Error, Server, Uninterrupted};
-    use super::{Allowance, Device, Exceptions, Fingerprint, Unfingerprinted};
+    use super::{
+        Allowance, Device, Exceptions, Fingerprint, Presented, Unfingerprinted, handshaken,
+    };
 
     /// Base64's alphabet, in the order of the values its characters write.
     const ALPHABET: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -361,12 +464,15 @@ mod tests {
         read
     }
 
-    /// A connection to the device on `port`, judged by `confirmed`.
+    /// A connection to the device on `port`, judged by `confirmed`: what
+    /// it said, or why it was not spoken to.
     fn asked(port: u16, confirmed: Option<Fingerprint>) -> Result<String, Error> {
         asked_excepting(port, confirmed, &Exceptions::none())
     }
 
-    /// [`asked`], by a client applying `exceptions`.
+    /// [`asked`], by a client applying `exceptions`. OpenSSL's own
+    /// verification is watched through the session's own callback, which
+    /// every certificate it verifies passes through, and has verified none.
     fn asked_excepting(
         port: u16,
         confirmed: Option<Fingerprint>,
@@ -374,11 +480,23 @@ mod tests {
     ) -> Result<String, Error> {
         let socket = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
         let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
-        let mut stream = Device::excepting(exceptions)
-            .expect("a client")
-            .connect("scanner", socket, confirmed)?;
+        let device = Device::excepting(exceptions).expect("a client");
+        let (mut configured, judgement, excepted) =
+            device.configured("scanner", confirmed).expect("a session");
+        let verified = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&verified);
+        configured.set_verify_callback(SslVerifyMode::PEER, move |_, _| {
+            seen.fetch_add(1, Ordering::SeqCst);
+            true
+        });
+        let handshake = handshaken("scanner", configured, &judgement, excepted, socket);
+        assert_eq!(
+            verified.load(Ordering::SeqCst),
+            0,
+            "certificates OpenSSL verified"
+        );
         let mut said = String::new();
-        stream.read_to_string(&mut said).expect("its word");
+        handshake?.read_to_string(&mut said).expect("its word");
         Ok(said)
     }
 
@@ -468,6 +586,32 @@ mod tests {
             other => panic!("not a failed handshake: {other:?}"),
         }
         thread.join().expect("the peer ended");
+    }
+
+    /// Verifies: REQ-PRINT-121. Technique: partition. Oracle: specification.
+    ///
+    /// A session of the client's that keeps no judgement -- none was set up
+    /// for it -- refuses even the device whose key it would hold: the
+    /// verification has nothing to take a device by, and OpenSSL's own is
+    /// never asked in its place.
+    #[test]
+    fn a_session_that_keeps_no_judgement_refuses_every_device() {
+        let server = Server::self_certified("scanner").expect("a device");
+        let (port, thread) = device(server);
+        let socket = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
+        let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
+        let device = Device::new().expect("a client");
+        let mut configured = device.connector.configure().expect("a session");
+        configured.set_verify_hostname(false);
+        let refused = configured.connect("scanner", socket).expect_err("refused");
+        match refused {
+            atomos_openssl::ssl::Unfinished::Failure(midway) => assert_eq!(
+                midway.ssl().verify_result(),
+                atomos_openssl::x509::X509VerifyResult::APPLICATION_VERIFICATION
+            ),
+            other => panic!("not refused by the verification: {other}"),
+        }
+        thread.join().expect("the device ended");
     }
 
     /// A key of P-256.
@@ -722,5 +866,258 @@ mod tests {
             .and_then(|device| device.offering(&[b""]))
             .map(|_| ());
         assert!(matches!(refused, Err(Error::Unmade { .. })), "{refused:?}");
+    }
+
+    /// RFC 3779's IP address blocks (`id-pe-ipAddrBlocks`): IPv4's
+    /// `10.0.0.0/8`, in DER.
+    const ADDRESS_BLOCKS: [u8; 14] = [
+        0x30, 0x0c, 0x30, 0x0a, 0x04, 0x02, 0x00, 0x01, 0x30, 0x04, 0x03, 0x02, 0x00, 0x0a,
+    ];
+
+    /// A value under `id-pe-ipAddrBlocks` that is no `IPAddrBlocks`: well
+    /// formed DER, a SEQUENCE, but holding an OCTET STRING where RFC 3779
+    /// section 2.2.3 has an `IPAddressFamily` (a SEQUENCE) -- what the
+    /// extension's parser, the one CVE-2026-120664 lies in, meets.
+    const MALFORMED_BLOCKS: [u8; 5] = [0x30, 0x03, 0x04, 0x01, 0xff];
+
+    /// What a certificate above a device's own holds, of what a
+    /// verification of a chain reads: a set of the marks below.
+    type Marks = u8;
+
+    /// Valid in 1970 alone, long ended.
+    const ENDED: Marks = 1;
+
+    /// An authority's, by a critical basic constraint.
+    const AUTHORITY: Marks = 1 << 1;
+
+    /// RFC 3779's address blocks, critical.
+    const ADDRESSES: Marks = 1 << 2;
+
+    /// A critical extension nobody knows.
+    const UNKNOWN: Marks = 1 << 3;
+
+    /// Signed by a key of no certificate of the chain, rather than by the
+    /// key of the one above it.
+    const UNRELATED: Marks = 1 << 4;
+
+    /// RFC 3779's address blocks, critical, their value malformed
+    /// ([`MALFORMED_BLOCKS`]), in place of well-formed ones.
+    const MALFORMED: Marks = 1 << 5;
+
+    /// The keys certificates above a device's own are made of and signed
+    /// by, made once: three a chain's certificates hold in turn, each
+    /// signed by the next one's, and a fourth that is no certificate's.
+    fn keys() -> &'static [PKey<Private>; 4] {
+        static KEYS: OnceLock<[PKey<Private>; 4]> = OnceLock::new();
+        KEYS.get_or_init(|| [key(), key(), key(), key()])
+    }
+
+    /// The certificate `depth` places above a device's own, holding what
+    /// `marks` says, naming the one above it as its issuer.
+    fn above(depth: usize, marks: Marks) -> X509 {
+        let keys = keys();
+        let named = |at: usize| {
+            let mut name = atomos_openssl::x509::X509Name::builder().expect("a name");
+            name.append_entry_by_nid(
+                atomos_openssl::nid::Nid::COMMONNAME,
+                &format!("issuer {at}"),
+            )
+            .expect("its common name");
+            name.build().expect("the name")
+        };
+        let signer = if marks & UNRELATED != 0 {
+            &keys[3]
+        } else {
+            &keys[(depth + 1) % 3]
+        };
+        let mut certificate = X509::builder().expect("a certificate");
+        certificate.set_version(2).expect("version 3");
+        certificate
+            .set_subject_name(&named(depth))
+            .expect("its name");
+        certificate
+            .set_issuer_name(&named(depth + 1))
+            .expect("its issuer");
+        certificate.set_pubkey(&keys[depth % 3]).expect("its key");
+        let (made, ends) = if marks & ENDED != 0 {
+            (Asn1Time::from_unix(0), Asn1Time::from_unix(86_400))
+        } else {
+            (Asn1Time::days_from_now(0), Asn1Time::days_from_now(1))
+        };
+        certificate
+            .set_not_before(&made.expect("its start"))
+            .expect("from then");
+        certificate
+            .set_not_after(&ends.expect("its end"))
+            .expect("until then");
+        let extension = |oid: &str, value: &[u8]| {
+            X509Extension::new_from_der(
+                &Asn1Object::from_str(oid).expect("an object identifier"),
+                true,
+                &Asn1OctetString::new_from_bytes(value).expect("its value"),
+            )
+            .expect("an extension")
+        };
+        if marks & AUTHORITY != 0 {
+            let constraint = BasicConstraints::new().critical().ca().build();
+            certificate
+                .append_extension(constraint.expect("an authority's"))
+                .expect("added");
+        }
+        if marks & (ADDRESSES | MALFORMED) != 0 {
+            let blocks: &[u8] = if marks & MALFORMED != 0 {
+                &MALFORMED_BLOCKS
+            } else {
+                &ADDRESS_BLOCKS
+            };
+            certificate
+                .append_extension(extension("1.3.6.1.5.5.7.1.7", blocks))
+                .expect("added");
+        }
+        if marks & UNKNOWN != 0 {
+            // Under the private enterprise number RFC 5612 keeps for
+            // examples, the value DER's NULL.
+            certificate
+                .append_extension(extension("1.3.6.1.4.1.32473.1", &[0x05, 0x00]))
+                .expect("added");
+        }
+        certificate
+            .sign(signer, crate::policy::Digest::Sha256.message_digest())
+            .expect("signed");
+        certificate.build()
+    }
+
+    /// The device every chain is put above: its own certificate, which
+    /// names `issuer 0` as its issuer and signs itself, and its key, made
+    /// once.
+    fn own() -> &'static (X509, PKey<Private>) {
+        static OWN: OnceLock<(X509, PKey<Private>)> = OnceLock::new();
+        OWN.get_or_init(|| {
+            let key = key();
+            let issuer = above(0, 0);
+            (certificate("scanner", &key, Some((&issuer, &key))), key)
+        })
+    }
+
+    /// What a device is told: what it said where spoken to, else what it
+    /// showed and whether it was refused as unconfirmed (`true`) or as
+    /// changed.
+    type Told = Result<String, (Presented, bool)>;
+
+    /// What the device [`own`] is told, presenting `chain` above its own
+    /// certificate, by a client that takes it by `confirmed`; and whether
+    /// its handshake was made.
+    fn told(chain: &[X509], confirmed: Option<Fingerprint>) -> (Told, bool) {
+        use atomos_openssl::ssl::{SslAcceptor, SslMethod};
+        let (certificate, key) = own();
+        let mut acceptor =
+            SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("an acceptor");
+        acceptor.set_private_key(key).expect("its key");
+        acceptor
+            .set_certificate(certificate)
+            .expect("its certificate");
+        for issuer in chain {
+            acceptor
+                .add_extra_chain_cert(issuer.clone())
+                .expect("one above it");
+        }
+        let (port, thread) = accepting(acceptor.build());
+        let told = match asked(port, confirmed) {
+            Ok(said) => Ok(said),
+            Err(Error::Unconfirmed { presented, .. }) => Err((*presented, true)),
+            Err(Error::Changed { presented, .. }) => Err((*presented, false)),
+            Err(other) => panic!("neither spoken to nor refused by its key: {other:?}"),
+        };
+        (told, thread.join().expect("the device ended"))
+    }
+
+    /// Verifies: REQ-PRINT-121. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A device is spoken to, refused as changed, or refused as
+    /// unconfirmed by its own certificate alone, whatever it sends above
+    /// it -- an issuer no chain could hold (ended, signed by no
+    /// certificate's key, carrying a critical extension nobody knows),
+    /// issuers whose RFC 3779 address blocks are malformed, issuers
+    /// carrying well-formed ones, a hundred issuers
+    /// (OpenSSL's default depth) and a hundred and one (beyond it) -- and
+    /// OpenSSL verifies none of them (archreview-r91 R91-9,
+    /// CVE-2026-120664).
+    #[test]
+    fn a_device_is_taken_by_its_own_key_whatever_it_presents_above_it() {
+        let chains: [Vec<X509>; 5] = [
+            vec![above(0, ENDED | UNKNOWN | UNRELATED)],
+            (0..3)
+                .map(|depth| above(depth, AUTHORITY | MALFORMED))
+                .collect(),
+            (0..3)
+                .map(|depth| above(depth, AUTHORITY | ADDRESSES))
+                .collect(),
+            (0..100).map(|depth| above(depth, AUTHORITY)).collect(),
+            (0..101).map(|depth| above(depth, AUTHORITY)).collect(),
+        ];
+        // The malformed issuers carry their blocks as written, and OpenSSL
+        // reads each of them back whole, as libssl takes them off the wire:
+        // the handshakes below meet them, not a certificate refused at its
+        // decoding.
+        for issuer in &chains[1] {
+            let der = issuer.to_der().expect("its DER");
+            let written = der
+                .windows(MALFORMED_BLOCKS.len())
+                .any(|bytes| bytes == MALFORMED_BLOCKS);
+            assert!(written, "the malformed blocks in the certificate");
+            assert!(X509::from_der(&der).is_ok(), "read back by OpenSSL");
+        }
+        let (certificate, _) = own();
+        let confirmed = fingerprint_of_certificate(certificate);
+        let other = fingerprint_of_certificate(&above(1, AUTHORITY));
+        for chain in &chains {
+            let (spoken, made) = told(chain, Some(confirmed));
+            assert_eq!(spoken, Ok("ok".to_owned()), "{} above", chain.len());
+            assert!(made, "the device's handshake made");
+            let (changed, made) = told(chain, Some(other));
+            assert!(
+                matches!(&changed, Err((presented, false)) if presented.key == confirmed),
+                "{changed:?}"
+            );
+            assert!(!made);
+            let (unconfirmed, made) = told(chain, None);
+            assert!(
+                matches!(&unconfirmed, Err((presented, true)) if presented.key == confirmed),
+                "{unconfirmed:?}"
+            );
+            assert!(!made);
+        }
+    }
+
+    proptest! {
+        // Each case stands a device up and makes a handshake with it over
+        // the loopback: fewer cases than the tier's, as by construction no
+        // certificate above the device's own is read -- OpenSSL's
+        // verification is never called, which `asked` asserts -- and the
+        // test above holds the chains a verification would choke on.
+        #![proptest_config(atomos_testkit::properties::with_cases(32))]
+
+        /// Verifies: REQ-PRINT-121. Technique: property, metamorphic. Oracle: relation.
+        ///
+        /// Whatever certificates a device sends above its own, it is told
+        /// what it is told with none above it.
+        #[test]
+        fn a_device_is_told_what_its_own_certificate_alone_earns(
+            chain in proptest::collection::vec(0..64_u8, 0..6),
+            confirming in 0..3_u8,
+        ) {
+            let chain: Vec<X509> = chain
+                .iter()
+                .enumerate()
+                .map(|(depth, marks)| above(depth, *marks))
+                .collect();
+            let confirmed = match confirming {
+                0 => Some(fingerprint_of_certificate(&own().0)),
+                1 => Some(fingerprint_of_certificate(&above(2, 0))),
+                _ => None,
+            };
+            let alone = told(&[], confirmed);
+            prop_assert_eq!(told(&chain, confirmed), alone);
+        }
     }
 }

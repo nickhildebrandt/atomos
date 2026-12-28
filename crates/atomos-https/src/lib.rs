@@ -1035,6 +1035,111 @@ mod tests {
         assert!(crate::device_refusal(&Failure::Unfound).is_none());
     }
 
+    /// A device's certificate for `scanner.local` and its key, in `at`
+    /// (`device.key`), and the chain it presents (`chain.pem`), by
+    /// OpenSSL's own command: its own certificate first; above it two
+    /// authorities, each carrying RFC 3779's address blocks; and last one
+    /// no chain could hold, no authority's, ended in 1970 and carrying a
+    /// critical extension nobody knows.
+    fn device_chain(at: &Path) {
+        let key = [
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+        ];
+        let authority = ["-addext", "basicConstraints=critical,CA:TRUE"];
+        openssl(
+            at,
+            &[
+                &["req", "-x509", "-days", "2", "-subj", "/CN=top"][..],
+                &key,
+                &["-keyout", "top.key", "-out", "top.crt"],
+                &authority,
+                &["-addext", "sbgp-ipAddrBlock=critical,IPv4:10.0.0.0/8"],
+            ]
+            .concat(),
+        );
+        openssl(
+            at,
+            &[
+                &["req", "-x509", "-days", "2", "-subj", "/CN=middle"][..],
+                &key,
+                &["-keyout", "middle.key", "-out", "middle.crt"],
+                &["-CA", "top.crt", "-CAkey", "top.key"],
+                &authority,
+                &["-addext", "sbgp-ipAddrBlock=critical,IPv4:10.1.0.0/16"],
+            ]
+            .concat(),
+        );
+        openssl(
+            at,
+            &[
+                &["req", "-x509", "-days", "2", "-subj", "/CN=scanner.local"][..],
+                &key,
+                &["-keyout", "device.key", "-out", "device.crt"],
+                &["-CA", "middle.crt", "-CAkey", "middle.key"],
+            ]
+            .concat(),
+        );
+        openssl(
+            at,
+            &[
+                &["req", "-x509", "-subj", "/CN=ended"][..],
+                &key,
+                &["-keyout", "ended.key", "-out", "ended.crt"],
+                &[
+                    "-not_before",
+                    "19700101000000Z",
+                    "-not_after",
+                    "19700102000000Z",
+                ],
+                &["-addext", "basicConstraints=critical,CA:FALSE"],
+                &["-addext", "1.3.6.1.4.1.32473.1=critical,DER:0500"],
+            ]
+            .concat(),
+        );
+        let chain: Vec<u8> = ["device.crt", "middle.crt", "top.crt", "ended.crt"]
+            .iter()
+            .flat_map(|file| std::fs::read(at.join(file)).expect("a certificate"))
+            .collect();
+        std::fs::write(at.join("chain.pem"), chain).expect("written");
+    }
+
+    /// Verifies: REQ-PRINT-121. Technique: scenario. Oracle: specification.
+    ///
+    /// A device that sends certificates above its own -- authorities
+    /// carrying RFC 3779's address blocks, and one no chain could hold --
+    /// is asked through the device agent by the key confirmed for it, and
+    /// refused as changed under another key, by its own certificate alone
+    /// (archreview-r91 R91-9, CVE-2026-120664).
+    #[test]
+    fn a_device_client_takes_a_device_by_its_own_key_whatever_it_sends_above_it() {
+        let temporary = directory("chain");
+        let at = temporary.path();
+        device_chain(at);
+        let chain = std::fs::read(at.join("chain.pem")).expect("the chain");
+        let key = std::fs::read(at.join("device.key")).expect("its key");
+        let server = tls::Server::presenting(&chain, &key).expect("a device");
+        let confirmed = server.fingerprint();
+        let device = device(server);
+        let address = format!("https://127.0.0.1:{}/eSCL", device.address().port());
+        let asked = Client::for_device(policy(), Some(confirmed));
+        assert_eq!(got(&asked, &address), Ok("ok".to_owned()));
+        let other = tls::Server::self_certified("scanner.local")
+            .expect("another")
+            .fingerprint();
+        let changed = Client::for_device(policy(), Some(other))
+            .get(&address)
+            .call(bound())
+            .expect_err("changed");
+        match crate::device_refusal(&changed) {
+            Some(tls::Error::Changed { presented, .. }) => assert_eq!(presented.key, confirmed),
+            other => panic!("not refused as changed: {other:?}"),
+        }
+    }
+
     // Requirement: §5d rule 38 -- a handshake ends by the time to connect
     // however slowly a server gives its bytes. Technique: a server that
     // drips a TLS record's header a byte every 20 ms. Oracle: the time
