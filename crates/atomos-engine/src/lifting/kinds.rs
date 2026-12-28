@@ -23,6 +23,7 @@ use atomos_composition::resource::{
     Account, Class, Directives, DropIn, Group, Identifier, KernelModule, Mode, Owner, Sections,
     Setting, Sysctl, Tmpfiles, Unit, Value,
 };
+use atomos_fnmatch::Flags;
 use atomos_objects::{
     DirectiveName, DropInTarget, Line, ModuleName, Name, NormalPath, Object, SectionName,
     SysctlKey, UnitName,
@@ -374,8 +375,14 @@ fn sysctl(text: &str) -> Result<Verdict, Error> {
             why: format!("\"{line}\" is no key = value"),
         })?;
         let key = SysctlKey::read(key.trim().trim_start_matches('-'))?;
+        // The key's glob, `*` any run of characters -- the one glob a key
+        // of the vocabulary holds (`SysctlKey`) --, matched by `fnmatch(3)`
+        // with no flags, as systemd does, through the one matcher.
         let pattern = key.to_string().replace('/', ".");
-        if KERNEL_PROGRAMS.iter().any(|name| glob(&pattern, name)) {
+        if KERNEL_PROGRAMS
+            .iter()
+            .any(|name| atomos_fnmatch::matches(&pattern, name, Flags::NONE))
+        {
             return Ok(Verdict::Point(Point::KernelProgram));
         }
         resources.push(Resource::Sysctl(Sysctl {
@@ -384,35 +391,6 @@ fn sysctl(text: &str) -> Result<Verdict, Error> {
         }));
     }
     Ok(Verdict::Resources(resources))
-}
-
-/// Whether `pattern`, a key of sysctl.d(5) with the glob it expands,
-/// matches `name`: `*` any run of characters -- the one glob a key of the
-/// vocabulary holds (`SysctlKey`). Each star moves on from where the last
-/// one matched, never back, so that no pattern costs more than its length
-/// times the name's.
-fn glob(pattern: &str, name: &str) -> bool {
-    let (pattern, name) = (pattern.as_bytes(), name.as_bytes());
-    let (mut at, mut against) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while against < name.len() {
-        if pattern.get(at) == Some(&b'*') {
-            star = Some((at, against));
-            at += 1;
-        } else if pattern.get(at) == name.get(against) {
-            at += 1;
-            against += 1;
-        } else if let Some((star_at, matched)) = star {
-            at = star_at + 1;
-            against = matched + 1;
-            star = Some((star_at, matched + 1));
-        } else {
-            return false;
-        }
-    }
-    pattern
-        .get(at..)
-        .is_some_and(|rest| rest.iter().all(|byte| *byte == b'*'))
 }
 
 /// A modules-load.d(5) file: a module's name a line.

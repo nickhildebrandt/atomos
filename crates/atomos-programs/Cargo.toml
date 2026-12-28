@@ -26,6 +26,8 @@ atomos-namespace = { workspace = true }
 atomos-cargo-workspace = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The shell's units' pattern read as the hardening claims' case reads it.
+atomos-fnmatch = { workspace = true }
 # Whether the run compares with its golden files or blesses them: the one
 # reading of `ATOMOS_BLESS` (§5d rule 32).
 # The configuration every property test runs by, its failing cases kept
