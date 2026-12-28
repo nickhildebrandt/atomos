@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::ext_data_control::interfaces::EXT_DATA_CONTROL_MANAGER_V1_INTERFACE;
 use crate::ext_data_control::server::{
@@ -48,9 +51,33 @@ pub const REQUEST_DESTROY_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_DESTROY_OPCODE: u16 = 2;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
+    /// destroy the manager
+    ///
+    /// ```text
+    /// All objects created by the manager will still remain valid, until their
+    /// appropriate destroy request has been called.
+    /// ```
+    ///
+    /// A destructor: once it is received, the object is gone.
+    Destroy,
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Destroy => 2,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// create a new data source
     ///
     /// ```text
@@ -71,25 +98,15 @@ pub enum Request {
         /// The `wl_seat`.
         seat: wl_seat::WlSeat,
     },
-    /// destroy the manager
-    ///
-    /// ```text
-    /// All objects created by the manager will still remain valid, until their
-    /// appropriate destroy request has been called.
-    /// ```
-    ///
-    /// A destructor: once it is received, the object is gone.
-    Destroy,
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
             Self::CreateDataSource { .. } => 0,
             Self::GetDataDevice { .. } => 1,
-            Self::Destroy => 2,
         }
     }
 }
@@ -155,6 +172,8 @@ impl std::hash::Hash for ExtDataControlManagerV1 {
 impl Resource for ExtDataControlManagerV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -177,7 +196,7 @@ impl Resource for ExtDataControlManagerV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -194,8 +213,8 @@ impl Resource for ExtDataControlManagerV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -211,8 +230,9 @@ impl Resource for ExtDataControlManagerV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -220,9 +240,9 @@ impl Resource for ExtDataControlManagerV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => read_create_data_source(display, arguments),
-            1 => read_get_data_device(display, arguments),
-            2 => Some(Request::Destroy),
+            0 => read_create_data_source(display, permit, arguments).map(Parsed::Making),
+            1 => read_get_data_device(display, permit, arguments).map(Parsed::Making),
+            2 => Some(Parsed::Request(Request::Destroy)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -247,40 +267,63 @@ impl Resource for ExtDataControlManagerV1 {
 /// `create_data_source`, read from its arguments; none where they are not what its table says.
 fn read_create_data_source(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(id)) = arguments.next() else {
         return None;
     };
-    let id = New::wrap(
-        ext_data_control_source_v1::ExtDataControlSourceV1::from_id(display, id).ok()?,
-    );
-    Some(Request::CreateDataSource { id })
+    let id = permit
+        .new_object(
+            ext_data_control_source_v1::ExtDataControlSourceV1::from_id(display, id)
+                .ok()?,
+        );
+    Some(Making::CreateDataSource { id })
 }
 
 /// `get_data_device`, read from its arguments; none where they are not what its table says.
 fn read_get_data_device(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::NewId(id)), Some(Argument::Object(seat))) = (
         arguments.next(),
         arguments.next(),
     ) else {
         return None;
     };
-    let id = New::wrap(
-        ext_data_control_device_v1::ExtDataControlDeviceV1::from_id(display, id).ok()?,
-    );
+    let id = permit
+        .new_object(
+            ext_data_control_device_v1::ExtDataControlDeviceV1::from_id(display, id)
+                .ok()?,
+        );
     let seat = wl_seat::WlSeat::from_id(display, seat).ok()?;
-    Some(Request::GetDataDevice { id, seat })
+    Some(Making::GetDataDevice { id, seat })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for ExtDataControlManagerV1 {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl ExtDataControlManagerV1 {}
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: EXT_DATA_CONTROL_MANAGER_V1_INTERFACE.name,
         opcode,

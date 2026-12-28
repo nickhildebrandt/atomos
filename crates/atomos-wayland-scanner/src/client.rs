@@ -14,7 +14,7 @@ use quote::quote;
 
 use crate::Error;
 use crate::documentation::{documented, outer};
-use crate::messages::{self, Direction};
+use crate::messages::{self, Direction, Part};
 use crate::naming::{camel, ident, snake};
 use crate::object::{
     cut, identity, interface_notes, malformed, method_documentation, parameter, too_many_arguments,
@@ -29,8 +29,20 @@ pub(crate) fn generated(scope: &Scope<'_>) -> Result<TokenStream, Error> {
     let table = scope.table(&interface.name, &interface.name)?;
     let enumerations = crate::enumerations::generated(&interface.enumerations);
     let constants = messages::constants(interface);
-    let requests = messages::enumeration(scope, "Request", Direction::Sent, &interface.requests)?;
-    let events = messages::enumeration(scope, "Event", Direction::Received, &interface.events)?;
+    let requests = messages::enumeration(
+        scope,
+        "Request",
+        Direction::Sent,
+        &interface.requests,
+        Part::Every,
+    )?;
+    let events = messages::enumeration(
+        scope,
+        "Event",
+        Direction::Received,
+        &interface.events,
+        Part::Every,
+    )?;
     let proxy = proxy(scope, &name, &table)?;
     let mut methods = Vec::new();
     for request in &interface.requests {
