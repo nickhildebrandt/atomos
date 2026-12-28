@@ -1,6 +1,6 @@
 # 0358 -- What stops a landing: the change's own lines, a slowness seen twice, a chance red on a list with an end
 
-**Date:** 2026-12-25 · **Status:** accepted: the three rules the owner's
+**Date:** 2026-12-25 · **Status:** amended; accepted: the three rules the owner's
 decisions of 2026-12-25 (04:39, D-20261225-0439, D-20261225-0439-2,
 D-20261225-0439-3); a fourth -- new work waits while blocks wait to land --
 declined by the same answer, new work goes on however many blocks wait;
@@ -8,13 +8,18 @@ the mechanism, the numbers it is held to and what it replaces the lane's
 (landingrules, roadmap M0.411); on the review of the block, the
 coordinator's rulings of 2026-12-25 -- a slow test or stage run again at
 once on the same tree by the gate itself, and a gap's row a landing
-touches said, lowered after the daily run · **Amends:**
+touches said, lowered after the daily run; **amended 2026-12-28** by
+decision 0427: rule 3's slowness seen twice is a red by time, read under
+D-20261226-1633 · **Amends:**
 [0200](0200-the-ci-in-rust.md) (the judge's six spreads and a
 minute, which no longer fail a run),
 [0259](0259-the-test-strategy-requirements-traced-designed-judged.md) §9 (the quarantine's
 proof and its bound) · **Paragraphs:** §7, §7a rule 15, §10 ·
 [`docs/ci.md`](../ci.md#what-stops-a-landing) · requirements REQ-CI-778
-to REQ-CI-781
+to REQ-CI-781 · **Amended by:**
+[0427](0427-quality-assurance-and-integration-as-one-whole.md), 2026-12-28
+(rule 3: a test seen slow twice is a red by time, which stops a landing
+only as 0427's point 13 reads D-20261226-1633)
 
 > **Amended 2026-12-25** (the coordinator's brief timejudges, roadmap
 > M0.436; train F's report of the same day): **below a second, a margin in
@@ -164,6 +169,14 @@ do:
    real-time property is a claim of a test, not a duration the judge
    reads, and stays as it is; so does stage 1's bound of processor time
    (`ci/stage-one.tsv`), a budget of the stage, not a test's level.
+   **Amended 2026-12-28** by [decision 0427](0427-quality-assurance-and-integration-as-one-whole.md),
+   its points 10 (a) and 13, under D-20261226-1633: a test seen slow
+   twice is a red by time of a shared machine, where a red of wall or
+   processor time is no evidence; a line may land with it, the test kept
+   on the list of time debts that is worked through, at the coordinator's
+   word. A counted red, a red of the `budgets` stage in the release tier,
+   a soak or leak red, a crash, or a laptop A/B comparison found worse
+   stops a landing like a red by function.
 4. **Chance reds go on one list with an end** (D-20261225-0439-3).
    `ci/quarantine.tsv` is that list, and no other: a row names the test
    (crate, program, name, the failure's signature), the evidence that it
