@@ -1007,7 +1007,7 @@ fn bootable(
         delivery.init,
         deliver::Booted {
             virtual_machine: config.target.value == Target::Vm,
-            screen: config.desktop.is_some(),
+            desktop: config.desktop.is_some(),
             cluster: config.cluster.is_some(),
             verity: &named,
         },
