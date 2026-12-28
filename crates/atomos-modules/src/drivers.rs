@@ -136,6 +136,7 @@ const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
 pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     unit: atomos_config::schema::hardware::SUPPLICANT_UNIT,
     layer: Layer::Network,
+    tasks: None,
     because: &[
         "wpa_supplicant joins the wireless network NetworkManager asks it to over the bus.",
         "It drives the radio over netlink and an interface ioctl (CAP_NET_ADMIN, AF_NETLINK,",
@@ -152,6 +153,8 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     capabilities: &[Capability::ManageNetwork, Capability::RawSocket],
     writes: &[],
     runtime: Some("wpa_supplicant"),
+    state: None,
+    configuration_mode: None,
     devices: &["/dev/rfkill rw"],
     system_calls: &[],
     lifted: &[],
