@@ -1,0 +1,3 @@
+ask-signer	early	/run/atomos-test-signer/kept
+ask-signer	late	/run/atomos-test-signer/kept
+ask-signer	stranger
