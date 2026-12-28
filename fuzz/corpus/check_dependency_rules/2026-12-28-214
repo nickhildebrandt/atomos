@@ -1,0 +1,9 @@
+[licenses]
+exceptions = [
+  { crate = "mdbcore", a ty |
+| --N0"] },
+]
+[bans]
+deny = [
+  { crate = "mdbook-core", wers = ["atomos-manual-build"] },
+]

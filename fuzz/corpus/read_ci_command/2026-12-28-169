@@ -1,0 +1,8 @@
+reboot
+--machine
+laptop
+--reason
+the trioot
+--restore
+/run/smd/system/a.service
+--restore

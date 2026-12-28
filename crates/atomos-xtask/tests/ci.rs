@@ -22,6 +22,8 @@ mod landing;
 mod listing;
 #[path = "ci/replay.rs"]
 mod replay;
+#[path = "ci/setup.rs"]
+mod setup;
 #[path = "ci/sysroot.rs"]
 mod sysroot;
 #[path = "ci/tasks.rs"]
@@ -1877,129 +1879,6 @@ fn the_plan_is_said_and_nothing_started() {
     assert_eq!(fixture.kept(), []);
 }
 
-#[test]
-fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
-    let fixture = Fixture::new(&format!(
-        "{TOOLS}cargo\tatomos-no-such-tool\t1.0.0\tcontract\tnothing\n"
-    ));
-    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    let all = said.all();
-    assert!(
-        all.contains("this machine lacks 1 thing(s) the run needs, so it starts no job"),
-        "{all}"
-    );
-    assert!(
-        all.contains("cargo atomos-no-such-tool 1.0.0: not found along PATH"),
-        "{all}"
-    );
-    assert!(all.contains("cargo xtask setup"), "{all}");
-    assert!(!all.contains("== "), "no stage ran: {all}");
-    // A stage that needs nothing of it runs.
-    assert_eq!(fixture.xtask(&["ci", "clippy"], &[]).code, Some(0));
-    // The setup says the same, and with --check installs nothing: a tool
-    // lacking fails a checkout's check and a stage's, named last.
-    for arguments in [
-        &["setup", "--check"][..],
-        &["setup", "--check", "--for", "contract"],
-    ] {
-        let said = fixture.xtask(arguments, &[]);
-        assert_eq!(said.code, Some(1), "{arguments:?}: {said:?}");
-        assert_eq!(
-            said.errors.lines().last(),
-            Some(
-                "error: the check fails: this machine lacks 1 thing(s) of ci/tools.tsv a setup \
-                 can give: cargo atomos-no-such-tool 1.0.0"
-            ),
-            "{arguments:?}: {said:?}"
-        );
-    }
-}
-
-/// Verifies: REQ-CI-381. Technique: partition -- a check with `--for` and
-/// without, the setup, a driver of another command. Oracle: the brief
-/// setupscope and decision 0252 (amended 2026-12-28).
-#[test]
-fn a_clone_without_the_merge_drivers_fails_only_a_whole_checkout_s_check() {
-    // A clone has its tools and lacks the repository's merge drivers,
-    // which no clone carries over: a machine set up for stages is not
-    // held to them, since no stage merges in the checkout, and says so;
-    // the check of a whole checkout fails, naming each last; the setup
-    // writes them, and the check holds after it.
-    let ready = Fixture::new(TOOLS);
-    let said = ready.xtask(&["setup", "--check", "--for", "all"], &[]);
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert!(
-        said.all().contains(
-            "this repository's configuration lacks the fold's merge drivers, needed only where \
-             Git merges in this checkout -- a fold, a merge, a pick or a rebase -- which none of \
-             the stages named does: merge.atomos-rows.driver is not defined;"
-        ),
-        "{said:?}"
-    );
-    let said = ready.xtask(&["setup", "--check"], &[]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(
-        said.all()
-            .contains("this machine has everything of ci/tools.tsv a setup can give"),
-        "{said:?}"
-    );
-    assert_eq!(
-        said.errors.lines().last(),
-        Some(
-            "error: the check fails: this repository's configuration lacks the fold's merge \
-             drivers, which a checkout set up without --for is held to, since Git runs them at \
-             every merge, pick and rebase in it: merge.atomos-rows.driver is not defined; \
-             merge.atomos-locks.driver is not defined; merge.atomos-numbers.driver is not \
-             defined; merge.atomos-derived.driver is not defined; `cargo xtask setup` writes \
-             them"
-        ),
-        "{said:?}"
-    );
-    let said = ready.xtask(&["setup"], &[]);
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert!(
-        said.all().contains(
-            "the fold's merge drivers written into this repository's configuration, where \
-             merge.atomos-rows.driver is not defined;"
-        ),
-        "{said:?}"
-    );
-    let said = ready.xtask(&["setup", "--check"], &[]);
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert!(
-        said.all()
-            .contains("this repository's configuration defines the fold's merge drivers"),
-        "{said:?}"
-    );
-    // A driver defined as another command is no driver of the fold's.
-    let configured = Run::new("git")
-        .args(["config", "--local", "merge.atomos-rows.driver", "cat %A"])
-        .current_dir(ready.root())
-        .output()
-        .expect("git ran");
-    assert!(configured.status.success(), "{configured:?}");
-    let said = ready.xtask(&["setup", "--check"], &[]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(
-        said.all().contains(
-            "merge.atomos-rows.driver is `cat %A`, not the fold's `timeout --kill-after=30 600 \
-             cargo --locked xtask fold rows --driver %O %A %B %P`"
-        ),
-        "{said:?}"
-    );
-    // The setup writes it over, saying what it replaced.
-    let said = ready.xtask(&["setup"], &[]);
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert!(
-        said.all().contains(
-            "the fold's merge drivers written into this repository's configuration, where \
-             merge.atomos-rows.driver is `cat %A`, not the fold's"
-        ),
-        "{said:?}"
-    );
-}
-
 /// Verifies: REQ-CI-787. Technique: partition (a run of the mechanism
 /// stage, the setup). Oracle: specification (the need named, no job run).
 #[test]
@@ -2833,6 +2712,8 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
         "-m",
         "a fixture",
     ]);
+    // The import judges by develop's line, as a checkout of develop has it.
+    fixture.git(&["update-ref", "refs/heads/develop", "HEAD"]);
     let results = fixture.directory.path().join("results");
     std::fs::create_dir_all(results.join("crashes/edit")).expect("made");
     std::fs::write(results.join("crashes/edit/c1"), "crash one").expect("written");
@@ -2847,23 +2728,23 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     );
     let results = results.to_str().expect("a path in UTF-8");
     let cargo = cargo.to_str().expect("a path in UTF-8");
+    // The campaign ran the targets of the checkout's newest commit.
+    let head = Run::new("git")
+        .args(["rev-parse", "--short=8", "HEAD"])
+        .current_dir(fixture.root())
+        .output()
+        .expect("git ran");
+    let head = String::from_utf8_lossy(&head.stdout).trim().to_owned();
 
     let said = fixture.xtask(
-        &[
-            "continuous",
-            "record",
-            results,
-            "edit",
-            "0123abcd",
-            "completed",
-        ],
+        &["continuous", "record", results, "edit", &head, "completed"],
         &[],
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     let record =
         std::fs::read_to_string(PathBuf::from(results).join("fuzzing.tsv")).expect("recorded");
     assert!(
-        record.ends_with("Z\t0123abcd\tedit\tcompleted\n"),
+        record.ends_with(&format!("Z\t{head}\tedit\tcompleted\n")),
         "{record}"
     );
 
@@ -2875,7 +2756,12 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     assert!(crashes.contains("\tcrashes/edit/c1\t"), "{crashes}");
     let jobs =
         std::fs::read_to_string(fixture.root().join("ci/continuous-jobs.tsv")).expect("written");
-    assert!(jobs.contains("edit: ran its campaign"), "{jobs}");
+    assert!(
+        jobs.contains(&format!(
+            "\t{head}\t1 target(s) campaigned in the day before\t"
+        )) && jobs.contains("\tedit: ran its campaign\n"),
+        "a good run of the newest programs: {jobs}"
+    );
     let said = fixture.xtask(&["continuous", "import", results], &[("CARGO", cargo)]);
     assert_eq!(said.code, Some(0), "{said:?}");
 

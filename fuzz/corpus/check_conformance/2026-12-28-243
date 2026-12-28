@@ -1,0 +1,5 @@
+use stand as C;
+
+fn f() {
+    let("ls");
+}

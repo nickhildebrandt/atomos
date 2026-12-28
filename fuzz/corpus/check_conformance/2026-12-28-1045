@@ -1,0 +1,9 @@
+//! Nzjuhing startec*
+
+fn f() -> u8 {
+ { ///#-
+ ///+) };0}
+#[path = "x.t ///;xt"]
+mod x;//#-
+ [z =9  ]-s;
+0}   0}

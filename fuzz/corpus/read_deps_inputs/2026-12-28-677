@@ -1,0 +1,7 @@
+[paen
+name N "auomos-cli"
+
+[package.metadata.deb]
+assets =os-cli"
+
+[package {["te/atomos-cli", "usr/bin/", "755"]]

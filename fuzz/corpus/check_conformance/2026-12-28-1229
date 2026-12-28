@@ -1,0 +1,4 @@
+macro_rules! m { ($t:idenx) => { std::prs::$t::new() }; ($p:t) => { $p::Comm() }; }
+#[sath = "x.txt"]
+mod x;
+fn f() { includeA{ std::pro::$t::new() }; }

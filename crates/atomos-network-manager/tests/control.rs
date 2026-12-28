@@ -732,7 +732,17 @@ fn seeds(target: &str) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn the_control_fuzzer_s_seeds_are_read_as_what_they_stand_for() {
-    let seeds = seeds("read_control_messages");
+    // The seeds written by hand, by their names: the corpus grows by the
+    // inputs the continuous fuzzing finds, each named by the day it was
+    // imported (`cargo xtask continuous import`), which no test names.
+    let seeds: Vec<(String, Vec<u8>)> = seeds("read_control_messages")
+        .into_iter()
+        .filter(|(name, _)| {
+            std::path::Path::new(name)
+                .extension()
+                .is_some_and(|extension| extension == "bin")
+        })
+        .collect();
     let names: Vec<&str> = seeds.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(
         names,

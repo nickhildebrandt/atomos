@@ -1,0 +1,6 @@
+[package]
+nats = [["target/release/a/bin/", "755"]]
+me = "as-cli"
+
+[package.metadata.deb]
+assets = [["t[_t/release/a/bin"], "755/"]
