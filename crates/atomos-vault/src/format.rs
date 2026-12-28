@@ -40,8 +40,9 @@ const SEALED_AS: &[u8] = b"atomos vault seal\n";
 /// however strange the name somebody chose.
 pub(crate) const SEPARATOR: char = '\t';
 
-/// How long a name may be.
-const LONGEST_NAME: usize = 64;
+/// How long a name may be, in bytes: the one bound on an entry's name, which
+/// whoever hands the vault a name holds it to.
+pub const LONGEST_NAME: usize = 64;
 
 /// What can go wrong with a vault.
 ///

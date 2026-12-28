@@ -1,0 +1,2 @@
+{"arguments":["a"],"built":{},"directory":"/planted","environment":{"PLANTED":"1"},"program":"/planted/program-0123abcd"}
+{"arguments":[],"built":{"/planted/binary":"64769:1234"},"directory":"/planted","environment":{"PLANTED":"1"},"program":"/planted/program-0123abcd","target":"test/wind
