@@ -91,6 +91,14 @@ const KEPT: NonZeroU8 = match NonZeroU8::new(2) {
     None => panic!("the model is kept in two"),
 };
 
+/// The atomos Network Manager as a check of the boot's assessment (Q-383),
+/// as NetworkManager is on a machine that has it: the daemon running, never
+/// a network reached. Its unit orders it on all it needs.
+const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: NETWORK_MANAGER_UNIT,
+    prerequisites: &[],
+};
+
 /// The atomos Network Manager's unit, as the module above derives each of
 /// its directives: in the network's layer, as the links are (decision
 /// 0152).
@@ -152,12 +160,7 @@ pub(crate) fn own_the_interfaces(
         &Account::service(&atomos_config::accounts::NETWORK_MANAGER),
     )?;
     systemd::install(build.image, crate::networks::ID, &unit())?;
-    systemd::boot_critical(
-        build.image,
-        crate::networks::ID,
-        NETWORK_MANAGER_UNIT,
-        failed,
-    )?;
+    systemd::boot_check(build.image, crate::networks::ID, &CHECKED, failed)?;
     no_bond_of_its_own(build)
 }
 
