@@ -2649,7 +2649,7 @@ can test.
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
 | `atomos-status` | What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing |
 | `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
-| `atomos-tsv` | Tab-separated values, read once: a table's rows by the columns its reader declares, each row refused at its line where a column is missing, empty or one too many, and written by the same form; and the repository's lists, their declaration and their rows -- for the CI's driver and the product alike |
+| `atomos-tsv` | Tab-separated values, read once: a table's rows by the columns its reader declares -- of a fixed width, or by each row's kind -- each row refused at its line and column where a column is missing, empty, one too many or wrongly escaped, and written by the same form, a column of any text in the one escape; and the repository's lists, their declaration and their rows, a debt's columns handed on as written -- for the CI's driver and the product alike |
 | `atomos-directories` | A person's directories, read once for every program: the base directories of the XDG Base Directory Specification 0.8 as the process's environment variables name them, with the specification's defaults, and the user directories of xdg-user-dirs as user-dirs.dirs names them, each a typed value and every line the format does not hold refused by its number; a leaf on nothing |
 | `atomos-protobuf` | Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output |
 | `atomos-font` | The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them, and a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254) |
@@ -2657,7 +2657,7 @@ can test.
 | `atomos-oscal` | NIST's Open Security Controls Assessment Language (OSCAL) 1.x, the one reader of its documents: a catalogue's metadata and every control of it, its groups' and its enhancements' among them, with each control's identifier, class, title and properties (decision 0088, roadmap M14.30) |
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
-| `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
+| `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- and the one day the repository writes and a list's row's debt, read and written -- for the repository's rules and the manual's build, depending on the lists' reader alone |
 | `atomos-manual-pictures` | The manual's pictures as manual/pictures.yaml lists them and manual/pictures.lock pins them: the list read, and each pin -- the SHA-256 of the pixels its words were read against and of its source's bytes -- read and written, by one definition for the manual's build, which pins them, and the repository's rule, which holds the index's sources to their pins |
 | `atomos-concordance` | One build in every image (decision 0318): what an image carries, each thing with its one build, held with other images' to one concordance or refused naming each build and the images that carry it -- a package atomos built and signed by its project's db key, all else across projects -- and a run's images entered into its directory, read back by its own builds and by the verdict over a stage's parts on several machines. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200) |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
@@ -4773,7 +4773,9 @@ inherited from the workspace, each by the crate it is:
   frame's planes, chroma upsampled by its location, which the converter
   on a machine without a graphics card is made by and the tests of the
   card's conversion take as their oracle.
-- `atomos-graph` depends on nothing of this project. It decides and does
+- `atomos-graph` depends on `atomos-tsv` alone, whose one escape of a
+  table's column its canonical form writes a node's and a reason's text in
+  (roadmap M0.579). It decides and does
   nothing -- no process, no file, no clock -- and holds no vocabulary of
   any one side's nodes: the registry orders the modules with it,
   `atomos-epoch` closes what each kind of kept result's code reaches and
@@ -4786,8 +4788,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-migrate` depends on `atomos-modulekit`, whose declared
   migrations, generations and limits a plan is made of (roadmap M16.1), on
   `atomos-graph`, whose structure function derives a group's budget and
-  whose list lays a plan in time (decision 0159, roadmap M3.109), and on
-  `atomos-machine-ledger`, whose hops measure a unit's isolated window. It
+  whose list lays a plan in time (decision 0159, roadmap M3.109), on
+  `atomos-machine-ledger`, whose hops measure a unit's isolated window, and
+  on `atomos-tsv`, whose one escape of a table's column the plan's one text
+  writes a text of the project's in (roadmap M0.579). It
   does no input or output and reads no clock: what it knows of time and
   chance it is handed, so that a simulation can run it whole (roadmap
   M16.12) and every host of it decides alike.
@@ -4975,11 +4979,16 @@ inherited from the workspace, each by the crate it is:
   `atomos-manual-build`'s `rust verify` believes a release by, takes the
   target and what a release's version is from it -- a leaf, so that both
   may link it and the driver still links nothing of the product.
-- `atomos-roadmap` depends on nothing of the workspace: the one reader of
-  the roadmap (REQ-CI-6096), which `atomos-conformance`'s rules read it by
-  and `atomos-manual-build` holds the website's claims to (§8b) -- a leaf,
-  so that every reader of the roadmap can afford it and the driver still
-  links nothing of the product.
+- `atomos-roadmap` depends on `atomos-tsv` alone: the one reader of the
+  roadmap (REQ-CI-6096), which `atomos-conformance`'s rules read it by and
+  `atomos-manual-build` holds the website's claims to (§8b); and, beside
+  it, the one reader of a day as the repository writes one and a list's
+  row's debt, its one type, read from the row the lists' reader hands on
+  and its columns written (decision 0279 §5; the coordinator's ruling of
+  2026-12-28 on tsvkinded1's review: a debt is a row of the repository's
+  rules, no part of a table's form) -- on a leaf of leaves, so that every
+  reader of the roadmap can afford it and the driver still links nothing
+  of the product.
 - `atomos-ipp` depends on `atomos-mdns` and `atomos-dns`: the
   browse's instances it reads as printers, at the address `atomos-mdns`'s
   admission takes for the scan and the print services alike (roadmap
@@ -5026,13 +5035,17 @@ inherited from the workspace, each by the crate it is:
   leaf, so that both may link it and the driver still links nothing of
   the product; severe is no word of its own, but the finding's predicate
   it asks (`Finding::urgent`).
-- `atomos-tsv` depends on nothing of this project: the one reader of
-  tab-separated values (roadmap M0.296) -- a table's form, the columns its
-  reader declares once, every row read and written by it, and the
-  repository's lists' declaration and rows (§10) -- which the rules of
-  `atomos-conformance`, the CI's driver and the product's readers of their
-  own tables read by alike. A leaf on `thiserror` alone, so that both sides
-  may link it and the driver still links nothing of the product (§5a, "a
+- `atomos-tsv` depends on `atomos-text-location`, the one place type its
+  refusals name a line and a column by (C-REFUSALS-1), a leaf on nothing:
+  the one reader of tab-separated values (roadmap M0.296, M0.579) -- a table's
+  form, the columns its reader declares once, of a fixed width or by each
+  row's kind, every row read and written by it, a column of any text in the
+  one escape of a table's column, a line's cells under no form, and the
+  repository's lists' declaration and rows, a debt's columns handed on as
+  written (§10; the debt is `atomos-roadmap`'s) -- which the rules
+  of `atomos-conformance`, the CI's driver and the product's readers of
+  their own tables read by alike. A leaf of leaves, so that both sides may
+  link it and the driver still links nothing of the product (§5a, "a
   function both the driver and the product need lives in a leaf").
 - `atomos-hexadecimal` depends on nothing of this project: bytes written
   as hexadecimal and read back, the one codec (§5d rule 28; decision 0053
@@ -5586,9 +5599,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-textdomain` depends on nothing of this project: it is the C
   library's two calls that bind a domain and its one reading of the
   locale's conventions, behind a safe interface, and nothing else (§3).
-  `atomos-gettext` depends on nothing of this project: the catalogues are a
-  file format both a test and, once the desktop module installs an app, the
-  build write.
+  `atomos-gettext` depends on `atomos-tsv` alone, the one escape of a
+  table's column its list of messages not translated yet is read by: the
+  catalogues are a file format both a test and, once the desktop module
+  installs an app, the build write.
   `atomos-matching` depends on nothing of this project: a folding, a
   score and a ranking from use are pure -- the store of a person's use a
   value whose file its keeper reads and replaces.
@@ -6070,6 +6084,23 @@ library's function to its leaf alone -- serde_json's `classify` to
 `atomos-error` -- and Clippy refuses it elsewhere by its resolved path.
 Where none can (a hand-written split of a line by tabs, a date computed by
 hand), the leaf's row in `ci/formats.tsv` and review hold it.
+
+**A table of ours is read and written by `atomos-tsv` alone** (roadmap
+M0.296, M0.579). A reader declares its table's form once: a `Form` of
+fixed columns; a `Kinded` form where the columns after a fixed prefix vary
+by a row's kind, which names its kinds beside a type of the reader's own,
+so that a kind it did not declare never reaches it; `cells` for a line read
+under no form, as a merge of two sides of any table reads it. A column that
+may hold any text -- a reason, a path, what a program said -- is named
+escaped in its form (`Form::with_escaped`) and written in **the one escape
+of a table's column**, `atomos_tsv::escape`: a backslash, a tab, a line feed
+and a carriage return as `\\`, `\t`, `\n` and `\r`, nothing else, and a
+backslash before anything else refused where it stands. A field of another
+line format of ours -- the test world's, the test daemons' answers, a
+canonical text whose digest names it -- is escaped by the same two
+functions, never by a hand-written escaper beside them. Every refusal of a
+row is one `atomos_tsv::Refused`, its line and its column (C-REFUSALS-1),
+and a list's row's columns are read by `Row::named` alone.
 
 ### A configuration file is changed by its block's module
 

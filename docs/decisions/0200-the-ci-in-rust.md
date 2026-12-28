@@ -87,7 +87,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; what kind a JSON parser's fault is, its feature of 2026-12-26, said by `atomos-json`'s own error since the amendment of 2026-12-27 (block jsonadopt) | nothing |
 | `atomos-example-operation` | how each example project that builds only with an administrator is operated to its first build, one data and the one loop, which the bench operates its copies by | `thiserror` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-compositor-interface`, `atomos-output`, `atomos-statistics`; `thiserror` |
-| `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342); the one message type (CONTRIBUTING §5d rule 28), by which the driver names a verdict's word, heading and count; and the desktop's one list of languages with the one reader of a `LINGUAS` list, which `atomos-conformance` reads by (amendment of 2026-12-30; roadmap M22.756) | `thiserror` |
+| `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342); the list of messages not translated yet, its columns in the one escape of a table's column (amendment of 2026-12-28, tsvkinded1); the one message type (CONTRIBUTING §5d rule 28), by which the driver names a verdict's word, heading and count; and the desktop's one list of languages with the one reader of a `LINGUAS` list, which `atomos-conformance` reads by (amendment of 2026-12-30; roadmap M22.756) | `atomos-tsv`; `thiserror` |
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-journal-export` | systemd's Journal Export Format, read once in both its forms, by which the hardware record names what drew a machine's frames from the session's entries journalctl exports (amendment of 2026-12-30, roadmap M7.114) | `thiserror` |
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
@@ -97,16 +97,16 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans; and the schema's reference grown by classes of desks, which the bench counts (amendment of 2026-12-31) | `atomos-checksum`, `atomos-yaml`; `serde`, `thiserror` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28); the workspace's one seeded generator, `random::Seeded`, moved from `atomos-cryptography` so that the flakes' draws and the statistics' tests take it too (amendment of 2026-12-29) | `bitflags`, `libc`, `thiserror` |
-| `atomos-test-world` | the line formats `atomos test` and the prober share and the audit record: one definition for both sides, by which the bench reads a test daemon's transcript (what a run is handed, unpacked by the one decoder, in `atomos-test-handed` since the amendment of 2026-12-30) | `atomos-hexadecimal`; `thiserror` |
+| `atomos-test-world` | the line formats `atomos test` and the prober share and the audit record: one definition for both sides, by which the bench reads a test daemon's transcript (what a run is handed, unpacked by the one decoder, in `atomos-test-handed` since the amendment of 2026-12-30); each field in the one escape of a table's column (amendment of 2026-12-28, tsvkinded1) | `atomos-hexadecimal`, `atomos-tsv`; `thiserror` |
 | `atomos-toolchain-file` | the one reader of the toolchain's pin, `rust-toolchain.toml`: rustup's file, not Cargo's (amendment of 2026-12-24) | `atomos-cargo`; `thiserror` |
-| `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
+| `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26); a table of kinded rows, the one escape of a table's column and a refusal at its line and column (amendment of 2026-12-28, tsvkinded1) | `atomos-text-location`; `thiserror` |
 | `atomos-checksum` | the CRCs and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs, the flakes' seed and the synthetic project's fingerprint are hashed by (amendments of 2026-12-26 and 2026-12-29) | nothing |
 | `atomos-cryptography` | the one SHA-256 of atomos's own code, OpenSSL's, which a release's sums, the secrets stage's findings and the sources the driver fetches are digested by (amendment of 2026-12-29) | `atomos-error`, `atomos-hexadecimal`, `atomos-openssl`, `atomos-secret`; `thiserror`, `tss-esapi` |
 | `atomos-tree-digest` | the one content digest of a tree (roadmap M15.77), by which C-ORIGIN-1 holds a record's line of upstream's bytes to the files below it (amendment of 2026-12-30, CONTRIBUTING §5d rule 47) | `atomos-cryptography` |
 | `atomos-openssl` | the one binding to OpenSSL, rust-openssl adopted, beneath `atomos-cryptography` alone ([decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)) | `atomos-foreign`, `atomos-secret`; `bitflags`, `libc`, `thiserror` |
 | `atomos-foreign` | what every binding of a C library shares, in safe Rust alone ([decision 0422](0422-one-standard-for-binding-a-c-library.md) section 5): a callback's body contained, a foreign call's failure, a text across the border; beneath `atomos-openssl` here | `thiserror` |
 | `atomos-secret` | the box every secret `atomos-cryptography` makes, takes or hands back is held in, wiped when dropped, in secret memory | `atomos-syscall-process`; `thiserror`, `zeroize` |
-| `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants | `jiff` |
+| `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants; the reader of a day as the repository's tables, roadmap and registers write one, and a list's debt, read and written (amendment of 2026-12-28, tsvkinded1; atomos-recipe's `Day` reads a recipe's day apart, each naming the other, the coordinator 2026-12-31 08:18) | `atomos-tsv`; `jiff`, `thiserror` |
 | `atomos-manual-pictures` | the manual's pictures as `manual/pictures.yaml` lists them and `manual/pictures.lock` pins them, read by one definition, by which C-PICTURES-1 holds each source's bytes to its pin (amendment of 2026-12-30, block picturerule) | `atomos-cryptography`, `atomos-hexadecimal`, `atomos-yaml`; `serde`, `thiserror` |
 | `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-manual-pictures` reads the list of the manual's pictures | `atomos-text-location`; `serde`, `thiserror` |
 | `atomos-unit-file` | systemd's unit files read and written once, by whose reader the hardening rules find a unit's sections in a string of the product's code (amendment of 2026-12-28, roadmap M3.340) | `atomos-text-location`; `thiserror` |
@@ -1225,6 +1225,34 @@ that run on. atomos-accounts is a leaf with thiserror alone, so the
 driver still builds while the product does not, which is what the rule
 protects; one reader is right. It joins the table with its row, and
 `atomos-ci`'s links name it.
+
+## Amendment of 2026-12-28: every table of ours by atomos-tsv (M0.579, block tsvkinded1)
+
+`atomos-tsv` reads and writes every table of ours, and two things that
+stood in other crates move into it: the one escape of a table's column
+(`\\`, `\t`, `\n`, `\r`, any other escape refused), which the test world
+wrote with an escaper of its own and five crates with theirs; and a
+refusal's place, a line and a column in `atomos-text-location`'s one place
+type (C-REFUSALS-1). So `atomos-tsv` links `atomos-text-location`, a leaf
+on nothing, and `atomos-test-world` links `atomos-tsv` for its fields.
+
+A list's debt is no part of a table's form but a row of the repository's
+rules (the coordinator's ruling of 2026-12-28 on tsvkinded1's review,
+amending his ruling Q-D1 on coretech-r13, which had put it into
+`atomos-tsv`). `atomos-tsv` is linked by shipped programs --
+`atomos-settings` through the graph at every boot, every app of the
+desktop through `atomos-gettext` -- and none of them may carry the
+repository's bookkeeping. So a list's reader hands a debt's columns on as
+written, and the debt's one type, `atomos_roadmap::Debt`, reads them,
+beside the roadmap whose row ends a debt; with it, `atomos-roadmap` holds
+the reader of a day as the repository's tables, roadmap and registers
+write one (`atomos_roadmap::day`), which `atomos-conformance`'s `Day` reads by and
+the schedule's code holds as its own (`atomos_ci::schedule::CODE`). So
+`atomos-roadmap` links `atomos-tsv`, and `atomos-tsv` links neither the
+roadmap nor `jiff`; `atomos-gettext`, which the driver links since block
+foldtranslations, links `atomos-tsv` for its list of messages not
+translated yet. The driver's closure gains no crate: each edge is
+between crates it links already.
 
 ## Amendment of 2026-12-29: the driver's SHA-256 is `atomos-cryptography`'s (M3.310, block checksumleaf)
 
