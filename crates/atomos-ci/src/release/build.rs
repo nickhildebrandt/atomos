@@ -2,7 +2,7 @@
 
 //! A build of decision 0115: a release's artefacts listed in its
 //! `SHA256SUMS`, and what was built said in its statement
-//! ([`crate::release::provenance`]) -- `cargo xtask release build`, one
+//! ([`atomos_release_record::provenance`]) -- `cargo xtask release build`, one
 //! command for both kinds of build (roadmap M2.10):
 //!
 //! - **the release's** ([`Environment::Reference`], decision 0115 §1)
@@ -59,14 +59,15 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use atomos_output::Output;
+use atomos_release_record::exchange::is_commit;
+use atomos_release_record::provenance::{Environment, Made, Source, Statement};
+use atomos_release_record::sums::{Digest, Entry, Sums, valid_name};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_syscall_process::supervision::{self, Stop, Waited};
 
 use crate::continuous::tables::Second;
 use crate::machine::{self, Told};
 use crate::process::Program;
-use crate::release::provenance::{Made, Source, Statement};
-use crate::release::sums::{Digest, Entry, Sums, valid_name};
 use crate::repository;
 
 /// The builds a builder keeps: a week of nightlies, as the release page
@@ -99,34 +100,6 @@ pub const UNINHERITED: [&str; 10] = [
     "ATOMOS_SYSROOT",
 ];
 
-/// The surroundings a build runs in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Environment {
-    /// The driver's own: `C.UTF-8`, UTC, mask `022`, every core.
-    Reference,
-    /// Changed on purpose (Q-328): another mask, number of cores, home and
-    /// user's name. Zone and locale are not changed: the release script
-    /// fixes them, and the mask of what it makes, itself.
-    Changed,
-}
-
-/// A word that names no surroundings.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown environment: {0} (expected reference or changed)")]
-pub struct Unknown(pub String);
-
-impl std::str::FromStr for Environment {
-    type Err = Unknown;
-
-    fn from_str(word: &str) -> Result<Self, Self::Err> {
-        match word {
-            "reference" => Ok(Self::Reference),
-            "changed" => Ok(Self::Changed),
-            other => Err(Unknown(other.to_owned())),
-        }
-    }
-}
-
 /// The target directory a rebuild compiles into, under its `work`.
 #[must_use]
 pub fn rebuilt_target(work: &Path) -> PathBuf {
@@ -142,62 +115,56 @@ pub struct Surroundings {
     pub mask: u32,
 }
 
-impl Environment {
-    /// The word it is written with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Reference => "reference",
-            Self::Changed => "changed",
-        }
+/// Where a build in `environment` packages the commit: the reference in `root`,
+/// stage 3's own checkout, with the target directory stage 3 built
+/// into (none named: the caller's); the rebuild in a checkout and a
+/// target directory of its own under `work`, a level deeper and named
+/// otherwise, so that a path a build takes in differs.
+#[must_use]
+pub fn places(environment: Environment, root: &Path, work: &Path) -> (PathBuf, Option<PathBuf>) {
+    match environment {
+        Environment::Reference => (root.to_owned(), None),
+        Environment::Changed => (
+            work.join("elsewhere").join("atomos-rebuilt"),
+            Some(rebuilt_target(work)),
+        ),
     }
+}
 
-    /// Where a build in it packages the commit: the reference in `root`,
-    /// stage 3's own checkout, with the target directory stage 3 built
-    /// into (none named: the caller's); the rebuild in a checkout and a
-    /// target directory of its own under `work`, a level deeper and named
-    /// otherwise, so that a path a build takes in differs.
-    #[must_use]
-    pub fn places(self, root: &Path, work: &Path) -> (PathBuf, Option<PathBuf>) {
-        match self {
-            Self::Reference => (root.to_owned(), None),
-            Self::Changed => (
-                work.join("elsewhere").join("atomos-rebuilt"),
-                Some(rebuilt_target(work)),
-            ),
-        }
-    }
-
-    /// What a build in it is given, on a machine of `cores` cores, with
-    /// cargo's and rustup's homes `homes`, its own home made under `work`.
-    #[must_use]
-    pub fn surroundings(self, cores: usize, homes: &Homes, work: &Path) -> Surroundings {
-        let mut variables = vec![
-            ("CARGO_HOME".to_owned(), homes.cargo.display().to_string()),
-            ("RUSTUP_HOME".to_owned(), homes.rustup.display().to_string()),
-        ];
-        match self {
-            Self::Reference => {
-                variables.push(("CARGO_BUILD_JOBS".to_owned(), cores.to_string()));
-                Surroundings {
-                    variables,
-                    mask: 0o022,
-                }
+/// What a build in `environment` is given, on a machine of `cores` cores, with
+/// cargo's and rustup's homes `homes`, its own home made under `work`.
+#[must_use]
+pub fn surroundings(
+    environment: Environment,
+    cores: usize,
+    homes: &Homes,
+    work: &Path,
+) -> Surroundings {
+    let mut variables = vec![
+        ("CARGO_HOME".to_owned(), homes.cargo.display().to_string()),
+        ("RUSTUP_HOME".to_owned(), homes.rustup.display().to_string()),
+    ];
+    match environment {
+        Environment::Reference => {
+            variables.push(("CARGO_BUILD_JOBS".to_owned(), cores.to_string()));
+            Surroundings {
+                variables,
+                mask: 0o022,
             }
-            Self::Changed => {
-                variables.extend([
-                    (
-                        "CARGO_BUILD_JOBS".to_owned(),
-                        (cores / 2).max(1).to_string(),
-                    ),
-                    ("HOME".to_owned(), work.join("home").display().to_string()),
-                    ("USER".to_owned(), USER.to_owned()),
-                    ("LOGNAME".to_owned(), USER.to_owned()),
-                ]);
-                Surroundings {
-                    variables,
-                    mask: 0o077,
-                }
+        }
+        Environment::Changed => {
+            variables.extend([
+                (
+                    "CARGO_BUILD_JOBS".to_owned(),
+                    (cores / 2).max(1).to_string(),
+                ),
+                ("HOME".to_owned(), work.join("home").display().to_string()),
+                ("USER".to_owned(), USER.to_owned()),
+                ("LOGNAME".to_owned(), USER.to_owned()),
+            ]);
+            Surroundings {
+                variables,
+                mask: 0o077,
             }
         }
     }
@@ -403,7 +370,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     fs::create_dir_all(builds).map_err(unmade(builds))?;
     cleared(builds, &commit)?;
     let work = builds.join(format!("{commit}.work"));
-    let (checkout, target) = environment.places(root, &work);
+    let (checkout, target) = places(environment, root, &work);
     fs::create_dir_all(work.join("home")).map_err(unmade(&work))?;
     let homes = Homes::from_environment();
     let cores = machine::cores(
@@ -411,7 +378,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
         std::thread::available_parallelism().map_or(1, usize::from),
     )
     .unwrap_or(1);
-    let surroundings = environment.surroundings(cores, &homes, &work);
+    let surroundings = surroundings(environment, cores, &homes, &work);
     // The build's own processes, the checkout's files included, are made
     // under the mask of its surroundings.
     let _ = atomos_syscall_process::process::umask(surroundings.mask);
@@ -467,7 +434,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
             tested_by: tested_by.map(str::to_owned),
             host: host(&machine::Kernel::this().hostname),
             invocation: format!("{commit}-{}", environment.word()),
-            times: (started, now()),
+            times: (started.instant(), now().instant()),
         },
         sums.entries(),
     );
@@ -591,19 +558,10 @@ fn cleared(builds: &Path, commit: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Whether `name` is a commit as Git names one in full.
-#[must_use]
-pub fn is_commit(name: &str) -> bool {
-    matches!(name.len(), 40 | 64)
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 /// What `commit` makes a release's version and lock list, read by Git
 /// in `directory` -- a checkout of the commit, or the repository the
 /// signing lane reads: the build states them, and the lane holds the
-/// release to them ([`crate::release::provenance::Release::sourced`]).
+/// release to them ([`atomos_release_record::provenance::Release::sourced`]).
 ///
 /// # Errors
 ///
@@ -866,17 +824,17 @@ fn unmade(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
 mod tests {
     use std::path::Path;
 
+    use atomos_release_record::provenance::{Environment, Source};
+    use atomos_release_record::sums::Digest;
     use atomos_testkit::run::Run;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Environment, Error, Homes, KEPT, answered, cleared, host, is_commit, source_of, summed,
+        Error, Homes, KEPT, answered, cleared, host, places, source_of, summed, surroundings,
         workspace_version,
     };
     use crate::process::Program;
     use crate::release::evidence::{REFUSAL, REPORT};
-    use crate::release::provenance::Source;
-    use crate::release::sums::Digest;
 
     /// Git run in `directory` as the tests' committer, every commit of
     /// 2026-12-22, 10:00 UTC: what it said.
@@ -1024,7 +982,7 @@ mod tests {
                 .expect("dated");
         }
         let work = |n: usize| builds.join(format!("{}.work", commit(n)));
-        let (checkout, target) = Environment::Changed.places(builds, &work(9));
+        let (checkout, target) = places(Environment::Changed, builds, &work(9));
         let target = target.expect("a rebuild's target directory");
         let evidence = |n: usize| builds.join(format!("{}.evidence", commit(n)));
         for path in [
@@ -1111,17 +1069,6 @@ mod tests {
     }
 
     #[test]
-    fn a_commit_is_named_in_full_by_sha_1_or_sha_256() {
-        // Boundary values of the length, and the digits' case.
-        assert!(is_commit(&"a".repeat(40)));
-        assert!(is_commit(&"0".repeat(64)));
-        assert!(!is_commit(&"a".repeat(39)));
-        assert!(!is_commit(&"a".repeat(41)));
-        assert!(!is_commit(&"A".repeat(40)));
-        assert!(!is_commit(&"g".repeat(40)));
-    }
-
-    #[test]
     fn the_changed_surroundings_differ_from_the_reference_in_all_a_machine_lets_change() {
         // Specification: what the driver can vary and the release script
         // does not fix -- mask, cores, home, user -- each different, and
@@ -1130,8 +1077,8 @@ mod tests {
             cargo: "/c".into(),
             rustup: "/r".into(),
         };
-        let reference = Environment::Reference.surroundings(8, &homes, Path::new("/w"));
-        let changed = Environment::Changed.surroundings(8, &homes, Path::new("/w"));
+        let reference = surroundings(Environment::Reference, 8, &homes, Path::new("/w"));
+        let changed = surroundings(Environment::Changed, 8, &homes, Path::new("/w"));
         assert_eq!(reference.said(), ["CARGO_BUILD_JOBS=8", "umask=022"]);
         assert_eq!(
             changed.said(),
@@ -1161,25 +1108,17 @@ mod tests {
         );
         // One core is not halved to none.
         assert!(
-            Environment::Changed
-                .surroundings(1, &homes, Path::new("/w"))
+            surroundings(Environment::Changed, 1, &homes, Path::new("/w"))
                 .said()
                 .contains(&"CARGO_BUILD_JOBS=1".to_owned())
         );
-        assert_eq!("changed".parse(), Ok(Environment::Changed));
-        assert_eq!("reference".parse(), Ok(Environment::Reference));
-        assert_eq!(
-            atomos_error::said(&"other".parse::<Environment>().expect_err("refused")),
-            "unknown environment: other (expected reference or changed)"
-        );
-        assert_eq!(Environment::Changed.word(), "changed");
         // The paths a build takes in differ too.
         assert_eq!(
-            Environment::Reference.places(Path::new("/r"), Path::new("/w")),
+            places(Environment::Reference, Path::new("/r"), Path::new("/w")),
             ("/r".into(), None)
         );
         assert_eq!(
-            Environment::Changed.places(Path::new("/r"), Path::new("/w")),
+            places(Environment::Changed, Path::new("/r"), Path::new("/w")),
             (
                 "/w/elsewhere/atomos-rebuilt".into(),
                 Some("/w/elsewhere/target-rebuilt".into())

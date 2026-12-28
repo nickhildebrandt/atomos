@@ -96,6 +96,10 @@ atomos-output = { workspace = true }
 # leaf that depends on nothing, so that the driver still builds while the
 # product does not.
 atomos-programs = { workspace = true }
+# A release's list of sums, its statement, CHECKS.txt and the request and
+# answer carried to and from the release signer (decision 0115): a pure
+# leaf the signer shares, linking no C library.
+atomos-release-record = { workspace = true }
 # The secrets stage's scan of one file and its list's rows (decision
 # 0059), a leaf on regex alone.
 atomos-secret-patterns = { workspace = true }
@@ -139,8 +143,7 @@ hex = { workspace = true }
 jiff = { workspace = true }
 # The GNU make jobserver every cargo the driver starts draws its cores from.
 jobserver = { workspace = true }
-# A run's events, a line of JSON each, for whatever reads the run after it;
-# a release builder's statement, in-toto provenance (decision 0115).
+# A run's events, a line of JSON each, for whatever reads the run after it.
 serde = { features = ["derive"], workspace = true }
 # The directory the index's files are written to for Cargo and the tools
 # of the deps stage, out of the repository and removed when the job ends.

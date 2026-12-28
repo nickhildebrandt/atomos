@@ -133,6 +133,9 @@ atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # `read_sanitizer_finds`, decision 0259 §10), and what the coverage
 # stage's settlement reads (`read_coverage`, measurement 0243).
 atomos-ci = { path = "../crates/atomos-ci" }
+# A release's list of sums, its statement and CHECKS.txt
+# (`read_release_statements`, decision 0115).
+atomos-release-record = { path = "../crates/atomos-release-record" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
 # roadmap M3.155).
