@@ -36,6 +36,9 @@ atomos-syscall = { workspace = true }
 # The locks of a cache's lease, its roots and its collection, let go by
 # name the moment they are dropped (§5d rule 42).
 atomos-syscall-process = { workspace = true }
+# A kept tree described as the workspace describes every tree of files,
+# once (ruling 10 of 2026-12-27): the store keeps no second description.
+atomos-tree-digest = { workspace = true }
 # An anchor's path in a root's file, whatever bytes it holds.
 hex = { workspace = true }
 thiserror = { workspace = true }

@@ -454,24 +454,29 @@ and entries a package can be cloned from -- is roadmap M15.124, which has
 to decide 0091's retained sources and Q-307's one download cache anew.
 
 **A tree is kept in its normal form**, so that two stores of one tree -- two
-machines, two accounts, two times -- are one manifest. Every entry's time is
-the recipe's `SOURCE_DATE_EPOCH`, except a source's, whose entries keep
-their archive's times exactly (automake's rules read them); the mode is
-kept, setuid and setgid included; there is no owner -- every entry is
-root's, and a recipe that installs a file of another account declares it; no
-extended attribute is read, and `security.capability` is carried only where
-the recipe declares it, on a file; a file under several names is kept once
-and linked. Holes are the content's, not the filesystem's: a file is kept as
-its length and its bytes, and laid again with a hole for every block of 4096
-bytes that holds nothing but zeros -- so that one tree is one manifest on
-any filesystem. A device, a FIFO or a socket is refused. Every entry is
-looked at and opened by its name in its directory, held open, never through
-a link, and a file is refused where it is not, when read, a regular file of
-the length it was opened as. A tree laid again -- a source, the headers a
-recipe builds against -- is laid where nothing is, never through a link, as
-the account that lays it, without setuid, setgid or capabilities: a power in
-a build's input would be a power in its sandbox. A laying that fails leaves
-nothing behind.
+machines, two accounts, two times -- are one manifest. It is the workspace's
+one description of a tree of files (`atomos-tree-digest`, ruling 10 of
+2026-12-27), and what the form leaves out is said in that description's own
+fields: its top a directory of mode 0755, root's, at the tree's one moment.
+A recipe's reading of an artefact and the store's reading of the same
+directory name one tree alike. Every entry's time is the recipe's
+`SOURCE_DATE_EPOCH`, except a source's, whose entries keep their archive's
+times exactly (automake's rules read them); the mode is kept, setuid and
+setgid included; there is no owner -- every entry is root's, and a recipe
+that installs a file of another account declares it; no extended attribute
+is read, and `security.capability` is carried only where the recipe declares
+it, on a file; a file under several names is kept once and linked. Holes are
+the content's, not the filesystem's: a file is kept as its length and its
+bytes, and laid again with a hole for every block of 4096 bytes that holds
+nothing but zeros -- so that one tree is one manifest on any filesystem. A
+device, a FIFO or a socket is refused. Every entry is looked at and opened
+by its name in its directory, held open, never through a link, and a file is
+refused where it is not, when read, a regular file of the length it was
+opened as. A tree laid again -- a source, the headers a recipe builds
+against -- is laid where nothing is, never through a link, as the account
+that lays it, without setuid, setgid or capabilities: a power in a build's
+input would be a power in its sandbox. A laying that fails leaves nothing
+behind.
 
 **Each key is written once** (roadmap M15.45). The index records an
 action's output digest and how long it took, and the entry is put in
