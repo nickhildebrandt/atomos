@@ -23,6 +23,7 @@ use atomos_json::Value;
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{Congestion, KernelKind, KernelLink, KernelRoute, Observed};
 use atomos_network_manager::control::Fact;
+use atomos_network_manager::enumeration::{Controller, Enumeration};
 use atomos_network_manager::hosting::Engines;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject, UNICAST};
@@ -47,8 +48,8 @@ use atomos_testkit::timeout::Timeout;
 
 use common::persons::wired_dock;
 use common::{
-    CARDS, EVERYTHING, Fake, Hosting, KERNEL, Keeping, Told, gateway, guarded_kernel, ip, leased,
-    lineage, name, namespaced, policy_table, prefix, server, shown, table,
+    CARDS, EVERYTHING, Enumerated, Fake, Hosting, KERNEL, Keeping, Told, gateway, guarded_kernel,
+    ip, leased, lineage, name, namespaced, policy_table, prefix, server, shown, table,
 };
 
 /// The gateway's intended state with its lease, on a machine in a
@@ -1491,6 +1492,18 @@ fn a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event() {
                     keeper: &mut Keeping::default(),
                     profiles: None,
                     engines: &mut Engines::new(Box::new(Hosting::default()), []),
+                    // The card's controller on its bus, its driver's link
+                    // not made yet: a card coming.
+                    hardware: &mut Enumerated {
+                        enumeration: Enumeration {
+                            controllers: vec![Controller {
+                                slot: "0000:00:09.0".to_owned(),
+                                linked: false,
+                                driver: None,
+                            }],
+                        },
+                        asked: 0,
+                    },
                 },
                 &mut journal,
                 Some(2),
