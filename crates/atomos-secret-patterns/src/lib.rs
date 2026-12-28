@@ -21,6 +21,11 @@
 //! behind its feature and a program that asks the one question links none
 //! of it. The crate depends on no crate of atomos (decision 0059).
 //!
+//! And it holds the words that name a secret in a field's name, by which no
+//! derived `Debug` prints one (CONTRIBUTING §5d rule 48, [`names`]): the
+//! lint stage's rule over Rust's fields, the Wayland generator and the
+//! generator of protocols each read a name's words through its one matcher.
+//!
 //! ```
 //! use atomos_secret_patterns::{Kind, private_key};
 //!
@@ -33,6 +38,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod names;
 mod private_key;
 #[cfg(feature = "scan")]
 mod scan;

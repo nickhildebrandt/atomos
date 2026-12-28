@@ -702,6 +702,18 @@ mod tests {
     const BUDGETS: &str = "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
                            instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n";
 
+    /// The registry of generated files, which C-GENERATED-1 reads: a row
+    /// for each file of the browser's seam protocol [`linted`] holds.
+    const GENERATED: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n\
+        crates/atomos-web-protocol/src/generated/\tcargo xtask generate web-protocol\t\
+        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's Rust\n\
+        engine/web/protocol/protocol.h\tcargo xtask generate web-protocol\t\
+        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
+        engine/web/protocol/protocol.cc\tcargo xtask generate web-protocol\t\
+        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
+        engine/web/protocol/protocol_unittest.cc\tcargo xtask generate web-protocol\t\
+        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n";
+
     /// The roadmap, its row M0.8 planned.
     const ROADMAP: &str = "| M0.8 | planned | 1 | 0 | x |\n";
 
@@ -887,11 +899,7 @@ mod tests {
         for (path, text) in linted() {
             staged(root, &path, &text);
         }
-        staged(
-            root,
-            "ci/generated.tsv",
-            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
-        );
+        staged(root, "ci/generated.tsv", GENERATED);
     }
 
     /// Verifies: REQ-CI-6138. Technique: scenario, a breaker of each rule
@@ -1095,7 +1103,8 @@ mod tests {
              | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-test-image | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
-             | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+             | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-web-protocol | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ), // The places of the rules of single files: the processor's level,
         // its guards and the crate that holds them (C-PROCESSOR-2), the
         // modules' contract, and the manual's one directory the kit's Help
@@ -1162,11 +1171,12 @@ mod tests {
 
     /// What every lint rule passes beside the records ([`RECORDS`]): what
     /// [`LINTED`] and [`DECLARED`] hold, a crate's root and one file of its
-    /// source, the protocols' generated code, the programs that write the
-    /// journal, the unit module with its page and the unit writers it
-    /// excepts, an owner table of no rows with the entries it generates, a
-    /// format table of no rows, a formal model in its form, which C-MODELS-1
-    /// reads, and the escape ledger of no entry.
+    /// source, the protocols' generated code and the browser's seam
+    /// protocol with its schema, the programs that write the journal, the
+    /// unit module with its page and the unit writers it excepts, an owner
+    /// table of no rows with the entries it generates, a format table of no
+    /// rows, a formal model in its form, which C-MODELS-1 reads, and the
+    /// escape ledger of no entry.
     fn linted() -> Vec<(String, String)> {
         let none = atomos_conformance::owners::Table::default();
         [
@@ -1244,6 +1254,10 @@ mod tests {
                 .map(|(path, text)| ((*path).to_owned(), (*text).to_owned())),
         )
         .chain(character_database())
+        .chain(
+            atomos_conformance::generated_protocols::PROTOCOL
+                .map(|(path, text)| (path.to_owned(), text.to_owned())),
+        )
         .collect()
     }
 
@@ -1344,7 +1358,7 @@ mod tests {
         ),
         (
             "ci/foreign-words.tsv",
-            "# kind: data\n# columns:\twords\twhy\n",
+            "# kind: data\n# columns:\twords\twhy\nErr\tstd's Result::Err\n",
         ),
         (
             "ci/parser-names.tsv",
@@ -1786,11 +1800,7 @@ mod tests {
             staged(root, &path, &text);
         }
         // The registry of generated files, which C-GENERATED-1 reads.
-        staged(
-            root,
-            "ci/generated.tsv",
-            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
-        );
+        staged(root, "ci/generated.tsv", GENERATED);
         // The accuracy statement's list, which its rule reads: it holds no crate.
         staged(
             root,
@@ -2311,11 +2321,7 @@ mod tests {
         }
         staged(root, "ci/budgets.tsv", BUDGETS);
         // The registry of generated files, which C-GENERATED-1 reads.
-        staged(
-            root,
-            "ci/generated.tsv",
-            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
-        );
+        staged(root, "ci/generated.tsv", GENERATED);
         // The accuracy statement's list, which its rule reads: it holds no crate.
         staged(
             root,
