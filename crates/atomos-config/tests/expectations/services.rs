@@ -68,6 +68,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-ingress@private.service",
             "NetworkManager.service",
             "unbound.service",
+            "atomos-resolver-tls.service",
             "atomos-connection-table.service"
         ]
     );
@@ -93,6 +94,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-ingress-clients.service",
             "NetworkManager.service",
             "unbound.service",
+            "atomos-resolver-tls.service",
             "atomos-kea@private.service",
             "atomos-lease-names.service",
             "atomos-connection-table.service"

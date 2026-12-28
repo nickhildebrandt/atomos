@@ -37,7 +37,7 @@ use atomos_openssl::ex_data::Index;
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::ssl::{
     Ssl, SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion,
-    Unagreed, select_next_proto,
+    Unagreed, Unfinished, select_next_proto,
 };
 use atomos_openssl::x509::{X509, X509StoreContextRef};
 use atomos_secret::SecretString;
@@ -457,37 +457,13 @@ impl NtsClient {
         dates: Dates,
         now: i64,
     ) -> Result<(Stream<S>, Validity), Error> {
-        let mut configured = connector.configure().map_err(unmade)?;
-        configured.param_mut().set_time(dates.moment(now));
-        let judged = Arc::new(Judged::new());
-        let slot = Slot::default();
-        // Every verdict OpenSSL reaches is handed here, one a certificate of
-        // the chain at least: judged by the dates' rule while the clock is
-        // not set, and the chain OpenSSL found valid asked of the
-        // revocation source, where it checks, whether the clock is set or
-        // not (decision 0415 item 5).
-        let source = self.checked.source().cloned();
-        if dates.unsynchronised || source.is_some() {
-            let (told, found) = (Arc::clone(&judged), Arc::clone(&slot));
-            configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
-                let verified = if dates.unsynchronised {
-                    dates.stands(verified, context, &told)
-                } else {
-                    verified
-                };
-                match &source {
-                    Some(source) => revocation::verified(&**source, verified, context, &found),
-                    None => verified,
-                }
-            });
-        }
-        let stream = configured
-            .connect(host, stream)
-            .map(|ssl| Stream::judged(ssl, &slot, &self.checked))
-            .map_err(|error| {
-                revocation::refusal(host, &slot)
-                    .unwrap_or_else(|| tls13_alone(super::refused(host, error, asked)))
-            })?;
+        let (stream, validity) = dated(
+            connector,
+            (host, stream),
+            (dates, now),
+            Some(&self.checked),
+            |error| tls13_alone(super::refused(host, error, asked)),
+        )?;
         // OpenSSL's client refuses a protocol it did not offer, so what
         // is left is a server that agreed none.
         if stream.protocol() != Some(NTS_PROTOCOL) {
@@ -495,13 +471,66 @@ impl NtsClient {
                 host: host.to_owned(),
             });
         }
-        let validity = if dates.unsynchronised {
-            judged.validity()
-        } else {
-            Validity::Current
-        };
         Ok((stream, validity))
     }
+}
+
+/// The handshake of a client `connector` makes for `host` over `stream`,
+/// the server's chain judged by `dates`, the machine's clock reading `now`
+/// -- the rule of [`Dates`], an [`NtsClient`]'s and a
+/// [`super::ResolverClient`]'s alike -- and asked of the revocation source
+/// `checked` says, where it says one: the connection and how its chain was
+/// taken, or the revocation's refusal or the error `refused` makes of
+/// OpenSSL's word on why there is none.
+///
+/// # Errors
+///
+/// [`Error::Unmade`] where OpenSSL would not configure the connection, and
+/// what `refused` makes of a handshake that failed.
+pub(super) fn dated<S: Read + Write>(
+    connector: &SslConnector,
+    (host, stream): (&str, S),
+    (dates, now): (Dates, i64),
+    checked: Option<&Checked>,
+    refused: impl FnOnce(Unfinished<S>) -> Error,
+) -> Result<(Stream<S>, Validity), Error> {
+    let mut configured = connector.configure().map_err(unmade)?;
+    configured.param_mut().set_time(dates.moment(now));
+    let judged = Arc::new(Judged::new());
+    let slot = Slot::default();
+    // Every verdict OpenSSL reaches is handed here, one a certificate of
+    // the chain at least: judged by the dates' rule while the clock is not
+    // set, and the chain OpenSSL found valid asked of the revocation
+    // source, where it checks, whether the clock is set or not (decision
+    // 0415 item 5).
+    let source = checked.and_then(Checked::source).cloned();
+    if dates.unsynchronised || source.is_some() {
+        let (told, found) = (Arc::clone(&judged), Arc::clone(&slot));
+        configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
+            let verified = if dates.unsynchronised {
+                dates.stands(verified, context, &told)
+            } else {
+                verified
+            };
+            match &source {
+                Some(source) => revocation::verified(&**source, verified, context, &found),
+                None => verified,
+            }
+        });
+    }
+    let stream = configured
+        .connect(host, stream)
+        .map(|ssl| match checked {
+            Some(checked) => Stream::judged(ssl, &slot, checked),
+            None => Stream::unjudged(ssl),
+        })
+        .map_err(|error| revocation::refusal(host, &slot).unwrap_or_else(|| refused(error)))?;
+    let validity = if dates.unsynchronised {
+        judged.validity()
+    } else {
+        Validity::Current
+    };
+    Ok((stream, validity))
 }
 
 /// A server of NTS's key exchange, showing one certificate and its chain.
@@ -687,7 +716,7 @@ fn agreed(offered: &[u8]) -> Option<&[u8]> {
 
 /// The machine's clock, in seconds since 1970: nought for a clock before
 /// it, which no clock of a machine that runs is.
-fn now() -> i64 {
+pub(super) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| {
@@ -736,11 +765,11 @@ pub(crate) mod tests {
     use crate::tls::{Error, Exceptions, Offered, Uninterrupted, server, trust};
 
     /// A day, in seconds.
-    const DAY: i64 = 86_400;
+    pub(in crate::tls) const DAY: i64 = 86_400;
 
     /// A key of P-256 and a certificate it signs itself for `name`, valid
     /// from `from` to `until`, seconds since 1970: its own root.
-    fn certified(name: &str, from: i64, until: i64) -> (X509, PKey<Private>) {
+    pub(in crate::tls) fn certified(name: &str, from: i64, until: i64) -> (X509, PKey<Private>) {
         let curve = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
         let key = PKey::generate_ec(&curve).expect("a key");
         let mut subject = X509NameBuilder::new().expect("a name");
@@ -787,7 +816,7 @@ pub(crate) mod tests {
     /// valid from `from` to `until`, issued by `authority`: a server's, as
     /// a public authority issues it under its root -- or, where `issuing`,
     /// an intermediate authority's, which issues servers' in turn.
-    fn issued(
+    pub(in crate::tls) fn issued(
         names: &[&str],
         (from, until): (i64, i64),
         authority: (&X509, &PKey<Private>),
