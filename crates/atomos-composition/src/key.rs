@@ -77,7 +77,7 @@ use crate::footprint::{Place, Read, Resolved};
 use crate::node::ResourceKind;
 use crate::realise::View;
 use crate::resource::Command;
-use crate::term::Termed as _;
+use crate::term;
 
 /// The content key of a realisation: the framed SHA-256 of what makes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -121,7 +121,7 @@ pub enum Unkeyed {
     /// A read no answer of a view is, whose content therefore cannot be in
     /// a key: the closure of a recipe's output, which a recipe's own key
     /// holds (`atomos_recipe::key`).
-    #[error("what {} reads is no answer a key can hold", read.term().text())]
+    #[error("what {} reads is no answer a key can hold", term::text(read))]
     Unanswered {
         /// The read.
         read: Read,
@@ -220,7 +220,7 @@ pub fn command(
     for read in &resource.footprint().reads {
         match read {
             Read::Tree => {
-                key.field(read.term().text().as_bytes()).field(tree);
+                key.field(term::text(read).as_bytes()).field(tree);
             }
             // Read in the tree, whose digest holds them.
             Read::Path(_)
@@ -246,7 +246,7 @@ pub fn command(
 /// canonical term, then the answer -- an absent answer a field of its own
 /// word, apart from any present one.
 fn answered(key: &mut Framed, read: &Read, view: &mut dyn View) -> Result<(), Unkeyed> {
-    key.field(read.term().text().as_bytes());
+    key.field(term::text(read).as_bytes());
     match read {
         Read::Path(path) => optional(key, view.path(path).as_ref().map(<[u8; SHA256]>::as_slice)),
         Read::Listing(path) => match view.listing(path) {

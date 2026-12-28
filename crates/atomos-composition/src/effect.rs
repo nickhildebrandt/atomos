@@ -6,16 +6,15 @@
 //! drift a plan that is not empty. This module is their vocabulary, in the
 //! canonical term a plan's digest takes in (Q-358).
 
-use std::fmt;
-
 use atomos_objects::{HttpsUrl, Invalid, Line, Name};
+use serde::{Deserialize, Serialize};
 
-use crate::record_term::termed_record;
 use crate::resource::Structured;
-use crate::term::{Fields, Term, Termed, atom, refused};
+use crate::term::{self, NoTerm};
 
 /// A request's method.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
 pub enum Method {
     /// `GET`.
     Get,
@@ -29,25 +28,9 @@ pub enum Method {
     Delete,
 }
 
-impl Method {
-    /// Every method, once.
-    pub const EVERY: [Self; 5] = [Self::Get, Self::Post, Self::Put, Self::Patch, Self::Delete];
-
-    /// The word HTTP writes it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Get => "GET",
-            Self::Post => "POST",
-            Self::Put => "PUT",
-            Self::Patch => "PATCH",
-            Self::Delete => "DELETE",
-        }
-    }
-}
-
 /// A status a response is expected to have: 100 to 599 (RFC 9110, 15).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(into = "u16", try_from = "u16")]
 pub struct Status(u16);
 
 impl Status {
@@ -74,15 +57,10 @@ impl Status {
     }
 }
 
-impl fmt::Display for Status {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(formatter)
-    }
-}
-
 /// How a request authenticates: by a secret of the vault, by its
 /// reference, never by a value written into the plan.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Authentication {
     /// None.
     None,
@@ -94,7 +72,8 @@ pub enum Authentication {
 
 /// A request to a service: what it is said to do in the plan, and exactly
 /// how it is made (the pluginboundary study's finding, report §7).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename = "request")]
 pub struct Request {
     /// What it does, said for the plan.
     pub summary: Line,
@@ -114,7 +93,8 @@ pub struct Request {
 }
 
 /// An effect on the world outside the build.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Effect {
     /// An image delivered to a machine (roadmap M9.72): what it reads is the
     /// machine's attested running image.
@@ -122,6 +102,7 @@ pub enum Effect {
         /// The machine.
         machine: Name,
         /// The image's digest.
+        #[serde(with = "term::digest")]
         image: [u8; 32],
     },
     /// A request to a service.
@@ -132,132 +113,44 @@ impl Effect {
     /// Its canonical text.
     #[must_use]
     pub fn canonical(&self) -> String {
-        self.term().text()
+        term::text(self)
     }
 
     /// The effect a canonical text spells.
     ///
     /// # Errors
     ///
-    /// [`Invalid`] for a text that spells no effect, or one in another
+    /// [`NoTerm`] for a text that spells no effect, or one in another
     /// spelling than its canonical text.
-    pub fn read(text: &str) -> Result<Self, Invalid> {
-        let effect = Self::from_term(&Term::read(text)?)?;
+    pub fn read(text: &str) -> Result<Self, NoTerm> {
+        let effect: Self = term::read(text)?;
         if effect.canonical() != text {
-            return Err(Invalid {
-                text: text.to_owned(),
-                what: "effect",
-                why: "it is not the effect's one spelling",
+            return Err(NoTerm {
+                why: format!("{text} is not the effect's one spelling"),
             });
         }
         Ok(effect)
     }
 }
 
-impl Termed for Method {
-    fn term(&self) -> Term {
-        Term::atom(&self.word())
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        let word = atom(term, "method")?;
-        Self::EVERY
-            .into_iter()
-            .find(|method| method.word() == word)
-            .ok_or_else(|| {
-                refused(
-                    term,
-                    "method",
-                    "it is none of GET, POST, PUT, PATCH and DELETE",
-                )
-            })
+impl From<Status> for u16 {
+    fn from(status: Status) -> Self {
+        status.0
     }
 }
 
-impl Termed for Status {
-    fn term(&self) -> Term {
-        Term::atom(&self)
-    }
+impl TryFrom<u16> for Status {
+    type Error = Invalid;
 
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        let code = u32::from_term(term)?;
-        u16::try_from(code)
-            .ok()
-            .and_then(|code| Self::new(code).ok())
-            .ok_or_else(|| refused(term, "status", "it is not from 100 to 599"))
-    }
-}
-
-impl Termed for Authentication {
-    fn term(&self) -> Term {
-        match self {
-            Self::None => Term::atom(&"none"),
-            Self::Bearer(secret) => Term::list("bearer", vec![secret.term()]),
-            Self::Basic(secret) => Term::list("basic", vec![secret.term()]),
-        }
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        if matches!(term, Term::Atom(word) if word == "none") {
-            return Ok(Self::None);
-        }
-        let head = term.head().unwrap_or_default();
-        let mut fields = Fields::of(term, head, "authentication")?;
-        let authentication = match head {
-            "bearer" => Self::Bearer(fields.next()?),
-            "basic" => Self::Basic(fields.next()?),
-            _ => {
-                return Err(refused(
-                    term,
-                    "authentication",
-                    "it is none of none, bearer and basic",
-                ));
-            }
-        };
-        fields.end()?;
-        Ok(authentication)
-    }
-}
-
-termed_record!(
-    Request,
-    "request",
-    "request",
-    summary,
-    method,
-    url,
-    body,
-    expected,
-    idempotency,
-    authentication
-);
-
-impl Termed for Effect {
-    fn term(&self) -> Term {
-        match self {
-            Self::Publish { machine, image } => {
-                Term::list("publish", vec![machine.term(), image.term()])
-            }
-            Self::Request(request) => request.term(),
-        }
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        if term.head() == Some("request") {
-            return Request::from_term(term).map(Self::Request);
-        }
-        let mut fields = Fields::of(term, "publish", "effect")?;
-        let effect = Self::Publish {
-            machine: fields.next()?,
-            image: fields.next()?,
-        };
-        fields.end()?;
-        Ok(effect)
+    fn try_from(code: u16) -> Result<Self, Invalid> {
+        Self::new(code)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use atomos_objects::{HttpsUrl, Line, Name};
 
     use super::{Authentication, Effect, Method, Request, Status};
@@ -313,7 +206,15 @@ mod tests {
             format!("(publish router {})", "ab".repeat(32))
         );
         let mut effects = vec![publish];
-        for method in Method::EVERY {
+        let methods = [
+            (Method::Get, "GET"),
+            (Method::Post, "POST"),
+            (Method::Put, "PUT"),
+            (Method::Patch, "PATCH"),
+            (Method::Delete, "DELETE"),
+        ];
+        for (method, word) in methods {
+            assert_eq!(crate::term::text(&method), word);
             for authentication in [
                 Authentication::None,
                 Authentication::Bearer(name("ci-token")),
@@ -335,8 +236,40 @@ mod tests {
         for effect in effects {
             assert_eq!(Effect::read(&effect.canonical()), Ok(effect.clone()));
         }
-        let words: Vec<&str> = Method::EVERY.into_iter().map(Method::word).collect();
-        assert_eq!(words, ["GET", "POST", "PUT", "PATCH", "DELETE"]);
+    }
+
+    /// Verifies: REQ-RESOURCE-13, REQ-RESOURCE-14. Technique: syntax, every
+    /// field given. Oracle: the known answer -- the text the writer before
+    /// serde wrote of the same request (termserde, on 0e1ce673f80), field by
+    /// field: the key an effect is recorded by is the key it was.
+    #[test]
+    fn a_request_s_text_is_its_fields_in_order() {
+        let structured = |form: Form| {
+            Structured::new(form).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        let line = |text: &str| {
+            Line::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        let body = structured(Form::Map(BTreeMap::from([
+            (line("name"), structured(Form::Text(line("runner \"one\"")))),
+            (
+                line("tags"),
+                structured(Form::List(vec![
+                    structured(Form::Integer(-7)),
+                    structured(Form::Boolean(false)),
+                ])),
+            ),
+        ])));
+        let effect = request(
+            Method::Post,
+            Authentication::Bearer(name("ci-token")),
+            Some(body),
+        );
+        let text = "(request \"register the runner\" POST https://ci.example/api/runners \
+                    ((map (name (text \"runner \\\"one\\\"\")) (tags (list (integer -7) \
+                    (boolean no))))) 201 (runner-1) (bearer ci-token))";
+        assert_eq!(effect.canonical(), text);
+        assert_eq!(Effect::read(text), Ok(effect));
     }
 
     /// Verifies: REQ-RESOURCE-13. Technique: boundary value analysis (0, 99,
@@ -364,50 +297,66 @@ mod tests {
         let cases = [
             (
                 format!("(publish r {})", "ab".repeat(31)),
-                "it is not 64 lower-case hexadecimal digits",
+                "its length is 31, not that of a SHA-256 digest of 32 bytes".to_owned(),
             ),
-            ("(publish r)".to_owned(), "it has too few fields"),
+            (
+                format!("(publish r {})", "AB".repeat(32)),
+                format!(
+                    "{} is not lower-case hexadecimal digits, two to a byte",
+                    "AB".repeat(32)
+                ),
+            ),
+            (
+                "(publish r)".to_owned(),
+                "(publish r) has too few fields".to_owned(),
+            ),
             (
                 "(deliver r)".to_owned(),
-                "it is not a list headed by its kind's word",
+                "deliver is none of the words publish, request".to_owned(),
             ),
             (
                 format!("(request s FETCH {url} () 200 () none)"),
-                "it is none of GET, POST, PUT, PATCH and DELETE",
+                "FETCH is none of the words GET, POST, PUT, PATCH, DELETE".to_owned(),
             ),
             (
                 format!("(request s GET {url} () 600 () none)"),
-                "it is not from 100 to 599",
-            ),
-            (
-                format!("(request s GET {url} () 4294967296 () none)"),
-                "it is no number in decimal without a leading zero that 32 bits hold",
+                "\"600\" is no status: it is not from 100 to 599".to_owned(),
             ),
             (
                 format!("(request s GET {url} () 70000 () none)"),
-                "it is not from 100 to 599",
+                "70000 is no number in decimal without a leading zero that 16 bits hold".to_owned(),
             ),
             (
                 format!("(request s GET {url} () 200 () (digest k))"),
-                "it is none of none, bearer and basic",
+                "digest is none of the words none, bearer, basic".to_owned(),
             ),
             (
                 format!("(request s GET {url} () 200 () (bearer k j))"),
-                "it has too many fields",
+                "(bearer k j) has too many fields".to_owned(),
             ),
             (
                 "(request s GET http://x () 200 () none)".to_owned(),
-                "it does not start with https://",
+                "\"http://x\" is no https URL: it does not start with https://".to_owned(),
             ),
             (
                 "(request s GET https://x () 200 () none) ".to_owned(),
-                "something follows the term",
+                "\"(request s GET https://x () 200 () none) \" is no term: something follows \
+                 the term"
+                    .to_owned(),
             ),
             (
                 format!(
                     "(request s GET {url} ((map (b (integer 1)) (a (integer 2)))) 200 () none)"
                 ),
-                "it is not the effect's one spelling",
+                format!(
+                    "(request s GET {url} ((map (b (integer 1)) (a (integer 2)))) 200 () none) \
+                     is not the effect's one spelling"
+                ),
+            ),
+            (
+                "(publish \"r\" x)".to_owned(),
+                "\"(publish \\\"r\\\" x)\" is no term: an atom is quoted that is written bare"
+                    .to_owned(),
             ),
         ];
         for (text, why) in cases {
@@ -417,9 +366,5 @@ mod tests {
                 "{text}"
             );
         }
-        assert_eq!(
-            Effect::read("(publish \"r\" x)").map_err(|error| error.why),
-            Err("an atom is quoted that is written bare")
-        );
     }
 }
