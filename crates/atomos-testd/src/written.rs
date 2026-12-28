@@ -299,7 +299,7 @@ mod tests {
                 &declared,
                 parts
             ),
-            Answer::Ok
+            Answer::Ok(_)
         ));
         assert_eq!(
             judged(
@@ -334,7 +334,7 @@ mod tests {
         );
         assert!(matches!(
             judged("/etc/back\\\\slash\n", &["/etc/back\\slash"], ""),
-            Answer::Ok
+            Answer::Ok(_)
         ));
     }
 
@@ -424,7 +424,7 @@ mod tests {
         let parts = place.path().join("parts");
         assert_eq!(
             answered(&at, &parts, &["/etc/machine-id", "/etc/hostid"], None),
-            Answer::Ok
+            Answer::Ok(crate::answer::content(first))
         );
         let nowhere = place.path().join("no-directory/record");
         let why = record(&nowhere, &upper, &when).expect_err("not written");
