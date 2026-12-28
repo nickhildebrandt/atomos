@@ -1470,6 +1470,10 @@ fn a_package_s_service_a_timer_socket_or_path_starts_is_asked_as_well() {
 /// program. Oracle: systemd.unit(5) (drop-ins, and the machine's directory
 /// before the package's) and systemd.syntax(7) (spaces around `=`).
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn what_a_package_s_timer_or_socket_starts_is_read_as_systemd_loads_it() {
     let started = |trigger: &str, says: &str, drop_in: Option<&str>, service: &str| {
         let mut tree = starting(&[]);
@@ -1706,6 +1710,25 @@ fn what_is_laid_after_the_audit_answers_the_rules_a_path_answers_by_itself() {
     // asked it of the whole tree.
     let unlaid = accounted("etc/ld.so.cache", Entry::file("cache", 0o666));
     assert!(audit::laid_after_fits(&unlaid, &laid(&["etc/.updated"])).is_ok());
+}
+
+/// `links` -- each its path and its target -- laid in `tree` as a
+/// package's tooling lays them, systemd's directories open to it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn laid_links(tree: &mut Rootfs, links: &[(&str, &str)]) {
+    for (path, target) in links {
+        tree.undergo(
+            &[],
+            vec![(
+                path.trim_start_matches('/').to_owned(),
+                Entry::symlink(*target),
+            )],
+        )
+        .expect("laid as a package lays it");
+    }
 }
 
 /// A tree of these unit files and drop-ins, each at its path under the
