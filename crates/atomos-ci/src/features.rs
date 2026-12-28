@@ -278,8 +278,7 @@ fn members(metadata: &Members) -> Result<Vec<PathBuf>, Error> {
 /// written or as cargo resolves, 1 cargo that cannot be asked or a file
 /// that cannot be read or written, 3 a usage error. The workspace is the repository's the
 /// driver was started in where none is named.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let rest = match arguments.split_first() {
         Some((command, rest)) if command == "regenerate" => rest,
         _ => {

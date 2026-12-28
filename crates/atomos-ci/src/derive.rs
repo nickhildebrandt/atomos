@@ -425,8 +425,7 @@ pub fn run(root: &Path, check: bool, cargo: &Program, output: &Output) -> Result
 /// `cargo xtask derive [--check]`: 0 every file as derived or written, 1
 /// one that differs under `--check` or that could not be derived, 3 a
 /// usage error.
-pub fn task(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn task(arguments: &[String], output: &Output) -> ExitCode {
     let check = match arguments {
         [] => false,
         [flag] if flag == "--check" => true,
@@ -440,7 +439,7 @@ pub fn task(arguments: &[String]) -> ExitCode {
     let cargo = Program::new(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")));
     let ran = repository::root(&here)
         .map_err(Error::from)
-        .and_then(|root| run(&root, check, &cargo, &output));
+        .and_then(|root| run(&root, check, &cargo, output));
     match ran {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,

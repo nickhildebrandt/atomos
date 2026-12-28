@@ -480,8 +480,7 @@ pub fn resolve(root: &Path, merge: Merge, path: &str) -> Result<Merged, Error> {
 }
 
 /// `cargo xtask fold ...`.
-pub fn task(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn task(arguments: &[String], output: &Output) -> ExitCode {
     let command = match read_command(arguments) {
         Ok(command) => command,
         Err(error) => {
@@ -491,10 +490,10 @@ pub fn task(arguments: &[String]) -> ExitCode {
     };
     let held = match command {
         // Git's driver: the files Git handed it, wherever Git runs it.
-        Command::Drive(merge, arguments) => driver::run(merge, &arguments, &output),
-        Command::Merge(merge, paths) => match configured(&output) {
+        Command::Drive(merge, arguments) => driver::run(merge, &arguments, output),
+        Command::Merge(merge, paths) => match configured(output) {
             Ok(root) => match attributed_as(&root, merge, &paths) {
-                Ok(()) => resolved(&root, merge, &paths, &output),
+                Ok(()) => resolved(&root, merge, &paths, output),
                 Err(refused) => {
                     for error in refused {
                         output.error(&atomos_error::said(&error));
@@ -502,13 +501,12 @@ pub fn task(arguments: &[String]) -> ExitCode {
                     false
                 }
             },
-            Err(error) => refuse(&output, &error),
+            Err(error) => refuse(output, &error),
         },
         Command::Check { onto, commit } => {
-            match configured(&output).and_then(|root| check::check(&root, &onto, &commit, &output))
-            {
+            match configured(output).and_then(|root| check::check(&root, &onto, &commit, output)) {
                 Ok(findings) => findings == 0,
-                Err(error) => refuse(&output, &error),
+                Err(error) => refuse(output, &error),
             }
         }
     };

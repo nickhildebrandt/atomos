@@ -1719,17 +1719,16 @@ fn rebooted(reboot: &Reboot, output: &Output) -> u8 {
 }
 
 /// `cargo xtask hardware`, given the words after `hardware`: its status.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     ExitCode::from(match read(arguments) {
         Ok(Task::Help) => {
-            atomos_output::answer(USAGE);
+            output.answer(USAGE);
             0
         }
-        Ok(Task::Run(run)) => ran(&run, &output),
-        Ok(Task::Reboot(reboot)) => rebooted(&reboot, &output),
-        Ok(Task::Capture(capture)) => capture::made(&capture, &output),
-        Ok(Task::Compare(comparison)) => compare::made(&comparison, &output),
+        Ok(Task::Run(run)) => ran(&run, output),
+        Ok(Task::Reboot(reboot)) => rebooted(&reboot, output),
+        Ok(Task::Capture(capture)) => capture::made(&capture, output),
+        Ok(Task::Compare(comparison)) => compare::made(&comparison, output),
         Err(error) => {
             output.error(&atomos_error::said(&error));
             output.relayed(USAGE);
@@ -1802,7 +1801,7 @@ mod tests {
     fn a_claim_s_runs_kept_in_the_trend_are_combined_on_their_image() {
         let directory = tempfile::tempdir().expect("a directory");
         let trend = directory.path().join("trend.jsonl");
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let keep = |row: super::Row| super::kept(row, Some(&trend), "192.0.2.7", &output);
         assert_eq!(keep(latency_row("aaaa", -500, 2_000)), 75);
         assert_eq!(keep(latency_row("bbbb", -500, 2_000)), 75);
@@ -2256,9 +2255,18 @@ mod tests {
             missing.display(),
             missing.display()
         );
+        let (output, kept) = atomos_output::Output::kept(false);
         assert_eq!(
-            format!("{:?}", super::main(&words(&line))),
+            format!("{:?}", super::main(&words(&line), &output)),
             format!("{:?}", std::process::ExitCode::from(super::compare::UNREAD))
+        );
+        assert!(
+            kept.status().contains(&format!(
+                "error: {} could not be read: No such file or directory (os error 2)\n",
+                missing.display()
+            )),
+            "{}",
+            kept.status()
         );
     }
 

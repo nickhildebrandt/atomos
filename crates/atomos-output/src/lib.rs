@@ -29,12 +29,15 @@
 //! report, a script -- to standard output, so that a pipe gets the answer and
 //! nothing drawn. Where standard error is not a terminal nothing is drawn at
 //! all: a finished step is still its line, and no line is ever redrawn into a
-//! log.
+//! log. A display made to keep ([`Output::kept`]) writes neither: it keeps
+//! the status and the answers for whoever made it to read ([`Kept`]), as a
+//! test does with the work it runs in its own process.
 
 #![forbid(unsafe_code)]
 
 mod board;
 pub mod envelope;
+mod kept;
 mod log;
 mod look;
 mod route;
@@ -50,6 +53,7 @@ use tracing::Level;
 
 use timeline::Timed;
 
+pub use kept::Kept;
 pub use look::{Look, duration, size, span};
 pub use route::{Ended, Route, Timing};
 pub use summary::Summary;
@@ -107,15 +111,17 @@ struct Shared {
     following: Mutex<Weak<route::Shared>>,
     /// The timeline, where one is asked for ([`Output::timed_into`]).
     timeline: OnceLock<timeline::Timeline>,
+    /// Where the answers are kept, where they are: on standard output
+    /// where not.
+    answers: Option<kept::Buffer>,
 }
 
-/// Where the status goes.
+/// Where the status and the answers go.
 enum Sink {
-    /// Standard error, as every command has it.
-    Error,
-    /// Kept, for a test to read.
-    #[cfg(test)]
-    Kept(Arc<Mutex<Vec<u8>>>),
+    /// Standard error and standard output, as every command has them.
+    Standard,
+    /// Kept, for whoever made the display to read.
+    Kept(Kept),
 }
 
 impl Output {
@@ -129,7 +135,24 @@ impl Output {
     )]
     pub fn new(verbose: bool) -> Self {
         let drawn = std::io::stderr().is_terminal() && !dumb();
-        Self::with(verbose, drawn, drawn && coloured(), &Sink::Error)
+        Self::with(verbose, drawn, drawn && coloured(), &Sink::Standard)
+    }
+
+    /// A display that draws nothing, in no colour, and keeps every line of
+    /// status and every answer it is given rather than writing them to
+    /// standard error and standard output, saying everything when
+    /// `verbose`: what it kept is read through the [`Kept`] returned.
+    ///
+    /// What a test hands the work it runs in its own process, so that what
+    /// the work says reaches the test, never the test program's own
+    /// streams, which libtest does not capture and the CI's job log holds.
+    #[must_use]
+    pub fn kept(verbose: bool) -> (Self, Kept) {
+        let kept = Kept::new();
+        (
+            Self::with(verbose, false, false, &Sink::Kept(kept.clone())),
+            kept,
+        )
     }
 
     #[expect(
@@ -138,10 +161,9 @@ impl Output {
     )]
     fn with(verbose: bool, drawn: bool, colour: bool, sink: &Sink) -> Self {
         let look = look::Look::new(colour);
-        let out: Box<dyn std::io::Write + Send> = match sink {
-            Sink::Error => Box::new(std::io::stderr()),
-            #[cfg(test)]
-            Sink::Kept(kept) => Box::new(board::tests::Kept(Arc::clone(kept))),
+        let (out, answers): (Box<dyn std::io::Write + Send>, _) = match sink {
+            Sink::Standard => (Box::new(std::io::stderr()), None),
+            Sink::Kept(kept) => (Box::new(kept.status.clone()), Some(kept.answers.clone())),
         };
         let width: Box<dyn Fn() -> usize + Send> = if drawn {
             Box::new(|| terminal_width(&std::io::stderr()))
@@ -157,6 +179,7 @@ impl Output {
                 started: Instant::now(),
                 following: Mutex::new(Weak::new()),
                 timeline: OnceLock::new(),
+                answers,
             }),
         }
     }
@@ -242,18 +265,39 @@ impl Output {
         Route::new(self.clone(), &title.into(), timed)
     }
 
-    /// The summary, on standard output, in its frame.
+    /// The summary, in its frame, answered ([`Output::answer`]): on standard
+    /// output, as wide as its terminal where it is one; kept, as a file
+    /// has it, where the display keeps.
     #[expect(
         clippy::disallowed_methods,
         reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
     )]
     pub fn summary(&self, summary: &Summary) {
+        if self.shared.answers.is_some() {
+            self.answer(&summary.framed(Look::new(false), look::PLAIN_WIDTH));
+            return;
+        }
         let width = if answered_on_a_terminal() {
             terminal_width(&std::io::stdout())
         } else {
             look::PLAIN_WIDTH
         };
-        answer(&summary.framed(answer_look(), width));
+        self.answer(&summary.framed(answer_look(), width));
+    }
+
+    /// What the command answers, as it is: on standard output ([`answer`]),
+    /// or kept where the display keeps ([`Output::kept`]).
+    pub fn answer(&self, text: &str) {
+        self.answer_bytes(text.as_bytes());
+    }
+
+    /// What the command answers, as its bytes are ([`answer_bytes`]): on
+    /// standard output, or kept where the display keeps.
+    pub fn answer_bytes(&self, bytes: &[u8]) {
+        match &self.shared.answers {
+            Some(kept) => kept.append(bytes),
+            None => answer_bytes(bytes),
+        }
     }
 
     /// Do something with nothing drawn: ask a question, between two steps.
@@ -507,16 +551,6 @@ impl Output {
             look::PLAIN_WIDTH
         }
     }
-
-    /// A display that draws nothing and keeps what it says, for a test.
-    #[cfg(test)]
-    pub(crate) fn kept(verbose: bool) -> (Self, Arc<Mutex<Vec<u8>>>) {
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        (
-            Self::with(verbose, false, false, &Sink::Kept(Arc::clone(&kept))),
-            kept,
-        )
-    }
 }
 
 /// The look of what a command answers on standard output: in colour where
@@ -610,16 +644,14 @@ fn terminal_width(stream: &impl std::os::fd::AsFd) -> usize {
 mod tests {
     //! What a command shows, read back as a log file would have it.
 
-    use std::sync::{Arc, Mutex, PoisonError};
-
     use proptest::strategy::Strategy as _;
     use tracing_subscriber::layer::SubscriberExt as _;
 
-    use crate::{Ended, Outcome, Output, Summary};
+    use crate::{Ended, Kept, Outcome, Output, Summary};
 
     /// What was said, as text.
-    fn said(kept: &Arc<Mutex<Vec<u8>>>) -> String {
-        String::from_utf8(kept.lock().expect("one test").clone()).expect("text")
+    fn said(kept: &Kept) -> String {
+        String::from_utf8(kept.status.bytes()).expect("text")
     }
 
     /// Every line, with what is at its end taken off: what a step took is the one
@@ -1104,6 +1136,70 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-6115. Technique: scenario -- status and
+    /// answers said through a display that keeps. Oracle: the module's
+    /// split -- status where standard error would have it, every answer,
+    /// the summary framed as a file has it, where standard output would.
+    #[test]
+    fn a_kept_display_keeps_its_status_apart_from_its_answers() {
+        let (output, kept) = Output::kept(false);
+        output.note("a fact");
+        output.error("closes failed");
+        output.answer("FAIL\tan answer\n");
+        output.answer_bytes(b"\xffbytes\n");
+        let mut summary = Summary::new("Run");
+        summary.row(["format/rustfmt", "failed"]);
+        output.summary(&summary);
+        assert_eq!(kept.status(), "note: a fact\nerror: closes failed\n");
+        assert_eq!(
+            kept.answered(),
+            format!(
+                "FAIL\tan answer\n\u{fffd}bytes\n{}",
+                summary.framed(crate::look::Look::new(false), crate::look::PLAIN_WIDTH)
+            )
+        );
+    }
+
+    /// What [`a_display_of_the_standard_streams_answers_on_standard_output`]
+    /// starts its child with: it answers through the standard streams.
+    const ANSWERING: &str = "ATOMOS_OUTPUT_TEST_ANSWERING";
+
+    /// Verifies: REQ-CI-6115. Technique: scenario, in a child of the test's
+    /// own whose standard output is read. Oracle: the module's split -- a
+    /// display that does not keep answers on standard output, as it is, and
+    /// its summary after it, in its frame, as a file has it; the free
+    /// [`crate::answer`] and `say!` after them, as they are.
+    #[test]
+    fn a_display_of_the_standard_streams_answers_on_standard_output() {
+        let mut summary = Summary::new("Answered");
+        summary.row(["Key", "value"]);
+        if std::env::var_os(ANSWERING).is_some() {
+            let output = Output::new(false);
+            output.answer("an answer\n");
+            output.summary(&summary);
+            crate::answer("a free answer\n");
+            crate::say!("a said {}", "line");
+            crate::say!();
+            return;
+        }
+        let said = atomos_testkit::run::test_output(
+            "tests::a_display_of_the_standard_streams_answers_on_standard_output",
+            ANSWERING,
+            "1",
+            atomos_testkit::timeout::Timeout::Start,
+        )
+        .expect("the child ran");
+        let answered = String::from_utf8_lossy(&said.stdout);
+        assert!(said.status.success(), "{answered}");
+        assert!(
+            answered.contains(&format!(
+                "an answer\n{}a free answer\na said line\n\n",
+                summary.framed(crate::look::Look::new(false), crate::look::PLAIN_WIDTH)
+            )),
+            "{answered}"
+        );
+    }
+
     #[test]
     fn an_outcome_is_its_mark_what_it_is_and_why_where_it_did_not_hold() {
         let (output, kept) = Output::kept(false);
@@ -1121,15 +1217,15 @@ mod tests {
 
     #[test]
     fn an_outcome_wraps_where_the_terminal_ends_whole_and_coloured_after() {
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(false, true, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let kept = Kept::new();
+        let output = Output::with(false, true, true, &crate::Sink::Kept(kept.clone()));
         let path = format!("/var/tmp/{}/image.root-verity.raw", "deep".repeat(20));
         output.outcome(
             Outcome::Failed,
             "services:ntp/dmz",
             &format!("{}{path}", "udp/123 does not answer ".repeat(5)),
         );
-        let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let drawn = kept.status.bytes();
         let screen = crate::board::tests::screen(&drawn);
         let first = screen
             .iter()
@@ -1166,11 +1262,11 @@ mod tests {
 
     #[test]
     fn a_claim_wider_than_its_line_keeps_its_own_colour_across_the_break() {
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(false, true, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let kept = Kept::new();
+        let output = Output::with(false, true, true, &crate::Sink::Kept(kept.clone()));
         let claim = "a claim of many words ".repeat(6);
         output.outcome(Outcome::Held, claim.trim_end(), "");
-        let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let drawn = kept.status.bytes();
         let text = String::from_utf8_lossy(&drawn);
         assert!(
             !text.contains("\u{1b}[2m"),
@@ -1189,11 +1285,11 @@ mod tests {
         // break after its first word takes four of its seven spaces, and
         // the claim ends four bytes into the next line, before a reason
         // whose first character is two bytes long.
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(false, true, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let kept = Kept::new();
+        let output = Output::with(false, true, true, &crate::Sink::Kept(kept.clone()));
         let claim = format!("{}{}tail", "w".repeat(70), " ".repeat(7));
         output.outcome(Outcome::Failed, &claim, "\u{e9}t\u{e9} gone");
-        let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let drawn = kept.status.bytes();
         let text = String::from_utf8_lossy(&drawn);
         assert!(
             text.contains(&format!("\n{}tail\u{1b}[", " ".repeat(7))),
@@ -1455,8 +1551,8 @@ mod tests {
     /// written are the display's own select graphic renditions).
     #[test]
     fn a_sandboxed_program_s_sequences_are_shown_and_the_display_s_own_colour_drawn() {
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(true, false, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let kept = Kept::new();
+        let output = Output::with(true, false, true, &crate::Sink::Kept(kept.clone()));
         let subscriber = tracing_subscriber::registry().with(crate::log::Log::new(output));
         tracing::subscriber::with_default(subscriber, || {
             tracing::debug!(
@@ -1464,7 +1560,7 @@ mod tests {
                 message = &b"  \x1b]52;c;b3duZWQ=\x07\x1b[2J\xff dpkg"[..]
             );
         });
-        let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let drawn = kept.status.bytes();
         let text = String::from_utf8(drawn).expect("the escaped form is UTF-8");
         assert!(
             text.contains("  \\x1b]52;c;b3duZWQ=\\x07\\x1b[2J\\xff dpkg"),
@@ -1533,8 +1629,8 @@ mod tests {
                 0..12,
             ).prop_map(|pieces: Vec<String>| pieces.concat()),
         ) {
-            let kept = Arc::new(Mutex::new(Vec::new()));
-            let output = Output::with(false, false, true, &crate::Sink::Kept(Arc::clone(&kept)));
+            let kept = Kept::new();
+            let output = Output::with(false, false, true, &crate::Sink::Kept(kept.clone()));
             for entry in [&HELD, &MET, &INFORMATION, &REFUSED] {
                 output.finding(entry, &text);
             }
@@ -1552,7 +1648,7 @@ mod tests {
             let mut summary = Summary::new(text.clone());
             summary.row([text.clone(), text.clone()]).section(text.clone());
             let framed = summary.framed(crate::look::Look::new(true), 60);
-            let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let drawn = kept.status.bytes();
             let said = String::from_utf8(drawn).expect("the escaped form is UTF-8");
             proptest::prop_assert_eq!(foreign_controls(&said), "", "{:?}", said);
             proptest::prop_assert_eq!(foreign_controls(&framed), "", "{:?}", framed);
