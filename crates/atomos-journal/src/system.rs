@@ -10,6 +10,21 @@
 //! process's journal -- an app's window, in the test's own process -- gives
 //! that journal another place first ([`say_to`]), and asks it what was said.
 //!
+//! **Debug entries go to the record, and never wait.** Where the process's
+//! detail is debug ([`crate::detail`]), its debug entries go to the
+//! diagnostic record, journald's namespace `atomos-record` ([`RECORD`]),
+//! and everything at info and above to the main journal, whose security
+//! evidence our detail never pushes out (decision 0352). A debug entry is
+//! sent without waiting: where journald is behind, it is left out and
+//! counted, and the count is said as [`ENTRIES_NOT_WAITED_FOR`] once a send
+//! goes through again; an entry at info and above waits, as decision 0256
+//! §1 says. Where the record's socket is not there -- a machine whose image
+//! raises no detail, where systemd's `RestartMode=debug` asked for one run
+//! at debug -- debug entries go to the main journal, still without waiting.
+//! A thread that must never wait on journald -- the compositor's frame
+//! thread, whose deadline is a frame -- keeps a journal of its own,
+//! [`System::unwaiting`], whose every send is made without waiting.
+//!
 //! `JOURNAL_STREAM` is how systemd tells a program that its standard error
 //! is the journal (`systemd.exec(5)`): the device and inode of the stream,
 //! which the program compares with its own standard error's, so that a
@@ -23,18 +38,27 @@ use std::io::{self, Write};
 use std::os::fd::AsFd as _;
 use std::os::linux::fs::MetadataExt as _;
 use std::os::unix::net::UnixDatagram;
+use std::panic::Location;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
 use crate::Priority;
-use crate::entry::{Entry, FieldName};
+use crate::detail::{self, Detail};
+use crate::entry::{Entry, FieldName, Place};
+use crate::field::{Field, Technical};
 use crate::limit::{LeftOut, Limiter, Line};
 use crate::message::Message;
-use crate::message::journal::ENTRIES_LEFT_OUT;
+use crate::message::journal::{DETAIL_RAISED, ENTRIES_LEFT_OUT, ENTRIES_NOT_WAITED_FOR};
 
 /// The socket journald takes native entries on.
 pub const SOCKET: &str = "/run/systemd/journal/socket";
+
+/// The socket of the diagnostic record, journald's namespace
+/// `atomos-record` (`systemd-journald.service(8)`, "Journal namespaces"),
+/// which takes the debug entries of a machine whose image raises their
+/// detail (decision 0352).
+pub const RECORD: &str = "/run/systemd/journal.atomos-record/socket";
 
 /// The variable systemd names a process's stream to journald in -- the
 /// device and inode of its standard error, `<device>:<inode>` -- so that
@@ -49,10 +73,44 @@ pub const STREAM: &str = "JOURNAL_STREAM";
 /// The field an [`ENTRIES_LEFT_OUT`] entry counts in.
 const LEFT_OUT: FieldName = FieldName::new("ATOMOS_LEFT_OUT");
 
+/// The day a process's raised detail ends, as [`DETAIL_RAISED`] says it.
+const EXPIRES: FieldName = FieldName::new("ATOMOS_DIAGNOSTICS_EXPIRES");
+
 /// Where a program's entries go.
 pub trait Journal {
     /// Says `entry`.
     fn record(&mut self, entry: &Entry<'_>);
+
+    /// How much it says: the process's detail ([`detail::process`]), or
+    /// one of its own ([`Detailed`]). [`debug_to`] makes a debug line's
+    /// fields only where it is debug.
+    fn detail(&self) -> Detail {
+        detail::process()
+    }
+}
+
+/// A journal said into at a detail of its own rather than the process's:
+/// what a test hands a program's code to read the debug lines it says, at
+/// debug, or to see that it says none, at normal. Its entries at a
+/// priority the detail does not admit are said nowhere.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Detailed<J> {
+    /// Where its entries go.
+    pub journal: J,
+    /// How much it says.
+    pub detail: Detail,
+}
+
+impl<J: Journal> Journal for Detailed<J> {
+    fn record(&mut self, entry: &Entry<'_>) {
+        if self.detail.admits(entry.priority) {
+            self.journal.record(entry);
+        }
+    }
+
+    fn detail(&self) -> Detail {
+        self.detail
+    }
 }
 
 impl dyn Journal + '_ {
@@ -115,6 +173,25 @@ impl Journal for Stream {
 pub struct System {
     /// journald's socket, connected, where entries go to it.
     native: Option<UnixDatagram>,
+    /// Where debug entries go without waiting: the record's socket, or the
+    /// main journal's where the record has none; connected, and never
+    /// blocking. None where the detail is normal or no journald listens.
+    record: Option<UnixDatagram>,
+    /// The main journal's socket, connected and never blocking, where what
+    /// the record left out is counted: made with the record, so that its
+    /// count waits for nothing either.
+    counts: Option<UnixDatagram>,
+    /// Whether an entry at info and above waits for journald: false for a
+    /// thread that must never wait ([`System::unwaiting`]).
+    waits: bool,
+    /// How much the journal says.
+    detail: Detail,
+    /// Whether its detail is the process's, which ends on its day
+    /// ([`detail::process`]), rather than one a test gave it.
+    of_the_process: bool,
+    /// Entries left out that journald did not take at once, not yet said: on the
+    /// main journal's way, and on the record's.
+    behind: [u64; 2],
     /// `SYSLOG_IDENTIFIER`: the program's name.
     identifier: String,
     /// What each line said.
@@ -129,6 +206,12 @@ impl std::fmt::Debug for System {
         formatter
             .debug_struct("System")
             .field("native", &self.native)
+            .field("record", &self.record)
+            .field("counts", &self.counts)
+            .field("waits", &self.waits)
+            .field("detail", &self.detail)
+            .field("of_the_process", &self.of_the_process)
+            .field("behind", &self.behind)
             .field("identifier", &self.identifier)
             .field("limiter", &self.limiter)
             .finish_non_exhaustive()
@@ -139,11 +222,64 @@ impl System {
     /// The process's journal, as its environment and standard error say.
     fn of_the_process() -> Self {
         let named = std::env::var(STREAM).ok();
-        Self::over(
-            native(named.as_deref(), Path::new(SOCKET)),
-            program(),
-            Box::new(Stream),
-        )
+        Self {
+            of_the_process: true,
+            ..Self::over(
+                native(named.as_deref(), Path::new(SOCKET)),
+                program(),
+                Box::new(Stream),
+            )
+            .at(detail::process(), Path::new(RECORD), Path::new(SOCKET))
+        }
+    }
+
+    /// The journal, having said into the record, where its detail is
+    /// debug, that the program says its debug entries
+    /// ([`DETAIL_RAISED`]), with the day they end where one is named
+    /// ([`detail::EXPIRES`], `expires`): once a process, as the process's
+    /// journal is made -- the line every raised program says, which shows
+    /// that its debug reaches the record from inside its unit.
+    fn announced(mut self, expires: Option<&str>) -> Self {
+        if self.record.is_some() {
+            let fields: Vec<Field> = expires
+                .map(|day| Field::new(EXPIRES, &Technical(day)))
+                .into_iter()
+                .collect();
+            self.write(
+                &Entry::new(
+                    crate::DEBUG,
+                    &DETAIL_RAISED,
+                    "this program says its debug entries",
+                )
+                .with(&fields),
+            );
+        }
+        self
+    }
+
+    /// The journal of a thread that must never wait on journald -- the
+    /// compositor's frame thread, whose deadline is a frame: a journal of
+    /// its own, as the process's environment and standard error say, whose
+    /// every send is made without waiting. What journald is too far behind
+    /// to take is left out and counted, and the count said once a send goes
+    /// through again ([`ENTRIES_NOT_WAITED_FOR`]). Its own, so that no
+    /// other thread's send that waits holds it, and chosen at the thread's
+    /// start, so that the thread has one journal.
+    #[must_use]
+    pub fn unwaiting() -> Self {
+        let mut journal = Self::of_the_process();
+        journal.unwait();
+        journal
+    }
+
+    /// Makes every send of the journal one that does not wait. A socket
+    /// that cannot be made so is let go: its entries go to the stream.
+    fn unwait(&mut self) {
+        self.waits = false;
+        self.native = self
+            .native
+            .take()
+            .filter(|socket| socket.set_nonblocking(true).is_ok());
     }
 
     /// A journal that sends to `socket` as `identifier`.
@@ -159,6 +295,17 @@ impl System {
         ))
     }
 
+    /// A journal at debug detail that sends to `socket` as `identifier`,
+    /// its debug entries without waiting to `record`, or to `socket` where
+    /// `record` takes none.
+    ///
+    /// # Errors
+    ///
+    /// Where `socket` takes no datagram.
+    pub fn recording(socket: &Path, record: &Path, identifier: &str) -> Result<Self, io::Error> {
+        Ok(Self::to(socket, identifier)?.at(Detail::Debug, record, socket))
+    }
+
     fn over(
         native: Option<UnixDatagram>,
         identifier: String,
@@ -166,15 +313,47 @@ impl System {
     ) -> Self {
         Self {
             native,
+            record: None,
+            counts: None,
+            waits: true,
+            detail: Detail::Normal,
+            of_the_process: false,
+            behind: [0; 2],
             identifier,
             limiter: Limiter::default(),
             stream,
         }
     }
 
+    /// The journal at `detail`: at debug, where it reaches journald, its
+    /// debug entries sent without waiting to `record`, or to `main` where
+    /// `record` takes none.
+    fn at(self, detail: Detail, record: &Path, main: &Path) -> Self {
+        let record = (detail == Detail::Debug && self.native.is_some())
+            .then(|| unwaiting(record).or_else(|_| unwaiting(main)).ok())
+            .flatten();
+        let counts = record.as_ref().and_then(|_| unwaiting(main).ok());
+        Self {
+            record,
+            counts,
+            detail,
+            ..self
+        }
+    }
+
     /// Says `entry` to journald, or where it does not go there, to its
-    /// stream.
+    /// stream: a debug entry to the record without waiting where the
+    /// journal has one, every entry without waiting where the journal
+    /// never waits.
     fn write(&mut self, entry: &Entry<'_>) {
+        if entry.priority == crate::DEBUG && self.record.is_some() {
+            self.send_unwaiting(Way::Record, entry);
+            return;
+        }
+        if self.native.is_some() && !self.waits {
+            self.send_unwaiting(Way::Main, entry);
+            return;
+        }
         if let Some(socket) = &self.native
             && socket.send(&entry.native(&self.identifier)).is_ok()
         {
@@ -182,11 +361,114 @@ impl System {
         }
         self.stream.record(entry);
     }
+
+    /// Sends `entry` by `way` without waiting; what does not go through is
+    /// counted. Once that way takes an entry again, the count of what it
+    /// left out goes to the main journal, a warning, whichever way left
+    /// them out -- one warning for a run of entries left out, never one
+    /// for each. Never the stream, which waits.
+    fn send_unwaiting(&mut self, way: Way, entry: &Entry<'_>) {
+        if !self.sent(way, entry) {
+            self.behind[way as usize] += 1;
+            return;
+        }
+        let behind = self.behind[way as usize];
+        if behind == 0 {
+            return;
+        }
+        let count = [Field::new(LEFT_OUT, &behind)];
+        let counted = Entry::new(
+            Priority::Warning,
+            &ENTRIES_NOT_WAITED_FOR,
+            "entries were left out because journald did not take them at once, \
+             and a sender that does not wait counted them",
+        )
+        .with(&count);
+        // Without waiting: by the main journal's own socket where this
+        // journal never waits, by the one kept for counts where it does.
+        let socket = if self.waits {
+            &self.counts
+        } else {
+            &self.native
+        };
+        if socket
+            .as_ref()
+            .is_some_and(|socket| socket.send(&counted.native(&self.identifier)).is_ok())
+        {
+            self.behind[way as usize] = 0;
+        }
+    }
+
+    /// Whether `entry` went by `way`, without waiting.
+    fn sent(&self, way: Way, entry: &Entry<'_>) -> bool {
+        self.sent_by(way, entry).is_ok()
+    }
+
+    /// `entry` sent to journald by `way`, as the socket sends: what the
+    /// kernel said of it.
+    fn sent_by(&self, way: Way, entry: &Entry<'_>) -> Result<(), io::Error> {
+        let socket = match way {
+            Way::Main => &self.native,
+            Way::Record => &self.record,
+        };
+        socket
+            .as_ref()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotConnected))?
+            .send(&entry.native(&self.identifier))
+            .map(|_| ())
+    }
+
+    /// Sends `entry` to journald, one datagram, and says whether it went:
+    /// for a program that must know -- a crash handler whose report is its
+    /// last word, a harness that records a claim -- where [`Journal::record`]
+    /// says it wherever it can and returns nothing. A debug entry goes to
+    /// the record where the journal has one. Neither the line's share
+    /// ([`crate::limit`]) nor the stream: what did not go is the caller's
+    /// to say elsewhere.
+    ///
+    /// # Errors
+    ///
+    /// Where no journald's socket is connected (`NotConnected`), or the
+    /// kernel refused the datagram: journald not listening, its queue full
+    /// for a journal that does not wait, the entry larger than a datagram.
+    pub fn send(&self, entry: &Entry<'_>) -> Result<(), io::Error> {
+        let way = if entry.priority == crate::DEBUG && self.record.is_some() {
+            Way::Record
+        } else {
+            Way::Main
+        };
+        self.sent_by(way, entry)
+    }
+
+    /// How many entries were left out by `way` that journald did not take,
+    /// and not yet said.
+    #[cfg(test)]
+    fn behind(&self, way: Way) -> u64 {
+        self.behind[way as usize]
+    }
+}
+
+/// A way an entry goes to journald without waiting.
+#[derive(Debug, Clone, Copy)]
+enum Way {
+    /// The main journal's socket.
+    Main = 0,
+    /// The record's, or the main journal's where the record has none.
+    Record = 1,
 }
 
 impl Journal for System {
     fn record(&mut self, entry: &Entry<'_>) {
         self.record_at(entry, Instant::now());
+    }
+
+    fn detail(&self) -> Detail {
+        // The process's ends on its day, whenever it was made.
+        if self.of_the_process && self.detail == Detail::Debug {
+            detail::process()
+        } else {
+            self.detail
+        }
     }
 }
 
@@ -195,6 +477,12 @@ impl System {
     /// interval that is over, then the entry, if its line has not said its
     /// share. An audit record is said whole, and counts toward no share.
     fn record_at(&mut self, entry: &Entry<'_>, now: Instant) {
+        // The detail as it is now, the process's ended on its day: an
+        // entry at debug made without `debug` -- a connection's end, a
+        // library's message -- is held to the day as a debug line is.
+        if !Journal::detail(self).admits(entry.priority) {
+            return;
+        }
         if entry.audit {
             self.write(entry);
             return;
@@ -219,12 +507,12 @@ impl System {
             left_out.within.as_secs(),
             crate::limit::BURST,
         );
-        let count = left_out.count.to_string();
+        let count = [Field::new(LEFT_OUT, &left_out.count)];
         self.write(&Entry {
             priority: Priority::Warning,
             message: &text,
             identity: Some(&ENTRIES_LEFT_OUT),
-            fields: &[(LEFT_OUT, &count)],
+            fields: &count,
             place: left_out.line.place(),
             audit: false,
         });
@@ -245,6 +533,13 @@ fn native(named: Option<&str>, socket: &Path) -> Option<UnixDatagram> {
 fn connected(path: &Path) -> Result<UnixDatagram, io::Error> {
     let socket = UnixDatagram::unbound()?;
     socket.connect(path)?;
+    Ok(socket)
+}
+
+/// A datagram socket connected to `path` whose sends never wait.
+fn unwaiting(path: &Path) -> Result<UnixDatagram, io::Error> {
+    let socket = connected(path)?;
+    socket.set_nonblocking(true)?;
     Ok(socket)
 }
 
@@ -282,7 +577,13 @@ static PROCESS: OnceLock<Mutex<System>> = OnceLock::new();
 
 /// The process's journal, made at its first entry.
 fn process() -> &'static Mutex<System> {
-    PROCESS.get_or_init(|| Mutex::new(System::of_the_process()))
+    PROCESS.get_or_init(|| Mutex::new(System::of_the_process().announced(expires().as_deref())))
+}
+
+/// The day the process's raised detail ends, as the build wrote it beside
+/// systemd's signal.
+fn expires() -> Option<String> {
+    std::env::var(detail::EXPIRES).ok()
 }
 
 /// Makes the process's journal its standard error, as text, which journald
@@ -299,7 +600,14 @@ fn process() -> &'static Mutex<System> {
 /// 0256 as amended 2026-12-26).
 pub fn keep_the_stream() -> bool {
     PROCESS
-        .set(Mutex::new(System::over(None, program(), Box::new(Stream))))
+        .set(Mutex::new(System {
+            of_the_process: true,
+            ..System::over(None, program(), Box::new(Stream)).at(
+                detail::process(),
+                Path::new(RECORD),
+                Path::new(SOCKET),
+            )
+        }))
         .is_ok()
 }
 
@@ -326,6 +634,19 @@ impl Journal for Process {
     fn record(&mut self, entry: &Entry<'_>) {
         record(entry);
     }
+}
+
+/// Sends `entry` to journald by the process's journal, and says whether
+/// it went ([`System::send`]).
+///
+/// # Errors
+///
+/// As [`System::send`].
+pub fn send(entry: &Entry<'_>) -> Result<(), io::Error> {
+    process()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .send(entry)
 }
 
 /// Says `entry` in the process's journal.
@@ -370,6 +691,53 @@ pub fn failure(what: impl Display, error: &dyn std::error::Error) -> String {
     format!("{what}: {}", atomos_error::said(error))
 }
 
+/// Says `message` at debug in the process's journal, from the line that
+/// calls it, with the fields `fields` makes -- made only where the
+/// process's detail is debug: a debug line whose level is off makes
+/// nothing and says nothing (decision 0352).
+#[track_caller]
+pub fn debug(message: &'static str, fields: impl FnOnce() -> Vec<Field>) {
+    debug_at(detail::process(), &mut Process, message, fields);
+}
+
+/// Says `message` at debug in `journal`, which a program hands through its
+/// code, as [`debug`] does in the process's: where the journal's detail
+/// ([`Journal::detail`]) is debug.
+#[track_caller]
+pub fn debug_to(
+    journal: &mut (impl Journal + ?Sized),
+    message: &'static str,
+    fields: impl FnOnce() -> Vec<Field>,
+) {
+    debug_at(journal.detail(), journal, message, fields);
+}
+
+/// Says `message` at debug in `journal` where `detail` is debug, with the
+/// fields `fields` makes then. A debug line is the crate's own: its
+/// message is a constant and an instance of no catalogue's message, so
+/// that it is made here, never by a program's `Entry::unidentified`
+/// (decision 0352).
+#[track_caller]
+fn debug_at(
+    detail: Detail,
+    journal: &mut (impl Journal + ?Sized),
+    message: &'static str,
+    fields: impl FnOnce() -> Vec<Field>,
+) {
+    if !detail.admits(crate::DEBUG) {
+        return;
+    }
+    let fields = fields();
+    journal.record(&Entry {
+        priority: crate::DEBUG,
+        message,
+        identity: None,
+        fields: &fields,
+        place: Place::Source(Location::caller()),
+        audit: false,
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use std::io;
@@ -379,11 +747,13 @@ mod tests {
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::Instant;
 
-    use super::{Journal, System, native, stream_is_the_journal};
+    use super::{Journal, System, Way, debug_at, native, stream_is_the_journal};
     use crate::Priority;
-    use crate::entry::{Entry, LibraryPlace};
+    use crate::detail::{self, Detail};
+    use crate::entry::{Entry, FieldName, LibraryPlace};
+    use crate::field::Field;
     use crate::limit::{BURST, INTERVAL};
-    use crate::message::journal::ENTRIES_LEFT_OUT;
+    use crate::message::journal::{ENTRIES_LEFT_OUT, ENTRIES_NOT_WAITED_FOR};
 
     /// A socket in `directory` that takes datagrams, as journald's does.
     fn journald(directory: &tempfile::TempDir) -> (UnixDatagram, std::path::PathBuf) {
@@ -717,5 +1087,458 @@ mod tests {
         let mut stream = Vec::new();
         stream.record(&Entry::new(Priority::Warning, &ENTRIES_LEFT_OUT, "a\nb"));
         assert_eq!(stream, b"<4>[entries-left-out] a\n<4>b\n");
+    }
+
+    /// A socket in `directory` that takes datagrams and is read by nobody
+    /// until the test says, its queue filled first by senders of the
+    /// test's own: journald far behind. Senders are added until a new one
+    /// cannot send even one datagram, so that what is full is the queue
+    /// (`net.unix.max_dgram_qlen`, systemd's 512), not a sender's own
+    /// buffer, which a small datagram's sender fills first.
+    fn far_behind(directory: &tempfile::TempDir, name: &str) -> (UnixDatagram, std::path::PathBuf) {
+        let path = directory.path().join(name);
+        let socket = UnixDatagram::bind(&path)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        socket
+            .set_nonblocking(true)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut fillers = Vec::new();
+        loop {
+            let filler = super::unwaiting(&path)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            if filler.send(b"MESSAGE=filler\n").is_err() {
+                break;
+            }
+            while filler.send(b"MESSAGE=filler\n").is_ok() {}
+            fillers.push(filler);
+            assert!(fillers.len() < 10_000, "the queue never filled");
+        }
+        (socket, path)
+    }
+
+    /// Where the kernel says the thread `task` of this process sleeps: the
+    /// function its wait is in, `unix_wait_for_peer` for a sender held by a
+    /// full queue.
+    fn sleeping_in(task: &str) -> String {
+        std::fs::read_to_string(format!("/proc/self/task/{task}/wchan")).unwrap_or_default()
+    }
+
+    /// Every datagram `socket` holds that is no filler, as text.
+    fn received_beside_filler(socket: &UnixDatagram) -> Vec<String> {
+        received(socket)
+            .into_iter()
+            .filter(|datagram| datagram != "MESSAGE=filler\n")
+            .collect()
+    }
+
+    /// At debug detail, a debug entry goes to the record and every other
+    /// to the main journal (property over the priorities; oracle: what
+    /// each socket received); at normal detail a debug entry goes nowhere.
+    #[test]
+    fn a_debug_entry_goes_to_the_record_and_every_other_to_the_main_journal() {
+        let directory = temporary();
+        let (main, main_path) = journald(&directory);
+        let (record, record_path) = {
+            let path = directory.path().join("record");
+            let socket = UnixDatagram::bind(&path)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            socket
+                .set_nonblocking(true)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            (socket, path)
+        };
+        let mut journal = System::recording(&main_path, &record_path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for priority in Priority::ALL {
+            journal.record(&Entry::new(priority, &ENTRIES_LEFT_OUT, "said"));
+            let (to_main, to_record) = (received(&main), received(&record));
+            let level = format!("PRIORITY={}\n", priority.level());
+            if priority == crate::DEBUG {
+                assert!(to_main.is_empty(), "{to_main:?}");
+                assert_eq!(to_record.len(), 1);
+                assert!(to_record[0].contains(&level));
+            } else {
+                assert!(to_record.is_empty(), "{priority:?}: {to_record:?}");
+                assert_eq!(to_main.len(), 1, "{priority:?}");
+                assert!(to_main[0].contains(&level));
+            }
+        }
+        let mut normal = System::to(&main_path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        normal.record(&Entry::new(crate::DEBUG, &ENTRIES_LEFT_OUT, "not said"));
+        assert_eq!(received(&main), Vec::<String>::new());
+        assert_eq!(received(&record), Vec::<String>::new());
+    }
+
+    /// Verifies: decision 0352 (the review's finding 6). Technique:
+    /// equivalence-partitioning. Oracle: specification.
+    ///
+    /// A journal at debug says once, into the record, that the program
+    /// says its debug entries, by the catalogue's message, with the day
+    /// they end where one is named; one at normal says nothing of it; and a
+    /// journal of the process follows the process's detail, one a test made
+    /// its own.
+    #[test]
+    fn a_raised_journal_says_once_that_it_says_its_debug_entries() {
+        let directory = temporary();
+        let (main, main_path) = journald(&directory);
+        let (record, record_path) = {
+            let path = directory.path().join("record");
+            let socket = UnixDatagram::bind(&path)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            socket
+                .set_nonblocking(true)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            (socket, path)
+        };
+        for (expires, field) in [(Some("2027-01-31"), true), (None, false)] {
+            let journal = System::recording(&main_path, &record_path, "atomos-test")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                .announced(expires);
+            let said = received(&record);
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(
+                said[0].contains(&format!(
+                    "MESSAGE_ID={}\n",
+                    crate::message::journal::DETAIL_RAISED.id()
+                )),
+                "{said:?}"
+            );
+            assert!(said[0].contains("PRIORITY=7\n"), "{said:?}");
+            assert_eq!(
+                said[0].contains("ATOMOS_DIAGNOSTICS_EXPIRES=2027-01-31\n"),
+                field,
+                "{said:?}"
+            );
+            assert_eq!(journal.detail(), Detail::Debug);
+        }
+        let normal = System::to(&main_path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .announced(Some("2027-01-31"));
+        assert_eq!(received(&main), Vec::<String>::new());
+        assert_eq!(received(&record), Vec::<String>::new());
+        assert_eq!(normal.detail(), Detail::Normal);
+        let of_the_process = System {
+            detail: Detail::Debug,
+            of_the_process: true,
+            ..normal
+        };
+        assert_eq!(of_the_process.detail(), detail::process());
+    }
+
+    /// Verifies: the coordinator's ruling on coretech-r27's batch 3 (2).
+    /// Technique: equivalence-partitioning. Oracle: what the socket
+    /// received, and the kernel's refusal.
+    ///
+    /// A send that says whether the entry went: taken, received whole; no
+    /// journald listening any more, an error; no socket at all, an error;
+    /// and the process's journal answers as its socket does.
+    #[test]
+    fn a_send_says_whether_journald_took_the_entry() {
+        let directory = temporary();
+        let (main, main_path) = journald(&directory);
+        let journal = System::to(&main_path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        journal
+            .send(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "sent"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let said = received(&main);
+        assert_eq!(said.len(), 1);
+        assert!(said[0].ends_with("MESSAGE=sent\n"), "{said:?}");
+        drop(main);
+        assert!(
+            journal
+                .send(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "refused"))
+                .is_err()
+        );
+        let unconnected = System::over(None, "atomos-test".to_owned(), Box::new(Vec::new()));
+        assert_eq!(
+            unconnected
+                .send(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "nowhere"))
+                .map_err(|error| error.kind()),
+            Err(io::ErrorKind::NotConnected)
+        );
+        let connected = super::process()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .native
+            .is_some();
+        let sent = super::send(&Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "the test's"));
+        assert!(connected || sent.is_err(), "{sent:?}");
+        // A debug entry goes to the record, where the journal has one.
+        let (kept, apart) = (temporary(), temporary());
+        let (record, record_path) = journald(&kept);
+        let (other, other_path) = journald(&apart);
+        let recording = System::recording(&other_path, &record_path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        recording
+            .send(&Entry::new(crate::DEBUG, &ENTRIES_LEFT_OUT, "recorded"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(received(&other), Vec::<String>::new());
+        let said = received(&record);
+        assert!(
+            said.len() == 1 && said[0].ends_with("MESSAGE=recorded\n"),
+            "{said:?}"
+        );
+    }
+
+    /// The count of what the record left out waits for the main journal as
+    /// well: the record taking an entry again while the main journal is
+    /// far behind keeps the count, said once both take it.
+    #[test]
+    fn a_count_the_main_journal_cannot_take_is_kept_until_it_can() {
+        let directory = temporary();
+        let (main, main_path) = far_behind(&directory, "main");
+        let (record, record_path) = far_behind(&directory, "record");
+        let mut journal = System::recording(&main_path, &record_path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        journal.record(&Entry::new(crate::DEBUG, &ENTRIES_LEFT_OUT, "left out"));
+        assert_eq!(journal.behind(Way::Record), 1);
+        let _ = received(&record);
+        journal.record(&Entry::new(crate::DEBUG, &ENTRIES_LEFT_OUT, "taken"));
+        assert_eq!(journal.behind(Way::Record), 1, "the count was kept");
+        let _ = received(&main);
+        journal.record(&Entry::new(crate::DEBUG, &ENTRIES_LEFT_OUT, "taken too"));
+        assert_eq!(journal.behind(Way::Record), 0);
+        let counted = received_beside_filler(&main);
+        assert!(
+            counted.len() == 1 && counted[0].contains("ATOMOS_LEFT_OUT=1\n"),
+            "{counted:?}"
+        );
+    }
+
+    /// Where the record takes nothing -- a machine whose image raises no
+    /// detail, debugged for one run by `RestartMode=debug` -- a debug entry
+    /// goes to the main journal, without waiting.
+    #[test]
+    fn without_the_record_a_debug_entry_goes_to_the_main_journal() {
+        let directory = temporary();
+        let (main, main_path) = journald(&directory);
+        let mut journal =
+            System::recording(&main_path, &directory.path().join("none"), "atomos-test")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        journal.record(&Entry::new(
+            crate::DEBUG,
+            &ENTRIES_LEFT_OUT,
+            "to the main journal",
+        ));
+        let datagrams = received(&main);
+        assert_eq!(datagrams.len(), 1);
+        assert!(datagrams[0].ends_with("MESSAGE=to the main journal\n"));
+    }
+
+    /// A debug entry journald is too far behind to take is left out and
+    /// counted -- no warning for each -- and the count said to the main
+    /// journal once the record takes an entry again; an
+    /// entry at info waits for journald and is said. Boundary: the record's
+    /// queue full, then read empty. Oracle: what the sockets received.
+    #[test]
+    fn a_debug_entry_journald_cannot_take_is_counted_and_an_info_entry_waits() {
+        let directory = temporary();
+        let (main, main_path) = journald(&directory);
+        let (record, record_path) = far_behind(&directory, "record");
+        let mut journal = System::recording(&main_path, &record_path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // Until the journal's own socket is held back too, whichever of the
+        // queue and the sender's buffer is the bound.
+        let mut sent = 0;
+        while journal.behind(Way::Record) == 0 {
+            journal.record(&Entry::new(
+                crate::DEBUG,
+                &ENTRIES_LEFT_OUT,
+                "said or left out",
+            ));
+            sent += 1;
+            assert!(sent < 100_000, "journald's queue never filled");
+        }
+        journal.record(&Entry::new(crate::DEBUG, &ENTRIES_LEFT_OUT, "left out"));
+        journal.record(&Entry::new(crate::DEBUG, &ENTRIES_LEFT_OUT, "left out too"));
+        assert_eq!(journal.behind(Way::Record), 3);
+        assert_eq!(journal.behind(Way::Main), 0);
+        assert!(
+            received(&main).is_empty(),
+            "nothing went to the main journal"
+        );
+        let _ = received(&record);
+        journal.record(&Entry::new(crate::DEBUG, &ENTRIES_LEFT_OUT, "taken"));
+        // The count is the main journal's, a warning; the record has the
+        // entry alone.
+        let counted = received(&main);
+        assert_eq!(counted.len(), 1, "{counted:?}");
+        assert!(counted[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_NOT_WAITED_FOR.id())));
+        assert!(counted[0].contains("ATOMOS_LEFT_OUT=3\n"));
+        assert!(counted[0].contains("PRIORITY=4\n"));
+        let datagrams = received(&record);
+        assert_eq!(datagrams.len(), 1, "{datagrams:?}");
+        assert!(datagrams[0].ends_with("MESSAGE=taken\n"));
+        assert_eq!(journal.behind(Way::Record), 0);
+        // The main journal far behind: an info entry waits until journald
+        // reads, and is said, never counted.
+        let (slow, slow_path) = far_behind(&directory, "slow");
+        drop(main);
+        let mut waiting = System::recording(&slow_path, &record_path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let (told, task) = std::sync::mpsc::channel();
+        let sender = std::thread::spawn(move || {
+            let me = std::fs::read_link("/proc/thread-self")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let _ = told.send(
+                me.file_name()
+                    .map_or_else(String::new, |task| task.to_string_lossy().into_owned()),
+            );
+            waiting.record(&Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "waited for"));
+            waiting.behind(Way::Main)
+        });
+        let task = task
+            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
+            .unwrap_or_else(|error| panic!("the sender's thread: {}", atomos_error::said(&error)));
+        // Held by the full queue: asleep in the send, with nothing of it
+        // read -- a sender that did not wait would have ended.
+        let deadline = Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
+        while sleeping_in(&task) != "unix_wait_for_peer" {
+            assert!(
+                !sender.is_finished() && Instant::now() < deadline,
+                "the info entry was not held by the full queue: {}",
+                sleeping_in(&task)
+            );
+            std::thread::yield_now();
+        }
+        assert!(!sender.is_finished());
+        let mut said = Vec::new();
+        while !said
+            .iter()
+            .any(|datagram: &String| datagram.ends_with("MESSAGE=waited for\n"))
+        {
+            assert!(
+                atomos_testkit::peers::readable(&slow, atomos_testkit::timeout::Timeout::Answer),
+                "the waiting entry did not come"
+            );
+            said.extend(received_beside_filler(&slow));
+        }
+        let left_out = sender.join().unwrap_or_else(|_| panic!("the sender ended"));
+        assert_eq!(left_out, 0);
+    }
+
+    /// A thread's journal that never waits sends every priority without
+    /// waiting: at info and at error, where journald is behind, the entry
+    /// is counted, never said on the stream, and the count said after the
+    /// first entry that goes through again (oracle: the socket and the
+    /// stream).
+    #[test]
+    fn a_journal_that_never_waits_counts_an_entry_of_any_priority_journald_cannot_take() {
+        let directory = temporary();
+        let (main, main_path) = far_behind(&directory, "main");
+        let stream = Kept::default();
+        let mut journal = System::over(
+            Some(
+                super::connected(&main_path)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            ),
+            "atomos-test".to_owned(),
+            Box::new(stream.clone()),
+        );
+        journal.unwait();
+        assert!(!journal.waits);
+        let mut sent = 0;
+        while journal.behind(Way::Main) == 0 {
+            journal.record(&Entry::new(
+                Priority::Info,
+                &ENTRIES_LEFT_OUT,
+                "said or not waited for",
+            ));
+            sent += 1;
+            assert!(sent < 100_000, "journald's queue never filled");
+        }
+        journal.record(&Entry::new(Priority::Error, &ENTRIES_LEFT_OUT, "nor this"));
+        assert_eq!(journal.behind(Way::Main), 2);
+        assert_eq!(stream.text(), "");
+        let _ = received(&main);
+        journal.record(&Entry::new(Priority::Error, &ENTRIES_LEFT_OUT, "taken"));
+        let datagrams = received(&main);
+        assert_eq!(datagrams.len(), 2, "{datagrams:?}");
+        assert!(datagrams[0].ends_with("MESSAGE=taken\n"));
+        assert!(datagrams[1].contains("ATOMOS_LEFT_OUT=2\n"));
+        assert!(datagrams[1].contains("PRIORITY=4\n"));
+        assert_eq!(journal.behind(Way::Main), 0);
+        // Without journald, a journal that never waits writes its stream.
+        let stream = Kept::default();
+        let mut alone = System::over(None, "atomos-test".to_owned(), Box::new(stream.clone()));
+        alone.unwait();
+        alone.record(&Entry::new(
+            Priority::Info,
+            &ENTRIES_LEFT_OUT,
+            "on the stream",
+        ));
+        assert_eq!(stream.text(), "<6>[entries-left-out] on the stream\n");
+    }
+
+    /// The process's journal that never waits is the process's, its every
+    /// send unwaiting.
+    #[test]
+    fn the_unwaiting_journal_of_a_thread_never_waits() {
+        let journal = System::unwaiting();
+        assert!(!journal.waits);
+        assert_eq!(journal.identifier, System::of_the_process().identifier);
+    }
+
+    /// A journal of a detail of its own says a debug line where it is
+    /// debug and none where it is normal, whatever the process's; every
+    /// other priority at both (decision table: detail by priority).
+    #[test]
+    fn a_detailed_journal_says_debug_by_its_own_detail() {
+        for detail in [Detail::Normal, Detail::Debug] {
+            let mut journal = super::Detailed {
+                journal: Vec::new(),
+                detail,
+            };
+            assert_eq!(journal.detail(), detail);
+            super::debug_to(&mut journal, "a decision", Vec::new);
+            journal.record(&Entry::new(crate::DEBUG, &ENTRIES_LEFT_OUT, "by hand"));
+            journal.record(&Entry::new(
+                Priority::Info,
+                &ENTRIES_LEFT_OUT,
+                "what was done",
+            ));
+            let said = String::from_utf8_lossy(&journal.journal).into_owned();
+            match detail {
+                Detail::Debug => assert_eq!(
+                    said,
+                    "<7>a decision\n<7>[entries-left-out] by hand\n<6>[entries-left-out] what was done\n"
+                ),
+                Detail::Normal => assert_eq!(said, "<6>[entries-left-out] what was done\n"),
+            }
+        }
+    }
+
+    /// A debug line's fields are made only where the detail is debug: at
+    /// normal detail nothing is made and nothing said (a counter of the
+    /// fields' maker); at debug the entry is said with them.
+    #[test]
+    fn a_debug_line_makes_its_fields_only_where_its_level_is_on() {
+        const COUNT: FieldName = FieldName::new("ATOMOS_COUNT");
+        let mut made = 0;
+        let mut text = Vec::new();
+        debug_at(Detail::Normal, &mut text, "a decision", || {
+            made += 1;
+            vec![Field::new(COUNT, &1_u8)]
+        });
+        assert_eq!((made, text.as_slice()), (0, &b""[..]));
+        let kept = Kept::default();
+        let mut journal = kept.clone();
+        debug_at(Detail::Debug, &mut journal, "a decision", || {
+            made += 1;
+            vec![Field::new(COUNT, &1_u8)]
+        });
+        assert_eq!(made, 1);
+        assert_eq!(kept.text(), "<7>a decision\n");
+        // The process's own, at the detail the tests run at.
+        super::debug("a decision of the process", Vec::new);
+        super::debug_to(&mut text, "a decision handed", Vec::new);
+        let expected: &[u8] = if crate::detail::process() == Detail::Debug {
+            b"<7>a decision handed\n"
+        } else {
+            b""
+        };
+        assert_eq!(text, expected);
     }
 }
