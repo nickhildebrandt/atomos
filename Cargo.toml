@@ -21,6 +21,7 @@ members = [
     "crates/atomos-init",
     "crates/atomos-pools",
     "crates/atomos-pool-members",
+    "crates/atomos-disk-self-test",
     "crates/atomos-connection-table",
     "crates/atomos-trial-generator",
     "crates/atomos-testd",

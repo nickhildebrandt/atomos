@@ -288,6 +288,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-desktop.service` | the machine's | desktop | at every boot, `multi-user.target` | the machine's person is logged in on its first console as it starts |
 | `atomos-device-errors-data.service` | the machine's | storage | by its timer |  |
 | `atomos-device-errors-system.service` | the machine's | storage | by its timer |  |
+| `atomos-disk-self-test-extended.service` | the machine's | health | by its timer |  |
+| `atomos-disk-self-test-short.service` | the machine's | health | by its timer |  |
 | `atomos-drawing.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-dyndns.service` | the machine's | dyndns | at every boot, `multi-user.target` | the provider is told the machine's address as it changes, which nothing asks for |
 | `atomos-early-key.service` | the machine's | storage | when another unit or a program asks for it |  |

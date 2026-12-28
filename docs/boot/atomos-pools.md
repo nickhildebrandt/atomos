@@ -31,8 +31,10 @@ What atomos knows of a pool's members — their GPT type, their names, the
 list on the ESP and each partition's entry in its disk's table — is a crate
 of its own, `atomos-pool-members` (`crates/atomos-pool-members`), which
 holds nothing of the check. The build, the image's writer and the installer
-link it to mark and list a member, and the check reads the members by it, so
-that no crate links the program's library for what a member is
+link it to mark and list a member, and the check reads the members by it;
+the self-test of the disks, `atomos-disk-self-test`, links it for which
+disks atomos holds whole (`held`, roadmap M7.92) -- the reason the crate is
+one of its own: no crate links a program's library
 ([CONTRIBUTING §5d rule 4](../../CONTRIBUTING.md)).
 
 ## What it reads

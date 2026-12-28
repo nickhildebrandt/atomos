@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Which partitions are the members of a pool the machine creates at its first start (Q-370), as atomos marks and lists them: atomos's member type and a member's name in its GPT entry, the list on the ESP of each member's partition GUID and of what carries its disk, and each partition's entry as sysfs shows the disk and the disk holds its table -- what `atomos-pools` decides a pool by and every other crate that marks or finds a member reads, linked without the pools' check"
+description = "Which partitions are the members of a pool the machine creates at its first start (Q-370), as atomos marks and lists them: atomos's member type and a member's name in its GPT entry, the list on the ESP of each member's partition GUID and of what carries its disk, and each partition's entry as sysfs shows the disk and the disk holds its table -- what `atomos-pools` decides a pool by and every other crate that marks or finds a member reads, linked without the pools' check; and which disks atomos holds whole -- the one it started from and its pools' members', every partition on each one the installer recorded laying out -- found by their partitions' GUIDs (roadmap M7.92)"
 
 [package.metadata.atomos]
 domain = "machine"
@@ -15,11 +15,15 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
-# How large a disk's sectors are, as sysfs says it: the one reader of the
-# machine's hardware.
+# Each doubt of the disks held whole said with every cause under it, as
+# every program says one (§5d rule 39).
+atomos-error = { workspace = true }
+# How large a disk's sectors are and what carries it, as sysfs says them:
+# the one reader of the machine's hardware (decision 0099).
 atomos-hardware = { workspace = true }
-# A GPT's entries, read by PID 1's own reader, which finds the ESP with it,
-# and a GUID as the kernel writes it.
+# A GPT's entries, read by PID 1's own reader, which finds the ESP with it;
+# a GUID as the kernel writes it, and the variable systemd-stub names the
+# partition the machine started from by.
 atomos-init = { workspace = true }
 thiserror = { workspace = true }
 

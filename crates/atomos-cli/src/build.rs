@@ -1732,11 +1732,12 @@ mod tests {
             "{:?}",
             read.keys()
         );
-        // The time service, atomos Setup's install program, the power service
-        // and the health watch, which every machine's modules run (decision
-        // 0207, roadmap M8.29, roadmap M12.104, roadmap M7.16) -- what every
-        // image carries but the init, which the engine lays -- read for each;
-        // said apart from those a condition brings.
+        // The time service, atomos Setup's install program, the power service,
+        // the health watch and the self-test of the disks atomos holds whole,
+        // which every machine's modules run (decision 0207, roadmap M8.29,
+        // roadmap M12.104, roadmap M7.16, roadmap M7.92) -- what every image
+        // carries but the init, which the engine lays -- read for each; said
+        // apart from those a condition brings.
         for every in atomos_programs::every_image() {
             if every != &atomos_programs::INIT {
                 assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
@@ -1937,8 +1938,8 @@ mod tests {
              mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
-        // The time service's, Setup's and the power service's programs
-        // there, the pools' not.
+        // The programs every image carries there but the init, the pools'
+        // not.
         let at = tempfile::tempdir().expect("a directory of the test's own");
         let missing = atomos_testkit::programs::laid(
             &at.path().join("programs"),
@@ -1957,6 +1958,10 @@ mod tests {
                 ),
                 (
                     atomos_programs::NODE_HEALTH.name,
+                    std::path::Path::new("/bin/true"),
+                ),
+                (
+                    atomos_programs::DISK_SELF_TEST.name,
                     std::path::Path::new("/bin/true"),
                 ),
             ],

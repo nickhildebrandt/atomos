@@ -92,7 +92,7 @@ that exists only while it runs and is found by name meanwhile (Q-232).
 | `atomos-time-serve.socket`, `atomos-time-serve.service`; `/etc/atomos/credentials.d/atomos-time-serve` | On a machine that serves time to a network: the server, `atomos-time serve`, on sockets systemd binds at each served address -- NTP on 123, and NTS's key exchange on 4460 where the instance has a domain and the vault opens at boot -- open to the served networks alone, under an account of its own with no capability; and the keyring's table that issues it its certificate | [`time`](../modules/time.md#the-server) |
 | `/etc/udev/rules.d/70-atomos-ptp-kvm.rules` | On a virtual machine's image: the hypervisor's clock readable by the time service's group, which Debian leaves root's alone | [`time`](../modules/time.md) |
 | `/etc/systemd/system.conf.d/90-atomos-watchdog.conf` | systemd keeps the hardware watchdog, a minute, where the machine has one | [`health`](../modules/health.md) |
-| `/etc/smartd.conf`, `/etc/default/smartmontools` | What `smartd` watches and when each disk tests itself, and that it keeps waiting where there is no disk | [`health`](../modules/health.md) |
+| `/etc/smartd.conf`, `/etc/default/smartmontools` | What `smartd` watches -- every disk, read alone, none changed -- and that it keeps waiting where there is no disk | [`health`](../modules/health.md) |
 | `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
 | `/etc/systemd/system/user.slice.d/20-atomos-logins.conf`, `/etc/systemd/system/session-.scope.d/20-atomos-login.conf`, `/etc/systemd/system/user-.slice.d/20-atomos-account.conf` | Every login together holds a quarter of the memory, each a fifth and each account a quarter, none of it in swap (Q-229); with a desktop session, every login together three fifths and three twentieths more in swap, protected from the machine's background work (measurement 0193) | [`memory`](../modules/memory.md) |
 | With a seat session: `/etc/systemd/system/system.slice.d/20-atomos-services.conf`, `/etc/systemd/system/user-<id>.slice.d/30-atomos-seat-account.conf` for each account it runs its programs as -- a desktop session's people, a kiosk's `user` --, `user-<id>-session.slice.d/30-atomos-seat-account.conf` for each of a desktop session's people, and `20-atomos-survives.conf` over `systemd-logind.service`, `systemd-journald.service`, `NetworkManager.service`, `atomos-time.service` and `atomos-time-steer.service` | The services guaranteed 8 % of the memory, and each that must survive its measured working set; the seat session's account holding what every login together may (measurement 0193) | [`memory`](../modules/memory.md), [`desktop`](../modules/desktop.md), [`kiosk`](../modules/kiosk.md) |
@@ -122,6 +122,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `smartmontools.service` | enabled, under a hardening drop-in; skipped by its own condition on a virtual machine | [`health`](../modules/health.md) |
 | `atomos-node-health.service` | enabled: the temperatures, the fans and the memory controllers' error counters watched, each change said once, by `atomos-node-health`, a user of the moment granted nothing | [`health`](../modules/health.md) |
 | `atomos-power.socket`, `atomos-power.service` | enabled, on every machine whatever its image: the power service, `/usr/lib/atomos/atomos-power`, at boot and on its socket -- the power profiles, the low battery's hold of power-saver and the empty battery's power-off, each where the hardware has it; elsewhere it writes nothing and says `defaults` (Q-631) | [`sleep`](../modules/sleep.md) |
+| `atomos-disk-self-test-short.timer`, `atomos-disk-self-test-extended.timer` | enabled: the disks atomos holds whole alone given a short self-test every Sunday and an extended one every month; their services skipped by their condition on a virtual machine | [`health`](../modules/health.md) |
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | enabled, as Debian enables it: the root's own line in the preset | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | disabled by the preset: an image updates by being replaced | [`apt`](../modules/apt.md) |
@@ -171,6 +172,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the power service, which keeps the power profiles and powers the machine
   off on an empty battery, whatever the image ([sleep](../modules/sleep.md),
   [decision 0202](../decisions/0202-atomos-s-own-power-service.md)).
+- **`atomos-disk-self-test`**, as `/usr/lib/atomos/atomos-disk-self-test`,
+  on every machine: the self-test of the disks atomos holds whole alone, which
+  its two timers start ([health](../modules/health.md), roadmap M7.92).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).

@@ -13,6 +13,11 @@
 //! ([`members`]). The machine shows its disks where [`Places`] says, and each
 //! partition's entry is read off its disk's table ([`tables`]).
 //!
+//! Which disks atomos holds whole ([`held`], roadmap M7.92) is known by the
+//! same marks: the disk the machine started from and its pools' members'
+//! disks, where every partition is one the installer recorded laying out
+//! ([`laid`]) -- the disks atomos gives its self-tests, and no other.
+//!
 //! A member's name, read back as its pool and number, and the line the list
 //! names it by:
 //!
@@ -30,6 +35,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod held;
+pub mod laid;
 pub mod members;
 pub mod tables;
 
@@ -68,7 +75,10 @@ pub fn member_of(name: &str) -> Option<(&str, u32)> {
 }
 
 /// Where the machine shows its disks -- the kernel's block devices, and the
-/// devices' own files -- and where it keeps the list of its pools' members.
+/// devices' own files -- where it keeps the list of its pools' members and
+/// the record of the partitions atomos laid out, and the variable that
+/// names the partition it started from: in one place, which a test points
+/// at a directory of its own.
 #[derive(Debug, Clone)]
 pub struct Places {
     /// `/sys/class/block`.
@@ -77,6 +87,11 @@ pub struct Places {
     pub dev: PathBuf,
     /// [`members::FILE`].
     pub members: PathBuf,
+    /// [`laid::FILE`].
+    pub laid: PathBuf,
+    /// The variable that names the partition the machine started from,
+    /// [`atomos_init::esp::LOADER_DEVICE_PART_UUID`] under efivarfs.
+    pub started_from: PathBuf,
 }
 
 impl Places {
@@ -87,6 +102,9 @@ impl Places {
             block: PathBuf::from("/sys/class/block"),
             dev: PathBuf::from("/dev"),
             members: PathBuf::from(members::FILE),
+            laid: PathBuf::from(laid::FILE),
+            started_from: Path::new(atomos_init::esp::EFIVARS)
+                .join(atomos_init::esp::LOADER_DEVICE_PART_UUID),
         }
     }
 }

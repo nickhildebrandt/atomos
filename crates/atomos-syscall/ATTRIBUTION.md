@@ -215,6 +215,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/net/netlink/audit.rs` -- the kernel's audit status over `NETLINK_AUDIT`, as `AUDIT_GET` answers it (`linux/audit.h`); rustix has no audit
 - own -> `src/net/netdb.rs` -- rustix has no `getaddrinfo(3)`; written from its POSIX and glibc manual pages, for atomos-https's one lookup (decision 0405)
 - own -> `src/net/netlink/uevent.rs` -- the kernel's announcements of its devices, `NETLINK_KOBJECT_UEVENT`, as `lib/kobject_uevent.c` writes them
+- own -> `src/passthrough.rs` -- rustix passes no command to a disk; written from the kernel's UAPI headers `scsi/sg.h` and `linux/nvme_ioctl.h` (roadmap M7.92)
 - own -> `src/ppp.rs` -- rustix has no PPP (roadmap M21.7); written from the kernel's `if_ppp.h`
 - own -> `src/ptp.rs` -- a PTP clock's offset requests, which rustix has not
 - own -> `src/raw/bpf.rs` -- as `src/bpf.rs`
@@ -222,6 +223,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/raw/drm.rs` -- as `src/drm/mod.rs`
 - own -> `src/raw/evdev.rs` -- as `src/evdev.rs`
 - own -> `src/raw/landlock.rs` -- as `src/landlock.rs`
+- own -> `src/raw/passthrough.rs` -- as `src/passthrough.rs`
 - own -> `src/raw/ppp.rs` -- as `src/ppp.rs`
 - own -> `src/raw/ptp.rs` -- as `src/ptp.rs`
 - own -> `src/raw/seccomp.rs` -- rustix has no seccomp (decision 0139)
