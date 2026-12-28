@@ -129,6 +129,7 @@ error[choice-not-written]: ./intranet.atomos.yaml: `file_cache` is not written
 error[choice-not-written]: ./intranet.atomos.yaml: `updates.reachable_from` is not written
 ...
 error: refused: 7 refusals above, each of them to mend
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/choice-not-written.html
 ```
 
 Each refusal shows the line to write, after the line it names, and why

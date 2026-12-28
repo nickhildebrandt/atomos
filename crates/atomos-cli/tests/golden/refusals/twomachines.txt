@@ -18,3 +18,4 @@ error[value-refused]: locale: missing the codeset
    = found:    "C"
    = help: a codeset is required, and it must be UTF-8
 error: refused: 2 refusals above, each of them to mend
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html

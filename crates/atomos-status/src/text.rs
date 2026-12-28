@@ -225,7 +225,7 @@ fn what_to_do(item: &Item, id: &ItemId, tier: Tier, columns: usize) -> String {
         let pattern = item
             .judged()
             .entry()
-            .and_then(|entry| entry.check)
+            .and_then(atomos_catalogue::Entry::check)
             .map(|check| check.item);
         let command = match pattern {
             Some(pattern) if command.contains(pattern) => {

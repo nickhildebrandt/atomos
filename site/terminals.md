@@ -273,6 +273,7 @@ warning[instance-root-not-made]: every machine of the project is to trust the pr
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', which a build given them binds -- `--settings`, as `atomos install --settings` builds -- while the settings a medium carries for atomos Setup are not read for it until roadmap M8.2
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built; until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for no-vault-to-check-against, clients-isolated-on-a-wire, control-plane-at-the-switch, data-without-backup, unlock-key-without-escrow, instance-root-not-made, unbuilt-network-sockets, unbuilt-tpm-staging, unbuilt-journal-sealing
 ```
 
 ## A misspelled key refused
@@ -290,6 +291,7 @@ error[schema-mismatch]: unknown field `keybord`, expected one of description, va
   | ^^^^^^^
   = help: did you mean `keyboard`?
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/schema-mismatch.html
 ```
 
 ## A machine tested
@@ -408,4 +410,5 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │                        (examples/studio/atomos.project.yaml, line 148)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for no-vault-to-check-against, clients-isolated-on-a-wire, control-plane-at-the-switch, unlock-key-without-escrow, instance-root-not-made, zfs-device-open, unbuilt-network-sockets, unbuilt-tpm-staging, unbuilt-journal-sealing, backups-held-once, unbuilt-workloads
 ```

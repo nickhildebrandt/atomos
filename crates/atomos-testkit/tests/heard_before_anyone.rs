@@ -19,15 +19,14 @@ static SAID: atomos_catalogue::Entry = atomos_catalogue::Entry {
     subject: None,
     title: "The test of a statement reached before anyone listened said a line",
     impact: None,
-    check: None,
-    message_id: Some(atomos_catalogue::journal::MessageId::new(
-        0x3c81_5e07_a9d4_4b62_8f1e_d570_26b9_c43a,
-    )),
-    logged: Some(&atomos_catalogue::journal::Logged {
+    explanation: atomos_catalogue::Explanation::Logged(&atomos_catalogue::journal::Logged {
         explanation: "The line the test of a statement first reached before any capture says.",
         remedy: "Nothing.",
         finding: None,
     }),
+    message_id: Some(atomos_catalogue::journal::MessageId::new(
+        0x3c81_5e07_a9d4_4b62_8f1e_d570_26b9_c43a,
+    )),
 };
 
 /// Verifies: REQ-OBSERVE-380. Technique: scenario. Oracle: specification

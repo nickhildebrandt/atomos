@@ -1,0 +1,23 @@
+# codeset -- a project of the catalogue's example of `value-refused`
+# (atomos-config's warnings): its one machine's locale has no codeset, and
+# validating it is refused.
+
+name: codeset
+
+sites:
+  - name: office
+    timezone: UTC
+    people: 10
+
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: gw
+    instances: one
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first.
+organisation: Example Office
+title: A gateway whose locale names no character set
+language: en

@@ -253,7 +253,7 @@ mod tests {
         };
         let finding = Some(atomos_config::warnings::VAULT_NOT_OPENED.id);
         for message in [&KEYRING_VAULT_NOT_OPENED, &KEYRING_EARLY_KEY_NOT_OPENED] {
-            assert_eq!(message.logged.and_then(|logged| logged.finding), finding);
+            assert_eq!(message.logged().and_then(|logged| logged.finding), finding);
         }
     }
 

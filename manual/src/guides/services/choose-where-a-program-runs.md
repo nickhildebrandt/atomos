@@ -94,6 +94,7 @@ error[finding-not-acknowledged]: ./atomos.project.yaml: warning[unbuilt-workload
  --> the project's file, line 46, workloads
 ...
 error: refused: 1 refusal above
+...
 ```
 
 ## Near the hardware: a door's contact

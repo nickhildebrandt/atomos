@@ -1125,7 +1125,7 @@ mod tests {
         for (word, _) in words {
             assert!(
                 MAIN_LOOP_DID_NOT_ANSWER
-                    .logged
+                    .logged()
                     .is_some_and(|logged| logged.explanation.contains(word)),
                 "{word} is not in the catalogue's explanation"
             );
