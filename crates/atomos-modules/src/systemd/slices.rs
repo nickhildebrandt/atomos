@@ -4,13 +4,15 @@
 //! every unit: `base.slice`, whose floor of memory `atomos-init` lays over
 //! it at every start, and `workload.slice`, whose bounds of memory and of
 //! tasks `atomos-init` lays over it too; the base ahead of the workload on a
-//! busy processor. The drop-ins `atomos-init` lays are this module's text as
-//! well, which the image carries with their numbers left out: the machine's
-//! memory says them, and `atomos-init` fills them in
+//! busy processor, and the service manager's scope, `init.scope`, beside the
+//! base there, by a drop-in over it. The drop-ins `atomos-init` lays are
+//! this module's text as well, which the image carries with their numbers
+//! left out: the machine's memory says them, and `atomos-init` fills them in
 //! (`atomos_init::layers`), writing no unit's text of its own.
 
 use atomos_config::layers::{
-    BASE, BASE_CPU, BASE_MEMORY_TEXT, WORKLOAD, WORKLOAD_CPU, WORKLOAD_MEMORY_TEXT,
+    BASE, BASE_CPU, BASE_MEMORY_TEXT, MANAGER, MANAGER_CPU, WORKLOAD, WORKLOAD_CPU,
+    WORKLOAD_MEMORY_TEXT,
 };
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
@@ -49,6 +51,18 @@ fn workload() -> String {
     )
 }
 
+/// The service manager's drop-in: PID 1's share of a busy processor, the
+/// base's.
+fn manager() -> String {
+    format!(
+        "# Every unit's start goes through PID 1, and a fork bomb above leaves it\n\
+         # every orphan to reap: at systemd's default share, beside the\n\
+         # workload's, the base's starts waited for PID 1 (measurement 0491).\n\
+         [Scope]\n\
+         CPUWeight={MANAGER_CPU}\n"
+    )
+}
+
 /// The base's drop-in, its floor left for `atomos-init` to fill in.
 const BASE_MEMORY: Carried<'static> = Carried {
     path: BASE_MEMORY_TEXT,
@@ -79,27 +93,28 @@ const WORKLOAD_MEMORY: Carried<'static> = Carried {
     bounds: &["MemoryHigh", "MemoryMax", "MemorySwapMax", "TasksMax"],
 };
 
-/// Where each of the two slices is written, and the text of each one's
-/// drop-in.
+/// Where each of the two slices is written, the service manager's drop-in,
+/// and the text of each slice's drop-in.
 #[must_use]
-pub fn paths() -> [String; 4] {
+pub fn paths() -> [String; 5] {
     let [base, workload] = [BASE, WORKLOAD].map(|slice| format!("{DIRECTORY}/{slice}"));
     [
         base,
         workload,
+        format!("{DIRECTORY}/{MANAGER}.d/50-atomos-cpu.conf"),
         BASE_MEMORY_TEXT.to_owned(),
         WORKLOAD_MEMORY_TEXT.to_owned(),
     ]
 }
 
-/// Write the two slices into `rootfs`, and the text of the drop-ins
-/// `atomos-init` lays over them.
+/// Write the two slices into `rootfs`, the service manager's drop-in, and
+/// the text of the drop-ins `atomos-init` lays over the slices.
 ///
 /// # Errors
 ///
-/// Where either could not be written.
+/// Where any could not be written.
 pub fn install(rootfs: &mut Rootfs) -> Result<(), Error> {
-    let [base_path, workload_path, ..] = paths();
+    let [base_path, workload_path, manager_path, ..] = paths();
     for (path, contents, because) in [
         (
             base_path,
@@ -110,6 +125,11 @@ pub fn install(rootfs: &mut Rootfs) -> Result<(), Error> {
             workload_path,
             workload(),
             "the workload's slice, bounded (0152)",
+        ),
+        (
+            manager_path,
+            manager(),
+            "the service manager's share of a busy processor, the base's (0152)",
         ),
     ] {
         super::write_unit(
@@ -128,7 +148,10 @@ pub fn install(rootfs: &mut Rootfs) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BASE_CPU, BASE_MEMORY, WORKLOAD_CPU, WORKLOAD_MEMORY, base, workload};
+    use super::{
+        BASE_CPU, BASE_MEMORY, MANAGER_CPU, WORKLOAD_CPU, WORKLOAD_MEMORY, base, manager, paths,
+        workload,
+    };
 
     #[test]
     fn the_base_is_ahead_on_the_processors_and_neither_slice_holds_a_number_of_tasks() {
@@ -140,6 +163,17 @@ mod tests {
                 "{slice}"
             );
         }
+    }
+
+    /// Verifies: REQ-BOOT-227. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_service_manager_stands_beside_the_base_on_the_processors() {
+        // PID 1's scope, by a drop-in over the scope systemd makes: its
+        // weight the base's, ten times the workload's.
+        assert_eq!(MANAGER_CPU, BASE_CPU);
+        assert!(manager().ends_with(&format!("\n[Scope]\nCPUWeight={BASE_CPU}\n")));
+        let [_, _, laid, ..] = paths();
+        assert_eq!(laid, "/etc/systemd/system/init.scope.d/50-atomos-cpu.conf");
     }
 
     #[test]

@@ -458,6 +458,37 @@ pub const WORLD: &str = "/usr/lib/atomos/world";
 /// placed with. Laid in the test's layer alone, never in what ships.
 pub const FIXTURES: &str = "/usr/lib/atomos/fixtures";
 
+/// The drop-in of journald's by which a test image forwards the journal to
+/// its console (Q-184): its path and its text. A file of journald's, not the
+/// kernel's `systemd.journald.forward_to_console`, which overrides every
+/// file of journald's and so could not be taken away for the attack round
+/// ([`ROUND_OFF_THE_CONSOLE`]). Laid in the test's layer alone.
+pub const JOURNAL_ON_THE_CONSOLE: (&str, &str) = (
+    "/etc/systemd/journald.conf.d/50-atomos-test-console.conf",
+    "# The test image's: the journal on the console, where a harness that\n\
+     # cannot log in reads why a service failed (Q-184). The test daemon\n\
+     # takes it away for the attack round.\n\
+     [Journal]\n\
+     ForwardToConsole=yes\n",
+);
+
+/// The drop-in by which the test daemon takes the journal off the console
+/// for the attack round, read after [`JOURNAL_ON_THE_CONSOLE`] and before
+/// a breaker's (`zz-atomos-broken.conf`), in `/run`, which a start empties:
+/// its path and its text. No installed machine forwards the journal to a
+/// console; a test image's journald, starved beside a fork bomb while it
+/// writes to the serial line, held the console's lock, and PID 1's own
+/// writes there with it, until no start of the base's began (measurement
+/// 0491). The daemon's own lines reach the console all the same: its unit
+/// forwards its own stream (`StandardOutput=journal+console`).
+pub const ROUND_OFF_THE_CONSOLE: (&str, &str) = (
+    "/run/systemd/journald.conf.d/60-atomos-attack-round.conf",
+    "# The test daemon's, for the attack round alone: the journal off the\n\
+     # console, as no installed machine forwards it (measurement 0491).\n\
+     [Journal]\n\
+     ForwardToConsole=no\n",
+);
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
