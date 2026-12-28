@@ -14,7 +14,7 @@ digraph "What a project writes of its workloads, what atomos derives and where i
         label="Written in atomos.project.yaml\nstate written, wiring derived";
         class="accent";
 
-        workload [label="A workload\nimage by digest, copies, memory, program"];
+        workload [label="A workload\nimage by digest, fewest and most copies,\nmemory, program"];
         entries [label="Its entries, each on its own lines\ndatabase cluster, store, bucket, volume", class="store"];
         plane [label="The plane's line\nplane: <machine>"];
     }
@@ -25,7 +25,7 @@ digraph "What a project writes of its workloads, what atomos derives and where i
         label="Derived by atomos, printed by validate\nwith the line it follows from";
         class="atomos";
 
-        objects [label="Its objects\na namespace of its own, a Deployment"];
+        objects [label="Its objects\na namespace of its own, a Deployment,\nan autoscaler"];
         additions [label="What later rows add\nconfinement, projection, ingress,\nidentity, network policies", class="planned"];
         provided [label="Each entry's objects\nfrom its provider", class="planned"];
         kept [label="The entries a version keeps\n/etc/atomos/entries"];

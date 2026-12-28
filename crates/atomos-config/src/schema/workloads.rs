@@ -7,7 +7,8 @@
 //! workloads:
 //!   - name: shop
 //!     image: registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011
-//!     replicas: 2
+//!     minimum_replicas: 2
+//!     maximum_replicas: 8
 //!     memory: 1GiB
 //!     database: shop
 //!     migrations: { command: [/rails/bin/rails, db:migrate] }
@@ -24,9 +25,10 @@
 //!
 //! A workload refers to what holds its data by the entry's bare name, and a
 //! reference creates nothing: the entry stands at the project's top, so
-//! that a workload taken out takes no data with it (§4.1). How many copies
-//! run is a choice, but where it mounts a volume: then it runs once, where
-//! the volume is ([`crate::workload::placement`]).
+//! that a workload taken out takes no data with it (§4.1). The fewest and
+//! the most copies that run are choices, between which atomos follows the
+//! workload's load (decision 0431) -- but where it mounts a volume: then it
+//! runs once, where the volume is ([`crate::workload::placement`]).
 //!
 //! One type for every workload, whoever declares it: the project file is
 //! read into it, and a module of atomos constructs it in code; both pass the
@@ -58,10 +60,16 @@ pub struct Workload {
     /// The program it runs, where not the image's own entry point.
     #[serde(default)]
     pub command: Option<Spanned<Program>>,
-    /// How many copies run: a choice where it mounts no volume, a
-    /// consequence (one) where it does.
+    /// The fewest copies that run, however idle it is: a choice where it
+    /// mounts no volume, a consequence (one) where it does.
     #[serde(default)]
-    pub replicas: Option<Spanned<u32>>,
+    pub minimum_replicas: Option<Spanned<u32>>,
+    /// The most copies that run, however busy it is: a choice where it
+    /// mounts no volume, a consequence (one) where it does. Between the
+    /// two, its processor and memory use decide (decision 0431); equal to
+    /// the fewest, it runs that many always.
+    #[serde(default)]
+    pub maximum_replicas: Option<Spanned<u32>>,
     /// The memory granted one copy, its request and its limit: a choice.
     #[serde(default)]
     pub memory: Option<Spanned<Size>>,
@@ -272,7 +280,8 @@ fn refused(
 }
 
 /// Each workload on its own terms: its name, its image pinned by its
-/// digest, a count of one at least, one source of its migrations, each
+/// digest, counts of one at least and the most no fewer than the fewest,
+/// one source of its migrations, each
 /// path absolute and each name it refers to once.
 ///
 /// # Errors
@@ -288,19 +297,25 @@ pub(crate) fn validate(path: &str, workloads: &[Workload]) -> Result<(), Error> 
             "is the workload's identity and the name it is reached at, <name>.<domain>",
         )?;
         pinned(path, &workload.image)?;
-        if let Some(replicas) = &workload.replicas
-            && replicas.value == 0
-        {
-            return Err(refused(
-                path,
-                at(replicas),
-                "workloads.replicas",
-                ("a workload that never runs", "a count of one at least"),
-                "0".to_owned(),
-                "write how many copies run; a workload that is not to run is taken out, and \
-                 its data stays with its entries",
-            ));
+        for (field, written) in [
+            ("workloads.minimum_replicas", &workload.minimum_replicas),
+            ("workloads.maximum_replicas", &workload.maximum_replicas),
+        ] {
+            if let Some(replicas) = written
+                && replicas.value == 0
+            {
+                return Err(refused(
+                    path,
+                    at(replicas),
+                    field,
+                    ("a workload that never runs", "a count of one at least"),
+                    "0".to_owned(),
+                    "write how many copies run; a workload that is not to run is taken out, \
+                     and its data stays with its entries",
+                ));
+            }
         }
+        within_the_most(path, workload)?;
         if let Some(migrations) = &workload.migrations {
             validate_migrations(path, migrations)?;
         }
@@ -353,6 +368,43 @@ pub(crate) fn validate(path: &str, workloads: &[Workload]) -> Result<(), Error> 
         }
     }
     Ok(())
+}
+
+/// A written `maximum_replicas` at least the written `minimum_replicas`:
+/// the most copies are never fewer than the fewest. Equal holds -- the
+/// workload then runs that many always (decision 0431).
+fn within_the_most(path: &str, workload: &Workload) -> Result<(), Error> {
+    let (Some(minimum), Some(maximum)) = (&workload.minimum_replicas, &workload.maximum_replicas)
+    else {
+        return Ok(());
+    };
+    if minimum.value <= maximum.value {
+        return Ok(());
+    }
+    Err(crate::error::Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?} is to run {} copies at the fewest and {} at the most",
+            workload.name.value, minimum.value, maximum.value
+        ),
+        primary: crate::error::Anchor {
+            file: None,
+            location: at(maximum),
+            field: "workloads.maximum_replicas".to_owned(),
+            note: "the most copies that run, however busy it is".to_owned(),
+        },
+        related: vec![crate::error::Anchor {
+            file: None,
+            location: at(minimum),
+            field: "workloads.minimum_replicas".to_owned(),
+            note: "the fewest copies that run, however idle it is".to_owned(),
+        }],
+        remedy: "write a `maximum_replicas` of at least the `minimum_replicas`: equal, it runs \
+                 that many always; above, atomos adds copies under load up to it and gives them \
+                 back (decision 0431)"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// A written `recovery_time` within the written `tolerable_downtime`: the
