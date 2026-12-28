@@ -101,10 +101,12 @@ allow-wildcard-paths = true
 # rule 17): each crate no crate may depend on, or only the crates named as its
 # wrappers, with why -- the crates a decision took out, the one secret
 # type's, the terminal libraries, the command line's error type, the
-# executors beside GLib's main loop and the scanner of the Wayland
-# protocols -- and the format table's (ci/formats.tsv, CONTRIBUTING.md §4,
-# C-FORMATS-1): each library of a data format refused to every crate but
-# the format's owner. The list below is generated from both.
+# executors beside GLib's main loop, the scanner of the Wayland protocols,
+# and the drawing and Wayland crates that leave and the reader of OpenType
+# beneath atomos-font, which no new user may take -- and the format table's
+# (ci/formats.tsv, CONTRIBUTING.md §4, C-FORMATS-1): each library of a data
+# format refused to every crate but the format's owner. The list below is
+# generated from both.
 # BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines
 deny = [
     # No Git library in atomos's own code (C-DEPS-2, class S; Q-491 of
@@ -272,6 +274,45 @@ deny = [
     # alone.
     { crate = "pq-sys", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding (D-20261227-1953-5, decision 0230 as amended 2026-12-23)" },
     { crate = "pq-src", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding built from libpq's sources (D-20261227-1953-5, decision 0230 as amended 2026-12-23)" },
+    # The drawing and Wayland crates that leave, and the reader of OpenType
+    # under atomos-font (the owner's D-20261226-2249, ct-1 (a): anything newly
+    # doubled is refused at once; D-20261226-2153: every core technology once):
+    # each is refused to every crate but those that depend on it on the line's
+    # tip of 2026-12-30 (784b39f70f5), so that no new user is written beside the
+    # one technology; from then on a row only shrinks.
+    # vello_cpu and kurbo leave with drawing on the processor
+    # (D-20261227-2012-2): 01-geometryadopt (roadmap M22.708) deletes vello_cpu
+    # with vello_common and peniko, which only it brings, and moves kurbo's
+    # user onto atomos-geometry. wayland-client leaves for atomos's own core
+    # client (roadmap M22.132): 00-coreclient drops it from every manifest;
+    # four of its users are debts to 2027-02-15 (the coordinator's ruling of
+    # 2026-12-28), four its tests. skrifa stays (D-20261227-1953), read for
+    # atomos by atomos-font alone, and by atomos-pdf-font for PDF's own
+    # programs (decision 0254 section 5). Each row names its users as the
+    # resolved graphs of the workspace and the fuzz targets have them (and
+    # read-fonts harfrust beside them), which glifo, in the locks as an option
+    # of vello_cpu's no crate turns on, is not; a crate that took glifo would
+    # meet the rows of vello_common, peniko and skrifa. 02-onetechnology3 takes
+    # a row out where its table of technologies refuses the same.
+    { crate = "vello_cpu", wrappers = ["atomos-paint"], reason = "drawing on the processor, which leaves: all desktop and PDF drawing is the graphics card's (D-20261227-2012-2); atomos-paint's raster alone, until 01-geometryadopt deletes it (M22.708)" },
+    { crate = "vello_common", wrappers = ["vello_cpu"], reason = "vello_cpu's common parts, which leave with it (D-20261227-2012-2): vello_cpu's alone, until 01-geometryadopt removes them (M22.708)" },
+    { crate = "peniko", wrappers = ["vello_common"], reason = "vello_cpu's colours and brushes, which leave with it (D-20261227-2012-2): vello_common's alone, until 01-geometryadopt removes them (M22.708)" },
+    { crate = "kurbo", wrappers = ["atomos-pdf-font", "peniko"], reason = "curves, paths and strokes, which leave for atomos-geometry (D-20261227-2012-2): atomos-pdf-font's and peniko's alone, until 01-geometryadopt moves the one and removes the other (M22.708)" },
+    # atomos-paint hands kurbo on: `atomos_paint::kurbo` is the geometry of its
+    # display list, re-exported so that a producer builds its items with the
+    # types paint draws. A crate on atomos-paint is thereby a new user of
+    # kurbo beside the one technology, which the kurbo row cannot see; the fuzz
+    # targets and atomos-pdf-interpret build its lists today. 01-geometryadopt
+    # (roadmap M22.708) removes the row, when atomos-paint's geometry is
+    # atomos-geometry's.
+    { crate = "atomos-paint", wrappers = ["atomos-fuzz", "atomos-pdf-interpret"], reason = "the display list whose geometry is kurbo's, re-exported to its producers (D-20261227-2012-2): the fuzz targets' and atomos-pdf-interpret's, until 01-geometryadopt moves it onto atomos-geometry (M22.708)" },
+    { crate = "skrifa", wrappers = ["atomos-font", "atomos-pdf-font"], reason = "the reader of OpenType, which atomos-font alone reads fonts through (D-20261226-2153; kept by D-20261227-1953): atomos-font's, and atomos-pdf-font's for PDF's own programs (decision 0254 section 5)" },
+    # read-fonts, the tables beneath skrifa: skrifa's, and harfrust's, the
+    # shaper the owner keeps beside it (D-20261227-1953), which reads them
+    # directly where a line brings it; no other crate reads OpenType's tables
+    # beside atomos-font. 02-onetechnology3's row of fonts takes this row in.
+    { crate = "read-fonts", wrappers = ["harfrust", "skrifa"], reason = "OpenType's tables, read for atomos through skrifa under atomos-font (D-20261226-2153; kept by D-20261227-1953): skrifa's, and harfrust's, the shaper kept beside it, until 02-onetechnology3's row of fonts holds them" },
+    { crate = "wayland-client", wrappers = ["atomos-clipboard-history", "atomos-compositor", "atomos-desktop-testkit", "atomos-notifications", "atomos-settingsd", "atomos-shell", "atomos-wayland", "atomos-wayland-protocols"], reason = "the Wayland client that atomos's own core client replaces (M22.132; D-20261226-2153): the tests of atomos-compositor, atomos-desktop-testkit, atomos-notifications and atomos-wayland, and four debts to 2027-02-15 (the coordinator's ruling of 2026-12-28; D-20261226-2249), until 00-coreclient drops it from every manifest" },
     # One owner per data format (CONTRIBUTING.md §4, C-FORMATS-1):
     # each library of ci/formats.tsv is refused to every crate but
     # its format's owner, the crates the row names and the debts of
