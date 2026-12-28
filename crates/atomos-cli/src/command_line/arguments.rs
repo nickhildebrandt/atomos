@@ -953,8 +953,8 @@ pub struct DeviceArguments {
     #[arg(short, long, value_name = "PATH")]
     pub project: Option<PathBuf>,
 
-    /// Whether the act is rehearsed: made, signed and judged by the
-    /// register's rule, and nothing written.
+    /// Whether the act is rehearsed: made and judged by the register's rule
+    /// as your key would sign it, and nothing asked, signed or written.
     #[command(flatten)]
     pub rehearsal: Rehearsal,
 
