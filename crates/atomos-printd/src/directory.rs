@@ -261,9 +261,8 @@ pub fn is_name(name: &str) -> bool {
 mod tests {
     use std::fmt::Write as _;
 
-    use proptest::prelude::*;
-
     use atomos_printd_interface::{DIRECTORY, MOST_PRINTERS};
+    use proptest::prelude::*;
 
     use super::{
         LONGEST_NAME, MOST_RIGHTS, Malformed, PRINTERS, Printers, RIGHTS, Rights, Transport,

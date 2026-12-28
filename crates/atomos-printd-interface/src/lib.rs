@@ -22,6 +22,8 @@
 //! assert!(SOCKET.starts_with("/run/atomos-printd/"));
 //! ```
 
+#![forbid(unsafe_code)]
+
 /// The directory the printers and the print rights lie in: root's,
 /// read-only to the service's unit (its `ConfigurationDirectory=`), never
 /// the service's own.
