@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The base's GNU part: Linux's headers, GNU binutils, GCC and the GNU C
-//! library, built from their releases in the Debian build environment, as
-//! the root every other recipe of the line is compiled against (decision
-//! 0300; roadmap M24.5; the owner, D-20261224-0205).
+//! The base's toolchain: Linux's headers, GNU binutils, GCC and the GNU C
+//! library, built from their releases in the Debian build environment, and
+//! the runtime of the LLVM release the line pins -- compiler-rt, libunwind
+//! as `libgcc_s.so.1`, libc++ -- as the root every other recipe of the line
+//! is compiled against (decision 0300; roadmap M24.5; the owner,
+//! D-20261224-0205, D-20261227-0946).
 //!
 //! The toolchain is a recipe of its own kind: the line's
 //! (`atomos-base-line`'s `data/toolchain.yaml`) names
@@ -35,9 +37,22 @@
 //! 3. **The destination** ([`Place::Destination`], under
 //!    [`super::plan::DESTINATION`]): the headers, the C library built again
 //!    by the whole GCC, as glibc's own tooling builds the C library it tests,
-//!    with its suite run, and GCC's runtime libraries -- what the line ships
-//!    and every later recipe is compiled against (`--sysroot`). No image
-//!    carries a compiler: GCC's programs stay tools.
+//!    and the runtime every program links -- what the line ships and every
+//!    later recipe is compiled against (`--sysroot`). No image carries a
+//!    compiler: GCC's programs stay tools.
+//!
+//! The runtime is the LLVM release's own, built from its source by the
+//! official Clang in `CMake` passes into the destination, each compiled for
+//! [`TARGET`] against the root alone and linked by the root's link line
+//! ([`Toolchain::link`]): LLD, and compiler-rt from the resource directory
+//! the root itself holds ([`RESOURCES`]) -- never the official archive's,
+//! which the target's name keeps out of the compiler's search, and no file
+//! of any GCC. Its first pass builds compiler-rt's builtins and start files
+//! before anything can be linked ([`Pass::links`]); the next build
+//! `libgcc_s.so.1` (llvm-libgcc) and the C++ library on them; the last
+//! builds nothing and lays the compiler's own headers beside the runtime,
+//! from the release's top ([`Pass::directory`], [`Pass::components`]), so
+//! that a compile and a link against the root go in one command.
 //!
 //! The build machine is named [`BUILD`], never by the host's own name. The
 //! tools run on it and make code for [`TARGET`]; everything for the sysroot
@@ -63,9 +78,10 @@ use serde::Deserialize;
 
 use super::key::{self, Digest};
 use super::outputs::Outputs;
-use super::plan::{self, Machines, Placement, Plan, Step};
+use super::plan::{self, Machines, Placement, Plan, Root, Step};
+use super::profile::{Changes, Language, Phase};
 use super::source::Source;
-use super::system::{Build, Switch, Targets, Unbuildable, Written};
+use super::system::{Build, ReleasePath, Switch, Targets, Unbuildable, Written};
 use super::value::{Citations, Name, Version, Word};
 use super::{Line, Recipe, Refused};
 
@@ -88,6 +104,27 @@ pub const SYSROOT: &str = "/sysroot";
 /// Where the official LLVM release is laid in every pass.
 pub const LLVM: &str = "/opt/llvm";
 
+/// Where in the root its compiler's runtime lies -- compiler-rt's builtins
+/// and start files, which every link against the root takes
+/// (`--rtlib=compiler-rt`) -- as the resource directory of a Clang of the
+/// line's release laid in the root's prefix would be: `lib/clang/` and its
+/// major version, below `/usr`. The first runtime pass installs there
+/// (compiler-rt's `COMPILER_RT_INSTALL_PATH`).
+pub const RESOURCES: &str = "/usr/lib/clang";
+
+/// The unwinder every link against the root takes: `libgcc_s.so.1`, which
+/// the root's runtime gives (llvm-libgcc), as GCC's driver links it.
+pub const UNWINDER: &str = "--unwindlib=libgcc";
+
+/// The C++ library every C++ program built against the root takes: the
+/// root's libc++, compiled against and linked.
+pub const CXX: &str = "-stdlib=libc++";
+
+/// Where a C++ compile against the root finds libc++'s headers: named, as
+/// the official archive's own, which its Clang would search first, are
+/// not the root's.
+pub const CXX_HEADERS: &str = "-stdlib++-isystem";
+
 /// The programs every pass runs: the tools first, then LLVM's, then the
 /// environment's.
 pub const PATH: &str = "/tools/bin:/opt/llvm/bin:/usr/bin";
@@ -100,14 +137,12 @@ pub const SYSROOT_LINKS: [(&str, &str); 2] =
     [("/sysroot/lib", "usr/lib"), ("/sysroot/lib64", "usr/lib")];
 
 /// The destination's links, laid before its passes: the merged layout, and
-/// the line's one library directory where a release names one its build
-/// files give no switch for. GCC puts its runtime libraries in
-/// `$libdir/../lib64`, x86-64's multilib directory, even without multilib
-/// (`gcc/config/i386/t-linux64:36`, `libstdc++-v3/acinclude.m4:810-813`),
-/// and its top-level Makefile hands no variable of make's command line on
-/// (`Makefile.in:70190`); glibc puts `ldconfig` in `/sbin` whatever its
-/// switches say (`sysdeps/gnu/configure.ac:24`). Through the links they lie
-/// in `/usr/lib` and `/usr/sbin`, and the line's image lays the same links.
+/// the line's one library directory where a tool names x86-64's multilib
+/// directory: Clang's driver looks for the C library's start files in
+/// `lib/../lib64` and `usr/lib/../lib64` (the runtime's link maps), and
+/// glibc puts `ldconfig` in `/sbin` whatever its switches say
+/// (`sysdeps/gnu/configure.ac:24`). Through the links they lie in
+/// `/usr/lib` and `/usr/sbin`, and the line's image lays the same links.
 pub const DESTINATION_LINKS: [(&str, &str); 4] = [
     ("/destination/lib", "usr/lib"),
     ("/destination/lib64", "usr/lib"),
@@ -117,13 +152,33 @@ pub const DESTINATION_LINKS: [(&str, &str); 4] = [
 
 /// The proof that the destination is a root a program is built against and
 /// runs in: a C and a C++ program, each built by the official Clang against
-/// the destination alone and run under the destination's loader.
-const PROBES: [(&str, &str, &str); 2] = [
-    ("probe.c", "clang", include_str!("../data/probe/probe.c")),
+/// the destination alone and run under the destination's loader -- the C
+/// one cancels a thread and walks its stack back, which glibc does through
+/// `libgcc_s.so.1`, the C++ one throws through libc++ and that unwinder,
+/// leaves a thread by `pthread_exit`, cancels one that sleeps, and finds
+/// the unwinder one object under both its names -- and their breakers, a
+/// C program that runs both again without `libgcc_s.so.1` and without the
+/// unwinder, and holds each to failing as it should. Each with its
+/// compiler, and whether it is the breakers', which run last and are handed
+/// the root's libraries, its loader and the two probes.
+const PROBES: [(&str, &str, &str, bool); 3] = [
+    (
+        "probe.c",
+        "clang",
+        include_str!("../data/probe/probe.c"),
+        false,
+    ),
     (
         "probe.cpp",
         "clang++",
         include_str!("../data/probe/probe.cpp"),
+        false,
+    ),
+    (
+        "breaker.c",
+        "clang",
+        include_str!("../data/probe/breaker.c"),
+        true,
     ),
 ];
 
@@ -189,7 +244,8 @@ pub struct Requirement {
     pub verified_in: Citations,
 }
 
-/// The compiler that builds the tools: a release fetched finished.
+/// The compiler that builds the tools and the root's runtime: a release
+/// fetched finished.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Compiler {
@@ -197,6 +253,10 @@ pub struct Compiler {
     pub name: Name,
     /// Its release.
     pub version: Version,
+    /// What its compiler and its linker write into the `.comment` section
+    /// of every file they make, which the leak check takes as the line's
+    /// own (`atomos_engine::contamination`).
+    pub comments: Vec<String>,
     /// Its archive, pinned and authenticated, unpacked into [`LLVM`].
     pub source: Source,
 }
@@ -237,10 +297,48 @@ pub struct Pass {
     /// The targets it installs by, where they are not `install`.
     #[serde(default)]
     pub install: Option<Targets>,
+    /// Whether a program can be linked against the root when a `CMake` pass
+    /// is configured: not before the root's start files are built, which
+    /// the first pass of the runtime builds itself; its configuration's
+    /// checks then compile and never link.
+    #[serde(default = "own")]
+    pub links: bool,
+    /// The release's directory a `CMake` pass is configured from, where it
+    /// is not its recipe's: the LLVM project's top for the compiler's own
+    /// headers, its runtimes' for the runtime.
+    #[serde(default)]
+    pub directory: Option<ReleasePath>,
+    /// The install components of a `CMake` pass that builds nothing: its
+    /// configuration's install rules lay their files from the release, one
+    /// component at a time, and nothing is compiled -- the compiler's own
+    /// headers, which its release installs as such components.
+    #[serde(default)]
+    pub components: Vec<Word>,
+    /// Whether a `CMake` pass compiles C++ against the root's libc++
+    /// ([`Toolchain::cxx`]), as a configuration's checks of the C++
+    /// library do: only once a pass has laid it.
+    #[serde(default)]
+    pub cxx: bool,
 }
 
 fn own() -> bool {
     true
+}
+
+impl Pass {
+    /// The first of what only a `CMake` pass takes that it names: a root
+    /// that links nothing yet, a directory of its own, install components,
+    /// the root's C++ library; none where it names none.
+    fn cmake_s_own(&self) -> Option<&'static str> {
+        [
+            (!self.links, "a root that links nothing yet"),
+            (self.directory.is_some(), "a directory of its own"),
+            (!self.components.is_empty(), "install components"),
+            (self.cxx, "the root's C++ library"),
+        ]
+        .into_iter()
+        .find_map(|(named, what)| named.then_some(what))
+    }
 }
 
 /// Why the toolchain cannot be planned with the line's recipes.
@@ -255,9 +353,11 @@ pub enum Unplanned {
         recipe: String,
     },
     /// A pass of a recipe that no pass of the toolchain can build: only the
-    /// GNU build and the kernel's headers are bootstrapped.
+    /// GNU build and the kernel's headers are bootstrapped, and a `CMake`
+    /// build is the root's runtime's.
     #[error(
-        "pass {pass} builds {recipe}, a {build} build: a pass is an autotools or headers build"
+        "pass {pass} builds {recipe}, a {build} build: a pass is an autotools or headers build, \
+         or a cmake build into the destination"
     )]
     Kind {
         /// The pass's place in the order, from 1.
@@ -289,6 +389,37 @@ pub enum Unplanned {
         pass: usize,
         /// The recipe named.
         recipe: String,
+    },
+    /// A `CMake` pass for the tools or the sysroot: the runtime's passes are
+    /// built against the root, into it.
+    #[error(
+        "pass {pass} builds {recipe}, a cmake build, for the {place}: a cmake pass is built \
+         against the root, into the destination"
+    )]
+    Unrooted {
+        /// The pass's place in the order, from 1.
+        pass: usize,
+        /// The recipe.
+        recipe: String,
+        /// The place it names.
+        place: &'static str,
+    },
+    /// A pass that says what only a `CMake` pass takes -- a root that links
+    /// nothing yet, a directory of its own, install components, the root's
+    /// C++ library -- of a build that is not `CMake`'s.
+    #[error("pass {pass} names {what}, which only a cmake pass takes")]
+    NotCmake {
+        /// The pass's place in the order, from 1.
+        pass: usize,
+        /// What it names.
+        what: &'static str,
+    },
+    /// A `CMake` pass that names make's targets, which `CMake`'s own build
+    /// and install do not take.
+    #[error("pass {pass} names make's targets, which a cmake pass does not take")]
+    CmakeTargets {
+        /// The pass's place in the order, from 1.
+        pass: usize,
     },
     /// A switch of the pass that its recipe's build does not take.
     #[error("pass {pass} has a switch its recipe's build does not take")]
@@ -338,8 +469,10 @@ impl Toolchain {
     /// # Errors
     ///
     /// [`Unplanned`], for the first pass that names no recipe of `recipes`,
-    /// one of a kind no pass builds, one whose recipe declares inputs, or
-    /// one without its reason; a
+    /// one of a kind no pass builds, a `CMake` pass not into the destination
+    /// or with make's targets, what only a `CMake` pass takes named by
+    /// another, one whose recipe declares inputs, or one without its
+    /// reason; a
     /// requirement of a recipe no pass builds or of a package the
     /// environment lacks; or when none builds into the destination.
     pub fn passes<'a>(&'a self, recipes: &'a [Recipe]) -> Result<Vec<Planned<'a>>, Unplanned> {
@@ -353,12 +486,29 @@ impl Toolchain {
                     pass: number,
                     recipe: pass.recipe.to_string(),
                 })?;
-            if !matches!(recipe.build, Build::Autotools(_) | Build::Headers(_)) {
+            if !matches!(
+                recipe.build,
+                Build::Autotools(_) | Build::Headers(_) | Build::Cmake(_)
+            ) {
                 return Err(Unplanned::Kind {
                     pass: number,
                     recipe: recipe.name.to_string(),
                     build: recipe.build.kind(),
                 });
+            }
+            let cmake = matches!(recipe.build, Build::Cmake(_));
+            if cmake && pass.place != Place::Destination {
+                return Err(Unplanned::Unrooted {
+                    pass: number,
+                    recipe: recipe.name.to_string(),
+                    place: pass.place.word(),
+                });
+            }
+            if let Some(what) = pass.cmake_s_own().filter(|_| !cmake) {
+                return Err(Unplanned::NotCmake { pass: number, what });
+            }
+            if cmake && (pass.make.is_some() || pass.install.is_some()) {
+                return Err(Unplanned::CmakeTargets { pass: number });
             }
             if recipe.inputs.iter().next().is_some() {
                 return Err(Unplanned::Inputs {
@@ -436,16 +586,56 @@ impl Toolchain {
     /// [`Unplanned`], as [`Toolchain::passes`] says.
     pub fn plan(&self, recipes: &[Recipe], line: &Line) -> Result<Vec<(String, Plan)>, Unplanned> {
         let passes = self.passes(recipes)?;
+        let rooted = self.link();
+        let cxx = self.cxx();
         let mut plans = vec![("sysroot".to_owned(), sysroot())];
-        for (planned, plan) in passes.iter().zip(placed(&passes, line)) {
+        for (planned, plan) in passes.iter().zip(placed(&passes, line, (&rooted, &cxx))) {
             let Planned { pass, recipe, .. } = planned;
             plans.push((
                 format!("{}, {}: {}", recipe.name, pass.place.word(), pass.because),
                 plan,
             ));
         }
-        plans.push(("probe".to_owned(), probed()));
+        plans.push(("probe".to_owned(), probed(line, (&rooted, &cxx))));
         Ok(plans)
+    }
+
+    /// The root's link line, after the profile's, for what is built against
+    /// it by the official Clang: LLD, the official Clang's own linker, and
+    /// compiler-rt as every link's runtime, from the resource directory the
+    /// root holds ([`RESOURCES`] and the compiler's major version), so that
+    /// neither the official archive's runtime nor a file of any GCC is
+    /// linked.
+    #[must_use]
+    pub fn link(&self) -> Vec<String> {
+        vec![
+            "-fuse-ld=lld".to_owned(),
+            "--rtlib=compiler-rt".to_owned(),
+            format!("-resource-dir={}{}", plan::DESTINATION, self.resources()),
+        ]
+    }
+
+    /// The root's C++ line, after the line's compile line, for C++ compiled
+    /// against it: libc++ ([`CXX`]) from the root's headers
+    /// ([`CXX_HEADERS`]), never from the official archive's, which Clang's
+    /// driver would search first.
+    #[must_use]
+    pub fn cxx(&self) -> Vec<String> {
+        vec![
+            CXX.to_owned(),
+            CXX_HEADERS.to_owned(),
+            format!("{}/usr/include/c++/v1", plan::DESTINATION),
+        ]
+    }
+
+    /// Where in the root its compiler's runtime lies: [`RESOURCES`] and the
+    /// compiler's major version, as a Clang of its release names its own
+    /// resource directory (`lib/clang/23`).
+    #[must_use]
+    pub fn resources(&self) -> String {
+        let version = self.compiler.version.as_str();
+        let major = version.split('.').next().unwrap_or(version);
+        format!("{RESOURCES}/{major}")
     }
 
     /// The toolchain's key, under which the line's run keeps what its
@@ -481,7 +671,10 @@ impl Toolchain {
             .field(self.compiler.name.as_str().as_bytes());
         self.compiler.source.pin.keyed(&mut framed);
         framed.field(sysroot().to_string().as_bytes());
-        for (planned, plan) in passes.iter().zip(placed(&passes, line)) {
+        for (planned, plan) in passes
+            .iter()
+            .zip(placed(&passes, line, (&self.link(), &self.cxx())))
+        {
             let checked = plan.check_text();
             framed
                 .field(planned.recipe.name.as_str().as_bytes())
@@ -492,7 +685,11 @@ impl Toolchain {
         }
         framed
             .field(&key::line_part(line).digest)
-            .field(probed().to_string().as_bytes())
+            .field(
+                probed(line, (&self.link(), &self.cxx()))
+                    .to_string()
+                    .as_bytes(),
+            )
             .field(protocol);
         Ok(framed.finish())
     }
@@ -511,26 +708,32 @@ pub struct Planned<'a> {
 }
 
 /// Each pass's plan, in order: the destination's links laid before the
-/// first pass into it.
-fn placed(passes: &[Planned<'_>], line: &Line) -> Vec<Plan> {
+/// first pass into it. A `CMake` pass is built by the official Clang
+/// against the root, linked by `rooted`, the root's link line
+/// ([`Toolchain::link`]), and, where it says so, its C++ compiled by
+/// `cxx`, the root's C++ line ([`Toolchain::cxx`]); a recipe built in several passes into the
+/// destination declares its outputs with its last, when all of them are
+/// there.
+fn placed(passes: &[Planned<'_>], line: &Line, (rooted, cxx): (&[String], &[String])) -> Vec<Plan> {
     let environment = [("PATH", PATH)];
     let mut laid = false;
     let mut plans = Vec::with_capacity(passes.len());
-    for Planned {
-        pass,
-        recipe,
-        switches,
-    } in passes
-    {
+    for (index, planned) in passes.iter().enumerate() {
+        let Planned {
+            pass,
+            recipe,
+            switches,
+        } = planned;
         let (prefix, destination, host) = match pass.place {
             Place::Tools => (TOOLS, None, BUILD),
             Place::Sysroot => ("", Some(SYSROOT), TARGET),
             Place::Destination => ("", Some(plan::DESTINATION), TARGET),
         };
+        let cmake = matches!(recipe.build, Build::Cmake(_));
         let placement = Placement {
             prefix,
             destination,
-            machines: Some(Machines {
+            machines: (!cmake).then_some(Machines {
                 build: BUILD,
                 host,
                 target: TARGET,
@@ -540,15 +743,30 @@ fn placed(passes: &[Planned<'_>], line: &Line) -> Vec<Plan> {
             make: pass.make.as_ref(),
             install: pass.install.as_ref(),
             profile: pass.place != Place::Tools,
-            compiler: pass.place == Place::Tools,
+            compiler: cmake || pass.place == Place::Tools,
             environment: &environment,
+            root: cmake.then_some(Root {
+                target: TARGET,
+                path: plan::DESTINATION,
+                link: rooted,
+                links: pass.links,
+                cxx: if pass.cxx { cxx } else { &[] },
+                directory: pass.directory.as_ref(),
+                components: &pass.components,
+            }),
         };
-        let mut planned = plan::placed(recipe, line, &placement);
+        let mut placed = plan::placed(recipe, line, &placement);
         if pass.place == Place::Destination && !laid {
-            planned.steps.splice(0..0, linked(&DESTINATION_LINKS));
+            placed.steps.splice(0..0, linked(&DESTINATION_LINKS));
             laid = true;
         }
-        plans.push(planned);
+        let later = passes[index + 1..].iter().any(|later| {
+            later.recipe.name == recipe.name && later.pass.place == Place::Destination
+        });
+        if later {
+            placed.outputs = Outputs::default();
+        }
+        plans.push(placed);
     }
     plans
 }
@@ -584,39 +802,78 @@ fn linked(links: &'static [(&str, &str)]) -> impl Iterator<Item = Step> {
     })
 }
 
-/// The proof's plan: each probe written into the build directory, built by
-/// the official Clang against the destination alone, and run under the
-/// destination's loader with the destination's libraries -- so that a
-/// program of the line is built and runs with nothing of the environment.
-fn probed() -> Plan {
+/// The proof's plan: each probe written into the build directory, then
+/// compiled and linked in one command, as a configuring script's check is
+/// (autoconf's `ac_link`, meson's link checks), by the official Clang for
+/// [`TARGET`] against the destination alone -- in C++, against its libc++
+/// ([`CXX`]) by `cxx`, the root's C++ line ([`Toolchain::cxx`]) -- with the
+/// line's compile line (its baseline and profile, at `-O2`), the profile's
+/// link line, and `rooted`, the root's after it
+/// ([`Toolchain::link`]): the root's resource directory holds the
+/// compiler's own headers beside its runtime, so it serves the compile and
+/// the link alike. With the root's unwinder ([`UNWINDER`]). Each runs under
+/// the destination's loader with the destination's libraries and not its
+/// cache -- so that a program of the line is built and runs with nothing of
+/// the environment, marked for the shadow stack as the line's programs are.
+fn probed(line: &Line, (rooted, cxx): (&[String], &[String])) -> Plan {
     let destination = plan::DESTINATION;
+    let profile = line.profile.applied(Language::C, &Changes::default());
+    let settings = |wanted: Phase| {
+        profile
+            .iter()
+            .filter(move |(phase, _)| *phase == wanted)
+            .map(|(_, setting)| setting.clone())
+    };
+    let libraries = format!("{destination}/usr/lib");
+    let loader = format!("{libraries}/ld-linux-x86-64.so.2");
     let mut steps = Vec::new();
-    for (file, compiler, text) in PROBES {
+    let mut probes = Vec::new();
+    for (file, compiler, text, breaker) in PROBES {
         let program = format!("{}/{}", plan::BUILD, file.replace('.', "-"));
         steps.push(Step::Write {
             path: format!("{}/{file}", plan::BUILD),
             lines: text.lines().map(str::to_owned).collect(),
         });
+        let mut command = vec![
+            compiler.to_owned(),
+            format!("--target={TARGET}"),
+            format!("--sysroot={destination}"),
+            format!("-march={}", line.baseline.word()),
+            "-O2".to_owned(),
+        ];
+        command.extend(settings(Phase::Compile));
+        if compiler == "clang++" {
+            command.extend(cxx.iter().cloned());
+        }
+        command.extend(settings(Phase::Link));
+        command.extend(rooted.iter().cloned());
+        command.extend([
+            UNWINDER.to_owned(),
+            "-pthread".to_owned(),
+            "-o".to_owned(),
+            program.clone(),
+            format!("{}/{file}", plan::BUILD),
+        ]);
         steps.push(Step::Run {
             directory: plan::BUILD.to_owned(),
-            command: vec![
-                compiler.to_owned(),
-                format!("--sysroot={destination}"),
-                "-fuse-ld=lld".to_owned(),
-                "-O2".to_owned(),
-                "-o".to_owned(),
-                program.clone(),
-                format!("{}/{file}", plan::BUILD),
-            ],
+            command,
         });
+        let mut run = vec![
+            loader.clone(),
+            "--inhibit-cache".to_owned(),
+            "--library-path".to_owned(),
+            libraries.clone(),
+            program.clone(),
+        ];
+        if breaker {
+            run.extend([libraries.clone(), loader.clone()]);
+            run.append(&mut probes);
+        } else {
+            probes.push(program);
+        }
         steps.push(Step::Run {
             directory: plan::BUILD.to_owned(),
-            command: vec![
-                format!("{destination}/usr/lib/ld-linux-x86-64.so.2"),
-                "--library-path".to_owned(),
-                format!("{destination}/usr/lib"),
-                program,
-            ],
+            command: run,
         });
     }
     Plan {

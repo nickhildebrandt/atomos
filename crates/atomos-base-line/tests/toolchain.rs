@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The base's GNU part (brief gnupart; roadmap M24.5): the line's
-//! toolchain read from its data, the golden of its passes, its key's
-//! properties, and the root it makes -- for the target alone, proven by a
-//! program of each language.
+//! The base's toolchain (brief gnupart; brief llvmruntimes; roadmap
+//! M24.5): the line's toolchain read from its data, the golden of its
+//! passes, its key's properties, and the root it makes -- for the target
+//! alone, its runtime LLVM's, proven by a program of each language.
 
 use std::fmt::Write as _;
 
@@ -120,9 +120,11 @@ fn the_fuzz_target_s_seed_is_the_line_s_toolchain() {
 /// runtime libraries built only from the line's sources, in this order:
 /// the kernel's headers, binutils and a GCC without a C library for the
 /// first glibc, the whole GCC against it, and then the line's root --
-/// headers, glibc again by the whole GCC, GCC's runtime libraries (brief
-/// gnupart, item 2). Technique: the line's own passes. Oracle: GCC's
-/// installation manual's cross build and glibc's build-many-glibcs.py.
+/// headers, glibc again by the whole GCC, and LLVM's runtime in its three
+/// passes, GCC's runtime pass gone (brief gnupart, item 2; brief
+/// llvmruntimes, items 1 and 3). Technique: the line's own passes. Oracle:
+/// GCC's installation manual's cross build, glibc's build-many-glibcs.py
+/// and D-20261227-0946.
 #[test]
 fn the_passes_build_the_line_s_root_in_the_gnu_order() {
     let titles: Vec<String> = plans()
@@ -140,7 +142,10 @@ fn the_passes_build_the_line_s_root_in_the_gnu_order() {
             "gcc, tools",
             "linux-headers, destination",
             "glibc, destination",
-            "gcc, destination",
+            "llvm-runtimes, destination",
+            "llvm-runtimes, destination",
+            "llvm-runtimes, destination",
+            "llvm-runtimes, destination",
             "probe",
         ]
     );
@@ -192,40 +197,232 @@ fn every_pass_for_the_target_is_built_by_the_tools_for_the_target() {
             .iter()
             .any(|step| step.to_string().contains("make check run-built-tests=yes"));
         assert_eq!(checked, title.starts_with("glibc, destination"), "{title}");
-        // Only the line's root declares what it holds.
+        // Only the line's root declares what it holds, a recipe of
+        // several passes into it with its last.
+        let earlier = title.contains("llvm-runtimes")
+            && !title.contains("the compiler's own headers in the root's resource directory");
         assert_eq!(
             planned.outputs.lines().is_empty(),
-            !title.contains(", destination"),
+            !title.contains(", destination") || earlier,
             "{title}"
         );
     }
 }
 
+/// The plans of the runtime's passes, in order.
+fn runtime_passes(plans: &[(String, Plan)]) -> Vec<&Plan> {
+    plans
+        .iter()
+        .filter(|(title, _)| title.starts_with("llvm-runtimes, destination"))
+        .map(|(_, plan)| plan)
+        .collect()
+}
+
+/// The `CMake` line of a plan, if it has one.
+fn cmake_line(plan: &Plan) -> Option<&Vec<String>> {
+    plan.steps.iter().find_map(|step| match step {
+        Step::Run { command, .. } if command[0] == "cmake" && command[1] == "-S" => Some(command),
+        _ => None,
+    })
+}
+
+/// Requirement: the runtime is built by the official Clang against the
+/// line's root alone, into it, with the line's profile and the root's link
+/// line -- LLD, compiler-rt from the resource directory the root holds,
+/// never the official archive's -- its first pass compiling before
+/// anything links, and the pass that lays the resource directory laying it
+/// where the link line names it (brief llvmruntimes, item 1). Technique:
+/// decision table over the three passes of the runtime's libraries.
+/// Oracle: Clang's driver (`-resource-dir`, `--rtlib`), `CMake`'s
+/// `CMAKE_SYSROOT`, `CMAKE_<LANG>_COMPILER_TARGET`,
+/// `CMAKE_TRY_COMPILE_TARGET_TYPE`, and llvm/runtimes/CMakeLists.txt:152-154
+/// at llvmorg-23.1.8.
+#[test]
+fn the_runtime_is_built_by_the_official_clang_against_the_root_alone() {
+    let plans = plans();
+    let line = atomos_base_line::toolchain().expect("the line's toolchain");
+    let resources = line.resources();
+    assert_eq!(resources, "/usr/lib/clang/23");
+    let rooted = line.link();
+    assert_eq!(
+        rooted,
+        [
+            "-fuse-ld=lld",
+            "--rtlib=compiler-rt",
+            "-resource-dir=/destination/usr/lib/clang/23"
+        ]
+    );
+    let passes = runtime_passes(&plans);
+    assert_eq!(passes.len(), 4);
+    for (at, planned) in passes.iter().enumerate() {
+        let cmake = cmake_line(planned).expect("a CMake line");
+        for wanted in [
+            "-DCMAKE_SYSROOT=/destination",
+            "-DCMAKE_C_COMPILER_TARGET=x86_64-pc-linux-gnu",
+            "-DCMAKE_CXX_COMPILER_TARGET=x86_64-pc-linux-gnu",
+            "-DCMAKE_ASM_COMPILER_TARGET=x86_64-pc-linux-gnu",
+            "-DCMAKE_C_COMPILER_WORKS=ON",
+            "-DCMAKE_CXX_COMPILER_WORKS=ON",
+            "-DCMAKE_ASM_COMPILER_WORKS=ON",
+            "-DLLVM_INCLUDE_TESTS=OFF",
+        ] {
+            assert!(cmake.iter().any(|word| word == wanted), "{at}: {wanted}");
+        }
+        // The first and the headers' compile their checks and link nothing.
+        assert_eq!(
+            cmake
+                .iter()
+                .any(|word| word == "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"),
+            at == 0 || at == 3,
+            "{at}"
+        );
+        assert_eq!(variable(planned, "CC"), Some("clang"), "{at}");
+        assert_eq!(variable(planned, "CXX"), Some("clang++"), "{at}");
+        let compile = variable(planned, "CFLAGS").expect("the compile line");
+        assert!(compile.contains("-fcf-protection=full"), "{compile}");
+        // The resource directory holds no headers until the last pass
+        // lays them: the runtime's own compiles take Clang's.
+        assert!(!compile.contains("-resource-dir"), "{compile}");
+        assert_eq!(variable(planned, "ASMFLAGS"), Some(compile), "{at}");
+        let linked = variable(planned, "LDFLAGS").expect("the link line");
+        assert!(linked.starts_with("-Wl,-z,relro,-z,now"), "{linked}");
+        assert!(linked.ends_with(&rooted.join(" ")), "{linked}");
+    }
+    for planned in &passes[..3] {
+        let cmake = cmake_line(planned).expect("a CMake line");
+        assert_eq!(cmake[2], "/source/runtimes");
+        assert_eq!(
+            variable(planned, "CXXFLAGS"),
+            variable(planned, "CFLAGS"),
+            "{cmake:?}"
+        );
+    }
+    // The first pass lays compiler-rt where the link line looks for it.
+    let first = cmake_line(passes[0]).expect("a CMake line");
+    assert!(
+        first
+            .iter()
+            .any(|word| *word == format!("-DCOMPILER_RT_INSTALL_PATH={resources}")),
+        "{first:?}"
+    );
+}
+
+/// The words of every step a plan runs, each as one line.
+fn runs(plan: &Plan) -> Vec<String> {
+    plan.steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::Run { command, .. } => Some(command.join(" ")),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Requirement: the root's resource directory holds the compiler's own
+/// headers beside its runtime, from the same release, so that a compile
+/// and a link against the root alone go in one command, as a configuring
+/// script's checks do (the coordinator's ruling of 2026-12-28 on
+/// llvmruntimes' review, finding 2, option A): the LLVM project configured
+/// with clang from the release's top, its C++ checked against the root's
+/// libc++, nothing built, and the target's three install components laid.
+/// Technique: the last pass's plan, step by step. Oracle:
+/// clang/lib/Headers/CMakeLists.txt:672-676, 798-802 and 856-860, and
+/// llvm/cmake/modules/CheckCompilerVersion.cmake:73-88, at llvmorg-23.1.8.
+#[test]
+fn the_compiler_s_own_headers_are_laid_from_the_release() {
+    let plans = plans();
+    let line = atomos_base_line::toolchain().expect("the line's toolchain");
+    let headers = *runtime_passes(&plans).last().expect("the headers' pass");
+    let cmake = cmake_line(headers).expect("a CMake line");
+    assert_eq!(cmake[2], "/source/llvm");
+    for wanted in [
+        "-DLLVM_ENABLE_PROJECTS=clang",
+        "-DLLVM_TARGETS_TO_BUILD=X86",
+    ] {
+        assert!(cmake.iter().any(|word| word == wanted), "{wanted}");
+    }
+    let cxx = line.cxx();
+    assert_eq!(
+        cxx,
+        [
+            "-stdlib=libc++",
+            "-stdlib++-isystem",
+            "/destination/usr/include/c++/v1"
+        ]
+    );
+    let compile = variable(headers, "CFLAGS").expect("the compile line");
+    assert_eq!(
+        variable(headers, "CXXFLAGS"),
+        Some(format!("{compile} {}", cxx.join(" ")).as_str())
+    );
+    let ran = runs(headers);
+    assert_eq!(
+        ran[1..],
+        [
+            "cmake --install /build --component core-resource-headers",
+            "cmake --install /build --component x86-resource-headers",
+            "cmake --install /build --component utility-resource-headers",
+        ]
+    );
+    assert!(
+        !ran.iter().any(|run| run.starts_with("cmake --build")),
+        "{ran:?}"
+    );
+}
+
 /// Requirement: the line's root is a root a program is built against and
-/// runs in: a C and a C++ program, each built by the official Clang with
-/// the root as its sysroot and run under the root's own loader with the
-/// root's libraries alone (brief gnupart, tests). Technique: the plan's
-/// last steps. Oracle: Clang's `--sysroot` and glibc's loader's
-/// `--library-path`.
+/// runs in: a C and a C++ program, each compiled and linked in one command
+/// by the official Clang for the target with the root as its sysroot --
+/// the C++ one against the root's libc++ -- with the line's compile line,
+/// the profile's link line and the root's after it, with its unwinder,
+/// and run under the root's own loader with the root's libraries alone,
+/// not its cache; then their breakers, run as the probes are and handed
+/// the root's libraries, its loader and both probes (brief gnupart, tests;
+/// brief llvmruntimes, items 3 and tests; review of llvmruntimes, findings
+/// 2 to 4). Technique: the plan's last steps. Oracle: Clang's `--target`,
+/// `--sysroot`, `-stdlib`, `--unwindlib`, and glibc's loader's
+/// `--library-path` and `--inhibit-cache`.
 #[test]
 fn the_line_s_root_is_proven_by_a_program_of_each_language() {
     let all = plans();
     let (title, probe) = all.last().expect("the probe");
     assert_eq!(title, "probe");
     let said: Vec<String> = probe.steps.iter().map(ToString::to_string).collect();
-    for (file, compiler) in [("probe.c", "clang"), ("probe.cpp", "clang++")] {
+    let line = format!(
+        "--target=x86_64-pc-linux-gnu --sysroot=/destination -march={} -O2 {} {} -fuse-ld=lld \
+         --rtlib=compiler-rt -resource-dir=/destination/usr/lib/clang/23 --unwindlib=libgcc \
+         -pthread",
+        BASE.baseline.word(),
+        BASE.profile.compile.join(" "),
+        BASE.profile.link.join(" ")
+    );
+    let loader = "/destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path \
+                  /destination/usr/lib";
+    let mut expected = Vec::new();
+    for (file, compiler, headers) in [
+        ("probe.c", "clang", ""),
+        (
+            "probe.cpp",
+            "clang++",
+            " -stdlib=libc++ -stdlib++-isystem /destination/usr/include/c++/v1",
+        ),
+        ("breaker.c", "clang", ""),
+    ] {
         let program = format!("/build/{}", file.replace('.', "-"));
         assert!(
             said.iter()
                 .any(|step| step.starts_with(&format!("write /build/{file}:")))
         );
-        assert!(said.contains(&format!(
-            "run in /build: {compiler} --sysroot=/destination -fuse-ld=lld -O2 -o {program} /build/{file}"
-        )));
-        assert!(said.contains(&format!(
-            "run in /build: /destination/usr/lib/ld-linux-x86-64.so.2 --library-path /destination/usr/lib {program}"
-        )));
+        let line = line.replacen(" -Wl,", &format!("{headers} -Wl,"), 1);
+        expected.push(format!("{compiler} {line} -o {program} /build/{file}"));
+        expected.push(format!("{loader} {program}"));
     }
+    let last = expected.last_mut().expect("the breakers' run");
+    last.push_str(
+        " /destination/usr/lib /destination/usr/lib/ld-linux-x86-64.so.2 /build/probe-c \
+         /build/probe-cpp",
+    );
+    assert_eq!(runs(probe), expected);
 }
 
 /// The toolchain's key with the environment's output digest `environment`,
@@ -342,19 +539,16 @@ fn the_toolchain_s_key_changes_with_each_input_and_no_reason() {
         base
     );
     // An output's own licence, which no build reads.
-    let gcc = include_str!("../data/recipes/gcc.yaml");
-    let relicensed = gcc.replacen(
-        "      licence: GPL-3.0-or-later WITH GCC-exception-3.1\n",
-        "      licence: GPL-3.0-or-later\n",
-        1,
-    );
-    assert_ne!(relicensed, gcc);
+    let runtime = include_str!("../data/recipes/llvm-runtimes.yaml");
+    let shipped = "    - file: /usr/lib/libc++.so.1.0\n      mode: \"0644\"\n";
+    assert!(runtime.contains(shipped));
+    let relicensed = runtime.replacen(shipped, &format!("{shipped}      licence: MIT\n"), 1);
     let mut licensed = recipes.clone();
     let at = licensed
         .iter()
-        .position(|recipe| recipe.name.as_str() == "gcc")
-        .expect("gcc");
-    licensed[at] = read_recipe("gcc", &relicensed);
+        .position(|recipe| recipe.name.as_str() == "llvm-runtimes")
+        .expect("llvm-runtimes");
+    licensed[at] = read_recipe("llvm-runtimes", &relicensed);
     assert_eq!(toolchain_key(&line, &licensed, [0; 32], [1; 32]), base);
 }
 
@@ -372,32 +566,6 @@ fn pass<'a>(plans: &'a [(String, Plan)], title: &str) -> &'a Plan {
         .find(|(each, _)| each.starts_with(title))
         .unwrap_or_else(|| panic!("a pass {title}"))
         .1
-}
-
-/// Requirement: GCC's runtime libraries, which its configure links by
-/// `LDFLAGS_FOR_TARGET` and nothing of `LDFLAGS`, are linked with the
-/// line's flags, as every library the line ships is -- full RELRO among
-/// them (the review of gnupart, finding 6). Technique: breaker -- the
-/// variable's value in the shipped pass, and its absence where no profile
-/// is taken or no library is built for a target. Oracle: GCC's
-/// `configure.ac:3040` and `Makefile.tpl:332` at releases/gcc-16.2.0, and
-/// measurement 0355 (the shipped libraries without `BIND_NOW` before).
-#[test]
-fn the_runtime_libraries_are_linked_with_the_line_s_flags() {
-    let plans = plans();
-    let shipped = pass(&plans, "gcc, destination");
-    let link = variable(shipped, "LDFLAGS").expect("the line's link flags");
-    assert!(link.contains("-z,now"), "{link}");
-    assert_eq!(variable(shipped, "LDFLAGS_FOR_TARGET"), Some(link));
-    // The tools take no profile; glibc builds no library for a target.
-    assert_eq!(
-        variable(pass(&plans, "gcc, tools"), "LDFLAGS_FOR_TARGET"),
-        None
-    );
-    assert_eq!(
-        variable(pass(&plans, "glibc, destination"), "LDFLAGS_FOR_TARGET"),
-        None
-    );
 }
 
 /// Requirement: a pass that leaves its recipe's own switches out holds its
@@ -508,6 +676,76 @@ fn changed(old: &str, new: &str) -> String {
     LINE.replacen(old, new, 1)
 }
 
+/// The toolchain's recipes and the image's, so that a pass can name one of
+/// another kind.
+fn every_recipe() -> Vec<Recipe> {
+    let mut recipes = atomos_base_line::toolchain_recipes().expect("the toolchain's recipes");
+    recipes.extend(atomos_base_line::recipes().expect("the line's recipes"));
+    recipes
+}
+
+/// Requirement: a cmake pass is the root's runtime's: built against the
+/// root, into the destination, by its own build and install, and the only
+/// pass whose root links nothing yet, that is configured from a directory
+/// of its own, lays install components alone or compiles C++ against the
+/// root's libc++ (brief llvmruntimes, item 1; review of llvmruntimes,
+/// finding 2).
+/// Technique: decision table, one breaker per refusal. Oracle: the refusal
+/// named, with the pass's place in the order.
+#[test]
+fn a_cmake_pass_is_built_against_the_root_into_it() {
+    let recipes = every_recipe();
+    let refused = |text: String| read_toolchain(&text).passes(&recipes).expect_err(&text);
+    let first = "  - recipe: linux-headers\n    place: sysroot\n";
+    let unrooted = refused(changed(
+        first,
+        "  - recipe: llvm-runtimes\n    place: sysroot\n",
+    ));
+    assert_eq!(
+        unrooted,
+        Unplanned::Unrooted {
+            pass: 1,
+            recipe: "llvm-runtimes".to_owned(),
+            place: "sysroot",
+        }
+    );
+    assert_eq!(
+        atomos_error::said(&unrooted),
+        "pass 1 builds llvm-runtimes, a cmake build, for the sysroot: a cmake pass is built \
+         against the root, into the destination"
+    );
+    // What only a cmake pass takes, of another build: one breaker each.
+    for (written, what) in [
+        ("    links: false\n", "a root that links nothing yet"),
+        ("    directory: llvm\n", "a directory of its own"),
+        (
+            "    components: [core-resource-headers]\n",
+            "install components",
+        ),
+        ("    cxx: true\n", "the root's C++ library"),
+    ] {
+        let named = refused(changed(first, &format!("{first}{written}")));
+        assert_eq!(named, Unplanned::NotCmake { pass: 1, what }, "{written}");
+        assert_eq!(
+            atomos_error::said(&named),
+            format!("pass 1 names {what}, which only a cmake pass takes")
+        );
+    }
+    // Make's targets, which a cmake pass's build and install do not take.
+    let runtime = "  - recipe: llvm-runtimes\n    place: destination\n";
+    for written in [
+        "    make:\n      targets: [all]\n      verified_in: [Makefile:1]\n",
+        "    install:\n      targets: [install-cxx]\n      verified_in: [Makefile:1]\n",
+    ] {
+        let targeted = refused(changed(runtime, &format!("{runtime}{written}")));
+        assert_eq!(targeted, Unplanned::CmakeTargets { pass: 8 }, "{written}");
+        assert_eq!(
+            atomos_error::said(&targeted),
+            "pass 8 names make's targets, which a cmake pass does not take"
+        );
+    }
+}
+
 /// Requirement: a pass is a recipe of the line, of a kind the passes
 /// build, with switches its build spells and a reason it is needed; and
 /// some pass builds what the line ships (brief gnupart, items 1 and 2). Technique: decision table, one
@@ -515,9 +753,7 @@ fn changed(old: &str, new: &str) -> String {
 /// place in the order.
 #[test]
 fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
-    // The image recipes too, so that one of another kind can be named.
-    let mut recipes = atomos_base_line::toolchain_recipes().expect("the toolchain's recipes");
-    recipes.extend(atomos_base_line::recipes().expect("the line's recipes"));
+    let recipes = every_recipe();
     let refused = |text: String| read_toolchain(&text).passes(&recipes).expect_err(&text);
     let first = "  - recipe: linux-headers\n    place: sysroot\n";
     let unknown = refused(changed(first, "  - recipe: bash\n    place: sysroot\n"));
@@ -536,7 +772,8 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
     );
     assert_eq!(
         atomos_error::said(&kind),
-        "pass 1 builds openssl, a make build: a pass is an autotools or headers build"
+        "pass 1 builds openssl, a make build: a pass is an autotools or headers build, or a \
+         cmake build into the destination"
     );
     for written in [
         "    make:\n      targets: [all]\n      verified_in: [Makefile:1]\n",
@@ -563,8 +800,8 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
     assert_eq!(unreasoned, Unplanned::Unreasoned { pass: 1 });
     // A switch no build spells is refused as the file is read.
     let switched = atomos_yaml::read::<Toolchain>(&changed(
-        "      - with: build-sysroot\n",
-        "      - variable: build-sysroot\n",
+        "      - with: sysroot\n",
+        "      - variable: sys-root\n",
     ))
     .expect_err("a variable's name is a letter or _");
     assert!(
@@ -574,11 +811,11 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
     );
     // One its recipe's build cannot hold is refused with its pass.
     let symbol = refused(changed(
-        "      - with: build-sysroot\n        value: /sysroot\n",
-        "      - enable: build-sysroot\n        define: X\n",
+        "      - with: sysroot\n        value: /sysroot\n",
+        "      - enable: sysroot\n        define: X\n",
     ));
     assert!(
-        matches!(&symbol, Unplanned::Switch { pass: 8, .. }),
+        matches!(&symbol, Unplanned::Switch { pass: 2, .. }),
         "{symbol:?}"
     );
     assert!(
@@ -610,7 +847,10 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
         "{}",
         atomos_error::said(&fed)
     );
-    let unshipped = refused(LINE.replace("place: destination", "place: sysroot"));
+    let gnu = &LINE[..LINE
+        .find("  - recipe: llvm-runtimes")
+        .expect("the runtime's passes")];
+    let unshipped = refused(gnu.replace("place: destination", "place: sysroot"));
     assert_eq!(unshipped, Unplanned::NothingShipped);
     assert!(atomos_error::said(&unshipped).contains("destination"));
     assert_eq!(

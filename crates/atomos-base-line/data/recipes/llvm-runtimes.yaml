@@ -1,0 +1,128 @@
+# The runtime every program of the line links, from the LLVM release the
+# toolchain's compiler is (decision 0300 point 2, as amended 2026-12-28;
+# D-20261227-0946): compiler-rt's builtins and start files, libunwind as
+# libgcc_s.so.1 (llvm-libgcc: llvm-libgcc/docs/LLVMLibgcc.rst:27-35), and libc++
+# with libc++abi linked into it, and Clang's own headers beside its
+# builtins. Built only as four passes of the
+# toolchain (data/toolchain.yaml), each by the official Clang against the
+# line's root into it, with the line's profile -- no file of any GCC
+# compiles or links any of it:
+#
+# 1. compiler-rt's builtins and start files alone, into the resource
+#    directory the root holds (/usr/lib/clang/23), before anything can be
+#    linked: its configuration compiles and never links;
+# 2. llvm-libgcc: libunwind with the shadow stack's and indirect branch
+#    tracking's marking, laid as libgcc_s.so.1 by the links its project
+#    lays (llvm-libgcc/CMakeLists.txt:145-151), with compiler-rt's builtins
+#    again, unhidden, as libgcc.a -- what libgcc_s.so.1 exports;
+# 3. libc++, with libc++abi linked in statically, unwinding through
+#    libgcc_s.so.1, as GCC's own C++ library does: one unwinder in a
+#    process;
+# 4. Clang's own headers (clang/lib/Headers) into the resource directory,
+#    nothing built: the LLVM project's top configured with clang, three
+#    of its install components laid.
+#
+# libc++abi.so.1 and every static library are never shipped; the static
+# ones are the root's development files, as libgcc.a and libgcc_eh.a are a
+# GCC's. libc++experimental.a is installed with the library itself
+# (libcxx/src/CMakeLists.txt:373-378): no switch leaves it out.
+#
+# Its project builds its runtimes from `runtimes` (the top configures the
+# compilers; libcxx/docs/VendorDocumentation.rst:27-37): the first three
+# passes configure there, the headers' pass at the top (its own
+# directory).
+name: llvm-runtimes
+version: 23.1.8
+tag: llvmorg-23.1.8
+# The signature's own time (llvm-project-23.1.8.src.tar.xz.sig).
+released: 2026-12-15T11:46:11Z
+licence:
+  expression: Apache-2.0 WITH LLVM-exception AND (NCSA OR MIT)
+  verified_in:
+    - "libcxx/LICENSE.TXT:2"
+    - "libcxx/LICENSE.TXT:208-222"
+    - "libcxx/LICENSE.TXT:237-243"
+    - "libcxxabi/LICENSE.TXT:237-243"
+    - "libunwind/LICENSE.TXT:237-243"
+    - "compiler-rt/LICENSE.TXT:237-243"
+source:
+  url: https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/llvm-project-23.1.8.src.tar.xz
+  sha256: 3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433
+  size: 179149036
+  # Signed by the release manager's key, one of those
+  # https://releases.llvm.org/release-keys.asc publishes (fingerprint
+  # D574BD5D1D0E98895E3BF90044F2485E45D59042), taken alone.
+  signature:
+    url: https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/llvm-project-23.1.8.src.tar.xz.sig
+    over: file
+    key:
+      file: llvm.asc
+      sha256: f77b3948f78e12b04ed1727073471a280badcb3f0c1bbc4810f77cb97d73e752
+watch:
+  github: llvm/llvm-project
+  # A major release every six months, its fixes in point releases of it.
+  fixes_in: point
+build:
+  cmake:
+    directory: runtimes
+    switches:
+      - disable: LLVM_INCLUDE_TESTS
+        verified_in: ["runtimes/CMakeLists.txt:311", "runtimes/CMakeLists.txt:378", "runtimes/CMakeLists.txt:418"]
+        reason: {decision: D-20261225-0414-8}
+profile:
+  # Tuning row (M24.55): the C++ library's hardening mode is the one
+  # measured choice (measurement 0480: `extensive`, LIBCXX_HARDENING_MODE).
+  kept: "its project's release: CMake's Release, as every CMake build of the line; the C++ library's hardening mode, the one choice that costs its users time, is measured (pass 3 of the toolchain)"
+check:
+  none: "a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8); what it builds runs in the toolchain's probe, a C program that cancels a thread and walks its stack back and a C++ program that throws, leaves a thread by pthread_exit and cancels a sleeping std::thread, each compiled and linked against the root alone in one command and run under the line's loader, with their breakers"
+# As the passes lay them: the shared libraries 0644, as a library is not
+# run. libgcc_s.so.1 reaches libunwind.so.1 through the links llvm-libgcc
+# lays (llvm-libgcc/CMakeLists.txt:149-150), each shipped with it.
+outputs:
+  runtime:
+    - file: /usr/lib/libunwind.so.1.0
+      mode: "0644"
+    - link: /usr/lib/libunwind.so.1
+      target: libunwind.so.1.0
+    - link: /usr/lib/libunwind.so
+      target: libunwind.so.1
+    - link: /usr/lib/libgcc_s.so.1.0
+      target: libunwind.so
+    - link: /usr/lib/libgcc_s.so.1
+      target: libgcc_s.so.1.0
+    - file: /usr/lib/libc++.so.1.0
+      mode: "0644"
+    - link: /usr/lib/libc++.so.1
+      target: libc++.so.1.0
+  development:
+    # Pass 1: the resource directory every link against the root takes.
+    - directory: /usr/lib/clang
+    # Pass 2: libgcc.a's builtins, libgcc_eh.a's unwinder, the headers.
+    - directory: /usr/lib/linux
+    - link: /usr/lib/libgcc.a
+      target: linux/libclang_rt.builtins-x86_64.a
+    - file: /usr/lib/libunwind.a
+      mode: "0644"
+    - link: /usr/lib/libgcc_eh.a
+      target: libunwind.a
+    - link: /usr/lib/libgcc_s.so
+      target: libgcc_s.so.1
+    - file: /usr/include/__libunwind_config.h
+      mode: "0644"
+    - file: /usr/include/libunwind.h
+      mode: "0644"
+    - file: /usr/include/libunwind.modulemap
+      mode: "0644"
+    - directory: /usr/include/mach-o
+    - file: /usr/include/unwind.h
+      mode: "0644"
+    - file: /usr/include/unwind_arm_ehabi.h
+      mode: "0644"
+    - file: /usr/include/unwind_itanium.h
+      mode: "0644"
+    # Pass 3: libc++'s headers, its link, and its experimental library.
+    - directory: /usr/include/c++
+    - link: /usr/lib/libc++.so
+      target: libc++.so.1
+    - file: /usr/lib/libc++experimental.a
+      mode: "0644"

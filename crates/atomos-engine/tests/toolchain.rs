@@ -109,26 +109,41 @@ fn own() -> Own {
 }
 
 /// Requirement: what the toolchain's own files may name is the line's
-/// GCC and the libraries its destination ships -- the C library's, its
-/// loader among them, and GCC's runtime libraries (brief gnupart, item 3).
-/// Technique: the line's own data. Oracle: the recipes' outputs as written.
+/// GCC, the official LLVM's Clang and LLD, which build the runtime, and
+/// the libraries its destination ships -- the C library's, its loader
+/// among them, and LLVM's runtime, never GCC's (brief gnupart, item 3;
+/// brief llvmruntimes, items 2 and 3). Technique: the line's own data.
+/// Oracle: the recipes' outputs as written, and the `.comment` strings
+/// read off the runtime's files (its measurement record).
 #[test]
-fn the_line_s_own_are_its_gcc_and_the_libraries_it_ships() {
+fn the_line_s_own_are_its_compilers_and_the_libraries_it_ships() {
     let own = own();
-    assert_eq!(own.comments, ["GCC: (GNU) 16.2.0"]);
+    assert_eq!(
+        own.comments,
+        [
+            "GCC: (GNU) 16.2.0",
+            "clang version 23.1.8 (https://github.com/llvm/llvm-project \
+             8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3)",
+            "Linker: LLD 23.1.8 (https://github.com/llvm/llvm-project \
+             8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3)",
+        ]
+    );
     for library in [
         "ld-linux-x86-64.so.2",
         "libc.so.6",
         "libm.so.6",
         "libgcc_s.so.1",
-        "libstdc++.so.6",
-        "libatomic.so.1",
+        "libunwind.so.1",
+        "libc++.so.1",
     ] {
         assert!(
             own.libraries.iter().any(|each| each == library),
             "{library} is shipped: {:?}",
             own.libraries
         );
+    }
+    for gone in ["libstdc++.so.6", "libatomic.so.1", "libc++abi.so.1"] {
+        assert!(!own.libraries.iter().any(|each| each == gone), "{gone}");
     }
     // Development files are no library a shipped file may need.
     assert!(!own.libraries.iter().any(|each| each == "libc.so"));
