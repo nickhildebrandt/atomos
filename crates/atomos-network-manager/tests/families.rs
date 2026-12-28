@@ -18,12 +18,11 @@ use atomos_json::Value;
 use atomos_netlink::Overrun;
 use atomos_netlink::ethtool::{self, Channel, Count, Device, Duplex, Ethtool};
 use atomos_netlink::nftables::TableFamily;
-use atomos_netlink::route::{self, BridgePort, VlanMembership};
+use atomos_netlink::route::{self, BridgePort, RouteNetlinkMessage, VlanMembership};
 use atomos_network_manager::kernel::Kernel;
 use atomos_network_manager::netlink::Socket;
 use atomos_network_manager::netlink::generic::Generic;
 use atomos_network_manager::netlink::netfilter::{Netfilter, POLICY};
-use netlink_packet_route::RouteNetlinkMessage;
 
 use common::{guarded_kernel, ip, namespaced, policy_table, ran, shown};
 
@@ -250,7 +249,10 @@ fn a_family_is_asked_by_the_controller_s_number_and_a_group_it_has_not_is_refuse
 /// The VLANs of the link of `index`, as the bridge family's dump says them.
 fn vlans(socket: &mut Socket, index: u32) -> BTreeMap<u16, VlanMembership> {
     let dumped: Vec<RouteNetlinkMessage> = socket
-        .dumped(&route::bridge_vlans(), "the bridges' VLANs")
+        .dumped(
+            &route::bridge_vlans().expect("written"),
+            "the bridges' VLANs",
+        )
         .expect("the VLANs");
     dumped
         .iter()
@@ -325,9 +327,8 @@ fn a_bridge_port_s_flags_and_vlans_are_written_and_read_back() {
                 multicast_groups_most: Some(16),
                 ..BridgePort::default()
             };
-            socket
-                .request(route::set_bridge_port(port, &flags), 0, "the port's flags")
-                .expect("set");
+            let asked = route::set_bridge_port(port, &flags).expect("written");
+            socket.request(&asked, 0, "the port's flags").expect("set");
             let observed = guarded_kernel().observe().expect("read");
             let read = observed
                 .link("p0")
@@ -378,7 +379,8 @@ fn a_bridge_port_s_flags_and_vlans_are_written_and_read_back() {
                 route::remove_vlan(port, 1, false),
                 route::add_vlan(bridge, 40, tagged, true),
             ] {
-                socket.request(message, 0, "a VLAN").expect("written");
+                let message = message.expect("written");
+                socket.request(&message, 0, "a VLAN").expect("written");
             }
             let expected = BTreeMap::from([
                 (10, pvid),
