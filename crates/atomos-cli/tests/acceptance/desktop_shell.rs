@@ -487,13 +487,8 @@ pub(crate) fn the_bar_is_drawn_and_its_quick_settings_open_and_close(machine: &M
 /// `QuickSettingsMenu::power_entries`).
 const QUESTIONS: [(&str, &str, &str, &str); 3] = [
     ("CanSuspend", "CanSuspend", "suspend", "Suspend"),
-    ("CanReboot", "CanReboot", "restart", "Restart\u{2026}"),
-    (
-        "CanShutdown",
-        "CanPowerOff",
-        "power off",
-        "Power Off\u{2026}",
-    ),
+    ("CanReboot", "CanReboot", "restart", "Restart"),
+    ("CanShutdown", "CanPowerOff", "power off", "Power Off"),
 ];
 
 /// An entry whose question the session manager refused: greyed, and why
@@ -665,7 +660,7 @@ pub(crate) fn the_power_menu_shows_what_the_session_manager_answers_her(
         })
         .collect();
     expected.push(format!(
-        "Log Out\u{2026} {}",
+        "Log Out {}",
         if session { "offered" } else { "hidden" }
     ));
     let expected = format!("the power menu's entries: {}", expected.join(", "));

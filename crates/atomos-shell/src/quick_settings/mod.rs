@@ -31,18 +31,33 @@
 //! - **Suspend, Restart, Power Off and Log Out** are the session
 //!   manager's alone (`org.gnome.SessionManager`, roadmap M22.94), asked as
 //!   gnome-shell main asks them (`js/misc/systemActions.js`): `Suspend`,
-//!   `Reboot`, `Shutdown`, and `Logout` with mode 0, offered as
-//!   `CanSuspend`, `CanReboot` and `CanShutdown` answer gnome-session's
+//!   `Reboot`, `Shutdown`, and `Logout` -- in gnome-session's `no
+//!   confirmation` mode, as the owner decided (2026-12-27 15:26,
+//!   D-20261227-1526-19): an end with nothing held off comes at once, one
+//!   that an app's work holds off is asked --, offered as `CanSuspend`,
+//!   `CanReboot` and `CanShutdown` answer gnome-session's
 //!   `ActionAvailability`. The session manager asks logind, honouring its
 //!   inhibitors -- the apps' ones among them, which the session holds there
-//!   (decision 0209) --, and asks first where an app is busy before the
-//!   session ends. An answer to `CanShutdown` -- a number, or a refusal of
-//!   the method's own -- is what offers the session's end at all, Log Out
-//!   too; never the name's owner alone: an owner that does not serve the
-//!   session's end (one serving only the inhibitions) offers nothing. A
-//!   question the session manager could not answer -- logind's refusal it
-//!   passes on, or no answer -- shows its entry greyed with why, never
-//!   hidden and never offered to fail (roadmap M22.377). The shell never
+//!   (decision 0209). An answer to `CanShutdown` -- a number, or a refusal
+//!   of the method's own -- is what offers the session's end at all, Log
+//!   Out too; never the name's owner alone: an owner that does not serve
+//!   the session's end (one serving only the inhibitions) offers nothing.
+//!   A question the session manager could not answer -- logind's refusal
+//!   it passes on, or no answer -- shows its entry greyed with why, never
+//!   hidden and never offered to fail (roadmap M22.377).
+//! - **An end is offered only where it can be carried out**
+//!   ([`PowerMenu::offers`]), as Lock is: what holds the session's end off
+//!   is followed as GNOME Shell's end-session dialog reads it -- the
+//!   session manager's `InhibitedActions`, and each inhibitor's app, reason
+//!   and flags (`GetInhibitors`, the inhibitor's `GetAppId`, `GetReason`,
+//!   `GetFlags`), read again at each `InhibitorAdded` and
+//!   `InhibitorRemoved` --, and while an app's work holds it off, the end
+//!   would be asked of the person in the shell's end-session dialog, which
+//!   the shell does not serve yet (the own UI library's, uiportshell4):
+//!   Restart, Power Off and Log Out are greyed, each app named under them
+//!   by the name the dock shows, with its own reason and what to do next.
+//!   An end refused when chosen -- logind's word passed on by its name --
+//!   is said under its entry until it is chosen again. The shell never
 //!   suspends the machine or ends the session another way, and makes no
 //!   call on the system bus.
 //! - **Lock** is not offered until the compositor locks the screen on
@@ -75,9 +90,12 @@ use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_gettext::filled;
 use atomos_journal::Priority;
 use atomos_journal::message::shell::{
-    SHELL_KEEP_AWAKE_NOT_HELD, SHELL_NAME_NOT_OWNED, SHELL_QUICK_SETTING_NOT_ANSWERED,
+    SHELL_KEEP_AWAKE_NOT_HELD, SHELL_NAME_NOT_OWNED, SHELL_POWER_ANSWER_UNREAD,
+    SHELL_QUICK_SETTING_NOT_ANSWERED, SHELL_SESSION_MANAGER_TURNED,
 };
-use atomos_shell_model::quick_settings::{self, Action, Answer, Device, Direction, PowerMenu};
+use atomos_shell_model::quick_settings::{
+    self, Action, Answer, Device, Direction, Holder, PowerMenu, holds_the_end,
+};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -126,6 +144,9 @@ pub const SESSION_MANAGER: &str = "org.gnome.SessionManager";
 
 /// The session manager's object.
 pub const SESSION_MANAGER_PATH: &str = "/org/gnome/SessionManager";
+
+/// The interface of the session manager's inhibitors' objects.
+pub const INHIBITOR: &str = "org.gnome.SessionManager.Inhibitor";
 
 /// The interface every object's properties are read and written by.
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
@@ -266,6 +287,7 @@ impl QuickSettings {
                 ),
             ),
         ];
+        signals.extend(self.holds_followed(session));
         let watches = vec![
             self.watched(
                 session,
@@ -282,9 +304,11 @@ impl QuickSettings {
             self.watched(
                 session,
                 SESSION_MANAGER,
-                |model, _| {
+                |model, bus| {
                     model.manager_turned(true);
                     model.refresh();
+                    model.read_inhibited(bus);
+                    model.read_holders(bus);
                 },
                 |model| model.manager_turned(false),
             ),
@@ -319,6 +343,53 @@ impl QuickSettings {
             _signals: signals,
         }));
         self.refresh();
+    }
+
+    /// Follows on `session` what holds the session's end off, as GNOME
+    /// Shell's end-session dialog follows it: the session manager's
+    /// `InhibitedActions` as it changes, and its apps read again whenever
+    /// one is added or removed.
+    fn holds_followed(&self, session: &gio::DBusConnection) -> Vec<gio::SignalSubscription> {
+        let mut signals = vec![session.subscribe_to_signal(
+            Some(SESSION_MANAGER),
+            Some(PROPERTIES),
+            Some("PropertiesChanged"),
+            Some(SESSION_MANAGER_PATH),
+            Some(SESSION_MANAGER),
+            gio::DBusSignalFlags::NONE,
+            glib::clone!(
+                #[weak(rename_to = model)]
+                self,
+                move |signal| {
+                    let changed = signal
+                        .parameters
+                        .get::<(String, glib::VariantDict, Vec<String>)>()
+                        .and_then(|(_, changed, _)| {
+                            changed.lookup::<u32>("InhibitedActions").ok().flatten()
+                        });
+                    if let Some(actions) = changed {
+                        model.set_power(|power| power.told_inhibited(actions));
+                    }
+                }
+            ),
+        )];
+        for member in ["InhibitorAdded", "InhibitorRemoved"] {
+            let bus = session.clone();
+            signals.push(session.subscribe_to_signal(
+                Some(SESSION_MANAGER),
+                Some(SESSION_MANAGER),
+                Some(member),
+                Some(SESSION_MANAGER_PATH),
+                None,
+                gio::DBusSignalFlags::NONE,
+                glib::clone!(
+                    #[weak(rename_to = model)]
+                    self,
+                    move |_| model.read_holders(&bus)
+                ),
+            ));
+        }
+        signals
     }
 
     /// The settings daemon's `PropertiesChanged` of `interface` at `path`
@@ -428,12 +499,22 @@ impl QuickSettings {
             model.set_power(|power| {
                 changed = power.heard(turn, |power| (question.told)(power, answer));
             });
-            if let Some(error) = reply.err().filter(|_| changed) {
-                atomos_journal::say(
+            match reply {
+                Err(error) if changed => atomos_journal::say(
                     Priority::Warning,
                     &SHELL_QUICK_SETTING_NOT_ANSWERED,
                     format_args!("{}: {}", question.failed, atomos_error::said(&error)),
-                );
+                ),
+                Ok(reply) if changed && answer == Answer::Unserved => atomos_journal::say(
+                    Priority::Warning,
+                    &SHELL_POWER_ANSWER_UNREAD,
+                    format_args!(
+                        "{}: it answered {}, not gnome-session's (u)",
+                        question.failed,
+                        reply.type_().as_str()
+                    ),
+                ),
+                Ok(_) | Err(_) => {}
             }
         });
     }
@@ -442,9 +523,55 @@ impl QuickSettings {
     /// it: nothing it said is known, and an answer still on its way is the
     /// former owner's.
     fn manager_turned(&self, owned: bool) {
+        atomos_journal::say(
+            Priority::Info,
+            &SHELL_SESSION_MANAGER_TURNED,
+            format_args!(
+                "{}",
+                if owned {
+                    "the session manager is on the bus: the power menu asks it what it offers"
+                } else {
+                    "the session manager left the bus: the power menu offers nothing of the \
+                     session's end"
+                }
+            ),
+        );
         let imp = self.imp();
         imp.manager.set(owned);
+        imp.holders.borrow_mut().forgotten();
         self.set_power(PowerMenu::unanswered);
+    }
+
+    /// Reads on `bus` whether an app's work holds the session's end off:
+    /// the session manager's `InhibitedActions`, as its name gains an
+    /// owner -- each change after it is announced ([`Self::follow`]). Not
+    /// read, it is said to the journal, and nothing is known to hold it.
+    fn read_inhibited(&self, bus: &gio::DBusConnection) {
+        let (model, bus) = (self.clone(), bus.clone());
+        let turn = self.imp().power.get().turn;
+        glib::spawn_future_local(async move {
+            // Unread, what was told stands: a PropertiesChanged heard before
+            // this reply failed is newer than nothing.
+            if let Some(actions) = inhibited_read(&bus).await {
+                model.set_power(|power| {
+                    power.heard(turn, |power| power.told_inhibited(actions));
+                });
+            }
+        });
+    }
+
+    /// Reads on `bus` the apps whose work holds the session's end off, as
+    /// GNOME Shell's end-session dialog reads them: shown where it is the
+    /// last reading asked ([`quick_settings::Holders`]).
+    fn read_holders(&self, bus: &gio::DBusConnection) {
+        let ticket = self.imp().holders.borrow_mut().ask();
+        let (model, bus) = (self.clone(), bus.clone());
+        glib::spawn_future_local(async move {
+            let listed = holders_read(&bus).await;
+            if model.imp().holders.borrow_mut().told(ticket, listed) {
+                model.shown_again();
+            }
+        });
     }
 
     /// Writes the brightness `percent` (decision 0215), as the person drags
@@ -753,29 +880,70 @@ impl QuickSettings {
         self.imp().session.borrow().clone()
     }
 
-    /// Takes `action` of the power menu, by its owner, the session manager.
+    /// Takes `action` of the power menu, by its owner, the session manager:
+    /// a log out in gnome-session's `no confirmation` mode, at once where
+    /// nothing holds the session's end off (the owner, D-20261227-1526-19).
     /// An action not offered -- which it never is without the session
-    /// manager, nor where it could not say -- is not taken
-    /// (`SystemActions.activate*`).
+    /// manager, nor where it could not say, nor where it would not be
+    /// carried out -- is not taken (`SystemActions.activate*`). A refusal
+    /// is said to the journal and under the action's entry: what holds the
+    /// session's end off read again first, as a hold missed -- made before
+    /// the shell listened, or its announcement lost -- is why the session
+    /// manager refused, and the entry says the hold, not a refusal in
+    /// another's words.
     pub fn act(&self, action: Action) {
         let imp = self.imp();
-        let (call, arguments) = match action {
-            Action::Suspend => (session_call("Suspend"), None),
-            Action::Restart => (session_call("Reboot"), None),
-            Action::PowerOff => (session_call("Shutdown"), None),
-            Action::LogOut => (session_call("Logout"), Some((0_u32,).to_variant())),
+        let (method, arguments) = match action {
+            Action::Suspend => ("Suspend", None),
+            Action::Restart => ("Reboot", None),
+            Action::PowerOff => ("Shutdown", None),
+            Action::LogOut => ("Logout", Some((1_u32,).to_variant())),
         };
         let session = imp.session.borrow().clone();
         let Some(bus) = session.filter(|_| imp.power.get().offers(action)) else {
             return;
         };
-        self.asked(
-            &bus,
-            call,
-            arguments,
-            "the power menu's action was refused",
-            nothing_to_show,
-        );
+        self.set_power(|power| power.chosen(action));
+        let (model, turn) = (self.clone(), imp.power.get().turn);
+        glib::spawn_future_local(async move {
+            let answer = bus
+                .call_future(
+                    Some(SESSION_MANAGER),
+                    SESSION_MANAGER_PATH,
+                    SESSION_MANAGER,
+                    method,
+                    arguments.as_ref(),
+                    None,
+                    gio::DBusCallFlags::NO_AUTO_START,
+                    -1,
+                )
+                .await;
+            if let Err(error) = answer {
+                atomos_journal::say(
+                    Priority::Warning,
+                    &SHELL_QUICK_SETTING_NOT_ANSWERED,
+                    format_args!(
+                        "{}: {}",
+                        "the power menu's action was refused",
+                        atomos_error::said(&error)
+                    ),
+                );
+                let name = gio::DBusError::remote_error(&error).unwrap_or_default();
+                // Told at once: a change announced after this reply, while
+                // the holders are read, is newer, and stands.
+                if let Some(actions) = inhibited_read(&bus).await {
+                    model.set_power(|power| {
+                        power.heard(turn, |power| power.told_inhibited(actions));
+                    });
+                }
+                let ticket = model.imp().holders.borrow_mut().ask();
+                let listed = holders_read(&bus).await;
+                model.imp().holders.borrow_mut().told(ticket, listed);
+                model.set_power(|power| {
+                    power.heard(turn, |power| power.refused(action, &name));
+                });
+            }
+        });
     }
 
     /// Calls `call` -- name, object, interface, method -- on `bus` with
@@ -1112,6 +1280,7 @@ impl QuickSettings {
                 notify(self);
             }
         }
+        let holders = imp.holders.borrow().listed().to_vec();
         for (action, shown, hindrance) in [
             (
                 Action::Suspend,
@@ -1131,11 +1300,19 @@ impl QuickSettings {
                 (&imp.power_off_shown, Self::notify_power_off_shown),
                 (&imp.power_off_hindrance, Self::notify_power_off_hindrance),
             ),
+            (
+                Action::LogOut,
+                (&imp.log_out_shown, Self::notify_log_out_shown),
+                (&imp.log_out_hindrance, Self::notify_log_out_hindrance),
+            ),
         ] {
             self.updated(shown, power.shows(action));
-            let why = power
-                .hindrance(action)
-                .map(|hindrance| messages::text(&messages::hindrance(hindrance)));
+            let why = power.reason(action).map(|reason| match reason {
+                quick_settings::Reason::Said(hindrance) => {
+                    messages::text(&messages::hindrance(hindrance))
+                }
+                quick_settings::Reason::Held => messages::held(&holders, messages::counted),
+            });
             self.updated_text(hindrance, why.as_deref().unwrap_or_default());
         }
         if imp.power_menu_shown.replace(power.shown()) != power.shown() {
@@ -1242,16 +1419,107 @@ const QUESTIONS: [Question; 3] = [
     },
 ];
 
-/// The session manager's `method`, as a call.
-const fn session_call(
-    method: &'static str,
-) -> (&'static str, &'static str, &'static str, &'static str) {
-    (
+/// The apps whose work holds the session's end off, read of the session
+/// manager on `bus` as GNOME Shell's end-session dialog reads them: each
+/// inhibitor's flags, app and reason, those that hold the end kept, each
+/// app by its name as the dock shows it -- its desktop entry's, the
+/// identifier where it has none. An inhibitor gone while it is read is left
+/// out: its removal is announced, and read again. Where the list itself
+/// cannot be read, that is said to the journal, and no app is named.
+async fn holders_read(bus: &gio::DBusConnection) -> Vec<Holder> {
+    let asked = |path: String, interface: &'static str, method: &'static str| {
+        bus.call_future(
+            Some(SESSION_MANAGER),
+            &path,
+            interface,
+            method,
+            None,
+            None,
+            gio::DBusCallFlags::NO_AUTO_START,
+            -1,
+        )
+    };
+    let paths = asked(
+        SESSION_MANAGER_PATH.to_owned(),
         SESSION_MANAGER,
-        SESSION_MANAGER_PATH,
-        SESSION_MANAGER,
-        method,
+        "GetInhibitors",
     )
+    .await
+    .inspect_err(|error| {
+        atomos_journal::say(
+            Priority::Warning,
+            &SHELL_QUICK_SETTING_NOT_ANSWERED,
+            format_args!(
+                "{}: {}",
+                "the session manager did not list what holds the session's end off",
+                atomos_error::said(error)
+            ),
+        );
+    })
+    .ok()
+    .and_then(|reply| reply.get::<(Vec<glib::variant::ObjectPath>,)>())
+    .map_or_else(Vec::new, |(paths,)| paths);
+    let mut listed = Vec::new();
+    for path in paths {
+        let flags = asked(path.to_string(), INHIBITOR, "GetFlags").await;
+        let application = asked(path.to_string(), INHIBITOR, "GetAppId").await;
+        let reason = asked(path.to_string(), INHIBITOR, "GetReason").await;
+        let read = (
+            flags.ok().and_then(|reply| reply.get::<(u32,)>()),
+            application.ok().and_then(|reply| reply.get::<(String,)>()),
+            reason.ok().and_then(|reply| reply.get::<(String,)>()),
+        );
+        if let (Some((flags,)), Some((application,)), Some((reason,))) = read
+            && holds_the_end(flags)
+        {
+            listed.push(Holder {
+                name: app_name(&application),
+                reason,
+            });
+        }
+    }
+    listed
+}
+
+/// The session manager's `InhibitedActions` on `bus`: what holds the
+/// session's end off. Not read, that is said to the journal, and nothing
+/// is known.
+async fn inhibited_read(bus: &gio::DBusConnection) -> Option<u32> {
+    let reply = bus
+        .call_future(
+            Some(SESSION_MANAGER),
+            SESSION_MANAGER_PATH,
+            PROPERTIES,
+            "Get",
+            Some(&(SESSION_MANAGER, "InhibitedActions").to_variant()),
+            None,
+            gio::DBusCallFlags::NO_AUTO_START,
+            -1,
+        )
+        .await
+        .inspect_err(|error| {
+            atomos_journal::say(
+                Priority::Warning,
+                &SHELL_QUICK_SETTING_NOT_ANSWERED,
+                format_args!(
+                    "{}: {}",
+                    "the session manager did not say what holds the session's end off",
+                    atomos_error::said(error)
+                ),
+            );
+        })
+        .ok()?;
+    reply
+        .get::<(glib::Variant,)>()
+        .and_then(|(value,)| value.get::<u32>())
+}
+
+/// The name of the app `application` -- its identifier -- as the dock shows
+/// it: its desktop entry's, read as the dock reads it; the identifier where
+/// it has none.
+fn app_name(application: &str) -> String {
+    gio_unix::DesktopAppInfo::new(&format!("{application}.desktop"))
+        .map_or_else(|| application.to_owned(), |info| info.name().into())
 }
 
 #[cfg(test)]

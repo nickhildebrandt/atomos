@@ -92,10 +92,13 @@ Do Not Disturb is the notification daemon's, suspending is the system's,
 keeping awake is yours -- the shell asks the session to hold the blanking
 and the suspend off, as every app does while it plays a video, and lets
 go when you turn it off --, and restarting, powering off and logging out
-are the session's, which asks first where an app is still busy. The
-settings daemon is in no image yet (roadmap M22.72): until it is, the
-menu shows no brightness, battery or volume, as it does for any owner
-that is missing. What the
+are the session's. With no app at work they happen at once; where an
+app's work is still running or not saved, they are greyed, and under
+each the app is named with what it is doing and what to do: finish that
+work or close the app, and they are offered again. The settings daemon
+is in no image yet (roadmap M22.72): until it is, the menu shows no
+brightness, battery or volume, as it does for any owner that is missing.
+What the
 menu shows is what each owner said, so a brightness key pressed while the
 menu is open moves its slider too, and a volume changed in Settings moves
 the volume's slider. Where an owner is missing, its part of the menu is:
@@ -421,7 +424,10 @@ This is the desktop shell's first part. Still to come:
   the holds the system takes, would not see it;
 - Restart and Power Off wait for atomos answering the system's questions
   of rights in place of polkit: until then the power menu shows Suspend,
-  Restart and Power Off greyed, and Log Out;
+  Restart and Power Off greyed;
+- the question before the session ends while an app is at work, which
+  lets you end it all the same: until the shell asks it, Restart, Power
+  Off and Log Out wait for the app, and say which;
 - a Lock button in the System menu, once the compositor's screen lock
   follows the system's request to lock: until then there is none, so that
   no button looks as if it locked the screen and did not;

@@ -14,8 +14,11 @@
 //!   the property **`InhibitedActions`** (`u`, read), what the held
 //!   inhibitions hold off together, announced by `PropertiesChanged`.
 //! - **`Logout(u mode)`**, **`Shutdown()`** and **`Reboot()`**, the
-//!   session's end ([`crate::ending`]); **`Suspend()`**, the machine
-//!   suspended at once, as gnome-session main suspends it; and
+//!   session's end, at once where no app's work holds it off and asked of
+//!   the person where one does ([`crate::ending`]); an end refused names
+//!   why -- the apps that hold it off, or logind's own error by its
+//!   name; **`Suspend()`**, the machine suspended at once, as
+//!   gnome-session main suspends it; and
 //!   **`CanShutdown() -> u`**, **`CanReboot() -> u`** and
 //!   **`CanSuspend() -> u`**, gnome-session main's `GsmActionAvailability`
 //!   (0 unavailable, 1 blocked, 2 challenge, 3 available) of what logind
@@ -362,8 +365,10 @@ fn manager(
             Some(mode) => Ok(Handled::End(End::Logout, mode)),
             None => refused(call, INVALID_ARGS, "a logout's mode is 0, 1 or 2"),
         },
-        (Some(INTERFACE) | None, "Shutdown", []) => Ok(Handled::End(End::PowerOff, Mode::Normal)),
-        (Some(INTERFACE) | None, "Reboot", []) => Ok(Handled::End(End::Restart, Mode::Normal)),
+        // Asked as a logout without confirmation is: the person asked only
+        // where work holds the end off (the owner, D-20261227-1526-19).
+        (Some(INTERFACE) | None, "Shutdown", []) => Ok(Handled::End(End::PowerOff, Mode::Heeding)),
+        (Some(INTERFACE) | None, "Reboot", []) => Ok(Handled::End(End::Restart, Mode::Heeding)),
         (Some(INTERFACE) | None, "Suspend", []) => Ok(Handled::Suspend),
         (
             Some(INTERFACE) | None,

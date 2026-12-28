@@ -745,6 +745,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`shell-zone-not-followed`](#shell-zone-not-followed) | `atomos-shell` | The top bar's clock does not follow the machine's zone |
 | [`shell-power-menu-entries`](#shell-power-menu-entries) | `atomos-shell` | The power menu offers the entries the entry names |
 | [`shell-overview-search-entered`](#shell-overview-search-entered) | `atomos-shell` | Return was pressed in the overview's search |
+| [`shell-power-answer-unread`](#shell-power-answer-unread) | `atomos-shell` | The session manager's answer to the power menu could not be read |
+| [`shell-session-manager-turned`](#shell-session-manager-turned) | `atomos-shell` | The session manager came onto the session bus or left it |
 | [`sound-recorder-recording-failed`](#sound-recorder-recording-failed) | `atomos-sound-recorder` | A recording failed |
 | [`sound-recorder-stream-not-ended`](#sound-recorder-stream-not-ended) | `atomos-sound-recorder` | A recording's stream did not end in time |
 | [`sound-recorder-recording-warned`](#sound-recorder-recording-warned) | `atomos-sound-recorder` | GStreamer warned while a recording ran |
@@ -9871,6 +9873,30 @@ Return pressed in the overview's search opens what is marked first among the res
 ### What to do
 
 Nothing: the entry is what a claim reads of the search.
+
+## shell-power-answer-unread
+
+**The session manager's answer to the power menu could not be read.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=54ab36355e7b4e0fb5c1c00373988cba`
+
+### What it says
+
+The power menu asks the session manager whether it serves the session's ends -- restart, power off, log out -- and gnome-session answers with one unsigned number, (u). The session manager answered with the other shape the entry names, so the menu reads the end as not served and offers none of the session's ends; suspending stays logind's.
+
+### What to do
+
+See which program owns org.gnome.SessionManager on the session bus: atomos's session manager answers as gnome-session does. Where it is atomos's, report the entry as a defect of atomos.
+
+## shell-session-manager-turned
+
+**The session manager came onto the session bus or left it.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e5068071d5a0459f8e42d861b2d2a96b`
+
+### What it says
+
+The power menu's restart, power off and log out are the session manager's, and what holds them off is read from it. The entry says whether the session manager's name gained an owner -- the menu then asks it what it offers and what holds the end off -- or lost it, and the menu offers none of the session's ends until it is back.
+
+### What to do
+
+Nothing, where the session was starting or ending. Where the session manager left a running session, read its unit's entries before this one.
 
 ## sound-recorder-recording-failed
 

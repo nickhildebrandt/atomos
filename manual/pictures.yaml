@@ -38,7 +38,7 @@ pictures:
     caption: "Each part shows what its owner said: the battery's charge, the volume, the backlight's brightness, and whether Keep Awake is on; a tile whose service the image does not lay, such as Do Not Disturb, is left out."
   - id: shell-power-menu
     source: crates/atomos-shell/tests/golden/quick-settings-power/window.png
-    alt: "The quick settings with the power menu open under the top row, headed Power Off: Suspend, Restart, Power Off, and Log Out below a line."
+    alt: "The quick settings with the power menu open under the top row, headed Power: Suspend, Restart, Power Off, and Log Out below a line."
     caption: "The power menu opens in place, under its button's row; Restart, Power Off and Log Out are offered only once the session's manager has answered."
   - id: shell-quick-settings-desktop
     source: crates/atomos-shell/tests/golden/quick-settings-desktop/window.png

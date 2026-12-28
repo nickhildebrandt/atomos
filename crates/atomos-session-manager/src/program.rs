@@ -16,13 +16,15 @@
 //! the session's end and said in the journal: the session asks before it
 //! ends whatever logind holds.
 //!
-//! **The session's end** ([`crate::ending`]): where the person is asked,
-//! the shell's end-session dialog is opened at the shell's unique name, the
-//! call is answered once it is open, and only that unique name's answer is
-//! heard; the shell's leaving the bus while it asks, or no answer within
-//! the question's time, keeps the session. While it asks, another end is
-//! refused. Where the end comes at once, it is asked of logind and its
-//! verdict is the call's answer.
+//! **The session's end** ([`crate::ending`]): where busy apps hold it off,
+//! the person is asked -- the shell's end-session dialog is opened at the
+//! shell's unique name, the call is answered once it is open, and only
+//! that unique name's answer is heard; the shell's leaving the bus while it
+//! asks, or no answer within the question's time, keeps the session --,
+//! and where no shell opens the dialog, the call is refused naming the
+//! busy apps. While it asks, another end is refused. Where the end comes
+//! at once, it is asked of logind and its verdict is the call's answer:
+//! logind's refusal by its own error.
 //!
 //! **The machine's actions** ([`crate::logind::Action`]): whether each may
 //! be taken is logind's word, answered as gnome-session main answers it,
@@ -161,7 +163,8 @@ pub enum Error {
     Kernel(#[from] atomos_syscall_process::Errno),
 }
 
-/// Why the session's end asked for was not made: the call's refusal.
+/// Why the person was not asked about an end that busy apps hold off: the
+/// call's refusal.
 #[derive(Debug, thiserror::Error)]
 pub enum Unmade {
     /// Busy apps hold it off, and no desktop shell is there to ask the person.
@@ -174,18 +177,28 @@ pub enum Unmade {
         /// The busy apps, by their identifiers.
         apps: String,
     },
-    /// The shell did not open its dialog.
-    #[error("the desktop shell did not ask the person")]
-    NotAsked(#[source] connection::Error),
-    /// logind refused it, or could not be asked.
-    #[error("logind refused the {end}")]
-    Refused {
+    /// Busy apps hold it off, and the shell did not open its dialog.
+    #[error("busy apps hold the {end} off ({apps}), and the desktop shell did not ask the person")]
+    NotAsked {
         /// The end, as the journal says it.
         end: &'static str,
-        /// What logind answered, or what failed.
+        /// The busy apps, by their identifiers.
+        apps: String,
+        /// Why the dialog did not open.
         #[source]
         source: connection::Error,
     },
+}
+
+/// logind refused an end, or could not be asked for it.
+#[derive(Debug, thiserror::Error)]
+#[error("logind refused the {end}")]
+pub struct Refused {
+    /// The end, as the journal says it.
+    end: &'static str,
+    /// What logind answered, or what failed.
+    #[source]
+    source: connection::Error,
 }
 
 /// The end-session dialog asked: which end, who asks the person, and
@@ -650,7 +663,8 @@ impl Service {
         match ending::course(mode, self.held.holding(Flags::LOGOUT)) {
             Course::Now => Ok(match self.ended(end, Priority::Warning, journal) {
                 Ok(()) => interface::answered(call, Vec::new())?,
-                Err(why) => interface::refusal(call, &said(&why))?,
+                // logind's own word, by its name, where it gave one.
+                Err(why) => interface::forwarded(call, &why.source, &why.to_string())?,
             }),
             Course::Ask(busy) => match self.ask(end, &busy, journal)? {
                 Ok(()) => Ok(interface::answered(call, Vec::new())?),
@@ -659,8 +673,9 @@ impl Service {
         }
     }
 
-    /// The shell's dialog opened for `end`, listing the inhibitions `busy`:
-    /// `Err` with why, where there is no shell to ask or it refused.
+    /// The shell's dialog opened for `end`, listing the inhibitions `busy`,
+    /// one at least: `Err` with why, the busy apps named, where there is no
+    /// shell to ask or it did not open the dialog.
     fn ask(
         &mut self,
         end: End,
@@ -677,9 +692,6 @@ impl Service {
             .name_owner(ending::SHELL, ANSWER)
             .map_err(session_bus)?
         else {
-            if busy.is_empty() {
-                return Ok(self.ended(end, Priority::Warning, journal));
-            }
             let why = Unmade::NoShell {
                 end: end.word(),
                 apps: names.join(", "),
@@ -695,7 +707,7 @@ impl Service {
         let body = vec![
             end.dialog_type().into(),
             0_u32.into(),
-            ending::seconds_open(!busy.is_empty(), self.asked_at_most).into(),
+            ending::seconds_open(self.asked_at_most).into(),
             Array::of_paths(paths).into(),
         ];
         let open = Message::method_call(ending::DIALOG_PATH, "Open")?
@@ -722,8 +734,12 @@ impl Service {
             }
             // A bus gone fails the next read, which ends the service. A
             // dialog that opens after its call gave up is closed.
-            Err(error) => {
-                let why = Unmade::NotAsked(error);
+            Err(source) => {
+                let why = Unmade::NotAsked {
+                    end: end.word(),
+                    apps: names.join(", "),
+                    source,
+                };
                 journal.say(Priority::Warning, &SESSION_END_NOT_MADE, said(&why));
                 self.close(&shell, journal);
                 Ok(Err(why))
@@ -741,7 +757,7 @@ impl Service {
         end: End,
         unmade: Priority,
         journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<(), Unmade> {
+    ) -> Result<(), Refused> {
         let asked = match end {
             End::Logout => self.graphical_session().and_then(|session| {
                 let session = session.ok_or(connection::Error::Unexpected { method: "Display" })?;
@@ -760,7 +776,7 @@ impl Service {
                 Ok(())
             }
             Err(source) => {
-                let why = Unmade::Refused {
+                let why = Refused {
                     end: end.word(),
                     source,
                 };
