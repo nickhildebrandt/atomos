@@ -385,7 +385,8 @@ mod walled {
     use atomos_ruleset::rules::{self, Interval, families, protocols};
     use atomos_ruleset::space::{Atoms, Boundaries, Dimension};
 
-    use super::super::{Firewall, Walled, rendered, walled};
+    use super::super::resolver::{Walled, walled};
+    use super::super::{Firewall, rendered};
 
     /// A router's project: a way out the internet reaches into, and a
     /// network of its own.
