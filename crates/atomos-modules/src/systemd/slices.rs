@@ -14,39 +14,46 @@ use atomos_config::layers::{
 };
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_unit_file::written::{Part, Unit};
 
 use super::{Carried, DIRECTORY};
 use crate::systemfile::SystemFile;
 
 /// The base's slice: its floor is laid over it at every start.
-fn base() -> String {
-    format!(
-        "[Unit]\n\
-     Description=The base every layer above stands on: storage, network, keys, the agent\n\
-     # Its floor of memory (MemoryMin=) is this machine's, laid over it by\n\
-     # atomos-init at every start: base.slice.d/50-atomos-memory.conf in /run.\n\
-     \n\
-     [Slice]\n\
-     # Ten times the workload's share of a busy processor: a base service\n\
-     # kept all of its pace beside a workload that took every processor, and\n\
-     # a third of it at equal shares (measurement 0140).\n\
-     CPUWeight={BASE_CPU}\n"
-    )
+fn base() -> Unit {
+    let mut about = Part::new("Unit");
+    about
+        .directive(
+            "Description",
+            "The base every layer above stands on: storage, network, keys, the agent",
+        )
+        .comment("Its floor of memory (MemoryMin=) is this machine's, laid over it by")
+        .comment("atomos-init at every start: base.slice.d/50-atomos-memory.conf in /run.");
+    let mut slice = Part::new("Slice");
+    slice
+        .comment("Ten times the workload's share of a busy processor: a base service")
+        .comment("kept all of its pace beside a workload that took every processor, and")
+        .comment("a third of it at equal shares (measurement 0140).")
+        .directive("CPUWeight", BASE_CPU.to_string());
+    let mut unit = Unit::new();
+    unit.push(about).push(slice);
+    unit
 }
 
 /// The workload's slice: its bounds of memory and of tasks are laid over it
 /// at every start.
-fn workload() -> String {
-    format!(
-        "[Unit]\n\
-         Description=Everything above the base, bounded below it\n\
-         # Its bounds of memory (MemoryHigh=, MemoryMax=, MemorySwapMax=) and\n\
-         # of tasks (TasksMax=) are this machine's, laid over it by atomos-init\n\
-         # at every start: workload.slice.d/50-atomos-memory.conf in /run.\n\
-         \n\
-         [Slice]\n\
-         CPUWeight={WORKLOAD_CPU}\n"
-    )
+fn workload() -> Unit {
+    let mut about = Part::new("Unit");
+    about
+        .directive("Description", "Everything above the base, bounded below it")
+        .comment("Its bounds of memory (MemoryHigh=, MemoryMax=, MemorySwapMax=) and")
+        .comment("of tasks (TasksMax=) are this machine's, laid over it by atomos-init")
+        .comment("at every start: workload.slice.d/50-atomos-memory.conf in /run.");
+    let mut slice = Part::new("Slice");
+    slice.directive("CPUWeight", WORKLOAD_CPU.to_string());
+    let mut unit = Unit::new();
+    unit.push(about).push(slice);
+    unit
 }
 
 /// The base's drop-in, its floor left for `atomos-init` to fill in.
@@ -97,10 +104,11 @@ pub fn paths() -> [String; 4] {
 ///
 /// # Errors
 ///
-/// Where either could not be written.
+/// Where either could not be written, or its text could not say it as it
+/// is.
 pub fn install(rootfs: &mut Rootfs) -> Result<(), Error> {
     let [base_path, workload_path, ..] = paths();
-    for (path, contents, because) in [
+    for (path, unit, because) in [
         (
             base_path,
             base(),
@@ -112,6 +120,7 @@ pub fn install(rootfs: &mut Rootfs) -> Result<(), Error> {
             "the workload's slice, bounded (0152)",
         ),
     ] {
+        let contents = super::text_or_refusal(&unit, because)?;
         super::write_unit(
             rootfs,
             &SystemFile {
@@ -128,13 +137,20 @@ pub fn install(rootfs: &mut Rootfs) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_unit_file::written::Unit;
+
     use super::{BASE_CPU, BASE_MEMORY, WORKLOAD_CPU, WORKLOAD_MEMORY, base, workload};
+
+    /// The text of the slice `unit`.
+    fn said(unit: &Unit) -> String {
+        unit.text().expect("a slice says itself")
+    }
 
     #[test]
     fn the_base_is_ahead_on_the_processors_and_neither_slice_holds_a_number_of_tasks() {
-        assert!(workload().ends_with(&format!("\nCPUWeight={WORKLOAD_CPU}\n")));
-        assert!(base().ends_with(&format!("\nCPUWeight={BASE_CPU}\n")));
-        for slice in [workload(), base()] {
+        assert!(said(&workload()).ends_with(&format!("\nCPUWeight={WORKLOAD_CPU}\n")));
+        assert!(said(&base()).ends_with(&format!("\nCPUWeight={BASE_CPU}\n")));
+        for slice in [said(&workload()), said(&base())] {
             assert!(
                 !slice.lines().any(|line| line.starts_with("TasksMax")),
                 "{slice}"

@@ -168,7 +168,9 @@ other units move to theirs by domain (roadmap M4.143).
 | `succeeding` | `Said`, or `Restarts`: `SuccessAction=reboot`, the machine started again as the unit succeeds -- for a oneshot that runs no command at all and is started on a condition of systemd's (`conditions`), which a unit that decided left for it; any other refused, as every end of a command but a failure is a success, an `ExecCondition=` that skips among them ([measurement 0234](../measurements/0234-what-a-skipped-unit-triggers.md), systemd 257), and would start the machine again whatever it said. The [updates](updates.md) module's reboot, the [backup](backup.md) module's restart of a restore order |
 
 Every value a caller gives is written so that systemd reads it back as it was
-given, and each directive reads its value its own way: a command's words and an
+given, by the one quoting of `atomos-unit-file` (`written::command_line`,
+`quoted`, `listed`, `literal`; roadmap M3.340), and each directive reads its
+value its own way: a command's words and an
 `Environment=` assignment are unquoted with C escapes resolved, though `$` means
 something only in the first; `WorkingDirectory=` takes the rest of its line and
 only `%` means anything there; `ReadWritePaths=` and the directories are
@@ -738,6 +740,18 @@ not the engine, holds a constructor of raw unit text: the keyring's units,
 the updater's and every other module's are `Service` records handed to
 `install`. `carried` drop-ins lie outside the units' directories by its own
 refusal, and are rendered here all the same.
+
+Each unit and drop-in is built as the typed form of `atomos-unit-file`, the
+one reader and writer of systemd's unit files (roadmap M3.340): its
+sections in order, each directive a name and a value, and the one text of
+that form, so that the same description gives the same bytes (§13) and a
+value its text could not carry as it is -- one that spans lines, has a
+blank at an end, ends in a backslash that would continue it or makes a line
+of systemd's `LONG_LINE_MAX` -- is refused
+by `install`, naming the service. Before a unit is placed, `write_unit`
+reads its text back with the same crate's reader, as systemd 257's parser
+reads it: a line systemd would refuse or pass over, or a directive it does
+not know in its section, is refused before anything is written.
 
 The positive oracle is the golden suite's: every golden case's build
 (`Built::units_are_the_builders`, in `crates/atomos-modules/tests/common/mod.rs`)

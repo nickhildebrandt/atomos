@@ -10,6 +10,7 @@
 //! ([`PersonsOwn`]).
 
 use atomos_programs::HomePlace;
+use atomos_unit_file::written::Line;
 
 /// A login session on one of the machine's consoles, which is what a program
 /// that draws on the screen runs in (Q-109).
@@ -127,7 +128,7 @@ impl Session {
     /// What its confinement holds of the machine, as its unit says it: its
     /// devices, and, for a compositor, how Mesa draws in it
     /// ([`MESA_ENVIRONMENT`]).
-    pub(crate) fn confined(&self) -> Vec<String> {
+    pub(crate) fn confined(&self) -> Vec<Line> {
         // A program that draws in text opens one device itself, its
         // console: the screen and the input are handed over by logind,
         // opened by logind, and need no grant. The policy is the unit's
@@ -150,14 +151,12 @@ impl Session {
                     .map(|number| format!("-/dev/dri/renderD{number}"))
                     .collect();
                 let mut lines = vec![
-                    "PrivateDevices=yes".to_owned(),
-                    format!("BindPaths={}", nodes.join(" ")),
+                    Line::directive("PrivateDevices", "yes"),
+                    Line::directive("BindPaths", nodes.join(" ")),
                 ];
-                lines.extend(
-                    MESA_ENVIRONMENT
-                        .iter()
-                        .map(|(name, value)| format!("Environment={name}={value}")),
-                );
+                lines.extend(MESA_ENVIRONMENT.iter().map(|(name, value)| {
+                    Line::directive("Environment", format!("{name}={value}"))
+                }));
                 lines
             }
             Screen::Text => console_reached(self.console),
@@ -170,17 +169,17 @@ impl Session {
 /// as the controlling terminal of the holder's session or not started at
 /// all; what it says goes to the journal, never onto the console.
 #[must_use]
-pub fn console_held(console: u8) -> Vec<String> {
-    let mut lines = vec![format!("TTYPath=/dev/tty{console}")];
+pub fn console_held(console: u8) -> Vec<Line> {
+    let mut lines = vec![Line::directive("TTYPath", format!("/dev/tty{console}"))];
     lines.extend(
         ["TTYReset", "TTYVHangup", "TTYVTDisallocate"]
-            .iter()
-            .map(|directive| format!("{directive}=yes")),
+            .into_iter()
+            .map(|directive| Line::directive(directive, "yes")),
     );
     lines.extend([
-        "StandardInput=tty-fail".to_owned(),
-        "StandardOutput=journal".to_owned(),
-        "StandardError=journal".to_owned(),
+        Line::directive("StandardInput", "tty-fail"),
+        Line::directive("StandardOutput", "journal"),
+        Line::directive("StandardError", "journal"),
     ]);
     lines
 }
@@ -195,19 +194,22 @@ pub const UNKILLED: &str = "Out of the out-of-memory killer's reach (decision 02
 /// What a unit that holds a console reaches of the machine's devices: its
 /// console alone, in a `/dev` of its own.
 #[must_use]
-pub(crate) fn console_reached(console: u8) -> Vec<String> {
+pub(crate) fn console_reached(console: u8) -> Vec<Line> {
     vec![
-        format!("DeviceAllow=/dev/tty{console} rw"),
-        "PrivateDevices=yes".to_owned(),
-        format!("BindPaths=/dev/tty{console}"),
+        Line::directive("DeviceAllow", format!("/dev/tty{console} rw")),
+        Line::directive("PrivateDevices", "yes"),
+        Line::directive("BindPaths", format!("/dev/tty{console}")),
     ]
 }
 
 impl PersonBus {
     /// The binding that shows the person's bus to a program, alone of their
     /// runtime directory, as its unit says it.
-    pub(crate) fn binding(&self) -> String {
-        format!("BindReadOnlyPaths=-/run/user/{}/bus:{}", self.uid, self.at)
+    pub(crate) fn binding(&self) -> Line {
+        Line::directive(
+            "BindReadOnlyPaths",
+            format!("-/run/user/{}/bus:{}", self.uid, self.at),
+        )
     }
 }
 
@@ -266,21 +268,26 @@ impl PersonsOwn {
     /// the path, before it reads it (`atomos_syscall::fs::handed`,
     /// docs/modules/desktop.md).
     #[must_use]
-    pub fn binds(&self, at: &str) -> Vec<String> {
-        std::iter::once(format!("BindPaths=/run/user/{}:{at}/runtime", self.uid))
-            .chain(self.places.iter().map(|place| {
+    pub fn binds(&self, at: &str) -> Vec<Line> {
+        std::iter::once(Line::directive(
+            "BindPaths",
+            format!("/run/user/{}:{at}/runtime", self.uid),
+        ))
+        .chain(self.places.iter().map(|place| {
+            Line::directive(
+                if place.writes {
+                    "BindPaths"
+                } else {
+                    "BindReadOnlyPaths"
+                },
                 format!(
-                    "{}=-{}:{at}/{}/{}",
-                    if place.writes {
-                        "BindPaths"
-                    } else {
-                        "BindReadOnlyPaths"
-                    },
+                    "-{}:{at}/{}/{}",
                     place.path(&self.home),
                     place.base.word(),
                     place.name
-                )
-            }))
-            .collect()
+                ),
+            )
+        }))
+        .collect()
     }
 }

@@ -184,6 +184,10 @@ atomos-tree-digest = { workspace = true }
 # reader of tab-separated values, its columns declared once (roadmap
 # M0.296).
 atomos-tsv = { workspace = true }
+# An image's units, drop-ins and managers' configuration read as systemd
+# reads them, and their command lines' words and prefixes, by the one
+# reader of unit files: a leaf.
+atomos-unit-file = { workspace = true }
 # Where a value of the configuration was written, which a refusal names
 # (decision 0126).
 atomos-yaml = { workspace = true }

@@ -49,12 +49,11 @@
 //! by a launcher, a file opened in it, or another program's activation --
 //! and an app the person closed stays closed.
 
-use std::fmt::Write as _;
-
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_peer::unit::APP_SERVICE_OPTION;
+use atomos_unit_file::written;
 
 use crate::systemfile::SystemFile;
 
@@ -277,36 +276,44 @@ impl Unit {
         }
     }
 
-    /// The unit file, of `person`'s service manager alone.
-    pub(crate) fn render(&self, person: &str) -> String {
-        let mut out = String::from("[Unit]\n");
+    /// The unit file's text, of `person`'s service manager alone.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unsupported`], naming its file, for a name, a value or a
+    /// comment the text of a unit cannot carry as it is.
+    pub(crate) fn render(&self, person: &str) -> Result<String, Error> {
+        super::text_or_refusal(&self.written(person), &self.file())
+    }
+
+    /// The unit file, of `person`'s service manager alone: its typed form.
+    fn written(&self, person: &str) -> written::Unit {
+        let mut about = described(self.description(), person);
+        let mut service = written::Part::new("Service");
         match self {
             Self::App {
                 identifier,
-                description,
                 program,
+                ..
             } => {
-                described(&mut out, description, person);
-                let _ = writeln!(out, "PartOf={GRAPHICAL}");
-                let _ = writeln!(out, "\n[Service]");
-                let _ = writeln!(out, "Type=dbus");
-                let _ = writeln!(out, "BusName={identifier}");
-                let _ = writeln!(
-                    out,
-                    "ExecStart={}",
-                    super::command_line(&[program.clone(), APP_SERVICE_OPTION.to_owned()])
-                );
-                let _ = writeln!(out, "Slice=app.slice");
+                about.directive("PartOf", GRAPHICAL);
+                service
+                    .directive("Type", "dbus")
+                    .directive("BusName", identifier.as_str())
+                    .directive(
+                        "ExecStart",
+                        written::command_line(&[program.clone(), APP_SERVICE_OPTION.to_owned()]),
+                    )
+                    .directive("Slice", "app.slice");
                 for line in APP_ENDS {
-                    let _ = writeln!(out, "# {line}");
+                    service.comment(*line);
                 }
-                let _ = writeln!(out, "Restart=no");
+                service.directive("Restart", "no");
                 for (directive, value) in UNPRIVILEGED_BASELINE {
-                    let _ = writeln!(out, "{directive}={value}");
+                    service.directive(*directive, *value);
                 }
             }
             Self::Infrastructure {
-                description,
                 bus_name,
                 program,
                 arguments,
@@ -315,78 +322,90 @@ impl Unit {
                 because,
                 ..
             } => {
-                described(&mut out, description, person);
-                let _ = writeln!(out, "PartOf={GRAPHICAL}");
-                let _ = writeln!(out, "After={GRAPHICAL}");
-                let _ = writeln!(out, "\n[Service]");
-                let _ = writeln!(out, "Type=dbus");
-                let _ = writeln!(out, "BusName={bus_name}");
+                about
+                    .directive("PartOf", GRAPHICAL)
+                    .directive("After", GRAPHICAL);
                 let argv: Vec<String> =
                     std::iter::once(program).chain(arguments).cloned().collect();
-                let _ = writeln!(out, "ExecStart={}", super::command_line(&argv));
+                service
+                    .directive("Type", "dbus")
+                    .directive("BusName", bus_name.as_str())
+                    .directive("ExecStart", written::command_line(&argv));
                 for line in because {
-                    let _ = writeln!(out, "# {line}");
+                    service.comment(line.as_str());
                 }
-                let _ = writeln!(out, "Slice=session.slice");
-                let _ = writeln!(out, "Restart=on-failure");
+                service
+                    .directive("Slice", "session.slice")
+                    .directive("Restart", "on-failure");
                 for (directive, value) in UNPRIVILEGED_BASELINE {
                     if excepted.is_some_and(|case| case.lifts(directive)) {
                         continue;
                     }
-                    let _ = writeln!(out, "{directive}={value}");
+                    service.directive(*directive, *value);
                 }
                 if *local_sockets_only {
                     // A filter of the system calls, as the baseline's are,
                     // which no new privileges lets an unprivileged manager
                     // lay: a socket of any other family refused.
-                    let _ = writeln!(out, "RestrictAddressFamilies=AF_UNIX");
+                    service.directive("RestrictAddressFamilies", "AF_UNIX");
                 }
                 if let Some(case) = excepted {
-                    let _ = writeln!(
-                        out,
-                        "\n# Excepted from the unprivileged baseline (§5a): this unit {}.",
+                    service.blank().comment(format!(
+                        "Excepted from the unprivileged baseline (\u{a7}5a): this unit {}.",
                         case.because()
-                    );
+                    ));
                 }
             }
             Self::HostSpawn {
-                description,
-                bus_name,
-                program,
-                ..
+                bus_name, program, ..
             } => {
-                described(&mut out, description, person);
-                let _ = writeln!(out, "\n[Service]");
-                let _ = writeln!(out, "Type=dbus");
-                let _ = writeln!(out, "BusName={bus_name}");
-                let _ = writeln!(
-                    out,
-                    "ExecStart={}",
-                    super::command_line(std::slice::from_ref(program))
-                );
+                service
+                    .directive("Type", "dbus")
+                    .directive("BusName", bus_name.as_str())
+                    .directive(
+                        "ExecStart",
+                        written::command_line(std::slice::from_ref(program)),
+                    );
                 for (directive, value) in UNPRIVILEGED_BASELINE.iter().chain(HOST_SPAWN_CONFINEMENT)
                 {
-                    let _ = writeln!(out, "{directive}={value}");
+                    service.directive(*directive, *value);
                 }
             }
-            Self::Session { description, .. } => {
-                described(&mut out, description, person);
-                let _ = writeln!(out, "BindsTo={GRAPHICAL}");
+            Self::Session { .. } => {
+                about.directive("BindsTo", GRAPHICAL);
             }
         }
-        self.installed(&mut out);
-        out
+        let mut unit = written::Unit::new();
+        unit.push(about);
+        if !matches!(self, Self::Session { .. }) {
+            unit.push(service);
+        }
+        if let Some(installed) = self.installed() {
+            unit.push(installed);
+        }
+        unit
+    }
+
+    /// What it is, for whoever lists the units.
+    fn description(&self) -> &str {
+        match self {
+            Self::App { description, .. }
+            | Self::Infrastructure { description, .. }
+            | Self::HostSpawn { description, .. }
+            | Self::Session { description, .. } => description,
+        }
     }
 
     /// What starts it with the session, and why, as its `[Install]`
     /// section says them, where anything does.
-    fn installed(&self, out: &mut String) {
-        if let Some(target) = self.started_with() {
-            let _ = writeln!(out, "\n[Install]\nWantedBy={target}");
-        }
+    fn installed(&self) -> Option<written::Part> {
+        let target = self.started_with()?;
+        let mut part = written::Part::new("Install");
+        part.directive("WantedBy", target);
         if let Some(because) = self.started_because() {
-            let _ = writeln!(out, "{}={because}", super::STARTED_BECAUSE);
+            part.directive(super::STARTED_BECAUSE, because);
         }
+        Some(part)
     }
 
     /// Why it starts with the session, in one line, where it does and says
@@ -430,12 +449,14 @@ fn unit_unstarted(unit: &Unit) -> Option<String> {
     })
 }
 
-/// The lines every unit of `person`'s opens `[Unit]` with: its
+/// The `[Unit]` section every unit of `person`'s opens with: its
 /// `description`, a `%` in it written as systemd reads it, and the person
 /// whose manager alone starts it.
-fn described(out: &mut String, description: &str, person: &str) {
-    let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
-    let _ = writeln!(out, "ConditionUser={person}");
+fn described(description: &str, person: &str) -> written::Part {
+    let mut part = written::Part::new("Unit");
+    part.directive("Description", written::literal(description))
+        .directive("ConditionUser", person);
+    part
 }
 
 /// Where the link is that starts `unit` with `target`.
@@ -461,7 +482,10 @@ pub fn written_by(unit: &Unit) -> Vec<Place> {
 ///
 /// # Errors
 ///
-/// Where the file or the link cannot be written in the image.
+/// [`Error::Unsupported`] for a unit started with the session that says no
+/// reason a unit says, a program not named by its path, or what else the
+/// text of a unit cannot carry as it is; where the file or the link cannot
+/// be written in the image.
 pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Error> {
     let file = unit.file();
     if let Some(problem) = unit_unstarted(unit) {
@@ -475,7 +499,7 @@ pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Err
     | Unit::HostSpawn { program, .. } = unit
     {
         // Named by its path, and written escaped as a service's command is
-        // ([`super::command_line`]): one word, whatever it holds.
+        // ([`written::command_line`]): one word, whatever it holds.
         if let Some(problem) = super::sayable::not_by_its_path(std::slice::from_ref(program)) {
             return Err(Error::Unsupported {
                 module: super::ID,
@@ -483,11 +507,12 @@ pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Err
             });
         }
     }
+    let contents = unit.render(person)?;
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{file}"),
-            contents: unit.render(person),
+            contents,
             because: format!("{file}, a unit of {person}'s service manager"),
         },
     )?;
@@ -527,7 +552,7 @@ mod tests {
         };
         assert_eq!(app.file(), "app-de.ts13.atomos.Clocks.service");
         assert_eq!(
-            app.render("ada"),
+            app.render("ada").expect("it says itself"),
             "[Unit]\nDescription=Clocks, 100%%\nConditionUser=ada\nPartOf=graphical-session.target\n\n\
              [Service]\nType=dbus\nBusName=de.ts13.atomos.Clocks\n\
              ExecStart=/usr/bin/atomos-clocks --gapplication-service\nSlice=app.slice\n\
@@ -557,7 +582,7 @@ mod tests {
         };
         assert_eq!(infrastructure.file(), "alarms.service");
         assert_eq!(
-            infrastructure.render("ada"),
+            infrastructure.render("ada").expect("it says itself"),
             "[Unit]\nDescription=Alarms, 100%%\nConditionUser=ada\n\
              PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
              [Service]\nType=dbus\nBusName=de.ts13.Alarms\nExecStart=/usr/lib/atomos/alarms\n\
@@ -587,7 +612,7 @@ mod tests {
         };
         assert_eq!(spawn.file(), "spawn.service");
         assert_eq!(
-            spawn.render("ada"),
+            spawn.render("ada").expect("it says itself"),
             "[Unit]\nDescription=Shells, 100%%\nConditionUser=ada\n\n\
              [Service]\nType=dbus\nBusName=de.ts13.Spawn\nExecStart=/usr/lib/atomos/spawn\n\
              NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
@@ -610,7 +635,7 @@ mod tests {
             description: "a desk".to_owned(),
         };
         assert_eq!(
-            session.render("ada"),
+            session.render("ada").expect("it says itself"),
             "[Unit]\nDescription=a desk\nConditionUser=ada\nBindsTo=graphical-session.target\n"
         );
         assert_eq!(session.file(), "desk.target");
@@ -648,7 +673,7 @@ mod tests {
             ],
         };
         assert_eq!(
-            confined.render("ada"),
+            confined.render("ada").expect("it says itself"),
             "[Unit]\nDescription=Search\nConditionUser=ada\n\
              PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
              [Service]\nType=dbus\nBusName=de.ts13.Search\n\

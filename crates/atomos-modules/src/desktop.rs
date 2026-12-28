@@ -2672,7 +2672,10 @@ mod tests {
     #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
     fn systemd_analyze_scores_the_console_s_host_under_its_ceiling() {
         let unit = super::console_host_unit();
-        let score = crate::systemd::tests::scored(&unit.file(), &unit.render("ada"));
+        let score = crate::systemd::tests::scored(
+            &unit.file(),
+            &unit.render("ada").expect("it says itself"),
+        );
         eprintln!("{}: {score}", unit.file());
         assert!(
             score <= HOST_SPAWN_EXPOSURE,

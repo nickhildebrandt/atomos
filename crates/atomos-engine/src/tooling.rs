@@ -1024,7 +1024,7 @@ fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Result<Wanted, 
         });
     for (unit, contents) in units {
         let contents = String::from_utf8_lossy(contents);
-        let (started, _) = crate::edges::started(image, unit, &contents);
+        let (started, _, _) = crate::edges::started(image, unit, &contents);
         for started in &started {
             // A path the search finds nothing at is walked all the same:
             // one round the image's links refuses the step with its links,
@@ -1530,7 +1530,9 @@ mod tests {
 
     /// `unit`, written into `image` with `text`.
     fn unit(image: &mut Rootfs, unit: &str, text: &str) {
-        image.write(unit, text.as_bytes(), 0o644).expect("written");
+        image
+            .write(unit, format!("[Service]\n{text}").as_bytes(), 0o644)
+            .expect("written");
     }
 
     #[test]

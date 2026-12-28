@@ -1618,6 +1618,9 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "PartOf=atomos-keyring.service",
             "Wants=atomos-keyring.service",
             "After=atomos-keyring.service",
+            // A blank line before every section but the first: the one
+            // shape of a unit's text (atomos-unit-file, roadmap M3.340).
+            "",
             "[Service]",
             // Where it stands (decision 0152), first.
             "Slice=base-agent.slice",

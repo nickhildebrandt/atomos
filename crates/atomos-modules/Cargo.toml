@@ -228,6 +228,9 @@ atomos-time-record = { workspace = true }
 # threat feeds' loader tells it over: one place, as the ingress module's
 # names are with its loader (decision 0313).
 atomos-unbound-control = { workspace = true }
+# Every unit the modules write, written from its typed form and read back
+# by the one reader and writer of systemd's unit files: a leaf.
+atomos-unit-file = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
 # the host authority's key and the keys it revoked, written as
 # atomos-vault's `ssh` module reads them.

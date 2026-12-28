@@ -6,6 +6,7 @@
 
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_unit_file::written::{Part, Unit};
 
 use super::drop_ins::unit_name;
 use super::sayable::sayable_value;
@@ -37,8 +38,9 @@ pub struct Target<'a> {
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a name that is not a target's, a target that
-/// requires nothing, a unit that is not a unit's name, or a description or
-/// reason that is not one line;
+/// requires nothing, a unit that is not a unit's name, a description or
+/// reason that is not one line, or a value the text of a unit cannot carry
+/// as it is;
 /// [`Error::Tree`], naming the unit.
 pub fn target(rootfs: &mut Rootfs, target: &Target<'_>) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
@@ -69,17 +71,17 @@ pub fn target(rootfs: &mut Rootfs, target: &Target<'_>) -> Result<(), Error> {
     }
     let mut after: Vec<&str> = target.requires.to_vec();
     after.extend(target.conflicts);
-    let conflicts = if target.conflicts.is_empty() {
-        String::new()
-    } else {
-        format!("Conflicts={}\n", target.conflicts.join(" "))
-    };
-    let contents = format!(
-        "[Unit]\nDescription={}\nRequires={}\n{conflicts}After={}\nAllowIsolate=yes\n",
-        target.description,
-        target.requires.join(" "),
-        after.join(" ")
-    );
+    let mut part = Part::new("Unit");
+    part.directive("Description", target.description)
+        .directive("Requires", target.requires.join(" "));
+    if !target.conflicts.is_empty() {
+        part.directive("Conflicts", target.conflicts.join(" "));
+    }
+    part.directive("After", after.join(" "))
+        .directive("AllowIsolate", "yes");
+    let mut unit = Unit::new();
+    unit.push(part);
+    let contents = super::text_or_refusal(&unit, &format!("the target {}", target.name))?;
     // A unit like any other this module writes: through the one way that
     // places units and notes them (CONTRIBUTING section 12b).
     super::write_unit(

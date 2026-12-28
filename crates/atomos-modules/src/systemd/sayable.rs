@@ -9,8 +9,9 @@ use atomos_program_manifest::{
     AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart,
     Root, SESSION_UNSET, Screen, Slice, Succeeding, SystemCalls, User,
 };
+use atomos_unit_file::written;
 
-use super::{Service, Starts, families, literal, unloadable};
+use super::{Service, Starts, families, unloadable};
 
 /// A word of any command of a service's that holds a NUL byte, said, if
 /// any: where a program's argument ends, so that the unit would run another
@@ -864,7 +865,7 @@ pub(super) fn is_unit_name(name: &str) -> bool {
 fn unsayable_conditions(conditions: &[(String, String)]) -> Option<String> {
     conditions
         .iter()
-        .map(|(directive, value)| (directive, literal(value)))
+        .map(|(directive, value)| (directive, written::literal(value)))
         .find(|(directive, value)| !is_condition(directive) || !sayable_value(value))
         .map(|(directive, value)| {
             format!("{directive}={value:?} is not a condition a unit can say as it is")

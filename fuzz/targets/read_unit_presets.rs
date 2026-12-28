@@ -16,8 +16,9 @@ use atomos_modulekit::rootfs::Rootfs;
 
 /// One run: the input split at its first nought into a preset file and a
 /// unit's text -- where it has none, the same text both -- the preset read
-/// and said back, the unit's `[Install]` read, and the preset applied to the
-/// unit in an image that holds both.
+/// and said back, the unit's `[Install]` read or refused as the one reader
+/// of unit files (`atomos_unit_file`) refuses the unit, and the preset
+/// applied to the unit in an image that holds both.
 fn exercise(data: &[u8]) {
     let (preset_text, unit_text) = match data.iter().position(|byte| *byte == 0) {
         Some(at) => (&data[..at], &data[at + 1..]),
@@ -33,14 +34,23 @@ fn exercise(data: &[u8]) {
             .collect();
         assert_eq!(preset::read(&said).ok().as_ref(), Some(&rules));
     }
+    // A unit systemd loads nothing of is refused, its place named; one it
+    // loads is applied under its first alias.
     let install = Install::read(&unit_text);
-    let _ = install.links();
+    // Refused exactly where the one reader of unit files refuses the unit,
+    // at the same place.
+    assert_eq!(
+        install.as_ref().err(),
+        atomos_unit_file::UnitFile::read(&unit_text).err().as_ref()
+    );
+    if let Ok(install) = &install {
+        let _ = install.links();
+    }
     let mut image = Rootfs::new();
     let unit = install
-        .alias
-        .first()
+        .ok()
+        .and_then(|install| install.alias.into_iter().next())
         .filter(|name| !name.contains('/') && !name.is_empty())
-        .cloned()
         .unwrap_or_else(|| "fuzzed.service".to_owned());
     let written = image
         .write(

@@ -6,6 +6,8 @@
 //! writes), or sockets on the network ([`Service::serving`], whose unit
 //! [`super::serving`] writes).
 
+use atomos_unit_file::written::{Part, Unit, literal};
+
 use super::Service;
 
 /// A socket systemd listens on for a service ([`Service::listening`]),
@@ -59,7 +61,7 @@ impl Service {
     /// Its `.socket` unit, where systemd listens for it: on a path
     /// ([`Service::listening`]), accepting connections
     /// ([`Service::accepting`]) or on the network ([`Service::serving`]).
-    pub(super) fn socket_unit(&self) -> Option<String> {
+    pub(super) fn socket_unit(&self) -> Option<Unit> {
         if let Some(listening) = &self.listening {
             Some(socket_unit(self, listening))
         } else if let Some(accepting) = &self.accepting {
@@ -77,33 +79,31 @@ impl Service {
 /// enter, the socket handed whole to the one process it starts. A service
 /// [`Service::early`] has its socket listening before `sysinit.target`,
 /// without systemd's default dependencies, which would order it after.
-fn socket_unit(service: &Service, listening: &Listening) -> String {
-    let owned = listening.owner.as_ref().map_or_else(String::new, |owner| {
-        format!("SocketUser={owner}\nSocketGroup={owner}\n")
-    });
-    let early = if service.early {
-        "DefaultDependencies=no\nBefore=sysinit.target sockets.target\n"
-    } else {
-        ""
-    };
-    format!(
-        "[Unit]\n\
-         Description=The socket of: {}\n\
-         {early}\
-         \n\
-         [Socket]\n\
-         {}={}\n\
-         SocketMode={:04o}\n\
-         {owned}\
-         DirectoryMode=0755\n\
-         Accept=no\n\
-         \n\
-         [Install]\n\
-         WantedBy={}\n",
-        service.program.description.replace('%', "%%"),
-        listening.framing.directive(),
-        listening.path,
-        listening.mode,
-        super::socket_target(service)
-    )
+fn socket_unit(service: &Service, listening: &Listening) -> Unit {
+    let mut what = Part::new("Unit");
+    what.directive(
+        "Description",
+        format!("The socket of: {}", literal(&service.program.description)),
+    );
+    if service.early {
+        what.directive("DefaultDependencies", "no")
+            .directive("Before", "sysinit.target sockets.target");
+    }
+    let mut socket = Part::new("Socket");
+    socket
+        .directive(listening.framing.directive(), &listening.path)
+        .directive("SocketMode", format!("{:04o}", listening.mode));
+    if let Some(owner) = &listening.owner {
+        socket
+            .directive("SocketUser", owner)
+            .directive("SocketGroup", owner);
+    }
+    socket
+        .directive("DirectoryMode", "0755")
+        .directive("Accept", "no");
+    let mut install = Part::new("Install");
+    install.directive("WantedBy", super::socket_target(service));
+    let mut unit = Unit::new();
+    unit.push(what).push(socket).push(install);
+    unit
 }

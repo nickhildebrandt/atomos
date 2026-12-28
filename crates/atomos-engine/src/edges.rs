@@ -36,7 +36,7 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_objects::{NormalPath, TreePath};
 
 use crate::units::SEARCHED;
-use crate::units::reader::{Unit, a_unit, unit_starts};
+use crate::units::reader::{Unit, a_drop_in, a_unit, unit_starts};
 
 /// A script's interpreter line as the kernel reads it (`binfmt_script`):
 /// after `#!` and any blanks, the interpreter up to the next blank, and the
@@ -248,12 +248,19 @@ pub(crate) struct Started {
 /// its `Exec*` lines, as systemd reads them: a line only the machine
 /// decides -- a variable, a specifier the tree does not determine, an
 /// escape systemd does not decode -- in `undecided`, and a command a shell
-/// runs (`|`) as none, the shell's line being the shell's.
-pub(crate) fn started(rootfs: &Rootfs, path: &str, text: &str) -> (Vec<Started>, Vec<String>) {
+/// runs (`|`) as none, the shell's line being the shell's; and the line
+/// systemd refuses, past which it reads nothing of the file -- of a unit's
+/// own file, nothing at all.
+pub(crate) fn started(
+    rootfs: &Rootfs,
+    path: &str,
+    text: &str,
+) -> (Vec<Started>, Vec<String>, Option<atomos_unit_file::Refused>) {
     let unit = Unit::of(path, path);
     let mut out = Vec::new();
     let mut undecided = Vec::new();
-    for (line, commands) in unit_starts(text, &unit) {
+    let (starts, refused) = unit_starts(text, &unit, a_drop_in(path));
+    for (line, commands) in starts {
         let Ok(commands) = commands else {
             undecided.push(line);
             continue;
@@ -271,7 +278,7 @@ pub(crate) fn started(rootfs: &Rootfs, path: &str, text: &str) -> (Vec<Started>,
             });
         }
     }
-    (out, undecided)
+    (out, undecided, refused)
 }
 
 /// The key of the file `path` names in the tree, every link on the way
@@ -357,6 +364,17 @@ pub enum Undrawn {
         path: String,
         /// The name.
         program: String,
+    },
+    /// A unit file or a drop-in holding a line systemd refuses: past it,
+    /// systemd reads nothing of a drop-in, and of a unit's own file it loads
+    /// nothing at all, so that nothing there starts.
+    #[error("{path} holds a line systemd refuses, past which it starts nothing")]
+    Refused {
+        /// The file.
+        path: String,
+        /// The line, and why.
+        #[source]
+        why: atomos_unit_file::Refused,
     },
     /// A unit's line that only the machine decides.
     #[error("{path} starts what only the machine decides: {line}")]
@@ -668,7 +686,14 @@ impl Drawing<'_> {
 
     /// A unit's edges: every program its `Exec*` lines start.
     fn unit(&mut self, rootfs: &Rootfs, text: &str) {
-        let (started, undecided) = started(rootfs, self.path.trim_start_matches('/'), text);
+        let (started, undecided, refused) =
+            started(rootfs, self.path.trim_start_matches('/'), text);
+        if let Some(why) = refused {
+            self.undrawn.push(Undrawn::Refused {
+                path: self.path.to_owned(),
+                why,
+            });
+        }
         for line in undecided {
             self.undrawn.push(Undrawn::Undecided {
                 path: self.path.to_owned(),
@@ -711,7 +736,7 @@ mod tests {
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_testkit::elf::Builder as Object;
 
-    use super::{Shebang, Undrawn, draw};
+    use super::{Shebang, Undrawn, draw, started};
 
     /// The line `text` read as the kernel reads it, as its interpreter and
     /// argument.
@@ -960,6 +985,60 @@ mod tests {
             );
         }
         (builder.build(), undrawn)
+    }
+
+    /// Verifies: REQ-IMAGE-8. Technique: partition by the file's kind.
+    /// Oracle: systemd 257 as measured (2026-12-28): a drop-in keeps its
+    /// lines before a header systemd refuses, a unit's own file loads
+    /// nothing; each such file is said, never passed over.
+    #[test]
+    fn a_unit_file_systemd_refuses_a_line_of_is_said_and_a_drop_in_s_lines_before_it_drawn() {
+        let mut rootfs = Rootfs::new();
+        let broken =
+            b"[Service]\nExecStartPre=/usr/sbin/prep\n[Broken\nExecStart=/usr/sbin/after\n";
+        for (path, contents, mode) in [
+            ("/usr/sbin/prep", &b"prep"[..], 0o755),
+            (
+                "/usr/lib/systemd/system/foo.service.d/10.conf",
+                broken,
+                0o644,
+            ),
+            ("/usr/lib/systemd/system/bar.service", broken, 0o644),
+        ] {
+            rootfs.write(path, contents, mode).expect("written");
+        }
+        let mut builder = Builder::new();
+        let undrawn = draw(&rootfs, &Tree::System, &|_: &str| None, &mut builder);
+        let said: Vec<String> = undrawn
+            .iter()
+            .map(|undrawn| atomos_error::said(undrawn))
+            .collect();
+        let refusal = "3:1: the section header \"[Broken\" does not end in `]`";
+        assert_eq!(
+            said,
+            [
+                format!(
+                    "/usr/lib/systemd/system/bar.service holds a line systemd refuses, past which \
+                     it starts nothing: {refusal}"
+                ),
+                format!(
+                    "/usr/lib/systemd/system/foo.service.d/10.conf holds a line systemd refuses, \
+                     past which it starts nothing: {refusal}"
+                ),
+            ]
+        );
+        let (started, _, _) = started(
+            &rootfs,
+            "usr/lib/systemd/system/foo.service.d/10.conf",
+            std::str::from_utf8(broken).expect("text"),
+        );
+        assert_eq!(
+            started
+                .iter()
+                .map(|started| started.program.as_str())
+                .collect::<Vec<_>>(),
+            ["/usr/sbin/prep"]
+        );
     }
 
     /// Verifies: REQ-IMAGE-8, REQ-IMAGE-7. Technique: scenario, partition. Oracle: specification.
