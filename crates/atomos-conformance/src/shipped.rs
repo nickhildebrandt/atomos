@@ -31,7 +31,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::manifests::ROOT;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, workspace};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, workspace};
 
 /// The rule's id (decision 0279, section 1).
 const ID: &str = "C-CRATES-4";
@@ -261,6 +261,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {

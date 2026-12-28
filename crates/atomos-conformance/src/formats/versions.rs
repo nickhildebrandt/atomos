@@ -101,7 +101,7 @@ use super::TABLE;
 use crate::secrets::is_tests;
 use crate::syntax::{self, is_production, is_test, place, unraw};
 use crate::unsafety::streams;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-FORMATS-3";
@@ -175,6 +175,7 @@ pub(crate) const RULE: Rule = Rule {
     // A member built in one file is defined in another of its crate.
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

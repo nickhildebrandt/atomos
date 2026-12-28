@@ -61,7 +61,7 @@ use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_rust, within_crate};
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-PORTS-1";
@@ -651,6 +651,7 @@ pub(crate) const RULE: Rule = Rule {
     // test again: a finding rests on another file.
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

@@ -175,7 +175,12 @@ hold the index to the repository's rules, each stage its own set of them
 `contract` stage that read only the tree, the manifests read from the index
 rather than by `cargo metadata` over the working tree --
 `secrets/scan` reads the scope's files and every version its commits wrote,
-and `docs/style` runs Vale over the manual. Since CI-5a (M0.84) the
+and `docs/style` runs Vale over the manual. `lint/rules` runs its rules
+on two threads, a core each: the rules that read Rust on one, each file
+lexed and parsed once, and those that read their files as text, Rust's
+too, on whichever is free; beside them it reads and judges the
+change, and says what the rules took together and on the clock (roadmap
+M0.576). Every other set's job runs on one. Since CI-5a (M0.84) the
 `lint` stage's set holds the contract stage's rules of errors and tests
 too, each read from the index: the owner's answer Q1 of decision 0200 moves
 every rule that only reads the tree into stage 1, where a violation is

@@ -23,7 +23,7 @@
 
 use regex::Regex;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-LANGUAGE-1";
@@ -253,6 +253,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: &[""],
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {
@@ -273,6 +274,16 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a byte-order mark in a catalogue",
             files: &[("crates/atomos-alpha/po/de.po", "\u{feff}msgid \"\"\n")],
+            links: &[],
+        },
+        // A Rust source read as text, as every file is: the registry's
+        // test holds the rule to reading no file's tokens on it.
+        Case {
+            name: "a letter of another language in a Rust source",
+            files: &[(
+                "crates/atomos-alpha/src/lib.rs",
+                "//! The caf\u{e9}'s menu.\npub fn menu() {}\n",
+            )],
             links: &[],
         },
     ],

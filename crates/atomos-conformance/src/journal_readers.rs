@@ -74,7 +74,7 @@ use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_rust, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279), of §12d.
 const ID: &str = "C-JOURNAL-1";
@@ -784,6 +784,7 @@ pub(crate) const RULE: Rule = Rule {
     // rests on another file.
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

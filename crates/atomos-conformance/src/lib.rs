@@ -142,7 +142,9 @@ mod yaml_corpus;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use change::{
     CHANGE_RULES, Change, ChangeRule, Compared, History, Judged, Pair, Step, change_places,
@@ -410,12 +412,36 @@ pub struct Rule {
     /// reads these from the index, and no more. The empty place is every
     /// file of the tree.
     pub places: &'static [&'static str],
+    /// Whether it reads the Rust files of its places -- their tokens, or
+    /// the syntax trees parsed from them -- or none of them. A run on
+    /// several threads runs every rule that reads Rust on one of them, so
+    /// that each file is lexed and parsed once in the run
+    /// ([`check_costed`]). The conformance crate's own tests hold it: a
+    /// reading of a file's tokens or syntax tree under the id of a rule
+    /// that says it reads none, or while a run of the rules runs one, fails
+    /// whichever test reaches it, and the registry's test runs each rule
+    /// over its cases and a tree of the Rust files and lists those rules
+    /// read.
+    pub reads: Reads,
     /// The rule itself: every place in the tree that breaks it.
     pub check: fn(&Tree) -> Vec<Finding>,
     /// Trees that break it, each of which it must find.
     pub breakers: &'static [Case],
     /// Trees that keep it, each of which it must pass.
     pub passers: &'static [Case],
+}
+
+/// What a rule reads of the Rust files of its places ([`Rule::reads`]):
+/// what a thread lexes or parses -- proc-macro2's tokens, syn's syntax
+/// trees -- stays on it, so a run on several threads runs every rule that
+/// reads Rust on one thread ([`check_costed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reads {
+    /// Their tokens, or the syntax trees parsed from them.
+    Rust,
+    /// No file's tokens or syntax tree: its files, Rust's too, read as
+    /// text.
+    Text,
 }
 
 /// A stage's set of the rules: each rule names its set, so that one list,
@@ -743,28 +769,44 @@ pub fn of(set: Set) -> Vec<Rule> {
 /// Where a rule panicked, with its panic.
 #[must_use]
 pub fn check(rules: &[Rule], tree: &Tree, scope: Scope<'_>) -> Vec<Finding> {
-    checked(rules, tree, scope, syntax::STACK, syntax::Ending::Freed).findings
+    checked(
+        rules,
+        tree,
+        scope,
+        syntax::STACK,
+        syntax::Ending::Freed,
+        NonZeroUsize::MIN,
+        || (),
+    )
+    .0
+    .findings
 }
 
-/// [`check`], with what each rule cost the run: the driver says the rules
-/// that cost most, so that a stage over its bound names where its time
-/// went (roadmap M0.213). What the run read -- every file's tokens and
-/// syntax tree -- is let go as `ending` says: the caller alone knows
-/// whether its process ends with the run
+/// [`check`], on as many as `threads` threads, with what each rule cost
+/// the run: the driver says the rules that cost most, so that a stage over
+/// its bound names where its time went (roadmap M0.213). The rules that
+/// read Rust run on one thread, so that each file is lexed and parsed once
+/// in the run, and the others on whichever is free ([`Rule::reads`]). What
+/// the run read -- every file's tokens and syntax tree -- is let go as
+/// `ending` says: the caller alone knows whether its process ends with the run
 /// ([`syntax::Ending::WithTheProcess`]) or goes on after it
-/// ([`syntax::Ending::Freed`]).
+/// ([`syntax::Ending::Freed`]). Its findings are the same on any number of
+/// threads. `beside` is the caller's own work, done on its thread while
+/// the rules run, and what it gave comes back beside what they found.
 ///
 /// # Panics
 ///
 /// Where a rule panicked, with its panic.
 #[must_use]
-pub fn check_costed(
+pub fn check_costed<T>(
     rules: &[Rule],
     tree: &Tree,
     scope: Scope<'_>,
     ending: syntax::Ending,
-) -> Checked {
-    checked(rules, tree, scope, syntax::STACK, ending)
+    threads: NonZeroUsize,
+    beside: impl FnOnce() -> T,
+) -> (Checked, T) {
+    checked(rules, tree, scope, syntax::STACK, ending, threads, beside)
 }
 
 /// What a run of the rules found, and what each rule cost it.
@@ -772,10 +814,16 @@ pub fn check_costed(
 pub struct Checked {
     /// Every finding, in the order of their paths and places, none twice.
     pub findings: Vec<Finding>,
-    /// Each rule by its id, in the order run, with the clock's time it
-    /// took on the rules' thread: the first rule to lex or parse a file
-    /// pays for it, the others reading it shared.
+    /// Each rule by its id, in the order of the rules run, with the clock's
+    /// time it took on the thread that ran it: the first rule of a thread
+    /// to lex or parse a file pays for it, the thread's others reading it
+    /// shared.
     pub spent: Vec<(&'static str, std::time::Duration)>,
+    /// The threads the rules were given, no more than there are rules.
+    pub threads: usize,
+    /// The clock's time the rules took, their threads side by side: from
+    /// the run's start to the end of the last rule of the last thread.
+    pub took: std::time::Duration,
 }
 
 /// What of `tree` `rule` reads where a run reads `scope`: the whole tree,
@@ -821,50 +869,158 @@ fn read_by<'t>(
     Some(Cow::Owned(part))
 }
 
-/// [`check`], on a thread of a `stack` of bytes -- or, where the machine
-/// will not give one so large, on the caller's, as deep as that goes --
-/// what it read let go as `ending` says.
-fn checked(
+/// What one thread of a run of the rules did: each rule it ran, by its
+/// index in the run's rules and its id, with what it found and the clock's
+/// time it took; when it ended; and, in the test build, how often the
+/// thread lexed or parsed each file ([`syntax::readings`]).
+struct Share {
+    /// Each rule run: its index, its id, its findings, its time.
+    ran: Vec<Ran>,
+    /// When the thread had run its last rule.
+    ended: std::time::Instant,
+    /// The thread's readings, which the caller's thread takes over.
+    #[cfg(test)]
+    readings: std::collections::BTreeMap<(String, &'static str), usize>,
+}
+
+/// A rule a thread ran: its index in the run's rules, its id, what it
+/// found and the clock's time it took.
+type Ran = (usize, &'static str, Vec<Finding>, std::time::Duration);
+
+/// A rule of a run, by its index in the run's rules.
+type Indexed<'r> = (usize, &'r Rule);
+
+/// [`check`] on as many as `threads` threads of a `stack` of bytes each --
+/// or, where the machine will not give one so large, on the caller's, as
+/// deep as that goes -- what each read let go as `ending` says, and
+/// `beside` done on the caller's thread meanwhile.
+///
+/// What a thread reads is its own, for proc-macro2's tokens and syn's
+/// trees are made to stay on the thread that made them: a file lexed on
+/// two threads is lexed twice, which costs the processor more than the
+/// rules that read it (measurement 0220, "The rules on several threads").
+/// So the rules that read Rust ([`Reads::Rust`]) run on the first thread,
+/// in their order, each file lexed and parsed once in the run; the rules
+/// that read none ([`Reads::Text`]) are taken in their order by whichever
+/// thread is free, the first among them once its own are done. No file is
+/// lexed or parsed twice, so the threads cost the processor nothing a run
+/// on one would not; the conformance crate's tests hold that every thread
+/// but the first lexes and parses nothing, and that no rule reads what it
+/// says it does not ([`Rule::reads`]). Which thread ran a rule changes
+/// nothing it finds: a rule is a function of the tree, and a thread's
+/// reading of a file is the file's.
+fn checked<T>(
     rules: &[Rule],
     tree: &Tree,
     scope: Scope<'_>,
     stack: usize,
     ending: syntax::Ending,
-) -> Checked {
-    let all = || {
-        // The whole's paths, which a part holds beside its own files.
-        let whole = Arc::new(match scope {
-            Scope::Whole => BTreeSet::new(),
-            Scope::Touched(_) => tree.files.keys().cloned().collect(),
-        });
-        let mut spent = Vec::with_capacity(rules.len());
-        let mut findings: Vec<Finding> = syntax::memoised(tree, ending, || {
-            let mut findings = Vec::new();
-            for rule in rules {
+    threads: NonZeroUsize,
+    beside: impl FnOnce() -> T,
+) -> (Checked, T) {
+    let began = std::time::Instant::now();
+    // The whole's paths, which a part holds beside its own files.
+    let whole = Arc::new(match scope {
+        Scope::Whole => BTreeSet::new(),
+        Scope::Touched(_) => tree.files.keys().cloned().collect(),
+    });
+    let (reading, others): (Vec<Indexed<'_>>, Vec<Indexed<'_>>) = rules
+        .iter()
+        .enumerate()
+        .partition(|(_, rule)| rule.reads == Reads::Rust);
+    let next = AtomicUsize::new(0);
+    // No more threads than rules: a thread with no rule to take reads nothing.
+    let threads = threads.get().min(rules.len().max(1));
+    let share = |first: bool| -> Share {
+        let ran = syntax::memoised(tree, ending, || {
+            let mut ran: Vec<Ran> = Vec::new();
+            let mut run = |&(index, rule): &Indexed<'_>| {
                 let began = std::time::Instant::now();
-                if let Some(read) = read_by(rule, tree, scope, &whole) {
-                    findings.extend((rule.check)(&read));
-                }
-                spent.push((rule.id, began.elapsed()));
+                let found = read_by(rule, tree, scope, &whole).map_or_else(Vec::new, |read| {
+                    // What the rule reads held to its word, whatever id it
+                    // reads under.
+                    #[cfg(test)]
+                    let _running = syntax::Running::rule(rule.reads);
+                    (rule.check)(&read)
+                });
+                ran.push((index, rule.id, found, began.elapsed()));
+            };
+            if first {
+                reading.iter().for_each(&mut run);
             }
-            findings
+            while let Some(taken) = others.get(next.fetch_add(1, Ordering::Relaxed)) {
+                run(taken);
+            }
+            ran
         });
-        findings.sort();
-        findings.dedup();
-        Checked { findings, spent }
-    };
-    std::thread::scope(|scope| {
-        match std::thread::Builder::new()
-            .name("atomos-conformance".to_owned())
-            .stack_size(stack)
-            .spawn_scoped(scope, all)
-        {
-            Ok(checking) => checking
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
-            Err(_) => all(),
+        let ended = std::time::Instant::now();
+        #[cfg(test)]
+        let readings = syntax::readings();
+        // Every thread but the first reads no Rust: a rule that says it
+        // reads none and does would read its files again there.
+        #[cfg(test)]
+        assert!(
+            first || readings.is_empty(),
+            "a rule that reads no Rust, by its word, read {readings:?}"
+        );
+        Share {
+            ran,
+            ended,
+            #[cfg(test)]
+            readings,
         }
-    })
+    };
+    let (shares, besides): (Vec<Share>, T) = std::thread::scope(|threaded| {
+        let started: Vec<_> = (0..threads)
+            .map(|thread| {
+                let share = &share;
+                let spawned = std::thread::Builder::new()
+                    .name(format!("atomos-conformance-{thread}"))
+                    .stack_size(stack)
+                    .spawn_scoped(threaded, move || share(thread == 0));
+                (thread, spawned)
+            })
+            .collect();
+        // The caller's own work, while the rules run.
+        let besides = beside();
+        let shares = started
+            .into_iter()
+            .map(|(thread, spawned)| match spawned {
+                Ok(sharing) => sharing
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                // A thread the machine would not give: its share on the
+                // caller's, which takes what the others have left.
+                Err(_) => share(thread == 0),
+            })
+            .collect();
+        (shares, besides)
+    });
+    // The rules' clock, from the run's start to the last thread's last
+    // rule, whatever `beside` took.
+    let took = shares
+        .iter()
+        .map(|share| share.ended.duration_since(began))
+        .max()
+        .unwrap_or_default();
+    let mut ran: Vec<Ran> = Vec::with_capacity(rules.len());
+    for share in shares {
+        #[cfg(test)]
+        syntax::count(share.readings);
+        ran.extend(share.ran);
+    }
+    ran.sort_by_key(|(index, ..)| *index);
+    let spent = ran.iter().map(|(_, id, _, took)| (*id, *took)).collect();
+    let mut findings: Vec<Finding> = ran.into_iter().flat_map(|(_, _, found, _)| found).collect();
+    findings.sort();
+    findings.dedup();
+    let checked = Checked {
+        findings,
+        spent,
+        threads,
+        took,
+    };
+    (checked, besides)
 }
 
 /// Where the repository's Rust is, every file of it: the workspace's crates,
@@ -899,11 +1055,13 @@ pub fn places(rules: &[Rule]) -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::num::NonZeroUsize;
 
     use proptest::prelude::*;
 
     use super::{
-        CHANGE_RULES, Case, Class, Finding, RULES, Reach, Rule, Scope, Set, Tree, owners, syntax,
+        CHANGE_RULES, Case, Class, Finding, RULES, Reach, Reads, Rule, Scope, Set, Tree, owners,
+        syntax,
     };
     use crate::syntax::Ending;
 
@@ -1161,6 +1319,7 @@ mod tests {
         set: Set::Lint,
         reach: Reach::Tree,
         places: &["ours/", "also/"],
+        reads: Reads::Text,
         check: every_file,
         breakers: &[Case {
             name: "a file under ours",
@@ -1206,22 +1365,39 @@ mod tests {
             super::check(&[EVERY_FILE], &EVERY_FILE.passers[0].tree(), Scope::Whole),
             []
         );
-        // A stack no machine maps: the same answer, on the caller's thread.
-        let checked = super::checked(
-            &[EVERY_FILE, EVERY_FILE],
-            &tree,
-            Scope::Whole,
-            1 << 60,
-            Ending::Freed,
-        );
-        assert_eq!(checked.findings, found);
-        // Each rule's cost, by its id, in the order run.
-        let ids: Vec<&str> = checked.spent.iter().map(|(id, _)| *id).collect();
-        assert_eq!(ids, ["C-OURS-1", "C-OURS-1"]);
+        // A stack no machine maps: the same answer, on the caller's thread,
+        // however many threads were asked for.
+        for threads in [1, 3] {
+            let (checked, beside) = super::checked(
+                &[EVERY_FILE, EVERY_FILE],
+                &tree,
+                Scope::Whole,
+                1 << 60,
+                Ending::Freed,
+                NonZeroUsize::new(threads).expect("threads"),
+                || "the caller's own",
+            );
+            assert_eq!(checked.findings, found);
+            assert_eq!(beside, "the caller's own");
+            // Each rule's cost, by its id, in the order of the rules; as
+            // many threads as there are rules at most.
+            let ids: Vec<&str> = checked.spent.iter().map(|(id, _)| *id).collect();
+            assert_eq!(ids, ["C-OURS-1", "C-OURS-1"]);
+            assert_eq!(checked.threads, threads.min(2));
+        }
         // Let go either way, a run's findings are the same.
         for ending in [Ending::Freed, Ending::WithTheProcess] {
             assert_eq!(
-                super::check_costed(&[EVERY_FILE], &tree, Scope::Whole, ending).findings,
+                super::check_costed(
+                    &[EVERY_FILE],
+                    &tree,
+                    Scope::Whole,
+                    ending,
+                    NonZeroUsize::MIN,
+                    || ()
+                )
+                .0
+                .findings,
                 super::check(&[EVERY_FILE], &tree, Scope::Whole),
                 "{ending:?}"
             );
@@ -1590,7 +1766,15 @@ mod tests {
         let _ = syntax::readings();
         // A stack no machine maps: the run, as `check` runs it, on this
         // thread, whose count of the readings this test reads.
-        let _ = super::checked(&rules, &tree, Scope::Whole, 1 << 60, Ending::Freed);
+        let _ = super::checked(
+            &rules,
+            &tree,
+            Scope::Whole,
+            1 << 60,
+            Ending::Freed,
+            NonZeroUsize::MIN,
+            || (),
+        );
         let readings = syntax::readings();
         assert!(
             readings
@@ -1611,6 +1795,179 @@ mod tests {
         assert!(syntax::readings().values().any(|count| *count > 1));
     }
 
+    /// The kind of reading [`syntax::read`] counts: a syntax tree.
+    fn parsed() -> &'static str {
+        std::any::type_name::<std::rc::Rc<syn::File>>()
+    }
+
+    /// Verifies: REQ-CI-42 (the stage1clock block: the rules on several
+    /// threads). Technique: state-based, by the test build's count of the
+    /// readings, which each thread of a run hands to the thread that
+    /// started it. Oracle: invariant -- a run of every rule of the lint and
+    /// unsafe sets on four threads lexes each file at most once and parses
+    /// it at most once, as on one, so that the threads cost no reading
+    /// twice, and it reads the tree's Rust.
+    #[test]
+    fn a_run_on_several_threads_reads_each_file_once() {
+        let tree = read_by_every_rule();
+        let rules = [super::of(Set::Lint), super::of(Set::Unsafe)].concat();
+        let _ = syntax::readings();
+        let (checked, ()) = super::checked(
+            &rules,
+            &tree,
+            Scope::Whole,
+            syntax::STACK,
+            Ending::Freed,
+            NonZeroUsize::new(4).expect("four"),
+            || (),
+        );
+        assert_eq!(checked.threads, 4);
+        let readings = syntax::readings();
+        assert!(
+            readings.keys().any(|(path, kind)| {
+                path == "crates/atomos-ci/src/read.rs" && *kind == parsed()
+            }),
+            "{readings:?}"
+        );
+        let again: Vec<&(String, &str)> = readings
+            .iter()
+            .filter(|(_, count)| **count > 1)
+            .map(|(read, _)| read)
+            .collect();
+        assert_eq!(again, Vec::<&(String, &str)>::new());
+    }
+
+    /// The thread [`TEXT_SAYS`] ran on, once it has run, and the waits for
+    /// it.
+    static SAID: (std::sync::Mutex<Option<String>>, std::sync::Condvar) =
+        (std::sync::Mutex::new(None), std::sync::Condvar::new());
+
+    /// The thread a rule's check runs on, by its name.
+    fn this_thread() -> String {
+        std::thread::current()
+            .name()
+            .map_or_else(String::new, str::to_owned)
+    }
+
+    /// A finding of `rule` that says `message`.
+    fn saying(rule: &'static str, message: String) -> Vec<Finding> {
+        vec![Finding {
+            path: "ours/a".to_owned(),
+            line: 0,
+            column: 0,
+            rule,
+            message,
+        }]
+    }
+
+    /// A rule that reads Rust, by its word, and waits, within an answer's
+    /// time, for [`TEXT_SAYS`] to have run: what it finds says on which
+    /// thread each of them ran, none for the other's where it had not.
+    const RUST_WAITS: Rule = Rule {
+        id: "C-OURS-3",
+        reads: Reads::Rust,
+        check: |_| {
+            let (said, ran) = &SAID;
+            let (said, _) = ran
+                .wait_timeout_while(
+                    said.lock().expect("the lock"),
+                    atomos_testkit::timeout::Timeout::Answer.duration(),
+                    |said| said.is_none(),
+                )
+                .expect("the lock");
+            let other = said.clone().unwrap_or_default();
+            saying("C-OURS-3", format!("{} after {other}", this_thread()))
+        },
+        ..EVERY_FILE
+    };
+
+    /// A rule that reads no Rust: it says on which thread it ran.
+    const TEXT_SAYS: Rule = Rule {
+        id: "C-OURS-4",
+        reads: Reads::Text,
+        check: |_| {
+            let (said, ran) = &SAID;
+            *said.lock().expect("the lock") = Some(this_thread());
+            ran.notify_all();
+            saying("C-OURS-4", this_thread())
+        },
+        ..EVERY_FILE
+    };
+
+    /// Verifies: REQ-CI-42 (the stage1clock block: the rules on several
+    /// threads). Technique: state-based, two rules that meet across
+    /// threads. Oracle: the schedule -- a rule that reads no Rust is taken
+    /// by another thread while the first runs the rules that read Rust, so
+    /// that the first, waiting for it, sees it run on the second.
+    #[test]
+    fn a_rule_that_reads_no_rust_runs_beside_those_that_do() {
+        *SAID.0.lock().expect("the lock") = None;
+        let (checked, ()) = super::checked(
+            &[RUST_WAITS, TEXT_SAYS],
+            &Tree::new(),
+            Scope::Whole,
+            syntax::STACK,
+            Ending::Freed,
+            NonZeroUsize::new(2).expect("two"),
+            || (),
+        );
+        let said: Vec<String> = checked.findings.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            said,
+            [
+                "ours/a:0:0: atomos-conformance-0 after atomos-conformance-1 (C-OURS-3)",
+                "ours/a:0:0: atomos-conformance-1 (C-OURS-4)"
+            ]
+        );
+        assert_eq!(checked.threads, 2);
+    }
+
+    /// What `rule` reads of the Rust of its cases and of the tree every
+    /// rule reads, each case run alone, by the test build's count of the
+    /// readings: Rust where it lexed or parsed a file, else none.
+    fn read_of_its_cases(rule: &Rule, every: &Tree) -> Reads {
+        let _ = syntax::readings();
+        for tree in rule
+            .breakers
+            .iter()
+            .chain(rule.passers)
+            .map(Case::tree)
+            .chain([every.clone()])
+        {
+            let _ = super::checked(
+                &[*rule],
+                &tree,
+                Scope::Whole,
+                1 << 60,
+                Ending::Freed,
+                NonZeroUsize::MIN,
+                || (),
+            );
+        }
+        if syntax::readings().is_empty() {
+            Reads::Text
+        } else {
+            Reads::Rust
+        }
+    }
+
+    /// Verifies: REQ-CI-42 (the stage1clock block). Technique: state-based,
+    /// by the test build's count of the readings, each rule run alone over
+    /// each of its cases and over the tree every rule reads. Oracle: each
+    /// rule's own word -- what it says it reads of Rust ([`Rule::reads`])
+    /// is what it reads -- so that a run on several threads runs every
+    /// rule that reads Rust on the one thread that reads it.
+    #[test]
+    fn every_rule_says_what_it_reads_of_rust() {
+        let every = read_by_every_rule();
+        let unsaid: Vec<(&str, Reads, Reads)> = RULES
+            .iter()
+            .map(|rule| (rule.id, rule.reads, read_of_its_cases(rule, &every)))
+            .filter(|(_, said, read)| said != read)
+            .collect();
+        assert_eq!(unsaid, []);
+    }
+
     /// A rule that cannot hold: it panics.
     const PANICKING: Rule = Rule {
         id: "C-OURS-2",
@@ -1620,6 +1977,7 @@ mod tests {
         set: Set::Docs,
         reach: Reach::Tree,
         places: &["ours/"],
+        reads: Reads::Text,
         check: |_| panic!("the rule's own"),
         breakers: &[],
         passers: &[],
@@ -1688,6 +2046,69 @@ mod tests {
             said("C-OURS-9"),
             "crates/a/src/lib.rs:3:1: wrong (C-OURS-9)"
         );
+    }
+
+    /// A rule that says it reads no Rust and lexes every file it reads,
+    /// under an id of no rule's, as a helper shared by rules reads.
+    const READS_UNSAID: Rule = Rule {
+        id: "C-OURS-5",
+        paragraph: "\u{a7}0",
+        holds: "nothing it reads is Rust",
+        class: Class::Positive,
+        set: Set::Lint,
+        reach: Reach::Tree,
+        places: &[""],
+        reads: Reads::Text,
+        check: |tree| {
+            tree.under(&[""])
+                .filter_map(|(path, bytes)| syntax::lexed(path, bytes, "\u{a7}0").err())
+                .collect()
+        },
+        breakers: &[],
+        passers: &[],
+    };
+
+    /// Verifies: REQ-CI-42 (the stage1clock block). Technique: partition
+    /// -- a rule that lexes under an id of no rule's, saying it reads no
+    /// Rust and saying it reads some, run twice on one thread and on two. Oracle:
+    /// the rule's own word ([`Rule::reads`]) -- a run of the rules holds
+    /// the rule it runs to it, whatever id its reading is for, and passes
+    /// it where it says what it reads.
+    #[test]
+    fn a_rule_that_reads_rust_under_another_id_is_held_to_its_word() {
+        let mut tree = Tree::new();
+        tree.insert("crates/a/src/lib.rs", "fn f() {}\n");
+        let run = |rule: Rule, threads: NonZeroUsize| {
+            std::panic::catch_unwind(|| {
+                super::checked(
+                    &[rule, rule],
+                    &tree,
+                    Scope::Whole,
+                    1 << 60,
+                    Ending::Freed,
+                    threads,
+                    || (),
+                )
+                .0
+                .findings
+            })
+            .is_ok()
+        };
+        let saying = Rule {
+            reads: Reads::Rust,
+            ..READS_UNSAID
+        };
+        let two = NonZeroUsize::MIN.saturating_add(1);
+        assert_eq!(
+            [
+                run(READS_UNSAID, NonZeroUsize::MIN),
+                run(READS_UNSAID, two),
+                run(saying, NonZeroUsize::MIN),
+                run(saying, two),
+            ],
+            [false, false, true, true]
+        );
+        let _ = syntax::readings();
     }
 
     #[test]
@@ -1769,9 +2190,9 @@ mod tests {
     }
 
     proptest! {
-        // Each case runs the 65 rules of two sets four times over -- together,
-        // alone, and a file at a time -- so fewer cases than the tier's
-        // keep the property within the unit tests' time.
+        // Each case runs every rule of the lint and unsafe sets four times
+        // over -- together, alone, and a file at a time -- so fewer cases
+        // than the tier's keep the property within the unit tests' time.
         #![proptest_config(atomos_testkit::properties::with_cases(48))]
 
         /// Verifies: REQ-CI-42 (the oneparse block). Technique:
@@ -1794,6 +2215,62 @@ mod tests {
                 }
             }
             prop_assert_eq!(together, alone);
+        }
+    }
+
+    proptest! {
+        // Each case runs every rule of the lint and unsafe sets on one
+        // thread and on several, read whole and a change's part: as few
+        // cases as the property above.
+        #![proptest_config(atomos_testkit::properties::with_cases(48))]
+
+        /// Verifies: REQ-CI-42 (the stage1clock block: the rules on several
+        /// threads). Technique: metamorphic, over generated Rust and the
+        /// paths a change touched. Oracle: invariant -- a run of every rule
+        /// of the lint and unsafe sets finds the same, in the same order,
+        /// and says each rule's cost in the order of the rules, on one
+        /// thread or on two to four, read whole or as a change touched it.
+        #[test]
+        fn a_run_finds_the_same_on_any_number_of_threads(
+            tree in generated(),
+            threads in 2..=4_usize,
+            touched in proptest::sample::subsequence(
+                vec![
+                    "crates/atomos-ci/src/lib.rs",
+                    "crates/atomos-ci/src/read.rs",
+                    "crates/atomos-ci/tests/read.rs",
+                    "fuzz/targets/read.rs",
+                    "ci/macros.tsv",
+                ],
+                0..=5,
+            ),
+        ) {
+            let rules = [super::of(Set::Lint), super::of(Set::Unsafe)].concat();
+            let touched: BTreeSet<String> = touched.into_iter().map(str::to_owned).collect();
+            let several = NonZeroUsize::new(threads).expect("two or more");
+            for scope in [Scope::Whole, Scope::Touched(&touched)] {
+                let run = |threads| {
+                    super::checked(
+                        &rules,
+                        &tree,
+                        scope,
+                        syntax::STACK,
+                        Ending::Freed,
+                        threads,
+                        || (),
+                    )
+                    .0
+                };
+                let (one, many) = (run(NonZeroUsize::MIN), run(several));
+                prop_assert_eq!(&many.findings, &one.findings);
+                let ids = |checked: &super::Checked| -> Vec<&str> {
+                    checked.spent.iter().map(|(id, _)| *id).collect()
+                };
+                let order: Vec<&str> = rules.iter().map(|rule| rule.id).collect();
+                prop_assert_eq!(ids(&one), order.clone());
+                prop_assert_eq!(ids(&many), order);
+                prop_assert_eq!((one.threads, many.threads), (1, threads));
+            }
         }
     }
 

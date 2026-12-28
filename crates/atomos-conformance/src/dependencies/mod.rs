@@ -40,7 +40,7 @@ use crate::cargo_lock::{self, Graph, Resolved};
 use crate::lists::{BUILT_SHARE, Paying};
 use crate::manifests::{self, names};
 use crate::records::in_force;
-use crate::{Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-DEPS-1";
@@ -90,6 +90,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Text,
     check,
     breakers: cases::BREAKERS,
     passers: cases::PASSERS,

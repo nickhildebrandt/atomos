@@ -42,7 +42,7 @@ use syn::parse::Parser as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_test};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of [`PRINTED`] (decision 0279).
 const PRINTED_ID: &str = "C-SECRET-1";
@@ -104,6 +104,7 @@ pub(crate) const PRINTED: Rule = Rule {
         context: &[],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check: printed,
     breakers: &[
         Case {

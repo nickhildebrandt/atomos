@@ -21,6 +21,7 @@
 //! test holds to its golden file.
 
 use std::fmt::Write as _;
+use std::num::NonZeroUsize;
 
 use atomos_conformance::Set;
 
@@ -720,12 +721,32 @@ pub const OWN: Need = Need {
     own: &[],
 };
 
-/// What the job of the rules of `set` needs: one core, and the most its
-/// process held -- the largest resident set of three runs a set, over the
-/// whole tree and over a small change's and a train's of 3,012 paths
-/// (measurement 0220, "The reading's cost") -- to the quarter gibibyte
-/// above: a run of the rules keeps every file's tokens and syntax tree it
-/// read to its end, as each is read once for all its rules
+/// The threads the job of the rules of `set` runs them on, each a core
+/// of the machine's ([`rules_need`]): the lint set's two -- its rules that
+/// read Rust on the first, each file lexed and parsed once, and those that
+/// read their files as text, Rust's too, on whichever is free
+/// (`atomos_conformance::check_costed`) -- for a further thread that lexed
+/// the files again would cost the processor more than its rules
+/// (measurement 0220, "The rules on several threads"); every other set's
+/// one, whose rules end well within the lint set's. The change the lint
+/// set's rules over a change read is judged beside them, on the job's own
+/// thread, mostly Git's reading of its objects, which no core is allotted
+/// for.
+#[must_use]
+pub const fn rules_threads(set: Set) -> NonZeroUsize {
+    match set {
+        Set::Lint => NonZeroUsize::MIN.saturating_add(1),
+        Set::Unsafe | Set::Docs | Set::Deps => NonZeroUsize::MIN,
+    }
+}
+
+/// What the job of the rules of `set` needs: a core for each of its
+/// threads ([`rules_threads`]), and the most its process held -- the
+/// largest resident set of three runs a set, over the whole tree and over
+/// a small change's and a train's of 3,012 paths (measurement 0220, "The
+/// reading's cost") -- to the quarter gibibyte above: a run of the rules
+/// keeps every file's tokens and syntax tree it read to its end, as each
+/// is read once for all the rules of a thread
 /// (`atomos_conformance::check_costed`). The lint set held 7.05 GiB, the
 /// unsafe and docs sets 1.88 and 1.90 GiB, the deps set 0.45 GiB.
 #[must_use]
@@ -735,7 +756,11 @@ pub const fn rules_need(set: Set) -> Need {
         Set::Unsafe | Set::Docs => 2 * GIB,
         Set::Deps => GIB / 2,
     };
-    Need { memory, ..OWN }
+    Need {
+        cores: rules_threads(set).get(),
+        memory,
+        ..OWN
+    }
 }
 
 /// How the driver starts the flakes stage's job: in a transient scope of
@@ -1184,7 +1209,7 @@ mod tests {
     use super::{
         Asked, CLIPPY_FUZZ, CLIPPY_PRODUCT, COVERAGE, FLAKES, GIB, Job, Need, OWN, Set, TARGET,
         TESTS, Tests, Work, deps, gaps_written, gibibytes, jobs_of, listed, need_of, own, plan,
-        rules_need,
+        rules_need, rules_threads,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -1749,7 +1774,11 @@ mod tests {
             let allotted = need.memory as f64;
             assert!(allotted >= held(most), "{set:?}");
             assert_eq!(gibibytes(need.memory), said, "{set:?}");
-            assert_eq!((need.cores, need.tests, need.build), (1, Tests::None, None));
+            // A core for each of the set's threads.
+            assert_eq!(
+                (need.cores, need.tests, need.build),
+                (rules_threads(set).get(), Tests::None, None)
+            );
         }
         assert!(rules_need(Set::Lint).memory > OWN.memory);
     }
