@@ -41,6 +41,9 @@ atomos-archive-decoder = { features = ["xz", "zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # What a family's numbers measure, written as its metric's unit in UCUM's
 # spelling (decision 0324 as amended on 2026-12-27).
 atomos-catalogue = { workspace = true }
@@ -78,6 +81,10 @@ atomos-namespace = { workspace = true }
 # The kernel's neighbour table dumped over route netlink and its entries
 # read, by the one reading of netlink (decision 0312).
 atomos-netlink = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # Whether the machine runs on its battery, which doubles the interval its
 # metrics are read at, by the power service's one reader of the power
 # supplies (performance-and-power).

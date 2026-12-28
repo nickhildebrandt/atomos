@@ -13,7 +13,7 @@
 //! are read all the same, so that one feed's file never keeps the others'
 //! lists stale. A feed never fetched has no file yet, which Unbound reads
 //! as an empty zone: no failure. The run exits 0 where Unbound read every
-//! zone, and 2 where it did not read one or could not be told -- its unit
+//! zone, and 1 where it did not read one or could not be told -- its unit
 //! fails, and the next change starts it again.
 
 use std::time::Duration;
@@ -53,7 +53,7 @@ pub fn run(zones: &[Name], context: &Context, journal: &mut dyn atomos_journal::
                 format_args!("the resolver read {zone} again: {}", one_value(&text)),
             ),
             Ok(Reply::Refused(text)) => {
-                status = 2;
+                status = 1;
                 say(
                     journal,
                     Priority::Error,
@@ -64,7 +64,7 @@ pub fn run(zones: &[Name], context: &Context, journal: &mut dyn atomos_journal::
                 );
             }
             Err(error) => {
-                status = 2;
+                status = 1;
                 say(
                     journal,
                     Priority::Error,
@@ -89,7 +89,6 @@ fn one_value(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::ffi::OsString;
     use std::io::{BufRead as _, BufReader, Write as _};
     use std::os::unix::net::UnixListener;
     use std::path::{Path, PathBuf};
@@ -150,12 +149,11 @@ mod tests {
     /// and what it said.
     fn reloading(zones: &[&str], context: &Context) -> (u8, String) {
         let mut journal = Vec::new();
-        let arguments = ["atomos-feeds", "reload"]
-            .iter()
-            .chain(zones)
-            .map(OsString::from);
+        let words: Vec<&str> = std::iter::once("reload")
+            .chain(zones.iter().copied())
+            .collect();
         let status = run(
-            arguments,
+            &crate::command_line::invoked(&words),
             context,
             (&mut &b""[..], &mut std::io::sink()),
             &mut journal,
@@ -223,7 +221,7 @@ mod tests {
             &["feodo.threats.atomos.ts13.de", crate::zone::VERSIONS],
             &context(directory.path(), socket),
         );
-        assert_eq!(status, 2);
+        assert_eq!(status, 1);
         assert_eq!(serving.join().expect("the stand-in").len(), 2);
         assert_eq!(
             said,
@@ -242,7 +240,7 @@ mod tests {
             &[crate::zone::VERSIONS],
             &context(directory.path(), control.clone()),
         );
-        assert_eq!(status, 2);
+        assert_eq!(status, 1);
         assert!(
             said.starts_with(&format!(
                 "<3>atomos-feeds: the resolver could not be told to read \
@@ -251,42 +249,6 @@ mod tests {
                 control.display()
             )),
             "{said}"
-        );
-    }
-
-    /// Verifies: REQ-UNBOUND-5. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_reload_of_no_zone_or_of_no_name_is_refused_before_anything_is_told() {
-        let directory = scratch();
-        let context = context(directory.path(), directory.path().join("control"));
-        for zones in [&[][..], &["a..b"], &["feodo.threats.atomos.ts13.de", "a\\"]] {
-            let (status, said) = reloading(zones, &context);
-            assert_eq!(status, 2, "{zones:?}");
-            let asked: Vec<OsString> = ["reload"].iter().chain(zones).map(OsString::from).collect();
-            assert_eq!(
-                said,
-                format!(
-                    "<3>atomos-feeds: asked {asked:?}: atomos-feeds is started as `fetch`, \
-                     `load`, `settle`, `metrics`, `take changed`, `take listed` or `reload` and \
-                     the zones it names by its units\n"
-                )
-            );
-        }
-        // A word that is no text is no name.
-        let mut journal = Vec::new();
-        let arguments = [
-            OsString::from("atomos-feeds"),
-            OsString::from("reload"),
-            <OsString as std::os::unix::ffi::OsStringExt>::from_vec(vec![0xff]),
-        ];
-        assert_eq!(
-            run(
-                arguments,
-                &context,
-                (&mut &b""[..], &mut std::io::sink()),
-                &mut journal
-            ),
-            2
         );
     }
 }
