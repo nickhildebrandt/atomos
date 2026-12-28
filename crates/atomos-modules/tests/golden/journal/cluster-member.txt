@@ -1749,6 +1749,62 @@ A frame of the primary monitor showed the kiosk's program's window the first tim
 
 What to do: Nothing.
 
+-- 54bee837e7a34a98a7391a58ddfae3aa
+Subject: The desktop's session is observed by the test agent
+Defined-By: atomos
+
+The machine's test image declares its test daemon the session's test agent (the fitting `road`): the compositor tells what the session shows -- its windows, their first frames, the focus, the lock and whether it is idle -- over a read-only interface in its runtime directory, which the entry names, to that unit alone. No shipped image declares it.
+
+What to do: Nothing, on a test's machine. On any other machine a test image was laid where none belongs: report the entry.
+
+-- eb5009ba28e44913b65c1a10fe388577
+Subject: The session's observation could not be served
+Defined-By: atomos
+
+The machine's test image declares the session's test agent, but the compositor could not bind the observation's socket in its runtime directory, for the reason the entry says with every cause: the session goes on, observed by nobody.
+
+What to do: Read the cause: a runtime directory that is gone or not the compositor's is a defect of the session's unit; report the entry with the boot's entries.
+
+-- 70bd58b7550a4d408dc98221ccffbff0
+Subject: A connection to the session's observation was not accepted
+Defined-By: atomos
+
+The kernel refused the compositor a connection waiting at the observation's socket, for the reason the entry says: the turn's accepting ends there, and what waits is taken at the next.
+
+What to do: Nothing, where it does not come again. A shortage of descriptors or memory is the machine's: read the entries around it.
+
+-- 5d417723b302449781490056a8663c5e
+Subject: An observer of the session was refused
+Defined-By: atomos
+
+A process connected to the session's observation that is not root, not of the test agent's unit, or one more than the observers served at once: its connection was closed before a byte of it was read, for the reason the entry says.
+
+What to do: Nothing: the session is observed by the test agent alone. Where the test agent itself is refused, its unit could not be told: report the entry.
+
+-- 0a37f7c2e1e64fe59be238c445416acc
+Subject: An observer of the session is gone
+Defined-By: atomos
+
+The observer the entry names by its process ended its connection, its connection failed, or it said what is no call of the interface: it is told nothing more.
+
+What to do: Nothing, where the test that observed ended. Otherwise read the reason the entry says.
+
+-- 987d7037a4cf49508c5fd264ba48f9a5
+Subject: An observer of the session was given up
+Defined-By: atomos
+
+The observer the entry names by its process left more of what it was told unread than the compositor holds, or its connection could not be written or watched: the compositor ended its connection rather than hold the session for it, for the reason the entry says.
+
+What to do: Nothing for the session. A test that observed it reads the end, and fails with it.
+
+-- ae76765531514eeb89c3a3ac7ec89eb6
+Subject: A message of udev's about the card could not be read
+Defined-By: atomos
+
+A message root's udev sent about the graphics card does not read as the compositor reads udev's messages, for the reason the entry says: udev's form departs from the one the reader takes. The card's monitors are read again all the same, so nothing a hot plug changed is missed; each kind of refusal is said once.
+
+What to do: Report it as a fault of atomos, with the entry: a release of udev's changed its messages' form.
+
 -- dfbc3be1a8f14b7fba2f50113d2e830a
 Subject: A helper could not confine itself and ended
 Defined-By: atomos
@@ -2433,7 +2489,7 @@ What to do: Nothing.
 Subject: A network could not be protected by the ingress program
 Defined-By: atomos
 
-A network's unit could not attach the ingress program for it: its interface was not there or on no port, the pins could not be locked, the kernel refused an entry or a link, or the statement that it is protected could not be written -- the entry names the network's interface and the cause. The unit fails, the network's Kea, bound to it, does not serve the network, and the firewall still holds every rule. systemd starts the unit again as the interface appears. Where a card of a network that runs came back and the network could not be attached anew, the entry says so: its Kea serves on, the firewall still holds every rule, and a frame on a card the program is not linked to goes unjudged.
+A network's unit could not attach the ingress program for it: its interface was not there or on no port, the pins could not be locked, the kernel refused an entry or a link, or the statement that it is protected could not be written -- the entry names the network's interface and the cause. The unit fails, the network's Kea, bound to it, does not serve the network, and the firewall still holds every rule. systemd starts the unit again as the interface appears.
 
 What to do: Read the cause. An interface not there is the hardware's or its wiring's; a refusal of the kernel's is a fault of the version, which the boot's assessment says.
 
@@ -2525,21 +2581,45 @@ The writer of the ingress program's clients could not watch Kea's state director
 
 What to do: Read the cause. Kea's state directory, /var/lib/kea, has to be readable by Kea's group, _kea, which the writer is a member of.
 
--- c3824be6043e4fefb0f57b82c4b32346
-Subject: A card of a network's bond is not the bond's
+-- e12ff45590944ec59a3c194971bb30d1
+Subject: A bond's card is judged by the ingress program
 Defined-By: atomos
 
-Before a network on a bond is attached for, its join waits for each card the machine's binding names to be the bond's, for 30 seconds at most. The card the entry names was not the bond's when the wait ended: a fault of the hardware, or of the cabling. The network is protected on the bond's other cards now, and on this one once it is the bond's.
+A card of a bond has a unit of its own, started as the card appears: it entered every network on the bond for the card, made a link on the card where none ran the program there, and took away the networks' entries on an interface that went. The entry names the card, the networks, the link and whether the bond held the card already.
+
+What to do: Nothing.
+
+-- 99dc7133385746a9a4a5ffb8d7e056ba
+Subject: A bond's card could not be judged by the ingress program
+Defined-By: atomos
+
+A card's unit could not judge the card for the networks on its bond: no card is yet the socket the machine's binding names -- the unit is started again -- or the pins could not be locked, or the kernel refused an entry or a link, and the refusal is stated by the card's name until the card goes and comes back. What the card takes in for those networks reaches the bond unjudged; the firewall still holds every rule. The entry names the card, the networks and the cause.
+
+What to do: Read the cause. A card not there is the hardware's or its wiring's; a refusal of the kernel's is a fault of the version, which the boot's assessment says.
+
+-- cc9273eb86cf41d9aadcfdf6aa8a06cc
+Subject: A bond's card is no longer judged
+Defined-By: atomos
+
+A card's unit stopped: the networks' entries for the card and its link went. The entry names the card and the networks.
+
+What to do: Nothing.
+
+-- ec777e86b8214800800e3ca1edd517cc
+Subject: A bond's card could not be let go by the ingress program
+Defined-By: atomos
+
+A card's unit stopped, and what the ingress program judged of the networks on the card could not all be taken away: the entry says what stays and why. A card that comes back is judged anew by its unit.
+
+What to do: Read the cause; a refusal of the kernel's is a fault of the version, which the boot's assessment says.
+
+-- 42593262f47044f08e5171789f423ad5
+Subject: A card of a network's bond is not here
+Defined-By: atomos
+
+The machine's binding gives a bond the card the entry names, and the boot's assessment found it nowhere: a fault of the machine's hardware or its wiring, which no restart mends and no other version would. The version is not faulted for it; the bond's networks are served on its other cards, and the card is judged by its own unit once it is here.
 
 What to do: Look at the card the entry names: its cable, its link, and whether the kernel sees it at all. Where the binding names a card the machine no longer has, bind the machine again.
-
--- 1b5019dd564a48b48e393356eb6ab3c1
-Subject: The cards of a network's bond were not waited for
-Defined-By: atomos
-
-A network on a bond waits, before it is attached for, for the cards the machine's binding names to be the bond's, by hearing the kernel's links on route netlink. That could not be done -- the entry gives the cause -- and the join's unit failed. The network is attached for on the cards the bond holds; a card that joins it later is judged once the network is attached again.
-
-What to do: Read the cause. Route netlink needs no capability; a refusal there is a fault of the version or of the unit's sandbox: report it.
 
 -- ccf34df349ae4466b1e6b0f7cbcca891
 Subject: The instance channel's listener was given arguments it does not take, and ended
@@ -2617,9 +2697,53 @@ What to do: See what holds the machine's threads or memory, and let the instance
 Subject: The keyring stopped, and gives no secret
 Defined-By: atomos
 
-The keyring could not open the machine's vault, or could not serve what it holds, and stopped: the entry says why -- the vault the image carries could not be read, the passphrase did not open it or asking for one was given up, the passphrase the TPM keeps was not there, a socket could not be made, a table of credentials could not be read, or an entry a table names is not in the vault. The machine runs on without its secrets: every unit that needs one fails and says why, and nothing the vault holds is handed out. The unit hands this entry to the console as well.
+The keyring could not serve what it holds, and stopped: the entry says why -- a socket could not be made, a table of credentials could not be read, an entry a table names is not in the vault, or the unit names a way to open the vault the keyring does not know. A vault that does not open stops nothing (`keyring-vault-not-opened`); this is the image built wrong or the machine's runtime broken. Every unit that needs a secret fails and says why, and nothing the vault holds is handed out. The unit hands this entry to the console as well.
 
-What to do: Mend what the entry names. A vault the TPM no longer opens is recovered through atomos Setup; a passphrase that was given up is typed at the next start. Start the machine again once it is mended.
+What to do: Mend what the entry names, and start the machine again.
+
+-- 68a46ea2c5e848e19cd70e22849df201
+Subject: The vault did not open, and the machine runs without its secrets
+Defined-By: atomos
+
+The keyring could not open the machine's vault at this start, for the cause the entry names, and stays up without it (Q-499): what needs a secret of the vault waits on atomos-vault-opened.service and does not start, and everything else runs. It says so at every start until the vault opens. The unit hands this entry to the console as well.
+
+The build says the same as the finding vault-not-opened, which atomos's documentation explains.
+
+What to do: Take the way back the entry names for its cause.
+
+-- f8699b9cc16346a981012af5eba129f6
+Subject: The early key did not open, and the pool's first datasets stay shut
+Defined-By: atomos
+
+The early unit could not open the vault, and so derived no early key, for the cause the entry names: the device vault's and the journal's datasets stay shut, the device vault kept in memory and the journal in /run, so this entry is on the console and in the journal of this start alone.
+
+The build says the same as the finding vault-not-opened, which atomos's documentation explains.
+
+What to do: Take the way back the entry names for its cause.
+
+-- 1a6f5d023fc9444d83abadefe7b3144e
+Subject: The vault is open, and what needs a secret of it starts
+Defined-By: atomos
+
+atomos-vault-opened.service found the keyring's socket that gives secrets, which it makes once the vault opened: what needs a secret of the vault starts after it.
+
+What to do: Nothing.
+
+-- 573f7a35c3a94b1bb4cf2126cf9b1c4b
+Subject: The vault is shut by the machine's Secure Boot state, and nothing failed
+Defined-By: atomos
+
+atomos-vault-opened.service found the keyring's mark that this machine's measured Secure Boot state is not the one the vault was sealed in: nothing that needs a secret of it starts, and the gate ends declaring its success, so that a version on trial is not held to blame for the machine's state.
+
+What to do: Read the keyring's `keyring-vault-not-opened` entry of this start, which says how the state changed, and recover the vault through atomos Setup.
+
+-- f1005ae8bce44ee2891ec92f4f4f81cf
+Subject: The vault is not open, and what needs a secret of it does not start
+Defined-By: atomos
+
+atomos-vault-opened.service found no socket of the keyring's that gives secrets: the vault did not open at this start, nothing that needs a secret of it starts, and the gate fails -- a version on trial falls back to the one before.
+
+What to do: Read the keyring's `keyring-vault-not-opened` entry of this start, which says why and the way back.
 
 -- fbd906c4bfef4bd1bbdeec81737acd67
 Subject: The early key was not opened or given
@@ -2653,43 +2777,43 @@ Defined-By: atomos
 
 What to do: Read the entries of atomos-keyring before this one, which say why the keyring refused or did not answer, and mend that.
 
--- a8857564c02448b595e6017b5e3caa92
-Subject: The vault's passphrase is left to be sealed to the TPM in full
+-- 87d168fe0dc042fd9576c72c98b6da43
+Subject: The TPM opened the vault's passphrase from its seal
 Defined-By: atomos
 
-The vault was opened by the passphrase atomos Setup sealed to the TPM, and the keyring left it where the unit that seals it again takes it, so that from the next start on the TPM opens the vault by a seal of the machine's own.
+The keyring opened the vault's passphrase through the TPM itself, from the seal on the ESP the entry names, as atomos sealed it at the installation: the keyring's unit opens the vault with it, and the early unit the early key. The passphrase crosses no file.
 
 What to do: Nothing.
 
--- ed1546b230ec487aaf9cca7b98703577
-Subject: The vault's passphrase could not be left to be sealed in full
+-- 9ff9d69b4067400b964cd6cde8e1fd79
+Subject: The vault is opened with this device's own key
 Defined-By: atomos
 
-The vault was opened by the passphrase atomos Setup sealed to the TPM, and the keyring could not leave it where the unit that seals it again takes it: the next start opens the vault by what Setup staged once more. The entry names the place and why.
+The TPM, or a passphrase through the key's wraps on the boot set, opened this device's own unlock key, made at random at the installation, and the vault's master key wrapped under it, and the vault is open (D-20261224-0120). The entry names the key by its fingerprint, which the key's escrow says the same and which tells nothing of the key: it names the installation.
 
-What to do: Mend what the entry names -- the place is a directory of the machine's runtime -- and start the machine again.
+What to do: Nothing.
 
--- 9c341757bf7d4acfaeb4d603e03e5e79
-Subject: The passphrase the TPM opened could not be read
+-- 5c9a3cd9ea0141c1a8420c0e3fb37f92
+Subject: An ESP of the boot set lacks the vault's seal
 Defined-By: atomos
 
-The unit that opens the vault's passphrase with the TPM left it where the keyring takes it, and the keyring could not read what it left. Nothing else opens a vault the TPM opens: the keyring stops after this entry, or the early key stays closed. The entry names the place and why.
+The boot set keeps the vault's seal on each of its ESPs, and the one the entry names keeps none that reads: the entry says why. The TPM opened the passphrase from another, so the machine starts as ever; were that one lost too, the vault would open only through atomos Setup's recovery (M8.24).
 
-What to do: Read the entries of the unit that opens the passphrase, which say what it left, and start the machine again.
+What to do: Read why the entry gives. Where the ESP's disk was replaced or its file removed, recover the seal through atomos Setup before the other copy is lost.
 
--- 8470925a8e114f828dec67530f920592
-Subject: The vault is opened by the passphrase atomos Setup sealed
+-- bebe0c50f15a46b4a8bc38ca4b340e59
+Subject: An ESP of the boot set lacks the device key's wraps
 Defined-By: atomos
 
-The TPM opened the vault's passphrase by the seal atomos Setup staged when it installed the machine, and the vault is open; the passphrase is sealed again in full now, by the machine's own seal.
+The boot set keeps the wrap of this device's own key under the passphrase, and the vault's master key wrapped under that key, on each of its ESPs, and the one the entry names keeps none that reads: the entry says why. A passphrase reaches the key from another, so the machine starts as ever; were that one lost too, the vault would open only through atomos Setup's recovery (M8.24).
 
-What to do: Nothing, after an installation. Later, it means the machine's own seal was not kept: read the entries of the unit that seals it.
+What to do: Read why the entry gives. Where the ESP's disk was replaced or its file removed, recover the wraps through atomos Setup before the other copy is lost.
 
--- 87d168fe0dc042fd9576c72c98b6da43
-Subject: The vault is opened by the passphrase its TPM keeps
+-- 548d742cf1304182b51f3b075e1d8405
+Subject: The device's key is opened from its wraps
 Defined-By: atomos
 
-The TPM opened the vault's passphrase by the machine's own seal, and the vault is open.
+A passphrase -- a person's, or the hypervisor's credential -- opened this device's own key from its wrap at the place of the boot set the entry names, and the vault's master key from the wrap beside it (D-20261224-0120).
 
 What to do: Nothing.
 
@@ -2701,21 +2825,13 @@ A person was asked for the vault's passphrase, and the one typed does not open i
 
 What to do: Type the vault's passphrase. Where nobody typed one, find who is at the machine.
 
--- a1667e1666054fa2abf01bb521bd16a6
-Subject: A passphrase typed does not open the early key
+-- 05f0963c1e2b472b97fa344701500c39
+Subject: The device's key the early unit reached opens no master wrap
 Defined-By: atomos
 
-A person was asked for the passphrase that opens the machine's early key, and the one typed does not open it; it is asked for again. Each try costs the derivation's time. Many of these in a row, at a machine nobody should be at, are somebody guessing.
+The early unit reached this device's own key with the passphrase a person typed, or with the hypervisor's credential, and handed it to the keyring so that the start derives it once; no master wrap of the boot set opens with it. The keyring opens it by its own way instead, as the entry says: the passphrase is asked for again, or the credential read.
 
-What to do: Type the vault's passphrase. Where nobody typed one, find who is at the machine.
-
--- 557b86cadcb5416993586221b9b4cc5c
-Subject: The passphrase the early key opened with does not open the vault
-Defined-By: atomos
-
-The early unit handed the keyring the passphrase a person typed for the early key, so that nobody types it twice, and it does not open the vault: the early key was sealed with a passphrase the vault no longer has. The vault's passphrase is asked for again.
-
-What to do: Type the vault's passphrase. Seal the early key again with it, by building the machine's image anew, so that one passphrase opens both.
+What to do: Nothing where the vault opened after it. Where it recurs, the early unit opened another vault than the keyring's: read the entries of atomos-early-unlock.service before this one.
 
 -- f3ee33d661e844a795b054485c6446a4
 Subject: The early key was not asked for in time, and is given to nobody
@@ -2761,7 +2877,7 @@ What to do: Where the entry names a unit of the machine, give it the credential 
 Subject: An entry a unit handed over is kept
 Defined-By: atomos
 
-An audit record: the unit the entry names handed the keyring something it made, as the entry the configuration lets it keep, and the keyring kept it in the machine's device vault. Said whole however many there are.
+An audit record: the unit the entry names handed the keyring something it made, as the entry the configuration lets it keep, and the keyring kept it in the machine's device vault. Said whole however many there are -- as a warning where it was written and held, and the flush of the vault's directory to the disk or a mark was left undone, which the entry says.
 
 What to do: Nothing.
 
@@ -2780,6 +2896,22 @@ Defined-By: atomos
 The machine keeps what it makes -- its SSH host key among it -- in a device vault on a pool, and the pool is not mounted where the entry names: what it makes now is kept in memory and is gone when it stops, so that its SSH host key changes at the next start.
 
 What to do: Read the entries of the pool's units, which say why it was not mounted, mend that, and start the machine again.
+
+-- 18e70f2b102d4ee79e46c02023b13bb8
+Subject: The device vault was not there, and a new one was made
+Defined-By: atomos
+
+The keyring found no device vault in the file the entry names, and made a new one, empty. On the machine's first start that is as planned (decision 0033). A machine that has run before has lost what it kept there -- its SSH host key, its router pair's certificates -- and makes them anew; the keyring cannot tell the two apart, so it says this at every start that makes one.
+
+What to do: Nothing on a first start. On a machine that has run before, restore the file the entry names from its backup, and start the machine again.
+
+-- 4ca55007862d41cab91d7d9cb02d6295
+Subject: The device vault was written, and something was left undone
+Defined-By: atomos
+
+The keyring wrote the device vault's file whole and holds what it kept -- a vault it made, or a router pair member's certificate -- and then could not flush the file's directory to the disk, or could not mark an entry: the entry says which. A crash before the directory reaches the disk may undo the write; the next start says so then.
+
+What to do: Read the entries before this one, which say why the pool refused -- full, or failing -- and mend that.
 
 -- 161683e3dc394cecb5904c7c47a6a116
 Subject: NetworkManager was given a network's secret
@@ -2805,6 +2937,14 @@ The keyring asked NetworkManager to take it as the agent that gives its networks
 
 What to do: Read NetworkManager's entries, and restart it (`systemctl restart NetworkManager`).
 
+-- c5748608b9af480ca936f2148af2475e
+Subject: A PPPoE session is not dialled, as the vault is not open
+Defined-By: atomos
+
+The PPPoE session the entry names has its password in the vault, which did not open at this start: the keyring does not let it dial, as its provider would refuse a session without a password and it would dial again at once, without end. Its profile stays as it was written, off.
+
+What to do: Open the vault by the way back the keyring's `keyring-vault-not-opened` entry names; the session dials at the next start.
+
 -- 9b6dec90a0d7496e895507d18e106e86
 Subject: A PPPoE session is let dial, its password being there
 Defined-By: atomos
@@ -2828,6 +2968,14 @@ Defined-By: atomos
 The keyring's connection to the system bus could not be made, or ended: NetworkManager is given no network's secret any more, and a connection that needs one fails when it next asks. The keyring does not ask the bus again; what gives units their credentials and keeps what they make answers on.
 
 What to do: Read why in the entry, and start the machine again (`systemctl reboot`), which answers NetworkManager again.
+
+-- 93a763b5bf3f4752b3d873e97d9ce84e
+Subject: The system bus ended its connection to the keyring in order
+Defined-By: atomos
+
+The system bus closed the keyring's connection between two whole messages, as a bus that is stopped does -- at the machine's shutdown, say: NetworkManager is no longer answered until the keyring starts anew. No fault.
+
+What to do: Nothing at a shutdown. Where the machine runs on, start it again (`systemctl reboot`), which answers NetworkManager again.
 
 -- e73a401d173e4baa8a40665c7cdd2a7b
 Subject: The internal CA's servers' intermediate is issued
@@ -2916,6 +3064,30 @@ Defined-By: atomos
 The keyring said at its start which periods it keeps. ATOMOS_PERIODS is shipped where they are an image's own, and short where the keyring's configuration says so: the long run's, which only the image of a machine under test on the virtual clock is given. The entry's message says how long the internal CA's servers' intermediate lasts, how long before its end another is issued, and how often the watch looks.
 
 What to do: Nothing, where it says shipped, or short on a machine under test. Short anywhere else means the machine carries a keyring configuration no build of its image writes: install the image as its build made it.
+
+-- b47c239cd14147d9ae3ffd8f814d5cfe
+Subject: Hand-overs to a shut vault are answered no more
+Defined-By: atomos
+
+The vault did not open at this start, and the keyring answers each unit that hands it something to keep with a refusal that says why. That answering ended: the loop that waits on the keep socket failed, as the entry says. A unit that hands something over now waits until its own time runs out, and fails.
+
+What to do: Mend why the vault did not open (the entries before say it), and restart atomos-keyring.service.
+
+-- a9f0432068244f29b95d4839a60d2483
+Subject: The keyring waits for the system bus to answer NetworkManager
+Defined-By: atomos
+
+The keyring answers NetworkManager for its networks' secrets on the system bus, whose socket does not listen yet -- the TPM opened the vault before the bus's socket was made at boot. It waits for the socket by its event, and registers with NetworkManager once the bus is there. Said once, with why it could not connect.
+
+What to do: Nothing; where NetworkManager is never answered, see whether the system bus started (`systemctl status dbus.socket`).
+
+-- ac47fbcc53c342898327c3c3c1ceaef0
+Subject: NetworkManager took the keyring as its secret agent
+Defined-By: atomos
+
+NetworkManager registered the keyring as the agent it asks for its networks' secrets -- at the keyring's start, and again each time NetworkManager came back.
+
+What to do: Nothing.
 
 -- cd3c535bcebf48b9bcabb4f8933ee1f1
 Subject: The location service could not start
@@ -3423,6 +3595,262 @@ The helper that tells a pool's units which partitions to create the pool on or i
 
 What to do: Mend what the entry names -- put the missing disk in, take the foreign one out -- and start the machine again; the units ask again at the next start. Where a member holds another pool, keep or wipe that disk's data first: atomos never writes over it.
 
+-- 6a05b6e295034ab59b68e40e2220866d
+Subject: A pool waits for its member
+Defined-By: atomos
+
+The machine creates the pool at its first start, and a member the list on its ESP names is not there yet: the creation waits for it, as a pool is never created without one of its disks, and says so each time the members it waits for change. The entry names the pool and the members.
+
+What to do: Put in the disk the entry names, or wait for it to come up.
+
+-- 353933f5d0be4e418ab3c26435bc298c
+Subject: A pool was not created, its unit stopped while it waited
+Defined-By: atomos
+
+The unit that creates the pool was stopped while the creation waited for a member: nothing was written to any disk, and the next start creates the pool.
+
+What to do: Nothing.
+
+-- b6c9801a37fb4b1db2785e64b8c662c4
+Subject: A pool created at an earlier start was kept as the machine's now
+Defined-By: atomos
+
+The pool was created at a start that ended before its GUID was kept on the ESP -- the machine stopped or lost power just after the creation. The pool found is the one it made, and its GUID is kept now, so that it is imported as this machine's from now on.
+
+What to do: Nothing.
+
+-- 36ee623a37e6457a9ed5a2faffdf2ed0
+Subject: A pool is being created on its members
+Defined-By: atomos
+
+The machine creates the pool at its first start on the members the entry names, laid out as the entry says.
+
+What to do: Nothing.
+
+-- 315c8ef632ef45f59192584f23cd22d3
+Subject: A pool was created and kept while a stop waited for it
+Defined-By: atomos
+
+The machine was asked to stop while it created the pool; the stop waited for the creation to end, and the pool is created and its GUID kept, so the next start imports it.
+
+What to do: Nothing.
+
+-- 419b6753f3c441e0bfc25263d2992103
+Subject: A step of a pool's creation was asked again
+Defined-By: atomos
+
+ZFS refused a step of the pool's creation for a reason that passes -- a device still busy, say -- and the step is asked again after a pause: said once, at the debug level, with the first refusal.
+
+What to do: Nothing, unless the creation then fails; its entry says why.
+
+-- bae4690ea3dd46108b322f74202dcbf3
+Subject: A pool was refused at its import, or is unwell
+Defined-By: atomos
+
+The pool's unit refused to import the pool -- another host used it last and did not export it, its members are not this machine's pool, or its disks did not come in time -- or imported it in a state that is not well. The unit fails. The entry says which.
+
+What to do: Where another host used the pool last, taking it over is a person's act. Otherwise mend what the entry names and start the machine again.
+
+-- 0f8d2f1c7dfb4cde9b82baef4c81296b
+Subject: A pool's act failed
+Defined-By: atomos
+
+The program that does a pool unit's act through ZFS's libraries -- its creation, its import, its room, its keys or its upkeep -- could not do it, and the unit fails. The entry says what failed and ZFS's answer.
+
+What to do: Mend what the entry names and start the unit again.
+
+-- 1d01d3cc4a064999aec437517cbdcda5
+Subject: A dataset of a pool was given no room of its own
+Defined-By: atomos
+
+A dataset of the pool was to keep room of its own -- the journal's, or a service's -- and ZFS refused the reservation: the pool has not that much left, or it refused it otherwise. The dataset shares what the pool has left with the rest, and the unit fails.
+
+What to do: Give the pool more room, or keep less on it.
+
+-- 166f731e3f18400ba54edb8c5130282a
+Subject: A pool was scrubbed
+Defined-By: atomos
+
+ZFS read every block of the pool and checked it against its checksum, repairing from another copy where the pool keeps one. What it found, the next health check says.
+
+What to do: Nothing.
+
+-- 773cd7c3b99b4c8ca59ae317db3371c0
+Subject: A pool's disks were trimmed
+Defined-By: atomos
+
+The disks of the pool that take a discard were told which blocks are free; a disk that takes none is named, and trims nothing.
+
+What to do: Nothing.
+
+-- 2151d280caa2428984d7bc900818d427
+Subject: A pool's disk cannot be written to
+Defined-By: atomos
+
+A disk of the pool is not online, and ZFS cannot write to it: it is not trimmed, and the health check fails for it. The entry names the disk and its state.
+
+What to do: Read the health check's entries, and replace or bring back the disk.
+
+-- 9304fd0dc6944c9899aa6808b6b2a454
+Subject: No disk of a pool could be trimmed
+Defined-By: atomos
+
+No disk of the pool can be written to, so nothing is trimmed, and the unit fails.
+
+What to do: Read the health check's entries, and bring back the pool's disks.
+
+-- c8670273e5e94a268158361382efae6b
+Subject: A pool is healthy
+Defined-By: atomos
+
+The check of the pool's health found it online, every device without an error, and nothing that ZFS counts as wrong.
+
+What to do: Nothing.
+
+-- 0d7ff4c1e35240e9955422fc6bf4eb28
+Subject: A pool is not healthy
+Defined-By: atomos
+
+The check of the pool's health found something wrong: the pool's state, a device not online or with errors, data it lost and could not repair, or ZFS's own status and the article of its knowledge base that explains it -- one entry each. The unit fails.
+
+What to do: Read the entries: replace a failing disk, bring back one that is away, and restore what was lost from a backup.
+
+-- 9149bd851cda4039865c1eb40ca69ed1
+Subject: How full a pool is
+Defined-By: atomos
+
+The watch over the pool's room says how full its root dataset is.
+
+What to do: Nothing.
+
+-- 09c2b8ce91584b35b99d018ee9c670c3
+Subject: A pool is nearly full
+Defined-By: atomos
+
+The pool is as full as the share its configuration warns from, or fuller: the watch fails. A pool that fills stops taking writes, and ZFS slows before it does.
+
+What to do: Free room on the pool, or give it more.
+
+-- 7a9d0245ee0a4c2ca27731a6fab29793
+Subject: A pool's room could not be read
+Defined-By: atomos
+
+ZFS said the pool's root dataset has no room, used or available, which it never says of a pool imported: the watch fails. The entry says what ZFS said.
+
+What to do: Read the pool's other entries; report it as a fault of atomos where the pool is well.
+
+-- c8a605f16778f8c10fa9ed48d0591b5e
+Subject: A dataset of a pool is missing
+Defined-By: atomos
+
+The pool's record of its datasets -- the user property atomos:made of its root dataset -- says that ATOMOS_DATASET was made or found on the pool ATOMOS_POOL, and the pool does not have it: what it kept was lost, or a person destroyed it. atomos does not make it again, empty, which would start its services on nothing: its mount is held, and every service that keeps its state there is not started. Everything else on the machine starts.
+
+What to do: Bring the data back by a restore of the pool from its backups: atomos restore orders it, and the machine's next image carries the order. Where no backup holds it and its data is given up, it cannot be made anew, empty, by atomos yet. Where the dataset is there under another name, it was renamed by hand: give it back its name.
+
+-- 543dae4d2b0945198b16a1bbbf965e5d
+Subject: A dataset of a pool was not asked whether it is there
+Defined-By: atomos
+
+ZFS was not asked whether a dataset the image gives the pool is there: the entry says why. Nothing is made on the pool at this start, as nothing tells a dataset never made from one lost, and the act fails.
+
+What to do: Read the pool's other entries and ZFS's: where the pool is well, report it as a fault of atomos.
+
+-- 9a4eb20e81964d848102c0d1bf3bcde2
+Subject: A dataset of a pool is not made
+Defined-By: atomos
+
+The pool's record plans a dataset the image gives it, and ZFS did not make it: the entry says why. Nothing is mounted from it, and the act fails; the record keeps it planned, so that the next start makes it.
+
+What to do: Read why the entry gives; where the pool is full, free room on it or give it more.
+
+-- e4eeb606267c45c9a75849abd4a3c412
+Subject: A dataset of a pool is not made below one lost
+Defined-By: atomos
+
+The image gives the pool a dataset that is not there, inside a dataset the pool lost (said before it as dataset-missing): it is not made, as it would be made into the lost one's place. Its mount is held with the lost one's.
+
+What to do: Bring the lost dataset back, as its own entry says: this one is made at the start after.
+
+-- 53448e38338b471c9a418827389e28d8
+Subject: The record of a pool's datasets was not read
+Defined-By: atomos
+
+The pool's record of the datasets it was given -- the user property atomos:made of its root dataset -- could not be read, or does not read as one: the entry says why. Nothing is made on the pool at this start, as nothing tells a dataset never made from one lost; each that is there is used as it is.
+
+What to do: Read why the entry gives. Where the property was changed by hand, set it back from the pool's backups.
+
+-- 88aa09cffd9143488ffba25049d66699
+Subject: A pool carries no record of its datasets
+Defined-By: atomos
+
+The pool's root dataset carries no record of the datasets it was given (the user property atomos:made), which atomos writes as it creates a pool: the pool was made otherwise, or the property removed. Nothing is made on it, as nothing tells a dataset never made from one lost; each that is there is used as it is.
+
+What to do: Restore the pool from its backups, or have atomos create it anew.
+
+-- f5d39a6ac2fc4aab9c1fde4d0e6a5c5b
+Subject: A dataset a pool lost is held
+Defined-By: atomos
+
+The pool's record says a dataset the image gives it was made or found, and it is not there: it is not made again, empty, and its mount is held. The pool's unit that says what it lost says it as dataset-missing.
+
+What to do: Read the entry dataset-missing of the same dataset.
+
+-- 3035f4077c91478987a9ca9d637a11f0
+Subject: A dataset made at a start cut short is recorded
+Defined-By: atomos
+
+A start made a dataset of the pool and ended before it recorded it as made: it is recorded now, and used as it is.
+
+What to do: Nothing.
+
+-- 518375ee74dc4ac7bb9b0bdba8c49472
+Subject: A dataset of a pool is made
+Defined-By: atomos
+
+The image gives the pool a dataset its record never had, or one a start planned and ended, or was refused, before it was made: it is made now, and recorded as made.
+
+What to do: Nothing.
+
+-- 339089c63eb844f59fa7a72df406c0d8
+Subject: A dataset atomos did not make is recorded as found
+Defined-By: atomos
+
+The image gives the pool a dataset that is there, and that the pool's record never had: atomos did not make it. It is used as it is, and recorded as found, so that it is never made again, empty, once it is lost.
+
+What to do: Nothing, where the dataset is the one meant. Where it is not, rename it and restart the machine.
+
+-- 7e5d63327bf14c38aa846d306cec7b82
+Subject: The record of a pool's datasets was not written
+Defined-By: atomos
+
+The pool's record of the datasets it was given could not be written: ZFS refused it, or it would be longer than ZFS keeps of a property. Nothing more is made on the pool at this start, and the act fails.
+
+What to do: Read why the entry gives. Where the record is too long, give the pool fewer datasets.
+
+-- bb36741b4cff4a8cb2c27b9a58a914af
+Subject: The fact that a dataset is held was not laid
+Defined-By: atomos
+
+The act that gives a pool its datasets lays a file for each it holds -- lost, or below one lost -- which the dataset's mount asserts is not there, and takes it away when the dataset is there again; that file could not be laid or taken away: the entry says why. The dataset's mount is not held as it should be, and the act fails.
+
+What to do: Read why the entry gives: /run/atomos-pools/held is in memory, so it is a fault of atomos where the machine is well.
+
+-- 5db2a2a50ffe40148d6e5617f091e7a4
+Subject: A pool lost none of its datasets
+Defined-By: atomos
+
+The pool's unit that says what the pool lost found none of the datasets it was given lost.
+
+What to do: Nothing.
+
+-- e9f787669dc94f438139a0549cd513f1
+Subject: What a pool lost was not read
+Defined-By: atomos
+
+The pool's unit that says what the pool lost could not read the facts the acts that give it datasets laid: the entry says why, and the unit fails.
+
+What to do: Read why the entry gives; where the machine is well, report it as a fault of atomos.
+
 -- dc4bb9998b694030a5d804998e04a168
 Subject: The portal ended
 Defined-By: atomos
@@ -3846,14 +4274,6 @@ Defined-By: atomos
 The provider ended: the session bus it served on went away, or its loop could not wait on the bus and its socket. No secret can be kept or read until it starts again. At the end of the person's session this is how it ends, the bus gone; at any other time the bus or the loop failed, which the entry says.
 
 What to do: Nothing, where the person logged out. Otherwise read the entries of the session bus before this one, which say why it went, and log in again.
-
--- c05576eefa52413494700e6e503e47ce
-Subject: A connection to the Secret Service's socket was refused
-Defined-By: atomos
-
-A process connected to the provider's own socket and was refused before it was answered: it runs as another user than the person, the kernel could not say who it is, or as many connections are open as there may be. Nothing was handed out. The entry says which.
-
-What to do: Nothing, where a program of the person's opened that many connections at once and closes them. A process of another user that reaches the socket was given a way into the person's runtime directory: find which, and take it away.
 
 -- 7677af1c9a9648699342b22f71d331ac
 Subject: A connection to the Secret Service's socket did not authenticate
@@ -5271,6 +5691,22 @@ The kernel made a route, and every time server whose key exchange had failed -- 
 
 What to do: Nothing.
 
+-- 89604eb0297a4b2ea244abd1821c2ccd
+Subject: The clock jumped ahead in this boot
+Defined-By: atomos
+
+The clock ran ahead of the time that passed since the time service last trusted it in this boot by more than its steering moves the clock: something set it ahead. Until the next boot nothing is destroyed by the clock -- a backup's thinning keeps every backup -- though what is dated may still take the time. The time service says it once, as it finds it; `atomos-time trusted` says it to each program that asks.
+
+What to do: Find what set the clock: the journal of this boot says each step the time service made, and a program or a person with CAP_SYS_TIME may have set it besides. The next boot trusts the time anew.
+
+-- 7b56c15a5a5245dab4e9396b4a8313ba
+Subject: No time is trusted
+Defined-By: atomos
+
+A program asked the time service for the trusted time -- the backup before it thins its backups or dates what it receives -- and none is trusted, as the entry says why: the clocks or the status record could not be read, the record's clock keeps no time, or the time service trusted no time in this boot yet. Nothing is destroyed by the clock.
+
+What to do: Nothing, where the time service has yet to synchronise: the next run thins. Where it never does, read the time service's entries of this boot.
+
 -- 1b41815acf0d493fb0c84d675022ba7b
 Subject: The updater was started in no mode it has
 Defined-By: atomos
@@ -5483,19 +5919,11 @@ The version that runs, marked good, is recorded in the TPM beside the minimum as
 
 What to do: Nothing.
 
--- a4ff3e6d45684ae88dcdf3247c102108
-Subject: The version that runs is to be recorded as the last marked good
-Defined-By: atomos
-
-The version that runs, marked good, is asked to be recorded in the TPM beside the minimum as the last version this machine marked good: the record is written after this entry, and an entry of marked-good-recorded says it once it is read back. The entry names the version.
-
-What to do: Nothing.
-
 -- b6d76b4b42af4208b7074c4d2b28cb92
 Subject: The version that runs is not recorded as the last marked good
 Defined-By: atomos
 
-The version that runs, marked good, is not recorded in the TPM as the last version marked good: it is of no day or a day after tomorrow, the record or the version did not read, or the record was not left for the TPM. A version is held to the earlier record while the minimum is ahead of the clock; the raise goes on. The entry says why.
+The version that runs, marked good, is not recorded in the TPM as the last version marked good: it is of no day or a day after tomorrow, the record or the version did not read, or the TPM did not take the write. A version is held to the earlier record while the minimum is ahead of the clock; the raise goes on. The entry says why.
 
 What to do: Mend what the entry names; the next start marked good records it.
 
@@ -5987,6 +6415,54 @@ The boot's check of the version's own networks ends failed, naming the networks 
 
 What to do: Read the networks' entries before this one, and mend the configuration they name.
 
+-- b0fe76417c0e4fe3a1aa4b86b8188c2c
+Subject: What was read of the minimum version could not be handed on
+Defined-By: atomos
+
+`atomos-update floor read` reads the minimum version's counter and the record of the last version marked good from the TPM, and leaves what it read for the units after it, which reach no TPM. That could not be written, as the entry says: the start's check of the version against the minimum fails.
+
+What to do: Mend what the entry names -- the room or the permissions of the directory it names -- and start the machine again.
+
+-- c5de9f4a9ef44ba88bc30b409f7d3ebb
+Subject: The minimum version was not raised
+Defined-By: atomos
+
+The version that runs is marked good, and the minimum version the TPM holds was to be raised to its day, but was not: the version could not be read, the TPM could not be opened, or it refused or was busy. The entry says which. An earlier version is still taken until a start raises it.
+
+What to do: Nothing, where the TPM was busy: the next start marked good raises it. Where the TPM refuses, its response code is in the entry: see the TPM's own entries of this start.
+
+-- 7053b23d92174014be1bca1f22782a49
+Subject: The brake's ledger asks nothing of its anchor
+Defined-By: atomos
+
+Before each writer's pass the velocity brake keeps its ledger's anchor in the TPM as the ledger asks. The ledger did not read, as the entry says, so it asks nothing: the pass puts the ledger aside and begins it anew.
+
+What to do: Nothing; where it comes at every pass, read the entries of the brake's ledger before it.
+
+-- 71627554707340a99659fc08f33e67af
+Subject: The brake's anchor in the TPM is kept as its ledger asks
+Defined-By: atomos
+
+The velocity brake's ledger asked its anchor in the TPM to be begun or raised, and it was. The entry says what was read before and what was asked.
+
+What to do: Nothing.
+
+-- c1c7af66dce5457c821440788fa956d2
+Subject: The TPM refused the brake's anchor
+Defined-By: atomos
+
+The velocity brake's ledger anchor in the TPM could not be read, begun or raised: the TPM refused or was busy, as the entry says with its response code. The pass keeps its ledger's last anchor.
+
+What to do: Nothing, where the TPM was busy: the next pass asks again. Where it refuses at every pass, see the TPM's own entries.
+
+-- 6648a82093514986a1a4b89dc8b16091
+Subject: The brake's anchor could not be handed to its pass
+Defined-By: atomos
+
+What an earlier run left of the velocity brake's anchor could not be taken away, or what was read of it now could not be left for the writer's pass, which reaches no TPM, as the entry says.
+
+What to do: Mend what the entry names -- the room or the permissions of the directory it names.
+
 -- 43d416a18b4b4d4592ca449ee2e88a10
 Subject: The Weather's entry of the date menu could not be served
 Defined-By: atomos
@@ -6168,6 +6644,30 @@ Subject: Connections are accepted again
 Defined-By: atomos
 
 The program accepted a connection after a run of failures to accept, whose number the entry says: the run is over.
+
+What to do: Nothing.
+
+-- e0263b0dd80340d4b2561ee8060908fe
+Subject: A listening socket was shut and accepts no more
+Defined-By: atomos
+
+The program serves a socket that was shut for reading -- by the program's own code or by whoever holds the socket with it -- and accepts no connection on it any more: the socket left the program's loop. The program goes on with its other sources.
+
+What to do: Where nothing meant to shut the socket, restart the service the entry names, and report it with the entries before.
+
+-- b10148650c60473abcb8495be1725b53
+Subject: A connection was closed as it came
+Defined-By: atomos
+
+The program serves a socket and closed a connection as soon as it accepted it, as many times in a row as the entry says, and why: its peer could not be named, the service's rule refused it, or a cap of connections held at once -- in all or of the peer's user -- was full. A run is said at its first, second, fourth and eighth connection and on.
+
+What to do: Where a cap is full, see which user's programs hold the connections (`ss -xp`); a client that connects and never closes is the one to mend. Where the rule refused it, the entry names whom: a process of another user that reaches a socket of the person's was given a way into it -- find which, and take it away.
+
+-- 406721fda1d6469ea07528e963a2ebc4
+Subject: Connections are held again
+Defined-By: atomos
+
+The program held a connection after a run of connections it closed as they came, whose number the entry says: the run is over.
 
 What to do: Nothing.
 

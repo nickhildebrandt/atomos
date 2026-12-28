@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	5820be63d01da278
+inputs	0906ffba9f6b3b66
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -75,6 +75,9 @@ workspace	atomos-crc 0.1.0	-
 workspace	atomos-cryptography 0.1.0	-
 workspace	atomos-cryptography 0.1.0	audit,tpm
 workspace	atomos-cyclonedx 0.1.0	-
+workspace	atomos-cyclonedx-form 0.1.0	-
+workspace	atomos-database-terms 0.1.0	-
+workspace	atomos-db 0.1.0	-
 workspace	atomos-dbus 0.1.0	-
 workspace	atomos-debian 0.1.0	-
 workspace	atomos-desktop-entry 0.1.0	-
@@ -93,6 +96,7 @@ workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
+workspace	atomos-dyndns-interface 0.1.0	-
 workspace	atomos-ecosystem 0.1.0	-
 workspace	atomos-elf 0.1.0	-
 workspace	atomos-encoding 0.1.0	-
@@ -251,7 +255,9 @@ workspace	atomos-secret-patterns 0.1.0	-
 workspace	atomos-secret-service 0.1.0	-
 workspace	atomos-security-documents 0.1.0	-
 workspace	atomos-serving 0.1.0	-
+workspace	atomos-session-driver 0.1.0	-
 workspace	atomos-session-manager 0.1.0	-
+workspace	atomos-setting-lines 0.1.0	-
 workspace	atomos-settings 0.1.0	-
 workspace	atomos-settingsd 0.1.0	-
 workspace	atomos-setup 0.1.0	-
@@ -287,6 +293,7 @@ workspace	atomos-text-editor-model 0.1.0	-
 workspace	atomos-text-location 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-time 0.1.0	-
+workspace	atomos-time-interface 0.1.0	-
 workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
@@ -326,6 +333,7 @@ workspace	brotli 9.1.6	alloc-stdlib,std
 workspace	brotli-decompressor 6.4.2	alloc-stdlib,std
 workspace	bytemuck 1.25.2	bytemuck_derive,derive,extern_crate_alloc,min_const_generics
 workspace	bytemuck_derive 1.12.1	-
+workspace	byteorder 1.5.1	default,std
 workspace	byteorder-lite 0.1.0	default,std
 workspace	bytes 1.12.1	default,std
 workspace	bzip2 0.6.1	bzip2-sys
@@ -349,14 +357,24 @@ workspace	cpufeatures 0.3.1	-
 workspace	crc32fast 1.5.2	default,std
 workspace	crypto-common 0.2.2	-
 workspace	darling 0.20.11	default,suggestions
+workspace	darling 0.24.1	default,suggestions
 workspace	darling_core 0.20.11	strsim,suggestions
+workspace	darling_core 0.24.1	strsim,suggestions
 workspace	darling_macro 0.20.11	-
+workspace	darling_macro 0.24.1	-
 workspace	derive_builder 0.20.2	default,std
 workspace	derive_builder_core 0.20.2	lib_has_std
 workspace	derive_builder_macro 0.20.2	lib_has_std
+workspace	diesel 2.4.1	postgres_backend,std
+workspace	diesel_attribute_parser 0.1.0	default
+workspace	diesel_derives 2.4.1	default,postgres
+workspace	diesel_table_macro_syntax 0.4.0	-
 workspace	digest 0.11.3	alloc,block-api,default,oid
 workspace	downcast-rs 1.2.1	default,std
+workspace	downcast-rs 2.0.2	-
+workspace	dsl_auto_type 0.3.0	-
 workspace	ego-tree 0.11.1	-
+workspace	either 1.19.0	default,std
 workspace	either 1.19.0	std,use_std
 workspace	elasticlunr-rs 3.1.0	-
 workspace	enumflags2 0.7.12	-
@@ -544,6 +562,7 @@ workspace	smallvec 1.16.7	-
 workspace	smallvec 1.16.7	const_generics,const_new,union,write
 workspace	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
+workspace	sqlstate 0.2.0	-
 workspace	stable_deref_trait 1.2.1	alloc
 workspace	stacker 0.1.25	-
 workspace	static_assertions 1.1.0	-
@@ -683,6 +702,9 @@ workspace-tests	atomos-crc 0.1.0	-
 workspace-tests	atomos-cryptography 0.1.0	audit,tpm
 workspace-tests	atomos-cryptography 0.1.0	tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
+workspace-tests	atomos-cyclonedx-form 0.1.0	-
+workspace-tests	atomos-database-terms 0.1.0	-
+workspace-tests	atomos-db 0.1.0	-
 workspace-tests	atomos-dbus 0.1.0	-
 workspace-tests	atomos-debian 0.1.0	-
 workspace-tests	atomos-desktop-entry 0.1.0	-
@@ -701,6 +723,7 @@ workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
+workspace-tests	atomos-dyndns-interface 0.1.0	-
 workspace-tests	atomos-ecosystem 0.1.0	-
 workspace-tests	atomos-elf 0.1.0	-
 workspace-tests	atomos-encoding 0.1.0	-
@@ -859,7 +882,9 @@ workspace-tests	atomos-secret-patterns 0.1.0	-
 workspace-tests	atomos-secret-service 0.1.0	-
 workspace-tests	atomos-security-documents 0.1.0	-
 workspace-tests	atomos-serving 0.1.0	-
+workspace-tests	atomos-session-driver 0.1.0	-
 workspace-tests	atomos-session-manager 0.1.0	-
+workspace-tests	atomos-setting-lines 0.1.0	-
 workspace-tests	atomos-settings 0.1.0	-
 workspace-tests	atomos-settingsd 0.1.0	-
 workspace-tests	atomos-setup 0.1.0	-
@@ -895,6 +920,7 @@ workspace-tests	atomos-text-editor-model 0.1.0	-
 workspace-tests	atomos-text-location 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-time 0.1.0	-
+workspace-tests	atomos-time-interface 0.1.0	-
 workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
@@ -934,6 +960,7 @@ workspace-tests	brotli 9.1.6	alloc-stdlib,std
 workspace-tests	brotli-decompressor 6.4.2	alloc-stdlib,std
 workspace-tests	bytemuck 1.25.2	bytemuck_derive,derive,extern_crate_alloc,min_const_generics
 workspace-tests	bytemuck_derive 1.12.1	-
+workspace-tests	byteorder 1.5.1	default,std
 workspace-tests	byteorder-lite 0.1.0	default,std
 workspace-tests	bytes 1.12.1	default,std
 workspace-tests	bzip2 0.6.1	bzip2-sys
@@ -960,14 +987,24 @@ workspace-tests	cpufeatures 0.3.1	-
 workspace-tests	crc32fast 1.5.2	default,std
 workspace-tests	crypto-common 0.2.2	-
 workspace-tests	darling 0.20.11	default,suggestions
+workspace-tests	darling 0.24.1	default,suggestions
 workspace-tests	darling_core 0.20.11	strsim,suggestions
+workspace-tests	darling_core 0.24.1	strsim,suggestions
 workspace-tests	darling_macro 0.20.11	-
+workspace-tests	darling_macro 0.24.1	-
 workspace-tests	derive_builder 0.20.2	default,std
 workspace-tests	derive_builder_core 0.20.2	lib_has_std
 workspace-tests	derive_builder_macro 0.20.2	lib_has_std
+workspace-tests	diesel 2.4.1	i-implement-a-third-party-backend-and-opt-into-breaking-changes,postgres_backend,std
+workspace-tests	diesel_attribute_parser 0.1.0	default
+workspace-tests	diesel_derives 2.4.1	default,postgres
+workspace-tests	diesel_table_macro_syntax 0.4.0	-
 workspace-tests	digest 0.11.3	alloc,block-api,default,oid
 workspace-tests	downcast-rs 1.2.1	default,std
+workspace-tests	downcast-rs 2.0.2	-
+workspace-tests	dsl_auto_type 0.3.0	-
 workspace-tests	ego-tree 0.11.1	-
+workspace-tests	either 1.19.0	default,std
 workspace-tests	either 1.19.0	std,use_std
 workspace-tests	elasticlunr-rs 3.1.0	-
 workspace-tests	enumflags2 0.7.12	-
@@ -1157,6 +1194,7 @@ workspace-tests	smallvec 1.16.7	const_generics,const_new,union
 workspace-tests	smallvec 1.16.7	const_generics,const_new,union,write
 workspace-tests	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
+workspace-tests	sqlstate 0.2.0	-
 workspace-tests	stable_deref_trait 1.2.1	alloc
 workspace-tests	stacker 0.1.25	-
 workspace-tests	static_assertions 1.1.0	-
@@ -1271,6 +1309,7 @@ release	atomos-code-coverage 0.1.0	-
 release	atomos-colour 0.1.0	-
 release	atomos-compliance 0.1.0	-
 release	atomos-composition 0.1.0	-
+release	atomos-compositor-interface 0.1.0	-
 release	atomos-config 0.1.0	-
 release	atomos-confinement 0.1.0	-
 release	atomos-connection-table 0.1.0	-
@@ -1280,6 +1319,8 @@ release	atomos-console-model 0.1.0	-
 release	atomos-crc 0.1.0	-
 release	atomos-cryptography 0.1.0	-
 release	atomos-cryptography 0.1.0	audit,tpm
+release	atomos-cyclonedx-form 0.1.0	-
+release	atomos-database-terms 0.1.0	-
 release	atomos-dbus 0.1.0	-
 release	atomos-debian 0.1.0	-
 release	atomos-desktop-entry 0.1.0	-
@@ -1291,6 +1332,7 @@ release	atomos-display-scale 0.1.0	-
 release	atomos-dns 0.1.0	-
 release	atomos-doc-model 0.1.0	-
 release	atomos-dyndns 0.1.0	-
+release	atomos-dyndns-interface 0.1.0	-
 release	atomos-ecosystem 0.1.0	-
 release	atomos-elf 0.1.0	-
 release	atomos-encoding 0.1.0	-
@@ -1402,7 +1444,9 @@ release	atomos-secret 0.1.0	-
 release	atomos-secret-service 0.1.0	-
 release	atomos-security-documents 0.1.0	-
 release	atomos-serving 0.1.0	-
+release	atomos-session-driver 0.1.0	-
 release	atomos-session-manager 0.1.0	-
+release	atomos-setting-lines 0.1.0	-
 release	atomos-settings 0.1.0	-
 release	atomos-setup 0.1.0	-
 release	atomos-shell 0.1.0	-
@@ -1431,6 +1475,7 @@ release	atomos-text-editor-model 0.1.0	-
 release	atomos-text-location 0.1.0	-
 release	atomos-textdomain 0.1.0	-
 release	atomos-time 0.1.0	-
+release	atomos-time-interface 0.1.0	-
 release	atomos-time-record 0.1.0	-
 release	atomos-toolchain-file 0.1.0	-
 release	atomos-tpm 0.1.0	-
@@ -1750,9 +1795,12 @@ atomos-cli	atomos-code-coverage 0.1.0	-
 atomos-cli	atomos-composition 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
 atomos-cli	atomos-confinement 0.1.0	-
+atomos-cli	atomos-connection-table 0.1.0	-
 atomos-cli	atomos-crc 0.1.0	-
 atomos-cli	atomos-cryptography 0.1.0	-
 atomos-cli	atomos-cryptography 0.1.0	tpm
+atomos-cli	atomos-cyclonedx-form 0.1.0	-
+atomos-cli	atomos-database-terms 0.1.0	-
 atomos-cli	atomos-dbus 0.1.0	-
 atomos-cli	atomos-debian 0.1.0	-
 atomos-cli	atomos-desktop-entry 0.1.0	-
@@ -1760,6 +1808,8 @@ atomos-cli	atomos-directories 0.1.0	-
 atomos-cli	atomos-display-scale 0.1.0	-
 atomos-cli	atomos-dns 0.1.0	-
 atomos-cli	atomos-doc-model 0.1.0	-
+atomos-cli	atomos-dyndns 0.1.0	-
+atomos-cli	atomos-dyndns-interface 0.1.0	-
 atomos-cli	atomos-ecosystem 0.1.0	-
 atomos-cli	atomos-elf 0.1.0	-
 atomos-cli	atomos-engine 0.1.0	-
@@ -1769,6 +1819,7 @@ atomos-cli	atomos-escl 0.1.0	-
 atomos-cli	atomos-etcd 0.1.0	-
 atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
+atomos-cli	atomos-gettext 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
@@ -1831,6 +1882,7 @@ atomos-cli	atomos-scand 0.1.0	-
 atomos-cli	atomos-secret 0.1.0	-
 atomos-cli	atomos-security-documents 0.1.0	-
 atomos-cli	atomos-serving 0.1.0	-
+atomos-cli	atomos-setting-lines 0.1.0	-
 atomos-cli	atomos-settings 0.1.0	-
 atomos-cli	atomos-signer 0.1.0	-
 atomos-cli	atomos-syscall 0.1.0	-
@@ -1842,6 +1894,7 @@ atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-text-location 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
+atomos-cli	atomos-time-interface 0.1.0	-
 atomos-cli	atomos-time-record 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tpm 0.1.0	-
@@ -1905,6 +1958,7 @@ atomos-cli	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netl
 atomos-cli	log 0.4.34	alloc,std
 atomos-cli	mbox 0.7.1	default,stable_deref_trait,std
 atomos-cli	memchr 2.8.3	alloc,default,std
+atomos-cli	memchr 2.8.3	alloc,std
 atomos-cli	netlink-packet-core 0.9.0	-
 atomos-cli	netlink-packet-route 0.34.0	-
 atomos-cli	netlink-packet-sock-diag 0.5.0	-
@@ -1995,9 +2049,12 @@ atomos-manual-build	atomos-compliance 0.1.0	-
 atomos-manual-build	atomos-composition 0.1.0	-
 atomos-manual-build	atomos-config 0.1.0	-
 atomos-manual-build	atomos-confinement 0.1.0	-
+atomos-manual-build	atomos-connection-table 0.1.0	-
 atomos-manual-build	atomos-crc 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	tpm
+atomos-manual-build	atomos-cyclonedx-form 0.1.0	-
+atomos-manual-build	atomos-database-terms 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-
 atomos-manual-build	atomos-debian 0.1.0	-
 atomos-manual-build	atomos-desktop-entry 0.1.0	-
@@ -2005,6 +2062,8 @@ atomos-manual-build	atomos-directories 0.1.0	-
 atomos-manual-build	atomos-display-scale 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
 atomos-manual-build	atomos-doc-model 0.1.0	-
+atomos-manual-build	atomos-dyndns 0.1.0	-
+atomos-manual-build	atomos-dyndns-interface 0.1.0	-
 atomos-manual-build	atomos-ecosystem 0.1.0	-
 atomos-manual-build	atomos-elf 0.1.0	-
 atomos-manual-build	atomos-engine 0.1.0	-
@@ -2088,6 +2147,7 @@ atomos-manual-build	atomos-scand 0.1.0	-
 atomos-manual-build	atomos-secret 0.1.0	-
 atomos-manual-build	atomos-security-documents 0.1.0	-
 atomos-manual-build	atomos-serving 0.1.0	-
+atomos-manual-build	atomos-setting-lines 0.1.0	-
 atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
@@ -2100,6 +2160,7 @@ atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-text-location 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
+atomos-manual-build	atomos-time-interface 0.1.0	-
 atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tpm 0.1.0	-

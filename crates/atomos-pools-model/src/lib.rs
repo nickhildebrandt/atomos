@@ -157,10 +157,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_hardware::redundancy::{self, Layout};
-use atomos_journal::message::pools::{
-    POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER, POOL_NOT_ANSWERED,
-};
-use atomos_journal::{Journal, Priority};
 use atomos_zfs_model::vdev::Tree;
 
 use configuration::Identity;
