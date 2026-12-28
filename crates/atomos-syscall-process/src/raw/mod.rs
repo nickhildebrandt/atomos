@@ -570,8 +570,8 @@ mod tests {
         "mmap",
         "the mapping's slice",
         "munmap",
-        "Send for Region",
-        "Sync for Region",
+        "Send for the mapping's Region",
+        "Sync for the mapping's Region",
         // a disk's own commands passed through to it, by which the
         // machine's held disks are given their self-tests (roadmap
         // M7.92): a SCSI command by `SG_IO`, an ATA one wrapped in it,
