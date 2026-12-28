@@ -1009,6 +1009,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`update-clock-word-unknown`](#update-clock-word-unknown) | `atomos-update` | The updater was told of a clock it does not know |
 | [`minimum-raise-outstanding`](#minimum-raise-outstanding) | `atomos-update` | The raise of the minimum version waits for the clock |
 | [`brake-metrics-not-served`](#brake-metrics-not-served) | `atomos-update` | The velocity brake's metrics were not answered |
+| [`publication-holder-unread`](#publication-holder-unread) | `atomos-update` | The publication's lock names no administrator |
 | [`push-refused-under-way`](#push-refused-under-way) | `atomos-update` | A push is refused while another is under way |
 | [`update-quorum-standing-not-written`](#update-quorum-standing-not-written) | `atomos-update` | Where the admission or the rejoin stands could not be written |
 | [`update-restart-not-admitted`](#update-restart-not-admitted) | `atomos-update` | A restart was not admitted by the cluster's quorum |
@@ -13129,6 +13130,18 @@ atomos-brake-metrics@.service, started for a connection to the brake's socket, c
 ### What to do
 
 Nothing where the reader was stopped; otherwise see the reader of the metrics, atomos-node, which asks every minute.
+
+## publication-holder-unread
+
+**The publication's lock names no administrator.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a2f7e6e18b684d208a3f96b41b026b8e`
+
+### What it says
+
+A second administrator asked to publish while the machine's one publication was under way, and the lock's file, where its holder writes its name, held no name as one is written. The second administrator is told that another administrator holds it. The entry names the file and why its text was refused.
+
+### What to do
+
+Nothing, where it does not come back: the receiver that holds the lock writes the file anew. Where it comes back, the receivers are of different builds: install the machine's image again.
 
 ## push-refused-under-way
 
