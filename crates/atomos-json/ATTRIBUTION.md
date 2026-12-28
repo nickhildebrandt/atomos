@@ -145,7 +145,11 @@ serde_json says so in its header, naming the file it follows.
   serializer's form, `Form::Canonical`. A name's start is found by its
   quote before the solidi before it are counted, so that a long run of
   escaped solidi is counted once. It replaces the release document model's
-  own reader and writer (block docsjson1), which landed nowhere.
+  own reader and writer (block docsjson1), which landed nowhere. Its
+  `escaped` writes the characters a caller picks inside a JSON text's
+  strings as JSON's `\u` escapes, the same value, as the release document's
+  page carries the model in an HTML data block with no `<` in it (block
+  docsjson2), which held a second writer of escapes of its own.
 - **A refusal's place is atomos's one place type** (CONTRIBUTING §6, "A
   refusal names its place"; decision 0248): `Error::location` gives
   `atomos-text-location`'s `Location`, its column counted in characters
