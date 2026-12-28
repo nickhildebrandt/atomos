@@ -13,8 +13,10 @@
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], CHAP's
 //! response a PPPoE line's concentrator dictates ([`chap`]), the Secret
 //! Service API's encrypted transfer of a secret ([`secret_service`]), the
-//! composite [`signature`] every signature of atomos's is, the key that
-//! signs SSH's certificates ([`ssh`]), the cipher a time packet of NTS is
+//! composite [`signature`] every signature of atomos's is, a
+//! [`certificate`] atomos issues or someone else did, and a signature
+//! someone else made verified by its key, the key that signs SSH's
+//! certificates ([`ssh`]), the cipher a time packet of NTS is
 //! sealed with ([`nts`]), a key's public half and its signatures in the
 //! forms the standards write them ([`public_key`]), QUIC's packet
 //! protection and TLS handshake for the link between two atomos devices

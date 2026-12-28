@@ -157,6 +157,11 @@ pub enum SignatureFormat {
     /// strength -- SHA-256 on P-256, SHA-384 on P-384 -- which a key inside
     /// a TPM names as its scheme.
     Ecdsa,
+    /// ETSI EN 319 132-1's `XAdES` over W3C's XML Signature: a reference's
+    /// digest of its canonical form, and a signing certificate's of its DER
+    /// (`xades:CertDigest`, section 5.2.2), under the digest the signature
+    /// names -- an EU trusted list's signature (decision 0321; EX-5).
+    Xades,
 }
 
 /// A program outside the workspace that names something by a SHA-256 of

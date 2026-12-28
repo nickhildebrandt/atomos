@@ -142,6 +142,19 @@ crates/atomos-pppoe/src/ppp/chap.rs	CHAP's packets (RFC 1994 section 4) -- read 
 crates/atomos-pppoe/src/negotiation/mod.rs	The option negotiation automaton of RFC 1661 section 4, which LCP and every network control protocol run -- read from outside (M0.17)
 crates/atomos-network-pppoe/src/authentication.rs	How the session proves to the access concentrator who it is -- read from outside (M0.17)
 
+# Readers of what comes from outside (M0.17), critical (decision 0259,
+# section 6): the EU's trusted lists a build fetches and the anchors an
+# image ships (decision 0321), whose verdict is what a signature is
+# trusted by.
+crates/atomos-trusted-list/src/list.rs	A trusted list of ETSI TS 119 612, held back until its signature verifies, and the anchors assembled from the lists -- read from outside (M0.17)
+crates/atomos-trusted-list/src/signature.rs	A trusted list's enveloped XAdES signature held exactly to TS 119 612's profile and verified -- read from outside (M0.17)
+crates/atomos-trusted-list/src/instant.rs	An XML Schema dateTime a trusted list's history and updates are dated by -- read from outside (M0.17)
+crates/atomos-calendar/src/lib.rs	The day count a trusted list's instant, a RAR entry's file time and a moment's text are counted by, moved out of their readers (roadmap M3.336) -- read from outside (M0.17)
+crates/atomos-trusted-list/src/anchors.rs	The anchors' file an image ships and the judgment of an issuer by it -- read from outside (M0.17)
+crates/atomos-xml/src/document.rs	A document as written, which every reader of XML and a signature's canonical form are read from -- read from outside (M0.17)
+crates/atomos-xml/src/canonical.rs	Exclusive XML Canonicalization 1.0, the bytes an XML signature is computed over -- read from outside (M0.17)
+crates/atomos-cryptography/src/certificate.rs	A certificate someone else issued, and a signature someone else made verified by its key -- read from outside (M0.17)
+
 # A reader of what comes from outside (M0.17): DNS's wire format, which
 # every crate that speaks DNS reads with (decision 0271) -- a resolver's,
 # a zone's primary's and a responder's on the link.

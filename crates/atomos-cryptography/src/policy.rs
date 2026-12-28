@@ -114,6 +114,12 @@ pub enum Purpose {
     /// The checksums a protocol fixes over the bytes it carries, compared
     /// with the peer's: S3's.
     ProtocolChecksum,
+    /// A signature someone else made, verified and never made: an EU
+    /// trusted list's, a document's. A row added beside the standard's by
+    /// the owner's D-20261224-1413-3: a foreign signature is verified with
+    /// every algorithm in common use, RSA-PSS and P-521 included, and
+    /// atomos signs with its own standard alone ([`Purpose::Signature`]).
+    ForeignSignatures,
 }
 
 /// Where the code stands against a row.
@@ -204,12 +210,19 @@ pub enum Profile {
     /// [`crate::digest::Checksum`]'s: the digests a protocol fixes over the
     /// bytes it carries, compared with the peer's.
     Checksum,
+    /// [`crate::certificate::Certificate::verifies`]'s floor.
+    ForeignSignatures(&'static ForeignSignatureProfile),
 }
 
 /// The packet protection row's algorithm: what [`Profile::QuicPackets`]
 /// says.
 const QUIC_PACKETS_PRIMARY: &str =
     "RFC 9001 section 5 over OpenSSL: the suite's AEAD, AES header protection";
+
+/// The foreign signatures' row's algorithm: what
+/// [`Profile::ForeignSignatures`] says.
+const FOREIGN_SIGNATURES_PRIMARY: &str =
+    "RSASSA-PKCS1-v1_5, RSASSA-PSS and ECDSA, as the signer chose, verified alone";
 
 /// CHAP's row's algorithm (A-7): what [`Profile::Chap`] says.
 const CHAP_PRIMARY: &str = "CHAP with MD5, for its response alone";
@@ -263,6 +276,7 @@ impl Profile {
                     .collect();
                 format!("{}, as the protocol names each", words.join(", "))
             }
+            Self::ForeignSignatures(_) => FOREIGN_SIGNATURES_PRIMARY.to_owned(),
         }
     }
 
@@ -322,6 +336,15 @@ impl Profile {
                 packets.link.word()
             )),
             Self::Checksum => Some(CHECKSUM_PARAMETERS.to_owned()),
+            Self::ForeignSignatures(foreign) => {
+                let curves: Vec<&str> = foreign.curves.iter().map(|curve| curve.word()).collect();
+                Some(format!(
+                    "RSA of {} bits and more; ECDSA on {}; over SHA-256, SHA-384 or SHA-512; a \
+                     signature beneath them refused by name, never judged",
+                    foreign.rsa_floor,
+                    curves.join(", ")
+                ))
+            }
             Self::Digest(_) | Self::Randomness => None,
         }
     }
@@ -476,6 +499,18 @@ pub struct MacProfile {
     pub digest: Digest,
 }
 
+/// What a signature someone else made is verified with: the floor below
+/// which [`crate::certificate::Certificate::verifies`] refuses it by name.
+/// The schemes are [`crate::certificate::Algorithm`]'s and the digests
+/// [`crate::digest::Sha2`]'s, each by its type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForeignSignatureProfile {
+    /// The fewest bits of an RSA key a signature is verified with.
+    pub rsa_floor: u32,
+    /// The curves an ECDSA signature is verified on, the shortest first.
+    pub curves: &'static [crate::certificate::NistCurve],
+}
+
 /// A version of TLS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TlsVersion {
@@ -573,6 +608,15 @@ pub const KEY_DERIVATION: DerivationProfile = DerivationProfile {
 /// (RFC 2104), TSIG's (RFC 8945).
 pub const MAC: MacProfile = MacProfile {
     digest: Digest::Sha256,
+};
+
+/// The floor of a signature someone else made: RSA of 2048 bits, which BSI
+/// TR-02102-1 and ETSI TS 119 312 agree is the least still acceptable, and
+/// ECDSA on NIST's three curves, P-521 among them (the owner's
+/// D-20261224-1413-3).
+pub const FOREIGN_SIGNATURES: ForeignSignatureProfile = ForeignSignatureProfile {
+    rsa_floor: 2048,
+    curves: &crate::certificate::NistCurve::ALL,
 };
 
 /// How atomos's clients speak TLS today (decision 0066, Q-237): TLS 1.2 at
@@ -779,7 +823,7 @@ impl Exception {
 
 impl Purpose {
     /// Every purpose, in the standard's order.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::Signature,
         Self::KeyWrapping,
         Self::TlsServerKeyAgreement,
@@ -815,6 +859,7 @@ impl Purpose {
         Self::LinkKeyAgreement,
         Self::QuicPacketProtection,
         Self::ProtocolChecksum,
+        Self::ForeignSignatures,
     ];
 
     /// Its row.
@@ -826,7 +871,7 @@ impl Purpose {
 
 /// The standard, purpose by purpose (section 3.1), in [`Purpose::ALL`]'s
 /// order.
-const PURPOSES: [Row; 35] = [
+const PURPOSES: [Row; 36] = [
     Row {
         purpose: Purpose::Signature,
         primary: "COMPSIG-MLDSA87-ECDSA-P384-SHA512, both components required",
@@ -1287,6 +1332,22 @@ const PURPOSES: [Row; 35] = [
         exception: Some(Exception::Ex5),
         status: Status::Held(Profile::Checksum),
     },
+    Row {
+        purpose: Purpose::ForeignSignatures,
+        primary: FOREIGN_SIGNATURES_PRIMARY,
+        parameters: "RSA of 2048 bits and more; ECDSA on P-256, P-384, P-521; over SHA-256, \
+                     SHA-384 or SHA-512; a signature beneath them refused by name, never judged",
+        sources: &[
+            "RFC 8017",
+            "RFC 6931",
+            "FIPS 186-5",
+            "NIST SP 800-186",
+            "ETSI TS 119 312",
+            "BSI TR-02102-1",
+        ],
+        exception: Some(Exception::Ex5),
+        status: Status::Held(Profile::ForeignSignatures(&FOREIGN_SIGNATURES)),
+    },
 ];
 
 /// The standing exceptions (section 3.8), in [`Exception::ALL`]'s order.
@@ -1338,7 +1399,8 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
                 HKDF-SHA-256, AES-128-CBC), NTS's time packets (AES-SIV-CMAC-512 and -256, keyed by TLS \
                 1.3's exporter), OpenSSL's hashed certificate directory (`X509_NAME_hash`, SHA-1 as \
                 the format's name for a certificate's subject), S3's checksums (MD5 and SHA-1 among \
-                them)",
+                them), a signature someone else made (an EU trusted list's, a document's: RSA \
+                PKCS#1 v1.5 and PSS, ECDSA on P-256, P-384 and P-521)",
         algorithm: "as the peer, never below the policy's floor per format",
         constraint: "the RFCs and the peers' deployments",
         ends: "per protocol",

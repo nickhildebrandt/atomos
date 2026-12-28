@@ -130,6 +130,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-calendar",
  "atomos-crc",
  "thiserror",
 ]
@@ -289,6 +290,10 @@ dependencies = [
  "atomos-syscall-process",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-calendar"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-camera-model"
@@ -746,6 +751,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-bus-policy",
  "atomos-cache",
+ "atomos-calendar",
  "atomos-cargo",
  "atomos-catalogue",
  "atomos-composition",
@@ -786,7 +792,6 @@ dependencies = [
  "atomos-tsv",
  "atomos-yaml",
  "hex",
- "jiff",
  "serde",
  "thiserror",
  "tracing",
@@ -1176,6 +1181,7 @@ dependencies = [
  "atomos-time-record",
  "atomos-toolchain-file",
  "atomos-tpm",
+ "atomos-trusted-list",
  "atomos-tsv",
  "atomos-unbound-control",
  "atomos-update",
@@ -2888,6 +2894,17 @@ name = "atomos-tree-digest"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+]
+
+[[package]]
+name = "atomos-trusted-list"
+version = "0.1.0"
+dependencies = [
+ "atomos-calendar",
+ "atomos-cryptography",
+ "atomos-xml",
+ "hex",
+ "thiserror",
 ]
 
 [[package]]
