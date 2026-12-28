@@ -45,9 +45,15 @@
 //! - [`Composition::met`]: the interfaces a composition's components meet,
 //!   the query an artefact is held to what the graph derives by.
 //! - [`module@realise`]: the realisers' interface -- each kind's
-//!   realisation a pure function of its resource and what it reads through
-//!   one [`realise::View`], every read recorded and held to the resource's
-//!   footprint ([`realise::Realisers::realise`], roadmap M3.137).
+//!   realisation a pure function of its resource, or of an instance's set
+//!   of its kind, and what it reads through one [`realise::View`], every
+//!   read recorded and held to the resources' footprints
+//!   ([`realise::Realisers::realise`] and
+//!   [`realise::Realisers::realise_set`], roadmap M3.137 and M3.138).
+//! - [`KernelFiles`]: the kernel's parameters and modules an instance
+//!   declares, realised a set at a time into its file of `sysctl.d`,
+//!   `modules-load.d` or `modprobe.d` each, its lines in the order of their
+//!   keys (roadmap M3.138).
 
 #![forbid(unsafe_code)]
 
@@ -56,6 +62,7 @@ mod declaration;
 mod effect;
 mod footprint;
 mod kernel;
+mod kernel_files;
 mod met;
 mod name;
 mod namespace;
@@ -76,6 +83,7 @@ pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resou
 pub use effect::{Authentication, Effect, Method, Request, Status};
 pub use footprint::{Claim, Footprint, Grants, Need, Place, Read};
 pub use kernel::{KernelModules, Undrawn};
+pub use kernel_files::{KernelDirectory, KernelFiles, header};
 pub use name::{
     BusName, DeviceName, DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, PackageName,
     ParameterName, ProjectPath, SectionName, SysctlKey, UnitName, UnitType, Variable, Word,

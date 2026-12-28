@@ -60,6 +60,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_composition::realise::{Body, Patch};
+
 use crate::packages::{Built, Implied};
 
 /// Who owns something in the image.
@@ -1144,6 +1146,34 @@ impl Rootfs {
                 xattrs: BTreeMap::new(),
             },
         );
+        Ok(())
+    }
+
+    /// Lay a realisation's patch (`atomos_composition::realise`): each of
+    /// its entries at its path, in the paths' order -- a file with its
+    /// bytes, a directory, each with its mode and owner, and a symbolic
+    /// link with its target, as [`Self::put`], [`Self::directory`] and
+    /// [`Self::link`] lay them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::write`], naming the first path that could not be laid;
+    /// what was laid before it stays.
+    pub fn lay(&mut self, patch: &Patch) -> Result<(), Error> {
+        for (path, entry) in patch.entries() {
+            let owner = Owner::user(entry.uid, entry.gid);
+            let mode = u32::from(entry.mode.bits());
+            match &entry.body {
+                Body::File(bytes) => {
+                    self.put(
+                        path.text(),
+                        Entry::file(bytes.clone(), mode).owned_by(owner),
+                    )?;
+                }
+                Body::Directory => self.directory(path.text(), mode, owner)?,
+                Body::Link(target) => self.link(path.text(), target.text())?,
+            }
+        }
         Ok(())
     }
 

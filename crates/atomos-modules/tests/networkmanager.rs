@@ -250,6 +250,34 @@ fn the_bonding_driver_makes_no_bond_of_its_own() {
     );
 }
 
+/// Verifies: REQ-RESOURCE-51. Technique: fault-injection -- a directory
+/// where the bonding option goes. Oracle: §11c (a write that cannot be made
+/// stops the build, said): the file and the networks module named, and the
+/// backend's settings, after it, not written.
+#[test]
+fn a_tree_that_will_not_take_the_bonding_option_says_which_file() {
+    // A directory where the option goes: the build stops there, naming the
+    // file and the module that asked, rather than a backend whose first bond
+    // is the driver's own -- and the backend's settings, after it, are not
+    // written.
+    let path = "/etc/modprobe.d/90-atomos-bonding.conf";
+    let mut image = common::image();
+    image
+        .put(path, atomos_modulekit::rootfs::Entry::directory(0o755))
+        .expect("a directory");
+    let why = common::try_build_into(
+        &mut image,
+        &common::on(PROJECT, MACHINE),
+        &Recording::default(),
+    )
+    .expect_err("no file is written over a directory");
+    assert!(why.contains(path) && why.contains("networks"), "{why}");
+    assert!(
+        !image.exists("/etc/NetworkManager/conf.d/90-atomos.conf"),
+        "{why}"
+    );
+}
+
 #[test]
 fn a_machine_with_no_networks_at_all_does_not_get_a_backend() {
     // There is nothing for it to own, and an image carries what it needs.

@@ -606,7 +606,7 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     // kmod's file is the image's, a constant: block cloning off from the
     // module's load (Q-510, as amended on 2026-12-24), and nothing of the
     // ARC's, which only the machine can work out.
-    let options = text(&image, atomos_modules::storage::OPTIONS);
+    let options = text(&image, "/etc/modprobe.d/atomos-zfs.conf");
     let given: Vec<&str> = options
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
@@ -616,6 +616,32 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
         atomos_modules::storage::BLOCK_CLONING_OFF,
         "zfs_bclone_enabled=0"
     );
+}
+
+/// Verifies: REQ-RESOURCE-51. Technique: fault-injection -- a directory
+/// where each of kmod's two ZFS files goes. Oracle: §11c (a write that
+/// cannot be made stops the build, said): the file and the storage module
+/// named, and the ARC's share, after both, not written.
+#[test]
+fn a_tree_that_will_not_take_zfs_s_files_says_which_and_writes_nothing_after_it() {
+    // A directory where either of kmod's files goes: the build stops there,
+    // naming the file, rather than a machine that imports a pool with ZFS
+    // loaded late or with block cloning on -- and the ARC's share, written
+    // after both, is not.
+    for path in [
+        "/etc/modules-load.d/atomos-zfs.conf",
+        "/etc/modprobe.d/atomos-zfs.conf",
+    ] {
+        let mut image = common::image();
+        image
+            .put(path, atomos_modulekit::rootfs::Entry::directory(0o755))
+            .expect("a directory");
+        let why =
+            common::try_build_into(&mut image, &common::alone(INSTALLED), &Recording::default())
+                .expect_err("no file is written over a directory");
+        assert!(why.contains(path) && why.contains("storage"), "{why}");
+        assert!(!image.exists(atomos_modules::storage::ARC_SHARE), "{why}");
+    }
 }
 
 #[test]

@@ -107,3 +107,51 @@ fn a_constructor_frames_only_where_the_registry_holds_its_base_module_s_framing(
         )
     );
 }
+
+/// A module that declares a system file in `sysctl.d`, a directory the
+/// kernel is set by at boot.
+struct KernelCaller;
+
+const KERNEL_CALLER: ModuleId = ModuleId::new("kernel-caller");
+
+impl Module for KernelCaller {
+    fn id(&self) -> ModuleId {
+        KERNEL_CALLER
+    }
+
+    fn declare(&self, _: &Input<'_>, out: &mut Declarations<'_>) -> Result<(), Error> {
+        system_file(
+            out,
+            path("/etc/sysctl.d/99-caller.conf"),
+            Content::Lines(Vec::new()),
+        )
+        .map(|_| ())
+    }
+}
+
+/// Verifies: REQ-RESOURCE-52. Technique: fault-injection -- a system file declared
+/// in `sysctl.d`. Oracle: sysctl.d(5) (a file there is read as kernel
+/// parameters) and the primitivesplan study §2.10: a file in a directory
+/// another kind owns is refused, naming the directory, before anything is
+/// declared.
+#[test]
+fn a_system_file_is_never_declared_where_the_kernel_is_set_by() {
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let registry = Registry::new(
+        vec![Box::new(KernelCaller), Box::new(SystemFileModule)],
+        |_| Derived::new(1, false),
+    )
+    .and_then(|registry| registry.with_bases(vec![atomos_modules::systemfile::base()]))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let instances = registry.instances(|id| id == KERNEL_CALLER);
+    let why = compose(&registry, &instances, &config, &Facts::default())
+        .map(|finished| finished.canonical())
+        .map_err(|error| atomos_error::said(&error))
+        .expect_err("refused");
+    assert!(
+        why.contains("/etc/sysctl.d/99-caller.conf is in /etc/sysctl.d, which is read as")
+            && why.contains("a system file declared"),
+        "{why}"
+    );
+}

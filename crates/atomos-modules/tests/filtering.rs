@@ -296,11 +296,12 @@ fn flags_no_stack_sends_are_dropped_before_the_tracker() {
 fn a_machine_that_carries_nobody_s_connections_has_a_table_of_a_fixed_size() {
     let image = build("", &Recording::default());
     let sized = text(&image, "/etc/sysctl.d/80-atomos-connections.conf");
-    // The size, and nothing else: the kernel's own pickup and timeouts.
+    // The size, and nothing else: the kernel's own pickup and timeouts --
+    // in the order of the keys, as every kernel file is written.
     assert!(
         sized.ends_with(
-            "instead.\nnet.netfilter.nf_conntrack_max = 131072\n\
-             net.netfilter.nf_conntrack_buckets = 131072\n"
+            "instead.\nnet.netfilter.nf_conntrack_buckets = 131072\n\
+             net.netfilter.nf_conntrack_max = 131072\n"
         ),
         "{sized}"
     );
@@ -322,10 +323,10 @@ fn the_tracker_takes_up_no_connection_in_its_middle_only_where_the_syn_proxy_ans
     let proxied = text(&public(PUBLIC), "/etc/sysctl.d/80-atomos-connections.conf");
     assert!(
         proxied.ends_with(
-            "instead.\nnet.netfilter.nf_conntrack_tcp_loose = 0\n\
-             net.ipv4.tcp_timestamps = 1\n\
+            "instead.\nnet.core.rmem_max = 212992\n\
              net.ipv4.tcp_rmem = 4096 131072 6291456\n\
-             net.core.rmem_max = 212992\n"
+             net.ipv4.tcp_timestamps = 1\n\
+             net.netfilter.nf_conntrack_tcp_loose = 0\n"
         ),
         "{proxied}"
     );
@@ -400,7 +401,10 @@ fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
         HANDSHAKE_SECONDS
     );
     assert_eq!(SHARE, atomos_modules::firewall::CONNECTION_SHARE);
-    assert_eq!(SETTINGS, atomos_modules::firewall::TABLE_SIZED);
+    assert_eq!(
+        SETTINGS,
+        atomos_composition::KernelDirectory::Sysctl.file(atomos_modules::firewall::TABLE_SIZED)
+    );
     assert_eq!(HANDSHAKES, HANDSHAKE_LIMITS);
     let image = public(PUBLIC);
     let share = text(&image, atomos_modules::firewall::CONNECTION_SHARE);
@@ -413,9 +417,41 @@ fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
     let least = text(&image, SETTINGS);
     assert!(
         least.ends_with(&format!(
-            "net.netfilter.nf_conntrack_max = {LEAST}\nnet.netfilter.nf_conntrack_buckets = {LEAST}\n"
+            "net.netfilter.nf_conntrack_buckets = {LEAST}\nnet.netfilter.nf_conntrack_max = {LEAST}\n"
         )),
         "{least}"
+    );
+}
+
+/// Verifies: REQ-RESOURCE-51. Technique: fault-injection -- a directory
+/// where the least table's file goes. Oracle: §11c (a write that cannot be
+/// made stops the build, said) and the unit's documentation (it rewrites
+/// that file): the file and the firewall named, and no unit laid.
+#[test]
+fn a_tree_that_will_not_take_the_least_table_says_which_file_and_starts_no_unit() {
+    // A directory where the least table's settings go: the build stops there,
+    // naming the file, rather than a router whose table is the kernel's
+    // default until its unit has run -- and its unit, which writes that file
+    // again, is not laid.
+    let sized =
+        atomos_composition::KernelDirectory::Sysctl.file(atomos_modules::firewall::TABLE_SIZED);
+    let mut image = common::image();
+    image
+        .put(&sized, atomos_modulekit::rootfs::Entry::directory(0o755))
+        .expect("a directory");
+    let why = common::try_build_into(
+        &mut image,
+        &common::on(PROJECT, PUBLIC),
+        &Recording::default(),
+    )
+    .expect_err("no file is written over a directory");
+    assert!(why.contains(&sized) && why.contains("firewall"), "{why}");
+    assert!(
+        !image.exists(&format!(
+            "/etc/systemd/system/{}",
+            atomos_config::schema::firewall::TABLE_UNIT
+        )),
+        "{why}"
     );
 }
 
@@ -544,12 +580,23 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
             .expect_err("refused")
             .to_string()
     };
-    let unthresholded = built(
+    let untold = built(&step.clone().with("connections", "fixed"));
+    assert!(
+        untold.contains("told beside its table's size -- not even nothing"),
+        "{untold}"
+    );
+    let unvalued = built(
         &step
             .clone()
             .with("connections", "fixed")
-            .with("tracking", ""),
+            .with("tracking", "net.ipv4.tcp_timestamps"),
     );
+    assert!(
+        unvalued.contains("tells the connection tracker net.ipv4.tcp_timestamps, and not what"),
+        "{unvalued}"
+    );
+    let step = step.with("tracking", "");
+    let unthresholded = built(&step.clone().with("connections", "fixed"));
     assert!(
         unthresholded.contains("say the SYN proxy's thresholds -- not even that no port"),
         "{unthresholded}"
@@ -560,12 +607,7 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         unsaid.contains("how the connection table is sized"),
         "{unsaid}"
     );
-    let untold = built(&step.clone().with("connections", "fixed"));
-    assert!(
-        untold.contains("told beside its table's size -- not even nothing"),
-        "{untold}"
-    );
-    let unread = built(&step.with("connections", "half").with("tracking", ""));
+    let unread = built(&step.with("connections", "half"));
     assert!(
         unread.contains("\"half\": neither fixed nor a share"),
         "{unread}"

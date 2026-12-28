@@ -34,8 +34,7 @@
 //! Written for each interface by name, so that systemd applies the lines as
 //! the interface appears.
 
-use std::fmt::Write as _;
-
+use atomos_composition::{KernelDirectory, KernelFiles, Resource};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -44,7 +43,7 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile;
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("wireguard");
@@ -56,10 +55,10 @@ const TOOLS: &str = "wireguard-tools";
 /// of one.
 const PING: &str = "iputils-ping";
 
-/// Where the loose filtering is written: beside the hardening's own, read
-/// after it is applied to every interface that exists and again for each one
-/// that appears.
-const SYSCTL: &str = "/etc/sysctl.d/70-atomos-wireguard.conf";
+/// The file of `sysctl.d` the wires' proxy ARP is written to: beside the
+/// hardening's own, read after it, applied to every interface that exists
+/// and again for each one that appears.
+const SYSCTL: &str = "70-atomos-wireguard";
 
 /// The module.
 #[derive(Debug)]
@@ -108,7 +107,7 @@ impl Legacy for WireGuard {
             // input of its own: the run installs what the step declared.
             .with("packages", packages.join(" "))
             .declared(declared.0, declared.1)
-            .writes(Place::path(SYSCTL))
+            .writes(Place::path(KernelDirectory::Sysctl.file(SYSCTL)))
             .with("proxied", proxied.join(" ")),
         ])
     }
@@ -126,13 +125,12 @@ impl Legacy for WireGuard {
             .get("proxied")
             .ok_or_else(|| missing("wires to answer on"))?;
         apt::install(build, &Request::declared(step)?)?;
-        systemfile::install(
+        systemfile::install_kernel(
             build.image,
-            &SystemFile {
-                path: SYSCTL.to_owned(),
-                contents: settings(proxied.split_whitespace()),
-                because: "a tunnel beside a wire is answered for on it".to_owned(),
-            },
+            ID,
+            (KernelFiles::Sysctl, SYSCTL),
+            "a tunnel beside a wire is answered for on it",
+            &settings(proxied.split_whitespace())?,
         )
     }
 }
@@ -168,19 +166,16 @@ fn accesses(config: &Config) -> Vec<String> {
         .collect()
 }
 
-/// The sysctl drop-in: proxy ARP on each wire a tunnel is beside, and why.
-/// A tunnel's reverse path is the firewall's to filter, loosely, before the
+/// The kernel parameters: proxy ARP on each wire a tunnel is beside. A
+/// wire a tunnel is beside answers for the peers' addresses, which are
+/// routed through the tunnel: a host on the wire reaches a peer as it
+/// reaches any neighbour. What a tunnel carries is routed asymmetrically;
+/// its reverse path is the firewall's to filter, loosely, before the
 /// connection tracker (`atomos_config::filtering`); the kernel's own filter
-/// is off on every interface.
-fn settings<'a>(proxied: impl Iterator<Item = &'a str>) -> String {
-    let mut out = String::from(
-        "# Written by atomos: a wire a tunnel is beside answers for the peers'\n\
-         # addresses, which are routed through the tunnel: a host on the wire\n\
-         # reaches a peer as it reaches any neighbour. What a tunnel carries is\n\
-         # routed asymmetrically; the firewall filters its reverse path loosely.\n",
-    );
-    for wire in proxied {
-        let _ = writeln!(out, "net.ipv4.conf.{wire}.proxy_arp = 1");
-    }
-    out
+/// is off on every interface. Each key in the path's spelling, as a wire's
+/// name may hold a dot (a VLAN's).
+fn settings<'a>(proxied: impl Iterator<Item = &'a str>) -> Result<Vec<Resource>, Error> {
+    proxied
+        .map(|wire| systemfile::parameter(ID, &format!("net/ipv4/conf/{wire}/proxy_arp"), "1"))
+        .collect()
 }

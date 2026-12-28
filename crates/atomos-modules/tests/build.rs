@@ -381,6 +381,230 @@ fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
     }
 }
 
+/// Verifies: REQ-RESOURCE-52. Technique: partition -- each directory the
+/// kernel is set by at boot, its path and a path below it, with and
+/// without the leading slash, and the files a package links into them
+/// (`/etc/sysctl.conf`, `/etc/modules`), through each of the writer's ways;
+/// and beside them (`/etc/sysctl.dx`, `/etc/modulesx`) written. Oracle: sysctl.d(5), modules-load.d(5) and
+/// modprobe.d(5)'s search paths, as `KernelDirectory::searched` lists
+/// them: a file or a link there is read as kernel settings, which only
+/// their realiser writes (the primitivesplan study §2.10, review B1).
+#[test]
+fn the_system_file_writer_refuses_the_directories_the_kernel_is_set_by() {
+    use atomos_composition::KernelDirectory;
+    use atomos_modules::systemfile::{
+        SystemFile, SystemLink, install, install_value, link, replace,
+    };
+    let file = |path: &str| SystemFile {
+        path: path.to_owned(),
+        contents: "kernel.sysrq = 1\n".to_owned(),
+        because: "a test".to_owned(),
+    };
+    let linked = |path: &str| SystemLink {
+        path: path.to_owned(),
+        target: "/dev/null".to_owned(),
+        because: "a test".to_owned(),
+    };
+    let refuses = |said: &str, path: &str, searched: &str, directory: KernelDirectory| {
+        assert!(
+            said.contains(&format!(
+                "{path} is in {searched}, which is read as {}",
+                directory.path()
+            )) && said.contains("written by the realiser of their kind alone"),
+            "{said}"
+        );
+    };
+    for directory in KernelDirectory::EVERY {
+        let below = directory.searched().iter().flat_map(|searched| {
+            [
+                format!("{searched}/99-mine.conf"),
+                format!("{}/99-mine.conf", searched.trim_start_matches('/')),
+            ]
+            .map(|path| (path, *searched))
+        });
+        let whole = directory
+            .searched()
+            .iter()
+            .chain(directory.linked_in())
+            .map(|searched| ((*searched).to_owned(), *searched));
+        for (path, searched) in whole.chain(below) {
+            for way in [install, install_value] {
+                let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+                let said = way(&mut rootfs, &file(&path))
+                    .expect_err("refused")
+                    .to_string();
+                refuses(&said, &path, searched, directory);
+                assert!(rootfs.changes().is_empty(), "{path}");
+            }
+            for way in [link, replace] {
+                let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+                let said = way(&mut rootfs, &linked(&path))
+                    .expect_err("refused")
+                    .to_string();
+                refuses(&said, &path, searched, directory);
+                assert!(rootfs.changes().is_empty(), "{path}");
+            }
+        }
+    }
+    for path in [
+        "/etc/sysctl.conf.d/thing.conf",
+        "/etc/sysctl.dx/thing.conf",
+        "/etc/modulesx",
+    ] {
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        install(&mut rootfs, &file(path)).expect("written");
+        assert!(rootfs.exists(path), "{path}");
+    }
+}
+
+/// Verifies: REQ-RESOURCE-51. Technique: partition -- a file written, a
+/// value the vocabulary refuses (a key, a value, a module's name, its
+/// options, a file's name, its reason), the realisers' refusal, and a
+/// path the tree refuses -- each naming the module that asked. Oracle:
+/// specification (the one writer of `sysctl.d`, `modules-load.d` and
+/// `modprobe.d`, its errors the asking module's).
+#[test]
+fn the_kernel_s_settings_are_written_by_their_realiser_and_refused_in_the_asker_s_name() {
+    use atomos_composition::KernelFiles;
+    use atomos_modulekit::module::ModuleId;
+    use atomos_modules::systemfile::{install_kernel, loaded, options, parameter};
+    const ASKER: ModuleId = ModuleId::new("asker");
+
+    let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+    install_kernel(
+        &mut rootfs,
+        ASKER,
+        (KernelFiles::Sysctl, "50-mine"),
+        "a test",
+        &[
+            parameter(ASKER, "vm/swappiness", "10").expect("a parameter"),
+            parameter(ASKER, "kernel.sysrq", "0").expect("a parameter"),
+        ],
+    )
+    .expect("written");
+    let entry = rootfs.entry("/etc/sysctl.d/50-mine.conf").expect("written");
+    assert_eq!(
+        (entry.mode, entry.owner),
+        (0o644, atomos_modulekit::rootfs::Owner::ROOT)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(rootfs.read("/etc/sysctl.d/50-mine.conf").expect("a file")),
+        format!(
+            "{}kernel.sysrq = 0\nvm.swappiness = 10\n",
+            atomos_composition::header("a test")
+        )
+    );
+    let refused = |result: Result<
+        atomos_composition::Resource,
+        atomos_modulekit::module::Error,
+    >| { result.expect_err("refused").to_string() };
+    for (said, what) in [
+        (
+            refused(parameter(ASKER, "-kernel.sysrq", "0")),
+            "a kernel parameter's key",
+        ),
+        (
+            refused(parameter(ASKER, "kernel.sysrq", "0\n1")),
+            "a kernel parameter's value",
+        ),
+        (refused(loaded(ASKER, "zfs.ko")), "a kernel module's name"),
+        (
+            refused(options(ASKER, "zfs", "a=1\\")),
+            "a kernel module's options",
+        ),
+    ] {
+        assert!(
+            said.contains("asker") && said.contains(&format!("{what} is refused")),
+            "{said}"
+        );
+    }
+    let zfs = loaded(ASKER, "zfs").expect("a module");
+    for ((name, because), what) in [
+        (("../mine", "a test"), "the file's name"),
+        (("mine", "a\ntest"), "the file's reason"),
+    ] {
+        let said = install_kernel(
+            &mut rootfs,
+            ASKER,
+            (KernelFiles::Modules, name),
+            because,
+            std::slice::from_ref(&zfs),
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(said.contains(&format!("{what} is refused")), "{said}");
+    }
+    let said = install_kernel(
+        &mut rootfs,
+        ASKER,
+        (KernelFiles::Sysctl, "mine"),
+        "a test",
+        std::slice::from_ref(&zfs),
+    )
+    .expect_err("refused")
+    .to_string();
+    assert!(
+        said.contains("asker") && said.contains("is no resource of the kind sysctl, the set's"),
+        "{said}"
+    );
+    rootfs
+        .write("/etc/modules-load.d", b"no directory", 0o644)
+        .expect("a file");
+    let said = install_kernel(
+        &mut rootfs,
+        ASKER,
+        (KernelFiles::Modules, "mine"),
+        "a test",
+        &[zfs],
+    )
+    .expect_err("refused");
+    assert!(
+        said.to_string()
+            .contains("writing /etc/modules-load.d/mine.conf"),
+        "{}",
+        atomos_error::said(&said)
+    );
+}
+
+/// Verifies: REQ-RESOURCE-51. Technique: partition -- one instance's
+/// load and options of a module, one set. Oracle: specification
+/// (modules-load.d(5), modprobe.d(5): what loads a module and what it is
+/// given are two readers' files; decision 0275 as amended 2026-12-28: an
+/// instance's set realised together).
+#[test]
+fn a_module_s_load_and_options_are_its_instance_s_two_files() {
+    use atomos_composition::KernelFiles;
+    use atomos_modulekit::module::ModuleId;
+    use atomos_modules::systemfile::{install_kernel, loaded, options};
+    const ASKER: ModuleId = ModuleId::new("asker");
+
+    let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+    install_kernel(
+        &mut rootfs,
+        ASKER,
+        (KernelFiles::Modules, "both"),
+        "a test",
+        &[
+            options(ASKER, "zfs", "zfs_bclone_enabled=0").expect("options"),
+            loaded(ASKER, "zfs").expect("a module"),
+        ],
+    )
+    .expect("written");
+    for (path, line) in [
+        ("/etc/modules-load.d/both.conf", "zfs"),
+        (
+            "/etc/modprobe.d/both.conf",
+            "options zfs zfs_bclone_enabled=0",
+        ),
+    ] {
+        assert_eq!(
+            String::from_utf8_lossy(rootfs.read(path).expect("a file")),
+            format!("{}{line}\n", atomos_composition::header("a test")),
+            "{path}"
+        );
+    }
+}
+
 #[test]
 fn a_link_the_tree_refuses_says_which_link() {
     // `/etc` as a file, where the link would go below it: refused, named.

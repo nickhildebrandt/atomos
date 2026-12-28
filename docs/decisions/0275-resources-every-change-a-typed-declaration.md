@@ -19,7 +19,9 @@ an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md
 its table of namespaces refined by 0276 point 1 (`listen:` and `dbus:`
 scoped, `control:` added; the table's edit 02-conflictdocs's); the
 coordinator's ruling of 2026-12-26 on the review of M3.137 (finding 3) --
-the realisers in a crate without input or output (below) · builds on 0010, 0022, 0049, 0056, 0091,
+the realisers in a crate without input or output (below); the
+coordinator's ruling of 2026-12-28 on the review of M3.138 (finding 1) --
+a kind realised a set at a time, by instance (below) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
 
 **Narrowed 2026-12-23** (the owner, 08:03; [decision
@@ -367,3 +369,36 @@ and output could not promise. A realiser written in a base module of
   the tree is the realiser's, in the pure crate.
 - Every row of wave 2 (M3.138-M3.144) inherits this; the rest of the
   record stands unchanged.
+
+## Amended 2026-12-28: a kind realised a set at a time, by instance
+
+The coordinator, 2026-12-28 00:55, ruling (a) on the review of M3.138
+(finding 1): **a kind whose resources are the lines of one instance's file
+is realised a set at a time** -- every resource of the kind one instance
+declares, together -- by a `SetRealiser` registered by its kind in
+`Realisers`, beside the per-resource `Realiser`: one realiser a kind,
+either way, and `Realisers::realise_set` the one entry every kind is asked
+through by instance (a kind realised a resource at a time answers it with
+each resource realised alone and their patches joined). An `Instance` is
+the declaring instance as its realisation names and explains its files: its
+name and its reason. The reads of a set's realisation are recorded and held
+to the footprints of the set -- a read one of its resources declares is
+declared -- exactly as a single resource's are to its own; a resource of a
+set kind asked for alone is refused (`Refusal::Alone`), as its line is no
+file without the rest.
+
+- **Why:** a file a key was only simpler to write (the primitivesplan
+  study §11), and a file's lines are the set its instance declares: no
+  per-resource realisation can write the file, and each kind with such a
+  file (the kernel's parameters and modules, M3.138; then the tmpfiles
+  lines and the drop-ins of M3.139-M3.144) would otherwise grow its own
+  interface beside `Realiser`, unregistered, which M15.79's executor could
+  not ask.
+- **First implementor:** `KernelFiles` (M3.138) -- the kernel's parameters
+  into an instance's file of `sysctl.d`, its modules into its files of
+  `modules-load.d` and `modprobe.d` -- registered by `Realisers::built`,
+  the realisers this crate has, which each later row adds its kinds to.
+- **Rows M3.139 to M3.144 use it** for every kind whose file is an
+  instance's; the grouping of what a module declares by instance and kind
+  is M15.79's executor's. The rest of the record stands unchanged.
+

@@ -2139,8 +2139,8 @@ mod realisation {
     use std::collections::BTreeSet;
 
     use atomos_composition::realise::{
-        Body, Entry, Identifiers, Patch, Realised, Realiser, Realisers, Recording, Refusal,
-        TwoRealisers, View,
+        Body, Entry, Identifiers, Instance, Nothing, Patch, Realised, Realiser, Realisers,
+        Recording, Refusal, SetRealiser, TwoRealisers, View,
     };
     use atomos_composition::resource::{Directory, Mode};
     use atomos_composition::{
@@ -2631,6 +2631,214 @@ mod realisation {
         );
     }
 
+    /// A realiser of one kind a set at a time: it reads every footprint of
+    /// the set through its view, and `beyond` besides, and makes one
+    /// directory an instance, named after it.
+    struct Sets {
+        kind: ResourceKind,
+        beyond: Vec<Read>,
+    }
+
+    impl SetRealiser for Sets {
+        fn kind(&self) -> ResourceKind {
+            self.kind
+        }
+
+        fn realise(
+            &self,
+            instance: &Instance,
+            resources: &[Resource],
+            view: &mut dyn View,
+        ) -> Result<Patch, Refusal> {
+            for read in resources
+                .iter()
+                .flat_map(|resource| resource.footprint().reads)
+                .chain(self.beyond.iter().cloned())
+            {
+                through(view, &read);
+            }
+            Patch::new().with(
+                path(&format!("/etc/{}", instance.name)),
+                Entry {
+                    body: Body::Directory,
+                    mode: Mode::new(0o755)
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                    uid: 0,
+                    gid: 0,
+                },
+            )
+        }
+    }
+
+    /// The instance `name`, which declares because of a test.
+    fn instance(name: &str) -> Instance {
+        Instance {
+            name: valid_name(name),
+            reason: atomos_composition::Line::read("a test")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        }
+    }
+
+    /// The realisers of `kind` alone, a set at a time, reading `beyond`
+    /// besides the set's footprints.
+    fn sets(kind: ResourceKind, beyond: &[Read]) -> Realisers {
+        Realisers::new(Vec::new())
+            .and_then(|realisers| {
+                realisers.with_set(Box::new(Sets {
+                    kind,
+                    beyond: beyond.to_vec(),
+                }))
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// Verifies: REQ-RESOURCE-63. Technique: exhaustive over every kind of
+    /// the closed set, each realised a set at a time -- honest, and one read
+    /// beyond. Oracle: decision 0275 as amended on 2026-12-28 and point 7:
+    /// an instance's resources realised together, every read held to the
+    /// footprints of the set -- a read one of them declares is declared --
+    /// and a read none declares refused, naming it, whatever was made.
+    #[test]
+    fn every_kind_s_set_is_realised_together_and_held_to_its_footprints() {
+        let beyond = Read::Pin(valid_name("not-declared"));
+        for kind in ResourceKind::EVERY {
+            let (resource, ..) = example(kind);
+            let readable: BTreeSet<Read> = resource
+                .footprint()
+                .reads
+                .into_iter()
+                .filter(|read| through(&mut World::default(), read))
+                .collect();
+            let realised = sets(kind, &[])
+                .realise_set(
+                    &instance("one"),
+                    kind,
+                    &[resource.clone(), resource.clone()],
+                    &mut World::default(),
+                )
+                .unwrap_or_else(|error| panic!("{kind:?}: {}", atomos_error::said(&error)));
+            assert_eq!(realised.reads, readable, "{kind:?}");
+            assert_eq!(
+                realised
+                    .patch
+                    .entries()
+                    .keys()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>(),
+                ["/etc/one"],
+                "{kind:?}"
+            );
+            assert_eq!(
+                sets(kind, std::slice::from_ref(&beyond)).realise_set(
+                    &instance("one"),
+                    kind,
+                    std::slice::from_ref(&resource),
+                    &mut World::default()
+                ),
+                Err(Refusal::Undeclared {
+                    kind,
+                    reads: vec![beyond.clone()]
+                }),
+                "{kind:?}"
+            );
+            // Asked for alone, a kind realised a set at a time is refused.
+            assert_eq!(
+                sets(kind, &[]).realise(&resource, &mut World::default()),
+                Err(Refusal::Alone(kind)),
+                "{kind:?}"
+            );
+        }
+        // Two members' accounts: each read one footprint of the set declares.
+        let (kea, ..) = owned("kea", "adm");
+        let (other, ..) = owned("dhcp", "dhcp");
+        let realised = sets(ResourceKind::Directory, &[])
+            .realise_set(
+                &instance("two"),
+                ResourceKind::Directory,
+                &[kea, other],
+                &mut World::default(),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for name in ["kea", "dhcp"] {
+            assert!(
+                realised
+                    .reads
+                    .contains(&Read::Object(Object::Account(valid_name(name)))),
+                "{name}: {:?}",
+                realised.reads
+            );
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-63. Technique: partition -- a kind realised a
+    /// resource at a time asked by instance (nothing, one, two at one path),
+    /// a set holding another kind, a kind no realiser makes, and a kind
+    /// registered twice, alone and a set at a time. Oracle: decision 0275 as
+    /// amended on 2026-12-28 (every kind asked by instance through one
+    /// entry; one realiser a kind) and §11c (one path, one entry).
+    #[test]
+    fn a_set_of_a_kind_realised_alone_is_each_alone_and_joined_and_one_kind_one_realiser() {
+        let (directory, ..) = owned("kea", "adm");
+        let one = directories()
+            .realise(&directory, &mut World::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let set = |resources: &[Resource]| {
+            directories().realise_set(
+                &instance("i"),
+                ResourceKind::Directory,
+                resources,
+                &mut World::default(),
+            )
+        };
+        assert_eq!(set(std::slice::from_ref(&directory)), Ok(one));
+        assert_eq!(
+            set(&[]),
+            Ok(Realised {
+                patch: Patch::new(),
+                reads: BTreeSet::new(),
+            })
+        );
+        assert!(
+            matches!(
+                set(&[directory.clone(), directory.clone()]),
+                Err(Refusal::Twice(_))
+            ),
+            "two entries at one path"
+        );
+        let (file, ..) = example(ResourceKind::File);
+        assert_eq!(
+            set(&[directory.clone(), file.clone()]).map_err(|error| atomos_error::said(&error)),
+            Err(format!(
+                "{} is no resource of the kind directory, the set's",
+                file.canonical()
+            ))
+        );
+        assert_eq!(
+            directories().realise_set(
+                &instance("i"),
+                ResourceKind::File,
+                std::slice::from_ref(&file),
+                &mut World::default()
+            ),
+            Err(Refusal::Unrealised(ResourceKind::File))
+        );
+        for twice in [
+            directories().with_set(Box::new(Sets {
+                kind: ResourceKind::Directory,
+                beyond: Vec::new(),
+            })),
+            sets(ResourceKind::Directory, &[]).with_set(Box::new(Sets {
+                kind: ResourceKind::Directory,
+                beyond: Vec::new(),
+            })),
+        ] {
+            assert_eq!(
+                twice.map(|_| ()),
+                Err(TwoRealisers(ResourceKind::Directory))
+            );
+        }
+    }
+
     /// Verifies: REQ-RESOURCE-39. Technique: scenario -- each method of the
     /// view once through a recording. Oracle: the view's documentation:
     /// each method is one read of the vocabulary, recorded once however
@@ -2682,5 +2890,27 @@ mod realisation {
         );
         drop(recording);
         assert_eq!(world.asked, 10);
+    }
+
+    /// Verifies: REQ-RESOURCE-63. Technique: exhaustive over the view's
+    /// methods. Oracle: the view's documentation -- a composition with
+    /// nothing in it answers each read with nothing, and its date is the
+    /// epoch's start.
+    #[test]
+    fn the_view_of_nothing_answers_every_read_with_nothing() {
+        let mut nothing = Nothing;
+        let name = valid_name("kea");
+        let at = path("/etc/kea");
+        let project =
+            ProjectPath::read("a").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(nothing.account(&name), None);
+        assert_eq!(nothing.group(&name), None);
+        assert_eq!(nothing.path(&at), None);
+        assert_eq!(nothing.listing(&at), None);
+        assert!(nothing.absent(&at));
+        assert_eq!(nothing.project(&project), None);
+        assert_eq!(nothing.contributions(&Aggregate::Accounts), Vec::new());
+        assert_eq!(nothing.pin(&name), None);
+        assert_eq!(nothing.source_date(), 0);
     }
 }

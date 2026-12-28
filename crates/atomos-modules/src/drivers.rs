@@ -90,6 +90,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use atomos_composition::KernelFiles;
 use atomos_config::layers::Layer;
 use atomos_config::proprietary::Parts;
 use atomos_config::schema::hardware::{
@@ -120,14 +121,15 @@ const LEFT_OUT: &str = "left out";
 /// `snake_case`, so a space cannot collide with one.
 const SEPARATOR: char = ' ';
 
-/// Where a wireless card is told which country it is in.
+/// The file of `modprobe.d` a wireless card is told in which country it is
+/// in.
 ///
 /// A module option rather than a command at boot: `cfg80211` reads it when it
 /// loads, which is when the first wireless card appears, and nothing has to run
 /// to apply it (§14b). The database it looks the country up in is
 /// `wireless-regdb`, which the category installs and the kernel checks the
 /// signature of.
-const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
+const REGULATORY: &str = "90-atomos-wireless";
 
 /// What `wpa_supplicant` can live with (§12e): Debian's unit starts it as
 /// root with everything root has -- `systemd-analyze security` scores it 9.6
@@ -628,15 +630,17 @@ fn audio(build: &mut Build<'_>) -> Result<(), Error> {
 
 /// A wireless card's country, and its supplicant started and confined.
 fn wireless(build: &mut Build<'_>, country: &str) -> Result<(), Error> {
-    systemfile::install(
+    systemfile::install_kernel(
         build.image,
-        &SystemFile {
-            path: REGULATORY.to_owned(),
-            contents: format!("options cfg80211 ieee80211_regdom={country}"),
-            because: "the country a wireless card may transmit in, derived from the timezone \
-                      and the locale unless country says otherwise (Q-067)"
-                .to_owned(),
-        },
+        ID,
+        (KernelFiles::Modules, REGULATORY),
+        "the country a wireless card may transmit in, derived from the timezone and the locale \
+         unless country says otherwise (Q-067)",
+        &[systemfile::options(
+            ID,
+            "cfg80211",
+            &format!("ieee80211_regdom={country}"),
+        )?],
     )?;
     // Started at every boot, a network to join or not, and by its name on
     // the bus -- `dbus-fi.w1.wpa_supplicant1.service`, its unit's `Alias=`,

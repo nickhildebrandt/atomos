@@ -9,7 +9,10 @@
 //!
 //! - **Where a program reads a directory of fragments, the fragment is what
 //!   gets written**, and the package's own file stays as it was:
-//!   `/etc/unbound/atomos.d/`, `/etc/sysctl.d/`. Where it reads one file
+//!   `/etc/unbound/atomos.d/`, `/etc/NetworkManager/conf.d/` -- and in the
+//!   directories the kernel is set by at boot (`sysctl.d`, `modules-load.d`,
+//!   `modprobe.d`), the kernel settings' realiser's file ([`install_kernel`]),
+//!   never text. Where it reads one file
 //!   and nothing beside it — `/etc/nftables.conf`, `/etc/locale.gen` — or
 //!   where the package's file says what a fragment cannot take back, as
 //!   Unbound's tracks the root's keys by RFC 5011 and OpenSSH's starts its
@@ -32,8 +35,11 @@
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 
-use atomos_composition::resource::{Content, File, Mode, Owner};
-use atomos_composition::{Name, NormalPath, Resource};
+use atomos_composition::realise::{Instance, Nothing, Realisers, SetRealiser as _};
+use atomos_composition::resource::{Content, File, KernelModule, Mode, Owner, Setting, Sysctl};
+use atomos_composition::{
+    KernelDirectory, KernelFiles, Line, ModuleName, Name, NormalPath, Resource, SysctlKey,
+};
 use atomos_config::schema::UNIT_DIRECTORIES;
 use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
@@ -45,7 +51,7 @@ use atomos_modulekit::rootfs::Rootfs;
 /// somebody else can change, and a file that is not world-readable is one a
 /// service running as its own user cannot read — which is the arrangement
 /// every service here uses (§12).
-const MODE: u16 = 0o644;
+const MODE: u16 = Mode::READ_BY_ALL.bits();
 
 /// A system file declared by [`system_file`]: what another resource names
 /// it by. Its field is private, so only [`system_file`] makes one, and
@@ -87,15 +93,18 @@ impl FileRef {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] where the vocabulary refuses this module's own
-/// mode or owner, which it takes as they are written.
+/// [`Error::Unsupported`] for a path in a directory the kernel is set by,
+/// whose lines are their realiser's ([`install_kernel`]), and where the
+/// vocabulary refuses this module's own owner, which it takes as it is
+/// written.
 pub fn system_file(
     out: &mut Declarations<'_>,
     path: NormalPath,
     content: Content,
 ) -> Result<FileRef, Error> {
+    not_a_kernel_file(path.text(), "a system file declared")?;
     let root = Name::read("root").map_err(Error::vocabulary(ID, "the owner root"))?;
-    let mode = Mode::new(MODE).map_err(Error::vocabulary(ID, "the mode 0644"))?;
+    let mode = Mode::READ_BY_ALL;
     out.within(&FRAMING, None, |out| {
         out.declare(Resource::File(File {
             path: path.clone(),
@@ -141,15 +150,126 @@ pub struct SystemFile {
 ///
 /// A file in a directory systemd reads units from is not one of these: it is
 /// a unit or a unit's drop-in, which only the unit builder renders and writes
-/// (`install_unit`).
+/// (`install_unit`). Nor is a file in a directory the kernel is set by at
+/// boot: its lines are kernel parameters and modules' settings, which only
+/// their realiser writes ([`install_kernel`]).
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a path in a unit directory, and [`Error::Tree`]
-/// naming the path.
+/// [`Error::Unsupported`] for a path in a unit directory or a directory the
+/// kernel is set by, and [`Error::Tree`] naming the path.
 pub fn install(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
     not_a_unit(&file.path, &file.because)?;
+    not_a_kernel_file(&file.path, &file.because)?;
     put(rootfs, file, headed(file))
+}
+
+/// Write the kernel parameters, or the loaded modules and modules'
+/// options, `module`'s instance `name` declares: the one way into
+/// `sysctl.d`, `modules-load.d` and `modprobe.d`, each file the realisation
+/// of the instance's set by the build's realiser of its kind
+/// ([`Realisers::realise_set`], [`KernelFiles`]) -- the instance's file
+/// `<directory>/<name>.conf` a directory ([`KernelDirectory::file`]), said
+/// `because` in its header, its lines in the order of their keys, root's
+/// and `0644`. An instance that sets nothing in a directory writes no file
+/// there.
+///
+/// Until the engine's executor realises what modules declare (roadmap
+/// M15.79), a module's step asks here, with the resources it would
+/// declare, through a view of nothing ([`Nothing`]): the kernel's
+/// realisers read nothing.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name or a reason the vocabulary refuses,
+/// and for what the realisers refuse -- a resource of another kind, one its
+/// files cannot say, two values of one key -- naming `module`, and
+/// [`Error::Tree`] naming the paths.
+pub fn install_kernel(
+    rootfs: &mut Rootfs,
+    module: ModuleId,
+    (files, name): (KernelFiles, &str),
+    because: &str,
+    resources: &[Resource],
+) -> Result<(), Error> {
+    let instance = Instance {
+        name: Name::read(name).map_err(Error::vocabulary(module, "the file's name"))?,
+        reason: Line::read(because).map_err(Error::vocabulary(module, "the file's reason"))?,
+    };
+    let realised = Realisers::built()
+        .realise_set(&instance, files.kind(), resources, &mut Nothing)
+        .map_err(|refusal| Error::Unsupported {
+            module,
+            problem: atomos_error::said(&refusal),
+        })?;
+    rootfs.lay(&realised.patch).map_err(|source| {
+        Error::tree(
+            module,
+            format!(
+                "writing {}",
+                realised
+                    .patch
+                    .entries()
+                    .keys()
+                    .map(NormalPath::text)
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+            ),
+            source,
+        )
+    })
+}
+
+/// The kernel parameter `key` set to `value`, as `module` writes them, in
+/// either of `sysctl.d(5)`'s spellings -- a name that may hold a dot, an
+/// interface's, in the path's (`net/ipv4/conf/{name}/proxy_arp`).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] naming `module` for a key or a value the
+/// vocabulary refuses.
+pub fn parameter(module: ModuleId, key: &str, value: &str) -> Result<Resource, Error> {
+    Ok(Resource::Sysctl(Sysctl {
+        key: SysctlKey::read(key).map_err(Error::vocabulary(module, "a kernel parameter's key"))?,
+        value: Line::read(value)
+            .map_err(Error::vocabulary(module, "a kernel parameter's value"))?,
+    }))
+}
+
+/// The kernel module `name` loaded at boot, as `module` names it.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] naming `module` for a name the vocabulary
+/// refuses.
+pub fn loaded(module: ModuleId, name: &str) -> Result<Resource, Error> {
+    kernel_module(module, name, Setting::Load)
+}
+
+/// The kernel module `name` given `options` whenever it loads, as `module`
+/// writes them.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] naming `module` for a name or options the
+/// vocabulary refuses.
+pub fn options(module: ModuleId, name: &str, options: &str) -> Result<Resource, Error> {
+    kernel_module(
+        module,
+        name,
+        Setting::Options(
+            Line::read(options).map_err(Error::vocabulary(module, "a kernel module's options"))?,
+        ),
+    )
+}
+
+/// The kernel module `name` with `setting`, as `module` names it.
+fn kernel_module(module: ModuleId, name: &str, setting: Setting) -> Result<Resource, Error> {
+    Ok(Resource::KernelModule(KernelModule {
+        name: ModuleName::read(name)
+            .map_err(Error::vocabulary(module, "a kernel module's name"))?,
+        setting,
+    }))
 }
 
 /// Write a unit, or a unit's drop-in: [`install`] for the one module that
@@ -172,13 +292,10 @@ pub(crate) fn install_unit(
     put(rootfs, file, headed(file))
 }
 
-/// The two lines every file of these starts with that can carry a comment.
+/// The two lines every file of these starts with that can carry a comment
+/// ([`atomos_composition::header`]).
 fn headed(file: &SystemFile) -> String {
-    let mut contents = format!(
-        "# Written by atomos: {}.\n\
-         # Changes here are replaced on the next build; change the configuration instead.\n",
-        file.because
-    );
+    let mut contents = atomos_composition::header(&file.because);
     contents.push_str(&file.contents);
     contents
 }
@@ -209,6 +326,41 @@ pub(crate) fn in_a_unit_directory(path: &str) -> bool {
     })
 }
 
+/// Refuse `path` in a directory the kernel is set by at boot
+/// ([`KernelDirectory::searched`]), or the file a package links into one
+/// ([`KernelDirectory::linked_in`]), `because` the caller's reason: what
+/// is there is a module instance's kernel parameters, loaded modules or
+/// modules' options, which only their realiser writes
+/// ([`install_kernel`]), each line a typed resource -- never text, which
+/// could set what nothing declared, nor a link, which could mask a file a
+/// package ships.
+fn not_a_kernel_file(path: &str, because: &str) -> Result<(), Error> {
+    let trimmed = path.trim_start_matches('/');
+    let Some((directory, searched)) = KernelDirectory::EVERY.into_iter().find_map(|directory| {
+        directory
+            .searched()
+            .iter()
+            .chain(directory.linked_in())
+            .find(|searched| {
+                trimmed
+                    .strip_prefix(searched.trim_start_matches('/'))
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
+            .map(|searched| (directory, searched))
+    }) else {
+        return Ok(());
+    };
+    Err(Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "{path} is in {searched}, which is read as {}, whose files are written by the \
+             realiser of their kind alone (systemfile::install_kernel), each line a declared \
+             resource: {because}",
+            directory.path()
+        ),
+    })
+}
+
 /// Write a file whose whole content **is** one value, or is in a format that
 /// has no comments.
 ///
@@ -224,10 +376,12 @@ pub(crate) fn in_a_unit_directory(path: &str) -> bool {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a path in a unit directory, as [`install`]
-/// refuses it, and [`Error::Tree`] naming the path.
+/// [`Error::Unsupported`] for a path in a unit directory or a directory the
+/// kernel is set by, as [`install`] refuses it, and [`Error::Tree`] naming
+/// the path.
 pub fn install_value(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
     not_a_unit(&file.path, &file.because)?;
+    not_a_kernel_file(&file.path, &file.because)?;
     put(rootfs, file, file.contents.clone())
 }
 
@@ -265,10 +419,12 @@ pub struct SystemLink {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a link in a unit directory, as [`install`]
-/// refuses a file there, and [`Error::Tree`] naming the path.
+/// [`Error::Unsupported`] for a link in a unit directory or a directory
+/// the kernel is set by, as [`install`] refuses a file there, and
+/// [`Error::Tree`] naming the path.
 pub fn link(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
     not_a_unit(&link.path, &link.because)?;
+    not_a_kernel_file(&link.path, &link.because)?;
     rootfs
         .link(&link.path, &link.target)
         .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
@@ -279,11 +435,13 @@ pub fn link(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a link in a unit directory, as [`link`]
-/// refuses it, and [`Error::Tree`] naming the path, if the tree refuses
+/// [`Error::Unsupported`] for a link in a unit directory or a directory
+/// the kernel is set by, as [`link`] refuses it, and [`Error::Tree`]
+/// naming the path, if the tree refuses
 /// taking away what is there or putting the link in its place.
 pub fn replace(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
     not_a_unit(&link.path, &link.because)?;
+    not_a_kernel_file(&link.path, &link.because)?;
     rootfs
         .remove(&link.path)
         .and_then(|_| rootfs.link(&link.path, &link.target))

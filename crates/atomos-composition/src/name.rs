@@ -410,7 +410,8 @@ impl UnitName {
 /// `sysctl.d(5)` reads it, so `net/ipv4/ip_forward` is
 /// `net.ipv4.ip_forward`. A component holds letters, digits, `_`, `-`,
 /// `/`, and `*` for a glob over interfaces (`net.ipv4.conf.*.rp_filter`);
-/// at most 255 bytes.
+/// at most 255 bytes. It never starts with `-`, which `sysctl.d(5)` reads
+/// before a key as "ignore a failure to set it", not as part of it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SysctlKey(String);
 
@@ -422,9 +423,14 @@ impl SysctlKey {
     /// # Errors
     ///
     /// [`Invalid`] for an empty key, one longer than 255 bytes, an empty
-    /// component, or a character outside the set.
+    /// component, a character outside the set, or a `-` first.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         let refused = refusal(text, "sysctl key");
+        if text.starts_with('-') {
+            return Err(refused(
+                "it starts with -, which sysctl.d(5) reads as ignoring a failure to set the key",
+            ));
+        }
         let path = text.find(['.', '/']).map(|at| &text[at..=at]) == Some("/");
         let dotted: String = if path {
             text.chars()
@@ -1097,6 +1103,21 @@ mod tests {
         ] {
             assert!(SysctlKey::read(text).is_err(), "{text:?}");
         }
+        // Boundary: a `-` first is sysctl.d(5)'s "ignore a failure", never
+        // part of the key; within a component it is a letter of it.
+        for text in ["-kernel.sysrq", "-net/ipv4/ip_forward"] {
+            assert_eq!(
+                SysctlKey::read(text).map_err(|error| error.why),
+                Err(
+                    "it starts with -, which sysctl.d(5) reads as ignoring a failure to set the key"
+                ),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            SysctlKey::read("net.ipv4.conf.wg-0.proxy_arp").map(|key| key.to_string()),
+            Ok("net.ipv4.conf.wg-0.proxy_arp".to_owned())
+        );
     }
 
     /// Verifies: REQ-RESOURCE-1. Technique: metamorphic -- two spellings.

@@ -33,6 +33,7 @@
 //! saying so, taking them along ships a `.git` directory into the image. The
 //! configuration has to say which it meant.
 
+use atomos_composition::KernelDirectory;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -361,12 +362,7 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
         },
     ),
     (
-        &[
-            "/etc/sysctl.d",
-            "/usr/lib/sysctl.d",
-            "/lib/sysctl.d",
-            "/usr/local/lib/sysctl.d",
-        ],
+        KernelDirectory::Sysctl.searched(),
         HardeningPlace {
             place: "a sysctl.d directory",
             read_by: "sysctl takes the last value it reads, so a file that sorts after \
@@ -375,12 +371,7 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
         },
     ),
     (
-        &[
-            "/etc/modprobe.d",
-            "/usr/lib/modprobe.d",
-            "/lib/modprobe.d",
-            "/usr/local/lib/modprobe.d",
-        ],
+        KernelDirectory::Modprobe.searched(),
         HardeningPlace {
             place: "a modprobe.d directory",
             read_by: "modprobe reads every file there, and runs an `install` line's command \

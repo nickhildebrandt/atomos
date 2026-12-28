@@ -693,6 +693,46 @@ fn a_tree_that_refuses_the_write_says_which_file() {
     );
 }
 
+/// Verifies: REQ-RESOURCE-51. Technique: partition -- a key sysctl.d(5)
+/// reads as another, in a step's cluster input. Oracle: sysctl.d(5) (a
+/// leading `-` ignores a failure to set the key): refused in the
+/// hardening module's name, naming the key, and the file not written.
+#[test]
+fn a_cluster_setting_sysctl_d_cannot_hold_is_refused_and_nothing_written() {
+    // The planner gives a member the kubelet's keys; a key spelt with
+    // sysctl.d(5)'s leading `-` would have systemd-sysctl pass over a key it
+    // fails to set -- a member left as it was, silently. Refused, naming the
+    // key, and the file not written with the rest.
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_modulekit::step::Step;
+
+    let mut image = Rootfs::new();
+    let Err(error) = atomos_modules::hardening::Hardening.run(
+        &Step::new(
+            atomos_modules::hardening::ID,
+            "harden the kernel",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("forwards", "false")
+        .with("udisks", "false")
+        .with("cluster:-vm.overcommit_memory", "1"),
+        &mut Build {
+            image: &mut image,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    ) else {
+        panic!("a key sysctl.d reads as another is no setting");
+    };
+    let why = atomos_error::said(&error);
+    assert!(
+        why.contains("a kernel parameter's key") && why.contains("-vm.overcommit_memory"),
+        "{why}"
+    );
+    assert!(!image.exists("/etc/sysctl.d/90-atomos.conf"), "{why}");
+}
+
 #[test]
 fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
     use atomos_modulekit::module::Legacy as _;
@@ -1319,4 +1359,56 @@ fn no_person_is_granted_a_graphics_card_and_udev_reads_the_rule() {
         String::from_utf8_lossy(&verified.stdout),
         String::from_utf8_lossy(&verified.stderr)
     );
+}
+
+/// Verifies: REQ-RESOURCE-51. Technique: partition -- a step with the
+/// kubelet's keys, and one without. Oracle: decision 0148 and M5.180 (a
+/// member's kubelet keys are the cluster's, no hardening of §12): the
+/// file's header says so where they are, and only there.
+#[test]
+fn a_member_s_kubelet_keys_are_said_to_be_the_kubelet_s_in_their_file() {
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_modulekit::step::Step;
+
+    let written = |cluster: &[(&str, &str)]| {
+        let mut image = common::image();
+        let step = cluster.iter().fold(
+            Step::new(
+                atomos_modules::hardening::ID,
+                "harden the kernel",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .with("forwards", "true")
+            .with("udisks", "false"),
+            |step, (key, value)| step.with(format!("cluster:{key}"), *value),
+        );
+        atomos_modules::hardening::Hardening
+            .run(
+                &step,
+                &mut Build {
+                    image: &mut image,
+                    sources: &common::nothing_to_read(),
+                    sandbox: &common::sandboxes::Nothing,
+                    written: &atomos_modulekit::written::Written::default(),
+                },
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        text(&image, "/etc/sysctl.d/90-atomos.conf")
+    };
+    let member = written(&[("vm.overcommit_memory", "1"), ("kernel.panic", "10")]);
+    assert!(
+        member.starts_with(
+            "# Written by atomos: §12, which is not a block in the configuration; and, a member \
+             of a cluster, what the kubelet holds the kernel to and no huge page, which no \
+             control group could bound there (decision 0148, M5.180).\n"
+        ),
+        "{member}"
+    );
+    assert!(member.contains("\nvm.overcommit_memory = 1\n"), "{member}");
+    let alone = written(&[]);
+    assert!(
+        alone.starts_with("# Written by atomos: §12, which is not a block in the configuration.\n"),
+        "{alone}"
+    );
+    assert!(!alone.contains("0148"), "{alone}");
 }

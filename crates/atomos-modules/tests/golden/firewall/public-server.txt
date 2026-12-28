@@ -207,17 +207,15 @@ table inet atomos {
 == /etc/sysctl.d/80-atomos-connections.conf  file, 0644, 0:0
 # Written by atomos: the connection table's size, which every client's ceiling is a share of, and how the SYN proxy has it track (measurements 0051 and 0097).
 # Changes here are replaced on the next build; change the configuration instead.
-net.netfilter.nf_conntrack_tcp_loose = 0
-net.ipv4.tcp_timestamps = 1
-net.ipv4.tcp_rmem = 4096 131072 6291456
 net.core.rmem_max = 212992
+net.ipv4.tcp_rmem = 4096 131072 6291456
+net.ipv4.tcp_timestamps = 1
+net.netfilter.nf_conntrack_tcp_loose = 0
 == /etc/sysctl.d/81-atomos-connection-table.conf  file, 0644, 0:0
-# Written by atomos: the connection table's least size, which this machine sizes again for its memory.
+# Written by atomos: the connection table's least size, which atomos-connection-table writes again at every start for the table this machine's memory holds (measurement 0097).
 # Changes here are replaced on the next build; change the configuration instead.
-# The connection table's least size, which atomos-connection-table writes
-# again at every start for the table it sizes (measurement 0097).
-net.netfilter.nf_conntrack_max = 131072
 net.netfilter.nf_conntrack_buckets = 131072
+net.netfilter.nf_conntrack_max = 131072
 == /etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager.service.
 # Changes here are replaced on the next build; change the configuration instead.

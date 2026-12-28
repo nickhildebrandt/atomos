@@ -1223,3 +1223,88 @@ proptest::proptest! {
         proptest::prop_assert_eq!(below(&grafted), below(&tree));
     }
 }
+
+/// Verifies: REQ-RESOURCE-51. Technique: partition, every body of a patch.
+/// Oracle: specification (`atomos_composition::realise`: a patch is what a
+/// realisation adds to the tree, each entry at its path with its mode and
+/// owner; a link carries no mode or owner of its own).
+#[test]
+fn a_realisation_s_patch_is_laid_entry_by_entry() {
+    use atomos_composition::realise::{Body, Entry as Laid, Patch};
+    use atomos_composition::resource::Mode;
+    use atomos_composition::{NormalPath, TreePath};
+
+    let normal = |text: &str| NormalPath::read(text).expect("a path");
+    let mode = |bits| Mode::new(bits).expect("a mode");
+    let patch = Patch::new()
+        .with(
+            normal("/etc/thing.conf"),
+            Laid {
+                body: Body::File(b"a = 1\n".to_vec()),
+                mode: mode(0o640),
+                uid: 0,
+                gid: 42,
+            },
+        )
+        .and_then(|patch| {
+            patch.with(
+                normal("/var/lib/thing"),
+                Laid {
+                    body: Body::Directory,
+                    mode: mode(0o750),
+                    uid: 7,
+                    gid: 7,
+                },
+            )
+        })
+        .and_then(|patch| {
+            patch.with(
+                normal("/etc/thing.link"),
+                Laid {
+                    body: Body::Link(TreePath::read("/etc/thing.conf").expect("a target")),
+                    mode: mode(0o777),
+                    uid: 0,
+                    gid: 0,
+                },
+            )
+        })
+        .expect("one entry a path");
+    let mut rootfs = Rootfs::new();
+    rootfs.lay(&patch).expect("laid");
+    assert_eq!(
+        (
+            &at(&rootfs, "/etc/thing.conf").content,
+            at(&rootfs, "/etc/thing.conf").mode,
+            at(&rootfs, "/etc/thing.conf").owner
+        ),
+        (
+            &Content::File(b"a = 1\n".to_vec()),
+            0o640,
+            Owner::user(0, 42)
+        )
+    );
+    assert_eq!(
+        (
+            &at(&rootfs, "/var/lib/thing").content,
+            at(&rootfs, "/var/lib/thing").mode,
+            at(&rootfs, "/var/lib/thing").owner
+        ),
+        (&Content::Directory, 0o750, Owner::user(7, 7))
+    );
+    assert_eq!(
+        at(&rootfs, "/etc/thing.link").content,
+        Content::Symlink("/etc/thing.conf".to_owned())
+    );
+    // Idempotent: the same patch laid again leaves the same tree.
+    let once = rootfs.entries().clone();
+    rootfs.lay(&patch).expect("laid again");
+    assert_eq!(rootfs.entries(), &once);
+    // A path the tree refuses is named.
+    let mut blocked = Rootfs::new();
+    blocked
+        .write("/etc", b"no directory", 0o644)
+        .expect("a file");
+    let error = blocked.lay(&patch).expect_err("refused");
+    let said = atomos_error::said(&error);
+    assert!(said.contains("/etc/thing"), "{said}");
+}
