@@ -22,9 +22,11 @@
 //! object is [`emitted`] as libadwaita emits it; what it says to its
 //! [`journal`] is kept,
 //! and waited for by the entry a test names; a person's keys reach a text
-//! entry as [`typing`] presses them. A component of the shell, started as
-//! its unit starts it, is served by a test [`world`]: a compositor of the
-//! server library alone, listening under a name in the test's directory.
+//! entry as [`typing`] presses them, and GTK's file [`chooser`] is answered
+//! as a person answers it, once it shows its folder. A component of the
+//! shell, started as its unit starts it, is served by a test [`world`]: a
+//! compositor of the server library alone, listening under a name in the
+//! test's directory.
 //!
 //! An app is held to the rulebook's interaction patterns (§23) by checks
 //! that each say what breaks a rule, one sentence each, so that a test
@@ -54,6 +56,7 @@
 
 pub mod accessibility;
 pub mod activation;
+pub mod chooser;
 pub mod colour;
 pub mod compiled;
 pub mod conformance;
