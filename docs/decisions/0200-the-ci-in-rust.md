@@ -1457,3 +1457,16 @@ of its lines: the leaf the bench writes its projects with now links that
 reader, itself a leaf on the place type alone, and `serde` and
 `thiserror` with it, so that the driver still builds while the product
 does not.
+
+## Noted 2026-12-28: the image programs' build removed
+
+The pin's reader, `atomos-toolchain-file`, is linked by the driver and
+by the engine's reader of Rust's release manifests
+(`atomos_engine::programs::toolchain`, which the CI's toolchain snapshot
+believes a release by) -- no longer by "the image programs' build" this
+record names: `atomos_engine::programs::build` was removed on 2026-12-26
+(decision 0045's builder; its successor the base line's Cargo recipe,
+roadmap M2.2; the block onerelease, roadmap M2.36). Cargo's
+configuration, which the amendments above name the image programs' build
+reading in `atomos-cargo`, is read there by the `deps` stage and the
+repository's rule of the processor alone. The rest of this record stands.
