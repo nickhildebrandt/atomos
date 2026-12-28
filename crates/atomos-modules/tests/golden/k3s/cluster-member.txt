@@ -120,6 +120,9 @@ profile "atomos-pod-tasks" {
   /var/log/containers r,
   /var/log/containers/ r,
   /var/log/containers/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -130,7 +133,6 @@ profile "atomos-pod-tasks" {
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=AF_UNIX
-  network unix dgram,
   network unix seqpacket,
   unix,
   dbus,
@@ -571,14 +573,16 @@ Wants=atomos-apparmor-profiles.service
 After=atomos-apparmor-profiles.service
 
 [Service]
-Type=exec
+Type=notify
 Slice=base-agent.slice
 OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-node cluster-tasks /sys/fs/cgroup/workload.slice/k3s.service/kubepods /var/log/containers
 Restart=on-failure
+RestartMode=debug
 RestartSec=5s
 RestartSteps=4
 RestartMaxDelaySec=1min
+WatchdogSec=2min
 DynamicUser=yes
 ReadOnlyPaths=-/sys/fs/cgroup/workload.slice/k3s.service/kubepods -/var/log/containers
 
@@ -646,6 +650,7 @@ ExecStartPost=/usr/lib/atomos/atomos-node cluster-founded
 ExecStartPost=/usr/lib/atomos/atomos-node cluster-pods 10.42.0.0/16 120
 ExecStartPost=/usr/sbin/nft -f /run/atomos-k3s-pods/own.nft
 Restart=on-failure
+RestartMode=debug
 RestartSec=5s
 RestartSteps=4
 RestartMaxDelaySec=1min

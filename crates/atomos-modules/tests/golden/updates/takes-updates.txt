@@ -1770,6 +1770,7 @@ OOMScoreAdjust=-999
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-update restart
 Restart=on-failure
+RestartMode=debug
 RestartSec=1min
 RestartSteps=4
 RestartMaxDelaySec=16min

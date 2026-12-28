@@ -15,15 +15,16 @@
 use std::fs::File;
 use std::io::{Read as _, Write as _};
 use std::os::fd::AsFd as _;
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use atomos_clipboard_history::holder::{Error, Holder, WRITES};
 use atomos_clipboard_history::keeping::KEPT_BYTES;
 use atomos_clipboard_history::program::{Refused, served};
+use atomos_journal::notify::Systemd;
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
@@ -295,7 +296,7 @@ fn holding(socket: UnixStream) -> (Receiver<usize>, JoinHandle<()>) {
     let thread = std::thread::spawn(move || {
         let connection = Connection::from_socket(socket).expect("the holder's connection");
         let mut holder = Holder::new(connection).expect("the holder");
-        while holder.turn().is_ok() {
+        while holder.turn(None).is_ok() {
             if told.send(holder.held_bytes()).is_err() {
                 return;
             }
@@ -707,7 +708,7 @@ fn the_program_serves_until_its_seat_goes() {
         let (told, said) = mpsc::channel::<usize>();
         let serving = std::thread::spawn(move || {
             let _told = told;
-            let Err(refused) = served(&[], move || Ok(socket));
+            let Err(refused) = served(&[], move || Ok(socket), &mut Systemd::default());
             assert!(
                 matches!(refused, Refused::Holder(Error::Finished)),
                 "{refused:?}"
@@ -717,6 +718,64 @@ fn the_program_serves_until_its_seat_goes() {
     });
     // Asked for the copy: the holder's device is made, of the seat.
     let _source = copying.copying_written();
+    copying.compositor.ask(Command::SeatGone);
+    gone(&copying.said, copying.holder);
+    drop(copying.compositor);
+}
+
+/// Requirement: D-20261224-1434-20 item 1 and REQ-OBSERVE-392 -- the
+/// holder, watched as every service of atomos's own that runs until it is
+/// stopped, tells systemd it is alive while it works, rests once a whole
+/// beat brought nothing to copy or paste, and is watched again as a copy
+/// is asked. Technique: the program's own `served` on a granted
+/// connection, systemd's notification socket bound by the test, a
+/// watchdog of two milliseconds; its rest heard, then a copy asked, then
+/// its seat taken away. Oracle: `sd_notify(3)`, a datagram `WATCHDOG=1`
+/// on the socket, and systemd 257's `WATCHDOG_USEC=`
+/// (`atomos_journal::notify::Watch`). Breaker: a turn that waits with no
+/// bound tells nothing while nothing happens.
+#[test]
+fn the_holder_rests_while_nothing_is_copied_and_is_watched_again_by_a_copy() {
+    let place = atomos_testkit::shallow::directory("clipboard").expect("a directory");
+    let notify = place.path().join("notify");
+    let heard = UnixDatagram::bind(&notify).expect("systemd's socket");
+    let mut copying = Copying::holding_by(COPIED, |socket| {
+        let (told, said) = mpsc::channel::<usize>();
+        let serving = std::thread::spawn(move || {
+            let _told = told;
+            let mut systemd = Systemd {
+                socket: Some(notify.display().to_string()),
+                watchdog: Some(Duration::from_millis(2)),
+            };
+            let Err(refused) = served(&[], move || Ok(socket), &mut systemd);
+            assert!(
+                matches!(refused, Refused::Holder(Error::Finished)),
+                "{refused:?}"
+            );
+        });
+        (said, serving)
+    });
+    let mut said = [0_u8; 64];
+    let mut next = || {
+        assert!(
+            atomos_testkit::peers::readable(&heard, Timeout::Answer),
+            "nothing told"
+        );
+        let length = heard.recv(&mut said).expect("a word read");
+        String::from_utf8_lossy(&said[..length]).into_owned()
+    };
+    // Alive while it starts, then at rest.
+    loop {
+        match next().as_str() {
+            "WATCHDOG=1" => {}
+            "WATCHDOG_USEC=0" => break,
+            other => panic!("told {other} before its rest"),
+        }
+    }
+    // Asked for the copy: the holder's device is made, of the seat, and
+    // the holder is watched again.
+    let _source = copying.copying_written();
+    assert_eq!(next(), "WATCHDOG_USEC=2000");
     copying.compositor.ask(Command::SeatGone);
     gone(&copying.said, copying.holder);
     drop(copying.compositor);

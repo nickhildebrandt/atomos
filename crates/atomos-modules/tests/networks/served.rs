@@ -236,6 +236,8 @@ fn the_resolver_s_front_runs_under_its_own_profile_enforced_where_it_is_served()
         [
             "  /dev/null rw,",
             "  /dev/full rw,",
+            // Its word to systemd that it is ready and alive (sd_notify).
+            "  /run/systemd/notify w,",
             "  owner /tmp/** rwkl,",
             "  owner /var/tmp/** rwkl,",
             "  owner /dev/shm/** rwkl,",

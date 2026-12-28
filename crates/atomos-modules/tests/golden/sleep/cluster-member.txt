@@ -98,6 +98,7 @@ StandardOutput=journal
 StandardError=journal
 ExecStart=/usr/lib/atomos/atomos-power
 Restart=on-failure
+RestartMode=debug
 WatchdogSec=120s
 WatchdogSignal=SIGKILL
 TimeoutStopSec=5s

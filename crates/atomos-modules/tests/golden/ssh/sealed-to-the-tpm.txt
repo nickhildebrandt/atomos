@@ -358,6 +358,7 @@ Restart=always
 RestartSec=1s
 RestartSteps=5
 RestartMaxDelaySec=30s
+RestartMode=debug
 SuccessExitStatus=2
 DynamicUser=yes
 Environment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket

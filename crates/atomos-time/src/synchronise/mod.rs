@@ -52,6 +52,7 @@ use atomos_journal::message::time::{
     TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN, TIME_SOCKETS_UNPOLLED,
     TIME_SYNCHRONISATION_STARTED,
 };
+use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
 use atomos_ntp::algorithm::{ClockAction, ObservableSourceTimedata};
@@ -1475,12 +1476,13 @@ fn configured(
 /// again as `routes` announces
 /// a route made -- on the machine the kernel's announcements
 /// ([`routes::announcements`]) --, the hypervisor's clock read through
-/// `hypervisor` where the configuration says there is one.
+/// `hypervisor` where the configuration says there is one; `supervisor`
+/// told at every round that it is alive.
 pub fn synchronise(
     context: &Context,
     (client, renewal, stop, routes): Given,
     hypervisor: &mut dyn Reads,
-    journal: &mut dyn Journal,
+    (journal, supervisor): (&mut dyn Journal, &mut dyn Supervisor),
 ) -> ExitCode {
     let Some((configuration, asked_over_tls)) = configured(context, journal) else {
         return ExitCode::FAILURE;
@@ -1574,7 +1576,7 @@ pub fn synchronise(
         hypervisor,
         &mut saver,
         &mut atomos_time_record::waiting::synchronisation,
-        journal,
+        (journal, supervisor),
     );
     ExitCode::SUCCESS
 }

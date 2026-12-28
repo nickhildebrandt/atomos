@@ -83,6 +83,9 @@ pub(super) fn drawing_unit() -> Service {
         DRAWING_FILE.to_owned(),
     ];
     program.kind = Kind::Holding;
+    // Told it is alive as it holds, by the wait for the compositor's open,
+    // which waits no longer.
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     // Its wait for a card, ten seconds at most, and a renderer made, bounded
     // until it is ready: a renderer that never comes fails it, and the
     // session's start with it, rather than leave the session waiting. Its

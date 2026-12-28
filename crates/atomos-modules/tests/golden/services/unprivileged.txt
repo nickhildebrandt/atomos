@@ -104,6 +104,7 @@ CPUWeight=100
 OOMScoreAdjust=500
 ExecStart=/usr/bin/socat TCP-LISTEN:7000,fork EXEC:/usr/bin/cat
 Restart=on-failure
+RestartMode=debug
 User=echo
 Group=echo
 StateDirectory=echo
