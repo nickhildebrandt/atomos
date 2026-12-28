@@ -1303,11 +1303,12 @@ fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<
             continue;
         }
         tracing::debug!("/{path}: {why}, taken away");
-        // In or above systemd's directories, which no module's removal
-        // reaches, what dpkg would have left out goes as dpkg leaves it out:
-        // the package manager's work, not a module's decision.
+        // In or above systemd's directories or the kernel's, which no
+        // module's removal reaches, what dpkg would have left out goes as
+        // dpkg leaves it out: the package manager's work, not a module's
+        // decision.
         match image.remove(&format!("/{path}")) {
-            Err(atomos_modulekit::rootfs::Error::UnitDirectory { .. }) => image
+            Err(atomos_modulekit::rootfs::Error::Reserved { .. }) => image
                 .undergo(std::slice::from_ref(path), Vec::new())
                 .map(|()| 0),
             removed => removed,

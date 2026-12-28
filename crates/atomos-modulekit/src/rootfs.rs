@@ -60,7 +60,7 @@
 //!   missing is not: its key is where a write would make it, as `open(2)`'s
 //!   `O_CREAT` makes it -- through a link that names nothing yet, too.
 //!
-//! ## systemd's directories are the unit builder's
+//! ## systemd's directories are the unit builder's, the kernel's its realisers'
 //!
 //! A file or a link in a directory systemd reads units, presets or
 //! programs to run at shutdown or sleep from, or runs generators from
@@ -68,8 +68,8 @@
 //! systemd starts, so it is the unit builder's typed record rendered with
 //! the baseline (§12), a package's, or not in the image at all. Every
 //! writer a module calls refuses such a path, and one above it
-//! ([`Rootfs::admits`], [`Error::UnitDirectory`]), and [`Rootfs::remove`]
-//! refuses to take one away; the unit builder's doors,
+//! ([`Rootfs::admits`], [`Error::Reserved`] of [`Reserved::Units`]), and
+//! [`Rootfs::remove`] refuses to take one away; the unit builder's doors,
 //! [`Rootfs::place_unit`] and its kin, take a [`UnitGrant`] the builder
 //! alone holds, and note what it placed in the tree's record of units
 //! ([`Rootfs::placed_units`]), which anything else that changes the path
@@ -83,9 +83,23 @@
 //! [`Rootfs::seeded`]), ask nothing of what they put in, so no module writes
 //! through them: Clippy refuses each but in the files `ci/owners.tsv` grants
 //! it.
+//!
+//! The directories the kernel is set by at boot -- `sysctl.d`,
+//! `modules-load.d` and `modprobe.d` wherever their readers search them, and
+//! the files a package links into them ([`KernelDirectory::decides`]) -- are
+//! held alike ([`Reserved::Kernel`]): what is there is a module instance's
+//! kernel parameters and modules' settings, each a declared resource made
+//! into its file by the kernel's realisers (`atomos_composition`), and laid
+//! by one door, [`Rootfs::lay_kernel`], which takes a [`KernelGrant`] the
+//! system file module's one way in holds. A file a writer brings past it --
+//! text a module wrote, a link that would move a directory -- is refused by
+//! the tree, whoever wrote it.
 
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
+
+use atomos_composition::realise::{Body, Patch};
+use atomos_objects::KernelDirectory;
 
 use crate::packages::{Built, Implied};
 
@@ -302,6 +316,93 @@ impl UnitGrant {
     }
 }
 
+/// The grant to lay files in the directories the kernel is set by at boot
+/// ([`Reserved::Kernel`]): what [`Rootfs::lay_kernel`] takes, and what
+/// nothing else in a tree writes there without.
+///
+/// A file there is kernel parameters or modules' settings, each line a
+/// resource a module declared, which the kernel's realisers make into its
+/// instance's file (`atomos_composition`, decision 0275); text another
+/// writer brought would set the kernel to what nothing declared.
+/// [`Self::issue`] is the one way to a grant, and Clippy refuses it
+/// everywhere but the files `ci/owners.tsv` grants it to -- the system file
+/// module's `install_kernel`, which lays what the realisers make -- each
+/// with an `expect` that says why (§7a rule 17).
+#[derive(Debug, Clone, Copy)]
+pub struct KernelGrant(());
+
+impl KernelGrant {
+    /// A grant: the system file module's (`ci/owners.tsv`).
+    #[must_use]
+    pub const fn issue() -> Self {
+        Self(())
+    }
+}
+
+/// A class of the tree's places one writer alone puts a file or a link at,
+/// in or above its directories: what [`Error::Reserved`] names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reserved {
+    /// systemd's directories
+    /// ([`atomos_config::schema::in_systemd_s_directories`]), and a
+    /// directory above one: the unit builder's ([`Rootfs::place_unit`],
+    /// [`UnitGrant`]).
+    Units,
+    /// The directories the kernel is set by at boot, the files a package
+    /// links into them, and a directory above one
+    /// ([`KernelDirectory::decides`]): the kernel's realisers', laid by the
+    /// system file module ([`Rootfs::lay_kernel`], [`KernelGrant`]).
+    Kernel,
+}
+
+impl Reserved {
+    /// The class `path` -- absolute, or as an image keys it -- is in or
+    /// above: systemd's first, whose directories are above none of the
+    /// kernel's.
+    #[must_use]
+    pub fn of(path: &str) -> Option<Self> {
+        if atomos_config::schema::in_systemd_s_directories(path)
+            || atomos_config::schema::leads_into_systemd_s_directories(path)
+        {
+            Some(Self::Units)
+        } else if KernelDirectory::decides(path) {
+            Some(Self::Kernel)
+        } else {
+            None
+        }
+    }
+
+    /// Its directories, as a refusal says them.
+    #[must_use]
+    pub const fn directories(self) -> &'static str {
+        match self {
+            Self::Units => {
+                "a directory systemd reads units or presets from, or runs generators or \
+                 programs from"
+            }
+            Self::Kernel => {
+                "a directory the kernel is set by at boot (sysctl.d, modules-load.d, \
+                 modprobe.d), or a file a package links into one"
+            }
+        }
+    }
+
+    /// Its one writer, and what it does that no other writer does.
+    #[must_use]
+    pub const fn writer(self) -> &'static str {
+        match self {
+            Self::Units => {
+                "the unit builder alone: it renders each unit with the baseline (§12) and notes \
+                 it in the image's record of units"
+            }
+            Self::Kernel => {
+                "the kernel's realisers alone: each line a resource a module declared, made \
+                 into its instance's file and laid by systemfile::install_kernel"
+            }
+        }
+    }
+}
+
 /// One tree among all the trees this process holds.
 #[derive(Debug)]
 struct Tree(u64);
@@ -390,17 +491,20 @@ pub enum Error {
         what: &'static str,
     },
 
-    /// A unit, a drop-in or a link in one of systemd's directories, or a link
-    /// or a file above one, written or taken away other than by the unit
-    /// builder.
+    /// A file or a link in or above a class of directories one writer
+    /// alone writes ([`Reserved`]) -- a unit, a drop-in or a link in one of
+    /// systemd's directories, a file in one the kernel is set by --
+    /// written or taken away other than by that writer.
     #[error(
-        "rootfs: {path:?} lies in or above a directory systemd reads units or presets from, or \
-         runs generators or programs from, which is written by the unit builder alone: it \
-         renders each unit with the baseline (§12) and notes it in the image's record of units"
+        "rootfs: {path:?} lies in or above {}, which is written by {}",
+        class.directories(),
+        class.writer()
     )]
-    UnitDirectory {
+    Reserved {
         /// The path as the module gave it.
         path: String,
+        /// The class of directories it is in or above.
+        class: Reserved,
     },
 
     /// A hard link to something that is not a file in the image.
@@ -1043,8 +1147,8 @@ impl Rootfs {
     /// # Errors
     ///
     /// As [`Self::remove`]; [`Error::Unusable`] for a path outside
-    /// systemd's directories, and [`Error::UnitDirectory`] where it would
-    /// take a file the builder did not place.
+    /// systemd's directories, and [`Error::Reserved`] where it would take
+    /// a file the builder did not place.
     pub fn remove_unit(&mut self, path: &str, _: UnitGrant) -> Result<usize, Error> {
         if !atomos_config::schema::in_systemd_s_directories(path) {
             return Err(Error::Unusable {
@@ -1058,8 +1162,9 @@ impl Rootfs {
             matches!(entry.content, Content::File(_) | Content::HardLink(_))
                 && !self.placed.contains_key(at)
         }) {
-            return Err(Error::UnitDirectory {
+            return Err(Error::Reserved {
                 path: path.to_owned(),
+                class: Reserved::Units,
             });
         }
         self.remove_entries(path)
@@ -1081,11 +1186,13 @@ impl Rootfs {
         Ok(())
     }
 
-    /// Whether a writer of this tree's other than the unit builder may put
-    /// `content` at `path`: not where it is in one of systemd's directories,
-    /// or above one, and `content` is no directory. What is there is the
-    /// unit builder's to write ([`Self::place_unit`]), and a link above one
-    /// -- `/usr/local/lib/systemd` to a directory of the module's -- would
+    /// Whether a writer of this tree's other than a class's one writer
+    /// ([`Reserved`]) may put `content` at `path`: not where it is in one of
+    /// systemd's directories or one the kernel is set by, or above one, and
+    /// `content` is no directory. What is there is the unit builder's to
+    /// write ([`Self::place_unit`]) or the kernel's realisers'
+    /// ([`Self::lay_kernel`]), and a link above one --
+    /// `/usr/local/lib/systemd` to a directory of the module's -- would
     /// decide where what systemd reads there is. A directory is no unit, and
     /// the one a unit's drop-in or a target's links go in is made as a write
     /// below it makes any directory -- but not over what is there, a unit or
@@ -1095,18 +1202,19 @@ impl Rootfs {
     ///
     /// # Errors
     ///
-    /// [`Error::UnitDirectory`] where it may not.
+    /// [`Error::Reserved`] where it may not, naming the class.
     pub fn admits(&self, path: &str, content: &Content) -> Result<(), Error> {
-        if self.payload || !a_unit_s_place(path) {
+        let Some(class) = Reserved::of(path).filter(|_| !self.payload) else {
             return Ok(());
-        }
+        };
         let over_an_entry = key_of(path)
             .ok()
             .and_then(|key| self.entries.get(&key))
             .is_some_and(|there| !matches!(there.content, Content::Directory));
         if !matches!(content, Content::Directory) || over_an_entry {
-            return Err(Error::UnitDirectory {
+            return Err(Error::Reserved {
                 path: path.to_owned(),
+                class,
             });
         }
         Ok(())
@@ -1205,9 +1313,10 @@ impl Rootfs {
     /// As [`Self::write`]. A directory already at the path is refused rather
     /// than replaced: a module that turns a directory into a file has almost
     /// certainly misunderstood what is there.
-    /// A file, a link or a hard link in one of systemd's directories is
-    /// refused ([`Error::UnitDirectory`]): what is there is the unit
-    /// builder's to place ([`Self::place_unit`]).
+    /// A file, a link or a hard link in one of systemd's directories or the
+    /// kernel's is refused ([`Error::Reserved`]): what is there is the unit
+    /// builder's to place ([`Self::place_unit`]) or the kernel's realisers'
+    /// ([`Self::lay_kernel`]).
     pub fn put(&mut self, path: &str, entry: Entry) -> Result<(), Error> {
         self.admits(path, &entry.content)?;
         self.put_entry(path, entry).map(drop)
@@ -1494,8 +1603,8 @@ impl Rootfs {
     /// # Errors
     ///
     /// As [`Self::write`]: a link in one of systemd's directories enables,
-    /// masks or names a unit, or runs a generator, and is refused
-    /// ([`Error::UnitDirectory`]).
+    /// masks or names a unit, or runs a generator, and one in the kernel's
+    /// sets it; both are refused ([`Error::Reserved`]).
     pub fn link(&mut self, path: &str, target: &str) -> Result<(), Error> {
         let entry = Entry::symlink(target);
         self.admits(path, &entry.content)?;
@@ -1528,6 +1637,77 @@ impl Rootfs {
         self.wrote(&key);
         self.entries.insert(key.clone(), entry);
         Ok(key)
+    }
+
+    /// Lay a realisation's patch (`atomos_composition::realise`): each of
+    /// its entries at its path, in the paths' order -- a file with its
+    /// bytes, a directory, each with its mode and owner, and a symbolic
+    /// link with its target, as [`Self::put`], [`Self::directory`] and
+    /// [`Self::link`] lay them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::write`], naming the first path that could not be laid;
+    /// what was laid before it stays.
+    pub fn lay(&mut self, patch: &Patch) -> Result<(), Error> {
+        for (path, entry) in patch.entries() {
+            let owner = Owner::user(entry.uid, entry.gid);
+            let mode = u32::from(entry.mode.bits());
+            match &entry.body {
+                Body::File(bytes) => {
+                    self.put(
+                        path.text(),
+                        Entry::file(bytes.clone(), mode).owned_by(owner),
+                    )?;
+                }
+                Body::Directory => self.directory(path.text(), mode, owner)?,
+                Body::Link(target) => self.link(path.text(), target.text())?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Lay what the kernel's realisers made of a module instance's
+    /// parameters or modules' settings (`atomos_composition`'s
+    /// `realiser_sysctl`, `realiser_kmod`): each file of `patch` at its path
+    /// with its mode and owner, as [`Self::put`] puts one -- the one way
+    /// anything is written in the directories the kernel is set by
+    /// ([`Reserved::Kernel`]), and the system file module's alone
+    /// ([`KernelGrant`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] for an entry outside those directories, or one
+    /// that is no file -- a grant to lay the kernel's files lays nothing
+    /// else -- naming it before anything is laid; otherwise as
+    /// [`Self::put`], naming the first path that could not be laid.
+    pub fn lay_kernel(&mut self, patch: &Patch, _: KernelGrant) -> Result<(), Error> {
+        if let Some((path, why)) = patch.entries().iter().find_map(|(path, entry)| {
+            let why = if Reserved::of(path.text()) != Some(Reserved::Kernel) {
+                "a path outside the directories the kernel is set by: the grant to lay the \
+                 kernel's files lays nothing else"
+            } else if !matches!(entry.body, Body::File(_)) {
+                "no file, which is all the kernel's realisers make"
+            } else {
+                return None;
+            };
+            Some((path, why))
+        }) {
+            return Err(Error::Unusable {
+                path: path.text().to_owned(),
+                why,
+            });
+        }
+        for (path, entry) in patch.entries() {
+            if let Body::File(bytes) = &entry.body {
+                self.put_entry(
+                    path.text(),
+                    Entry::file(bytes.clone(), u32::from(entry.mode.bits()))
+                        .owned_by(Owner::user(entry.uid, entry.gid)),
+                )?;
+            }
+        }
+        Ok(())
     }
 
     /// Read a file the image already has.
@@ -1615,23 +1795,26 @@ impl Rootfs {
     ///
     /// # Errors
     ///
-    /// As [`Self::write`]; and [`Error::UnitDirectory`] where it would take
+    /// As [`Self::write`]; and [`Error::Reserved`] where it would take
     /// away a file or a link in or above one of systemd's directories --
     /// what the unit builder placed ([`Self::placed_units`]), a drop-in
     /// that holds a package's unit to the baseline, or a package's own: a
     /// mask a package ships (`sudo.service` to `/dev/null`) taken away
     /// starts what it held back, and a package's drop-in taken away loosens
     /// its unit. What the builder placed is its own to take back
-    /// ([`Self::remove_unit`]); a package's is the package manager's.
+    /// ([`Self::remove_unit`]); a package's is the package manager's. And
+    /// so in or above a directory the kernel is set by: a package's file of
+    /// `sysctl.d` taken away undoes what it set.
     pub fn remove(&mut self, path: &str) -> Result<usize, Error> {
         let key = self.reachable(path)?;
-        if !self.payload
-            && self.doomed(&key).any(|(at, entry)| {
-                !matches!(entry.content, Content::Directory) && a_unit_s_place(at)
-            })
-        {
-            return Err(Error::UnitDirectory {
+        let reserved = self
+            .doomed(&key)
+            .filter(|(_, entry)| !matches!(entry.content, Content::Directory))
+            .find_map(|(at, _)| Reserved::of(at));
+        if let Some(class) = reserved.filter(|_| !self.payload) {
+            return Err(Error::Reserved {
                 path: path.to_owned(),
+                class,
             });
         }
         self.remove_entries(path)
@@ -1717,14 +1900,6 @@ impl Rootfs {
             }
         }
     }
-}
-
-/// Whether a file or a link at `path` is in one of systemd's directories or
-/// above one, where only the unit builder writes and only the package
-/// manager lays a package's ([`Rootfs::admits`]).
-fn a_unit_s_place(path: &str) -> bool {
-    atomos_config::schema::in_systemd_s_directories(path)
-        || atomos_config::schema::leads_into_systemd_s_directories(path)
 }
 
 /// The map key for a path a module wrote: absolute in, no leading slash out.
