@@ -105,15 +105,17 @@ fn the_shell_in_german() {
     let shown = texts(&menu);
     assert!(shown.contains(&"Nicht st\u{f6}ren".to_owned()));
     // The session's acts in gnome-shell's German, the ellipsis gnome-shell
-    // wrote ("Neustart \u{2026}") dropped with the English one.
-    for (label, german) in [
-        (messages::SUSPEND, "Bereitschaft"),
-        (messages::RESTART, "Neustart"),
-        (messages::POWER_OFF, "Ausschalten"),
-        (messages::LOG_OUT, "Abmelden"),
+    // wrote ("Neustart \u{2026}") dropped with the English one; each with
+    // its access key where its message has one (R9.5), the menu showing it
+    // without.
+    for (label, german, shown_as) in [
+        (messages::SUSPEND, "Bereit_schaft", "Bereitschaft"),
+        (messages::RESTART, "Neusta_rt", "Neustart"),
+        (messages::POWER_OFF, "_Ausschalten", "Ausschalten"),
+        (messages::LOG_OUT, "Abme_lden", "Abmelden"),
     ] {
         assert_eq!(messages::text(&label.message()), german);
-        assert!(shown.contains(&german.to_owned()), "{german} in {shown:?}");
+        assert!(shown.contains(&shown_as.to_owned()), "{shown_as} in {shown:?}");
     }
     // The menu's one name, in gnome-shell's German.
     assert_eq!(messages::text(&messages::SYSTEM), "System");
