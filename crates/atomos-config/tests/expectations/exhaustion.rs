@@ -482,6 +482,86 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
     );
 }
 
+/// Verifies: REQ-TEST-876. Technique: partition. Oracle: systemd.exec(5)'s
+/// `LimitNOFILE=`, the hard limit `systemctl show` says, and
+/// systemd-system.conf(5)'s `DefaultLimitNOFILE=`.
+#[test]
+fn an_attacker_of_the_files_whose_limit_is_not_a_service_s_fails_before_it_is_released() {
+    // The flagship's breaking run of 2026-12-26: the breaker of
+    // exhaustion:file_descriptors lifts the attacker's limit, and the claim
+    // said so 21.3 s on, once the attacker had opened past what a service
+    // may; read after the release, 8.4 s on 2026-12-28. The unit's limit is
+    // read as soon as it started and before it is released (the
+    // coordinator's ruling of 2026-12-26 holds it to a service's), and a
+    // limit other than the one systemd gives every service fails the claim
+    // then, nothing released. Partitions: the default; lifted to infinity;
+    // lifted to the kernel's `nr_open`. The prelude's own `attack` and the
+    // claim's own `admitted`, with `systemd-run` and `systemctl` stood in by
+    // programs that record the start and say the unit's slice and limit.
+    let script = attack_script("exhaustion:file_descriptors");
+    let attack = between(&script, "attack() {", "gone() {");
+    let admitted = between(&script, "admitted() { limit=", "attack 1 ");
+    for (limit, held, said) in [
+        ("524288", true, "released: go\n"),
+        (
+            "infinity",
+            false,
+            "the attacker may open infinity files, not the 524288 a service may\n",
+        ),
+        (
+            "1048576",
+            false,
+            "the attacker may open 1048576 files, not the 524288 a service may\n",
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        atomos_testkit::executable::write(
+            at.join("systemd-run"),
+            format!("#!/bin/sh\necho \"$3\" >> '{}/started'\n", at.display()),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!(
+                "#!/bin/sh\ncase \"$*\" in\n\
+                 'show -P Slice atomos-attack-1') echo workload.slice ;;\n\
+                 'show -P LimitNOFILE atomos-attack-1') echo {limit} ;;\n\
+                 *) exit 2 ;;\nesac\n"
+            ),
+            0o755,
+        );
+        let attack = attack
+            .replace("/tmp/", "/scratch/")
+            .replace("/dev/shm/", "/scratch/")
+            .replace("/run/", "/scratch/")
+            .replace("/scratch/", &format!("{}/", at.display()));
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "set -u; PATH='{}':\"$PATH\"; PROPERTIES=; fail() {{ echo \"$*\"; exit 1; }}; \
+                     ending() {{ :; }}; most=524288; {attack}{admitted}attack 1 30 ':'; read -r -t 1 \
+                     -u \"$released\" first; echo \"released: $first\"",
+                    at.display()
+                ),
+            ])
+            .output()
+            .expect("bash runs");
+        assert_eq!(
+            (
+                ran.status.success(),
+                String::from_utf8_lossy(&ran.stdout).as_ref()
+            ),
+            (held, said),
+            "{limit}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        let units = std::fs::read_to_string(at.join("started")).expect("the unit started");
+        assert_eq!(units, "--unit=atomos-attack-1\n", "{limit}");
+    }
+}
+
 #[test]
 fn an_attack_is_ended_at_its_bound_by_its_group_whatever_the_claim_does() {
     // QA's effect of 2026-12-26 on build17: exhaustion:fork_bomb's shell
