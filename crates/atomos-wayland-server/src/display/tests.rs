@@ -691,7 +691,9 @@ fn each_request_libwayland_refuses_ends_its_client_with_libwayland_s_code_and_wo
 /// refusal on the registry with `invalid_object` in its words and order,
 /// and its reading, which reserves the new id first (`src/connection.c:
 /// 1001-1021`): an id the client may not take is `invalid_arguments` on the
-/// display, whatever global it names.
+/// display, whatever global it names. One departure: a global hidden from
+/// the client is refused first, as a name no global has
+/// (`a_global_hidden_from_a_client_is_refused_byte_for_byte_as_one_that_does_not_exist`).
 #[test]
 fn each_bind_libwayland_refuses_is_refused_on_the_registry_in_libwayland_s_words() {
     let bind = |name: u32, interface: &str, version: u32, id: u32| {
@@ -762,6 +764,64 @@ fn each_bind_libwayland_refuses_is_refused_on_the_registry_in_libwayland_s_words
         );
         assert!(refused.ended_once_closed(), "{said}");
         assert_eq!(served.seen, Vec::<String>::new(), "{said}");
+    }
+}
+
+/// Verifies: R22.32. Technique: equivalence. Oracle: relation.
+///
+/// A global hidden from a client is answered byte for byte as a name no
+/// global has, over the right and a wrong interface and versions within,
+/// above and at 0. This departs from libwayland 1.23.1's `registry_bind`,
+/// which judges the interface and the version before whether the client may
+/// see the global, and so would name a hidden global's interface and
+/// version to a confined client that probes by a wrong one
+/// (`registry::check_bind`).
+#[test]
+fn a_global_hidden_from_a_client_is_refused_byte_for_byte_as_one_that_does_not_exist() {
+    let asked = [
+        ("test_factory", 1),
+        ("test_factory", 3),
+        ("test_factory", 4),
+        ("test_factory", 0),
+        ("test_thing", 1),
+        ("test_thing", 4),
+        ("test_thing", 0),
+    ];
+    // What a client of `data` is answered, binding name 1 of `display`.
+    let answered = |mut display: Display<Served>,
+                    data: Option<Arc<dyn ClientData>>,
+                    interface: &str,
+                    version: u32| {
+        let mut served = Served::new(Making::Make);
+        let mut peer = match data {
+            Some(data) => Peer::with_data(&display, data),
+            None => Peer::new(&display),
+        };
+        peer.send(1, 1, &[2]);
+        let mut words = vec![1];
+        words.extend(string(interface));
+        words.extend([version, 3]);
+        peer.send(2, 0, &words);
+        display.dispatch_clients(&mut served).expect("dispatched");
+        let events = peer.events();
+        assert!(peer.ended_once_closed(), "{interface} {version}");
+        assert_eq!(served.seen, Vec::<String>::new(), "{interface} {version}");
+        events
+    };
+    for (interface, version) in asked {
+        let hidden = answered(display(), Some(Arc::new(Hidden)), interface, version);
+        let absent = answered(
+            Display::<Served>::new().expect("a display"),
+            None,
+            interface,
+            version,
+        );
+        assert_eq!(hidden, absent, "{interface} {version}");
+        assert_eq!(
+            Peer::error(&hidden),
+            Some((2, INVALID_OBJECT, format!("invalid global {interface} (1)"))),
+            "{interface} {version}"
+        );
     }
 }
 
@@ -1324,6 +1384,8 @@ fn a_global_disabled_is_told_removed_and_bound_until_removed_and_one_hidden_is_n
     handle.disable_global(&second);
     display.flush_clients().expect("flushed");
     assert_eq!(peer.events(), [(2, 1, 2_u32.to_ne_bytes().to_vec())]);
+    // Kept from the hidden client, it is not named to it as it goes either.
+    assert!(hidden.read(&mut nothing).is_err());
     let info = handle.backend_handle().global_info(&second).expect("there");
     assert!(info.disabled);
     // Bound late, by a client that had not read of it: made.
