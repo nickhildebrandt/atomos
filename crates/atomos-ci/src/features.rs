@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask features regenerate` and `check`: what cargo resolves --
+//! `cargo xtask features regenerate`: what cargo resolves --
 //! the features each build root turns on in each crate it builds --
 //! written down where `atomos-epoch` reads it (decision 0159's amendment of
 //! 2026-12-22, CONTRIBUTING.md §13).
@@ -18,12 +18,13 @@
 //! writer and that hash are `atomos-cargo`'s, the leaf the build scripts
 //! read it with (`atomos_cargo::resolved`), so that the two cannot drift.
 //!
-//! `regenerate` writes the file; `check` writes nothing and fails where the
-//! file differs, byte for byte: the `deps` stage's check.
+//! `regenerate` writes the file. It is a derived file (`ci/generated.tsv`),
+//! held to its derivation by `cargo xtask derive --check` and the `deps`
+//! stage's job of the derived files ([`crate::derive`]), which ask
+//! [`generated`] here.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -81,19 +82,6 @@ pub enum Error {
         manifest: PathBuf,
         /// The workspace's directory.
         root: PathBuf,
-    },
-    /// The file is not there, where a check looks for it.
-    #[error("{PATH} is not there; `cargo xtask features regenerate` writes it")]
-    Absent,
-    /// The file is not what cargo resolves.
-    #[error(
-        "{PATH} is not what cargo resolves from this workspace's lock and manifests, byte for \
-         byte; `cargo xtask features regenerate` writes it anew (decision 0159){lines}"
-    )]
-    Differs {
-        /// The first lines only the file holds, each after `- `, then those
-        /// only cargo's resolution does, each after `+ `, a line each.
-        lines: String,
     },
     /// A file the inputs are read from that cannot be read.
     #[error(transparent)]
@@ -243,31 +231,17 @@ fn members(metadata: &Members) -> Result<Vec<PathBuf>, Error> {
     Ok(members)
 }
 
-/// The lines of `one` that `other` does not hold, the first few: what a
-/// check says of a file that differs.
-fn apart(one: &str, other: &str, most: usize) -> Vec<String> {
-    let held: BTreeSet<&str> = other.lines().collect();
-    one.lines()
-        .filter(|line| !held.contains(line))
-        .take(most)
-        .map(str::to_owned)
-        .collect()
-}
-
-/// `cargo xtask features regenerate|check [--workspace <directory>]`, run:
-/// 0 written or as cargo resolves, 1 a file that differs or cargo that
-/// cannot be asked, 3 a usage error. The workspace is the repository's the
+/// `cargo xtask features regenerate [--workspace <directory>]`, run: 0
+/// written or as cargo resolves, 1 cargo that cannot be asked or a file
+/// that cannot be read or written, 3 a usage error. The workspace is the repository's the
 /// driver was started in where none is named.
 pub fn main(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
-    let (write, rest) = match arguments.split_first() {
-        Some((command, rest)) if command == "regenerate" => (true, rest),
-        Some((command, rest)) if command == "check" => (false, rest),
+    let rest = match arguments.split_first() {
+        Some((command, rest)) if command == "regenerate" => rest,
         _ => {
-            output.error(
-                "features takes regenerate or check: features regenerate|check \
-                 [--workspace <directory>]",
-            );
+            output
+                .error("features takes regenerate: features regenerate [--workspace <directory>]");
             return ExitCode::from(crate::task::USAGE);
         }
     };
@@ -290,7 +264,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
     };
     // The cargo that runs the driver, as a person's own cargo would.
     let cargo = Program::new(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")));
-    match run(&root, write, &cargo) {
+    match regenerate(&root, &cargo) {
         Ok(said) => {
             output.note(&said);
             ExitCode::SUCCESS
@@ -302,25 +276,13 @@ pub fn main(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// The file of the workspace at `root` held to what cargo resolves, byte
-/// for byte, as the deps stage holds it ([`crate::deps::features`]): what
-/// is said of it.
-///
-/// # Errors
-///
-/// [`Error`], [`Error::Absent`] and [`Error::Differs`] among it.
-pub fn check(root: &Path, cargo: &Program) -> Result<String, Error> {
-    run(root, false, cargo)
-}
-
-/// The file of the workspace at `root` written, or held to what cargo
+/// The file of the workspace at `root` written where it is not what cargo
 /// resolves: what is said of it.
 ///
 /// # Errors
 ///
-/// [`Error`], [`Error::Absent`] and [`Error::Differs`] among it for a file
-/// a check finds missing or other than cargo resolves.
-fn run(root: &Path, write: bool, cargo: &Program) -> Result<String, Error> {
+/// Cargo could not be asked, or the file not read or written.
+fn regenerate(root: &Path, cargo: &Program) -> Result<String, Error> {
     let fresh = generated(root, cargo)?;
     let path = root.join(PATH);
     let held = match std::fs::read_to_string(&path) {
@@ -337,27 +299,12 @@ fn run(root: &Path, write: bool, cargo: &Program) -> Result<String, Error> {
     if held.as_deref() == Some(fresh.as_str()) {
         return Ok(format!("{PATH} is what cargo resolves, byte for byte"));
     }
-    if write {
-        std::fs::write(&path, &fresh).map_err(|source| Error::File {
-            path: path.clone(),
-            done: "written",
-            source,
-        })?;
-        return Ok(format!("{PATH} written anew"));
-    }
-    let Some(held) = held else {
-        return Err(Error::Absent);
-    };
-    let mut lines = String::new();
-    for (sign, apart) in [
-        ('-', apart(&held, &fresh, 5)),
-        ('+', apart(&fresh, &held, 5)),
-    ] {
-        for line in apart {
-            let _ = write!(lines, "\n{sign} {line}");
-        }
-    }
-    Err(Error::Differs { lines })
+    std::fs::write(&path, &fresh).map_err(|source| Error::File {
+        path: path.clone(),
+        done: "written",
+        source,
+    })?;
+    Ok(format!("{PATH} written anew"))
 }
 
 #[cfg(test)]
@@ -366,7 +313,7 @@ mod tests {
 
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
-    use super::{Error, NONE, Resolved, apart, members, rows, written};
+    use super::{Error, NONE, Resolved, members, rows, written};
     use crate::process::Program;
 
     /// A workspace in a directory of its own, as Cargo is to read it: its
@@ -638,14 +585,6 @@ mod tests {
             let refused = written(&unwritable).expect_err("refused");
             assert!(matches!(refused, Error::Unwritable(_)), "{refused:?}");
         }
-    }
-
-    #[test]
-    fn the_lines_one_text_holds_and_the_other_does_not_are_said_first_few() {
-        // Technique: example-based; oracle: set difference by lines, in the
-        // first text's order, cut at the count asked.
-        assert_eq!(apart("a\nb\nc\n", "b\n", 1), ["a"]);
-        assert_eq!(apart("a\nb\nc\n", "b\n", 5), ["a", "c"]);
     }
 
     proptest! {

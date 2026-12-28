@@ -263,3 +263,18 @@ Both are named by the coordinator (2026-12-22, 14:50).
   named standard, a name another program shares), clippy's
   `disallowed-types` and `disallowed-methods` refusing the raw hash
   outside it, and `ci/digests.tsv` and the legacy block deleted.
+
+## Amended 2026-12-28: the resolved features are derived where a tree is put together
+
+The resolved features are a derived file (decision 0252, amended
+2026-12-28): a merge keeps ours's copy, a fold runs `cargo xtask derive` as
+its last step, and the landing queue is to run it on each candidate
+(01-landqueue, not built yet). The deps stage's check of the file is now
+the job `derived`, held to every derived file, and `cargo xtask features
+check` is gone with it (`derive --check` is the one check); it still fails
+a commit whose file differs, in every tier, with the change and the command
+that writes it, until the landing queue's derive step relaxes it in the
+same commit (the coordinator's ruling of 2026-12-28). What the file is and
+how an epoch reads it are unchanged, and a stale file stays sound as above:
+an epoch takes the hash of the lock and the manifests themselves, and a
+build warning names the command.

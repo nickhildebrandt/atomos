@@ -1460,14 +1460,20 @@ outside the repository.
 
 **One block, step by step.**
 
-1. `git cherry-pick <commit>` onto the stack.
-2. Where it stops on a conflict: each conflicted index, lock or file of
-   counts merged by its tool, `cargo xtask fold rows|locks|numbers <path>...`;
+1. `git cherry-pick <commit>` onto the stack. Git runs the fold's merges
+   itself on every file `.gitattributes` names a driver for (below), so a
+   pick stops only where they leave a conflict.
+2. Where it stops on a conflict: each conflicted index, lock, file of
+   counts or derived file merged by its tool, `cargo xtask fold
+   rows|locks|numbers|derived <path>...`, as `.gitattributes` names it;
    whatever is left resolved by hand and staged. A lock that does not
    merge is made again by Cargo, from the manifests once they are settled.
 3. `cargo xtask fold check --onto <the stack before the pick> <commit>` --
    after every pick, whether Git stopped or not -- and the pick committed
    or amended only once it passes.
+4. Once the last pick is in: `cargo xtask derive`, and what it wrote
+   committed -- a derived file is kept as ours at every pick (below), and
+   every tier fails one that is not as derived.
 
 **The merges are three-way, from whole files.** While a pick stops, Git's
 index holds the three versions of each conflicted path whole -- the base,
@@ -1488,6 +1494,72 @@ file left unstaged and the reason said.
 | `rows` | a table row's first cell, or a `.tsv` line's, where it names one row in every version; any other line by its text | a row deleted on one side and left on the other is deleted, deleted and changed is a conflict, a row the base never had is added after the row it follows; a row both changed is merged cell by cell and a cell sentence by sentence -- item by item where it is a list of names -- never word by word; a table ordered by its keys stays ordered; lines both inserted where the base held nothing are both kept, ours first, each side's run of lines that are no rows whole and a run both inserted alike once |
 | `numbers` | its skeleton, its digits one placeholder, where no version holds that skeleton twice; any other line by its text | a line both changed only in its numbers is `ours + (theirs - base)` for each -- a count both raised alike raised twice -- and is said |
 | `locks` | -- (a package is its name, version and source) | every version of a name kept; a package merged field by field, its dependencies as a set of the packages they name, so a dependency each side added is kept; a version one side moved kept and the base's it left dropped; a name both sides moved apart, and a dependency on a package the merge took out, a conflict; the merged lock is staged only once `cargo metadata --locked` takes it for its workspace |
+
+**Git's own merge drivers.** The merges are the same whoever merges: Git
+runs them as merge drivers (gitattributes(5), "Defining a custom merge
+driver"; decision 0252, amended 2026-12-28) at every merge, cherry-pick
+and rebase in a clone set up for them -- a lane's rebase onto develop and
+a fold on a build machine alike -- so the shared files most blocks change
+stop none of them where the merge resolves them. `.gitattributes` is the one table:
+it names each shared file's driver -- `atomos-rows` for the indices, the
+roadmap, `CONTRIBUTING.md` and the lists of `ci/`, `atomos-numbers` for
+the command reference whose counts each block raises, `atomos-locks` for
+the two Cargo locks, `atomos-derived` for each file `ci/generated.tsv`
+marks `derived:` -- and each driver is the fold's own merge of that kind,
+`timeout --kill-after=30 600 cargo --locked xtask fold <merge> --driver
+%O %A %B %P`: Git waits on a driver without a deadline of its own, so the
+command holds one, about eleven times a cold build of the task on a
+loaded build machine (52 s, 2026-12-28).
+
+Git hands a driver the base, ours and theirs as files and the path, takes
+the result from ours's file, and the verdict from its exit: 0 merged, 1 in
+conflict, the path then left with its three stages for the index form. A
+row or count both sides changed apart is written with Git's markers at
+that place, the rest merged; a lock whose packages do not merge, and a
+version the fold cannot read, are left as Git's own text merge leaves them.
+A driver sees one file, so whether Cargo takes a merged lock is judged
+after the whole merge, by the tree's commit tier, which reads every lock
+`--locked`. The drivers are defined in the repository's own configuration,
+which no clone carries over -- `cargo xtask setup` writes them, `setup
+--check` says what is lacking, and `git config --get-regexp
+'^merge\.atomos-'` shows them -- and Git merges a file whose driver is
+undefined as text, without a word. A clone is set up for the drivers only
+where Cargo builds (the coordinator's ruling of 2026-12-28): vm-gate's
+checkouts and the folds on a build machine are to write the keys
+themselves, which is the coordinator's part and not built here; the
+workstation's clones stay on Git's text merge and the index form. So
+`cargo xtask fold` says in one line where the configuration lacks a
+driver, or defines it as another command, and goes on; it merges a path
+only as the table names it.
+
+A driver is the tree's own task, built by Cargo at its first run in a
+clone and run under Cargo's lock of the build directory. Where it cannot
+run -- no Cargo on the machine, a tree whose task does not build, its
+deadline passed -- Git leaves the path in conflict with its three stages,
+as it does for any driver that fails, but its work-tree file is ours's
+version without markers. The index form (`cargo xtask fold <merge>
+<path>`) merges it from the stages; a `git add` of ours's text instead
+loses what theirs added, and `fold check` after the pick finds each row
+of a table the block added that the result lost, so no row is lost
+silently.
+
+**Derived files.** A file no person reads as a statement, written from the
+tree's own files alone and sound when stale, is derived where a tree is
+put together rather than carried by every lane: its row of
+`ci/generated.tsv` says `derived:` and why, its merge keeps ours's copy,
+and `cargo xtask derive` writes every such file again from the tree in one
+step (`--check` writes nothing and fails where one differs). A fold runs
+it as its last step; the landing queue will run it on each candidate
+before its run (01-landqueue, roadmap M0.538, not built yet). The deps
+stage's job `derived` holds the table and `.gitattributes` to one set, and
+fails a stale copy in every tier, with the change and the command that
+writes it -- until the landing queue's derive step, which relaxes the
+check in the same commit (the coordinator's ruling of 2026-12-28). A test's golden file is a reviewed expectation, and a
+page a change of meaning alters is read by its reviewer: neither is
+derived, and C-GENERATED-1 refuses a `derived:` row of any generator
+`derive` does not run. To start, the one derived file is the resolved
+features (`crates/atomos-epoch/data/resolved-features.tsv`), whose
+forgotten copy reddened 105 stage-2 runs of 94 lanes in a week.
 
 **The check after every pick.** Git applies a pick hunk by hunk, by the
 lines around each. Where the stack moved a line the block deletes -- a

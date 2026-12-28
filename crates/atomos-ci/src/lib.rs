@@ -72,7 +72,10 @@
 //! shares`).
 //!
 //! Beside the pipeline, the driver writes down what cargo resolves for the
-//! cache epochs, which no build script may ask cargo for ([`features`]).
+//! cache epochs, which no build script may ask cargo for ([`features`]),
+//! and derives every such file where a tree is put together ([`mod@derive`]);
+//! and its fold's merges are Git's own merge drivers, which Git runs at
+//! every merge, cherry-pick and rebase ([`fold`], decision 0252).
 //!
 //! Beside the pipeline, the program watches the upstreams the code follows
 //! and the crates its locks pin for newer releases, each a dated work item
@@ -114,6 +117,7 @@ pub mod coverage;
 pub mod cryptography;
 pub mod deadline;
 pub mod deps;
+pub mod derive;
 pub mod features;
 pub mod flakes;
 pub mod fold;

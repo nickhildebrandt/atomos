@@ -27,6 +27,13 @@
 //!   a script both wrote, each at a place of its own. Rust is left to the
 //!   compiler, which refuses an item defined twice; a statement written
 //!   twice in two functions is no fault.
+//! - **No row the block added is lost.** A row of a file `.gitattributes`
+//!   merges row by row (`merge=atomos-rows`) whose key neither the base nor
+//!   the stack held, that the result does not hold: what a person's `git
+//!   add` keeps of a path Git left in conflict without its markers -- ours's
+//!   text, where the merge driver could not run (decision 0252, amended
+//!   2026-12-28; the coordinator's ruling of that day: a silent loss of
+//!   rows is the one thing that may not happen).
 //! - **The repository's rules** over the index, conflict markers among
 //!   them (`atomos-conformance`): each finding the stack before the pick
 //!   did not have. A rule the stack already broke is the stack's, which
@@ -348,6 +355,62 @@ pub fn doubled(files: &BTreeMap<String, Versions>) -> Vec<Doubled> {
     doubled
 }
 
+/// A row the block added -- its key held by neither the base nor the
+/// stack -- that the result does not hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lost {
+    /// The file.
+    pub path: String,
+    /// The row, as the block wrote it.
+    pub row: String,
+}
+
+impl fmt::Display for Lost {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "{}: \"{}\", a row the block added, is not in the result",
+            self.path, self.row
+        )
+    }
+}
+
+/// Every row theirs added to a file of `files` that `rows` names -- a
+/// file merged row by row -- whose key neither the base nor ours held, and
+/// that the result holds no row of that key for.
+#[must_use]
+pub fn lost(files: &BTreeMap<String, Versions>, rows: &BTreeSet<String>) -> Vec<Lost> {
+    let mut lost = Vec::new();
+    for (path, versions) in files.iter().filter(|(path, _)| rows.contains(*path)) {
+        let kind = super::rows::Kind::of(path);
+        let keys = |at: usize| -> BTreeSet<String> {
+            versions[at]
+                .as_deref()
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|line| kind.key(line))
+                .collect()
+        };
+        let [base, ours, result] = [keys(BASE), keys(OURS), keys(RESULT)];
+        lost.extend(
+            versions[THEIRS]
+                .as_deref()
+                .unwrap_or_default()
+                .lines()
+                .filter(|line| {
+                    kind.key(line).is_some_and(|key| {
+                        !base.contains(&key) && !ours.contains(&key) && !result.contains(&key)
+                    })
+                })
+                .map(|row| Lost {
+                    path: path.clone(),
+                    row: row.trim().to_owned(),
+                }),
+        );
+    }
+    lost
+}
+
 /// The commits of a pick, as Git names them: `commit`'s one parent, `onto`
 /// and `commit`.
 ///
@@ -586,6 +649,13 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
             .map(ToString::to_string)
             .collect(),
     );
+    said(
+        &format!("no row {} added is lost", short(&revisions.theirs)),
+        lost(&picked.files, &tables(root, &picked)?)
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    );
     let rules = atomos_conformance::RULES;
     let places = atomos_conformance::places(rules);
     let found = |tree: &Tree| {
@@ -627,6 +697,22 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
         ),
     );
     Ok(failed)
+}
+
+/// The files of `picked` that `.gitattributes` of the repository at `root`
+/// merges row by row (`merge=atomos-rows`).
+///
+/// # Errors
+///
+/// Git could not be asked.
+fn tables(root: &Path, picked: &Picked) -> Result<BTreeSet<String>, Error> {
+    let paths: Vec<String> = picked.files.keys().cloned().collect();
+    Ok(paths
+        .iter()
+        .zip(super::driver::attributed(root, &paths)?)
+        .filter(|(_, named)| named.as_deref() == Some(super::Merge::Rows.driver()))
+        .map(|(path, _)| path.clone())
+        .collect())
 }
 
 /// The landing's check of the toolchain's pin against `stack`'s and the
@@ -707,7 +793,7 @@ fn ran(program: &Program, within: Duration) -> Vec<String> {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{Doubled, Kept, Versions, deleted, doubled, kept};
+    use super::{Doubled, Kept, Lost, Versions, deleted, doubled, kept, lost};
 
     /// Files of four versions each, as written.
     fn files(of: &[(&str, [Option<&str>; 4])]) -> BTreeMap<String, Versions> {
@@ -986,6 +1072,55 @@ mod tests {
             ],
         )]);
         assert_eq!(doubled(&held), []);
+    }
+
+    /// Verifies: a row the block added that the result lost is found, in a
+    /// file merged row by row alone, and a row whose key the stack held --
+    /// both sides altered it -- is the merge's to settle, no loss.
+    /// Technique: equivalence partitions. Oracle: specification (the
+    /// coordinator's ruling of 2026-12-28).
+    #[test]
+    fn a_row_the_block_added_and_the_result_lost_is_found() {
+        let table = |rows: &[&str]| -> String {
+            rows.iter()
+                .map(|row| ["| ", row, " |\n"].concat())
+                .collect()
+        };
+        let [base, ours, theirs] =
+            [&["1 | a"][..], &["1 | a", "2 | b"], &["1 | a", "3 | c"]].map(table);
+        let dropped = files(&[(
+            "docs/table.md",
+            [Some(&base), Some(&ours), Some(&theirs), Some(&ours)],
+        )]);
+        let rows = BTreeSet::from(["docs/table.md".to_owned()]);
+        assert_eq!(
+            lost(&dropped, &rows),
+            [Lost {
+                path: "docs/table.md".to_owned(),
+                row: "| 3 | c |".to_owned(),
+            }]
+        );
+        assert_eq!(
+            lost(&dropped, &rows)[0].to_string(),
+            "docs/table.md: \"| 3 | c |\", a row the block added, is not in the result"
+        );
+        // A file merged otherwise is no table of rows.
+        assert_eq!(lost(&dropped, &BTreeSet::new()), []);
+        // Kept, or a key the stack held as well: nothing lost.
+        let [ours, theirs, result] = [
+            &["1 | ours"][..],
+            &["1 | theirs", "3 | c"],
+            &["1 | ours", "3 | c"],
+        ]
+        .map(table);
+        let kept = files(&[(
+            "docs/table.md",
+            [Some(&base), Some(&ours), Some(&theirs), Some(&result)],
+        )]);
+        assert_eq!(lost(&kept, &rows), []);
+        // A file theirs deleted adds no row.
+        let deleted = files(&[("docs/table.md", [Some(&base), Some(&base), None, None])]);
+        assert_eq!(lost(&deleted, &rows), []);
     }
 
     #[test]

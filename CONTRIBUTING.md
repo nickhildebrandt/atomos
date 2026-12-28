@@ -8795,7 +8795,24 @@ as authors, a checkable format is the only way to keep the history legible.
   and after every pick, whether Git stopped or not, `cargo xtask fold
   check` holds the stack: no line the block deleted kept, no line both
   added standing twice, the rules, both locks current, the whole
-  workspace compiled. **No commit holds a conflict's marker** (C-COMMIT-1): a line that
+  workspace compiled. The same merges are **Git's own merge drivers**
+  (decision 0252, amended 2026-12-28): `.gitattributes` is the one table
+  of how each shared file is merged -- `merge=atomos-rows`,
+  `atomos-numbers`, `atomos-locks` or `atomos-derived` -- and Git runs
+  `cargo xtask fold <kind> --driver` at every merge, cherry-pick and
+  rebase, a lane's included, where the repository's configuration defines
+  the drivers, within a deadline. A clone is set up for them only where
+  Cargo builds -- `cargo xtask setup` writes them; vm-gate's checkouts and
+  the folds on a build machine are to write them themselves (the
+  coordinator's part) -- and elsewhere Git merges those files as text,
+  which `fold` says in one line. A driver that could not run leaves ours's
+  text in conflict without markers; `fold check` finds a row of the
+  block's that a `git add` of it lost. A file `ci/generated.tsv` marks
+  `derived:` is kept as ours at a merge, and **a fold runs `cargo xtask
+  derive` as its last step**; the landing queue will run it on each
+  candidate (01-landqueue, roadmap M0.538, not built yet). Until then
+  every tier fails a derived file that is not as derived.
+  **No commit holds a conflict's marker** (C-COMMIT-1): a line that
   begins `<<<<<<<`, `|||||||` or `>>>>>>>`, or the old row merge's
   `<<<CONFLICT`, is a conflict nobody resolved.
 - The repository starts empty. Nothing is imported from v1. v1 remains readable
@@ -8956,8 +8973,9 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask adopted lock .` | the crates.io releases adopted code is judged by, derived from the members' manifests (§5d rule 47, decision 0125), as a lock; `unjudged` and `advisories` are the `deps` stage's questions of them, and `compare` holds the files kept to an upstream release's |
 | `cargo xtask conservation <run> <lcov> <tools>` | a coverage run's processes that ended inside a call, each profile evaluated alone and set apart (§7); the coverage stage starts it |
 | `cargo xtask shares <shares> <run>` | the measured machines' records read off their shares into a coverage run, each whole, an empty one too (§7); the coverage stage's machines start it |
-| `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |
-| `cargo xtask fold rows\|locks\|numbers <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds (§9, decision 0252) |
+| `cargo xtask setup [--check]` | the repository's merge drivers written into its configuration, and what this machine lacks of `ci/tools.tsv`, installed (§2, §9) |
+| `cargo xtask fold rows\|locks\|numbers\|derived <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds, as `.gitattributes` names its merge (§9, decision 0252); with `--driver %O %A %B %P`, the same merge as Git's merge driver runs it |
+| `cargo xtask derive [--check]` | every file `ci/generated.tsv` marks `derived:` written again from the tree, where a tree is put together (§9) |
 | `cargo xtask fold check --onto <stack> <commit>` | the index after a block's commit was picked onto the stack, checked (§9) |
 | `cargo xtask bless [--ignored] <package> <test> [<filter>...]` | a test's golden files written again -- `--ignored`, an oracle's -- and every file it wrote listed with its object; `bless --verify <list>` holds them where they arrived |
 
@@ -12123,12 +12141,16 @@ build script may ask cargo nothing (§3), so the driver does -- `cargo xtask
 features regenerate` writes the file from `cargo tree` of the workspace, of
 the workspace with its tests' dependencies and of each program whose build
 works out an epoch, with the hash of the lock and every member's manifest
-it read -- and the `deps` stage's `cargo xtask features check` fails a
-commit whose file is not what cargo resolves, byte for byte: whoever changes
-a manifest or the lock runs the regeneration and commits the file with the
-change. A file written from another lock or manifest, a local edit not yet
-regenerated, puts the hash of the lock and the manifests themselves into
-every epoch and says so as a build warning naming the command. A change to a base module therefore invalidates every module that
+it read -- and the `deps` stage's job `derived` fails a commit whose file
+is not what cargo resolves, byte for byte, with the change and the command
+that writes it, `cargo xtask derive`. The file is a derived one (decision
+0252, amended 2026-12-28): a merge keeps ours's copy, and a fold runs
+`cargo xtask derive` as its last step; whoever changes a manifest or the
+lock runs it too, until the landing queue derives each candidate
+(01-landqueue, which relaxes the check in the same commit). A file
+written from another lock or manifest, a local edit not yet regenerated,
+puts the hash of the lock and the manifests themselves into every epoch
+and says so as a build warning naming the command. A change to a base module therefore invalidates every module that
 calls it, and a release never serves a cache from another release. No
 module answers it: the `Module` trait has no method for the epoch or for
 whether a module installs packages (Q-082), and the registry is made with

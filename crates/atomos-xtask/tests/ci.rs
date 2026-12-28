@@ -236,15 +236,23 @@ impl Fixture {
             ),
             // What the repository's rules ask of every tree besides: the
             // registry of generated files, naming the two locks the deps
-            // fixture writes, and the documentation's two entries, every
-            // page of the brain linked from its own.
+            // fixture writes and its resolved features, derived where a
+            // tree is put together and merged so; and the documentation's
+            // two entries, every page of the brain linked from its own.
             (
                 "ci/generated.tsv",
                 "# kind: data\n\
-                 # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                 # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\t\
+                 [derived:]\twhy\n\
                  Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
                  fuzz/Cargo.lock\tcargo update --manifest-path fuzz/Cargo.toml\t\
-                 fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n",
+                 fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n\
+                 crates/atomos-epoch/data/resolved-features.tsv\tcargo xtask features \
+                 regenerate\tCargo.lock\tderived: read by build scripts alone\tthe features\n",
+            ),
+            (
+                ".gitattributes",
+                "crates/atomos-epoch/data/resolved-features.tsv merge=atomos-derived\n",
             ),
             (
                 "docs/README.md",
@@ -924,7 +932,7 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
         "deps/deny-fuzz",
         "deps/audit",
         "deps/machete",
-        "deps/features",
+        "deps/derived",
         "deps/binding",
         "secrets/scan",
         "docs/rules",
@@ -1772,16 +1780,51 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     let said = fixture.xtask(&["setup", "--check"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("atomos-no-such-tool"), "{said:?}");
+    // A clone has its tools and lacks the repository's merge drivers,
+    // which no clone carries over: the check says each and fails, the
+    // setup writes them, and the check holds after it.
     let ready = Fixture::new(TOOLS);
-    for arguments in [&["setup", "--check"][..], &["setup"]] {
-        let said = ready.xtask(arguments, &[]);
-        assert_eq!(said.code, Some(0), "{said:?}");
-        assert!(
-            said.all()
-                .contains("this machine has everything of ci/tools.tsv a setup can give"),
-            "{said:?}"
-        );
+    let said = ready.xtask(&["setup", "--check"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    for lacking in [
+        "merge.atomos-rows.driver is not defined",
+        "merge.atomos-locks.driver is not defined",
+        "merge.atomos-numbers.driver is not defined",
+        "merge.atomos-derived.driver is not defined",
+        "this machine has everything of ci/tools.tsv a setup can give",
+    ] {
+        assert!(said.all().contains(lacking), "{lacking}: {said:?}");
     }
+    let said = ready.xtask(&["setup"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all()
+            .contains("the fold's merge drivers written into this repository's configuration"),
+        "{said:?}"
+    );
+    let said = ready.xtask(&["setup", "--check"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all()
+            .contains("this repository's configuration defines the fold's merge drivers"),
+        "{said:?}"
+    );
+    // A driver defined as another command is no driver of the fold's.
+    let configured = Run::new("git")
+        .args(["config", "--local", "merge.atomos-rows.driver", "cat %A"])
+        .current_dir(ready.root())
+        .output()
+        .expect("git ran");
+    assert!(configured.status.success(), "{configured:?}");
+    let said = ready.xtask(&["setup", "--check"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains(
+            "merge.atomos-rows.driver is `cat %A`, not the fold's `timeout --kill-after=30 600 \
+             cargo --locked xtask fold rows --driver %O %A %B %P`"
+        ),
+        "{said:?}"
+    );
 }
 
 /// Verifies: REQ-CI-787. Technique: partition (a run of the mechanism

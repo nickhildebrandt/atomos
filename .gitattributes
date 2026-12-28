@@ -3,3 +3,33 @@
 *.squashfs binary
 # Fuzz seeds are bytes as a reader gets them: a carriage return kept.
 fuzz/corpus/** binary
+
+# How Git merges a file both sides of a merge, cherry-pick or rebase
+# changed: the files most blocks change merged by the fold's own merges,
+# run by Git as merge drivers (decision 0252, amended 2026-12-28;
+# docs/ci.md, "Folding a batch"). This is the one table of them: Git reads
+# it to choose the driver, and `cargo xtask fold` merges a path only as it
+# says. `cargo xtask setup` defines the drivers in the repository's
+# configuration, which no clone carries over.
+#
+# Indices and lists, row by row.
+/CONTRIBUTING.md merge=atomos-rows
+docs/QUESTIONS.md merge=atomos-rows
+docs/decisions/README.md merge=atomos-rows
+docs/measurements/README.md merge=atomos-rows
+docs/planning/roadmap.md merge=atomos-rows
+docs/specification/README.md merge=atomos-rows
+docs/specification/sources.md merge=atomos-rows
+docs/test-kinds.md merge=atomos-rows
+fuzz/README.md merge=atomos-rows
+ci/*.tsv merge=atomos-rows
+# The command reference, whose transcripts' counts each block raises,
+# number by number.
+docs/cli.md merge=atomos-numbers
+# The locks, package by package; whether Cargo takes the merged lock is
+# judged once the whole merge is done.
+/Cargo.lock merge=atomos-locks
+fuzz/Cargo.lock merge=atomos-locks
+# Derived where a tree is put together (`derived:` in ci/generated.tsv):
+# kept as ours, and derived again by `cargo xtask derive`.
+crates/atomos-epoch/data/resolved-features.tsv merge=atomos-derived
