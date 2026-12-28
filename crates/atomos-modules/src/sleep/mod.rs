@@ -41,10 +41,11 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{Kind, Limits, Network, ProgramManifest};
+use atomos_program_manifest::{Kind, Limits, Network, Patience, ProgramManifest};
 
 use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
+use crate::tries::{STOPPED, TRIED};
 
 pub mod power;
 
@@ -90,13 +91,17 @@ const HELD: &str = "held";
 /// socket alone, systemd's, told that it holds --, which
 /// the kernel holds to [`atomos_resident_interface::list::BOUND`] bytes of locked
 /// memory; its memory the bound and the program; one process of one
-/// thread. Ready once it holds, and wanted by the machine's ordinary start;
+/// thread. Ready once it holds -- a start that hangs ended at each try's
+/// timeout and given up after its tries ([`TRIED`]) --, and wanted by the
+/// machine's ordinary start;
 /// in the agents' layer, beside what else looks after the machine, so that
 /// what it holds is the base's and no workload's.
 #[must_use]
 pub fn resident() -> Service {
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Notify,
+        start_patience: Some(Patience::Tried(TRIED)),
+        stopped: STOPPED,
         limits: Limits {
             // What it locks, and room for the program beside it.
             memory: Some(format!(
