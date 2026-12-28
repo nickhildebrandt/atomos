@@ -3,7 +3,7 @@
 **Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-15 by the owner's voice
 (proposed about 22:20, refined about 22:25, approved about 22:28), recorded
 2026-12-20 by the reconciliation of that day (R-08); built 2026-12-25, amended below (roadmap
-M4.82) · **Absorbs:** [decision 0075](0075-the-vulnerability-scan.md) (the
+M4.82, M4.257) · **Absorbs:** [decision 0075](0075-the-vulnerability-scan.md) (the
 scan becomes part of this step) · **Amends:** [decision
 0042](0042-the-warnings-catalogue.md) through Q-479's three levels ·
 **Q-row:** Q-567; [0075](0075-the-vulnerability-scan.md) · **Paragraphs:**
@@ -61,6 +61,32 @@ change the level of 33 of 1,695 on a household's machine, none on a
 gateway's, EPSS (on 1,612) none, and one finding a root cause leaves 35
 held findings on a household's machine and 131 on a gateway's ([the
 step](../build/scan.md#the-software-advisory-step)).
+
+**Amended 2026-12-28** (block browserlevel, roadmap M4.257; the brief of
+withoutdebian of 2026-12-23, and the coordinator's rulings of 2026-12-28
+on its review, points 1 to 4): **the step says one fact more of an image
+that holds a browser, how far it is behind its maker's newest security
+release** -- Chromium, held to Google's listing of Stable for Linux, the
+one line Google releases for Linux. The listing is one feed of the step's
+catalogue, read by the one reader every part of atomos shares
+(`atomos_intake::chromiumdash`; the watch of every upstream is to read it
+too, never a reader of its own, ruling 4 (a)), fetched only where an
+image holds a browser and frozen past 28 days ([measurement
+0479](../measurements/0479-how-often-google-releases-chromium.md)). Its
+level is the one intake rule's (`atomos_intake::rule::due`), no
+threshold of its own: a browser whose first missing release the intake
+holds within its week is a hint, `browser-release-pending`; one past its
+week, or due at once for an urgent finding of the browser's package, is a
+warning held until acknowledged, `browser-behind`. The milestones it
+lacks are a fact beside the level, never a threshold: a newer milestone's
+first release is held a week as every release is (ruling 1 (b)). Its
+acknowledgement answers the milestone of Google's newest release, not the
+release, so that it lapses as the browser falls a milestone further
+behind, not at each weekly release (ruling 2). An urgent lag is a warning
+weighed critical, as every urgent finding is, and no error: this
+decision's errors stay malicious code alone (ruling 3, which confirms the
+reading of the brief's "error level is the one `urgent()` predicate")
+([the step](../build/scan.md#how-far-the-browser-is-behind)).
 
 ## Context
 

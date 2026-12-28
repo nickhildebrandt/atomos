@@ -41,6 +41,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cache::Store;
 use atomos_cache::usage::Usage;
+use atomos_intake::chromiumdash::{self, Published};
 use atomos_security_documents::osv;
 use serde::{Deserialize, Serialize};
 
@@ -189,6 +190,29 @@ pub struct Feeds {
 /// NVD's assessments of each CVE wanted, and each of its feeds as it was
 /// taken.
 pub type Assessed = (BTreeMap<String, Vec<Assessment>>, Vec<Taken>);
+
+/// Google's releases of Chromium's Stable channel for Linux, read, and the
+/// feed as it was taken: what an image's browser is held to
+/// ([`crate::browser`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Releases {
+    /// Every release listed, the oldest version first.
+    pub listed: Vec<Published>,
+    /// The feed, as it was taken.
+    pub taken: Taken,
+}
+
+/// Why Google's listing of releases, as kept, does not read: what reading
+/// it from the store, or the listing's one reader, said.
+#[derive(Debug, thiserror::Error)]
+enum Listing {
+    /// Reading it.
+    #[error(transparent)]
+    Read(#[from] std::io::Error),
+    /// Its reader.
+    #[error(transparent)]
+    Unread(#[from] chromiumdash::Unread),
+}
 
 /// Where the feeds are fetched from and kept.
 #[derive(Debug)]
@@ -653,6 +677,34 @@ impl Keeper {
             }
         }
         Ok((assessed, taken))
+    }
+
+    /// Google's releases of Chromium's Stable channel for Linux
+    /// ([`Feed::Chromium`]), taken as `taking` says and read by the
+    /// listing's one reader ([`chromiumdash::read`]), dated by the newest
+    /// release it lists ([`crate::feeds::Dating::NewestRelease`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], for a feed that could not be taken or does not read.
+    pub fn releases(&self, taking: &Taking) -> Result<Releases, Error> {
+        let (listed, taken) = self.read(&Feed::Chromium, taking, |taken| {
+            let listed = document::parsed(&self.store, &taken.kept, Form::Json, |input| {
+                // One byte past the bound, so that a listing past it is
+                // refused as one, never read cut short.
+                let bound = u64::try_from(chromiumdash::MAX_LISTING + 1).unwrap_or(u64::MAX);
+                let mut bytes = Vec::new();
+                std::io::Read::read_to_end(&mut std::io::Read::take(input, bound), &mut bytes)?;
+                Ok::<_, Listing>(chromiumdash::read(&bytes, chromiumdash::STABLE_LINUX)?)
+            })?;
+            let newest = listed
+                .iter()
+                .map(|one| one.at)
+                .max()
+                .and_then(|at| SystemTime::try_from(at).ok());
+            Ok((listed, newest))
+        })?;
+        Ok(Releases { listed, taken })
     }
 
     /// When NVD last published, as the `.meta` of its feed of recent
