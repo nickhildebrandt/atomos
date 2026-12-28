@@ -148,22 +148,17 @@ pub fn pulse_server(uid: u32) -> String {
 
 /// The persons the sound stack runs for on a machine of `config` that
 /// carries it ([`sound`]): every account it declares that is no
-/// service's, with the user ID it is planned with.
+/// service's, with its user ID -- its entry's own ([`crate::accounts::id`]).
 #[must_use]
 pub fn sound_persons(config: &Config) -> Vec<(String, u32)> {
     if sound(config).is_none() {
         return Vec::new();
     }
-    let planned = crate::accounts::planned(&config.users);
     config
         .users
         .iter()
         .filter(|user| !user.service.value)
-        .filter_map(|user| {
-            planned
-                .get(&user.name.value)
-                .map(|uid| (user.name.value.clone(), *uid))
-        })
+        .map(|user| (user.name.value.clone(), crate::accounts::id(user)))
         .collect()
 }
 
