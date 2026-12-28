@@ -440,6 +440,7 @@ atomos-pipewire = { path = "../crates/atomos-pipewire", features = ["harness"] }
 # judged with its subject placed and its identities named
 # (`read_polkit_helper`, `check_polkit_request`).
 atomos-polkit-agent-model = { path = "../crates/atomos-polkit-agent-model" }
+atomos-pool-members = { path = "../crates/atomos-pool-members" }
 atomos-pools-model = { path = "../crates/atomos-pools-model" }
 # A pin of a component of atomos's sysroot, as every build script that links
 # against it reads it (`read_sysroot_pin`, roadmap M24.8).
