@@ -1273,3 +1273,4 @@ crates/atomos-ci/src/job_units.rs	Duration::from_millis(1)	the subject: a moment
 crates/atomos-ci/src/job_units.rs	Duration::from_secs(1)	the subject: the shortest deadline the rule gives, a second, of no run and of a tenth of a second
 crates/atomos-ci/src/job_units.rs	Duration::from_secs(2)	the subject: the deadline of a run a moment past a tenth of a second, rounded up
 crates/atomos-ci/src/job_units.rs	Duration::from_secs(6)	the subject: the measured run of the stand-in job whose deadline, a minute, its memory's ceiling ends it long before
+crates/atomos-cli/tests/acceptance/connection.rs	Duration::from_secs(2)	the allowance one new SSH connection costs at the firewall, thirty a minute, which the reckoning of its limit is held to

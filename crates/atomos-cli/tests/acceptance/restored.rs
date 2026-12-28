@@ -383,6 +383,9 @@ fn files_started(
         |(machine, _)| machine.pid(),
     )
     .expect("QEMU forwards ports of its own to the machine's SSH and receiver");
+    // A machine started: a connection kept to an earlier one on the port
+    // ended, its firewall reckoned whole.
+    super::connection::anew(ssh, super::connection::Again::Started);
     Files {
         machine,
         ssh,
@@ -763,6 +766,8 @@ impl Site {
         let (said, refused) = pulled_meanwhile(keeper, || {
             started_times(machine, from, &ordered.version, starts)
         });
+        // Started again on the version: its connections made anew.
+        super::connection::anew(self.files.ssh, super::connection::Again::Started);
         let (published, publication) = publishing.ended(Timeout::Scenario);
         assert!(published, "{publication}");
         assert!(
@@ -851,6 +856,7 @@ impl Site {
         let keeper = &mut self.keeper;
         let machine = &self.files.machine;
         let (said, refused) = pulled_meanwhile(keeper, || started_times(machine, from, version, 1));
+        super::connection::anew(self.files.ssh, super::connection::Again::Started);
         self.kept(
             &format!("started {version} again"),
             &meanwhile(&said, &refused),

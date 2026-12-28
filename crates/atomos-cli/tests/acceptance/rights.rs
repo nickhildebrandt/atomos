@@ -111,6 +111,7 @@ fn refused_by_sshd(out: &std::process::Output) -> bool {
 /// Whether `sshd` behind `port` refuses `user` the key `key`
 /// ([`refused_by_sshd`]).
 pub(crate) fn refused_by_key(user: &str, port: u16, key: &Path) -> bool {
+    let _ = super::connection::admitted_by_its_firewall(port);
     refused_by_sshd(&offered(user, port, key))
 }
 
@@ -189,6 +190,7 @@ fn copy(mut from: TcpStream, mut to: TcpStream) {
 /// [`relayed`] to `port`: whether `sshd` refused it, what `ssh` said, and
 /// the connection's source port as the guest saw it.
 pub(crate) fn refused_through_a_relay(user: &str, port: u16, key: &Path) -> (bool, String, u16) {
+    let _ = super::connection::admitted_by_its_firewall(port);
     let relay = relayed(port);
     let out = offered(user, relay.port, key);
     relay

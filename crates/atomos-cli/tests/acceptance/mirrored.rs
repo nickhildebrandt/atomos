@@ -386,6 +386,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
 
     let mut back = started(machine, &members, "back", &[]);
     healed(&back);
+    super::connection::ended_before_its_claims(&back.machine, back.port);
     let healthy = back.machine.ask_again(Timeout::Scenario.duration());
     back.kept("every claim asked again once it was resilvered", &healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
@@ -407,6 +408,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     }
     watched_full_and_again(&back, &filled, cursor.trim());
     filled_through_its_own(&mut back);
+    super::connection::ended_before_its_claims(&back.machine, back.port);
     let again = back.machine.ask_again(Timeout::Scenario.duration());
     back.kept("every claim asked again after it was emptied", &again);
     every_claim_it_makes_about_itself(&again, &[], 20);
