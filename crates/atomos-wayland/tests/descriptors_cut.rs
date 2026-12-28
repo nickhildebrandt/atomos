@@ -17,7 +17,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
 use atomos_syscall::net::{SendFlags, sendmsg};
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::wayland::server::wl_shm_pool::WlShmPool;
 use atomos_wayland_server::DisconnectReason;

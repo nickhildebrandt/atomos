@@ -123,7 +123,7 @@ const RELEASE: &str = "release";
 /// roadmap row that lays it -- are the rule of
 /// §5's "Shipping"'s (`atomos-conformance`'s provision), which reads them
 /// with the code; the table carries neither.
-const FACTS: [&str; 15] = [
+const FACTS: [&str; 16] = [
     "role",
     "host",
     "identifier",
@@ -856,7 +856,7 @@ fn a_program_declared_the_plane_s_is_written_so_and_none_else_is() {
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 21] = [
+const REFUSALS: [(&str, bool, &str); 22] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",

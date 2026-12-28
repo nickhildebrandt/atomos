@@ -1906,7 +1906,7 @@ fn a_server_out_of_descriptors_makes_no_display_and_ends_a_client_it_cannot_send
 /// The out-of-descriptors test's own process: no descriptor may be opened
 /// while a display is made and a descriptor sent.
 fn out_of_descriptors() {
-    use atomos_syscall::process::{Resource as Limited, Rlimit, getrlimit, setrlimit};
+    use atomos_syscall_process::limit::{Resource as Limited, Rlimit, getrlimit, setrlimit};
 
     let mut display = display();
     let mut served = Served::new(Making::Make);
