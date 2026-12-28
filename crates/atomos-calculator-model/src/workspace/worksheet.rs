@@ -45,6 +45,7 @@
 //! which an `=` or `@` in the description broke (the porting specification,
 //! 13 #25); this format loses neither.
 
+use std::borrow::Cow;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::DirBuilderExt;
@@ -440,7 +441,7 @@ pub fn read_windows_text(text: &str) -> Result<Vec<KeptWindow>, Error> {
         let refused = Error::Entry { line };
         let fields: Vec<String> = written
             .split('\t')
-            .map(unescaped)
+            .map(|field| atomos_tsv::unescape(field).ok().map(Cow::into_owned))
             .collect::<Option<_>>()
             .ok_or(Error::Entry { line })?;
         match fields.first().map(String::as_str) {
@@ -563,12 +564,13 @@ pub fn read_windows(path: &Path) -> Result<Vec<KeptWindow>, Error> {
     }
 }
 
-/// Appends one entry, its fields escaped, its line ended.
+/// Appends one entry, its fields in the one escape of a table's column
+/// (`atomos_tsv::escape`), its line ended.
 fn line(text: &mut String, keyword: &str, fields: &[&str]) {
     text.push_str(keyword);
     for field in fields {
         text.push('\t');
-        text.push_str(&escaped(field));
+        text.push_str(&atomos_tsv::escape(field));
     }
     text.push('\n');
 }
@@ -651,43 +653,6 @@ fn precision_of(written: &str) -> Option<u32> {
         .parse()
         .ok()
         .filter(|precision| (MINIMUM_PRECISION..=MAXIMUM_PRECISION).contains(precision))
-}
-
-/// A field with its tabs, line feeds, carriage returns and backslashes
-/// escaped: none of them is written as it is, so that no field ends a line
-/// or a field, or reads back otherwise.
-fn escaped(field: &str) -> String {
-    let mut text = String::with_capacity(field.len());
-    for character in field.chars() {
-        match character {
-            '\\' => text.push_str("\\\\"),
-            '\t' => text.push_str("\\t"),
-            '\n' => text.push_str("\\n"),
-            '\r' => text.push_str("\\r"),
-            _ => text.push(character),
-        }
-    }
-    text
-}
-
-/// A field as written before it was escaped, if it is escaped rightly.
-fn unescaped(field: &str) -> Option<String> {
-    let mut text = String::with_capacity(field.len());
-    let mut characters = field.chars();
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            text.push(character);
-            continue;
-        }
-        match characters.next()? {
-            '\\' => text.push('\\'),
-            't' => text.push('\t'),
-            'n' => text.push('\n'),
-            'r' => text.push('\r'),
-            _ => return None,
-        }
-    }
-    Some(text)
 }
 
 /// A file's text, or nothing where it does not exist: a regular file of at

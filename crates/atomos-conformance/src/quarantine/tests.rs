@@ -6,6 +6,7 @@
 
 #![cfg(test)]
 
+use atomos_roadmap::Debt;
 use proptest::prelude::*;
 
 use super::{
@@ -13,7 +14,6 @@ use super::{
     SECURITY_PLACES, Standing, grown, guarded, is_normal, normalised, proven as held, read,
     signature, standing, unguarded, unlined,
 };
-use crate::lists::debt::Debt;
 use crate::lists::identity::TestIdentity;
 use crate::{Change, Day, History, Step, Tree, check_history};
 
@@ -114,7 +114,7 @@ fn entry(entered_on: Day, until: Day) -> Entry {
         owner: "00-windowflakes".to_owned(),
         entered: entered_on,
         debt: Debt {
-            until,
+            until: until.date(),
             row: "M0.180".to_owned(),
             granted: Some("Q-643".to_owned()),
         },
