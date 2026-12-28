@@ -212,4 +212,37 @@ messages! {
                  browser is installed for HTML.",
         finding: None,
     };
+
+    /// A key's action could not be read as an action's name, and the
+    /// command search leaves it out.
+    APP_COMMAND_LEFT_OUT = Message {
+        id: 0xa2b9_658b_fcfe_41e6_b40d_ed1f_781b_257d,
+        name: "app-command-left-out",
+        subject: "A key's action was left out of an app's command search",
+        explanation: "An app's command search lists the actions its keys \
+                      run, each by its detailed name. One key names an \
+                      action that does not read as one -- the entry says \
+                      why --, so its command is not offered, and the key \
+                      runs nothing either. Every other command is offered.",
+        remedy: "The key table is the app's own: this is a defect of \
+                 atomos, which the desktop kit's conformance test refuses. \
+                 Report the entry.",
+        finding: None,
+    };
+
+    /// A command the person chose in an app's command search could not be
+    /// run.
+    APP_COMMAND_NOT_RUN = Message {
+        id: 0x9f22_9f46_6749_4a07_bf2b_73bd_ae07_f356,
+        name: "app-command-not-run",
+        subject: "A command chosen in an app's command search could not be run",
+        explanation: "The person chose a command in an app's command \
+                      search, and the action it names could not be activated \
+                      from the window the search was opened over -- the \
+                      entry says what GTK answered. Nothing was run, and the \
+                      search closed.",
+        remedy: "Run the command from its menu or by its key. Where that \
+                 runs it, the search named it wrongly: report the entry.",
+        finding: None,
+    };
 }

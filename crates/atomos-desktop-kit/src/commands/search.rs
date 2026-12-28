@@ -34,10 +34,11 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_COMMAND_NOT_RUN;
 
 use crate::commands::{self, Command};
 use crate::program::Program;
-use crate::{journal, search, shortcuts, translation, widgets};
+use crate::{search, shortcuts, translation, widgets};
 
 /// The widest the popover is drawn, in pixels: the shortcuts dialog's
 /// width, so that a long title and its keys fit on one line.
@@ -612,11 +613,13 @@ fn run(opened: &Opened, row: Option<&gtk::ListBoxRow>) {
         origin.grab_focus();
         // Found from the row as the search showed it, the action is there
         // to activate from the widget the row hangs from.
-        journal::failed_if(
-            origin.activate_action(&command.action, command.target.as_ref()),
-            Priority::Warning,
-            "a command could not be run",
-        );
+        if let Err(error) = origin.activate_action(&command.action, command.target.as_ref()) {
+            atomos_journal::say(
+                Priority::Warning,
+                &APP_COMMAND_NOT_RUN,
+                atomos_error::said(&error),
+            );
+        }
     }
 }
 
