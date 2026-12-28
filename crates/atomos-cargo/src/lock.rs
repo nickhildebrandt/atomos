@@ -168,17 +168,9 @@ pub fn read(text: &str) -> Result<Lock, Malformed> {
     let mut begun = None;
     // The last line that said something: where a package ends.
     let mut last = 0;
-    // Where the line being read starts, and whether the head is taken.
-    let mut offset = 0;
+    // Whether the head is taken.
     let mut headed = false;
-    for (at, piece) in text.split_inclusive('\n').enumerate() {
-        let number = at + 1;
-        let starts = offset;
-        offset += piece.len();
-        // A line as `str::lines` has it: without its `\n` or `\r\n`.
-        let line = piece
-            .strip_suffix('\n')
-            .map_or(piece, |line| line.strip_suffix('\r').unwrap_or(line));
+    for (number, starts, line) in numbered(text) {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -205,7 +197,9 @@ pub fn read(text: &str) -> Result<Lock, Malformed> {
                 return Err(Malformed::Unversioned);
             }
             if !headed {
-                text.get(..starts).unwrap_or_default().clone_into(&mut lock.head);
+                text.get(..starts)
+                    .unwrap_or_default()
+                    .clone_into(&mut lock.head);
                 headed = true;
             }
             if let Some(done) = open.take() {
@@ -269,6 +263,21 @@ pub fn read(text: &str) -> Result<Lock, Malformed> {
         closed(&mut lock, done, last)?;
     }
     Ok(lock)
+}
+
+/// Each line of `text` as `str::lines` has it -- without its `\n` or
+/// `\r\n` -- with its number, counting from one, and where it starts.
+fn numbered(text: &str) -> impl Iterator<Item = (usize, usize, &str)> {
+    text.split_inclusive('\n')
+        .enumerate()
+        .scan(0, |offset, (at, piece)| {
+            let starts = *offset;
+            *offset += piece.len();
+            let line = piece
+                .strip_suffix('\n')
+                .map_or(piece, |line| line.strip_suffix('\r').unwrap_or(line));
+            Some((at + 1, starts, line))
+        })
 }
 
 /// The keys of a package, as cargo writes them.
