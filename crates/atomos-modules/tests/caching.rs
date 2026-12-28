@@ -201,32 +201,33 @@ fn hardening_of(plan: &plan::Plan) -> &plan::Planned {
 }
 
 /// That `second`'s hardening step, alike in its inputs to `first`'s,
-/// installs `AppArmor`'s parser where `first`'s installs nothing, has a key
-/// of its own other than `first`'s, and ran in the build `report` says of,
-/// into the cache `first`'s build filled -- handing dpkg `apparmor`, which
-/// no other step installs (`installs`: what dpkg was handed each time the
-/// second build asked the sandbox).
-fn hardening_ran_with_the_parser(
+/// installs `AppArmor`'s parser, and so does `first`'s: the status agent
+/// every machine runs is enforced (decision 0302), so no machine's
+/// hardening is without the parser, and a layer `second` takes from the
+/// cache `first`'s build filled carries it. Where the step ran in the build
+/// `report` says of, it handed dpkg `apparmor`, which no other step
+/// installs (`installs`: what dpkg was handed each time the second build
+/// asked the sandbox); else it took that layer.
+fn hardening_carries_the_parser(
     first: &plan::Plan,
     second: &plan::Plan,
     report: &run::Report,
     installs: &[Vec<String>],
 ) {
     let (one, other) = (hardening_of(first), hardening_of(second));
-    assert_eq!(
-        one.step.inputs, other.step.inputs,
-        "alike but for what they install"
-    );
-    assert_eq!(one.step.installs, Vec::<String>::new());
+    assert_eq!(one.step.inputs, other.step.inputs, "alike");
+    assert_eq!(one.step.installs, ["apparmor"]);
     assert_eq!(other.step.installs, ["apparmor"]);
-    assert_ne!(one.own, other.own, "and two keys");
-    assert!(report.ran.contains(&other.step.summary), "{report:?}");
-    assert!(
-        installs
-            .iter()
-            .any(|call| call.iter().any(|handed| handed == "apparmor")),
-        "{installs:?}"
-    );
+    if report.ran.contains(&other.step.summary) {
+        assert!(
+            installs
+                .iter()
+                .any(|call| call.iter().any(|handed| handed == "apparmor")),
+            "{installs:?}"
+        );
+    } else {
+        assert!(report.reused.contains(&other.step.summary), "{report:?}");
+    }
 }
 
 /// Verifies: REQ-MODULE-252. Technique: scenario. Oracle: observation.
@@ -235,21 +236,21 @@ fn hardening_ran_with_the_parser(
 /// installs `AppArmor`'s parser never takes the layer of one whose
 /// hardening does not: the example company's file server, refused by its
 /// shipping audit in QA's effect run of develop d2e9486d5de, after its
-/// laptop filled the cache (stepkeyinstalls). Since the hardening installs
-/// nothing where it does not install the parser (cut 6), the step that
-/// installs runs a program and is ordered among those, the other among the
-/// steps that write files, so the two keys' parents differ as well: what
-/// holds the key itself is [`every_two_planned_steps_of_one_own_key_are_one_step`].
+/// laptop filled the cache (stepkeyinstalls). Since the status agent every
+/// machine runs is enforced (decision 0302), the laptop's hardening installs
+/// the parser too, so no layer without it is left to take: the file
+/// server's hardening carries the parser, run or taken. What holds the key
+/// itself is [`every_two_planned_steps_of_one_own_key_are_one_step`].
 /// The audit needs the packages' files, which a build in process has none
 /// of: the QEMU test `warmed::the_example_company_is_built_from_a_checkout`
 /// holds it.
 #[test]
 fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without() {
     // The order a build of the project ran them in: the laptop, which has
-    // no pool, first, then the file server, whose pool's units are enforced.
-    // The laptop is taken as one that never sleeps: one that may holds its
-    // way to sleep under an enforced profile (decision 0400) and installs
-    // the parser too.
+    // no pool, first, then the file server, whose pool's units are enforced
+    // beside the status agent. The laptop is taken as one that never
+    // sleeps, so that what installs its parser is the status agent alone,
+    // not its way to sleep under an enforced profile (decision 0400).
     let workspace = CacheDir::new("installs");
     let built = |example: &str, never_sleeps: bool| {
         let (mut config, sources) = common::assembled_as_built(example);
@@ -277,7 +278,7 @@ fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without()
     };
     let (laptop, _, _) = built("company/laptop.atomos.yaml", true);
     let (files, report, installs) = built("company/files.atomos.yaml", false);
-    hardening_ran_with_the_parser(&laptop, &files, &report, &installs);
+    hardening_carries_the_parser(&laptop, &files, &report, &installs);
 }
 
 /// Verifies: REQ-MODULE-252. Technique: scenario. Oracle: observation.
@@ -311,7 +312,7 @@ fn a_machine_given_a_pool_takes_no_hardening_it_was_built_with_before() {
     );
     let sandbox = common::sandboxes::Recording::default();
     let (_, with, report) = build_cached_in(&pooled, &workspace.cache(), &sandbox);
-    hardening_ran_with_the_parser(&without, &with, &report, &sandbox.installs());
+    hardening_carries_the_parser(&without, &with, &report, &sandbox.installs());
 }
 
 /// What of a step its key holds, read from the step's fields rather than

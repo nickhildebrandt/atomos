@@ -17,7 +17,7 @@ use atomos_catalogue::status::{Category, Verdict};
 use atomos_status::table::{ALL, HEALTH_UNITS, ItemId, Spec};
 use atomos_status::{
     Absence, Agent, Detail, Fact, Item, Reading, SHORT_FORM, Status, Summary, Tier, Unreadable,
-    Value, Via, category_page, first_page, item_page, json, judge,
+    Value, Via, category_page, first_page, item_page, json, judge, wire,
 };
 use proptest::prelude::Strategy;
 
@@ -108,7 +108,7 @@ fn dependent(n: usize) -> String {
 /// `detail(n)`.
 fn make(n: usize, spec: &'static Spec, kind: Kind) -> Item {
     let facts = vec![Fact {
-        term: "value",
+        term: "value".into(),
         value: Value::Name(secret(n)),
     }];
     let read = |at, as_of| Reading::Read {
@@ -132,7 +132,7 @@ fn make(n: usize, spec: &'static Spec, kind: Kind) -> Item {
         Kind::Agent => (Reading::Unreadable(Unreadable::Agent), Verdict::Fine),
         Kind::Absent => (
             Reading::Absent(Absence {
-                because: "it is known elsewhere",
+                because: "it is known elsewhere".into(),
                 look: secret(n),
             }),
             Verdict::Fine,
@@ -146,7 +146,7 @@ fn make(n: usize, spec: &'static Spec, kind: Kind) -> Item {
 fn with_detail(n: usize, item: Item) -> Item {
     item.with_details(vec![Detail {
         fact: Fact {
-            term: "detail",
+            term: "detail".into(),
             value: Value::Name(detail(n)),
         },
         tier: Tier::Root,
@@ -286,6 +286,39 @@ fn holds(chosen: &[(&'static Spec, Kind)], answered: bool, who: &Answerer) {
             }
         }
         holds_in_json(&status, chosen, summary);
+        holds_on_the_wire(&status);
+    }
+}
+
+/// Checks that a status's view, as the agent answers it, reads back as the
+/// status its caller is told: written again it is the same view, and every
+/// page of it is the page the agent's own status gives.
+fn holds_on_the_wire(status: &Status) {
+    let view = wire::view(status).expect("the view");
+    let back = wire::read(view.clone(), common::entries).expect("the view read back");
+    assert_eq!(wire::view(&back).expect("the view again"), view);
+    assert_eq!(Summary::of(&back), Summary::of(status));
+    for columns in [80, 120] {
+        assert_eq!(first_page(&back, columns), first_page(status, columns));
+        for category in Category::ALL {
+            assert_eq!(
+                category_page(&back, category, columns),
+                category_page(status, category, columns)
+            );
+        }
+        // An item whose subject the tier does not see is named by its row
+        // alone, which says no more of it than the first page.
+        for (agent_s, caller_s) in status
+            .items
+            .iter()
+            .zip(&back.items)
+            .filter(|(item, _)| item.seen_by(status.tier))
+        {
+            assert_eq!(
+                item_page(&back, caller_s.id(), columns),
+                item_page(status, agent_s.id(), columns)
+            );
+        }
     }
 }
 
@@ -342,7 +375,7 @@ fn holds_in_json(status: &Status, chosen: &[(&'static Spec, Kind)], summary: Sum
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Verifies: REQ-STATUS-5, REQ-STATUS-6, REQ-STATUS-7, REQ-STATUS-8, REQ-STATUS-9, REQ-STATUS-12. Technique: property. Oracle: specification.
+    /// Verifies: REQ-STATUS-5, REQ-STATUS-6, REQ-STATUS-7, REQ-STATUS-8, REQ-STATUS-9, REQ-STATUS-12, REQ-STATUS-16. Technique: property. Oracle: specification.
     ///
     /// Any number of items of any rows, every kind of reading, both tiers
     /// of caller, the agent answering or not.

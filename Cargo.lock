@@ -4052,6 +4052,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-netlink",
  "atomos-output",
+ "atomos-peer",
  "atomos-pki",
  "atomos-pools-model",
  "atomos-power",
@@ -4060,10 +4061,12 @@ dependencies = [
  "atomos-secret",
  "atomos-serving",
  "atomos-setting-lines",
+ "atomos-status",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-time-record",
  "atomos-tpm",
  "atomos-varlink",
  "atomos-version",
@@ -6043,6 +6046,7 @@ name = "atomos-status"
 version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
+ "atomos-error",
  "atomos-json",
  "atomos-output",
  "atomos-quantity-notation",
@@ -6051,6 +6055,7 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
+ "thiserror",
 ]
 
 [[package]]

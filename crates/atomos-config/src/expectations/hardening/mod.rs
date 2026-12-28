@@ -269,7 +269,9 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// barrier before the pools (decision 0065 as amended 2026-12-29), the
 /// shipper of the security events (decision 0356), units that came after
 /// the rule that a new unit brings its own profile (D-20261230-0038-3), the
-/// atomos Network Manager, which holds
+/// status agent every machine runs (decision 0302; the coordinator's ruling
+/// of 2026-12-30: no debt row, a profile of its own), the atomos Network
+/// Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
 /// debt row), the watch of a cluster member's pods' tasks (decision
@@ -312,22 +314,25 @@ pub const ENFORCED: &[&str] = &[
     CONSOLES_HALTED_UNIT,
     crate::schema::telemetry::SECURITY_UNIT,
     crate::schema::dns::SERVED_UNIT,
+    crate::schema::telemetry::STATUS_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
 /// unit comes from -- the device vault's, the holder of the way to sleep,
-/// the shipper of the security events, the observer of overlaps, the watch
-/// of the pods' tasks, what owns the links, the consoles' unit of a halting
-/// desktop, the resolver's front over TLS, the sizing units and the
-/// restart's wait -- and not the whole list, which every machine's claims
-/// and its hardening module's packages ask this of. On a cluster's member,
-/// also the unit of the founding's answers, started by a connection k3s's
-/// unit makes, which no daemon's claim asks.
+/// the status agent every machine runs, the shipper of the security
+/// events, the observer of overlaps, the watch of the pods' tasks, what
+/// owns the links, the consoles' unit of a halting desktop, the resolver's
+/// front over TLS, the sizing units and the restart's wait -- and not the
+/// whole list, which every machine's claims and its hardening module's
+/// packages ask this of. On a cluster's member, also the unit of the
+/// founding's answers, started by a connection k3s's unit makes, which no
+/// daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
     units.extend(resident(config));
+    units.push(crate::schema::telemetry::STATUS_UNIT.to_owned());
     units.extend(shippers(config).into_iter().map(str::to_owned));
     units.extend(overlap_observer(config));
     units.extend(pod_tasks_watch(config));
@@ -2383,11 +2388,14 @@ fn radios(config: &Config) -> Vec<String> {
     daemons
 }
 
-/// The shipper of the journal, where it is shipped, of the security events
-/// ([`shippers`]), and of the metrics of atomos's own programs, where one
-/// reports them, each with its ceiling.
+/// The status agent every machine runs (decision 0302), the shipper of the
+/// journal, where it is shipped, of the security events ([`shippers`]), and
+/// of the metrics of atomos's own programs, where one reports them, each
+/// with its ceiling.
 fn shipping(config: &Config) -> Vec<String> {
-    let mut daemons: Vec<String> = shippers(config).into_iter().map(str::to_owned).collect();
+    // The status agent, on every machine (decision 0302).
+    let mut daemons = vec![crate::schema::telemetry::STATUS_UNIT.to_owned()];
+    daemons.extend(shippers(config).into_iter().map(str::to_owned));
     if config.ships_its_journal() && !crate::schema::telemetry::providers(config).is_empty() {
         daemons.push(crate::schema::telemetry::METRICS_UNIT.to_owned());
     }

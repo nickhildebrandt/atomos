@@ -368,6 +368,10 @@ mod store_handed;
 // named for nothing (roadmap M4.97).
 #[path = "qemu/refused.rs"]
 mod refused;
+// The machine's status agent on systemd's socket, answering root and a
+// person each in its tier (decision 0302, roadmap M17.45).
+#[path = "qemu/status.rs"]
+mod status;
 // What OpenZFS says of a new pool (Q-287); a machine on its pool: encrypted,
 // its OpenZFS signed, rebooted as it creates it, a mirror without a member,
 // the journal and a router's kept places (decisions 0054, 0094; Q-370).
