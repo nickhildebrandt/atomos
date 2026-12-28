@@ -1,0 +1,91 @@
+# libva 2.24.1, the Video Acceleration API (VA-API 1.24): libva and its DRM
+# back end, libva-drm, which load a hardware video driver from
+# /usr/lib/dri. Consumers: Mesa's VA frontend (gallium-va, mesa
+# meson.build:868-889@mesa-26.3.3: at least 1.8), which builds
+# radeonsi_drv_video.so and the others; the players (FFmpeg, GStreamer,
+# Chromium: 02-mediarecipes) and `vainfo --display drm` (drivers.md). Only
+# the DRM back end is built: X11 and GLX go with X11 (Q-301), Wayland's back end
+# -- a display handle no consumer passes, each opening the render node -- and
+# Windows' by their switches, which are combos the line's auto_features
+# does not reach (meson_options.txt:3-6). The release has no test suite
+# its build runs (meson.build defines no test).
+# Signed by Intel Media Stack Release's key
+# 421E5C3C1148E3DB9372378E8B99990502A81421 (libva-2.24.1.tar.bz2.asc, made
+# 2026-07-08T08:15:58Z). The key's first self-signature expired on
+# 2026-02-06; its renewal, self-signed on 2025-12-23 and lasting to
+# 2028-12-23, is what keyserver.ubuntu.com carries (fetched 2026-12-28;
+# keys.openpgp.org still holds the expired copy, and Intel's pages and the
+# project's repository publish no key) -- a renewal only the key itself
+# can make, so the release is verified by it as any signed one. atomos's
+# verifier takes a pinned primary on its pin (Q-283), the expired copy
+# too (lab, 2026-12-28); the renewal is what names the key's true end,
+# 2028-12-23, by which the watch says when a new key is due.
+name: libva
+version: 2.24.1
+tag: "2.24.1"
+released: 2026-07-08T08:15:58Z
+licence:
+  expression: MIT
+  verified_in: ["COPYING:1-19"]
+source:
+  url: https://github.com/intel/libva/releases/download/2.24.1/libva-2.24.1.tar.bz2
+  sha256: eec6050b52876f229bd35e9df17cd31a06785e18e6f7990c445b584628483d67
+  size: 557422
+  signature:
+    url: https://github.com/intel/libva/releases/download/2.24.1/libva-2.24.1.tar.bz2.asc
+    over: file
+    key:
+      file: libva.asc
+      sha256: 0da2aff5c76bec79ff637247bf7db938d23533be9d056d5e924074f43a061df0
+watch:
+  github: intel/libva
+  fixes_in: series
+build:
+  meson:
+    switches:
+      - set: with_x11
+        value: "no"
+        verified_in: ["meson_options.txt:3", "meson.build:91-102"]
+        reason: {decision: Q-301}
+      - set: with_glx
+        value: "no"
+        verified_in: ["meson_options.txt:4", "meson.build:104-113"]
+        reason: {decision: Q-301}
+      - set: with_wayland
+        value: "no"
+        verified_in: ["meson_options.txt:5", "meson.build:114-124"]
+        reason: {row: M24.17}
+      - set: with_win32
+        value: "no"
+        verified_in: ["meson_options.txt:6", "meson.build:126-130"]
+        reason: {row: M24.17}
+inputs:
+  - link: libdrm
+    verified_in: ["meson.build:87-88"]
+profile:
+  # Tuning row (M24.55): meson's release configuration, the plan's
+  # buildtype release; basebuildplan section 5.2 names no measurement for
+  # it.
+  kept: "its project's release: meson's buildtype release; no measurement has been made for this recipe"
+check:
+  none: "a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8); the release has none besides: meson.build at 2.24.1 defines no test, and libva's tests live in the separate libva-utils project"
+outputs:
+  runtime:
+    - file: /usr/lib/libva.so.2.2400.0
+      mode: "0644"
+    - link: /usr/lib/libva.so.2
+      target: libva.so.2.2400.0
+    - file: /usr/lib/libva-drm.so.2.2400.0
+      mode: "0644"
+    - link: /usr/lib/libva-drm.so.2
+      target: libva-drm.so.2.2400.0
+  development:
+    - directory: /usr/include/va
+    - link: /usr/lib/libva.so
+      target: libva.so.2
+    - link: /usr/lib/libva-drm.so
+      target: libva-drm.so.2
+    - file: /usr/lib/pkgconfig/libva.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libva-drm.pc
+      mode: "0644"
