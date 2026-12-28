@@ -99,3 +99,4 @@ npm locks	atomos-ecosystem	reads	-	read_npm_lock	standard: npm's package-lock.js
 tab-separated values	atomos-tsv	reads and writes	-	check_tsv_table	roadmap M0.296 and decision 0200: the one reader of every table of the workspace, the CI's lists and the product's alike
 the user directories of xdg-user-dirs (user-dirs.dirs)	atomos-directories	reads	-	read_user_directories	CONTRIBUTING.md §5d rule 28 and roadmap M22.621: a person's directories read once, by atomos-directories, for every program
 JSON	atomos-json	reads and writes	-	read_json,read_canonical_json	decision 0007 as amended 2026-12-27 (roadmap M3.104): serde_json adopted as atomos-json, the one JSON, its canonical form (RFC 8785) within it
+the resident list	atomos-resident	reads and writes	-	read_resident_list	decision 0400: the way to sleep and back held in memory

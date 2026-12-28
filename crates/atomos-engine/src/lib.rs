@@ -54,6 +54,7 @@ pub mod progress;
 pub mod recorded;
 pub mod release;
 pub mod requirement;
+pub mod resident;
 pub mod resolve;
 pub mod run;
 pub mod sandbox;

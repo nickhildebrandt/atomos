@@ -259,6 +259,16 @@ pub const KEYRING_EXPOSURE: u32 = 12;
 /// systemd update moving a weight needs, as the other ceilings do.
 pub const DYNDNS_EXPOSURE: u32 = 20;
 
+/// The ceiling for `atomos-resident`, the service that holds the way to
+/// sleep and back in memory (decision 0400), in tenths: a unit of atomos's
+/// own, written through the unit module and so under its baseline, scoring
+/// 0.8 -- a user systemd makes up for it, no network, no capability, local
+/// sockets alone (systemd told that it holds), the system calls that lock
+/// memory beside the service's set (systemd 257, `systemd-analyze security
+/// --offline`, 2026-12-27). 1.1 leaves the room a systemd update moving a
+/// weight needs, as the other ceilings do.
+pub const RESIDENT_EXPOSURE: u32 = 11;
+
 /// The ceiling for `atomos-node-journal`, the shipper of the machine's
 /// journal to the project's telemetry receiver (roadmap M7.5), in tenths: a
 /// unit of atomos's own, written through the unit module and so under its
@@ -1680,6 +1690,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-ingress@*.service"),
     unprofiled("atomos-ingress-clients.service"),
     unprofiled("atomos-dyndns.service"),
+    unprofiled(super::SLEEP_RESIDENT_UNIT),
     unprofiled("atomos-node-journal.service"),
     unprofiled("atomos-node-metrics.service"),
     unprofiled("atomos-brake-metrics@*.service"),
@@ -2253,6 +2264,11 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // And the program that keeps the domain, where one is kept.
     if config.keeps_its_domain() {
         daemons.push((crate::schema::dyndns::UNIT.to_owned(), DYNDNS_EXPOSURE));
+    }
+    // And the holder of the way to sleep and back, where it is held: a
+    // machine of hardware that may sleep (decision 0400).
+    if config.holds_the_way_to_sleep() {
+        daemons.push((super::SLEEP_RESIDENT_UNIT.to_owned(), RESIDENT_EXPOSURE));
     }
     daemons.extend(shipping(config));
     // And the grant of realtime scheduling and the session manager of the

@@ -54,6 +54,7 @@ use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Instant;
 
+use atomos_config::schema::Target;
 use atomos_json::Value;
 use atomos_qemu::machine;
 use atomos_qemu::monitor::Qmp;
@@ -1372,10 +1373,15 @@ pub(crate) fn a_desktop_with_a_usb_port(at: &Path) -> Desktop {
     std::fs::File::create(&stick)
         .and_then(|file| file.set_len(1 << 20))
         .expect("a blank stick");
-    a_desktop_with(at, "hardware: [audio]\n", |network| machine::Machine {
-        disks: vec![beside(&stick, machine::Bus::Usb, 0)],
-        ..its_hardware(at, network)
-    })
+    a_desktop_with(
+        at,
+        "hardware: [audio]\n",
+        |network| machine::Machine {
+            disks: vec![beside(&stick, machine::Bus::Usb, 0)],
+            ..its_hardware(at, network)
+        },
+        Target::Vm,
+    )
 }
 
 /// A USB headset -- QEMU's `usb-audio` -- plugged in over QMP while the
