@@ -38,13 +38,14 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_metrics::collecting::{self, Error as Unread};
 use atomos_metrics::wire::Read;
 use atomos_varlink::connection::Error as Connection;
 
 use crate::buffer::{self, Buffer};
 use crate::otlp::metrics::Request;
-use crate::program::{BEAT, Context, Https, Receiver, Started, Supervisor, Systemd, say, started};
+use crate::program::{Context, Https, Receiver, Started, beat_of, say, started};
 use crate::shipping::{self, Backoff, Outcome};
 use crate::sources;
 
@@ -493,7 +494,7 @@ pub fn serve<R: Receiver>(
     (out, interval): (&mut dyn atomos_journal::Journal, Duration),
     readings: Option<u64>,
 ) {
-    let beat = supervisor.watchdog().map_or(BEAT, |watchdog| watchdog / 2);
+    let beat = beat_of(supervisor);
     let mut next = Instant::now();
     let mut again: Option<Instant> = None;
     let mut taken = 0;
@@ -618,10 +619,7 @@ pub fn ship_metrics(
     let Some(mut sampler) = sampler(context, Path::new("/"), out, crate::program::client) else {
         return std::process::ExitCode::FAILURE;
     };
-    let mut systemd = Systemd::named(
-        std::env::var("NOTIFY_SOCKET").ok(),
-        std::env::var("WATCHDOG_USEC").ok().as_deref(),
-    );
+    let mut systemd = Systemd::of_the_process();
     serve(&mut sampler, &mut systemd, (out, INTERVAL), readings);
     std::process::ExitCode::SUCCESS
 }
@@ -635,13 +633,14 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
+    use atomos_journal::notify::Supervisor;
     use atomos_metrics::name::MetricName;
     use atomos_metrics::{Family, Number, Subject};
 
     use super::{Sampler, serve};
     use crate::buffer::Buffer;
     use crate::otlp::metrics;
-    use crate::program::{Receiver, Supervisor};
+    use crate::program::Receiver;
     use crate::shipping::Outcome;
 
     /// A moment no draining in a test reaches.
