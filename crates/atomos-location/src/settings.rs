@@ -15,9 +15,11 @@
 //! ```
 //!
 //! - `service`: whom positions are looked up with, as the project's
-//!   `location.lookup` chose it; absent where it chose `none`, and then
-//!   nothing is ever looked up.
-//! - `url`: where that service answers, beside `service` alone.
+//!   `location.lookup` chose it -- always written: no project chooses that
+//!   nobody is asked where the machine is, the person in front alone
+//!   allows an application the position (decision 0274, D-20261222-2231;
+//!   decision 0201's amendment of 2026-12-28).
+//! - `url`: where that service answers, written with `service`.
 //! - `caller`: a unit of a logged-in person's own service manager, in its
 //!   `session.slice` (rulebook R22.46), whose processes may call the
 //!   service, and the methods they may call, each once: `watch` and `uses`
@@ -130,8 +132,8 @@ pub struct Lookup {
 /// Everything the service is told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    /// Whom it looks positions up with, if anybody.
-    pub lookup: Option<Lookup>,
+    /// Whom it looks positions up with.
+    pub lookup: Lookup,
     /// The units of a person's service manager that may call, each once.
     pub callers: Vec<Caller>,
 }
@@ -186,9 +188,13 @@ pub enum Error {
         /// What it says.
         found: String,
     },
-    /// A service without its address, or an address without a service.
-    #[error("service and url are written together or not at all")]
-    Unpaired,
+    /// No service or no address: a file names both, as no project
+    /// chooses that nobody is asked where the machine is.
+    #[error(
+        "service and url are both written: no project chooses that nobody is asked where the \
+         machine is (decision 0274, D-20261222-2231)"
+    )]
+    Unlooked,
 }
 
 /// What the writer refuses: settings [`Settings::read`] would refuse, or
@@ -212,8 +218,8 @@ impl Settings {
     /// # Errors
     ///
     /// [`Error`] for a file that is no file of these settings, a value that
-    /// is none of its setting's, or where `service` and `url` are not
-    /// written together.
+    /// is none of its setting's, or where `service` or `url` is not
+    /// written.
     pub fn read(input: &[u8]) -> Result<Self, Error> {
         let mut lines = atomos_setting_lines::read(input)?;
         let service = lines
@@ -268,11 +274,10 @@ impl Settings {
             });
         }
         lines.end()?;
-        let lookup = match (service, url) {
-            (Some(service), Some(url)) => Some(Lookup { service, url }),
-            (None, None) => None,
-            _ => return Err(Error::Unpaired),
+        let (Some(service), Some(url)) = (service, url) else {
+            return Err(Error::Unlooked);
         };
+        let lookup = Lookup { service, url };
         Ok(Self { lookup, callers })
     }
 
@@ -289,11 +294,9 @@ impl Settings {
     /// caller's methods out of their order, which it reads in theirs.
     pub fn written(&self) -> Result<String, Unwritable> {
         let mut writer = atomos_setting_lines::Writer::default();
-        if let Some(lookup) = &self.lookup {
-            writer
-                .setting("service", lookup.service.word())?
-                .setting("url", &lookup.url)?;
-        }
+        writer
+            .setting("service", self.lookup.service.word())?
+            .setting("url", &self.lookup.url)?;
         for caller in &self.callers {
             let methods: Vec<&str> = caller.methods.iter().map(|method| method.word()).collect();
             writer.setting("caller", &format!("{} {}", caller.unit, methods.join(" ")))?;
@@ -308,14 +311,9 @@ impl Settings {
     /// What the program says it was told, once, as it starts.
     #[must_use]
     pub fn said(&self) -> String {
-        let lookup = self.lookup.as_ref().map_or_else(
-            || "looks nothing up".to_owned(),
-            |lookup| {
-                format!(
-                    "looks positions up with {} at {}",
-                    lookup.service, lookup.url
-                )
-            },
+        let lookup = format!(
+            "looks positions up with {} at {}",
+            self.lookup.service, self.lookup.url
         );
         let callers = if self.callers.is_empty() {
             "nobody may call".to_owned()
@@ -372,12 +370,15 @@ mod tests {
 
     use super::{Caller, Error, Lookup, Method, Service, Settings, UnknownService, Unwritable};
 
+    /// The lookup every file names, written after the lines a test reads.
+    const LOOKED: &str = "service beacondb\nurl https://api.beacondb.net/v1/geolocate\n";
+
     fn everything() -> Settings {
         Settings {
-            lookup: Some(Lookup {
+            lookup: Lookup {
                 service: Service::Google,
                 url: "https://geolocation.example.net/v1/geolocate".to_owned(),
-            }),
+            },
             callers: vec![
                 Caller {
                     unit: "atomos-portal.service".to_owned(),
@@ -414,12 +415,15 @@ mod tests {
             read(&format!("# Written by atomos.\n\n{written}")),
             Ok(everything())
         );
-        let nothing = Settings {
-            lookup: None,
+        let least = Settings {
+            lookup: Lookup {
+                service: Service::BeaconDb,
+                url: "https://api.beacondb.net/v1/geolocate".to_owned(),
+            },
             callers: Vec::new(),
         };
-        assert_eq!(nothing.written(), Ok(String::new()));
-        assert_eq!(read(""), Ok(nothing));
+        assert_eq!(least.written(), Ok(LOOKED.to_owned()));
+        assert_eq!(read(LOOKED), Ok(least));
         let mut unwritable = everything();
         unwritable.callers[0].unit = "a\n.service".to_owned();
         assert!(matches!(unwritable.written(), Err(Unwritable::Line(_))));
@@ -433,10 +437,10 @@ mod tests {
     #[test]
     fn the_writer_refuses_what_the_service_refuses_or_reads_otherwise() {
         let mut plain = everything();
-        plain.lookup = Some(Lookup {
+        plain.lookup = Lookup {
             service: Service::BeaconDb,
             url: "http://api.beacondb.net".to_owned(),
-        });
+        };
         assert_eq!(
             plain.written(),
             Err(Unwritable::Refused(Error::Url {
@@ -487,11 +491,40 @@ mod tests {
              atomos-portal.service may call watch, atomos-shell@1.service may call watch and \
              uses"
         );
-        let nothing = Settings {
-            lookup: None,
+        let nobody = Settings {
             callers: Vec::new(),
+            ..everything()
         };
-        assert_eq!(nothing.said(), "looks nothing up; nobody may call");
+        assert_eq!(
+            nobody.said(),
+            "looks positions up with google at https://geolocation.example.net/v1/geolocate; \
+             nobody may call"
+        );
+    }
+
+    /// Verifies: REQ-PERM-286. Technique: partition over the lookup's two
+    /// lines, both, either and neither. Oracle: decision 0201's amendment
+    /// of 2026-12-28 -- no project chooses that nobody is asked.
+    ///
+    /// A file names whom positions are looked up with, always: one without
+    /// -- the callers alone, as a project that chose `none` had it -- is
+    /// refused, saying why.
+    #[test]
+    fn a_file_without_a_lookup_is_refused() {
+        for text in [
+            "",
+            "caller atomos-portal.service watch\ncaller atomos-shell.service uses\n",
+            "service beacondb\n",
+            "url https://a.example\n",
+        ] {
+            assert_eq!(read(text), Err(Error::Unlooked), "{text:?}");
+        }
+        assert_eq!(
+            Error::Unlooked.to_string(),
+            "service and url are both written: no project chooses that nobody is asked where \
+             the machine is (decision 0274, D-20261222-2231)"
+        );
+        assert!(read(&format!("caller a.service watch\n{LOOKED}")).is_ok());
     }
 
     #[test]
@@ -556,7 +589,7 @@ mod tests {
         let longest = format!("{}.service", "a".repeat(247));
         for caller in [longest.as_str(), "x-y_z.a:b\\x2d@1.service"] {
             assert_eq!(
-                read(&format!("caller {caller} uses\n")).map(|read| read.callers),
+                read(&format!("caller {caller} uses\n{LOOKED}")).map(|read| read.callers),
                 Ok(vec![Caller {
                     unit: caller.to_owned(),
                     methods: vec![Method::Uses]
@@ -565,7 +598,7 @@ mod tests {
         }
         // What it may call: one or both, each once, read in their order.
         assert_eq!(
-            read("caller a.service uses watch\n").map(|read| read.callers),
+            read(&format!("caller a.service uses watch\n{LOOKED}")).map(|read| read.callers),
             Ok(vec![Caller {
                 unit: "a.service".to_owned(),
                 methods: vec![Method::Watch, Method::Uses]
@@ -639,8 +672,8 @@ mod tests {
                 name: "colour".to_owned()
             })
         );
-        assert_eq!(refused("service beacondb\n"), Error::Unpaired);
-        assert_eq!(refused("url https://a.example\n"), Error::Unpaired);
+        assert_eq!(refused("service beacondb\n"), Error::Unlooked);
+        assert_eq!(refused("url https://a.example\n"), Error::Unlooked);
         assert_eq!(
             said(&refused("colour blue\n")),
             "line 1 says \"colour\", which is no setting read here"
@@ -648,10 +681,6 @@ mod tests {
         assert_eq!(
             refused("url x\n").to_string(),
             "line 1: \"x\" is no https address without a query"
-        );
-        assert_eq!(
-            Error::Unpaired.to_string(),
-            "service and url are written together or not at all"
         );
     }
 

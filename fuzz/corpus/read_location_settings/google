@@ -1,0 +1,3 @@
+caller atomos-portal.service watch uses
+service google
+url https://www.googleapis.com/geolocation/v1/geolocate

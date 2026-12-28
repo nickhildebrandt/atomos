@@ -2149,6 +2149,21 @@ downloads allowed or blocked, with a target folder.
   fonts, pop-ups), third-party cookies blocked, incognito off, DNS over HTTPS
   off (the system has its resolver), no prefetch, WebRTC without leaking LAN
   addresses, the disk cache capped.
+  *Amended 2026-12-28* (the block privacykeys, roadmap M22.237; the owner,
+  2026-12-22 ~22:29 and ~22:31, D-20261222-2229 and D-20261222-2231): on a
+  machine with persons no fixed default and no policy file of the
+  operator's sets or presupposes a person's camera, microphone, location
+  or screen -- Chromium's policies for them, `VideoCaptureAllowed`,
+  `AudioCaptureAllowed`, `ScreenCaptureAllowed` and
+  `DefaultGeolocationSetting` and the per-site lists beside them among
+  them, are the person's: Chromium asks the permission service as every
+  app does, and a site at Chromium's own prompt. "Every sensitive
+  permission blocked" above holds for the rest of its list, the location
+  taken out of it, and a policy file that sets one of them is to be
+  refused at build, saying why, by the browser module that reads the
+  operator's file (not built; raised for its brief, chromium1). A kiosk
+  with no login, a machine without a person, keeps its blocks as the
+  project's declaration.
 - **Four traps**: (1) **the sandbox** — its first layer uses unprivileged user
   namespaces; where those are closed Chromium falls back to
   `/usr/lib/chromium/chrome-sandbox`, which must be **setuid root** in the
