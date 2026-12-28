@@ -1965,6 +1965,7 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
                 &Asking {
                     repeated: &|_, _| failing(REPETITIONS - 1, "-: -"),
                     listed,
+                    evidence: &|_, _, _| None,
                 },
             )
         };
@@ -2225,6 +2226,7 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
                 &Asking {
                     repeated: &|_, _| Vec::new(),
                     listed: &|_| None,
+                    evidence: &|_, _, _| None,
                 },
             );
             let named: Vec<Option<String>> =
