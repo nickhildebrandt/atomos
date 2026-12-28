@@ -3997,6 +3997,8 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "jiff",

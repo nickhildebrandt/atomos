@@ -2611,6 +2611,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-dbus",
  "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "hex",
  "jiff",
  "thiserror",

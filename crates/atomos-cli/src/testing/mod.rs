@@ -68,6 +68,8 @@ use crate::program::{Inputs, Wanted, Where, cache_root};
 /// What this machine is as a test machine, which `atomos doctor`'s test
 /// role judges as `atomos test` does.
 pub(crate) use self::needed::host;
+/// The launcher every run of `atomos test` starts its machines by.
+pub(crate) use self::qemu::Qemu;
 /// The kept runs of failed tests that expired, taken away at the end of a
 /// build ([`building::expired`]).
 pub(crate) use building::expired;
@@ -116,9 +118,6 @@ pub(crate) struct Asked<'a> {
     /// a machine of a project's own vault -- knows it, rather than asking.
     pub(crate) opened: Option<&'a SecretBox<str>>,
     pub(crate) asking: &'a crate::vault::Asking,
-    /// Whether the image is booted once more, once every claim held, to break
-    /// each and ask it again (Q-239): unless `--leave-out breaking` says not.
-    pub(crate) breaking: bool,
     /// What is left out of what is done to the machine once every claim held
     /// (Q-187): nothing, unless told.
     pub(crate) left_out: &'a [LeftOut],
@@ -156,6 +155,17 @@ pub(crate) struct Asked<'a> {
     /// configuration its build read says: none for an image tested as it
     /// is, which a coverage run refuses, and in any other run.
     pub(crate) measured: Option<&'a measuring::Measured>,
+    /// How its machines are started: under QEMU ([`Qemu`]), and in the
+    /// harness's own tests by machines standing in on their lines.
+    pub(crate) launcher: &'a dyn qemu::Launcher,
+}
+
+impl Asked<'_> {
+    /// Whether the image is booted once more, once every claim held, to break
+    /// each and ask it again (Q-239): unless `--leave-out breaking` says not.
+    pub(crate) fn breaking(&self) -> bool {
+        !self.left_out.contains(&LeftOut::Breaking)
+    }
 }
 
 /// Where a machine tested was described: its own file and its project's.
@@ -899,7 +909,7 @@ fn built_and_tested(
             .map(|(_, (name, other))| other.beside(name))
             .collect::<Result<Vec<_>, Error>>()?;
         let neighbours = machine.sampled(neighbours, output)?;
-        let need = needed(&carried(&machine.made.uki)?, &neighbours, asked)?;
+        let need = concurrency::needed(&carried(&machine.made.uki)?, &neighbours, asked)?;
         tests.push((*name, (*name, machine, neighbours), need));
     }
     let room = (parallel, concurrency::Room::here);
@@ -911,45 +921,6 @@ fn built_and_tested(
         building::passed(&done.run)?;
     }
     Ok(())
-}
-
-/// What the test of the image that carries `carried` needs of the host
-/// at once, with `neighbours` booted beside it, as `asked`: the image in
-/// its memory, every neighbour in its own and the prober in its, where the
-/// image has wires; and its claims asked once, twice again for each
-/// disturbance -- while degraded and once clear -- and once more where
-/// the breaking run asks them.
-///
-/// # Errors
-///
-/// A line of its networks file, or of a neighbour's, that is no network
-/// ([`Carried::world_beside`]).
-fn needed(
-    carried: &Carried,
-    neighbours: &[Neighbour],
-    asked: &Asked<'_>,
-) -> Result<concurrency::Need, Error> {
-    let image = (
-        asked.memory.unwrap_or(carried.memory).get(),
-        carried.processors.get(),
-    );
-    let prober = (!carried.wires.is_empty()).then_some((PROBER_MEMORY.get(), 1));
-    let beside = neighbours.iter().map(|neighbour| {
-        (
-            neighbour.carried.memory.get(),
-            neighbour.carried.processors.get(),
-        )
-    });
-    let disturbances =
-        disturbing::Disturbance::chosen(asked.left_out, carried.world_beside(neighbours)?);
-    let count = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
-    let breaking = u64::from(asked.breaking && !carried.fitted);
-    let rounds = 1 + 2 * count(disturbances.len()) + breaking;
-    Ok(concurrency::Need::of(
-        std::iter::once(image).chain(prober).chain(beside),
-        count(carried.claims.lines().count()),
-        rounds,
-    ))
 }
 
 /// Each of `names` with what `made` made of its machine, in the project's
@@ -1076,6 +1047,8 @@ struct Boot<'a> {
     unbroken: &'a BTreeMap<String, String>,
     /// What its test records, where a report is asked for.
     recorder: &'a record::Recorder<'a>,
+    /// How its machines are started ([`Asked::launcher`]).
+    launcher: &'a dyn qemu::Launcher,
 }
 
 /// A wire's two ends: what the image's card on it is plugged into, and what
