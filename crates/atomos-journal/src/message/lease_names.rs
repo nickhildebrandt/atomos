@@ -117,8 +117,9 @@ messages! {
         name: "lease-names-not-asked",
         subject: "The lease names were asked wrongly",
         explanation: "atomos-lease-names takes the networks it names the leases of, each \
-                      once. Its arguments named none, or a word that is no network, or \
-                      one twice, so it ends without serving.",
+                      once, and a state directory from its unit (STATE_DIRECTORY). Its \
+                      arguments named none, or a word that is no network, or one twice, or \
+                      its unit named no state directory, so it ends without serving.",
         remedy: "The unit that ran it is atomos's own: report the entry.",
         finding: None,
     };
