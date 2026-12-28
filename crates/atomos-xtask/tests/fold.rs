@@ -8,6 +8,13 @@
 //! index's stages, the stack with the pick in its index. Cargo is a script
 //! of the test's, named by `CARGO` as cargo names itself to what it runs:
 //! it says what it was asked, and does what the test asks of it.
+//!
+//! The merges as Git's merge drivers (decision 0252, amended 2026-12-28;
+//! roadmap M0.538): the repository's `.gitattributes` names a driver for
+//! each kind of file, and where its configuration defines the four as
+//! `cargo xtask setup` writes them, Git runs the program itself at the
+//! pick -- through the script, which hands `cargo --locked xtask ...` to
+//! the program as cargo's alias does.
 
 mod common;
 
@@ -27,6 +34,8 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 /// writing one it holds back as committed.
 const CARGO: &str = r#"#!/bin/bash
 echo "$*" >> "$FIXTURE_CARGO_LOG"
+# The alias `cargo xtask`, as Git's merge driver runs it.
+[ "$1 $2" = "--locked xtask" ] && { shift 2; exec "$FIXTURE_PROGRAM" "$@"; }
 case "$1" in
     check)
         [ -z "$FIXTURE_SILENT" ] || { echo "it stopped" >&2; exit 101; }
@@ -59,13 +68,41 @@ const RECORDS: [(&str, &str); 5] = [
     ("docs/measurements/README.md", "# Measurements\n"),
 ];
 
+/// How the tests' repositories merge each kind of file, as the
+/// repository's own `.gitattributes` names the drivers.
+const ATTRIBUTES: &str = "*.md merge=atomos-rows\n*.tsv merge=atomos-rows\n\
+                          Cargo.lock merge=atomos-locks\ndocs/counts.md merge=atomos-numbers\n\
+                          data/derived.tsv merge=atomos-derived\n";
+
+/// The four drivers, each its name and its command, as `cargo xtask setup`
+/// writes them into a repository's configuration.
+const DRIVERS: [(&str, &str); 4] = [
+    (
+        "atomos-rows",
+        "timeout --kill-after=30 600 cargo --locked xtask fold rows --driver %O %A %B %P",
+    ),
+    (
+        "atomos-locks",
+        "timeout --kill-after=30 600 cargo --locked xtask fold locks --driver %O %A %B %P",
+    ),
+    (
+        "atomos-numbers",
+        "timeout --kill-after=30 600 cargo --locked xtask fold numbers --driver %O %A %B %P",
+    ),
+    (
+        "atomos-derived",
+        "timeout --kill-after=30 600 cargo --locked xtask fold derived --driver %O %A %B %P",
+    ),
+];
+
 /// A repository of a test's own, and cargo's script beside it.
 struct Repository {
     directory: tempfile::TempDir,
 }
 
 impl Repository {
-    /// A repository whose first commit holds `files`.
+    /// A repository whose first commit holds `files` and the table of
+    /// merges.
     fn new(files: &[(&str, &str)]) -> Self {
         let directory = tempfile::Builder::new()
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -74,8 +111,22 @@ impl Repository {
         std::fs::create_dir_all(fixture.root()).expect("made");
         atomos_testkit::executable::write(fixture.cargo(), CARGO, 0o755);
         fixture.git(&["init", "-q", "-b", "main"]);
+        fixture.write(".gitattributes", ATTRIBUTES);
         fixture.commit(files, "the base");
         fixture
+    }
+
+    /// The four drivers defined in the repository's configuration, as
+    /// `cargo xtask setup` defines them: from now on Git runs them.
+    fn configure(&self) {
+        for (name, command) in DRIVERS {
+            self.git(&[
+                "config",
+                "--local",
+                &format!("merge.{name}.driver"),
+                command,
+            ]);
+        }
     }
 
     fn root(&self) -> PathBuf {
@@ -151,8 +202,97 @@ impl Repository {
         (picked, applied)
     }
 
-    /// The program run in the repository.
+    /// `theirs` -- a commit made on the base -- picked onto `ours`, made on
+    /// the base as well, with the drivers defined: whether Git applied it
+    /// without a conflict, and what it said.
+    fn pick_driven(&self, ours: &[(&str, &str)], theirs: &[(&str, &str)]) -> (bool, String) {
+        self.pick_driven_as(ours, theirs, &[])
+    }
+
+    /// [`Self::pick_driven`], each of `commands` -- a driver's name and the
+    /// command it is defined as -- in place of the fold's.
+    fn pick_driven_as(
+        &self,
+        ours: &[(&str, &str)],
+        theirs: &[(&str, &str)],
+        commands: &[(&str, &str)],
+    ) -> (bool, String) {
+        let base = self.git(&["rev-parse", "HEAD"]).trim().to_owned();
+        self.git(&["checkout", "-q", "-b", "theirs"]);
+        let picked = self.commit(theirs, "theirs");
+        self.git(&["checkout", "-q", &base]);
+        self.git(&["checkout", "-q", "-B", "main"]);
+        self.commit(ours, "ours");
+        self.configure();
+        for (name, command) in commands {
+            self.git(&[
+                "config",
+                "--local",
+                &format!("merge.{name}.driver"),
+                command,
+            ]);
+        }
+        let path = format!(
+            "{}:{}",
+            self.directory.path().display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let said = Run::new("git")
+            .args([
+                "-c",
+                "user.name=atomos",
+                "-c",
+                "user.email=fixture@atomos.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "cherry-pick",
+                &picked,
+            ])
+            .current_dir(self.root())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("HOME", self.directory.path())
+            .env("PATH", path)
+            .env("FIXTURE_PROGRAM", PROGRAM)
+            .env("FIXTURE_CARGO_LOG", self.cargo_log())
+            .timeout(Timeout::Start)
+            .output()
+            .expect("git ran");
+        (
+            said.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&said.stdout),
+                String::from_utf8_lossy(&said.stderr)
+            ),
+        )
+    }
+
+    /// The drivers taken out of the repository's configuration again: a
+    /// pick after it is Git's text merge, as the index's tests lay it.
+    fn unconfigure(&self) {
+        for (name, _) in DRIVERS {
+            self.git_said(&[
+                "config",
+                "--local",
+                "--unset",
+                &format!("merge.{name}.driver"),
+            ]);
+        }
+    }
+
+    /// The program run in the repository, its drivers defined while it
+    /// runs, as a clone set up by `cargo xtask setup` is.
     fn xtask(&self, arguments: &[&str], environment: &[(&str, &str)]) -> Said {
+        self.configure();
+        let said = self.xtask_unconfigured(arguments, environment);
+        self.unconfigure();
+        said
+    }
+
+    /// The program run in the repository as its configuration stands.
+    fn xtask_unconfigured(&self, arguments: &[&str], environment: &[(&str, &str)]) -> Said {
         let mut run = Run::new(PROGRAM)
             .args(arguments)
             .current_dir(self.root())
@@ -847,12 +987,33 @@ fn a_path_is_a_file_s_name_and_a_file_both_sides_added_has_no_base() {
         ],
     );
     assert!(!applied);
-    // Neither a directory nor a pattern names the files in it.
-    for named in ["docs", "docs/*.md"] {
-        let said = fixture.xtask(&["fold", "rows", named], &[]);
-        assert_eq!(said.code, Some(1), "{said:?}");
-        assert!(said.all().contains("no stage"), "{named}: {said:?}");
-    }
+    // Neither a directory nor a pattern names the files in it: the
+    // table names no merge for a directory, and a pattern is read as a
+    // file's name, of which the index holds no stage.
+    let said = fixture.xtask(&["fold", "rows", "docs"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("docs: .gitattributes names no merge of the fold's, not merge=atomos-rows"),
+        "{said:?}"
+    );
+    let said = fixture.xtask(&["fold", "rows", "docs/*.md"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.all().contains("no stage"), "{said:?}");
+    // A directory the table did name: its files' stages are none of its
+    // own.
+    fixture.write(
+        ".gitattributes",
+        &format!("{ATTRIBUTES}docs merge=atomos-rows\n"),
+    );
+    let said = fixture.xtask(&["fold", "rows", "docs"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("docs: both sides cannot be read from the index (no stage)"),
+        "{said:?}"
+    );
+    fixture.write(".gitattributes", ATTRIBUTES);
     assert_eq!(fixture.unmerged(), "docs/new.md\ndocs/table.md\n");
     let said = fixture.xtask(&["fold", "rows", "docs/new.md"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
@@ -1008,14 +1169,16 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
 }
 
 /// A registry of generated files: the driver's two pages, a generator of
-/// the product's, a test's two files, and a file from outside the tree.
-const REGISTRY: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+/// the product's, a test's two files, a file from outside the tree and a
+/// file derived where a tree is put together.
+const REGISTRY: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
     docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
     docs/dependencies.md\tcargo xtask generate dependencies\tCargo.lock\tthe tables\n\
     docs/requirements.md\tcargo xtask generate requirements\tsrc/\tpart: tail\tthe table\n\
     tests/golden/answer.txt\tcargo xtask bless atomos-alpha answers\ttests/\tthe answer\n\
     tests/golden/stale.txt\tcargo xtask bless atomos-alpha answers\ttests/\tthe other\n\
-    Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n";
+    Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
+    data/derived.tsv\tcargo xtask features regenerate\tCargo.lock\tderived: pure\tthe features\n";
 
 /// State transition of `cargo xtask generate` over a registry: checked
 /// with the pages missing -- held to nothing written, the product told
@@ -1095,6 +1258,12 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
     assert!(
         said.all()
             .contains("Cargo.lock: written from outside the tree, by `cargo update`"),
+        "{said:?}"
+    );
+    assert!(
+        said.all().contains(
+            "data/derived.tsv: derived where a tree is put together; `cargo xtask derive` writes it"
+        ),
         "{said:?}"
     );
 
@@ -1186,6 +1355,343 @@ fn a_bless_lists_a_file_it_gave_back_and_refuses_what_it_cannot_list() {
     );
 }
 
+/// Verifies: the fold's merges run as Git's own merge drivers, at the pick
+/// itself (decision 0252, amended 2026-12-28; roadmap M0.538): rows both
+/// blocks added are merged, and the pick applies without a stop.
+/// Technique: scenario, a real cherry-pick. Oracle: the fold's merge of
+/// the same versions, and Git's verdict.
+#[test]
+fn rows_both_blocks_added_are_merged_by_the_pick_itself() {
+    let fixture = Repository::new(&[("README.md", &table(&[("1", "a")]))]);
+    let (applied, said) = fixture.pick_driven(
+        &[("README.md", &table(&[("1", "a"), ("2", "b")]))],
+        &[("README.md", &table(&[("1", "a"), ("3", "c")]))],
+    );
+    assert!(applied, "{said}");
+    assert_eq!(
+        fixture.read("README.md"),
+        table(&[("1", "a"), ("2", "b"), ("3", "c")])
+    );
+    assert_eq!(fixture.unmerged(), "");
+    assert!(
+        std::fs::read_to_string(fixture.cargo_log())
+            .expect("the driver ran through cargo")
+            .contains("--locked xtask fold rows --driver "),
+        "{said}"
+    );
+}
+
+/// Verifies: a row both blocks changed apart is left in conflict by the
+/// driver, with the markers at that row alone and the index's stages
+/// kept, and the fold's index form takes it up from there. Technique:
+/// scenario. Oracle: specification (a driver that cannot merge leaves the
+/// conflict as Git does).
+#[test]
+fn a_row_both_blocks_altered_is_left_in_conflict_by_the_driver() {
+    let fixture = Repository::new(&[("README.md", &table(&[("1", "a"), ("2", "b")]))]);
+    let (applied, said) = fixture.pick_driven(
+        &[(
+            "README.md",
+            &table(&[("1", "ours"), ("2", "b"), ("4", "d")]),
+        )],
+        &[(
+            "README.md",
+            &table(&[("1", "theirs"), ("2", "b"), ("3", "c")]),
+        )],
+    );
+    assert!(!applied, "{said}");
+    assert!(said.contains("README.md: "), "{said}");
+    let written = fixture.read("README.md");
+    assert!(
+        written.contains("<<<<<<< ours\n| 1 | ours |\n=======\n| 1 | theirs |\n>>>>>>> theirs\n"),
+        "{written}"
+    );
+    assert!(
+        written.contains("| 3 | c |\n") && written.contains("| 4 | d |\n"),
+        "{written}"
+    );
+    assert_eq!(fixture.unmerged(), "README.md\n", "Git left it in conflict");
+    // The stages are Git's: the index form reads them, and finds the same.
+    let said = fixture.xtask(&["fold", "rows", "README.md"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert_eq!(fixture.read("README.md"), written);
+}
+
+/// Verifies: counts both blocks raised are raised by both at the pick
+/// itself, and the pick applies. Technique: scenario, a real cherry-pick.
+/// Oracle: the fold's index form over the same versions
+/// (`counts_both_sides_raised_are_raised_by_both_and_said`).
+#[test]
+fn counts_both_blocks_raised_are_merged_by_the_pick_itself() {
+    let fixture = Repository::new(&[("docs/counts.md", "The 120 crates.\n\nExpectations 7\n")]);
+    let (applied, said) = fixture.pick_driven(
+        &[("docs/counts.md", "The 121 crates.\n\nExpectations 7\n")],
+        &[("docs/counts.md", "The 122 crates.\n\nExpectations 8\n")],
+    );
+    assert!(applied, "{said}");
+    assert_eq!(
+        fixture.read("docs/counts.md"),
+        "The 123 crates.\n\nExpectations 8\n"
+    );
+    assert!(
+        said.contains("docs/counts.md: counted: The 123 crates."),
+        "{said}"
+    );
+    assert!(
+        std::fs::read_to_string(fixture.cargo_log())
+            .expect("the driver ran through cargo")
+            .contains("--locked xtask fold numbers --driver "),
+        "{said}"
+    );
+}
+
+/// Verifies: a count line both blocks changed apart in its words is left
+/// in conflict by the driver, with Git's markers at that line, and the
+/// pick stops. Technique: scenario, a real cherry-pick. Oracle:
+/// specification (a driver that cannot merge leaves the conflict as Git
+/// does).
+#[test]
+fn counts_both_blocks_altered_are_left_in_conflict_by_the_driver() {
+    let fixture = Repository::new(&[("docs/counts.md", "The 120 crates.\n\nExpectations 7\n")]);
+    let (applied, said) = fixture.pick_driven(
+        &[(
+            "docs/counts.md",
+            "The 121 crates, all built.\n\nExpectations 7\n",
+        )],
+        &[("docs/counts.md", "The 122 members.\n\nExpectations 8\n")],
+    );
+    assert!(!applied, "{said}");
+    assert_eq!(
+        fixture.read("docs/counts.md"),
+        "<<<<<<< ours\nThe 121 crates, all built.\n=======\nThe 122 members.\n>>>>>>> theirs\n\n\
+         Expectations 8\n"
+    );
+    assert_eq!(
+        fixture.unmerged(),
+        "docs/counts.md\n",
+        "Git left it in conflict"
+    );
+}
+
+/// Verifies: where the driver cannot run -- Cargo not there, its deadline
+/// passed -- Git leaves the path in conflict with ours's text and no
+/// markers, and a `git add` of that text, which loses theirs's row, is
+/// found by `fold check` after the pick: never a silent loss of rows.
+/// Technique: fault injection, a driver whose command cannot start.
+/// Oracle: specification (the coordinator's ruling of 2026-12-28).
+#[test]
+fn a_row_lost_where_the_driver_could_not_run_is_found_by_the_check() {
+    let fixture = Repository::new(&[("README.md", &table(&[("1", "a")]))]);
+    let (applied, said) = fixture.pick_driven_as(
+        &[("README.md", &table(&[("1", "a"), ("2", "b")]))],
+        &[("README.md", &table(&[("1", "a"), ("3", "c")]))],
+        &[(
+            "atomos-rows",
+            "/nonexistent/cargo --locked xtask fold rows --driver %O %A %B %P",
+        )],
+    );
+    assert!(!applied, "{said}");
+    assert_eq!(fixture.unmerged(), "README.md\n", "Git left it in conflict");
+    assert_eq!(
+        fixture.read("README.md"),
+        table(&[("1", "a"), ("2", "b")]),
+        "ours's text, no markers"
+    );
+    fixture.git(&["add", "README.md"]);
+    let picked = fixture.git(&["rev-parse", "theirs"]).trim().to_owned();
+    let said = fixture.xtask(&["fold", "check", "--onto", "HEAD", &picked], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("README.md: \"| 3 | c |\", a row the block added, is not in the result"),
+        "{said:?}"
+    );
+}
+
+/// Verifies: a lock whose sides move one package apart is left by the
+/// driver as Git's text merge leaves it, markers and stages, and the pick
+/// stops. Technique: scenario, a real cherry-pick. Oracle: specification
+/// (a driver that cannot merge leaves the conflict as Git does).
+#[test]
+fn a_lock_moved_apart_is_left_in_conflict_by_the_driver() {
+    let base = members_lock(&["a", "b"]);
+    let fixture = Repository::new(&[("Cargo.lock", &base)]);
+    let moved = |version: &str| {
+        base.replacen(
+            "name = \"b\"\nversion = \"0.1.0\"",
+            &format!("name = \"b\"\nversion = \"{version}\""),
+            1,
+        )
+    };
+    let (applied, said) = fixture.pick_driven(
+        &[("Cargo.lock", &moved("0.2.0"))],
+        &[("Cargo.lock", &moved("0.3.0"))],
+    );
+    assert!(!applied, "{said}");
+    assert!(
+        said.contains("Cargo.lock: its packages do not merge"),
+        "{said}"
+    );
+    assert!(
+        fixture.read("Cargo.lock").contains(
+            "<<<<<<< ours\nversion = \"0.2.0\"\n=======\nversion = \"0.3.0\"\n>>>>>>> theirs\n"
+        ),
+        "{}",
+        fixture.read("Cargo.lock")
+    );
+    assert_eq!(
+        fixture.unmerged(),
+        "Cargo.lock\n",
+        "Git left it in conflict"
+    );
+}
+
+/// A workspace of path members, each a crate of its own under `crates/`.
+fn workspace_member(name: &str) -> [(String, String); 2] {
+    [
+        (
+            format!("crates/{name}/Cargo.toml"),
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"),
+        ),
+        (format!("crates/{name}/src/lib.rs"), String::new()),
+    ]
+}
+
+/// `files`, each its path and its text, as the repository's helpers take
+/// them.
+fn view(files: &[(String, String)]) -> Vec<(&str, &str)> {
+    files
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .collect()
+}
+
+/// The lock Cargo writes for a workspace of path members named `names`,
+/// in order, none depending on another.
+fn members_lock(names: &[&str]) -> String {
+    let blocks: Vec<String> = names
+        .iter()
+        .map(|name| format!("[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"))
+        .collect();
+    format!(
+        "# This file is automatically @generated by Cargo.\n# It is not intended for manual \
+         editing.\nversion = 4\n\n{}",
+        blocks.join("\n")
+    )
+}
+
+/// Verifies: a lock whose two sides add different packages is merged at
+/// the pick, and Cargo takes the merged lock for the merged workspace,
+/// locked and offline -- the judgement made after the whole merge, never
+/// in the driver. Technique: scenario on a real workspace. Oracle: Cargo
+/// itself (`cargo metadata --locked --offline`).
+#[test]
+fn a_lock_whose_sides_add_different_packages_merges_and_cargo_takes_it() {
+    let base: Vec<(String, String)> = [
+        (
+            "Cargo.toml".to_owned(),
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/*\"]\n".to_owned(),
+        ),
+        ("Cargo.lock".to_owned(), members_lock(&["base"])),
+    ]
+    .into_iter()
+    .chain(workspace_member("base"))
+    .collect();
+    let borrowed = |files: &[(String, String)]| -> Vec<(String, String)> { files.to_vec() };
+    let fixture = Repository::new(&view(&base));
+    let mut ours = borrowed(&workspace_member("a"));
+    ours.push(("Cargo.lock".to_owned(), members_lock(&["a", "base"])));
+    let mut theirs = borrowed(&workspace_member("b"));
+    theirs.push(("Cargo.lock".to_owned(), members_lock(&["b", "base"])));
+    let (applied, said) = fixture.pick_driven(&view(&ours), &view(&theirs));
+    assert!(applied, "{said}");
+    // Cargo first, which resolves the merged workspace against the lock and
+    // refuses one that lacks a member or holds a marker.
+    let cargo = Run::new(env!("CARGO"))
+        .args(["metadata", "--locked", "--offline", "--format-version", "1"])
+        .current_dir(fixture.root())
+        .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
+        .timeout(Timeout::Start)
+        .output()
+        .expect("cargo ran");
+    assert!(cargo.status.success(), "{cargo:?}");
+    assert_eq!(
+        fixture.read("Cargo.lock"),
+        members_lock(&["a", "b", "base"])
+    );
+}
+
+/// Verifies: a derived file both blocks changed is kept as ours at the
+/// pick, which goes on with theirs's other change. Technique: scenario.
+/// Oracle: specification (derived where the tree is put together, never
+/// merged).
+#[test]
+fn a_derived_file_is_kept_as_ours_at_the_pick() {
+    let fixture = Repository::new(&[("data/derived.tsv", "a\n"), ("src/b.rs", "b\n")]);
+    let (applied, said) = fixture.pick_driven(
+        &[("data/derived.tsv", "ours\n")],
+        &[("data/derived.tsv", "theirs\n"), ("src/b.rs", "c\n")],
+    );
+    assert!(applied, "{said}");
+    assert_eq!(fixture.read("data/derived.tsv"), "ours\n");
+    assert_eq!(fixture.read("src/b.rs"), "c\n");
+    assert!(said.contains("cargo xtask derive"), "{said}");
+}
+
+/// Verifies: the fold says in one line where a clone's configuration
+/// lacks its drivers -- the workstation's, where Git merges their files as
+/// text -- and goes on; it refuses a path the table names another merge
+/// for, or none. Technique: partition -- no driver, one driver another
+/// command, a path of another merge, a path of none. Oracle:
+/// specification (the coordinator's ruling of 2026-12-28).
+#[test]
+fn a_clone_without_the_drivers_is_said_and_a_path_the_table_names_otherwise_is_refused() {
+    let fixture = Repository::new(&[("README.md", &table(&[("1", "a")]))]);
+    let said = fixture.xtask_unconfigured(&["fold", "rows", "README.md"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    let lines: Vec<&str> = all
+        .lines()
+        .filter(|line| line.contains("lacks the fold's merge drivers"))
+        .collect();
+    assert_eq!(lines.len(), 1, "one line: {said:?}");
+    for lacking in [
+        "merge.atomos-rows.driver is not defined",
+        "merge.atomos-derived.driver is not defined",
+        "Git merges the files .gitattributes names as text, a derived file among them",
+        "`cargo xtask setup` writes them where Cargo builds",
+    ] {
+        assert!(lines[0].contains(lacking), "{lacking}: {said:?}");
+    }
+    // It went on: the path holds no stage to merge from.
+    assert!(
+        said.all()
+            .contains("README.md: both sides cannot be read from the index (no stage)"),
+        "{said:?}"
+    );
+    fixture.configure();
+    fixture.git(&["config", "--local", "merge.atomos-numbers.driver", "true"]);
+    let said = fixture.xtask_unconfigured(&["fold", "check", "--onto", "HEAD", "HEAD"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains(
+            "merge.atomos-numbers.driver is `true`, not the fold's `timeout --kill-after=30 600 cargo \
+             --locked xtask fold numbers --driver %O %A %B %P`"
+        ),
+        "{said:?}"
+    );
+    fixture.unconfigure();
+    let said = fixture.xtask(&["fold", "locks", "README.md", "Makefile"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    for refused in [
+        "README.md: .gitattributes names merge=atomos-rows, not merge=atomos-locks: a path is \
+         merged as the table says",
+        "Makefile: .gitattributes names no merge of the fold's, not merge=atomos-locks",
+    ] {
+        assert!(said.all().contains(refused), "{refused}: {said:?}");
+    }
+}
+
 #[test]
 fn the_tasks_are_named_in_the_usage() {
     let said = Run::new(PROGRAM)
@@ -1196,7 +1702,9 @@ fn the_tasks_are_named_in_the_usage() {
         .expect("ran");
     let usage = String::from_utf8_lossy(&said.stdout);
     assert!(
-        usage.contains("fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>")
+        usage.contains(
+            "fold rows|locks|numbers|derived <path>..., fold check --onto <stack> <commit>"
+        ) && usage.contains("derive [--check]")
             && usage.contains(
                 "bless [--ignored] <package> <test> [<filter>...], bless --verify <list>"
             ),

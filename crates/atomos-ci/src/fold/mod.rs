@@ -9,21 +9,33 @@
 //!   ([`locks`]);
 //! - `fold numbers <path>...` -- a file of counts, merged number by number
 //!   ([`numbers`]);
+//! - `fold derived <path>...` -- a derived file, kept as ours had it and
+//!   derived again once the tree is put together (`cargo xtask derive`);
 //! - `fold check --onto <stack> <commit>` -- the stack with a block's
-//!   commit picked onto it, checked before it goes on ([`check`]).
+//!   commit picked onto it, checked before it goes on ([`check`]);
+//! - `fold rows|locks|numbers|derived --driver <base> <ours> <theirs>
+//!   <path>` -- the same merge as Git's merge driver runs it, at every
+//!   merge, cherry-pick and rebase ([`driver`]).
 //!
-//! The three merges are one way: three-way, from the base, ours and
-//! theirs, each read whole from Git's index -- the stages 1, 2 and 3 a
-//! conflicted path holds while a pick stops -- never from the conflict's
-//! hunks, which are only what Git could not place, and say nothing of a
-//! row Git placed wrongly beside them. A path whose two sides cannot both
-//! be read -- one side deleted it, or nothing is in conflict there -- is
-//! refused. A merge that resolves everything writes the file and stages
-//! it; one that leaves a conflict writes it with Git's markers around each
-//! place, names why, and leaves it unstaged.
+//! The merges are one way: three-way, from the base, ours and theirs, each
+//! read whole -- from Git's index, the stages 1, 2 and 3 a conflicted path
+//! holds while a pick stops, or from the files Git hands its driver --
+//! never from the conflict's hunks, which are only what Git could not
+//! place, and say nothing of a row Git placed wrongly beside them. A path
+//! whose two sides cannot both be read -- one side deleted it, or nothing
+//! is in conflict there -- is refused. A merge that resolves everything
+//! writes the file and stages it; one that leaves a conflict writes it with
+//! Git's markers around each place, names why, and leaves it unstaged.
+//!
+//! `.gitattributes` names how each path is merged (`merge=atomos-rows`, and
+//! so on), and the fold reads it: a path is merged only as the table says,
+//! and only in a clone whose configuration defines the four drivers as the
+//! fold's, which `cargo xtask setup` writes -- where it does not, Git would
+//! have merged the path as text without a word.
 
 pub mod cell;
 pub mod check;
+pub mod driver;
 pub mod locks;
 pub mod merge;
 pub mod numbers;
@@ -46,6 +58,9 @@ pub enum Merge {
     Locks,
     /// Number by number ([`numbers`]).
     Numbers,
+    /// Not at all: a derived file, kept as ours had it, derived again once
+    /// the tree is put together.
+    Derived,
 }
 
 impl Merge {
@@ -56,6 +71,7 @@ impl Merge {
             Self::Rows => "rows",
             Self::Locks => "locks",
             Self::Numbers => "numbers",
+            Self::Derived => "derived",
         }
     }
 }
@@ -65,6 +81,8 @@ impl Merge {
 pub enum Command {
     /// Merge these paths so.
     Merge(Merge, Vec<String>),
+    /// Merge so as Git's driver: the files Git hands it.
+    Drive(Merge, driver::Arguments),
     /// Check the index: `commit` picked onto `onto`.
     Check {
         /// The stack before the pick.
@@ -78,11 +96,14 @@ pub enum Command {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
     /// No tool named.
-    #[error("fold names no tool: rows, locks, numbers or check")]
+    #[error("fold names no tool: rows, locks, numbers, derived or check")]
     Untooled,
     /// A tool no one knows.
-    #[error("fold has no tool {0}: rows, locks, numbers or check")]
+    #[error("fold has no tool {0}: rows, locks, numbers, derived or check")]
     Unknown(String),
+    /// A driver's command line without Git's four arguments.
+    #[error("fold {0} --driver takes Git's four: the base's file, ours's, theirs' and the path")]
+    Undriven(&'static str),
     /// A merge given no path.
     #[error("fold {0} names no path to merge")]
     Unpathed(&'static str),
@@ -91,8 +112,9 @@ pub enum Misused {
     Unchecked,
 }
 
-/// A command line of `fold`, read: `rows|locks|numbers <path>...` or
-/// `check --onto <stack> <commit>`.
+/// A command line of `fold`, read: `rows|locks|numbers|derived <path>...`,
+/// the same with `--driver` and Git's four arguments, or `check --onto
+/// <stack> <commit>`.
 ///
 /// # Errors
 ///
@@ -105,6 +127,7 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         "rows" => Merge::Rows,
         "locks" => Merge::Locks,
         "numbers" => Merge::Numbers,
+        "derived" => Merge::Derived,
         "check" => {
             return match rest {
                 [flag, onto, commit] if flag == "--onto" => Ok(Command::Check {
@@ -120,10 +143,22 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         }
         other => return Err(Misused::Unknown(other.to_owned())),
     };
-    if rest.is_empty() {
-        return Err(Misused::Unpathed(merge.word()));
+    match rest {
+        [] => Err(Misused::Unpathed(merge.word())),
+        [flag, rest @ ..] if flag == driver::DRIVER => match rest {
+            [base, ours, theirs, path] => Ok(Command::Drive(
+                merge,
+                driver::Arguments {
+                    base: base.clone(),
+                    ours: ours.clone(),
+                    theirs: theirs.clone(),
+                    path: path.clone(),
+                },
+            )),
+            _ => Err(Misused::Undriven(merge.word())),
+        },
+        paths => Ok(Command::Merge(merge, paths.to_vec())),
     }
-    Ok(Command::Merge(merge, rest.to_vec()))
 }
 
 /// Why a fold could not be made or checked.
@@ -141,6 +176,29 @@ pub enum Error {
         path: String,
         /// Which stages the index holds of it.
         held: String,
+    },
+    /// A version Git handed a driver could not be read.
+    #[error("{} could not be read", path.display())]
+    Unread {
+        /// It.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A path the table names another merge for, or none.
+    #[error(
+        "{path}: .gitattributes names {}, not merge={}: a path is merged as the table says",
+        .named.as_deref().map_or_else(|| "no merge of the fold's".to_owned(), |named| format!("merge={named}")),
+        .merge.driver()
+    )]
+    Unattributed {
+        /// The path.
+        path: String,
+        /// The driver the table names for it, where it names one.
+        named: Option<String>,
+        /// The merge asked.
+        merge: Merge,
     },
     /// A version that is no text.
     #[error("{path}: {side}'s version is not UTF-8")]
@@ -302,6 +360,21 @@ pub fn merged(
     let [base, ours, theirs] = [&lines[0].lines, &lines[1].lines, &lines[2].lines];
     let pieces = match merge {
         Merge::Locks => return lock_merged(path, texts),
+        // A derived file is no merge's: ours's version stands until the
+        // tree it is derived from is whole.
+        Merge::Derived => {
+            return Ok((
+                texts[1].to_owned(),
+                Merged {
+                    conflicts: Vec::new(),
+                    notes: vec![
+                        "kept as ours, a derived file: `cargo xtask derive` derives it once the \
+                         tree is put together"
+                            .to_owned(),
+                    ],
+                },
+            ));
+        }
         Merge::Rows => {
             let kind = rows::Kind::of(path);
             let [b, o, t] = rows::elements(kind, [base, ours, theirs]);
@@ -416,28 +489,92 @@ pub fn task(arguments: &[String]) -> ExitCode {
             return ExitCode::from(crate::task::USAGE);
         }
     };
-    let here = std::env::current_dir().unwrap_or_default();
-    let root = match repository::root(&here) {
-        Ok(root) => root,
-        Err(error) => {
-            output.error(&atomos_error::said(&error));
-            return ExitCode::FAILURE;
-        }
-    };
     let held = match command {
-        Command::Merge(merge, paths) => resolved(&root, merge, &paths, &output),
-        Command::Check { onto, commit } => match check::check(&root, &onto, &commit, &output) {
-            Ok(findings) => findings == 0,
-            Err(error) => {
-                output.error(&atomos_error::said(&error));
-                false
-            }
+        // Git's driver: the files Git handed it, wherever Git runs it.
+        Command::Drive(merge, arguments) => driver::run(merge, &arguments, &output),
+        Command::Merge(merge, paths) => match configured(&output) {
+            Ok(root) => match attributed_as(&root, merge, &paths) {
+                Ok(()) => resolved(&root, merge, &paths, &output),
+                Err(refused) => {
+                    for error in refused {
+                        output.error(&atomos_error::said(&error));
+                    }
+                    false
+                }
+            },
+            Err(error) => refuse(&output, &error),
         },
+        Command::Check { onto, commit } => {
+            match configured(&output).and_then(|root| check::check(&root, &onto, &commit, &output))
+            {
+                Ok(findings) => findings == 0,
+                Err(error) => refuse(&output, &error),
+            }
+        }
     };
     if held {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// The root of the repository the task runs in; where its configuration
+/// lacks one of the fold's drivers, that said on `output` in one line. A
+/// clone is set up for the drivers only where Cargo builds -- a build
+/// machine's checkout, a fold on one -- and elsewhere, the workstation's,
+/// Git merges the files the table names as text, a derived file among
+/// them, and the index form merges what Git left in conflict (the
+/// coordinator's ruling of 2026-12-28).
+///
+/// # Errors
+///
+/// No repository, or Git could not be asked.
+fn configured(output: &Output) -> Result<PathBuf, Error> {
+    let here = std::env::current_dir().unwrap_or_default();
+    let root = repository::root(&here)?;
+    let lacking = driver::unconfigured(&root)?;
+    if !lacking.is_empty() {
+        output.note(&format!(
+            "this clone's configuration lacks the fold's merge drivers ({}): Git merges the \
+             files .gitattributes names as text, a derived file among them; `cargo xtask \
+             setup` writes them where Cargo builds",
+            lacking.join("; ")
+        ));
+    }
+    Ok(root)
+}
+
+/// `error` said, and the task failed.
+fn refuse(output: &Output, error: &Error) -> bool {
+    output.error(&atomos_error::said(error));
+    false
+}
+
+/// Whether `.gitattributes` of the repository at `root` names `merge` for
+/// each of `paths`: each path it names another merge for, or none, refused.
+///
+/// # Errors
+///
+/// Each path refused, or Git that could not be asked.
+fn attributed_as(root: &Path, merge: Merge, paths: &[String]) -> Result<(), Vec<Error>> {
+    let named = driver::attributed(root, paths).map_err(|error| vec![error])?;
+    let refused: Vec<Error> = paths
+        .iter()
+        .enumerate()
+        .filter_map(|(at, path)| {
+            let named = named.get(at).cloned().flatten();
+            (named.as_deref() != Some(merge.driver())).then(|| Error::Unattributed {
+                path: path.clone(),
+                named,
+                merge,
+            })
+        })
+        .collect();
+    if refused.is_empty() {
+        Ok(())
+    } else {
+        Err(refused)
     }
 }
 
@@ -526,6 +663,48 @@ mod tests {
             Err(Misused::Unchecked)
         );
         assert_eq!(Merge::Numbers.word(), "numbers");
+        assert_eq!(
+            read_command(&words("derived a")),
+            Ok(Command::Merge(Merge::Derived, vec!["a".to_owned()]))
+        );
+        assert_eq!(
+            read_command(&words(
+                "rows --driver .merge_file_1 .merge_file_2 .merge_file_3 a b.md"
+            )),
+            Err(Misused::Undriven("rows"))
+        );
+        assert_eq!(
+            read_command(&words("locks --driver o a b")),
+            Err(Misused::Undriven("locks"))
+        );
+        assert_eq!(
+            read_command(&words("numbers --driver o a b docs/cli.md")),
+            Ok(Command::Drive(
+                Merge::Numbers,
+                super::driver::Arguments {
+                    base: "o".to_owned(),
+                    ours: "a".to_owned(),
+                    theirs: "b".to_owned(),
+                    path: "docs/cli.md".to_owned(),
+                }
+            ))
+        );
+    }
+
+    /// Verifies: a derived file is kept as ours had it, and said.
+    /// Technique: example. Oracle: specification (derived where the tree
+    /// is put together, never merged).
+    #[test]
+    fn a_derived_file_is_kept_as_ours_and_said() {
+        let (text, merged) = merged(
+            Merge::Derived,
+            "data/derived.tsv",
+            &[b"a\n".to_vec(), b"b\n".to_vec(), b"c\n".to_vec()],
+        )
+        .expect("kept");
+        assert_eq!(text, "b\n");
+        assert_eq!(merged.conflicts, Vec::<String>::new());
+        assert_eq!(merged.notes.len(), 1);
     }
 
     #[test]
