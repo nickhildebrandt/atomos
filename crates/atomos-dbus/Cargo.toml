@@ -10,6 +10,10 @@ description = "The D-Bus protocol as atomos speaks it: types and signatures, mar
 
 [package.metadata.atomos]
 domain = "foundation"
+# The features only the fuzz targets may turn on: no build root of the
+# main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
+# holds over what cargo resolves.
+fuzzing-only = ["harness"]
 
 [package.metadata.atomos.origin]
 kind = "own"

@@ -14,6 +14,10 @@ domain = "cli"
 # What this crate's program is to atomos's one table of programs
 # (crates/atomos-programs): a program of the build host, in no image.
 host = "command-line"
+# The features only a test's build turns on, never a program's: gates of
+# tests on what is outside the machine (§5d rule 33), which the `deps`
+# stage's rule C-CRYPTO-3 holds every other build root to leave off.
+test-only = ["qemu", "real-world"]
 
 [package.metadata.atomos.origin]
 kind = "own"

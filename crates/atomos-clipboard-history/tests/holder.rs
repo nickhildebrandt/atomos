@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The holder end to end, against `atomos-wayland`'s reference compositor
-//! (`harness`), which serves the clipboard, data-control and the history's
+//! (`reference`), which serves the clipboard, data-control and the history's
 //! own global on the one selection core the compositor serves them on:
 //! a program copies, the holder reads the copy and gives its stand-in,
 //! the program's source goes as it does when the program closes, and the

@@ -720,9 +720,9 @@ fn placed(directory: &str, package: &str) -> Option<Result<Place, Error>> {
 
 /// Whether `manifest` says a place in `[package.metadata.atomos]`: a
 /// `domain` or a `renamed`, the keys [`Declaration::read`] reads -- the
-/// section's other keys, the facts of the crate's program and its fence
-/// of features for the fuzz targets (`fuzzing-only`, C-CRYPTO-3), stay
-/// after the move.
+/// section's other keys, the facts of the crate's program and its fences
+/// of its test-only surface (`fuzzing-only` and `test-only`, C-CRYPTO-3),
+/// stay after the move.
 fn declares_a_place(manifest: &toml::Table) -> bool {
     manifest
         .get("package")
