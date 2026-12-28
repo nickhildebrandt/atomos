@@ -33,6 +33,7 @@
 //! saying so, taking them along ships a `.git` directory into the image. The
 //! configuration has to say which it meant.
 
+use atomos_objects::KernelDirectory;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -538,34 +539,6 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
         },
     ),
     (
-        &[
-            "/etc/sysctl.d",
-            "/usr/lib/sysctl.d",
-            "/lib/sysctl.d",
-            "/usr/local/lib/sysctl.d",
-        ],
-        HardeningPlace {
-            place: "a sysctl.d directory",
-            read_by: "sysctl takes the last value it reads, so a file that sorts after \
-                      atomos's undoes it",
-            instead: Instead::Unwritten,
-        },
-    ),
-    (
-        &[
-            "/etc/modprobe.d",
-            "/usr/lib/modprobe.d",
-            "/lib/modprobe.d",
-            "/usr/local/lib/modprobe.d",
-        ],
-        HardeningPlace {
-            place: "a modprobe.d directory",
-            read_by: "modprobe reads every file there, and runs an `install` line's command \
-                      through a shell for the module it names",
-            instead: Instead::Field("hardware"),
-        },
-    ),
-    (
         // udev's search path, `/run` aside, which no image carries: a rule
         // read after atomos's can grant a graphics card to the person in
         // front again (decision 0293, rule 1).
@@ -630,13 +603,54 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
     ),
 ];
 
-/// Above systemd's directories: `/usr/lib/systemd`, `/etc/systemd`, `/lib`
-/// ([`leads_into_systemd_s_directories`]). A file or a link a copy puts
-/// there -- not a directory -- decides where systemd reads from below it.
+/// The directories the kernel is set by at boot, each with the files a
+/// package links into it, as the image's tree holds them to the kernel's
+/// realisers ([`KernelDirectory::holding`], the tree's own answer).
+fn the_kernel_s(directory: KernelDirectory) -> &'static HardeningPlace {
+    match directory {
+        KernelDirectory::Sysctl => &SYSCTL_D,
+        KernelDirectory::ModulesLoad => &MODULES_LOAD_D,
+        KernelDirectory::Modprobe => &MODPROBE_D,
+    }
+}
+
+/// `sysctl.d`, wherever sysctl searches it, and `/etc/sysctl.conf`.
+const SYSCTL_D: HardeningPlace = HardeningPlace {
+    place: "a sysctl.d directory, or /etc/sysctl.conf, which is linked into one",
+    read_by: "sysctl takes the last value it reads, so a file that sorts after atomos's undoes \
+              it; what is there is written by the kernel's realisers alone, each line a \
+              setting a module declares",
+    instead: Instead::Unwritten,
+};
+
+/// `modules-load.d`, wherever systemd-modules-load searches it, and
+/// `/etc/modules`.
+const MODULES_LOAD_D: HardeningPlace = HardeningPlace {
+    place: "a modules-load.d directory, or /etc/modules, which is linked into one",
+    read_by: "systemd-modules-load loads every module a file there names at boot, one the \
+              image leaves unloaded too; what is there is written by the kernel's realisers \
+              alone, each name there a module atomos declares it loads",
+    instead: Instead::Field("hardware"),
+};
+
+/// `modprobe.d`, wherever modprobe searches it.
+const MODPROBE_D: HardeningPlace = HardeningPlace {
+    place: "a modprobe.d directory",
+    read_by: "modprobe reads every file there, and runs an `install` line's command through a \
+              shell for the module it names; what is there is written by the kernel's \
+              realisers alone, each line a module's setting a module declares",
+    instead: Instead::Field("hardware"),
+};
+
+/// Above systemd's directories, or the kernel's: `/usr/lib/systemd`,
+/// `/etc/systemd`, `/lib` ([`leads_into_systemd_s_directories`],
+/// [`KernelDirectory::decides`]). A file or a link a copy puts there -- not
+/// a directory -- decides where systemd or the kernel reads from below it.
 const ABOVE_SYSTEMD_S_DIRECTORIES: HardeningPlace = HardeningPlace {
-    place: "a place above a directory systemd reads units, presets or programs from",
-    read_by: "a file or a link there decides what systemd finds below it, so it is one of \
-              those directories as much as what is in them",
+    place: "a place above a directory systemd reads units, presets or programs from, or one \
+            the kernel is set by",
+    read_by: "a file or a link there decides what systemd or the kernel finds below it, so it \
+              is one of those directories as much as what is in them",
     instead: Instead::Said(
         "Copy the file somewhere of its own, below a directory that is no ancestor of \
          systemd's",
@@ -652,15 +666,6 @@ const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
             place: "/etc/ssh/sshd_config",
             read_by: "sshd reads it, and it is where atomos writes the hardening, whole",
             instead: Instead::Field("ssh"),
-        },
-    ),
-    (
-        "/etc/sysctl.conf",
-        HardeningPlace {
-            place: "/etc/sysctl.conf",
-            read_by: "sysctl reads it after its directories, so a value in it undoes \
-                      atomos's",
-            instead: Instead::Unwritten,
         },
     ),
     (
@@ -723,6 +728,9 @@ pub(crate) fn where_the_hardening_lives(path: &str) -> Option<&'static Hardening
     if let Some((_, place)) = HARDENING_FILES.iter().find(|(file, _)| path == *file) {
         return Some(place);
     }
+    if let Some(directory) = KernelDirectory::holding(path) {
+        return Some(the_kernel_s(directory));
+    }
     let systemd = ["/etc/systemd/", "/usr/lib/systemd/", "/lib/systemd/"]
         .iter()
         .find_map(|prefix| path.strip_prefix(prefix))?;
@@ -733,13 +741,15 @@ pub(crate) fn where_the_hardening_lives(path: &str) -> Option<&'static Hardening
 }
 
 /// [`where_the_hardening_lives`], for a file or a link a copy puts at
-/// `path` rather than a directory: above systemd's directories too
-/// ([`ABOVE_SYSTEMD_S_DIRECTORIES`]), where a directory is no harm and the
-/// tree a copy brings lands in it.
+/// `path` rather than a directory: above systemd's directories or the
+/// kernel's too ([`ABOVE_SYSTEMD_S_DIRECTORIES`]), where a directory is no
+/// harm and the tree a copy brings lands in it -- the answer the image's
+/// tree gives a writer there, asked when the configuration is read.
 #[must_use]
 pub(crate) fn where_no_file_lands(path: &str) -> Option<&'static HardeningPlace> {
     where_the_hardening_lives(path).or_else(|| {
-        leads_into_systemd_s_directories(path.trim_end_matches('/'))
+        let path = path.trim_end_matches('/');
+        (leads_into_systemd_s_directories(path) || KernelDirectory::decides(path))
             .then_some(&ABOVE_SYSTEMD_S_DIRECTORIES)
     })
 }
