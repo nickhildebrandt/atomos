@@ -236,6 +236,11 @@ pub enum Work {
     /// a path of its own, with the configuration the table generates for it
     /// ([`crate::refusals`]).
     Refusals,
+    /// The release set built twice on one machine, the second time in a
+    /// checkout of its own in surroundings changed on purpose, compared
+    /// byte for byte, and each program that answers asked its revision
+    /// ([`crate::release::repeated`]).
+    Repeated,
 }
 
 impl Work {
@@ -436,6 +441,12 @@ const CANDIDATE_DONE: &str = "the candidate of Rust's next release installed in 
                               home of its own and held to its record, and the feature tier, or \
                               the one ATOMOS_CANDIDATE_TIER names, run under it";
 
+/// What the release set's repetition does ([`Work::Repeated`]).
+const REPEATED_DONE: &str = "the release set built twice, the second time in a checkout of its \
+                             own in changed surroundings, compared byte for byte, and each \
+                             program asked its revision; outside the release tier only where \
+                             the change reaches what the set is built from";
+
 /// What the affected crates' tests do ([`Work::Tests`]).
 const AFFECTED_DONE: &str = "the test programs of the crates the change reaches built once and \
                              run side by side, its steps by what each program lists";
@@ -584,6 +595,7 @@ impl Job {
                                refuses a path of its own, with the configuration it generates \
                                for it"
                 .to_owned(),
+            Work::Repeated => REPEATED_DONE.to_owned(),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -853,6 +865,25 @@ pub const WAYLAND_PANICS_NEED: Need = Need {
     own: &[],
 };
 
+/// What the job that builds the release set twice needs: the machine's
+/// cores for the builds -- the second takes half by its surroundings --
+/// the memory of a build of the workspace's, and cargo's own target
+/// directory, which the first build is the release's own in: where the
+/// effect stage built the set there, cargo finds it built. The second
+/// build's directory is the job's own, in the run's directory: a second
+/// build of everything is what it is for.
+#[must_use]
+pub fn repeated_need(machine: &Machine) -> Need {
+    Need {
+        cores: machine.cores,
+        memory: 16 * GIB,
+        tests: Tests::None,
+        build: Some(TARGET),
+        alone: false,
+        own: &[],
+    }
+}
+
 /// What a job of the driver's own needs but the rules' ([`rules_need`]):
 /// one core, and half a gibibyte -- the commit messages, the scan for
 /// secrets, the dependencies' tools, rustfmt and Vale, which read what they
@@ -996,6 +1027,31 @@ fn deps_own() -> [(&'static str, Work); 8] {
     ]
 }
 
+/// The jobs of the effect or the affected stage `stage` in `tier` on
+/// `machine`, each made by `job`: the stage's own `jobs` -- the script's
+/// stage of the effect tests, the driver's tests of the crates a change
+/// reaches -- and beside the tests the repetition of the release programs'
+/// build, which the owner keeps "in our tests and before a release"
+/// (D-20261225-0413-5): in the release tier's acceptance tests always,
+/// where the stage builds the programs a release ships; in the feature
+/// tier's affected tests where the change reaches what the release set is
+/// built from, which the job reads itself
+/// ([`crate::release::repeated::reached`]).
+fn beside_the_tests(
+    stage: Stage,
+    tier: Tier,
+    machine: &Machine,
+    job: &dyn Fn(&'static str, Work, Need) -> Job,
+    mut jobs: Vec<Job>,
+) -> Vec<Job> {
+    if (stage, tier) == (Stage::Effect, Tier::Release)
+        || (stage, tier) == (Stage::Affected, Tier::Feature)
+    {
+        jobs.push(job("repeated", Work::Repeated, repeated_need(machine)));
+    }
+    jobs
+}
+
 /// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
 /// the stage of the shell script, handed `arguments`, until the stage is
 /// ported, and the driver's own jobs beside it or in its place.
@@ -1098,7 +1154,16 @@ fn jobs_of(
         ],
         // The driver's alone since slice CI-6's piece 6b: the tests of the
         // crates the change reaches.
-        Stage::Affected => vec![job("tests", Work::Tests { affected: true }, needed)],
+        Stage::Affected => beside_the_tests(
+            stage,
+            tier,
+            machine,
+            &job,
+            vec![job("tests", Work::Tests { affected: true }, needed)],
+        ),
+        // Beside the script's tests, the repetition of the release
+        // programs' build.
+        Stage::Effect => beside_the_tests(stage, tier, machine, &job, vec![legacy(arguments)]),
         // The compositor's protocol code held to no panic a client may
         // reach (WAYLAND_PANICS), two crates checked in a directory of their
         // own (WAYLAND_PANICS_NEED), its lints a configuration of its own,
@@ -1250,6 +1315,12 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
             }
         }
         jobs.extend(planned);
+    }
+    // A part of the effect stage runs its share of the stage's tests
+    // alone: the repetition of the release programs' build is no test to
+    // divide, and runs with the whole stage.
+    if asked.part.is_some() {
+        jobs.retain(|job| job.work != Work::Repeated);
     }
     Plan {
         tier,
@@ -2388,8 +2459,10 @@ mod tests {
     }
 
     // Requirement: M0.306, a part's plan says which part it runs and what
-    // divides it, and a plan of no part says none. Technique: partition,
-    // a part and none. Oracle: the plan's text.
+    // divides it, and a plan of no part says none; the repetition of the
+    // release programs' build is the release tier's whole stage's and the
+    // feature tier's affected stage's (M2.36).
+    // Technique: partition, a part and none. Oracle: the plan's text.
     #[test]
     fn a_part_s_plan_says_its_part_and_what_divides_it() {
         let machine = machine(48, 256);
@@ -2420,6 +2493,42 @@ mod tests {
             Inputs::default(),
         );
         assert_eq!(whole.part, None);
+        // The repetition of the release programs' build is the release
+        // tier's, and a part of it runs the stage's tests alone.
+        let works = |asked: &Asked| {
+            plan(asked, &machine, Inputs::default())
+                .jobs
+                .into_iter()
+                .map(|job| job.work)
+                .collect::<Vec<_>>()
+        };
+        let release = |part| Asked {
+            stages: vec![Stage::Effect],
+            tier: Some(Tier::Release),
+            part,
+            ..Asked::default()
+        };
+        assert!(works(&release(None)).contains(&Work::Repeated));
+        // In the feature tier, beside the affected tests.
+        let feature = plan(
+            &Asked {
+                tier: Some(Tier::Feature),
+                ..Asked::default()
+            },
+            &machine,
+            Inputs::default(),
+        );
+        assert_eq!(
+            feature
+                .jobs
+                .iter()
+                .filter(|job| job.work == Work::Repeated)
+                .map(Job::id)
+                .collect::<Vec<_>>(),
+            ["affected/repeated"]
+        );
+        assert!(!works(&release(Some(part))).contains(&Work::Repeated));
+        assert!(!whole.jobs.iter().any(|job| job.work == Work::Repeated));
         // The machine's line follows the run's own at once.
         assert!(
             whole
