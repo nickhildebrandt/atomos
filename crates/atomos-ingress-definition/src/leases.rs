@@ -22,6 +22,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atomos_hardware_address::HardwareAddress;
+
 /// Kea's state directory, where Debian's Kea keeps its leases: each
 /// network's Kea its own file there.
 pub const STATE: &str = "/var/lib/kea";
@@ -40,15 +42,12 @@ pub fn of(directory: &Path, interface: &str) -> PathBuf {
     directory.join(file(interface))
 }
 
-/// A hardware address, as the program keys a client by it.
-pub type Hardware = [u8; 6];
-
 /// The clients that hold a lease, and when the first of those leases ends.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Held {
     /// The hardware addresses that hold a lease, by Kea's number of the
     /// subnet each lease is in.
-    pub clients: BTreeMap<u32, BTreeSet<Hardware>>,
+    pub clients: BTreeMap<u32, BTreeSet<HardwareAddress>>,
     /// When the first of their leases ends, in seconds since the epoch: the
     /// moment a client is no longer known although Kea wrote nothing. None
     /// where nobody holds a lease.
@@ -83,7 +82,7 @@ pub fn files(leases: &Path) -> Vec<PathBuf> {
 
 /// A lease as its last line says it: none where it does not last.
 struct Lease {
-    hardware: Option<Hardware>,
+    hardware: Option<HardwareAddress>,
     subnet: Option<u32>,
     ends: Option<u64>,
 }
@@ -143,7 +142,9 @@ pub fn read(texts: &[String], now: u64) -> Held {
             leases.insert(
                 fields[columns.address].to_owned(),
                 Lease {
-                    hardware: hardware(fields[columns.hardware]),
+                    // Kea writes a client's hardware address as Linux writes one;
+                    // a lease of any other is no client's.
+                    hardware: HardwareAddress::read(fields[columns.hardware]).ok(),
                     subnet: fields[columns.subnet].parse().ok(),
                     ends,
                 },
@@ -162,21 +163,6 @@ pub fn read(texts: &[String], now: u64) -> Held {
     out
 }
 
-/// A hardware address as Kea writes one, six bytes in hexadecimal apart by
-/// colons; none for anything else.
-fn hardware(written: &str) -> Option<Hardware> {
-    let mut out = [0_u8; 6];
-    let mut parts = written.split(':');
-    for byte in &mut out {
-        let part = parts.next()?;
-        if part.len() != 2 {
-            return None;
-        }
-        *byte = u8::from_str_radix(part, 16).ok()?;
-    }
-    parts.next().is_none().then_some(out)
-}
-
 /// The lease files `files` names, loaded: one that cannot be read is
 /// passed over, as one Kea has not written yet.
 #[must_use]
@@ -191,9 +177,10 @@ pub fn load(files: &[PathBuf]) -> Vec<String> {
 mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_hardware_address::HardwareAddress;
     use proptest::prelude::*;
 
-    use super::{Held, files, hardware, load, read};
+    use super::{Held, files, load, read};
 
     /// Kea's header, as Kea 2.6 writes it.
     const HEADER: &str = "address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdn_fwd,\
@@ -228,7 +215,10 @@ mod tests {
         assert_eq!(leases.clients.len(), 1);
         assert_eq!(
             leases.clients[&3_232_238_080],
-            BTreeSet::from([[2, 0, 0, 0, 0, 2], [2, 0, 0, 0, 0, 6]])
+            BTreeSet::from([
+                HardwareAddress([2, 0, 0, 0, 0, 2]),
+                HardwareAddress([2, 0, 0, 0, 0, 6])
+            ])
         );
         // The first of the two held ends at 2,000; the one that ended at
         // 900 and the released one are no one's.
@@ -246,19 +236,6 @@ mod tests {
         ]
         .join("\n");
         assert_eq!(read(&[unnumbered], 0), Held::default());
-    }
-
-    #[test]
-    fn a_hardware_address_is_six_bytes_apart_by_colons() {
-        assert_eq!(
-            hardware("0A:1b:2c:3d:4e:5f"),
-            Some([10, 27, 44, 61, 78, 95])
-        );
-        assert_eq!(hardware("0a:1b:2c:3d:4e"), None);
-        assert_eq!(hardware("0a:1b:2c:3d:4e:5f:60"), None);
-        assert_eq!(hardware("0a:1b:2c:3d:4e:5"), None);
-        assert_eq!(hardware("0a:1b:2c:3d:4e:zz"), None);
-        assert_eq!(hardware(""), None);
     }
 
     #[test]

@@ -34,8 +34,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow};
 use atomos_config::coverage::record::Connection;
-use atomos_config::expectations::traffic::{self, Card};
+use atomos_config::expectations::traffic;
 use atomos_config::expectations::wire::Network;
+use atomos_hardware_address::HardwareAddress;
 
 use super::plan::Wire;
 
@@ -142,8 +143,10 @@ impl Windows {
             Network::all(networks).map_err(|why| anyhow!("{machine}: its networks, {why}"))?;
         let mut out = Vec::new();
         for (index, (file, wire)) in self.files.iter().zip(wires).enumerate() {
-            let card: Card = wire.card.parse()?;
-            let prober: Card = wire.prober.parse()?;
+            let card = HardwareAddress::read(&wire.card)
+                .with_context(|| format!("{machine}: its card {:?}", wire.card))?;
+            let prober = HardwareAddress::read(&wire.prober)
+                .with_context(|| format!("{machine}: the prober's card {:?}", wire.prober))?;
             let capture =
                 std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
             let read =
@@ -521,7 +524,8 @@ pub(crate) mod tests {
             .expect_err("no address");
         assert_eq!(
             atomos_error::said(named.as_ref()),
-            "\"no card\" is no hardware address"
+            "sensor01: its card \"no card\": character 1 of the hardware address is 'n', where \
+             it has a hexadecimal digit"
         );
         let unasked = Wire {
             prober: "no prober".to_owned(),
@@ -532,7 +536,8 @@ pub(crate) mod tests {
             .expect_err("no address");
         assert_eq!(
             atomos_error::said(prober.as_ref()),
-            "\"no prober\" is no hardware address"
+            "sensor01: the prober's card \"no prober\": character 1 of the hardware address is \
+             'n', where it has a hexadecimal digit"
         );
         // A networks line of eleven columns, said by its number before any
         // capture is read: never passed over as no network.

@@ -66,22 +66,9 @@ pub(crate) fn seen(machine: &Machine, pool: &Pool) -> Result<Vec<Seen>, super::U
 }
 
 /// A partition's GUID, stored as a GPT stores it, written as the kernel
-/// says it.
+/// says it, by the one UUID.
 fn written_guid(stored: [u8; 16]) -> String {
-    let number = |bytes: &[u8]| {
-        bytes
-            .iter()
-            .fold(0u64, |out, byte| (out << 8) | u64::from(*byte))
-    };
-    let reversed = |bytes: &[u8]| number(&bytes.iter().rev().copied().collect::<Vec<u8>>());
-    format!(
-        "{:08x}-{:04x}-{:04x}-{:04x}-{:012x}",
-        reversed(&stored[..4]),
-        reversed(&stored[4..6]),
-        reversed(&stored[6..8]),
-        number(&stored[8..10]),
-        number(&stored[10..])
-    )
+    atomos_uuid::Uuid::from_gpt_bytes(stored).to_string()
 }
 
 /// The tree `zpool create`'s command line `said` lays out, the oracle's
