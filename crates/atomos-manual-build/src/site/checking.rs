@@ -341,14 +341,15 @@ mod tests {
 
     /// Verifies: REQ-RELEASE-118. Technique: scenario. Oracle: specification.
     #[test]
-    fn the_repository_s_page_says_its_three_checks() {
+    fn the_repository_s_page_says_its_checks() {
         let page = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../docs/releases.md"
         ))
         .expect("the repository's page");
         let checking = read(&page).expect("its checks");
-        assert_eq!(checking.steps.len(), 3);
+        // The sums alone: the signatures are the verifier's (docs/releases.md).
+        assert_eq!(checking.steps.len(), 1);
         assert!(
             checking
                 .steps
