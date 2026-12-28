@@ -753,7 +753,7 @@ mod tests {
     /// A repository of the test's own, on develop.
     fn repository() -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        git(directory.path(), &["init", "-q"]);
+        atomos_testkit::repository::made(directory.path(), &[]);
         git(
             directory.path(),
             &["symbolic-ref", "HEAD", "refs/heads/develop"],

@@ -7,7 +7,10 @@
 //!
 //! An item is asked for once it is listed; the queue starts at most
 //! [`RUNNING`] helpers at once, each off the main thread, and an item no
-//! longer shown when its turn comes is skipped.
+//! longer shown when its turn comes is skipped. As its window goes, the
+//! queue is stopped ([`Queue::stop`]): the helpers running for it are ended
+//! then, never left to the end of their work or of the program, and none
+//! is started for it any more.
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -15,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use atomos_files_model::thumbnail::{self, Thumbnail};
+use atomos_files_model::thumbnail::{self, Stop, Thumbnail};
 use glib::prelude::*;
 
 use crate::item::Item;
@@ -38,6 +41,8 @@ struct Inner {
     waiting: RefCell<VecDeque<(glib::WeakRef<Item>, u32)>>,
     /// How many thumbnailers run.
     running: Cell<usize>,
+    /// What ends the thumbnailers running as the window goes.
+    stop: Stop,
 }
 
 impl Queue {
@@ -61,6 +66,13 @@ impl Queue {
         self.pump();
     }
 
+    /// Ends the thumbnailers running, and starts none any more: the window
+    /// goes.
+    pub fn stop(&self) {
+        self.0.waiting.borrow_mut().clear();
+        self.0.stop.stop();
+    }
+
     /// Starts thumbnailers for the items waiting, up to [`RUNNING`].
     fn pump(&self) {
         while self.0.running.get() < RUNNING {
@@ -74,10 +86,12 @@ impl Queue {
             let helper = self.0.helper.borrow().clone();
             let path = item.path();
             let queue = self.clone();
+            let stop = self.0.stop.clone();
             glib::spawn_future_local(async move {
-                let made =
-                    gio::spawn_blocking(move || thumbnail::make(&helper, &path, size, WITHIN))
-                        .await;
+                let made = gio::spawn_blocking(move || {
+                    thumbnail::make(&helper, &path, size, WITHIN, &stop)
+                })
+                .await;
                 if let Ok(Ok(made)) = made {
                     item.set_thumbnail(Some(texture(&made).upcast::<gtk::gdk::Paintable>()));
                 }

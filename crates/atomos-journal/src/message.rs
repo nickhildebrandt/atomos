@@ -66,6 +66,26 @@ pub static ACCESS_DECISION: Message = Message {
              mediator's entries around this one name.",
 };
 
+/// The login daemon gave up an authentication because Linux-PAM's next step
+/// did not come within its bound, or the transaction's thread was gone
+/// (REQ-LOGIN-44): the person or program that asked was answered
+/// `Unavailable`.
+pub static AUTHENTICATION_STEP_MISSING: Message = Message {
+    id: 0x0277_780a_7868_6501_289d_2e78_7883_1140,
+    name: "authentication-step-missing",
+    subject: "An authentication given up: PAM's next step did not come",
+    explanation: "The login daemon waits a bounded time for each step of a \
+                  PAM transaction -- a prompt, a message or the verdict -- \
+                  and fails closed where none comes, so that a module that \
+                  hangs never holds a person or the daemon. The entry names \
+                  who asked, for which account, and the bound, or says that \
+                  the transaction's thread was gone.",
+    remedy: "Read the entries of the PAM modules of the stack just before \
+             this one: a module that waits on a network, a device or a \
+             service that is not there takes this long. Mend that module's \
+             cause; the authentication is not retried by itself.",
+};
+
 /// A program left out entries of one line of its source, for their number:
 /// [`crate::limit`].
 pub static ENTRIES_LEFT_OUT: Message = Message {
@@ -475,6 +495,7 @@ pub static SENSORS_WITHIN_LIMITS: Message = Message {
 /// Every message of the catalogue, in the order of their names.
 pub static MESSAGES: &[&Message] = &[
     &ACCESS_DECISION,
+    &AUTHENTICATION_STEP_MISSING,
     &ENTRIES_LEFT_OUT,
     &FRAME_RATE_FELL,
     &FRAMES_ATTRIBUTED,
