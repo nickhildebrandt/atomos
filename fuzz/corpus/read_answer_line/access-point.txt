@@ -1,0 +1,1 @@
+TESTD access-point shop broadcasts	Shop Floor	air0	52:54:00:a2:00:00
