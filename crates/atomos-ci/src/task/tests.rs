@@ -12,7 +12,7 @@ use atomos_output::Output;
 
 use super::{
     Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
-    read_setup, summarised, summary_of, unread_by_either, withheld_into, withhold,
+    read_setup, summarised, summary_of, unread_by_either, whole, withheld_into, withhold,
 };
 use crate::machine::Machine;
 use crate::model::{Stage, Tier};
@@ -799,6 +799,32 @@ fn a_part_is_asked_of_the_effect_stage_alone() {
         atomos_error::said(&Misused::Parted),
         "--part runs a part of the effect stage, named alone: ci --part 1/2 effect"
     );
+}
+
+/// Verifies: REQ-BUILD-602. Technique: decision table over what setup
+/// did and whether a stage set up compiles. Oracle: specification -- a
+/// stage that compiles nothing is set up whole without a sysroot, which
+/// is then never asked for; one that compiles is set up only with the
+/// sysroot laid, and refused without it, saying what laying it met; the
+/// merge drivers, the host's tools and the list's declarations each fail
+/// the setup, and the sysroot is not laid after a failure of theirs.
+#[test]
+fn a_stage_that_compiles_nothing_needs_no_sysroot_and_one_that_compiles_does() {
+    let unasked = || -> Result<bool, Error> {
+        Err(Error::Unplaced(std::io::Error::other(
+            "the sysroot was asked",
+        )))
+    };
+    assert_eq!(whole([true; 3], false, unasked).ok(), Some(true));
+    assert_eq!(whole([true; 3], true, || Ok(true)).ok(), Some(true));
+    assert_eq!(whole([true; 3], true, || Ok(false)).ok(), Some(false));
+    assert!(whole([true; 3], true, unasked).is_err());
+    for failed in 0..3 {
+        let mut done = [true; 3];
+        done[failed] = false;
+        assert_eq!(whole(done, false, unasked).ok(), Some(false), "{done:?}");
+        assert_eq!(whole(done, true, unasked).ok(), Some(false), "{done:?}");
+    }
 }
 
 #[test]

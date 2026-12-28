@@ -2429,6 +2429,24 @@ fn laid(root: &Path, check: bool) -> Result<bool, Error> {
     Ok(!check && crate::sysroot::laying(root).run_in_place()?.success())
 }
 
+/// Whether `cargo xtask setup` set up all it was asked: each of `done` --
+/// the repository's merge drivers, the host's tools, a list that declares
+/// every tool --, then the sysroot laid (`laid`), asked only where a stage
+/// set up `compiles` and the rest is done: a stage that compiles nothing,
+/// such as stage 1's, never needs a sysroot, and one that compiles is
+/// refused without it.
+///
+/// # Errors
+///
+/// What laying the sysroot met.
+fn whole(
+    done: [bool; 3],
+    compiles: bool,
+    laid: impl FnOnce() -> Result<bool, Error>,
+) -> Result<bool, Error> {
+    Ok(done.iter().all(|done| *done) && (!compiles || laid()?))
+}
+
 /// `cargo xtask setup`.
 fn setup(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
@@ -2456,7 +2474,9 @@ fn setup(arguments: &[String]) -> ExitCode {
             }
             // Then the sysroot, where a stage set up for compiles.
             let compiles = stages.iter().any(|stage| stage.compiles());
-            Ok(drivers && set_up && undeclared.is_empty() && (!compiles || laid(&root, check)?))
+            whole([drivers, set_up, undeclared.is_empty()], compiles, || {
+                laid(&root, check)
+            })
         });
     match result {
         Ok(true) => ExitCode::SUCCESS,
