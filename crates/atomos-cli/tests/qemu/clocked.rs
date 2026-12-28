@@ -738,6 +738,8 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
         .execute(r#"{"execute":"cont"}"#)
         .expect("the machine running on");
     drop(monitor);
+    // Resumed: the connections kept to it made anew.
+    crate::acceptance::connection::anew(port, crate::acceptance::connection::Again::Resumed);
     // The pause less a second: what the clock is behind at least, all but
     // a slew's first moments.
     let behind_at_least = i64::try_from(PAUSED.as_nanos()).expect("seconds fit") - 1_000_000_000;

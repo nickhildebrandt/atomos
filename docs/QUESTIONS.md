@@ -246,6 +246,56 @@ attestation keys its links (decision 0291 §4) -- is roadmap M21.11's
 authentication, the block `pairlifesigns`, which settles this question when
 it lands.
 
+## Q-722 -- Is an administrator's unconfined service manager accepted on a server?
+
+The owner's, open: a sandbox exception (block oneloginconnection,
+2026-12-28; roadmap M0.572). On a server, every SSH login is a session of
+logind's, and `pam_systemd` starts the account's service manager,
+`user@UID.service`, beside it: `systemd --user` and `(sd-pam)`, confined by
+no AppArmor profile. `hardening:apparmor/every_process_profiled` asks every
+running service and names it, since `AS_SHIPPED` accepts `user@*.service`
+for the kiosk alone: a server's own claim is red for as long as an
+administrator is logged in, and for ten seconds after
+(`UserStopDelaySec`). The machine tests passed only by timing until their
+logins were kept on one connection (in QA's record of the host key test,
+the claim was answered 0.4 s after root's manager stopped). The claim
+stays as strict as it is. Its stand-in until the answer is the tests' own
+`connection::ended_before_its_claims`, which ends their kept connections
+and waits for the managers to stop before claims are asked again; it is
+taken away with the answer.
+
+What a server's manager does, measured on one machine (a server image of
+the login fixture, systemd 257.13, 2026-12-28): it runs nothing but
+OpenSSH's `ssh-agent.socket` and its targets -- no service. With
+`user@36398.service` masked for the run, ada's SSH login went in, ran its
+command in a session scope of its own, and ended; only `systemctl --user`
+failed ("Failed to connect to user scope bus"). `pam_systemd`'s argument
+`class=user-light` in the image's `common-session`, which should keep the
+manager from being started, did not take: `pam_systemd` asked logind for
+`class=user` all the same (its own debug line), and the manager started.
+
+- **(a) The claim passes over an account's manager on a server.** As its
+  own doc reads ("Services are asked, not a login's session scope …: a
+  person's processes are the desktop's half"), `user.slice` is left out.
+  What runs as the person is accepted unprofiled, and a person's
+  processes on a server go unasked.
+- **(b) The person's manager is profiled.** REQ-SEC-222 read literally:
+  "every process of every running service". A profile for
+  `systemd --user` and `(sd-pam)`, whose children are the person's own,
+  so the profile must let them run whatever the person runs.
+- **(c) As it is.** The claim is red while a person is logged in; the
+  tests keep waiting the state away.
+- **(d) No manager for an SSH login on a server.** A server starts no
+  `user@UID.service` for a login, so nothing unconfined runs for it and
+  the claim holds as strict as it is. What uses `systemctl --user` or
+  user units on a server stops working: the measurement found nothing that
+  does. How the manager is kept from starting is still to be found, since
+  the light session class did not take as a PAM argument.
+
+Recommended: (d). It is the only option that removes the unconfined
+process rather than excusing it, and the measurement says a server's login
+needs none. Until (d) is built, (c) with the tests' stand-in.
+
 ## Settled
 
 | | Decision, and where it now lives |
