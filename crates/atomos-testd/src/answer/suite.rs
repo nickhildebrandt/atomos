@@ -319,6 +319,7 @@ mod tests {
                     "1 failed".to_owned()
                 },
                 whole: true,
+                ended_for: None,
             })
         }
     }
