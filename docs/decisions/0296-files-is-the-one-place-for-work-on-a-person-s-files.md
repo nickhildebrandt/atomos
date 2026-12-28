@@ -1,13 +1,15 @@
 # 0296 -- Files is the one place for work on a person's files: archives, metadata, converting and disk usage; Disks is an administration app of its own
 
 **Date:** 2026-12-24 · **Status:** amended 2026-12-26 by 0399 (points 6
-and 11: converting in atomos Media's worker) and 2026-12-27 by 0421 (point 7:
-the writers' engines); accepted (the owner, voice, 2026-12-24
+and 11: converting in atomos Media's worker), 2026-12-27 by its
+amendment (point 6: scaling, turning and colour by its one renderer) and
+2026-12-27 by 0421 (point 7: the writers' engines); accepted (the owner,
+voice, 2026-12-24
 ~01:45, D-20261224-0145-4; the converting design from the research block
 convertdesign, 2026-12-23, adapted by filesintake) · **Evidence:**
 [measurement 0211](../measurements/0211-sampled-size-estimates-and-two-pass-size-targets.md);
 the research blocks' reports `convertdesign-report.md` and
-`filesintake-report.md` · **Amended by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (points 6 and 11),
+`filesintake-report.md` · **Amended by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (points 6 and 11; point 6 again by its amendment of 2026-12-27),
 [0421](0421-one-picture-library-of-atomos-s-own.md) (point 7: the
 writers' engines)
 
@@ -61,6 +63,24 @@ M22.323 to M22.327 (Disks).
 > FFmpeg's royalty-free build, so video and sound in VP8, VP9, AV1,
 > Theora, Opus, Vorbis, FLAC and MP3 convert; H.264, HEVC and AAC are
 > refused by name; nothing is built for that case alone.
+
+> **Amended 2026-12-27** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> as amended 2026-12-27 (the owner's decisions D-20261227-0900,
+> D-20261227-0926-4 and D-20261227-1526-40, quoted in that amendment;
+> the coordinator's ruling (a) on the study mediaediting: one pixel path,
+> libswscale not built). In point 6 as 0399 read it, "scaling and
+> turning by libswscale and libavfilter with exactly the named filters,
+> which only the converter uses (and libswscale the video thumbnails)"
+> reads: deinterlacing and the HDR conversion by libavfilter's named
+> source stages, which only the converter uses; scaling, cropping,
+> turning and colour conversion by atomos Media's one renderer,
+> `atomos-media-render`, drawing on the graphics card in the convert
+> purpose's worker; a video thumbnail converted out of YCbCr by
+> atomos-colour and scaled by atomos-resample, the one resampler. The
+> conversion is the export of a one-clip composition, and the smart cut
+> the export's pass-through over a composition (the briefs 04-transcoder
+> and 08-smartcut).
 
 ## Context
 
