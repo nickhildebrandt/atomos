@@ -1743,12 +1743,24 @@ fn sealed_while_down(image: &mut dyn Asked, routed: &str, sealed: &str) -> Resul
 }
 
 /// The image's daemon told `word` the claim `id` -- `break` or `mend` --
-/// and answering `done`, as it says it did, or why not.
+/// and answering `done`, as it says it did, or why not. A break is said
+/// with the outcome its fault plants (M3.226), which this disturbance
+/// does not judge by.
 fn told_done(image: &mut dyn Asked, (word, done): (&str, &str), id: &str) -> Result<(), Error> {
+    let said = |line: &str| {
+        if done == "broke" {
+            report::broke(line, id).map(|broke| match broke {
+                report::Broke::Not(why) => Err(why),
+                report::Broke::To(_) | report::Broke::Unsaid(_) => Ok(()),
+            })
+        } else {
+            report::done(line, done, id)
+        }
+    };
     let line = image.told(&format!("{word} {id}"), TAKING_DOWN, &|line| {
-        report::done(line, done, id).is_some()
+        said(line).is_some()
     })?;
-    if let Some(Err(why)) = report::done(&line, done, id) {
+    if let Some(Err(why)) = said(&line) {
         anyhow::bail!("the image's daemon could not {word} {id}: {why}");
     }
     Ok(())

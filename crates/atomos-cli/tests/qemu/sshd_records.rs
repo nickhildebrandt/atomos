@@ -231,7 +231,7 @@ pub(super) fn a_refused_and_an_admitted_login_are_on_record(
         ("Match Address 10.0.2.2\n    LogLevel ERROR\n", false),
     ];
     for (lines, admission_kept) in breakers {
-        let Breaker::Commands { breaks, mends } = sshd_told_first(lines) else {
+        let Breaker::Commands { breaks, mends, .. } = sshd_told_first(lines) else {
             panic!("sshd's breaker is a breaker of commands");
         };
         told_and_restarted(machine, port, root, &breaks);

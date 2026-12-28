@@ -7,7 +7,7 @@
 //! transparent huge pages only where its program asked for them (decision
 //! 0443), asked of the running kernel.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Stopped, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Stopped, Why};
 use crate::machine::Subsystem;
 use crate::memory::Shares;
 use crate::schema::Config;
@@ -82,11 +82,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // between the mend's reload and that start, the start made the
             // device again: 1 run of 3 passed (2026-12-28).
             breaker: Breaker::Stopped(
-                Stopped::units(["dev-zram0.swap", "systemd-zram-setup@zram0.service"])
-                    .mended_first_by(
-                        "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
+                Stopped::units(
+                    ["dev-zram0.swap", "systemd-zram-setup@zram0.service"],
+                    Outcome::Otherwise,
+                )
+                .mended_first_by(
+                    "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
                  /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle",
-                    ),
+                ),
             ),
             id: "memory:zram/swap".to_owned(),
             level: Level::Three,
@@ -179,6 +182,7 @@ fn huge_pages_asked() -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("echo always > {HUGE_PAGES_SETTING}"),
             mends: format!("echo madvise > {HUGE_PAGES_SETTING}"),
+            outcome: Outcome::Otherwise,
         },
         id: "memory:huge_pages_asked".to_owned(),
         level: Level::Two,
@@ -214,6 +218,7 @@ fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expec
                         "systemctl set-property --runtime user-{uid}.slice MemoryMax={}%",
                         shares.logins
                     ),
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("memory:seat/{}", account.value),
                 level: Level::Three,
@@ -271,6 +276,7 @@ fn survivors(shares: Shares, subsystem: Subsystem, origin: Origin) -> Option<Exp
                 "systemctl set-property --runtime {} MemoryMin={}M",
                 first.unit, first.mebibytes
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "memory:services/survivors".to_owned(),
         level: Level::Three,
@@ -328,6 +334,7 @@ fn services(shares: Shares, origin: Origin) -> Option<Expectation> {
         breaker: Breaker::Commands {
             breaks: "systemctl set-property --runtime system.slice MemoryMin=0".to_owned(),
             mends: format!("systemctl set-property --runtime system.slice MemoryMin={guaranteed}%"),
+            outcome: Outcome::Otherwise,
         },
         id: "memory:services/guaranteed".to_owned(),
         level: Level::Three,
@@ -353,7 +360,11 @@ fn services(shares: Shares, origin: Origin) -> Option<Expectation> {
 /// there is one.
 fn logins(shares: Shares, from: &impl Fn() -> Origin) -> Vec<Expectation> {
     let claim = |id: &str, breaks: String, mends: String, script: String| Expectation {
-        breaker: Breaker::Commands { breaks, mends },
+        breaker: Breaker::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Otherwise,
+        },
         id: format!("memory:logins/{id}"),
         level: Level::Three,
         origin: if matches!(id, "bounded" | "swap" | "protected") {
