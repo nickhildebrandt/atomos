@@ -236,14 +236,14 @@ plan.
 One administrator is judged by proportion. For one person, a household or
 a handful of people and machines, one owner is the right setup, and atomos
 says nothing. A large project -- two hundred and fifty people at its
-sites or two hundred and fifty machines, or more -- with one owner raises
-`sole-owner-at-organisation-scale`, critical: the brake still stops a
-burst, but nobody looks at its release but the person whose key it may
-be, and that one key lost is the whole administration. The project's file
-acknowledges it once, with a reason and the digest of the facts it
-answers, or a second owner ends it. The administrators counted are the owners, who
-hold `full`: a machine takes a version or an approval from them alone, so
-an administrator of narrower rights is no second pair of eyes there.
+sites or two hundred and fifty machines, or more -- with fewer than two
+owners raises `sole-owner-at-organisation-scale`, critical: nobody else
+notices what the one owner does, and nobody else can act when that owner
+is away or their key is lost. The project's file acknowledges it once,
+with a reason and the digest of the facts it answers, or a second owner
+ends it. The administrators counted are the owners, who hold `full`, once
+each as persons; more than four of them raise `too-many-owners` instead
+([how many owners](administrators-and-rights.md#how-many-owners)).
 
 ## What it cannot do
 

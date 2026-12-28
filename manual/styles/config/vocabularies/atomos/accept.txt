@@ -146,7 +146,6 @@ nftables
 [Ss]ecret sharing
 [Ss]elf-fencing
 [Ss]ettings file
-[Ss]hared project key
 [Ss]ignature database
 [Ss]ingle-active
 [Ss]ite
