@@ -5,6 +5,10 @@ area: desktop
 
 # Document Scanner
 
+**Document Scanner is not in the images yet:** it reaches every scanner
+through the system's scan service, and it comes into the images together
+with that service, which no image has yet.
+
 Document Scanner scans paper -- a letter, a form, a photograph -- with a
 scanner on your network, and saves it as a PDF or as pictures. You can turn
 the pages, crop them, put them in order and delete them before you save. It

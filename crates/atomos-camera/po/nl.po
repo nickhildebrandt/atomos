@@ -67,12 +67,6 @@ msgstr "Aftellen"
 msgid "Main Menu"
 msgstr "Hoofdmenu"
 
-msgid "No Camera Portal"
-msgstr ""
-
-msgid "This system has no service that gives apps access to cameras"
-msgstr ""
-
 msgid "Missing Camera Permission"
 msgstr "Camerarechten ontbreken"
 

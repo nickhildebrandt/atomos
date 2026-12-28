@@ -14,6 +14,8 @@ domain = "machine"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
+# The interface NetworkManager asks a secret agent by.
+serves = ["org.freedesktop.NetworkManager.SecretAgent"]
 
 [package.metadata.atomos.origin]
 kind = "own"

@@ -493,6 +493,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-error",
+ "atomos-namespace",
  "atomos-tsv",
  "atomos-xml",
  "jiff",

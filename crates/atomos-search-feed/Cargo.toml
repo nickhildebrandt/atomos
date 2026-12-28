@@ -14,7 +14,7 @@ domain = "desktop/session/search"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
-serves = ["SearchFeed"]
+serves = ["de.ts13.atomos.SearchFeed"]
 
 [package.metadata.atomos.origin]
 kind = "own"

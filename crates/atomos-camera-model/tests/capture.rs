@@ -15,7 +15,6 @@ fn every_state_has_a_word_of_its_own_which_the_window_says() {
         words,
         [
             "asking",
-            "unserved",
             "refused",
             "absent",
             "opening",
@@ -33,12 +32,8 @@ fn every_state_has_a_word_of_its_own_which_the_window_says() {
 fn every_state_allows_the_commands_of_its_row() {
     // The module's table: picture, start, stop, switch, mode, count,
     // cancel.
-    let rows: [(State, [bool; 7]); 11] = [
+    let rows: [(State, [bool; 7]); 10] = [
         (State::Asking, [false; 7]),
-        (
-            State::Unserved,
-            [false, false, false, false, true, false, false],
-        ),
         (State::Refused, [false; 7]),
         (
             State::Absent,
@@ -99,8 +94,6 @@ fn every_event_moves_the_state_as_the_module_says() {
             State::Opening,
         ),
         (State::Asking, Picture, Event::Denied, State::Refused),
-        (State::Asking, Picture, Event::Unserved, State::Unserved),
-        (State::Unserved, Video, Event::Served, State::Asking),
         (State::Opening, Picture, Event::Streaming, State::Viewing),
         (
             State::Viewing,
@@ -365,8 +358,6 @@ fn any_event() -> impl Strategy<Value = Event> {
     prop_oneof![
         (0_usize..3).prop_map(|cameras| Event::Granted { cameras }),
         Just(Event::Denied),
-        Just(Event::Unserved),
-        Just(Event::Served),
         (0_usize..3).prop_map(Event::Cameras),
         Just(Event::Streaming),
         prop::sample::select(Command::ALL.to_vec()).prop_map(Event::Command),
@@ -407,15 +398,6 @@ proptest! {
             }
             if state == State::Counting && next != State::Counting {
                 prop_assert!(matches!(next, State::Viewing | State::Failed | State::Absent | State::Opening));
-            }
-            // A bus without the portal is known only by asking it, and is
-            // left only for asking the portal that came: nothing else the
-            // window hears moves it.
-            if next == State::Unserved && state != State::Unserved {
-                prop_assert_eq!((state, event), (State::Asking, Event::Unserved));
-            }
-            if state == State::Unserved && next != State::Unserved {
-                prop_assert_eq!((event, next), (Event::Served, State::Asking));
             }
             // A video's end, once written, returns to the viewfinder.
             if state == State::Finishing && event == Event::Written {

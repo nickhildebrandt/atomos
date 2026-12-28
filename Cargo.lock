@@ -960,6 +960,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-testkit",
  "atomos-tsv",
  "atomos-xml",

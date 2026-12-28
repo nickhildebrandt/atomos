@@ -3489,14 +3489,15 @@ inherited from the workspace, each by the crate it is:
   both depend on;
   `atomos-secret-patterns`, `atomos-cargo`, `atomos-debian`, `atomos-dns`
   and `atomos-elf` are leaves, and `atomos-conformance` links leaves alone
-  (`atomos-cargo`, `atomos-error`, `atomos-xml`). None of them links the
-  product, so that the driver compiles in seconds after a change of it and
-  builds while a product crate does not, as the commit-msg hook needs
-  (decisions 0059 and 0200); the test kit links `atomos-secret-patterns`,
-  its records' redaction, and product crates depend on `atomos-dns` and
-  `atomos-elf`, whose own edit alone can keep the driver from
-  building (decision 0200, amended 2026-12-24), and nothing but
-  `atomos-xtask` depends on `atomos-ci`. The program runs in the
+  (`atomos-cargo`, `atomos-error`, `atomos-namespace`, `atomos-tsv`,
+  `atomos-xml`). None of them links the product, so that the driver
+  compiles in seconds after a change of it and builds while a product
+  crate does not, as the commit-msg hook needs (decisions 0059 and 0200);
+  the test kit links `atomos-secret-patterns`, its records' redaction,
+  and product crates depend on `atomos-dns`, `atomos-elf` and
+  `atomos-namespace`, whose own edit alone can keep the driver from
+  building (decision 0200, amended 2026-12-24 and 2026-12-28), and
+  nothing but `atomos-xtask` depends on `atomos-ci`. The program runs in the
   repository, or copied into a test guest to record a trace there, never on
   a machine atomos builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
@@ -3911,25 +3912,38 @@ each needs, and a program no root reaches yet declares
 ship, after the release's programs and apart from them -- no package carries
 it, and a test takes every program of atomos's through the table, which
 names one built for no test (`atomos_testkit::measured::program`). **A program is carried with every program whose
-interface it asks** (C-SHIPPING-1; §5 shipping, roadmap M22.411): what a program asks
-is read from its code -- every name in atomos's namespace the production
-code of its crate and of every crate it links spells -- and what a
-program serves is declared with it, its `identifier` and, for every other
-name it owns on a bus or listens as, `serves`, each held to its own
-code, one server a name. The `lint` stage refuses a program an image
+interface it asks** (C-SHIPPING-1; §5 shipping, roadmap M22.411 and
+M22.715): what a program asks is read from its code -- every name within
+atomos's namespace or a standard's (`atomos-namespace`'s `Standard`:
+freedesktop.org's portals and notifications, GTK's, GNOME's listed
+names, ...) the production code of its crate and of every crate it links
+spells -- and what a program serves is declared with it, its
+`identifier` and, for every other name it owns on a bus, listens as or
+serves the interface of, `serves`, each written whole (`serves =
+["org.freedesktop.portal.Desktop"]`) and held to its own code, one server
+a name -- a name asked is the served name it is or lies beneath, but a
+standard's namespace by itself (BlueZ's `org.bluez`) serves and is
+spelled only as itself. The `lint` stage refuses a program an image
 carries that asks a name a program no image carries serves, and a
 program the Desktop root takes that asks a name a program the root does
 not take serves, naming both: its `needs` takes the server along, or,
-where it does without a service no image carries until a row lays it, its
-`waits` names the server with that roadmap row (`waits = {
-atomos-network-manager = "M21.27" }`), and only while no image carries it and the roadmap holds
-the row not yet built (under 90 %). A name
-made at run time or handed in from outside, one of another namespace,
-one read through the table of programs, in an attribute, a data file or
-an object path, and the askers of a name a program serves undeclared are
-not seen. Those the Desktop root does not take are separate files
-beside the `atomos` binary, found by it and never through a shell
-([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
+where it does without a service no image carries until a row lays it,
+its `waits` names the server with that roadmap row (`waits = {
+atomos-network-manager = "M21.27" }`), and only while no image carries
+it and the roadmap holds the row not yet built (under 90 %). An app the
+Desktop root takes by its `set`, one a person chooses, never waits: it
+is carried with its servers or by no image (`carried = false`), as the
+owner decided (D-20261227-1526-22: an app whose service is missing
+enters the image only when it works). A name made at run time or
+handed in from outside, a standard's name no program of atomos's declares served (the bus's own,
+systemd's and logind's, which software atomos adopts serves, and one
+every app serves for itself, `org.freedesktop.Application`), one a
+toolkit asks on the program's behalf, one read through the table of
+programs or through `atomos-namespace`'s list of GNOME's names, in an
+attribute, a data file or an object path, and the askers of a name a
+program serves undeclared are not seen. Those the Desktop root does not
+take are separate files beside the `atomos` binary, found by it and
+never through a shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library.
 
@@ -10549,8 +10563,8 @@ never offered between parts that depend on each other, so that the
 variants stay few. A set of parts is chosen as a whole, and a part added
 to atomos reaches whoever chose the set by itself. *The example:* the
 atomos Desktop's applications (roadmap M22.298). A desktop takes every
-application by default, the atomos Desktop Utilities whole; `without`
-leaves some out, an application atomos adds later still coming;
+application by default, the atomos Desktop Utilities an image carries;
+`without` leaves some out, an application atomos adds later still coming;
 `applications` names the ones taken alone. The Clocks bring their alarm
 service and the broker that wakes the machine, Files its thumbnailer --
 never named. The session itself -- the compositor, the Secret Service,

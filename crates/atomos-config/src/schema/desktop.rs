@@ -31,8 +31,8 @@
 //!
 //! **Which applications** is the one choice the block may write, and need
 //! not (the owner, 2026-12-22: the desktop in sensible blocks): absent, the
-//! desktop takes every one, the atomos Desktop Utilities whole -- an
-//! application added to atomos reaches it by itself; `without` names those
+//! desktop takes every one, the atomos Desktop Utilities an image carries
+//! -- an application added to the images reaches it by itself; `without` names those
 //! it leaves out, and every other comes, a new one too; `applications`
 //! names the ones it takes, and those alone -- `[]` the session alone. The
 //! two are one choice said two ways, so exactly one of them, or neither, is

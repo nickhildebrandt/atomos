@@ -29,13 +29,6 @@ pub(crate) enum Answers {
     Refused(u32),
     /// `AccessCamera` fails with a D-Bus error.
     Failing,
-    /// `AccessCamera` fails with the error a bus answers for a name nobody
-    /// owns, `ServiceUnknown`, which the portal sends itself: a portal
-    /// that runs and fails, not a bus without one.
-    Unknown,
-    /// `AccessCamera` fails once with `ServiceUnknown`, as the bus answers
-    /// a call that came before the portal, and is granted from then on.
-    UnknownOnce,
     /// The response is no `(ua{sv})`.
     Malformed,
     /// `OpenPipeWireRemote` answers a handle without a descriptor: a
@@ -98,7 +91,7 @@ pub(crate) fn answer(answers: Answers) {
 }
 
 /// Takes the portal off the session bus -- its connection closed, so that
-/// no connection owns its name, as on an image without the portal -- until
+/// no connection owns its name, as where the portal is not running -- until
 /// the next [`answer`] serves it anew; returns once the bus says so.
 pub(crate) fn withdrawn() {
     let served = SERVED.with(|served| served.borrow_mut().take());
@@ -255,16 +248,6 @@ fn access(
         invocation.return_dbus_error(
             "org.freedesktop.DBus.Error.AccessDenied",
             "the test refuses",
-        );
-        return;
-    }
-    if answers == Answers::UnknownOnce {
-        ANSWERS.with(|current| current.set(Answers::Granted));
-    }
-    if matches!(answers, Answers::Unknown | Answers::UnknownOnce) {
-        invocation.return_dbus_error(
-            "org.freedesktop.DBus.Error.ServiceUnknown",
-            "the test answers as a bus would",
         );
         return;
     }

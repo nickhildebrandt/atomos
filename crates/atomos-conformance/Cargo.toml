@@ -23,6 +23,10 @@ atomos-cargo = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# atomos's namespace and the standards' whose names atomos serves, owns or
+# asks for, by which §5 shipping reads the names a program asks and
+# declares it serves (decision 0319): a leaf.
+atomos-namespace = { workspace = true }
 # The lists of `ci/` and every table a rule reads, by the workspace's one
 # reader of tab-separated values: a list's declaration and its rows, and a
 # table's rows by the form its reader declares once (decision 0200): a

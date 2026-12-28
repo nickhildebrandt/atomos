@@ -166,12 +166,10 @@ fn silences(said: &str, micros: u64) -> Vec<(&str, &str)> {
 
 /// `ada` opens every app of the kit and logs out of her session on the
 /// machine's screen with them open, and is logged in again: what the
-/// module says. The Camera, opened, says once in its run that the session
-/// bus has no Camera portal ([`the_camera_warned_once_a_run`]). In each
-/// session logged in to again the apps closed with the one before stay
-/// closed, none running ([`the_apps_stayed_closed`]), until she opens
-/// every app again -- each then running for the new compositor -- so that
-/// each logout is with her work open.
+/// module says. In each session logged in to again the apps closed with
+/// the one before stay closed, none running ([`the_apps_stayed_closed`]),
+/// until she opens every app again -- each then running for the new
+/// compositor -- so that each logout is with her work open.
 pub(crate) fn the_person_logs_out_and_back_in(
     machine: &Machine,
     port: u16,
@@ -180,7 +178,6 @@ pub(crate) fn the_person_logs_out_and_back_in(
 ) {
     // Every app of the kit open, as a person logs out with her work open.
     every_app_opened(machine, port, key);
-    the_camera_warned_once_a_run(machine, port, root);
     let revealed = plain(&machine.said()).matches(PASSAGE).count();
     let logout = logged_out_and_in(machine, port, (key, root));
     let said = Readout::read(port, root, &logout, at);
@@ -201,15 +198,13 @@ pub(crate) fn the_person_logs_out_and_back_in(
     // Every app opened again runs for the second compositor, and an app is
     // shown: its window covers some of the background. Not waited still --
     // the System Monitor, on top where it was opened last, redraws its
-    // graphs each second. The Camera, opened anew, warns once in its new
-    // run.
+    // graphs each second.
     every_app_opened(machine, port, key);
     first_screen_that(
         machine,
         "an app opened in the session logged in to again",
         |screen| screen.share_of(BACKGROUND, 2) < 0.95,
     );
-    the_camera_warned_once_a_run(machine, port, root);
     // Logged out and in again, a round each: each time a compositor of a
     // runtime directory made anew, the apps closed with the session before
     // it still closed, and every app of the kit opened again running for
@@ -316,169 +311,12 @@ pub(crate) fn a_killed_compositor_s_apps_stay_closed_until_opened_again(
     every_app_opened(machine, port, key);
 }
 
-/// What the Camera says where the session bus has no Camera portal, as no
-/// image has one yet (M22.44): the start of its one line.
-const UNSERVED: &str = "the camera is shown once the system has a camera portal: ";
-
-/// The journal's mark of a unit's run beginning, said by its service
-/// manager as the run's start job begins, before the unit's program runs
-/// (systemd's `SD_MESSAGE_UNIT_STARTING`): so before anything the run says.
-const STARTING: &str = "MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5";
-
-/// The journal's mark of a unit's run ended, however it ended -- stopped,
-/// failed or killed with its slice -- said by its service manager as the
-/// run is gone ("Consumed ... CPU time", systemd's
-/// `SD_MESSAGE_UNIT_RESOURCES`).
-const ENDED: &str = "MESSAGE_ID=ae8f7b866b0347b9af31fe1c80b127c0";
-
-/// What the machine's journal recorded this boot of the Camera's warnings
-/// that the session bus has no Camera portal, and of the runs they fall
-/// in: each a time in microseconds of the boot's monotonic clock, which
-/// no step of the real-time clock -- the time service's first set among
-/// them -- moves ([`monotonic`]).
-#[derive(Debug, Default)]
-struct Warnings {
-    /// Each start of a run of the Camera's unit, by the person's manager:
-    /// each time the Camera was opened, as no session starts it -- the bus
-    /// starts its unit for the call that opens it.
-    runs: Vec<u64>,
-    /// Each end of a run of the Camera's unit, by the person's manager.
-    ended: Vec<u64>,
-    /// Each warning of the Camera's that the session bus has no portal.
-    warned: Vec<u64>,
-}
-
-impl Warnings {
-    /// The record as root reads it from the machine's journal, with the
-    /// warnings' own lines.
-    fn read(port: u16, root: &Path) -> (Self, Vec<String>) {
-        let journal = |matches: &str| {
-            as_root(
-                port,
-                root,
-                &format!("journalctl --no-pager --quiet -b -o short-monotonic {matches}"),
-            )
-        };
-        let stamps = |said: &str| -> Vec<u64> { said.lines().filter_map(monotonic).collect() };
-        let camera = atomos_programs::CAMERA.identifier.map_or_else(
-            || panic!("the Camera has no app ID"),
-            |identifier| atomos_peer::unit::app_unit(identifier.word()),
-        );
-        let lines: Vec<String> = journal("-p warning..warning")
-            .lines()
-            .filter(|line| line.contains(UNSERVED))
-            .map(str::to_owned)
-            .collect();
-        let record = Self {
-            runs: stamps(&journal(&format!("{STARTING} USER_UNIT={camera}"))),
-            ended: stamps(&journal(&format!("{ENDED} USER_UNIT={camera}"))),
-            warned: lines.iter().filter_map(|line| monotonic(line)).collect(),
-        };
-        (record, lines)
-    }
-}
-
 /// The time a `short-monotonic` line of the journal starts with, in
 /// microseconds since the boot: `[    12.345678] ...`.
 pub(crate) fn monotonic(line: &str) -> Option<u64> {
     let (time, _) = line.strip_prefix('[')?.split_once(']')?;
     let (seconds, micros) = time.trim().split_once('.')?;
     Some(seconds.parse::<u64>().ok()? * 1_000_000 + micros.parse::<u64>().ok()?)
-}
-
-/// The Camera said that the session bus has no Camera portal once a run
-/// (`record`): it says so as it shows its window, so once each time it is
-/// opened, and no session starts it -- at most once in each run of its
-/// unit, exactly once in the last, the one open, which the test looks at;
-/// an earlier run where it said nothing only where that run ended before
-/// it spoke. `Ok` names each such run; `Err` says the run that breaks it.
-fn once_a_run(record: &Warnings) -> Result<Vec<String>, String> {
-    let mut runs = record.runs.clone();
-    runs.sort_unstable();
-    let Some(&last) = runs.last() else {
-        return Err("the journal names no start of the Camera's unit".to_owned());
-    };
-    let mut silent = Vec::new();
-    for (index, &from) in runs.iter().enumerate() {
-        let to = runs.get(index + 1).copied().unwrap_or(u64::MAX);
-        let within = |at: &&u64| (from..to).contains(*at);
-        let run = format!("run {} of {}, from {from} us", index + 1, runs.len());
-        match record.warned.iter().filter(within).count() {
-            1 => {}
-            0 if from == last => {
-                return Err(format!("{run}: the Camera did not say the missing portal"));
-            }
-            0 => match record.ended.iter().find(within) {
-                Some(ended) => silent.push(format!(
-                    "{run}: the Camera's run ended at {ended} us, before it said the missing \
-                     portal"
-                )),
-                None => {
-                    return Err(format!(
-                        "{run}: the Camera did not say the missing portal, and its run did not \
-                         end before the next began"
-                    ));
-                }
-            },
-            more => {
-                return Err(format!(
-                    "{run}: the Camera said the missing portal {more} times"
-                ));
-            }
-        }
-    }
-    Ok(silent)
-}
-
-/// The Camera, open, said once a run and at warning that the session bus
-/// has no Camera portal, naming the portal's bus name ([`once_a_run`]): the
-/// last run's line waited for on the console, where the journal forwards
-/// it, after the lines of the runs before it; the record read from the
-/// journal by root, and the console's lines held to it.
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
-fn the_camera_warned_once_a_run(machine: &Machine, port: u16, root: &Path) {
-    let (before, _) = Warnings::read(port, root);
-    let last = before.runs.iter().max().copied().unwrap_or_default();
-    let earlier = before.warned.iter().filter(|at| **at < last).count();
-    let said = plain(&machine.waiting_for(
-        &format!("{UNSERVED:?} {} times", earlier + 1),
-        Timeout::Boot.duration(),
-        |said| plain(said).matches(UNSERVED).count() > earlier,
-    ));
-    let (record, lines) = Warnings::read(port, root);
-    println!(
-        "{READ} the Camera's warnings of a missing portal: {record:?}\n{}",
-        lines.join("\n")
-    );
-    assert_eq!(
-        record.runs, before.runs,
-        "a run of the Camera began while its warnings were read"
-    );
-    match once_a_run(&record) {
-        Ok(silent) => {
-            for run in silent {
-                println!("{READ} {run}");
-            }
-        }
-        Err(why) => panic!(
-            "the Camera did not say the missing portal once a run: {why}\n{}",
-            tail(&said)
-        ),
-    }
-    assert_eq!(
-        said.matches(UNSERVED).count(),
-        record.warned.len(),
-        "the console and the journal do not say the Camera's warnings alike\n{}",
-        tail(&said)
-    );
-    assert!(
-        lines.iter().all(|line| line.contains(" atomos-camera[")
-            && line.contains("no connection owns org.freedesktop.portal.Desktop")),
-        "a warning of a missing portal is not the Camera's naming the portal"
-    );
 }
 
 /// What the compositor says once it asked ada's manager to start her
@@ -1021,40 +859,6 @@ fn the_judgments_of_the_concealing_are_those_after_the_stop_was_asked() {
         Vec::<&str>::new(),
         "not asked to stop"
     );
-}
-
-#[test]
-fn the_camera_s_warnings_are_judged_once_a_run_by_the_runs_they_fall_in() {
-    // Requirement: the Camera says the missing portal once each time it is
-    // opened (M22.44), an opening being a run of its unit, which no session
-    // starts. Technique: decision table over written records of two runs,
-    // begun at 10 and 50 us. Oracle: the verdict, and the run it names.
-    let record = |ended: &[u64], warned: &[u64]| Warnings {
-        runs: vec![50, 10],
-        ended: ended.to_vec(),
-        warned: warned.to_vec(),
-    };
-    // Once in each: nothing to name.
-    assert_eq!(once_a_run(&record(&[40], &[20, 60])), Ok(Vec::new()));
-    // Twice in one run: red, whatever the other says.
-    let why = once_a_run(&record(&[40], &[20, 30, 60])).expect_err("twice in one");
-    assert!(why.starts_with("run 1 of 2, from 10 us: "), "{why}");
-    assert!(why.ends_with("2 times"), "{why}");
-    // None in the first, which ended before it spoke: passes, named.
-    let silent = once_a_run(&record(&[40], &[60])).expect("ended before it spoke");
-    assert_eq!(silent.len(), 1, "{silent:?}");
-    assert!(
-        silent[0].starts_with("run 1 of 2, from 10 us: "),
-        "{silent:?}"
-    );
-    // None in the first, and no end of it before the next began: red.
-    let why = once_a_run(&record(&[55], &[60])).expect_err("none, the run not ended");
-    assert!(why.ends_with("did not end before the next began"), "{why}");
-    // None in the last, the one open: red, ended or not.
-    let why = once_a_run(&record(&[40, 55], &[20])).expect_err("none in the last");
-    assert!(why.starts_with("run 2 of 2, from 50 us: "), "{why}");
-    // No run at all: red.
-    assert!(once_a_run(&Warnings::default()).is_err());
 }
 
 #[test]

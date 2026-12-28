@@ -14,7 +14,8 @@ changed is underneath: each app is written in a memory-safe language, and
 bugs and weaknesses of the original are fixed.
 
 [The desktop shell](shell.md) explains the bar, the activities overview, the dock,
-the window switcher and notifications. This part has a page for each app:
+the window switcher and notifications. This part has a page for each app
+a desktop has:
 
 | App | What it does |
 | --- | --- |
@@ -26,8 +27,10 @@ the window switcher and notifications. This part has a page for each app:
 | [Text Editor](text-editor.md) | Edits plain text files, with highlighting for code |
 | [System Monitor](system-monitor.md) | Shows the processes, the resources in use and the file systems; ends your own processes |
 | [Console](console.md) | Runs your shell in tabs, outside the app's confinement |
-| [Camera](camera.md) | Takes pictures and videos with the computer's cameras |
-| [Document Scanner](document-scanner.md) | Scans paper with a network scanner and saves it as a PDF or as pictures |
+
+The apps that are written but not in the images yet -- each waits for a
+service of the system it needs -- have their pages too, each saying at
+its top what it waits for.
 
 ## Starting the desktop
 
@@ -38,11 +41,11 @@ can reach the machine's keyboard uses it as that person, so keep such a
 machine where only that person can.
 
 **Which apps a computer has** is its project's to choose, and it need not
-choose: a desktop has every app atomos ships, and an app atomos adds
-later comes to it by itself. A project that wants fewer leaves some out --
-`without: [text_editor]` in the `desktop` block, every other app still
-there -- or names the ones it wants, and only those, `applications:
-[files, calculator]`. What an app needs comes with it: the Clocks bring the
+choose: a desktop has every app in the preceding table, and an app atomos
+adds to the images later comes to it by itself. A project that wants
+fewer leaves some out -- `without: [text_editor]` in the `desktop` block,
+every other app still there -- or names the ones it wants, and only
+those, `applications: [files, calculator]`. What an app needs comes with it: the Clocks bring the
 service that rings their alarms. Settings, and everything the session
 itself is, come with every desktop.
 

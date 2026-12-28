@@ -10,7 +10,6 @@ Window AtomosCameraWindow [named]
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage
-              TabPanel AdwViewStackPage
                 Generic AdwBottomSheet
                   Generic AdwBin
                     Generic GtkOverlay

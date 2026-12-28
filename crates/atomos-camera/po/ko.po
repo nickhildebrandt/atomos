@@ -67,12 +67,6 @@ msgstr "카운트다운"
 msgid "Main Menu"
 msgstr "주 메뉴"
 
-msgid "No Camera Portal"
-msgstr ""
-
-msgid "This system has no service that gives apps access to cameras"
-msgstr ""
-
 msgid "Missing Camera Permission"
 msgstr "카메라 권한 빠짐"
 

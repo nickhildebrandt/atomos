@@ -67,12 +67,6 @@ msgstr "Termynador"
 msgid "Main Menu"
 msgstr "Pennrol"
 
-msgid "No Camera Portal"
-msgstr ""
-
-msgid "This system has no service that gives apps access to cameras"
-msgstr ""
-
 msgid "Missing Camera Permission"
 msgstr "Kummyas Kamera yw ow Fyllel"
 

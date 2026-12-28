@@ -67,12 +67,6 @@ msgstr "Conta atrás"
 msgid "Main Menu"
 msgstr "Menú principal"
 
-msgid "No Camera Portal"
-msgstr ""
-
-msgid "This system has no service that gives apps access to cameras"
-msgstr ""
-
 msgid "Missing Camera Permission"
 msgstr "Falta o permiso de cámara"
 

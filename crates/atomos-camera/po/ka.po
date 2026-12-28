@@ -66,12 +66,6 @@ msgstr "ათვლა"
 msgid "Main Menu"
 msgstr "მთავარი მენიუ"
 
-msgid "No Camera Portal"
-msgstr ""
-
-msgid "This system has no service that gives apps access to cameras"
-msgstr ""
-
 msgid "Missing Camera Permission"
 msgstr "კამერაზე წვდომა აკრძალულია"
 

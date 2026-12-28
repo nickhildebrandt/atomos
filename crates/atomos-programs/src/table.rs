@@ -127,7 +127,7 @@ pub const CAMERA: Program = Program {
     needs: &[],
     packages: &["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"],
     opens: &[],
-    carried: true,
+    carried: false,
     tested_on_machines: false,
     profile: "release",
 };

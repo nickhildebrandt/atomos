@@ -69,7 +69,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26) | `atomos-crc`, `atomos-tsv`, `thiserror` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27) | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; what kind a JSON parser's fault is, its feature of 2026-12-26, said by `atomos-json`'s own error since the amendment of 2026-12-27 (block jsonadopt) | nothing |
-| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-error`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
+| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-error`, `atomos-namespace` (amendment of 2026-12-28), `atomos-tsv` (amendment of 2026-12-26), `atomos-xml`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | nothing of the product |
 | `atomos-epoch` | a cache epoch worked out from source: the files under a place, the crates a manifest links and the versions the lock pins them at, the reader of a lock a fold's merge of one reads each side with ([decision 0252](0252-folding-a-batch-three-way.md)) | `thiserror` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
@@ -729,3 +729,21 @@ feature `serde_json`. The feature and its module are gone, and
 `atomos_json::Error::classify` to its own crate and its tests, as it held serde_json's
 to `atomos-error`. The driver and the product still say a fault by one
 function, now beside the reader whose fault it is.
+
+## Amendment of 2026-12-28: the namespace among conformance's leaves (M22.715, block appservices)
+
+`atomos-conformance` links `atomos-namespace`, the one namespace for
+every name atomos coins and the standards' it serves, owns or asks for
+(decision 0319): the rule of §5's shipping, C-SHIPPING-1, reads the
+names a program asks and declares it serves as that crate makes them --
+within atomos's namespace or a standard's, GNOME's by its list -- so that
+what the rule reads and what a program can make are one definition, not
+two that drift. It is a leaf on nothing, so the driver still links
+nothing of the product's programs. Like `atomos-dns` (the amendment of
+2026-12-24), and unlike the other leaves, many product crates depend on
+it -- some seventy -- so a work-in-progress edit of `atomos-namespace`
+can keep the driver, and with it the commit-msg hook, from building; it
+is a leaf all the same, the cost taken as for `atomos-dns`, and the
+driver builds whenever `atomos-namespace` itself does. The alternative,
+the namespaces and GNOME's list copied into the rule, is the second
+world the amendment of 2026-12-26 forbids.

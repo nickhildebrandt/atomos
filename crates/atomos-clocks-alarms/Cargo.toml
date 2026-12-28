@@ -14,7 +14,11 @@ domain = "desktop/apps/clocks"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
-serves = ["Clocks.Alarms"]
+serves = ["de.ts13.atomos.Clocks.Alarms"]
+# The notification server its alarms and timers notify through, which no
+# image carries until the session lays it: until then it opens the Clocks
+# for a ringing alarm in its stead (service/mod.rs).
+waits = { atomos-notifications = "M22.382" }
 
 [package.metadata.atomos.origin]
 kind = "ported"

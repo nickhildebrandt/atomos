@@ -67,12 +67,6 @@ msgstr "Odbrojavanje"
 msgid "Main Menu"
 msgstr "Glavni izbornik"
 
-msgid "No Camera Portal"
-msgstr ""
-
-msgid "This system has no service that gives apps access to cameras"
-msgstr ""
-
 msgid "Missing Camera Permission"
 msgstr ""
 

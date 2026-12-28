@@ -15,7 +15,7 @@ description = "The weather forecasts of the atomos Desktop's Weather app (decisi
 carried = false
 domain = "desktop/session/forecasts"
 role = "service"
-serves = ["Forecasts"]
+serves = ["de.ts13.atomos.Forecasts"]
 
 [package.metadata.atomos.origin]
 kind = "own"

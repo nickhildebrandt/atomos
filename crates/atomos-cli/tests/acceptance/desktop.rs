@@ -1836,6 +1836,7 @@ pub(crate) fn every_app_draws(
     every_app_stopped(machine, port, key);
     no_app_runs(port, key, "an app runs before the first is opened");
     memory_budgets::the_session_s_memory(&budgets, &ask, &as_root, &read);
+    the_apps_found_are_the_kit_s(&as_root);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
     let apps = atomos_programs::desktop()
         .into_iter()
@@ -1847,11 +1848,7 @@ pub(crate) fn every_app_draws(
             .word();
         let unit = atomos_peer::unit::app_unit(identifier);
         let started = Instant::now();
-        let since = machine.said().lines().count();
         opened(port, key, &[identifier]);
-        if let Some((_, lines)) = ANSWERED.iter().find(|(name, _)| *name == app.name) {
-            until_answered(machine, (app.name, since), lines);
-        }
         // Drawn: the screen is the background no more, and still.
         let deadline = Instant::now() + Timeout::Boot.duration();
         let drawn = loop {
@@ -1904,45 +1901,36 @@ pub(crate) fn every_app_draws(
     }
 }
 
-/// The apps whose first screen waits on an answer from elsewhere, each with
-/// the lines its journal says once that screen is defined: the Camera's on
-/// its portal's and the cameras' answer, or the bus's lack of a portal --
-/// its window's state unserved, refused, absent, viewing or failed
-/// (`atomos_camera::window::said_state`), the
-/// spinner of its asking before them. The test waits for one of them, an
-/// event of the app's own, never a time, before it looks at the screen.
-const ANSWERED: &[(&str, &[&str])] = &[(
-    "atomos-camera",
-    &[
-        "the window's state: unserved",
-        "the window's state: refused",
-        "the window's state: absent",
-        "the window's state: viewing",
-        "the window's state: failed",
-    ],
-)];
-
-/// Waits until the program `name`, started once the machine had said
-/// `since` lines, says one of `lines` -- read where the test image's journal
-/// is forwarded, the machine's console (`atomos-camera[<pid>]: <line>`),
-/// which a person's own login cannot read of the journal -- within
-/// [`Timeout::Start`]; the line is printed.
-fn until_answered(machine: &Machine, (name, since): (&str, usize), lines: &[&str]) {
-    let tag = format!("{name}[");
-    let answered = |said: &str| {
-        said.lines()
-            .skip(since)
-            .find(|line| line.contains(&tag) && lines.iter().any(|wanted| line.contains(wanted)))
-            .map(str::to_owned)
-    };
-    let said = machine.waiting_for(
-        &format!("{name}'s answer, any of {lines:?}"),
-        Timeout::Start.duration(),
-        |said| answered(said).is_some(),
-    );
-    let line = answered(&said)
-        .unwrap_or_else(|| panic!("{name} said none of {lines:?}:\n{}", tail(&plain(&said))));
-    println!("{line}");
+/// The apps a person can find are the kit's, the table of programs the
+/// oracle: the overview's search ranks the desktop entries laid (GLib's
+/// `g_desktop_app_info_search`, `atomos-shell`'s `state`) and the dock
+/// holds every app (docs/desktop/rules.md), so every app of atomos's has
+/// its entry laid in the desktop image exactly where the Desktop root takes
+/// it -- an app whose service no image carries, the Camera until its
+/// portal, by no search for it (roadmap M22.715, the owner's
+/// D-20261227-1526-22). `as_root` reads the machine as root.
+fn the_apps_found_are_the_kit_s(as_root: &dyn Fn(&str) -> String) {
+    let laid = as_root("ls -1 /usr/share/applications");
+    let kit = atomos_programs::desktop();
+    let apps: Vec<(&str, bool, bool)> = atomos_programs::PROGRAMS
+        .iter()
+        .filter(|program| program.role == atomos_programs::Role::App)
+        .filter_map(|app| {
+            let entry = app.entry()?;
+            let file = entry.rsplit('/').next()?.to_owned();
+            Some((
+                app.name,
+                laid.lines().any(|line| line.trim() == file),
+                kit.contains(&app),
+            ))
+        })
+        .collect();
+    for (name, found, taken) in apps {
+        assert_eq!(
+            found, taken,
+            "{name}'s desktop entry laid ({found}) where the Desktop root takes it ({taken})\n{laid}"
+        );
+    }
 }
 
 /// Keeps `drawn`, the screen `name` was held to its reference by, and that
