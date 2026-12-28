@@ -6,16 +6,18 @@
 
 //! The certificate readers on any input: DER and PEM read from arbitrary
 //! bytes never panic, and a certificate read and written as DER reads back
-//! to the same DER.
+//! to the same DER; the purposes of its extended key usage read as they
+//! were written; and whether it is an authority's, by its basic
+//! constraints.
 
-use atomos_openssl::asn1::{Asn1Integer, Asn1Time};
+use atomos_openssl::asn1::{Asn1Integer, Asn1Object, Asn1ObjectRef, Asn1Time};
 use atomos_openssl::bn::BigNum;
 use atomos_openssl::ec::{EcGroup, EcKey};
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, Private};
-use atomos_openssl::x509::extension::SubjectAlternativeName;
-use atomos_openssl::x509::{X509, X509NameBuilder};
+use atomos_openssl::x509::extension::{BasicConstraints, ExtendedKeyUsage, SubjectAlternativeName};
+use atomos_openssl::x509::{X509, X509Extension, X509NameBuilder};
 use proptest::prelude::*;
 
 /// The first and the last second OpenSSL holds as a time: 0000-01-01 and
@@ -68,6 +70,124 @@ fn certificate(
     }
     builder.sign(key, MessageDigest::sha256()).expect("signed");
     builder.build().to_der().expect("DER")
+}
+
+/// Verifies: REQ-SIGN-222. Technique: partition. Oracle: specification.
+/// The purposes a certificate's extended key usage names, in its order,
+/// read as they were written, code signing's its own constant; none
+/// where it has no such extension, and an error where it has two.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-openssl's own tests of the digests it binds, in the layer no crate but atomos-cryptography links (decision 0261, C-CRYPTO-1; CONTRIBUTING.md §13)"
+)]
+fn the_purposes_of_the_extended_key_usage_are_read_in_their_order() {
+    let key = key();
+    let without =
+        X509::from_der(&certificate(&key, &[1], "none", (0, 86_400), &[])).expect("its own DER");
+    assert!(matches!(without.extended_key_usage(), Ok(None)));
+    let with = |copies: usize| {
+        let mut name = X509NameBuilder::new().expect("a name");
+        name.append_entry_by_nid(Nid::COMMONNAME, "purposes")
+            .expect("a common name");
+        let name = name.build().expect("the name");
+        let mut builder = X509::builder().expect("a builder");
+        builder.set_version(2).expect("version 3");
+        builder.set_subject_name(&name).expect("the subject");
+        builder.set_issuer_name(&name).expect("the issuer");
+        builder.set_pubkey(&key).expect("the key");
+        builder
+            .set_not_before(&Asn1Time::from_unix(0).expect("a time"))
+            .expect("the start");
+        builder
+            .set_not_after(&Asn1Time::from_unix(86_400).expect("a time"))
+            .expect("the end");
+        for _ in 0..copies {
+            builder
+                .append_extension(
+                    ExtendedKeyUsage::new()
+                        .client_auth()
+                        .server_auth()
+                        .code_signing()
+                        .build()
+                        .expect("the extension"),
+                )
+                .expect("added");
+        }
+        builder.sign(&key, MessageDigest::sha256()).expect("signed");
+        builder.build()
+    };
+    let read: Vec<Nid> = with(1)
+        .extended_key_usage()
+        .expect("read")
+        .expect("the extension is there")
+        .iter()
+        .map(Asn1ObjectRef::nid)
+        .collect();
+    let named = |purpose: &str| Asn1Object::from_str(purpose).expect("a purpose").nid();
+    assert_eq!(
+        read,
+        [
+            named("clientAuth"),
+            named("serverAuth"),
+            named("codeSigning")
+        ]
+    );
+    assert_eq!(named("codeSigning"), Nid::CODE_SIGN);
+    assert!(with(2).extended_key_usage().is_err());
+}
+
+/// A certificate of `key`'s, signed by itself, with `extension` where one
+/// is given.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-openssl's own tests of the digests it binds, in the layer no crate but atomos-cryptography links (decision 0261, C-CRYPTO-1; CONTRIBUTING.md §13)"
+)]
+fn self_signed(key: &PKey<Private>, extension: Option<X509Extension>) -> X509 {
+    let mut name = X509NameBuilder::new().expect("a name");
+    name.append_entry_by_nid(Nid::COMMONNAME, "constraints")
+        .expect("a common name");
+    let name = name.build().expect("the name");
+    let mut builder = X509::builder().expect("a builder");
+    builder.set_version(2).expect("version 3");
+    builder.set_subject_name(&name).expect("the subject");
+    builder.set_issuer_name(&name).expect("the issuer");
+    builder.set_pubkey(key).expect("the key");
+    builder
+        .set_not_before(&Asn1Time::from_unix(0).expect("a time"))
+        .expect("the start");
+    builder
+        .set_not_after(&Asn1Time::from_unix(86_400).expect("a time"))
+        .expect("the end");
+    if let Some(extension) = extension {
+        builder.append_extension(extension).expect("added");
+    }
+    builder.sign(key, MessageDigest::sha256()).expect("signed");
+    builder.build()
+}
+
+/// Verifies: REQ-SIGN-222. Technique: partition. Oracle: specification.
+/// A certificate is an authority's where its `basicConstraints` says `cA`,
+/// critical or not, and no other: one whose constraints say it is no
+/// authority, and one without them, are not.
+#[test]
+fn a_certificate_is_an_authority_s_where_its_basic_constraints_say_ca() {
+    let key = key();
+    let constraints = |critical: bool, authority: bool| {
+        let mut constraints = BasicConstraints::new();
+        if critical {
+            constraints.critical();
+        }
+        if authority {
+            constraints.ca();
+        }
+        Some(constraints.build().expect("the extension"))
+    };
+    for critical in [false, true] {
+        assert!(self_signed(&key, constraints(critical, true)).is_authority());
+        assert!(!self_signed(&key, constraints(critical, false)).is_authority());
+    }
+    assert!(!self_signed(&key, None).is_authority());
 }
 
 proptest! {
