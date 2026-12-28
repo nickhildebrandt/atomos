@@ -973,9 +973,9 @@ pub const TEST_SETUP: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: true,
-    tested_on_machines: false,
+    reach: Reach::Carried,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-testd`, built by `crates/atomos-testd`.
