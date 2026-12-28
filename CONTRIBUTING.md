@@ -963,7 +963,7 @@ pictures -- the format is two rows, one that reads and one that writes,
 each with its owner: a library stands on at most one row that reads it and
 one that writes it (the coordinator's decision of 2026-12-24).
 
-- **A library is its owner's, by construction.** `cargo xtask ci --fix`
+- **A library is its owner's, by construction.** `cargo xtask fix`
   writes each library's entry into `deny.toml`'s `[bans] deny` beside the
   owner table's (§7a rule 17), so that cargo-deny refuses the library over
   the resolved graph, however it is named or imported -- Bazel's
@@ -1026,7 +1026,7 @@ or of a crate that depends on the library no longer -- and C-FORMATS-2
 (class T), which fails a format read without a fuzz target and a target
 that is no `[[bin]]` at its path, is not there, does not lex or names no
 crate of its owner. The rule of §7a rule 17 fails a `deny.toml` that is
-not what the two tables generate, `cargo xtask ci --fix` writes nothing
+not what the two tables generate, `cargo xtask fix` writes nothing
 while a row of either list is out of its form, and cargo-deny in the
 `deps` stage refuses each library to every crate its entry does not name.
 
@@ -4919,7 +4919,9 @@ place or named other than its package, and one that both lies in its
 place's folder and declares it. The `lint` stage's rule `C-FORM-1`
 (decision 0286) reads every member manifest as Cargo does, each key with
 its place, and fails a table whose keys stand out of rule 2's order, naming
-the order it computes. Beside them, the deps stage's job
+the order it computes. `cargo xtask fix` writes the order of the sections,
+of the dependencies' names and of every table's keys, as rule 2 and
+C-FORM-1 order them (§5d's enforcement says how). Beside them, the deps stage's job
 `deps/binding` (`atomos-ci`'s `binding`) holds the generated bindings to
 C libraries -- `atomos-openssl`'s and `atomos-pam`'s `src/raw/ffi.rs` --
 to their one generator, `cargo xtask binding`, byte for byte wherever a
@@ -4994,8 +4996,9 @@ crate's source as source; and its rule §5d rule 8 fails a `fn` or a `const`
 two build scripts both define.
 Stage 1's conformance rule `C-FORM-2` (decision 0286) reads every crate root
 -- a library's, a program's, a build script and each test, bench and example
-target -- and fails one whose attributes stand out of rule 6's order, and a
-lint level a root sets but §3's.
+target -- and fails one whose attributes stand out of rule 6's order, which
+`cargo xtask fix` writes, and a lint level a root sets but §3's, which is
+moved onto its item by hand.
 
 Rule 5's example: the `lint` stage's rule C-EXAMPLES-1, §5d rule 5's
 example (`atomos-conformance`, class T), reads each library's `//!` as rustdoc
@@ -5252,11 +5255,33 @@ only shrink (C-LISTS-2); C-LINTS-1 (§5d rule 23) fails an `allow` or an `expect
 `#[non_exhaustive]`, `#[macro_use]` and an `unreachable!` without its
 message; and C-FORM-3 and C-FORM-4 (§5d rules 24 and 25) fail a derive list out of rule 24's
 order and an import out of rule 25's groups, read from the syntax tree of
-every Rust file the index holds, and
-`cargo xtask ci --fix` mends what they find, then runs `cargo fmt`: rustfmt
-leaves a derive list as written, and its `group_imports` is unstable, which
-§2 rules out. Before it writes a file or starts rustfmt, the fix looks at
-every symbolic link of the working tree where its Rust is, whatever its
+every Rust file the index holds.
+
+**The mechanical form is written, not reported** (decision 0279 rule 4,
+construction before scanning). `cargo xtask fix [<path>...]` writes it
+into the files the change touches against its base, or into those under
+the paths named: a derive list in rule 24's order and a scope's imports in
+rule 25's groups (C-FORM-3, C-FORM-4), a crate root's attributes in rule
+6's order (C-FORM-2), a member manifest's sections and each table of
+dependencies in rule 2's order (C-MANIFEST-1) and every other table's keys
+in the Style Guide's (C-FORM-1) -- each by the function its rule computes
+the order with, from the rule's own reading of the file, so that the
+fixer and the rule cannot disagree -- then rustfmt over each file it put
+in order, which sorts the imports within each group: rustfmt leaves a
+derive list as written, and its `group_imports` is unstable, which §2
+rules out. It moves text and writes nothing else: an item, a key or a
+section moves whole, with the comments right above it, into the place
+its order gives it; a manifest whose reading the move would change is not
+written. What it cannot move -- an import or an attribute that shares its
+line with other code, a lint level a crate root sets, a section rule 2
+does not name, keys written by dotted keys out of their order -- it says,
+and ends in 1. Paths are named from the working directory. Each of those
+rules holds a file to "the fixer has nothing to do here": where one is
+red, its job shows below the findings the command and the patch the fixer
+would write, made by the same function, for `git apply` in the
+repository's root. A lane runs `cargo fmt --all`, then `cargo xtask fix`,
+before its gates. Before it writes a file or starts rustfmt, the fix looks
+at every symbolic link of the working tree where its Rust is, whatever its
 name and whether Git tracks it, ignores it or neither -- everything beneath
 the crates and the fuzz targets, as the file system holds it, and each
 directory above them -- and each is the `unsafe` rule's finding
@@ -7318,7 +7343,7 @@ follows, and never narrower than a terminal draws: no hand-written width
 table, and no second Unicode version. The database's files are taken in by
 `cargo xtask unicode <directory>` from where they were fetched by hand,
 checked against their published SHA-256 first; the table is written by
-`cargo xtask ci --fix`, never by hand.
+`cargo xtask fix`, never by hand.
 
 **Enforcement:** the lint stage's rule of this section
 (`atomos_conformance::character_database`) fails a width table that is not,
@@ -8891,7 +8916,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     --, whether
     every crate can name its path, and why. `clippy.toml`'s three lists and
     `deny.toml`'s `deny` list are generated from it between their `BEGIN`
-    and `END` lines by `cargo xtask ci --fix`, never written by hand --
+    and `END` lines by `cargo xtask fix`, never written by hand --
     `deny.toml`'s with the libraries of the format table, `ci/formats.tsv`,
     after the table's crates, each refused to all but its format's owner
     (§4, C-FORMATS-1); the
@@ -9817,7 +9842,7 @@ The pipeline runs at least:
 | Tool | Requirement |
 | --- | --- |
 | `cargo fmt` | Any deviation is an error |
-| The order rules | Derive order and import groups (§5d rules 24, 25), which stable rustfmt does not hold; any deviation is an error, `cargo xtask ci --fix` mends it |
+| The order rules | Derive order and import groups (§5d rules 24, 25), a crate root's attributes (rule 6), a member manifest's sections, dependencies and keys (rule 2), which stable rustfmt does not hold; any deviation is an error that shows the patch `cargo xtask fix` writes, and `cargo xtask fix` writes it |
 | `cargo clippy` | `clippy::pedantic` as errors, no blanket exemptions |
 | `cargo test` | L1 and L2: the `mechanism` stage |
 | QEMU harness | L3 and L4: the `effect` stage |
