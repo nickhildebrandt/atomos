@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: rustix has no PPP (roadmap M21.7).
 
+//! atomos's own.
+//!
+//! rustix has no PPP (roadmap M21.7).
+//!
 //! The kernel's PPP, `ppp_generic` (its documentation's `ppp_generic.rst`):
 //! a PPPoE session's channel and the unit -- the `ppp<n>` network card --
 //! whose packets it carries, as a PPPoE client sets them up after its

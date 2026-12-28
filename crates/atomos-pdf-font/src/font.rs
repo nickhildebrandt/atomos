@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/lib.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the fonts of a document read with its context -- programs kept in its
-// store, every decode drawn from its budget, every substitution and broken
-// program said --, every value read from a document handed out with the
-// reservation of its bytes, the machine's fonts for substitutes, the
-// identity of a glyph's program and the absence of hinting are atomos's own.
 
+//! Follows `hayro-font`: `hayro-font/src/lib.rs`; the fonts of a document read
+//! with its context -- programs kept in its store, every decode drawn from its
+//! budget, every substitution and broken program said --, every value read from
+//! a document handed out with the reservation of its bytes, the machine's fonts
+//! for substitutes, the identity of a glyph's program and the absence of
+//! hinting are atomos's own.
+//!
 //! The fonts of a document, and their glyphs.
 
 use std::any::Any;

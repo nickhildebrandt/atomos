@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `hayro-font`: `hayro-font/src/generated/tex_glyph_names.rs`; the
+//! table generated from pdf.js's glyph list is atomos's own.
+//!
 //! Glyph names of TeX's fonts that the glyph list does not hold -- the AMS
 //! fonts' and the names of several characters, as pdf.js gives them for
 //! text alone -- each to the Unicode text it stands for. The table is

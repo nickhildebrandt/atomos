@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-ccitt's `tables.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the codes written as T.4 prints them, the lookups built once at run
-// time without casts and the names are atomos's own. The codes are written
-// by hand from T.4's tables; generating them from a source the repository
-// holds (CONTRIBUTING section 5 rule 7) is roadmap M22.404.
 
+//! Follows `hayro-ccitt`: `hayro-ccitt/src/tables.rs`; the codes written as T.4
+//! prints them, the lookups built once at run time without casts and the names
+//! are atomos's own.
+//!
 //! The run-length codes of ITU-T T.4 tables 2 and 3 (terminating and
 //! make-up codes of each colour, and the make-up codes both share), and the
-//! lookup tables built from them once, when first read.
+//! lookup tables built from them once, when first read. The codes are
+//! written by hand from T.4's tables; generating them from a source the
+//! repository holds (CONTRIBUTING section 5 rule 7) is roadmap M22.404.
 //!
 //! A lookup table is read with the next [`LOOKUP_BITS`] bits of the data:
 //! its entry holds the code's length in bits in its upper bits and the run

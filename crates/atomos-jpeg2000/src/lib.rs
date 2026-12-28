@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `lib.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the budget every read and decode draws on, the decode's bytes reckoned
-// from the header and reserved before any plane exists, the exact choice
-// of the reduced resolution, the API trimmed to what PDF needs and the
-// reading without a strict mode are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/lib.rs`,
+//! `hayro-jpeg2000/src/j2c/mod.rs`; the budget every read and decode draws on,
+//! the decode's bytes reckoned from the header and reserved before any plane
+//! exists, the exact choice of the reduced resolution, the API trimmed to what
+//! PDF needs and the reading without a strict mode are atomos's own.
+//!
+//! No product crate calls this crate yet: it is linked only through
+//! `atomos-pdf-image`, which no program but the fuzz targets links before
+//! roadmap M22.402 is done (its row in `ci/dependency-direction.tsv`), and the
+//! code that will call it is the PDF interpreter of roadmap M22.192.
+//!
 //! The one decoder of JPEG 2000 (ITU-T T.800): raw codestreams and JP2
-//! files, adopted from hayro-jpeg2000 at upstream commit abc33a272
-//! (ATTRIBUTION.md), for PDF's `JPXDecode` filter (ISO 32000-2 7.4.9).
+//! files, adopted from hayro-jpeg2000 (ATTRIBUTION.md), for PDF's
+//! `JPXDecode` filter (ISO 32000-2 7.4.9).
 //!
 //! - [`Image::read`] and [`Image::read_codestream`]: an image's header --
 //!   its size, components, depth, colour space and alpha -- read without
