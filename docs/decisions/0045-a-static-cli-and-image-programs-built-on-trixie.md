@@ -93,3 +93,6 @@ environment, never against the build machine's libraries, Rust's toolchain
 held to its release key (Q-283, REQ-SIGN-34) -- and is that recipe's to
 meet; until it is built, the effect stage builds the image programs on the
 build machine ([the image programs](../build/programs.md)).
+The scheme of the release's paths, whose one reader is now
+`cargo xtask release programs`, moved beside it to
+`crates/atomos-ci/data/release-paths` (block onerelease, 2026-12-28).

@@ -1,7 +1,7 @@
 a whole run of the feature tier, its times kept under feature
 on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
 
-29 jobs, started in this order as they fit:
+30 jobs, started in this order as they fit:
    1  commit/messages        1 core, 0.50 GiB; the feature tier runs it
                              the block's commit messages, read with git, the driver's own program: cargo xtask job commit/messages
    2  format/rustfmt         1 core, 0.50 GiB; the feature tier runs it
@@ -56,9 +56,11 @@ on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
                              every fuzz target built, and run once over each committed input of its corpus, the driver's own program: cargo xtask job replay/corpus
   27  affected/legacy        1 core, 16 GiB, its tests admitted from the jobserver, builds in target/tests; the feature tier runs it
                              bash ci/legacy.sh affected
-  28  coverage/legacy        2 cores, 16 GiB, its tests on as many threads, builds in target/llvm-cov-continuous; the feature tier runs it
+  28  affected/repeated      8 cores, 16 GiB, builds in target; the feature tier runs it
+                             the release set built twice, the second time in a checkout of its own in changed surroundings, compared byte for byte, and each program asked its revision; outside the release tier only where the change reaches what the set is built from, the driver's own program: cargo xtask job affected/repeated
+  29  coverage/legacy        2 cores, 16 GiB, its tests on as many threads, builds in target/llvm-cov-continuous; the feature tier runs it
                              bash ci/legacy.sh coverage
-  29  flakes/rounds          1 core, 10 GiB, its tests admitted from the jobserver, builds in target/flakes; the feature tier runs it
+  30  flakes/rounds          1 core, 10 GiB, its tests admitted from the jobserver, builds in target/flakes; the feature tier runs it
                              the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- cargo xtask job flakes/rounds
 
 left out, not in the feature tier:

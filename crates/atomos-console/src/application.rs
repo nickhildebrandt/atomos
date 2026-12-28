@@ -68,7 +68,9 @@ const ARGV: &str = "argv";
 /// code. Its messages are bound first, then the command's words taken off
 /// the command line, a command line the model refuses said; the kit opens
 /// the settings as the application is launched: without its schema the
-/// Console is not installed, which it says, and starts nothing.
+/// Console is not installed, which it says, and starts nothing; it still
+/// says its version, which the kit says before it opens them (decision
+/// 0068).
 #[must_use]
 pub fn run() -> glib::ExitCode {
     PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));

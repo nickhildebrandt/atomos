@@ -503,7 +503,7 @@ impl Supplied<'_> {
 
     /// The result of the recipe `(what, key)`, as [`Facility::recipe`]
     /// gives it, a refusal named by `module`: the step's that asked, or
-    /// [`BUILD`] where the build's own programs did.
+    /// [`BUILD`] where the build's own facility did.
     fn made(
         &self,
         module: ModuleId,

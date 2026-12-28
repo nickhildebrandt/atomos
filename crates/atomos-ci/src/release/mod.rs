@@ -26,6 +26,11 @@
 //!   the README and every hint build them, and the programs a machine's test
 //!   alone runs ([`programs`], decision 0318).
 //!
+//! And the job of the driver's own `effect/repeated` ([`repeated`]): the
+//! release set built twice on one machine, the second time in a checkout of
+//! its own in surroundings changed on purpose, compared byte for byte, and
+//! every program that answers asked the revision it says.
+//!
 //! What a release builds in its one cargo invocation, the release set, is
 //! [`set`]'s: read from where each program is declared, recorded as the
 //! epoch generator's root `release` and written down for the release's
@@ -50,6 +55,7 @@ pub mod evidence;
 pub mod held;
 pub mod lane;
 pub mod programs;
+pub mod repeated;
 pub mod set;
 
 use std::path::{Path, PathBuf};
