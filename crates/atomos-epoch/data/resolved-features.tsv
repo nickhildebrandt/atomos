@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	9473f6e38cf2a8db
+inputs	83c34def2d215149
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -343,6 +343,7 @@ workspace	atomos-wayland-scanner 0.1.0	-
 workspace	atomos-wayland-server 0.1.0	-
 workspace	atomos-weather 0.1.0	-
 workspace	atomos-weather-model 0.1.0	-
+workspace	atomos-web-model 0.1.0	-
 workspace	atomos-web-protocol 0.1.0	-
 workspace	atomos-xml 0.1.0	-
 workspace	atomos-xtask 0.1.0	-
@@ -1005,6 +1006,7 @@ workspace-tests	atomos-wayland-scanner 0.1.0	-
 workspace-tests	atomos-wayland-server 0.1.0	-
 workspace-tests	atomos-weather 0.1.0	-
 workspace-tests	atomos-weather-model 0.1.0	-
+workspace-tests	atomos-web-model 0.1.0	-
 workspace-tests	atomos-web-protocol 0.1.0	-
 workspace-tests	atomos-xml 0.1.0	-
 workspace-tests	atomos-xtask 0.1.0	-
