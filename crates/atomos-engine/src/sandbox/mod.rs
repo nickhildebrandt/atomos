@@ -2515,9 +2515,9 @@ fn take_away_what_was_made(merged: &Path, made: &[String]) -> Result<(), Error> 
     for place in made.iter().rev() {
         let (parent, name) = parent_in_the_tree(merged, place)?;
         match atomos_syscall::fs::unlinkat(&parent, name, atomos_syscall::fs::AtFlags::REMOVEDIR) {
-            Ok(())
-            | Err(atomos_syscall_process::Errno::NOTEMPTY | atomos_syscall_process::Errno::EXIST) =>
-                {}
+            Ok(()) => {}
+            // Not empty, by either number a file system answers.
+            Err(error) if error.is_directory_not_empty() => {}
             Err(error) => {
                 return Err(Error::Io {
                     path: merged.join(place).display().to_string(),
