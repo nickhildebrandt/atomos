@@ -88,7 +88,8 @@ impl Archive {
     ///
     /// # Errors
     ///
-    /// What the writer refused: a name with a NUL in it.
+    /// What the writer refused: a name with a NUL in it, or one ending in a
+    /// slash, which is a directory's.
     pub fn written(&self) -> Result<Vec<u8>, atomos_archive::tar::Error> {
         let mut writer = Writer::new(Vec::new(), Format::Pax);
         for (name, bytes) in &self.members {
@@ -118,7 +119,7 @@ mod tests {
             one.written().expect("written"),
             other.written().expect("written")
         );
-        let long = format!("capture/{}", "deep/".repeat(40));
+        let long = format!("capture/{}far", "deep/".repeat(40));
         one.put(long.clone(), b"far down".to_vec());
         let written = one.written().expect("written");
         let mut reader = Reader::new(written.as_slice());
@@ -148,6 +149,12 @@ mod tests {
         assert_eq!(one.len(), 2);
         one.put("bad\0name", Vec::new());
         assert!(one.written().is_err());
+        let mut slashed = Archive::default();
+        slashed.put("capture/topic/", Vec::new());
+        assert!(matches!(
+            slashed.written(),
+            Err(atomos_archive::tar::Error::Slashed { name }) if name == "capture/topic/"
+        ));
     }
 
     #[test]
