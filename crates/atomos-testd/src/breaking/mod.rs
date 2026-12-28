@@ -1634,7 +1634,10 @@ mod tests {
         assert_eq!(
             stopped,
             &Stopped {
-                units: vec!["dev-zram0.swap".to_owned()],
+                units: vec![
+                    "dev-zram0.swap".to_owned(),
+                    "systemd-zram-setup@zram0.service".to_owned()
+                ],
                 stop: Stop::WithWhatRequiresThem,
             }
         );
