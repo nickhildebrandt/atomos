@@ -309,7 +309,7 @@ pub(crate) fn published(
     pushable(&project.machine(name)?.config, name)?;
     // The admission register before every push (decision 0379 item 15):
     // nothing to a machine it locked, wiped or revoked.
-    crate::register::pushable(project.file(), name)?;
+    crate::register::pushable(project.file(), name, output)?;
     let waiting = Waiting {
         link,
         patience: asked.patience,
@@ -1317,6 +1317,48 @@ mod tests {
         }
     }
 
+    /// The tests' register's checkpoint key, made from the seed [`vaulted`]
+    /// keeps.
+    fn checkpoint_key() -> atomos_ledger::key::Composite {
+        atomos_ledger::key::Composite::new(
+            &atomos_register::checkpoint::origin("office"),
+            &atomos_secret::Key::new(Box::new([7; 32])),
+        )
+        .expect("a checkpoint key")
+    }
+
+    /// gw's endorsement key, as the register knows it.
+    const GW: &[u8] = b"gw's endorsement key";
+
+    /// gw's standing decided by each of `kinds` in turn, each act with an
+    /// id of its own from `first` on, offered to `kept` at `now`.
+    fn decided(
+        project: &Project,
+        kept: &mut atomos_register::kept::Kept<atomos_ledger::key::Composite>,
+        kinds: &[atomos_register::act::Kind],
+        first: u8,
+    ) {
+        use atomos_register::act::{Act, ActId, Body};
+        use atomos_register::identity::{Id, Subject};
+        let about = Id::of("office", Subject::Device, GW);
+        for (at, kind) in (first..).zip(kinds) {
+            let act = Act {
+                project: "office".to_owned(),
+                kind: kind.clone(),
+                id: ActId([at; 32]),
+                subject: Subject::Device,
+                about,
+                body: Body::Bare,
+            };
+            kept.offer(
+                act.signed(&project.key).expect("signed"),
+                1_000,
+                &atomos_brake::limits::Limits::default(),
+            )
+            .expect("logged");
+        }
+    }
+
     /// The register beside `project`'s file, its one administrator the
     /// project's key, gw admitted and its standing decided by each of
     /// `kinds` in turn, at `now`.
@@ -1324,11 +1366,7 @@ mod tests {
         use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Role};
         use atomos_register::identity::{Id, Subject};
         let root = crate::register::directory(&project.file());
-        let signer = atomos_ledger::key::Composite::new(
-            &atomos_register::checkpoint::origin("office"),
-            &atomos_secret::Key::new(Box::new([7; 32])),
-        )
-        .expect("a checkpoint key");
+        let signer = checkpoint_key();
         let verifier = atomos_ledger::key::Verifier::of(&signer)
             .expect("its verifier")
             .write();
@@ -1341,9 +1379,8 @@ mod tests {
         .expect("the verifier");
         let public = project.key.public().expect("public");
         let limits = atomos_brake::limits::Limits::default();
-        let identity = b"gw's endorsement key".to_vec();
-        let about = Id::of("office", Subject::Device, &identity);
-        let mut acts = vec![
+        let about = Id::of("office", Subject::Device, GW);
+        let acts = [
             Act {
                 project: "office".to_owned(),
                 kind: Kind::Grant,
@@ -1364,7 +1401,7 @@ mod tests {
                 subject: Subject::Device,
                 about,
                 body: Body::Admission(Admission {
-                    identity,
+                    identity: GW.to_vec(),
                     name: Some("gw".to_owned()),
                     site: Some("berlin".to_owned()),
                     class: None,
@@ -1374,20 +1411,11 @@ mod tests {
                 }),
             },
         ];
-        for (at, kind) in (3u8..).zip(kinds) {
-            acts.push(Act {
-                project: "office".to_owned(),
-                kind: kind.clone(),
-                id: ActId([at; 32]),
-                subject: Subject::Device,
-                about,
-                body: Body::Bare,
-            });
-        }
         for act in acts {
             kept.offer(act.signed(&project.key).expect("signed"), 1_000, &limits)
                 .expect("logged");
         }
+        decided(project, &mut kept, kinds, 3);
     }
 
     #[test]
@@ -1434,7 +1462,12 @@ mod tests {
         // its admission is not yet the register's.
         std::fs::remove_dir_all(&root).expect("taken away");
         registered(&project, &[Kind::Lock]);
-        crate::register::pushable(&project.file(), "laptop").expect("not named");
+        crate::register::pushable(
+            &project.file(),
+            "laptop",
+            &atomos_output::Output::new(false),
+        )
+        .expect("not named");
     }
 
     #[test]
@@ -1457,6 +1490,276 @@ mod tests {
         );
         assert!(said.contains("is no verifier key"), "{said}");
         assert!(machine.written().is_empty(), "{:?}", machine.written());
+    }
+
+    /// The project's vault beside `project`'s file -- none where `vault`
+    /// is false -- keeping the seed [`registered`] signs with as `entry`
+    /// where one is named: what a push reads, the names in the clear.
+    fn vaulted(project: &Project, vault: bool, entry: Option<&str>) {
+        let path = crate::vault::beside(&project.file());
+        if path.exists() {
+            std::fs::remove_file(&path).expect("taken away");
+        }
+        if !vault {
+            return;
+        }
+        let mut made =
+            atomos_vault::project::Vault::create(&[project.key.public().expect("public")])
+                .expect("a vault");
+        if let Some(entry) = entry {
+            made.put_generated(entry, &atomos_secret::Buffer::from(&[7; 32][..]))
+                .expect("put");
+        }
+        // Laid down through the vault's one writer, its guard (REQ-VAULT-287).
+        let mut guard = crate::vault::Guard::taken(&project.file()).expect("taken");
+        guard.write_anew(&made).expect("written");
+    }
+
+    /// What a push and the project ledger read of a register: none, gw
+    /// locked, the register lost by what, or refused saying what.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Reading {
+        None,
+        Locked,
+        Lost(crate::register::Missing),
+        Refused(&'static str),
+    }
+
+    /// The register's directory of `project` laid as `directory` says:
+    /// taken away, then -- but where it is absent -- a register that locked
+    /// gw, its log or its verifier taken from it where the row says so.
+    fn holding(project: &Project, directory: Holding) {
+        let root = crate::register::directory(&project.file());
+        if root.exists() {
+            std::fs::remove_dir_all(&root).expect("taken away");
+        }
+        if directory != Holding::Absent {
+            registered(project, &[atomos_register::act::Kind::Lock]);
+        }
+        match directory {
+            Holding::VerifierOnly => {
+                std::fs::remove_file(root.join("checkpoint")).expect("gone");
+            }
+            Holding::LogOnly => {
+                std::fs::remove_file(root.join(crate::register::VERIFIER)).expect("gone");
+            }
+            Holding::Absent | Holding::Whole => {}
+        }
+    }
+
+    /// The register's directory as a row of the table leaves it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Holding {
+        Absent,
+        Whole,
+        VerifierOnly,
+        LogOnly,
+    }
+
+    /// Verifies: D-20261225-0413-3, 0379. Technique: decision-table.
+    /// Oracle: specification.
+    ///
+    /// Every pair of what the vault keeps -- no vault, a vault without the
+    /// seed, the seed of a register being begun, the seed -- and what the
+    /// register's directory holds -- nothing, all, a verifier and no log, a
+    /// log and no verifier -- read by a push and by the project ledger's
+    /// judging: none only where no register was begun or nothing was
+    /// logged yet -- the push saying plainly where no register was begun
+    /// that the project keeps none yet -- the register lost wherever the
+    /// vault keeps the seed and a part is not there, and nothing made by
+    /// reading.
+    #[test]
+    fn a_register_is_read_as_none_only_where_the_vault_proves_none_begun() {
+        use crate::register::{BEGUN, Missing, SEED};
+        let project = Project::new();
+        let root = crate::register::directory(&project.file());
+        let unbegun = |directory| match directory {
+            Holding::Absent => Reading::None,
+            Holding::Whole => Reading::Locked,
+            Holding::VerifierOnly => Reading::Refused("holds no log"),
+            Holding::LogOnly => Reading::Refused("the register's verifier"),
+        };
+        let all = [
+            Holding::Absent,
+            Holding::Whole,
+            Holding::VerifierOnly,
+            Holding::LogOnly,
+        ];
+        let mut rows = Vec::new();
+        for directory in all {
+            rows.push(((false, None), directory, unbegun(directory)));
+            rows.push(((true, None), directory, unbegun(directory)));
+        }
+        for (directory, begun, kept) in [
+            (
+                Holding::Absent,
+                Reading::None,
+                Reading::Lost(Missing::Directory),
+            ),
+            (Holding::Whole, Reading::Locked, Reading::Locked),
+            (
+                Holding::VerifierOnly,
+                Reading::None,
+                Reading::Lost(Missing::Log),
+            ),
+            (
+                Holding::LogOnly,
+                Reading::None,
+                Reading::Lost(Missing::Verifier),
+            ),
+        ] {
+            rows.push(((true, Some(BEGUN)), directory, begun));
+            rows.push(((true, Some(SEED)), directory, kept));
+        }
+        assert_eq!(rows.len(), 16);
+        for ((vault, entry), directory, expected) in rows {
+            let row = format!("{vault} {entry:?} {directory:?}");
+            vaulted(&project, vault, entry);
+            holding(&project, directory);
+            let (output, kept) = atomos_output::Output::kept(false);
+            let pushed = crate::register::pushable(&project.file(), "gw", &output);
+            let held = crate::register::held(&project.file());
+            assert_eq!(root.exists(), directory != Holding::Absent, "{row}");
+            // No seed and no directory: the push says plainly that the
+            // project keeps no register yet, and nothing else does.
+            assert_eq!(
+                kept.status().contains(crate::register::NO_REGISTER_YET),
+                entry.is_none() && directory == Holding::Absent,
+                "{row}: {}",
+                kept.status()
+            );
+            match expected {
+                Reading::None => {
+                    pushed.expect(&row);
+                    assert_eq!(held.expect(&row).checkpoint.size, 0, "{row}");
+                }
+                Reading::Locked => {
+                    let said = atomos_error::said(pushed.expect_err(&row).as_ref());
+                    assert!(said.contains("says gw is locked"), "{row}: {said}");
+                    let held = held.expect(&row);
+                    let (_, gw) = held
+                        .register
+                        .named("gw", &[atomos_register::identity::Subject::Device])
+                        .expect("named");
+                    assert_eq!(gw.standing, atomos_register::standing::Standing::Locked);
+                }
+                Reading::Lost(missing) => {
+                    for refused in [pushed.expect_err(&row), held.expect_err(&row)] {
+                        let lost = refused
+                            .downcast_ref::<crate::register::Lost>()
+                            .expect("lost");
+                        assert_eq!(lost.missing, missing, "{row}");
+                        assert_eq!(lost.directory, root, "{row}");
+                        assert_eq!(lost.project, "office", "{row}");
+                    }
+                }
+                Reading::Refused(said) => {
+                    for refused in [pushed.expect_err(&row), held.expect_err(&row)] {
+                        assert!(refused.downcast_ref::<crate::register::Lost>().is_none());
+                        let text = atomos_error::said(refused.as_ref());
+                        assert!(text.contains(said), "{row}: {text}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Verifies: D-20261225-0413-3, 0379. Technique: state-transition.
+    /// Oracle: specification.
+    ///
+    /// A machine locked, wiped or revoked; the register taken away: every
+    /// push refused -- to that machine and to any other -- saying the
+    /// register lost, the directory, the seed and the way back, and nothing
+    /// made; put back: the machine stands as the register left it, still
+    /// refused; its standing ended by acts appended to the register put
+    /// back: pushed.
+    #[test]
+    fn a_register_taken_away_holds_every_push_back_and_put_back_holds_its_machine_as_it_left_it() {
+        use atomos_register::act::Kind;
+        let project = Project::new();
+        let image = project.built("20240101t0000z", "13.1", 1);
+        vaulted(&project, true, Some(crate::register::SEED));
+        let root = crate::register::directory(&project.file());
+        let aside = project.at.join("register-aside");
+        for (kinds, standing, ended) in [
+            (&[Kind::Lock][..], "locked", &[Kind::Unlock][..]),
+            (
+                &[Kind::Lock, Kind::Wipe][..],
+                "wiped",
+                &[Kind::Revoke, Kind::Lift][..],
+            ),
+            (&[Kind::Revoke][..], "revoked", &[Kind::Lift][..]),
+        ] {
+            let machine = Machine::running(project.administrators.clone(), "20230101t0000z");
+            if root.exists() {
+                std::fs::remove_dir_all(&root).expect("taken away");
+            }
+            registered(&project, kinds);
+            moved(Name::path(&root), Name::path(&aside), Existing::Refused).expect("taken away");
+            let refused = project.published(&image, &machine).expect_err("refused");
+            let lost = refused
+                .downcast_ref::<crate::register::Lost>()
+                .expect("lost");
+            assert_eq!(lost.missing, crate::register::Missing::Directory);
+            let said = atomos_error::said(refused.as_ref());
+            for part in [
+                format!(
+                    "the admission register of office is lost: {} is not there, and the \
+                     project's vault {} keeps register_checkpoint, so a register was begun",
+                    root.display(),
+                    crate::vault::beside(&project.file()).display()
+                ),
+                "nothing is pushed to any machine and no act of the register is logged, and a \
+                 machine it locked, wiped or revoked stays so"
+                    .to_owned(),
+                format!(
+                    "Put {} back whole, its verifier and its log, from the newest copy the \
+                     project keeps -- its version control, or another copy of its directory: an \
+                     older copy undoes the acts logged after it",
+                    root.display()
+                ),
+            ] {
+                assert!(said.contains(&part), "{said}");
+            }
+            assert!(machine.written().is_empty(), "{:?}", machine.written());
+            assert!(!root.exists());
+            crate::register::pushable(
+                &project.file(),
+                "laptop",
+                &atomos_output::Output::new(false),
+            )
+            .expect_err("lost to every one");
+
+            moved(Name::path(&aside), Name::path(&root), Existing::Refused).expect("put back");
+            let said = atomos_error::said(
+                project
+                    .published(&image, &machine)
+                    .expect_err("refused")
+                    .as_ref(),
+            );
+            assert!(said.contains(&format!("says gw is {standing}")), "{said}");
+            assert!(machine.written().is_empty(), "{:?}", machine.written());
+
+            // Its standing ended in the register put back, as its writer
+            // reopens it -- never begun anew: pushed.
+            let mut kept = atomos_register::kept::Kept::reopen(&root, checkpoint_key(), "office")
+                .expect("reopened");
+            assert_eq!(kept.read().entries.len(), 2 + kinds.len());
+            let first = u8::try_from(3 + kinds.len()).expect("a few acts");
+            decided(&project, &mut kept, ended, first);
+            drop(kept);
+            assert_eq!(
+                crate::register::held(&project.file())
+                    .expect("it reads")
+                    .entries
+                    .len(),
+                2 + kinds.len() + ended.len()
+            );
+            assert_eq!(
+                project.published(&image, &machine).expect("published"),
+                "20240101t0000z"
+            );
+        }
     }
 
     #[test]

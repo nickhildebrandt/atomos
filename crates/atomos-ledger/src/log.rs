@@ -479,14 +479,7 @@ impl<S: Store, G: Signer> Log<S, G> {
         named(origin)?;
         let verifier = Verifier::of(&signer).map_err(Error::Key)?;
         if let Some(bytes) = store.head()? {
-            let reader = Reader::held(store, origin, &[verifier], bytes)?;
-            let mut log = Self {
-                untidied: left(&reader)?,
-                reader,
-                signer,
-            };
-            log.tidied()?;
-            return Ok(log);
+            return Self::kept(store, (signer, verifier), origin, bytes);
         }
         let head = Checkpoint {
             origin: origin.to_owned(),
@@ -504,6 +497,44 @@ impl<S: Store, G: Signer> Log<S, G> {
             }),
             Swapped::Stale(_) => Err(Error::Moved),
         }
+    }
+
+    /// The log `origin` in `store`, signed by `signer`, where it was begun:
+    /// its head read and held to the signer's key, as [`Log::open`] reads
+    /// it, and never begun -- what a writer opens that knows a log was
+    /// begun there, so that one lost is never begun again in its place, in
+    /// one reading of the head.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Absent`] of [`HEAD`] where the store holds no head, nothing
+    /// written; and as [`Log::open`] where it holds one.
+    pub fn reopen(store: S, signer: G, origin: &str) -> Result<Self, Error> {
+        named(origin)?;
+        let verifier = Verifier::of(&signer).map_err(Error::Key)?;
+        let bytes = store.head()?.ok_or_else(|| Error::Absent {
+            key: HEAD.to_owned(),
+        })?;
+        Self::kept(store, (signer, verifier), origin, bytes)
+    }
+
+    /// The log `origin` in `store` whose head is `bytes`, held to
+    /// `verifier`, the key of `signer`, who writes on: what a cut left
+    /// taken away first.
+    fn kept(
+        store: S,
+        (signer, verifier): (G, Verifier),
+        origin: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Self, Error> {
+        let reader = Reader::held(store, origin, &[verifier], bytes)?;
+        let mut log = Self {
+            untidied: left(&reader)?,
+            reader,
+            signer,
+        };
+        log.tidied()?;
+        Ok(log)
     }
 
     /// The log as its readers meet it: its head, entries and proofs.
