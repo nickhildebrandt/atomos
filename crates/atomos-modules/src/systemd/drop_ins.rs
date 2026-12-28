@@ -1702,6 +1702,10 @@ mod tests {
         /// written out independently from systemd.unit(5), and the text of
         /// the unit file left as it was.
         #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays a unit's own file as the package manager does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn every_check_s_drop_in_is_its_order_its_fallback_and_its_prerequisites(
             name in "[a-z][a-z0-9-]{0,24}",
             restart in proptest::option::of(proptest::sample::select(vec![
@@ -1720,8 +1724,14 @@ mod tests {
                 .map(|restart| format!("[Unit]\nDescription=x\n\n[Service]\n{restart}"));
             if let Some(text) = &own {
                 rootfs
-                    .write(&format!("/etc/systemd/system/{unit}"), text.as_bytes(), 0o644)
-                    .expect("written");
+                    .undergo(
+                        &[],
+                        vec![(
+                            format!("etc/systemd/system/{unit}"),
+                            atomos_modulekit::rootfs::Entry::file(text.as_bytes(), 0o644),
+                        )],
+                    )
+                    .expect("laid as a package lays it");
             }
             let check = BootCheck {
                 unit: &unit,

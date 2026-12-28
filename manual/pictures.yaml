@@ -154,7 +154,7 @@ pictures:
     caption: "With no picture set, the initials of the name stand in its place, and the name has nothing to change it by."
   - id: settings-about
     source: crates/atomos-system-settings/tests/golden/about/window.png
-    alt: "The About page: under Software Information, the Operating System Name atomos and the Operating System Build 20261221T0930Z."
+    alt: "The About page: under Software Information, the Operating System Name atomos and the Operating System Build 20261221t0930z."
     caption: "The Operating System Build is the version of the image the machine runs, as the system states it."
   - id: settings-waiting
     source: crates/atomos-system-settings/tests/golden/waiting/window.png
