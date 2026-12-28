@@ -419,12 +419,16 @@ pub enum Served {
     /// its clients meet it, `ntske/1` offered by ALPN, and held to agreeing
     /// it.
     Nts,
+    /// DNS over TLS (RFC 7858), the router's resolver on port 853, served by
+    /// `atomos-resolver-tls`: met as its clients meet it, `dot` offered by
+    /// ALPN, and held to agreeing it.
+    Dot,
 }
 
 /// How `audit-tls` meets a server.
 impl Choice for Served {
-    const NAMES: &'static [&'static [&'static str]] = &[&["page"], &["bare"], &["nts"]];
-    const VALUES: &'static [Self] = &[Self::Page, Self::Bare, Self::Nts];
+    const NAMES: &'static [&'static [&'static str]] = &[&["page"], &["bare"], &["nts"], &["dot"]];
+    const VALUES: &'static [Self] = &[Self::Page, Self::Bare, Self::Nts, Self::Dot];
 }
 
 /// Whether the project's declared exception for a server's name lets a

@@ -70,6 +70,7 @@ const OWN: [&str; 11] = [
     "atomos-greeter",
     "atomos-ingress",
     "atomos-resident",
+    "atomos-resolver-tls",
     "atomos-search",
     "atomos-search-feed",
     "atomos-secret-service",
